@@ -163,39 +163,39 @@ rules:
   - id: f616fb5e72
     line: 69
     anchor: "| 1 | Authentication | `authentication_type` | component |"
-    destination: shared/enrichment-protocol.md
+    destination: shared/floor-fields.md
   - id: 67e4732d7c
     line: 70
     anchor: "| 2 | Encryption in transit | `encryption_in_transit` | **data flow** and component |"
-    destination: shared/enrichment-protocol.md
+    destination: shared/floor-fields.md
   - id: e909b24e75
     line: 71
     anchor: "| 3 | Encryption at rest | `encryption_at_rest` | component |"
-    destination: shared/enrichment-protocol.md
+    destination: shared/floor-fields.md
   - id: a6b58ff53f
     line: 72
     anchor: "| 4 | Logging | *(no scored key)* | — | — | Capture per the class template;"
-    destination: shared/enrichment-protocol.md
+    destination: shared/floor-fields.md
   - id: 92ab06833e
     line: 73
     anchor: "| 5 | Access control | `implicit_deny_enabled` | component (boundaries too, but only the component value"
-    destination: shared/enrichment-protocol.md
+    destination: shared/floor-fields.md
   - id: cd74d7179d
     line: 74
     anchor: "| 6 | Log telemetry | `monitoring_tools` | component | a list of strings, `[]` included |"
-    destination: shared/enrichment-protocol.md
+    destination: shared/floor-fields.md
   - id: 2b353155ea
     line: 76
     anchor: Write the exact key names above.
-    destination: shared/enrichment-protocol.md
+    destination: shared/floor-fields.md
   - id: 1d1bbb43f7
     line: 76
     anchor: and the surface report's encryption/auth coverage read these literal keys and no others, so a semantically-equivalent
-    destination: shared/enrichment-protocol.md
+    destination: shared/floor-fields.md
   - id: 7be41899af
     line: 76
     anchor: "Types are strict: a boolean `true` for `encryption_at_rest` scores as absent — these want the concrete"
-    destination: shared/enrichment-protocol.md
+    destination: shared/floor-fields.md
   - id: f28d963858
     line: 79
     anchor: skip template-driven enrichment (the six-attribute floor still applies to unclassified
@@ -1113,7 +1113,7 @@ rules:
       ref: apps/dethereal/workflow/shared/enrichment-invariants.md
   - id: 4695643bdb
     line: 501
-    anchor: markdown the main conversation prints verbatim
+    anchor: markdown the main conversation shows section by section, verbatim
     destination: shared/enrichment-protocol.md
   - id: 975e63def4
     line: 502

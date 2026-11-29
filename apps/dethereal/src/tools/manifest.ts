@@ -137,7 +137,7 @@ export const TOOL_MANIFEST: readonly ManifestTool[] = Object.freeze<ManifestTool
     inputs: {
       ...names('action', 'assets', 'directory_path', 'model_id', 'data', 'file_type'),
       detail: 'enum:summary|full',
-      include: 'array', // validate with directory_path: 'gates' | 'zoning', each part as its own action returns it
+      include: 'array', // validate with directory_path: 'gates' | 'zoning', each part as its own action returns it; 'interview', the interview's counts
     },
   },
   { name: 'get_model_schema', approval: 'auto', status: 'conformant', inputs: names('include_examples') },

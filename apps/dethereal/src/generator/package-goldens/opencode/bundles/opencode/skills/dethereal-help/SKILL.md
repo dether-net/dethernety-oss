@@ -59,6 +59,7 @@ Review & analysis:  /dethereal-review, /dethereal-surface, /dethereal-triage, /d
 Sync:               /dethereal-sync
 
 Full workflow:      /dethereal-threat-model — the guided process, recommended for a new model
+By conversation:    /dethereal-interview — answer questions about your system, no code needed
 
 /dethereal-help <command> shows one command's details.
 ```
@@ -85,3 +86,4 @@ Write each suggestion's `command` the way the command list spells that command.
 | `/dethereal-hidden-edges` | Review the inferred attack paths the platform proposes; the accepted ones become flows | `[directory-path]` |
 | `/dethereal-sync` | Push to or pull from the platform, sync status, control-library recovery | `push\|pull\|status\|promote-external-edit\|tombstone\|repair-wal [directory-path]` |
 | `/dethereal-threat-model` | The guided end-to-end workflow, from scope to sync | `[system description or model path] [--full-scan] [--full\|--quick]` |
+| `/dethereal-interview` | A quick model from a conversation: you answer questions in your own words, and it is pushed to the platform as it grows | `[model path]` |

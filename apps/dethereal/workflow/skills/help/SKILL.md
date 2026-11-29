@@ -33,6 +33,7 @@ Review & analysis:  {{cmd:review}}, {{cmd:surface}}, {{cmd:triage}}, {{cmd:hidde
 Sync:               {{cmd:sync}}
 
 Full workflow:      {{cmd:threat-model}} — the guided process, recommended for a new model
+By conversation:    {{cmd:interview}} — answer questions about your system, no code needed
 
 {{cmd:help}} <command> shows one command's details.
 ```
@@ -59,3 +60,4 @@ Write each suggestion's `command` the way the command list spells that command.
 | {{cmd:hidden-edges}} | Review the inferred attack paths the platform proposes; the accepted ones become flows | `[directory-path]` |
 | {{cmd:sync}} | Push to or pull from the platform, sync status, control-library recovery | `push\|pull\|status\|promote-external-edit\|tombstone\|repair-wal [directory-path]` |
 | {{cmd:threat-model}} | The guided end-to-end workflow, from scope to sync | `[system description or model path] [--full-scan] [--full\|--quick]` |
+| {{cmd:interview}} | A quick model from a conversation: you answer questions in your own words, and it is pushed to the platform as it grows | `[model path]` |

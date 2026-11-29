@@ -223,12 +223,15 @@ describe('describeMalformedFlatKeys: only the plain form of a key is written', (
     expect(describeMalformedFlatKeys({ 'a[]': null, 'l[01]': undefined })).toEqual([]);
   });
 
-  it('accepts every key the dt-core flattener writes: groups, lists, lists of groups, lists of lists', () => {
+  it('accepts every key the dt-core flattener writes: groups, lists, lists of groups, lists of lists, empty lists', () => {
     // The keys dt-core's flattenProperties writes, pinned by its own test against this same file.
     const fixture = path.join(__dirname, '../../../../../../packages/dt-core/src/dt-utils/__tests__/fixtures/flattened-answers.json');
     const { flat } = JSON.parse(fs.readFileSync(fixture, 'utf8'));
     expect(Object.keys(flat).length).toBeGreaterThan(10);
     expect(describeMalformedFlatKeys(flat)).toEqual([]);
+    // Every value can be stored as well: an empty list is one (`none: []`, `grid[2]: []`), and the null clears its key.
+    expect(propertyViolations(flat)).toEqual([]);
+    expect(flat.none).toEqual([]);
   });
 
   it('gives a key whose plain form starts with a list index that reason', () => {

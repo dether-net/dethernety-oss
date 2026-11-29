@@ -2,10 +2,11 @@
  * OpenCode target: skills, subagents, commands and the MCP entry, installed into an OpenCode
  * config directory (`.opencode/` or `~/.config/opencode/`; never `.claude/skills/`).
  *
- * - Every skill is also a slash command in OpenCode, so plain skills need no command file. A
- *   forked skill gets a command that runs its body on the agent (`subtask`), which takes the
- *   command's name from the automatic one; the skill itself hands the body to the agent as a
- *   task file.
+ * - A skill is not a slash command in OpenCode: only a `commands/` file is. Each skill a person
+ *   starts gets one, named as the skill. A plain skill's command loads the skill in the main
+ *   conversation; a forked skill's runs its body on the agent (`subtask`), and the skill itself
+ *   hands the body to the agent as a task file. The skills only another skill starts are listed in
+ *   `harness/opencode.yaml` (`companions`) and get none.
  * - Agents are leaves with deny-by-default permissions, in rule order (the last matching rule
  *   wins): everything denied — which also hides it — then what the neutral tool list grants.
  * - `mcp.fragment.json` is the server entry for the `mcp` key of `opencode.json`, with installer
@@ -184,6 +185,23 @@ function agentFile(meta: AgentMeta, body: string, readsTaskFiles: boolean): stri
   )
 }
 
+/** `harness/opencode.yaml`: the skills only another skill starts, which get no command. */
+interface OpenCodeData {
+  readonly companions?: readonly string[]
+}
+
+const isNameList = (v: unknown): v is string[] => Array.isArray(v) && v.every((n) => typeof n === 'string' && n.length > 0)
+
+/** The command a person starts a plain skill with: it loads the skill in the main conversation. */
+function plainSkillCommand(skill: RenderedSkill): string {
+  const description = skill.meta.argumentHint ? `${skill.meta.description} ${skill.meta.argumentHint}` : skill.meta.description
+  const name = agentName(skill.name)
+  return (
+    emitFrontmatter([['description', description]]) +
+    `\nLoad the \`${name}\` skill with the \`skill\` tool, which takes only its name, and follow it. If it cannot be loaded, stop and tell the operator. Its arguments, verbatim (none when blank): $ARGUMENTS\n`
+  )
+}
+
 function forkSkillBody(agent: string): string {
   const prompt =
     `Read and follow the task file \`${TASK_FILE}\` in <this skill's base directory, shown when the skill was loaded>. ` +
@@ -326,8 +344,9 @@ export const openCodeTarget: Target = {
   agentPath: (name) => `${ROOT}/agents/${agentName(name)}.md`,
 
   checkHarnessData(data: unknown, file: string): Finding[] {
-    const ok = !!data && typeof data === 'object' && !Array.isArray(data) && Object.keys(data).length === 0
-    return ok ? [] : [{ rule: 'harness-data', file, line: 0, message: 'must be an empty mapping ({}): OpenCode needs no harness data' }]
+    const mapping = !!data && typeof data === 'object' && !Array.isArray(data)
+    const ok = mapping && Object.keys(data).every((k) => k === 'companions') && isNameList((data as OpenCodeData).companions ?? [])
+    return ok ? [] : [{ rule: 'harness-data', file, line: 0, message: 'must be a mapping with at most `companions`, a list of skill names' }]
   },
 
   checkInput(skills: readonly RenderedSkill[], fileOf: (skill: string) => string, agents: readonly RenderedAgent[]): Finding[] {
@@ -357,6 +376,8 @@ export const openCodeTarget: Target = {
 
   emit(input: TargetInput): Map<string, string> {
     const files = new Map<string, string>()
+    const companions = new Set((input.harnessData as OpenCodeData | undefined)?.companions ?? [])
+    for (const name of companions) if (!input.skills.some((s) => s.name === name)) throw new Error(`harness/opencode.yaml: companion ${name} is not a skill`)
     for (const skill of input.skills) {
       const head = emitFrontmatter([
         ['name', agentName(skill.meta.name)],
@@ -376,6 +397,7 @@ export const openCodeTarget: Target = {
         )
       } else {
         files.set(this.skillPath(skill.name), head + skill.body)
+        if (!companions.has(skill.name)) files.set(`${ROOT}/commands/${agentName(skill.name)}.md`, plainSkillCommand(skill))
       }
       for (const [fileName, content] of skill.siblings) files.set(this.siblingPath(skill.name, fileName), content)
     }

@@ -43,6 +43,7 @@ import { getConfig, debugLog } from '../config.js'
 import { StateFileError } from '../utils/state-store.js'
 import { ModelTreeError } from '../utils/path-confinement.js'
 import { computeContentHash, collectBaselineElementIds } from '../utils/sync-utils.js'
+import { keepLocalOnlyValues } from '../utils/local-only-values.js'
 import { readPushPayload } from '../utils/push-payload.js'
 import { registerPushPin, type Registration } from '../utils/settlement-writers.js'
 import { controlResolutionRefusal } from './create-model.tool.js'
@@ -313,7 +314,14 @@ export class UpdateModelTool extends ClientDependentTool<UpdateInput, UpdateOutp
           // Local bags are keyed by the ids the push sent; an element the push
           // created comes back under its new platform id. Re-key first, or the
           // merge keeps both and the old id's file lingers as an orphan.
-          exportedModel.attributes = mergeAttributes(rekeyAttributes(localAttributes, result.idMapping), exportedModel.attributes)
+          const rekeyedLocal = rekeyAttributes(localAttributes, result.idMapping)
+          exportedModel.attributes = mergeAttributes(rekeyedLocal, exportedModel.attributes)
+          // The merge replaces each element's whole bag with the platform's. An empty list an older platform editor
+          // dropped is put back, and so are the values of an element without a class — whole while it has none, and
+          // the keys its new class's bag lacks when the platform gave it one since.
+          const kept = keepLocalOnlyValues(exportedModel, rekeyedLocal)
+          exportedModel.attributes = kept.attributes
+          result.warnings.push(...kept.warnings)
           // An element whose class the platform does not have keeps the class the user chose, and its answers.
           keepUnresolvedClasses(exportedModel, localAttributes, result.unresolvedClasses, result.idMapping)
           // A control reference the push could not attach stays where it was written, so it can be pinned to an id. A strict

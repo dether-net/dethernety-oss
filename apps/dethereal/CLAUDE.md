@@ -61,7 +61,7 @@ oss/apps/dethereal/
 ├── bundles/claude/               # Generated Claude bundle (committed)
 │   ├── .mcp.json                 # MCP server: node ${CLAUDE_PLUGIN_ROOT}/dist/index.js
 │   ├── hooks/hooks.json          # Lifecycle hooks
-│   ├── skills/                   # 19 skills (16 slash commands + 3 companions)
+│   ├── skills/                   # 20 skills (17 slash commands + 3 companions)
 │   ├── agents/                   # 9 agents
 │   └── bundle.json               # File list and hashes of the generated bundle
 ├── workflow/                     # Source of skills, agents, shared fragments, harness settings
@@ -126,6 +126,7 @@ No default agent (D64). Users invoke via skills or `@agent-dethereal:<agent-name
 | `/dethereal:threat-model` | Guided end-to-end threat modeling workflow |
 | `/dethereal:triage` | Triage the platform's findings: grouped proposals, then a gated apply of dispositions |
 | `/dethereal:hidden-edges` | Review the hidden edges the platform proposes; a gated apply adds the accepted ones as flows |
+| `/dethereal:interview` | A quick model from a conversation: one question at a time, in any language, pushed to the platform as it grows |
 
 ### Companions (not user-invocable)
 | Skill | Description |

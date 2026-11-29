@@ -1,6 +1,6 @@
 ---
 title: 'Command Reference'
-description: 'Complete reference for all 16 Dethereal slash commands'
+description: 'Complete reference for all 17 Dethereal slash commands'
 category: 'documentation'
 position: 5
 navigation: true
@@ -37,7 +37,7 @@ Only `review` and `surface` run as a dedicated AI agent. The other commands run 
 
 | Agent | Role | Commands |
 |-------|------|----------|
-| *(no agent)* | Runs in the main conversation — no dedicated agent, so no agent-level tool allowlist applies | status, login, help, view, sync, create, add, remove, classify, enrich, discover, threat-model, triage, hidden-edges |
+| *(no agent)* | Runs in the main conversation — no dedicated agent, so no agent-level tool allowlist applies | status, login, help, view, sync, create, interview, add, remove, classify, enrich, discover, threat-model, triage, hidden-edges |
 | model-reviewer | Read-only quality analysis | review, surface |
 
 Specialist agents started by commands:
@@ -233,6 +233,39 @@ See [Quick Mode](GUIDED_WORKFLOW.md#quick-mode).
 
 ---
 
+### `/dethereal:interview [model path]`
+
+Build a new quick model from a conversation: the plugin asks about your system one question at a time, and you answer in your own words, in any language, with no repository needed. It runs a set-up and six parts (how it's used, what would hurt, who else uses it, where things live and who runs them, how each part is protected, and what we have and what's still open), each ending with a read-back you correct. With your consent, the model is saved to the platform at the end of each part, so you can correct the picture in the editor.
+
+```
+> /dethereal:interview
+> /dethereal:interview ./threat-models/web-shop
+```
+
+| Argument | Effect |
+|----------|--------|
+| *(none)* | A new interview; an existing model is never picked |
+| `model path` | A new interview in that folder when it holds no model; resumes a paused interview; for a signed-off interview, or a model that did not start as one, points to `/dethereal:threat-model` |
+
+**Creates:** Model directory at `./threat-models/<name>/` (or a folder inside the project you name) with manifest, structure, dataflows, data-items and scope; `.dethereal/interview.json`, the interview's record, committed with the model; and, before the sign-off, `open-questions.md`, the list to forward to the colleagues who can answer. The first save and every read of your editor edits leave a `<folder>.backup-<time>` copy beside the model folder: do not commit it.
+
+**State after:** SCOPE_DEFINED at set-up, DISCOVERED after part 1, STRUCTURE_COMPLETE after part 4, and ENRICHING at a sign-off after part 5; always a quick model, never REVIEWED. A pause ends with:
+
+```
+[next] When you're ready: /dethereal:interview <model-path> (go on with the interview)
+```
+
+and the sign-off with:
+
+```
+[done] Interview of "<name>" signed off: a first draft of the system; how it could be attacked is the next step.
+[next] When you're ready: /dethereal:threat-model --full <model-path> (check the model in full and take it further; or ask whoever set this up)
+```
+
+See [Building a Model by Interview](INTERVIEW.md) for the full session.
+
+---
+
 ### `/dethereal:discover [model path] [--scan <directory or file>]`
 
 Scan your codebase for infrastructure components using the infrastructure-scout agent.
@@ -403,7 +436,7 @@ The **six key attributes** are a floor applied after the template pass — check
 
 Enrichment also covers credential mapping and monitoring tools. It does **not** write MITRE ATT&CK technique IDs onto attribute files — tactic coverage is derived on the platform from analysis exposures.
 
-Each part has its own question here. After the attribute batches come the data items, then the credentials — the Credentials table, then the Credential mapping — and then boundary enforcement. Credentials follow the data items so that every flow carrying a credential data item gets a credential row. (Step 8 of `/dethereal:threat-model` asks the credential, mapping, boundary, and open-field rows together in [one relay turn](GUIDED_WORKFLOW.md#one-relay-turn).)
+Each part has its own question here. After the attribute batches come the data items, then the credentials — the Credentials table, then the Credential mapping — and then boundary enforcement. Credentials follow the data items so that every flow carrying a credential data item gets a credential row. (Step 8 of `/dethereal:threat-model` asks them together in [one relay turn](GUIDED_WORKFLOW.md#one-relay-turn) instead: the credential rows still open, the mapping rows that need you, and the cited boundary pre-fills, with the open fields only after a Gate 3 loop back or on a quick model.)
 
 Because `attribute_completion_rate` (20 points of the quality score) counts resolved **template** fields, answering only the six and stopping leaves the score low — the remaining null fields in each attribute file are the outstanding work.
 

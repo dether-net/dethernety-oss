@@ -106,6 +106,47 @@ describe(`engine facts on ${TEST_ENGINE}`, () => {
     expect(names.join(' ')).toMatch(TEST_ENGINE === 'memgraph' ? /Memgraph/i : /Neo4j/i);
   });
 
+  // An element's answers are flat properties on its IS_INSTANCE_OF edge, written with `SET r += $attributes`; an empty
+  // list is an answer ("none"). The comprehension below is the attribute save's change test, word for word.
+  it('an empty list in a += map is stored on an edge, read back as [], and the save\'s change test reads it', async () => {
+    // Cleared first as well, so an external run a failed assertion left behind reads one edge.
+    await run('MATCH (n:FactEmpty) DETACH DELETE n');
+    await run('CREATE (:FactEmpty)-[r:FACT_EMPTY]->(:FactEmpty) SET r += $seed', {
+      seed: { listed: ['a'], same: [], retyped: ['a'] },
+    });
+    const [changed] = await rows(
+      `MATCH (:FactEmpty)-[r:FACT_EMPTY]->()
+       WITH r, properties(r) AS priorAttrs, $m AS newAttrs
+       WITH r, newAttrs,
+            [k IN keys(newAttrs)
+               WHERE (NOT k IN keys(priorAttrs))
+                  OR (priorAttrs[k] IS NULL AND newAttrs[k] IS NOT NULL)
+                  OR (priorAttrs[k] IS NOT NULL AND newAttrs[k] IS NULL)
+                  OR (priorAttrs[k] IS NOT NULL AND newAttrs[k] IS NOT NULL
+                      AND priorAttrs[k] <> newAttrs[k])
+            ] AS changedKeys
+       SET r += newAttrs
+       RETURN changedKeys`,
+      { m: { fresh: [], listed: [], same: [], retyped: [1], s: 'x' } },
+    );
+    report('changedKeys with empty lists', changed.changedKeys);
+    expect([...(changed.changedKeys as string[])].sort()).toEqual(['fresh', 'listed', 'retyped', 's']);
+    const [row] = await rows(
+      `MATCH (:FactEmpty)-[r:FACT_EMPTY]->()
+       RETURN properties(r) AS p, size(r.fresh) AS n, r.fresh = [] AS eq, (r.fresh <> []) IS NULL AS unknown`,
+    );
+    const p = row.p as Record<string, unknown>;
+    expect(p.fresh).toEqual([]);
+    expect(p.listed).toEqual([]);
+    expect(p.same).toEqual([]);
+    expect((p.retyped as unknown[]).map(count)).toEqual([1]);
+    expect(p.s).toBe('x');
+    expect(count(row.n)).toBe(0);
+    expect(row.eq).toBe(true);
+    expect(row.unknown).toBe(false);
+    await run('MATCH (n:FactEmpty) DETACH DELETE n');
+  });
+
   it('the batched delete the test-database reset runs is accepted and answers its count', async () => {
     await run('UNWIND range(1, 3) AS i CREATE (:FactDelete {i: i})');
     const [row] = await rows('MATCH (n:FactDelete) WITH n LIMIT 10000 DETACH DELETE n RETURN count(*) AS deleted');

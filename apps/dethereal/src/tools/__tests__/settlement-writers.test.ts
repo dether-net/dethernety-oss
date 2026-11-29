@@ -117,6 +117,22 @@ describe('a pull', () => {
     expect(Object.values(pointers)).toEqual([{ revision: baseline(dir).revision }])
   })
 
+  it('leaves the values the files kept for an element without a class unregistered: the platform does not hold them', async () => {
+    const dir = await model((m) => {
+      const f = m.dataFlows.find((x) => x.id === 'f-notify')!
+      delete f.classData
+      delete m.attributes.dataFlows['f-notify']!.classData
+    })
+    const split = await readModelDirectory(dir)
+    // What the platform's export returns for it: the flow, and no bag (the export keeps none for an element without a class).
+    const platform = { ...split, attributes: { ...split.attributes, dataFlows: { ...split.attributes.dataFlows } } }
+    delete platform.attributes.dataFlows!['f-notify']
+    await registerPulled(dir, platform, { modelId: 'M1', prints: {} })
+    await syncedTo(dir, 'M1')
+    const flagged = (await rows(dir)).filter((r) => r.element_id === 'f-notify').map((r) => r.field).sort()
+    expect(flagged).toEqual(['auth_failure_mode', 'credential_type', 'encryption_in_transit', 'required_credentials'])
+  })
+
   it('registers the model in memory, never the files: a file changed in between is a row', async () => {
     const dir = await model()
     const split = await readModelDirectory(dir)

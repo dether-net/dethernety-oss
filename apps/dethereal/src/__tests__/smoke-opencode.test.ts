@@ -5,7 +5,7 @@
 
 import { describe, it, expect } from 'vitest'
 // @ts-expect-error -- a plain ES module script, without type declarations
-import { lastMatch, leaksRealHome, mcpConnected, parseJsonOutput, stripAnsi, versionMatches, wildcard } from '../../scripts/smoke-opencode.mjs'
+import { companionSkills, lastMatch, leaksRealHome, mcpConnected, parseJsonOutput, stripAnsi, versionMatches, wildcard } from '../../scripts/smoke-opencode.mjs'
 
 type Rule = { permission: string; action: string; pattern: string }
 
@@ -87,3 +87,12 @@ describe('smoke-opencode: the real home in OpenCode\'s output', () => {
   })
 })
 
+describe('smoke-opencode: the companion skills', () => {
+  it('reads the names under companions, and nothing else', () => {
+    const yaml = '# a comment\ncompanions: # skills only another skill starts\n- enrich-controls\n\n- "sync-pull"\nother:\n  - x\n'
+    expect(companionSkills(yaml)).toEqual(['enrich-controls', 'sync-pull'])
+    expect(companionSkills('companions: [a, b]\r\n')).toEqual(['a', 'b'])
+    expect(companionSkills('{}\n')).toEqual([])
+    expect(() => companionSkills('companions: a\n')).toThrow('must be a list of skill names')
+  })
+})

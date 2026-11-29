@@ -58,7 +58,8 @@ For comprehensive documentation on the Dethereal threat modeling plugin, see the
 |-------|-------------|
 | [Getting Started](dethereal/GETTING_STARTED.md) | Installation, authentication, first model |
 | [Guided Workflow](dethereal/GUIDED_WORKFLOW.md) | The 11-step threat modeling process |
-| [Command Reference](dethereal/COMMAND_REFERENCE.md) | All 15 slash commands |
+| [Command Reference](dethereal/COMMAND_REFERENCE.md) | All 17 slash commands |
+| [Building a Model by Interview](dethereal/INTERVIEW.md) | A quick model from a conversation, in any language, saved to the platform as it grows |
 | [Model Concepts](dethereal/MODEL_CONCEPTS.md) | Components, boundaries, flows, quality scoring |
 | [Discovery and Enrichment](dethereal/DISCOVERY_AND_ENRICHMENT.md) | Infrastructure scanning, security attributes, MITRE |
 | [Sync and Version Control](dethereal/SYNC_AND_VERSION_CONTROL.md) | Push/pull, git integration, conflict handling |

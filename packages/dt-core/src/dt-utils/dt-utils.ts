@@ -399,6 +399,7 @@ export class DtUtils {
    * flattenProperties({"a": {"b": 1}}) => {"a.b": 1}
    * flattenProperties({"items": [1, 2, 3]}) => {"items[0]": 1, "items[1]": 2, "items[2]": 3}
    * flattenProperties({"user": {"name": "John", "tags": ["admin"]}}) => {"user.name": "John", "user.tags[0]": "admin"}
+   * flattenProperties({"tools": []}) => {"tools": []}: an empty list is an answer ("none"), kept as one key
    */
   static flattenProperties(
     obj: any,
@@ -415,6 +416,11 @@ export class DtUtils {
 
     // Handle arrays
     if (Array.isArray(obj)) {
+      // An empty list at a list position is kept whole, as under a key
+      if (obj.length === 0 && prefix) {
+        result[prefix] = []
+        return result
+      }
       for (let index = 0; index < obj.length; index++) {
         const item = obj[index]
         const key = `${prefix}[${index}]`
@@ -439,6 +445,10 @@ export class DtUtils {
 
       if (value !== null && value !== undefined && typeof value === 'object') {
         if (Array.isArray(value)) {
+          // An empty list is an answer ("none"): one key holding [], which the platform stores and reads back as is
+          if (value.length === 0) {
+            result[prefixedKey] = []
+          }
           // For arrays, iterate over each element
           for (let index = 0; index < value.length; index++) {
             const item = value[index]

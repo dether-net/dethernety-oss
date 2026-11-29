@@ -12,8 +12,14 @@ describe('flattenProperties', () => {
       ports: [22, null, 443],
       extra: {},
       none: null,
+      tools: [],
+      nested: { tags: [] },
     }
     expect(flattenProperties(answers)).toEqual(DtUtils.flattenProperties(answers))
+  })
+
+  it('keeps an empty list as one key holding [], under a key and under a group', () => {
+    expect(flattenProperties({ tools: [], a: { b: [] } })).toEqual({ tools: [], 'a.b': [] })
   })
 
   it('should flatten a simple nested object', () => {
@@ -161,6 +167,19 @@ describe('withClearedAttributes', () => {
 
   it('works on flattened keys, so a shortened list clears its dropped entries', () => {
     expect(withClearedAttributes({ 'l[0]': 'a', 'l[1]': 'b' }, { 'l[0]': 'a' })).toEqual({ 'l[0]': 'a', 'l[1]': null })
+  })
+
+  it('a list emptied in the form is saved as [], and the entries stored before it are cleared', () => {
+    const stored = { 'l[0]': 'a' }
+    expect(withClearedAttributes({ ...stored, ...flattenProperties(unflattenProperties(stored)) }, flattenProperties({ l: [] })))
+      .toEqual({ l: [], 'l[0]': null })
+  })
+
+  it('an empty list stored before is sent again as [], never cleared, when the form saves another field', () => {
+    const stored = { l: [], x: 'a' }
+    const loaded = unflattenProperties(stored)
+    expect(withClearedAttributes({ ...stored, ...flattenProperties(loaded) }, flattenProperties({ ...loaded, x: 'b' })))
+      .toEqual({ l: [], x: 'b' })
   })
 })
 

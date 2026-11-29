@@ -904,7 +904,7 @@ rules:
     destination: shared/guided-classify.md
   - id: 18e1245c0c
     line: 444
-    anchor: "Run the Enrichment Protocol in its specialist mode: write cited and derived values to the attribute files"
+    anchor: "Run the Enrichment Protocol in its specialist mode: write cited and derived values, and the values the person's answers state, to the attribute files"
     destination: shared/guided-enrich.md
   - id: 3545b7b9be
     line: 446
@@ -958,11 +958,12 @@ rules:
       ref: apps/dethereal/workflow/shared/guided-enrich.md
   - id: f330ed661f
     line: 458
-    anchor: "never a summary, or an offer to show it later, in its place"
-    destination: shared/enrichment-relay.md
+    dropped:
+      reason: "Replaced by the reworked hand-off: the relay shows the sections that change the analysis and counts the rest, and the relay files hold every row."
+      ref: apps/dethereal/workflow/shared/enrichment-relay.md
   - id: 65e20fc897
     line: 459
-    anchor: The agent wrote N values; M more need your answer
+    anchor: The agent wrote N values, A of them from what your answers state; M fields are still open.
     destination: shared/enrichment-relay-ask.md
   - id: 372412d7ae
     line: 460

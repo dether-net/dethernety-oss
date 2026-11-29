@@ -71,6 +71,26 @@ describe('validate with include', () => {
     }
   })
 
+  it("gives the interview's counts over C8's population, or why it cannot", async () => {
+    const iv = path.join(root, 'interview-model')
+    await writeGateModel(iv, gateModel())
+    const none = await call({ action: 'validate', directory_path: iv, include: ['interview'] })
+    expect(none.success, none.error).toBe(true)
+    expect(none.data.interview_unavailable).toMatchObject({ code: 'no_sidecar' })
+
+    await fs.writeFile(path.join(iv, '.dethereal', 'interview.json'), JSON.stringify({ version: 1, stage: 7, declined: [] }))
+    const r = await call({ action: 'validate', directory_path: iv, include: ['gates', 'interview'] })
+    expect(r.success, r.error).toBe(true)
+    expect(r.data).toHaveProperty('gates')
+    expect(r.data.interview.population).toEqual({ components: 4, flows: 6, fields: 26 })
+    expect(r.data.interview.counts.stated).toBe(26)
+
+    // The loop-back guard holds Gate 3 back: there is no population to count over.
+    await fs.writeFile(path.join(iv, '.dethereal', 'loop-back.json'), '{ not json')
+    const held = await call({ action: 'validate', directory_path: iv, include: ['interview'] })
+    expect(held.data.interview_unavailable).toMatchObject({ code: 'gate3_not_computed' })
+  })
+
   it('refuses include off its scope: another action, or inline data', async () => {
     for (const input of [
       { action: 'gates', directory_path: dir, include: ['zoning'] },

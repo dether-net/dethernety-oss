@@ -39,6 +39,7 @@ import { createRequire } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { parse as parseYaml } from 'yaml'
 
 /** The OpenCode version this smoke was validated on. */
 export const OPENCODE_VERSION = '1.18.34'
@@ -49,6 +50,16 @@ const CALL_TIMEOUT_MS = 120_000
 // ── parsers (unit-tested) ────────────────────────────────────────────────────────────────────────
 
 export const stripAnsi = (text) => text.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '')
+
+/**
+ * The skill names under `companions` in `harness/opencode.yaml` — skills only another skill starts — read
+ * from this checkout's workflow, also when --bundle names another bundle.
+ */
+export function companionSkills(text) {
+  const companions = parseYaml(text)?.companions ?? []
+  if (!Array.isArray(companions) || !companions.every((c) => typeof c === 'string')) throw new Error('harness/opencode.yaml: companions must be a list of skill names')
+  return companions
+}
 
 /** JSON a debug command printed; it throws when the output is cut or is not JSON. */
 export function parseJsonOutput(text, what) {
@@ -271,8 +282,19 @@ if (process.argv[2] === 'install') {
     const cfg = parseJsonOutput(oc('debug', 'config').stdout, 'debug config')
     const missingAgents = agents.filter((a) => cfg.agent?.[a]?.mode !== 'subagent')
     check('agents loaded as subagents', missingAgents.length === 0, missingAgents.join(', '))
-    const badCommands = commands.filter((c) => cfg.command?.[c]?.subtask !== true || !String(cfg.command?.[c]?.agent ?? '').startsWith('dethereal-'))
-    check('commands run on their agent', badCommands.length === 0, badCommands.join(', '))
+    const resolved = Object.keys(cfg.command ?? {}).filter((c) => c.startsWith('dethereal-')).sort()
+    check('commands resolved', JSON.stringify(resolved) === JSON.stringify(commands), `${resolved.length} of ${commands.length}`)
+    const companions = companionSkills(readFileSync(path.join(PKG, 'workflow', 'harness', 'opencode.yaml'), 'utf8'))
+    const startable = skills.filter((s) => !companions.includes(s.replace(/^dethereal-/, '')))
+    const noCommand = startable.filter((s) => !commands.includes(s))
+    check('a command for every skill a person starts', noCommand.length === 0, noCommand.join(', '))
+    const forked = commands.filter((c) => /^subtask: true$/m.test(readFileSync(path.join(bundle, 'commands', `${c}.md`), 'utf8')))
+    const badForked = forked.filter((c) => cfg.command?.[c]?.subtask !== true || !String(cfg.command?.[c]?.agent ?? '').startsWith('dethereal-'))
+    check('forked commands run on their agent', forked.length > 0 && badForked.length === 0, badForked.join(', '))
+    const badPlain = commands.filter((c) => !forked.includes(c)).filter((c) => cfg.command?.[c]?.subtask !== undefined || cfg.command?.[c]?.agent !== undefined)
+    check('plain commands run in the main conversation', badPlain.length === 0, badPlain.join(', '))
+    const badLoad = commands.filter((c) => !forked.includes(c)).filter((c) => !String(cfg.command?.[c]?.template ?? '').includes(`\`${c}\``) || !listed.includes(c))
+    check('plain commands load their own listed skill', badLoad.length === 0, badLoad.join(', '))
     check('MCP entry timeout', cfg.mcp?.dethereal?.timeout === 60000)
     const pluginUrl = pathToFileURL(path.join(config, 'plugins', 'dethereal.ts')).href
     check('plugin registered', (cfg.plugin ?? []).some((p) => (Array.isArray(p) ? p[0] : p) === pluginUrl), JSON.stringify(cfg.plugin ?? null))

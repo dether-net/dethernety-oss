@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+**Dethereal users:** Dethereal 0.8.0 builds a first threat model from a conversation, with no
+repository needed (`/dethereal:interview`), and a `--full` run of `/dethereal:threat-model` on such
+a model writes what your answers stated. On OpenCode, every command the guides name is now in the
+command palette. An empty list, such as "no monitoring tools", is kept through a save in the
+platform's editor only on a platform with this release's empty-list fix. On an older platform,
+Dethereal puts the list back into your model files when it pulls, or writes back after a push, and
+your next push sends it again (see *Fixed*). The interview's known limits are listed under *Known
+issues*. Dethereal is published separately from this release.
+
 ### Added
 
 - **`@dether.net/dethereal` 0.8.0: triage can publish to the Triage workspace, on all three harnesses.**
@@ -106,6 +115,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   from the row's `path`. `hidden_edges` `published` reads `recorded` in words: taken back because
   it no longer held, or deleted outside the workspace. See the Dethereal guide, *Reviewing Hidden
   Edges*, *Showing a Candidate* and *Affirming the Findings an Edge Rests On*.
+- **`@dether.net/dethereal` 0.8.0: a first threat model by interview, on all three harnesses.**
+  `/dethereal:interview` (`$dethereal:interview` on Codex, `/dethereal-interview` on OpenCode)
+  asks about your system one question at a time, and you answer in your own words, in any
+  language, with no code or repository needed. After a short set-up it runs six parts: how it's
+  used, what would hurt, who else uses it, where things live and who runs them, how each part is
+  protected, and what we have and what's still open. Each part ends with a read-back you correct
+  before anything from it is written. A class from the platform's catalogue is written only on
+  your plain yes. With your consent, the model is saved to the platform at the end of each part,
+  so you can correct the picture in the editor; the interview reads your edits back at the start
+  of the next part. You can pause at the end of any part and resume with the model's path. Before
+  the sign-off it writes `open-questions.md`, the open items grouped by who can answer, and the
+  Dethereal server counts the key protections on the parts that matter most
+  (`validate_model_json` `include: ['interview']`). A signed-off interview is a quick model, never
+  REVIEWED; `/dethereal:threat-model --full` takes it further. The interview's record,
+  `.dethereal/interview.json`, holds no person's name and no secret value, and is committed with
+  the model. See the Dethereal guide, *Building a Model by Interview*.
 
 ### Changed
 
@@ -146,6 +171,79 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and an accepted edge already in the local files reads `In the model and in the files`.
 - **Dethereal: a pulled hidden-edge flow this machine did not accept passes the push's lint** with no
   stubs step: the fields its hidden-edge class declares count as declared.
+- **Dethereal: after an interview, Step 8 writes what your answers stated.** On a model built
+  with `/dethereal:interview`, a `--full` run's enrichment agent writes into empty fields what
+  your answers there state, without asking again: basis `[answer]`, or `[stated default]` for a
+  provider default you accepted, each with a quoted basis of at most 12 of your words, a person's
+  name written as their role. It writes only what an answer states, sentence by sentence and never
+  a hedged one, on the element the answer is about, and a list only when you named all of it. It
+  never writes on an element you skipped, planned or left undecided, never asset criticality or
+  the crown-jewel mark, and never against a value cited from a file: that disagreement is shown as
+  a divergence. A newer answer of yours replaces such a value, in a line naming it. See the
+  Dethereal guide, *Step 8: Enrichment*.
+- **Dethereal: the Step 8 relay turn asks only what changes the analysis.** Instead of every row
+  of every relay file, it shows, gathered across the files: red flags and the divergences that
+  block a value, the values written in the secure direction, the credential rows still open, the
+  mapping and boundary rows that need you, build and registries, the crown jewels' criticality,
+  the documentation claims and one Counts table. It names the files, which hold every row. The
+  open fields are shown only after a Gate 3 loop back, or on a quick model. A plain "accept" keeps
+  what was written and writes no pre-fill; "accept the pre-fills" writes only the cited rows shown,
+  a divergence is written only when you name it, a document's claims only on a yes for that
+  document, and a crown jewel's high, medium or low becomes its `asset_criticality`. See the
+  Dethereal guide, *One relay turn*.
+- **Dethereal: a party that calls into the system gets a boundary of its own.** A scheduler
+  calling a route the internet can reach, a webhook sender or a callback is never Trusted
+  external, and never shares a boundary with a provider's managed services. When the hierarchy
+  check finds one inside an internal boundary, its row moves it to a boundary of its own; a
+  boundary of external entities that holds one is proposed as Open internet. Gate 1 flags a
+  Trusted external (`VENDOR`) boundary that holds a non-external component or a nested boundary.
+
+### Fixed
+
+- **An empty list is saved and stored as an answer.** An attribute such as
+  `"monitoring_tools": []` ("nothing watches it") is now kept as one key holding `[]`, at any
+  depth, and read back as `[]`. Before, dt-core left it out when it flattened an element's
+  answers, so a push did not send it, and the platform's editor dropped it, including a stored
+  one when the element's other answers were saved; the field then read as unanswered. Now dt-core
+  keeps it, and the editor saves an emptied list as `[]`.
+- **`@dether.net/dethereal`: empty lists and the values of an element without a class survive a
+  push and a pull.** In the write-back after a push, and on a pull into a folder that already
+  holds the model, an empty list your files hold is put back where the platform's element, with
+  the same class, has no value for that key; the next push sends it again. A key the platform
+  holds keeps the platform's value. An element with no class, in your files and on the platform,
+  keeps its values, which the platform cannot hold until it has a class; before, its attribute
+  file was removed. The push or pull warns once per such element, naming the values. When the
+  platform has given the element a class since, the values whose keys it lacks are put back under
+  that class for the next push: push before you pull again. See the Dethereal guide, *Empty Lists
+  Stay in Your Files* and *Elements Without a Class*.
+- **`@dether.net/dethereal` on OpenCode: every command a person starts is in the palette.**
+  OpenCode lists only command files, not skills, so most of the commands the guides and footers
+  name were missing. Each one now has its own command (`/dethereal-<name>`); the skills only
+  another command starts get none.
+
+### Known issues
+
+Known limits of `/dethereal:interview` in `@dether.net/dethereal` 0.8.0:
+
+- **A fact about one person can spread to a group.** The interview may sometimes write what you
+  said about your own account into a part's description as if it held for everyone who uses that
+  part: "I get an Authenticator push" can become "users sign in with a push". It never sets a
+  protection value this way. **Workaround:** check the descriptions in the read-backs or on the
+  platform, and correct any you did not say.
+- **A stated protection can be left open.** When an answer comes in reply to a question about
+  something else, the interview may record the protection as not known instead of taking your
+  answer; it then shows as an open question. **Workaround:** answer it again, or set it in the
+  editor.
+- **Codex and OpenCode, after a pause:** resuming in a new session may skip the short recap of
+  where you left off. The interview still asks your pending question, and any edit you made on the
+  platform, first.
+- **Codex and OpenCode, after a context compaction:** the interview may carry on from the
+  conversation's summary without reading the model files again. **Workaround:** if an answer looks
+  out of step with the picture, run the interview command with the model's path
+  (`$dethereal:interview <model-path>` or `/dethereal-interview <model-path>`) to pick it up
+  cleanly.
+- **Claude Code display:** a short message just before a question may show as a one-line summary.
+  Read-backs and questions are always shown in full.
 
 ## [0.18.0] - 2026-11-23
 

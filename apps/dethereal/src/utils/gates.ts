@@ -1206,6 +1206,77 @@ export function priorityGaps(input: GateInput): PriorityGaps | 'not_computed' | 
   return out.c2 || out.c8 ? out : undefined
 }
 
+/** One floor key on one element of C8's population, as C8 reads it. */
+export interface FloorFieldState {
+  kind: 'component' | 'flow'
+  id: string
+  key: string
+  /** 'missing': absent, null or of the wrong type; 'placeholder': a stand-in C8 refuses. */
+  state: 'ok' | 'missing' | 'placeholder'
+  /** `encryption_at_rest: "not_applicable"` on a component that may answer it (C8 passes it). */
+  notApplicable?: true
+}
+
+/** C8's population — the Tier 1–2 components and the flows with one at an end — with the state of every floor key on it. */
+export interface FloorPopulation {
+  components: StructureComponent[]
+  flows: DataFlow[]
+  /** One state per floor key per element: an element listed twice is counted once. */
+  fields: FloorFieldState[]
+  /** Gate 1's unzoned components, with their tiers: an unzoned component can still be Tier 1–2. */
+  unzoned: Array<{ id: string; tier: Tier }>
+}
+
+/** The floor keys of C8's population, each as C8 judges it, also by element: C8 itself is computed from this. */
+function floorFields(m: Model): Omit<FloorPopulation, 'unzoned'> & { byElement: Map<string, FloorFieldState[]> } {
+  const { templates } = m.input.classTemplates
+  const typed = (v: unknown, t: string): boolean =>
+    t === 'string' ? typeof v === 'string' : t === 'boolean' ? typeof v === 'boolean' : Array.isArray(v)
+  const fields: FloorFieldState[] = []
+  const byElement = new Map<string, FloorFieldState[]>()
+  const add = (f: FloorFieldState) => {
+    fields.push(f)
+    const at = `${f.kind}\u0000${f.id}`
+    const list = byElement.get(at)
+    if (list) list.push(f)
+    else byElement.set(at, [f])
+  }
+  for (const c of m.tier12) {
+    if (byElement.has(`component\u0000${c.id}`)) continue
+    const a = m.attrs('components', c.id)
+    for (const [k, t] of Object.entries(FLOOR_KEYS)) {
+      let state: FloorFieldState['state'] = 'ok'
+      let notApplicable = false
+      if (!present(a, k) || !typed(a[k], t)) state = 'missing'
+      else if (k === 'encryption_at_rest' && isNotApplicable(a[k])) {
+        if (mayAnswerNotApplicable(c, templates)) notApplicable = true
+        else state = 'placeholder'
+      } else {
+        const schema = c.classData?.id ? templates.get(c.classData.id)?.schema[k] : undefined
+        if (isGateStandIn(a[k], k, schema)) state = 'placeholder'
+      }
+      add({ kind: 'component', id: c.id, key: k, state, ...(notApplicable ? { notApplicable: true as const } : {}) })
+    }
+  }
+  const tier12Ids = new Set(m.tier12.map((c) => c.id))
+  const flows = m.flows.filter((f) => tier12Ids.has(f.source?.id) || tier12Ids.has(f.target?.id))
+  for (const f of flows) {
+    if (byElement.has(`flow\u0000${f.id}`)) continue
+    const v = m.attrs('dataFlows', f.id).encryption_in_transit
+    const schema = f.classData?.id ? templates.get(f.classData.id)?.schema.encryption_in_transit : undefined
+    const state = typeof v !== 'string' ? 'missing' : isGateStandIn(v, 'encryption_in_transit', schema) ? 'placeholder' : 'ok'
+    add({ kind: 'flow', id: f.id, key: 'encryption_in_transit', state })
+  }
+  return { components: m.tier12, flows, fields, byElement }
+}
+
+/** C8's population and the state of every floor key on it, for the interview's counts. */
+export function floorPopulation(input: GateInput): FloorPopulation {
+  const m = buildModel(input)
+  const { components, flows, fields } = floorFields(m)
+  return { components, flows, fields, unzoned: m.tiers.unzoned.map((id) => ({ id, tier: m.tiers.tierOf.get(id) ?? 3 })) }
+}
+
 function buildModel(input: GateInput): Model {
   const mappedIds = crownJewelIds(input.scope.scope)
   const flows = ordinaryFlows(input)
@@ -1492,37 +1563,24 @@ function gate3(m: Model, waived: Waived = new Map()): {
 
   // C8 — the literal six-attribute floor on Tier 1–2.
   {
-    const typed = (v: unknown, t: string): boolean =>
-      t === 'string' ? typeof v === 'string' : t === 'boolean' ? typeof v === 'boolean' : Array.isArray(v)
-    /** 'ok', 'missing' (absent or of the wrong type) or 'placeholder'. */
-    const floorState = (c: StructureComponent, k: string, a: Record<string, unknown>, t: string): 'ok' | 'missing' | 'placeholder' => {
-      if (!present(a, k) || !typed(a[k], t)) return 'missing'
-      if (k === 'encryption_at_rest' && isNotApplicable(a[k])) return mayAnswerNotApplicable(c, templates) ? 'ok' : 'placeholder'
-      const schema = c.classData?.id ? templates.get(c.classData.id)?.schema[k] : undefined
-      return isGateStandIn(a[k], k, schema) ? 'placeholder' : 'ok'
-    }
+    const { flows, byElement } = floorFields(m)
+    const of = (kind: FloorFieldState['kind'], id: string, st: FloorFieldState['state']) =>
+      (byElement.get(`${kind}\u0000${id}`) ?? []).filter((f) => f.state === st).map((f) => f.key)
     const badComponents = m.tier12.flatMap((c) => {
-      const a = m.attrs('components', c.id)
-      const states = Object.entries(FLOOR_KEYS).map(([k, t]) => [k, floorState(c, k, a, t)] as const)
-      const missing = states.filter(([, st]) => st === 'missing').map(([k]) => k)
-      const placeholder = states.filter(([, st]) => st === 'placeholder').map(([k]) => k)
+      const missing = of('component', c.id, 'missing')
+      const placeholder = of('component', c.id, 'placeholder')
       return missing.length || placeholder.length ? [failure(m, c.id, gapDetail(missing, placeholder), { missing, placeholder })] : []
     })
-    const tier12Ids = new Set(m.tier12.map((c) => c.id))
-    const flows = m.flows.filter((f) => tier12Ids.has(f.source?.id) || tier12Ids.has(f.target?.id))
     const badFlows = flows.flatMap((f) => {
-      const a = m.attrs('dataFlows', f.id)
-      const v = a.encryption_in_transit
-      const schema = f.classData?.id ? templates.get(f.classData.id)?.schema.encryption_in_transit : undefined
-      if (typeof v !== 'string') {
+      if (of('flow', f.id, 'missing').length) {
         // C3 reads the class's own transit field; C8's floor key is literal, so a flow with only the alias fails here.
-        const aliases = transitAliasesOnly(a)
+        const aliases = transitAliasesOnly(m.attrs('dataFlows', f.id))
         return [{
           ...failure(m, f.id, `${gapDetail(['encryption_in_transit'], [])}${aliases.length ? ` (set under ${aliases.join(', ')}: write encryption_in_transit beside it)` : ''}`, { missing: ['encryption_in_transit'] }),
           ...(aliases.length ? { alias_present: aliases } : {}),
         }]
       }
-      return isGateStandIn(v, 'encryption_in_transit', schema) ? [failure(m, f.id, gapDetail([], ['encryption_in_transit']), { placeholder: ['encryption_in_transit'] })] : []
+      return of('flow', f.id, 'placeholder').length ? [failure(m, f.id, gapDetail([], ['encryption_in_transit']), { placeholder: ['encryption_in_transit'] })] : []
     })
     population.C8 = m.tier12.length + flows.length
     finish('C8', badComponents.length === 0 && badFlows.length === 0,
@@ -1721,6 +1779,9 @@ function gate1(m: Model): Record<string, GateCheck> {
     const cs = b.components ?? []
     return cs.some((c) => m.tiers.externals.has(c.id)) && cs.some((c) => !m.tiers.externals.has(c.id))
   })
+  // Trusted external holds outside parties only: a non-external component or a boundary inside one takes VENDOR with it.
+  const vendorHolding = m.boundaries.filter((b) =>
+    m.tiers.boundaryZone(b.id) === 'VENDOR' && ((b.boundaries ?? []).length > 0 || (b.components ?? []).some((c) => !m.tiers.externals.has(c.id))))
   const securityKeys = ['encryption_in_transit', 'auth_failure_mode', 'required_credentials', ...TRANSIT_ALIASES]
   const unprotected = m.cross.filter((f) => {
     if (Array.isArray(f.controls) && f.controls.length > 0) return false
@@ -1736,6 +1797,8 @@ function gate1(m: Model): Record<string, GateCheck> {
       single.map((b) => failure(m, b.id)), 'Check whether each listed boundary needs refining or merging.'),
     mixed_external_boundaries: warn(mixed.length === 0, `${mixed.length} boundaries mixing external entities with internal components`,
       mixed.map((b) => failure(m, b.id)), 'Move external entities into their own boundary outside the internal zone.'),
+    vendor_boundaries_holding_internal: warn(vendorHolding.length === 0, `${vendorHolding.length} Trusted external (VENDOR) boundaries holding a non-external component or a nested boundary`,
+      vendorHolding.map((b) => failure(m, b.id)), "Move the team's own parts and any nested boundary out: Trusted external holds only the outside parties a vetted provider runs."),
     unprotected_cross_boundary_flows: warn(unprotected.length === 0, `${unprotected.length} cross-boundary flows without a recorded security control`,
       unprotected.map((f) => failure(m, f.id)), 'Record the controls or security attributes the listed flows have, as observed.'),
     unzoned_components: warn(m.tiers.unzoned.length === 0, `${m.tiers.unzoned.length} non-external components in no declared or inherited zone`,

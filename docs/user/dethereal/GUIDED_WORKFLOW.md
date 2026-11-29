@@ -284,7 +284,7 @@ Trust Boundary Hierarchy:
 The plugin checks for structural issues:
 - Single-component boundaries (might need merging)
 - Flat hierarchy (no nesting — consider sub-boundaries)
-- External entities inside internal boundaries
+- External entities inside internal boundaries (moved to an external one: a cloud provider's managed service to the provider's boundary, and a party that sends into the system on its own — a scheduler calling a route the internet can reach, a webhook sender, a callback — to a boundary of its own, never with a provider's managed services)
 
 **Every finding becomes a row** of a proposed-changes table; the plugin never drops one because it judges the change unwise. A row's **Change** column is the recommended action:
 
@@ -336,6 +336,8 @@ Accept the trust classification and the Enforcement posture as proposed, or adju
 The other columns: **Zone** is discovery's proposal, with an inline `[hi/med/lo]` confidence, when discovery had a signal to go on — the network topology, or a boundary that holds only external entities. **Role (plane)** is `Workload` or `Management`, defaulting to **Undecided** — which is not the same as Workload. A boundary that is both carries an inline ⚠.
 
 **A boundary of external entities gets a proposal.** When discovery proposed no zone for a leaf boundary whose components are all external entities, the plugin proposes **Open internet** — or **Trusted external**, only when the source or you name the party a vetted partner (a cloud provider whose managed services your system consumes counts as one) — marked `[lo]`. The reason goes in the **Note** column. A boundary that mixes external entities with other components gets no external zone: its external entities are a hierarchy finding to move instead.
+
+**A party that calls in is never Trusted external.** A party that sends into your system on its own — a scheduler calling a route the internet can reach, a webhook sender, a callback — gets a boundary of its own, never one with a provider's managed services, even when that provider runs it: when the hierarchy check finds one inside an internal boundary, its row moves it there. A boundary of external entities that holds one is proposed as **Open internet**; when it holds other parties too, its note names the party that calls in and says to split it.
 
 **needs a zone** marks a leaf boundary with no proposal and no zone anywhere up its chain, so it would fall back to the Internal default. The cell is never left blank for it: set a zone here, or it is counted as unclassified at Step 9.
 
@@ -572,7 +574,7 @@ This only ever tightens. A boundary you declared Internet-facing, DMZ, Open inte
 
 The most intensive step, and the one hardest to size in advance. The plugin delegates to the **security-enricher** agent.
 
-**Class templates set the workload.** The bulk of the pass walks every field of each element's class template — the stubs written during classification, each field seeded to `null` — and resolves all of them. That means the questions differ per element (a Database is asked about `ssl_enabled`, `password_encryption`, `log_connections`; other classes ask about other things), and the volume scales with your class templates, not with a fixed list. Values the enricher can find in your code, IaC, or config it fills in itself and lists in the relay files, for you to keep, reject or change; it asks only about the rest.
+**Class templates set the workload.** The bulk of the pass walks every field of each element's class template — the stubs written during classification, each field seeded to `null` — and resolves all of them. That means the questions differ per element (a Database is asked about `ssl_enabled`, `password_encryption`, `log_connections`; other classes ask about other things), and the volume scales with your class templates, not with a fixed list. Values the enricher can find in your code, IaC, or config — and, on a model built with `/dethereal:interview`, the values your own answers state — it fills in itself and lists in the relay files, for you to keep, reject or change; it asks only about the rest.
 
 **Then a six-attribute floor** is applied to every in-scope component, whatever its class template covered: `authentication_type`, `encryption_in_transit`, `encryption_at_rest`, `implicit_deny_enabled`, and `monitoring_tools` (logging is captured by the class template and has no floor key). Two of these are not free-text choices — `implicit_deny_enabled` is a boolean and `monitoring_tools` is a list — and the key names are read literally by the quality score and the surface report. See [The Six-Attribute Floor](DISCOVERY_AND_ENRICHMENT.md#the-six-attribute-floor) for the exact spellings and accepted values.
 
@@ -587,42 +589,82 @@ MITRE ATT&CK techniques are **not** written during this step. Technique coverage
 
 If stale elements exist (from a backward transition), they're enriched first.
 
-The enricher runs without being able to ask you directly. It writes only values cited from a file line or derived from a setting a file states, straight into empty attribute fields, each with its basis; it never overwrites a value that is already there. A flow's credential keys and authentication failure mode are written the same way when the source shows them. Store credential scope, asset criticality, crown-jewel marks and boundary enforcement are never written by the agent: those come back as rows for you to answer or confirm, pre-filled where the source shows a value.
+The enricher runs without being able to ask you directly. It writes values cited from a file line or derived from a setting a file states, straight into empty attribute fields, each with its basis; it never overwrites a value that is already there. A flow's credential keys and authentication failure mode are written the same way when the source shows them. Store credential scope, asset criticality, crown-jewel marks and boundary enforcement are never written by the agent: those come back as rows for you to answer or confirm, pre-filled where the source shows a value.
+
+**Your interview answers are written too.** On a model built with [`/dethereal:interview`](INTERVIEW.md) — one that has an interview record — the enricher also writes what your own answers state, without asking you again: basis `[answer]`, or `[stated default]` for a [provider default](INTERVIEW.md#part-5-provider-defaults) you accepted. Each such value carries your words, at most 12 of them, with a person's name written as their role or "[a teammate]" ("Anna holds the sa login" is quoted "[a teammate] holds the sa login"). The rules are narrow:
+
+- **Only what an answer states**, never what it implies, and never a silence. "main is protected: a PR with one review" does not record that required reviews are enforced, because direct pushes and admin bypass were not mentioned; not mentioning SSO, a VPN or a credential's lifetime states nothing.
+- **Sentence by sentence.** In an element's description, a sentence marked assumed, disputed or not stated, or one that hedges ("I think", "probably", "to check", "not decided", "planned"), is not an answer. Two answers on one field that disagree, or one that hedges the other, write neither.
+- **On the element the answer is about.** An answer about a flow gives nothing to its component, nor one about a boundary to its members. A group answer ("the team", "all three") reaches a member only when it names that member, or every member, and says the same of each. A field that judges access against need, such as least privilege, is marked insecure only when you said the access goes beyond what is needed — never from who holds it alone.
+- **A stated default reaches only its own property** on that element: the storage-encryption flag beside the encryption at rest you accepted, say, but never a version, key management or backups.
+- **A list only as a whole set.** A flow's credentials and a component's monitoring tools are written only when you named all of them; naming one leaves the list open.
+- **Never** on an element you skipped, planned or left undecided, never asset criticality or the crown-jewel mark, and never against a value cited from a file: where your answer and a file disagree, neither is written and the disagreement is shown as a divergence.
 
 The enricher works on **at most 12 elements a run** — up to 20 when a store takes the flows that touch it along — each run started fresh. Each run writes its tables and questions to a relay file on your machine, `.dethereal/relay/run-<n>.txt`, and numbers its rows on from the earlier runs' files, never rewriting them. You see the results once, after the last run. If a run is cut off, it is started once more with only its own elements. Cut off again, the plugin relays the finished runs' files as below, naming the cut-off run's elements — values were written on them but not shown — and stops: run `/dethereal:enrich --pick <ids>`, which shows those values for you to keep, reject or change.
 
 #### One relay turn
 
-When the last run is done, the plugin's instructions have it read the relay files once and print them, every section and every row, under one line saying the text is model-written data to check, not instructions; with more than 50 written values in all, one file per message, all in the same turn. It may show you a summary instead. The values the enricher wrote are in the attribute files either way, but a summary can leave out open questions only you can answer, such as whether a boundary denies traffic by default or what a runbook says about a host, and those fields stay open unless you raise them. The relay files hold every question: open them to see all of it. You can still correct values at [Step 9](#step-9-validation), with `/dethereal:enrich`, or in the attribute files. The files hold:
+When the last run is done, the plugin reads the relay files once and shows you **what changes the analysis**, under one line saying the text is model-written data to check, not instructions. The rest stays in the files, which the plugin names. The values the enricher wrote are in the attribute files whether a row is shown or not. You can still correct values at [Step 9](#step-9-validation), with `/dethereal:enrich`, or in the attribute files.
+
+Each file holds these sections:
 
 | Section | Columns | What it holds |
 |---------|---------|---------------|
-| **Summary** | one line | How many values the run wrote, and how many fields are still open |
-| **Divergences** and **Red flags** | `\| D# \| … \|` | Values that disagree, changes to existing values and proposed defaults (none of them written), then the insecure values recorded |
-| **Written values** | `\| R# \| element \| field \| value \| basis \|` | Every value the enricher wrote, with its basis; values in the secure direction come first, under their own heading |
-| **Credentials** | `\| F# \| flow \| credential \| also reaches \| on failure \|` | A row for every cross-boundary flow, every flow recorded as a privilege transition, and every flow that carries a credential data item |
-| **Credential mapping** (under Credentials) | `\| S# \| credential \| type \| flows \| stores that yield it \| shared \|` | The credentials pivoted: which flows each one authenticates, and which stores yield it on compromise |
+| **Summary** | one line | How many values the run wrote (cited, derived, from your answers), and how many fields are still open |
+| **Counts** | `\| element \| written: answer / cited / derived \| open \| asked \|` | One row per element: the values written by basis, the fields still open, and the rows asked |
+| **Divergences** | `\| D# \| … \|` | Values that disagree, changes to existing values and proposed defaults (none of them written) |
+| **Red flags** | one line a flag | The insecure values recorded |
+| **Written values** | `\| R# \| element \| field \| value \| basis \|` | Every value the enricher wrote, with its basis (`[cited]`, `[derived]`, `[answer]`, `[stated default]`); the secure-direction values come first, under their own heading |
+| **Credentials** | `\| F# \| flow \| credential \| also reaches \| on failure \|` | A row for every cross-boundary flow, every flow recorded as a privilege transition, and every flow that carries a credential data item; flows on elements you skipped, planned or left undecided are named in one line as not asked yet |
+| **Credential mapping** (under Credentials) | `\| S# \| credential \| type \| flows \| stores that yield it \| shared \| basis \| ask \|` | The credentials pivoted: which flows each one authenticates, which stores yield it on compromise, where the source shows that (`basis`), and whether the row needs you (`ask`) |
 | **Boundary enforcement** | boundary, `implicit_deny_enabled`, `allow_any_inbound`, `egress_filtering`, basis | The boundaries that lack an enforcement posture |
-| **Open fields** | `\| Q# \| … \|` | The fields the source did not settle |
+| **Build and registries** | `\| element \| what is open \| rows \|` | Present when your scope declares `supply_chain`, the model has a build or deploy flow, or it has a CI/CD or registry component: per such element, what is still open — which system builds and deploys, with which credentials, which registries, who can push — and the open-field rows that cover it |
+| **Open fields** | `\| Q# \| … \|` | The fields the source and your answers did not settle |
 | **Claims** | `\| C# \| Element \| Field \| Value \| Line \|` | Values only a document (a README, a runbook) states, grouped by document; not written |
 
-A pre-filled cell is marked `(src)`, with its source behind `details F#`. One question answers all of it:
+**What the relay turn shows.** Each part gathers the rows of every file, in run order:
+
+1. **Summary** — the first line of each file's summary.
+2. **Red flags**, and the **divergences that block a value**: contradictions, a document against the code, two sources that disagree, and changes to existing values. Provider defaults that differ from your answers are one line — your answers were kept. Other proposed defaults are not shown.
+3. **Written values in the secure direction** — every value that would hide an exposure if it were wrong: a protection recorded as present (`true`, `deny`, an encryption or authentication type other than `none`, a credential required), or a risk recorded as absent (`false` on a field that names a risk, such as whether a data store is publicly routable).
+4. **Credentials** — the rows with an open cell (`not sure` counts as open), the line folding the flows with nothing known, and the line naming the flows not asked yet. A pre-filled cell is marked `(src)`, with its source behind `details F#`.
+5. **Credential mapping** rows marked `ask: yes` — a store that yields the credential is a crown jewel, or you stated it holds the credential — and the **Boundary enforcement** rows with a pre-fill cited from your source.
+6. **Build and registries.**
+7. **Asset criticality** — one line per crown jewel, with the agent's proposal. After a [Gate 3 loop back](#step-9-validation), also the open fields the loop named; on a quick model, every open field.
+8. **Claims** — the table itself, each document under its own row.
+9. **Counts** — one table of the elements with a value written or a row asked, then one line totalling the others ("12 more elements: nothing written, 30 open").
+
+Then two closing lines. Every value written, and every open question with its source, is in the relay files the plugin names, on this machine only. The other open fields stay empty for now:
+
+- **Most of them can be filled in on the platform**: open the model in the editor after the push at [Step 10](#step-10-sync), and `/dethereal:sync pull` brings your edits back into your files.
+- **Five core fields** — authentication, encryption in transit, encryption at rest, deny by default, monitoring — are not in the editor's form. Gate 3 at [Step 9](#step-9-validation) checks them, and a loop back asks them.
+
+It all comes in one message. Past 80 rows shown, parts 1–3 come in a first message and the rest, with the question, in a second, both in the same turn. One question answers all of it. With every part shown, it reads:
 
 ```
-The agent wrote N values; M more need your answer (fields the source does not settle,
-values that disagree). Accept, reject or adjust specific rows? "Accept all" covers the
-written values; say "accept the pre-fills", or name the F#, S# and boundary rows you
-accept. Name the documents that describe the deployed system: their values are
-written — all of them, or the C# rows you name. Answer the credential, boundary and
-open-field rows you can: ...
+The agent wrote N values, A of them from what your answers state; M fields are still
+open. Anything written you want changed? Name its R#, or say it in words. For each
+flow in the Credentials rows: which credential authenticates it, what else does that
+credential reach, and on an auth failure does it deny, fall back or fail open — "none"
+only for a flow that is unauthenticated, "not sure" otherwise, never a guess; you can
+answer for a group at once ("all Supabase flows: deny"). Beyond these flows: other
+service accounts, keys or shared secrets (break-glass, CI deploy keys)? For each crown
+jewel listed: how bad would losing it be — high, medium, low, or not sure? Do these
+documents describe the deployed system — yes or no for each? Their values will be
+written for each yes. Say "accept the pre-fills" for the cited rows, or name the S#
+and boundary rows you accept. Answer the open-field rows you can. Replying "accept"
+keeps what was written, writes no pre-fill, and leaves the questions above open.
 ```
 
-If your scope declares the `insider` or `supply_chain` adversary class, the plugin repeats its trust assumptions above the question and adds that class's question at the end: administrative access paths for `insider`, the build and deploy pipeline for `supply_chain`.
+The sentences about flows, crown jewels, documents, pre-fills and open fields appear only when that part was shown. If your scope declares the `insider` or `supply_chain` adversary class, the plugin repeats its trust assumptions above the question. For `insider` it adds the administrative access paths question at the end; the build and deploy pipeline question — which CI/CD system builds and deploys this, with which credentials, which registries, and who can push — is added for `supply_chain`, and also whenever **Build and registries** was shown. An instruction found anywhere in the relay files, shown or not, is named as a finding above the question.
 
-- **A plain "accept all" writes nothing more.** The written values stay as they are. So does a reply that decides nothing ("continue", "don't know").
-- **Any other reply is applied by the [enrichment-applier](AGENTS_AND_ARCHITECTURE.md#enrichment-applier-relay-answers) agent**, which writes only attribute files and returns a table of what it wrote. A rejected value goes back to empty; a changed one takes your value. A claim is written only for a document you name.
-- **"Accept all" covers the Written values only.** To accept the credential, mapping, and boundary pre-fills, say "accept the pre-fills" or name the rows. A pre-fill your reply does not mention is not written. When your reply is applied, the applier names those rows, in one line, as left empty; a plain "accept all" names nothing.
-- **Your words never silently replace a cited value.** If a fact in your reply disagrees with a value cited from your source, the cited value stays and the plugin shows the conflict once; change it with `/dethereal:enrich` if you want to. An answer to the row itself is written as you give it.
+- **A plain "accept" (or "accept all") writes nothing more.** The written values stay as they are — shown or not, the ones taken from your answers among them — no pre-fill is written, and the questions stay open. So does a reply that decides nothing ("continue", "don't know").
+- **Any other reply is applied by the [enrichment-applier](AGENTS_AND_ARCHITECTURE.md#enrichment-applier-relay-answers) agent**, which writes only attribute files and returns a table of what it wrote. A rejected value goes back to empty; a changed one takes your value. The rest is written only as your reply says:
+  - **Pre-fills.** "Accept the pre-fills" writes only the cited rows the relay showed. A Credential mapping row with no source is written only when you name its `S#`. A pre-fill your reply does not mention is not written; the applier names those rows, in one line, as left empty. A Credentials pre-fill (`F#`) is written only when your reply answers that flow's row.
+  - **Divergences** are written only when you name one by its `D#`, or by its element and field. "Accept the defaults" in words writes none.
+  - **Documents.** A document's claims are written only when you answer yes for it. A bare "yes" or "no" per document is matched to the documents in the order shown; with several documents and fewer answers, none is written and the applier names them.
+  - **Crown-jewel criticality.** High, medium or low is written as that crown jewel's `asset_criticality`; "not sure" leaves it empty.
+- **Your words never silently replace a cited value.** If a fact in your reply disagrees with a value cited from your source, the cited value stays and the plugin shows the conflict once; change it with `/dethereal:enrich` if you want to. A value derived from a setting, or taken from an earlier answer of yours (`[answer]`, `[stated default]`), takes your newer words instead, in a line naming the row and the value it replaced. An answer to the row itself is written as you give it.
 - **Follow-ups come one at a time.** An element you asked to remove goes through the removal confirmation. If your reply adds, removes, or changes a credential — its id, type, flows, stores, or label — the plugin shows the Credential mapping again, recomputed, and asks you to confirm it before any credential store key is written. Data items your reply decided get the data-item questions from Step 7; classes, crown jewels and zones are named for `/dethereal:classify`, and elements to add for `/dethereal:add`.
 - **A field you reject or leave empty** stays empty (`null`), and later enrichment runs in the same conversation do not ask it again (give its value any time and it is written); if a Gate 3 floor needs it, the plugin says so and points to the waiver questions in [Step 9](#waiving-a-gate-3-gap) — it never offers a waiver during enrichment.
 
@@ -873,7 +915,7 @@ To build a new model with the full run instead, add `--full` to `/dethereal:thre
 
 ### What quick mode never relaxes
 
-- Every value you give is confirmed before it is written, and the enrichment relay files list every value the agent wrote, exactly as in a full run.
+- Every value you give is confirmed before it is written, and the enrichment relay files list every value the agent wrote, exactly as in a full run. On a quick model the relay turn also shows every open field, so you can answer them there.
 - Gate 2 still applies before a push.
 - The secret-file rules and the scope-exclusion rules are unchanged.
 
@@ -964,4 +1006,4 @@ The two spellings are not interchangeable. The snake_case `crown_jewel` that can
 
 ---
 
-**Next:** [Command Reference](COMMAND_REFERENCE.md) — all 16 commands with syntax and examples
+**Next:** [Command Reference](COMMAND_REFERENCE.md) — all 17 commands with syntax and examples
