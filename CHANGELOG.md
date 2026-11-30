@@ -197,6 +197,17 @@ issues*. Dethereal is published separately from this release.
   check finds one inside an internal boundary, its row moves it to a boundary of its own; a
   boundary of external entities that holds one is proposed as Open internet. Gate 1 flags a
   Trusted external (`VENDOR`) boundary that holds a non-external component or a nested boundary.
+- **Reports carry the Dethernety brand when the installation has none of its own.** A report
+  exported from such an installation prints the name "dethernety", a link to https://dether.net
+  and the Dethernety logo, with the note that the brand was applied when it was exported. An
+  installation's own brand (`BRANDING_FILE`; `branding/` in the BYODt bundle) replaces it
+  completely. A brand file the platform refused or could not read also gives the default, and its
+  start-up log line now ends `reports carry the default Dethernety brand, not yours` (a missing
+  file: `reports carry the default Dethernety brand`). A report stays unbranded only when the
+  browser cannot read the configuration. `/config` still carries `branding: null` without an
+  installation brand. The report kit stays at version 1: `brand()` returns the installation's
+  brand, or the Dethernety brand when it has none, and `null` only when the brand cannot be read.
+  See the Configuration guide, *Report branding*.
 
 ### Fixed
 

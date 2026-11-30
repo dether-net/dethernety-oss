@@ -35,8 +35,8 @@ const brandLogoUrl = (hash: string) => `/branding/logo/${hash}`;
 /**
  * The installation's brand: read once at start-up from the file `BRANDING_FILE` names, and held in
  * memory. Whoever runs the installation edits the file; a change applies on restart. A missing or bad
- * file is logged and leaves the platform unbranded: nothing here throws, because a refusal at start-up
- * would stop the platform for a cosmetic file.
+ * file is logged and leaves reports with the default Dethernety brand: nothing here throws, because a
+ * refusal at start-up would stop the platform for a cosmetic file.
  */
 @Injectable()
 export class BrandingService implements OnModuleInit {
@@ -56,7 +56,7 @@ export class BrandingService implements OnModuleInit {
       this.loaded = await this.read(file);
     } catch (error) {
       this.logger.warn(
-        `Brand file ${file} could not be read (${(error as NodeJS.ErrnoException).code ?? (error as Error).message}); reports are unbranded`,
+        `Brand file ${file} could not be read (${(error as NodeJS.ErrnoException).code ?? (error as Error).message}); reports carry the default Dethernety brand, not yours`,
       );
       this.loaded = null;
     }
@@ -66,16 +66,16 @@ export class BrandingService implements OnModuleInit {
     const json = await readRegularFile(file, BRAND_JSON_MAX_BYTES);
     if (json.kind === 'absent') {
       // Not a warning: an installation that keeps the brand in a mounted folder sets BRANDING_FILE before it has one.
-      this.logger.log(`Brand file ${file} does not exist; reports are unbranded`);
+      this.logger.log(`Brand file ${file} does not exist; reports carry the default Dethernety brand`);
       return null;
     }
     if (json.kind === 'refused') {
-      this.logger.warn(`Brand file ${file} refused: ${json.reason}; reports are unbranded`);
+      this.logger.warn(`Brand file ${file} refused: ${json.reason}; reports carry the default Dethernety brand, not yours`);
       return null;
     }
     const parsed = parseBrandJson(json.bytes.toString('utf8'));
     if (parsed.kind === 'refused') {
-      this.logger.warn(`Brand file ${file} refused: ${parsed.reason}; reports are unbranded`);
+      this.logger.warn(`Brand file ${file} refused: ${parsed.reason}; reports carry the default Dethernety brand, not yours`);
       return null;
     }
     if (parsed.ignoredKeys.length) {
@@ -122,7 +122,7 @@ export class BrandingService implements OnModuleInit {
     }
   }
 
-  /** What `/config` carries: null when the installation is unbranded. */
+  /** What `/config` carries: null when the installation has no brand of its own. */
   publicConfig(): BrandingConfig | null {
     if (!this.loaded) return null;
     const { brand, logo } = this.loaded;

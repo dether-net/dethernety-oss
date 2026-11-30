@@ -321,7 +321,8 @@ export class EnvironmentVariables {
   EMBEDDING_MODEL_DIR?: string;
 
   // The installation's brand file (brand.json). Its content is checked at start-up by the branding service,
-  // which logs a bad file and carries on unbranded, so only the setting's type is checked here.
+  // which logs a bad file and leaves reports with the default Dethernety brand, so only the setting's type is
+  // checked here.
   @IsOptional()
   @IsString()
   BRANDING_FILE?: string;

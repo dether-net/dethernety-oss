@@ -499,7 +499,7 @@ application's trust base.
 
 **Source:** `apps/dt-ui/src/reporting/` (`index.ts` holds the `ReportingKit` interface)
 
-The report kit gives a module what it needs to export a report: the installation's brand, a print-ready frame around the module's own sections, the model diagram, the analysis's report details, and the download. Each module that uses it gets the same cover, page furniture and file handling, so no module builds its own.
+The report kit gives a module what it needs to export a report: the installation's brand (or the default Dethernety brand), a print-ready frame around the module's own sections, the model diagram, the analysis's report details, and the download. Each module that uses it gets the same cover, page furniture and file handling, so no module builds its own.
 
 The kit is one frozen object per page. It is reachable two ways, and both are the same object:
 
@@ -530,7 +530,7 @@ if (kit && kit.version >= 1) {
 | `version` | `1` |
 | `escapeHtml(text)` | Escapes text for HTML content or a quoted attribute. `null` and `undefined` give an empty string |
 | `currentUser()` | `{ displayName }` for the signed-in user, or `null` |
-| `brand()` | The installation's brand, `Promise<Brand \| null>`. Read once per page load; `null` when unbranded or when anything fails |
+| `brand()` | The installation's brand, or the Dethernety brand when it has none, `Promise<Brand \| null>`. Read once per page load; `null` only when the brand cannot be read. A module handles both: pass the result to `buildReport` as it is |
 | `reportDetails.get(analysisId)` | The analysis's report details, `Promise<{ client?, author?, project?, customFields?, updated? } \| null>` |
 | `renderModelDiagram(graph, opts?)` | The model diagram as SVG: `{ svg, figure, width, height }`, or `null` |
 | `buildReport(input)` | A complete, self-contained HTML document: cover, the module's sections, and an "about this report" footer |
@@ -620,7 +620,7 @@ if (kit && kit.version >= 1) {
   - **The client** is `meta.clientName` when it is given, and the details' `client` otherwise, on the cover and in the closing block.
 
   The kit's `version` stays 1, and a host whose kit predates `meta.reportDetails` ignores it; pass `clientName` too, and the client still prints there.
-- **The brand is applied at export.** It is not part of the report's content, so it does not go into the report's fingerprint. A branded report says so in its footer (`brandAppliedAtExport`). Pass the result of `await kit.brand()` as `brand`, which keeps `buildReport` synchronous.
+- **The brand is applied at export.** It is not part of the report's content, so it does not go into the report's fingerprint. A branded report says so in its footer (`brandAppliedAtExport`), the default Dethernety brand included. Pass the result of `await kit.brand()` as `brand`, which keeps `buildReport` synchronous.
 - **No `<details>` in a report.** Disclosure prints unpredictably, so the frame turns every `<details>` and `<summary>` into a plain block that is always open.
 - **`pageMark` prints on every page,** the cover included, through one fixed-position element. Use it for a mark such as a draft notice.
 - **`download` is the only place that knows the output format.** Today it saves an `.html` file that the reader prints to PDF from the browser. A later format changes `download`, not the modules that call it.

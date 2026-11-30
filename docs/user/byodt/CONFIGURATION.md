@@ -432,7 +432,7 @@ There is one good reason to open it. Nothing in the console shows you who may cu
 
 ## Branding your reports
 
-Reports can carry your organisation's name, a link, a footer line and a logo. The platform reads them from `branding/` in the bundle directory. `byodt` creates the folder (mode `0755`) on the first start, and never changes the mode of one that exists. **An empty folder means unbranded reports.**
+Reports can carry your organisation's name, a link, a footer line and a logo. The platform reads them from `branding/` in the bundle directory. `byodt` creates the folder (mode `0755`) on the first start, and never changes the mode of one that exists. **An empty folder means reports carry the default Dethernety brand:** the name "dethernety", a link to https://dether.net and the Dethernety logo. Your brand replaces it completely; a brand without a logo prints no logo.
 
 **What goes in it.** `brand.json`, and the logo file it names, if any:
 

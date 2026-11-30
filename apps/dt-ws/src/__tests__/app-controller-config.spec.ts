@@ -31,13 +31,13 @@ describe('GET /config — oidcScope (courier)', () => {
 });
 
 describe('GET /config — branding', () => {
-  it('is null when the installation is unbranded (or the branding service is absent)', () => {
+  it('is null when the installation has no brand of its own (or the branding service is absent)', () => {
     const bare = new AppController(undefined as any, undefined as any, undefined as any);
     expect(bare.getFrontendConfig().branding).toBeNull();
-    const unbranded = new AppController(undefined as any, undefined as any, undefined as any, undefined, {
+    const noBrand = new AppController(undefined as any, undefined as any, undefined as any, undefined, {
       publicConfig: () => null,
     } as any);
-    expect(unbranded.getFrontendConfig().branding).toBeNull();
+    expect(noBrand.getFrontendConfig().branding).toBeNull();
   });
 
   it('carries the public config of the branding service', () => {

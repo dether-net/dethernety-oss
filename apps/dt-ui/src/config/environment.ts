@@ -133,8 +133,9 @@ export interface FrontendConfig {
   // Generic by design — the deployment decides the target (empty → hidden).
   settingsUrl: string;
 
-  // The installation's brand for its reports, from /config; null or absent when unbranded. A development build reads
-  // its config from the VITE_ variables and leaves this null: the report kit reads /config's branding itself there.
+  // The installation's brand for its reports, from /config; null or absent when the installation has no brand of its
+  // own. A development build reads its config from the VITE_ variables and leaves this null: the report kit reads
+  // /config's branding itself there.
   branding?: BrandingConfig | null;
 }
 
