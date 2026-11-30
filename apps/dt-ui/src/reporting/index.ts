@@ -24,7 +24,10 @@ export interface ReportingKit {
   escapeHtml(text: unknown): string
   /** The signed-in user's display name; null when unknown or when only an opaque id is known. */
   currentUser(): { displayName: string } | null
-  /** The installation's brand, read once per page load; null when unbranded. */
+  /**
+   * The installation's brand, or the Dethernety brand when it has none, read once per page load; null only when the
+   * brand cannot be read.
+   */
   brand(): Promise<Brand | null>
   /** The analysis's report details, read-only: they are set in the host's Report details dialog. */
   reportDetails: { get(analysisId: string): Promise<ReportDetails | null> }

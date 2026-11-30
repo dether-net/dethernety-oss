@@ -221,7 +221,7 @@ File operations (model export, model import, MCP file tools) validate that paths
 
 **Served from memory, by hash.** The logo route answers only the current logo's sha256; any other or malformed hash is `404`. The bytes come from memory, never from a path the request names, with the detected `Content-Type`, `Cache-Control: public, max-age=31536000, immutable` and the hash as ETag (`304` on a match). A changed logo has a new hash, and so a new URL.
 
-**A bad file never stops the start.** A missing, unreadable or refused brand file is logged once and the platform runs unbranded; a refused logo drops only the logo. A change applies on restart.
+**A bad file never stops the start.** A missing, unreadable or refused brand file is logged once and reports carry the default Dethernety brand; a refused logo drops only the logo. A change applies on restart.
 
 ### Element ID validation
 

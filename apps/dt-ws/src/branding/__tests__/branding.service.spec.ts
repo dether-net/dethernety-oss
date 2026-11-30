@@ -9,7 +9,7 @@ import { gifLogo, pngHeader, svgLogo } from './logo-fixtures';
 
 /**
  * The brand file is read once at start-up. Whatever is wrong with it, the service logs one line and the
- * platform carries on unbranded: it never throws.
+ * platform carries on, its reports with the default Dethernety brand: it never throws.
  */
 
 let dir: string;
@@ -37,7 +37,7 @@ async function loaded(): Promise<BrandingService> {
 }
 
 describe('BrandingService', () => {
-  it('is unbranded when BRANDING_FILE is unset or blank, without a log line', async () => {
+  it('has no brand of its own when BRANDING_FILE is unset or blank, without a log line', async () => {
     const service = new BrandingService();
     await service.load(undefined);
     expect(service.publicConfig()).toBeNull();
@@ -80,12 +80,12 @@ describe('BrandingService', () => {
     expect(service.logo('0'.repeat(64))).toBeNull();
   });
 
-  it('is unbranded when the file is missing, with an information line rather than a warning', async () => {
+  it('has no brand of its own when the file is missing, with an information line rather than a warning', async () => {
     const service = await loaded();
     expect(service.publicConfig()).toBeNull();
     expect(warn).not.toHaveBeenCalled();
     expect(info).toHaveBeenCalledTimes(1);
-    expect(info.mock.calls[0][0]).toMatch(/brand\.json does not exist; reports are unbranded/);
+    expect(info.mock.calls[0][0]).toMatch(/brand\.json does not exist; reports carry the default Dethernety brand$/);
   });
 
   it.each([
@@ -94,12 +94,13 @@ describe('BrandingService', () => {
     ['the URL is http', () => brandJson({ name: 'x', url: 'http://example.com' }), /https/],
     ['the name has a bidi control', () => brandJson({ name: 'x\u202ey' }), /text-direction/],
     ['the file is too large', () => write('brand.json', ' '.repeat(BRAND_JSON_MAX_BYTES + 1)), /over 8192 bytes/],
-  ])('is unbranded, with one log line, when %s', async (_label, prepare, reason) => {
+  ])('has no brand of its own, with one log line, when %s', async (_label, prepare, reason) => {
     await prepare();
     const service = await loaded();
     expect(service.publicConfig()).toBeNull();
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn.mock.calls[0][0]).toMatch(reason);
+    expect(warn.mock.calls[0][0]).toMatch(/; reports carry the default Dethernety brand, not yours$/);
   });
 
   it('refuses a symlinked brand file', async () => {
@@ -110,13 +111,13 @@ describe('BrandingService', () => {
     expect(warn.mock.calls[0][0]).toMatch(/brand\.json is not a regular file/);
   });
 
-  it('is unbranded, not stopped, when the file cannot be opened (EACCES)', async () => {
+  it('has no brand of its own, not stopped, when the file cannot be opened (EACCES)', async () => {
     await brandJson({ name: 'x' });
     const denied = Object.assign(new Error('permission denied'), { code: 'EACCES' });
     jest.spyOn(reader, 'readRegularFile').mockRejectedValue(denied);
     const service = await loaded();
     expect(service.publicConfig()).toBeNull();
-    expect(warn.mock.calls[0][0]).toMatch(/could not be read \(EACCES\)/);
+    expect(warn.mock.calls[0][0]).toMatch(/could not be read \(EACCES\); reports carry the default Dethernety brand, not yours$/);
   });
 
   it('keeps the brand without a logo when the logo cannot be opened (EACCES)', async () => {

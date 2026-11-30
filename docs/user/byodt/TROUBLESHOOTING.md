@@ -1650,9 +1650,9 @@ The setup is in [Configuration → Branding your reports](./CONFIGURATION.md#bra
 | `byodt` itself | The terminal, before anything starts. A problem with `branding/` stops the command only when the folder cannot be mounted at all; everything else is a warning. |
 | The platform | `./byodt logs platform`, once, when it starts. It never refuses to start over the brand: it logs what it could not use and goes on without it. |
 
-### Reports are not branded
+### Reports carry the Dethernety brand, not yours
 
-**Cause.** The platform reads the brand once, when it starts. Either it has not started since you changed `branding/`, or it found something it could not use. A brand file it cannot use leaves reports unbranded; a logo it cannot use leaves them without a logo, and the rest of the brand still applies.
+**Cause.** The platform reads the brand once, when it starts. Either it has not started since you changed `branding/`, or it found something it could not use. A brand file it cannot use leaves reports with the default Dethernety brand; a logo it cannot use leaves them without a logo, and the rest of your brand still applies.
 
 **Fix.** Apply the brand first, and read what `byodt` prints while it does:
 
@@ -1671,11 +1671,11 @@ Find the lines that start with `Brand`. Their paths are the platform's own: `/br
 | Log line | Cause, and fix |
 |---|---|
 | `Brand loaded from /branding/brand.json with a logo` | The brand and the logo apply. Without `with a logo`, the brand applies with no logo: `brand.json` names none, or another line says why it was dropped. |
-| `Brand file /branding/brand.json does not exist; reports are unbranded` | Information, not an error: the normal line of a deployment with no brand. If you meant to add one, `branding/` has no `brand.json`. Check the file's name, and that it sits in `branding/` itself. |
-| `Brand file /branding/brand.json could not be read (EACCES); reports are unbranded` | The platform's account cannot read the file, or cannot enter the folder. `chmod 0644 branding/brand.json` and `chmod 0755 branding`. |
-| `Brand file /branding/brand.json refused: brand.json is not a regular file; reports are unbranded` | `brand.json` is a symbolic link, or not a file. Copy the file into `branding/` instead. |
-| `Brand file /branding/brand.json refused: brand.json is over 8192 bytes; reports are unbranded` | The file is larger than 8 KiB. Shorten it. |
-| `Brand file /branding/brand.json refused: …; reports are unbranded` | The content breaks a rule, which the line names, such as `it is not valid JSON`, `"name" is required` or `"url" must start with https://`. Fix the value. |
+| `Brand file /branding/brand.json does not exist; reports carry the default Dethernety brand` | Information, not an error: the normal line of a deployment with no brand of its own. If you meant to add one, `branding/` has no `brand.json`. Check the file's name, and that it sits in `branding/` itself. |
+| `Brand file /branding/brand.json could not be read (EACCES); reports carry the default Dethernety brand, not yours` | The platform's account cannot read the file, or cannot enter the folder. `chmod 0644 branding/brand.json` and `chmod 0755 branding`. |
+| `Brand file /branding/brand.json refused: brand.json is not a regular file; reports carry the default Dethernety brand, not yours` | `brand.json` is a symbolic link, or not a file. Copy the file into `branding/` instead. |
+| `Brand file /branding/brand.json refused: brand.json is over 8192 bytes; reports carry the default Dethernety brand, not yours` | The file is larger than 8 KiB. Shorten it. |
+| `Brand file /branding/brand.json refused: …; reports carry the default Dethernety brand, not yours` | The content breaks a rule, which the line names, such as `it is not valid JSON`, `"name" is required` or `"url" must start with https://`. Fix the value. |
 | `Brand file /branding/brand.json: "logo" must be a plain file name in the same folder; reports carry no logo` | The `logo` value holds a `/` or a `\`, or starts with `.`. Put the logo in `branding/` and give its file name only. |
 | `Brand logo /branding/<logo> does not exist; reports carry no logo` | No file of that name is in `branding/`. Check the name, letter case included. |
 | `Brand logo /branding/<logo> could not be read (EACCES); reports carry no logo` | `chmod 0644 branding/<logo>` |
@@ -1687,13 +1687,13 @@ After any fix, run `./byodt restart platform` again.
 
 ### `byodt` warns about `branding/`
 
-`byodt` looks over `branding/` before `up`, `restart`, `update`, `upgrade`, `models pull` and `compose`. These warnings do not stop the command. Each one names its fix; until you apply it, the platform may leave reports unbranded, or anyone the warning names can change what they show.
+`byodt` looks over `branding/` before `up`, `restart`, `update`, `upgrade`, `models pull` and `compose`. These warnings do not stop the command. Each one names its fix; until you apply it, the platform may leave reports with the default Dethernety brand, or anyone the warning names can change what they show.
 
 | Message (beginning) | Fix |
 |---|---|
 | `warning: branding is a symbolic link owned by uid …, not by you: …` | Check where it points (`ls -l branding`). Remove the link, or give it to you. |
 | `warning: branding/ is owned by uid …, not by you: …` | Check what is in it (`ls -la branding/`). Give it to you with `sudo chown "$(id -u):$(id -g)" branding`, or move it aside. |
-| `warning: branding/ cannot be entered by every account, and the platform reads it under its own: reports will be unbranded.` | `chmod 0755 branding` |
+| `warning: branding/ cannot be entered by every account, and the platform reads it under its own: reports will carry the default Dethernety brand, not yours.` | `chmod 0755 branding` |
 | `warning: branding/ can be changed by other accounts, and your reports show what it holds.` | `chmod go-w branding` |
 | `warning: branding/… is owned by uid …, not by you: …` | Check the file (`ls -l` on the named path). Give it to you with `sudo chown "$(id -u):$(id -g)"` on the named path, or move it aside. |
 | `warning: branding/… is a symbolic link, which does not resolve inside the platform: reports will not use it. Copy the file there instead.` | Replace the link with a copy of the file. |

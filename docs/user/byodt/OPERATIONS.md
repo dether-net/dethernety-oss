@@ -340,9 +340,9 @@ Reports can carry your organisation's name, a link, a footer line and a logo, fr
 
 The platform reads the brand once, when it starts. `./byodt up` does not apply a change to a file in `branding/`: the folder is already mounted, the platform's configuration has not changed, and so `up` leaves the platform running as it is. Naming the platform recreates it, and it reads the brand again. On a stopped deployment, `./byodt up` is enough: it starts the platform, which reads the brand then.
 
-To check that it took, read the platform's start-up log (`./byodt logs platform`). `Brand loaded from /branding/brand.json` means the brand applies, and `with a logo` after it means the logo does too. `Brand file /branding/brand.json does not exist; reports are unbranded` is the normal line of a deployment with no brand. Any other `Brand` line says what went wrong; see [Troubleshooting → Reports are not branded](./TROUBLESHOOTING.md#reports-are-not-branded).
+To check that it took, read the platform's start-up log (`./byodt logs platform`). `Brand loaded from /branding/brand.json` means the brand applies, and `with a logo` after it means the logo does too. `Brand file /branding/brand.json does not exist; reports carry the default Dethernety brand` is the normal line of a deployment with no brand of its own. Any other `Brand` line says what went wrong; see [Troubleshooting → Reports carry the Dethernety brand, not yours](./TROUBLESHOOTING.md#reports-carry-the-dethernety-brand-not-yours).
 
-To go back to unbranded reports, empty the folder and run `./byodt restart platform` again.
+To go back to the default Dethernety brand, empty the folder and run `./byodt restart platform` again.
 
 ### Upgrades, removal and backups
 

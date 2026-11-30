@@ -2858,8 +2858,8 @@ check_proxy_ca() {
 
 # check_branding looks over branding/, the installation's brand for its reports: brand.json and the logo it names. The
 # platform reads both under its own account when it starts, and a file it cannot use is logged there and leaves the
-# reports unbranded, which is cosmetic. So it stops the command only for a branding that would break the mount itself,
-# and warns about the rest, naming what to change. A name with anything but letters, digits, dots, dashes and
+# reports with the default Dethernety brand, not yours, which is cosmetic. So it stops the command only for a branding
+# that would break the mount itself, and warns about the rest, naming what to change. A name with anything but letters, digits, dots, dashes and
 # underscores is never printed: another account that can write to the folder chooses it, and it would land in a
 # command line the warning suggests, or in the terminal raw.
 check_branding() {
@@ -2877,7 +2877,7 @@ check_branding() {
     warn "branding/ is owned by uid $(path_owner branding/.), not by you: another account can change what your reports show. Check it (ls -la branding/), and give it to you (sudo chown \"\$(id -u):\$(id -g)\" branding) or move it aside."
   fi
   if [ -z "$(find branding/. -maxdepth 0 -perm -001 2>/dev/null)" ]; then
-    warn "branding/ cannot be entered by every account, and the platform reads it under its own: reports will be unbranded. Make it 0755 (chmod 0755 branding)."
+    warn "branding/ cannot be entered by every account, and the platform reads it under its own: reports will carry the default Dethernety brand, not yours. Make it 0755 (chmod 0755 branding)."
   fi
   if shared_write branding/.; then
     warn "branding/ can be changed by other accounts, and your reports show what it holds. Make it writable by you only (chmod go-w branding)."
