@@ -86,6 +86,8 @@ You'll do most of your work in the **data flow editor**. Here are its parts, so 
 
 The canvas is a boundary too. It is the model's **Default Boundary**, the outermost container that holds everything else. Click an empty spot on the canvas and the panel reads *Boundary: Default Boundary*. It has no **Zoning** tab, so you give trust zones to the boundaries you draw inside it.
 
+Select a component and the canvas brings its neighbourhood forward: the flows into it draw in blue and the flows out of it in teal, both thicker and with an arrowhead of their colour, and the components at their other ends are outlined. Select a data flow and it draws thicker, with the two components it joins outlined. Everything else dims except the boundaries, so you still see which flows cross a trust boundary. Click a dimmed element to move the highlight to it. Selecting a boundary, or an empty spot on the canvas, shows no highlight. While **Search** (2) has a query, its matches take the canvas over instead.
+
 > **Important:** When you reopen a model later, it opens in **view mode**: the padlock (3) is closed and the palette (7) is collapsed. Click the padlock to start editing, then click the palette header to expand it. Dropping an element from the palette also turns edit mode on, but moving, resizing, or connecting existing elements needs the padlock open. A brand-new model opens ready to edit.
 
 ---
