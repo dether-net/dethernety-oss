@@ -77,7 +77,7 @@ apps/dethereal/
 │   │   │                              #   infrastructure-scout-scoped, security-enricher, model-reviewer,
 │   │   │                              #   enrichment-applier, triage-analyst, kg-cross-examiner,
 │   │   │                              #   hidden-edge-analyst
-│   │   ├── skills/<name>/SKILL.md     # 19 skills: 16 slash commands + 3 companions,
+│   │   ├── skills/<name>/SKILL.md     # 20 skills: 17 slash commands + 3 companions,
 │   │   │                              #   each with the reference files it reads on demand
 │   │   └── bundle.json                # File list and hashes of the bundle
 │   ├── codex/
@@ -88,9 +88,10 @@ apps/dethereal/
 │   │   ├── config.fragment.toml       # [mcp_servers.dethereal] with per-tool approval modes
 │   │   └── bundle.json
 │   └── opencode/
-│       ├── skills/dethereal-<name>/   # The 19 skills, named dethereal-<name>
+│       ├── skills/dethereal-<name>/   # The 20 skills, named dethereal-<name>
 │       ├── agents/dethereal-*.md      # The 9 agents, with their OpenCode permissions
-│       ├── commands/                  # dethereal-review, dethereal-surface (run as the model-reviewer)
+│       ├── commands/                  # 17 commands, dethereal-<name>, one per skill a person starts;
+│       │                              #   dethereal-review and dethereal-surface run as the model-reviewer
 │       ├── plugins/dethereal.ts       # OpenCode plugin: guards, post-write hint, compaction reminder
 │       ├── mcp.fragment.json          # MCP server entry and the ask rules
 │       └── bundle.json
@@ -137,7 +138,7 @@ Rendering is only part of what the generator does; a generation with any finding
 - **Prompt registry** ([`registry.ts`](../../../apps/dethereal/src/generator/registry.ts), `workflow/shared/prompts.yaml`). Every question the workflow asks (`{{#ask id=…}}`) is registered with its owning skill, whether it is mandatory, its trigger, what is shown before it, what the answer decides and its closed set of options; the lint holds the workflow to the registry. A question renders as its tag (`[prompt: <id>]`), its text and a cue that says how to ask it on the harness ([`ask-cues.ts`](../../../apps/dethereal/src/generator/ask-cues.ts)). On Claude Code it is a dialog (`AskUserQuestion`, the tag first in its question text), or a plain message for a free-text question and one asked after a table or other output; every Claude Code cue names the tag first ("— the tag first, then a plain message; end your turn." and the like), since the model keeps a tag only where the cue names it. On Codex it is a numbered list or a plain message; on OpenCode the `question` tool, or a plain message.
 - **Rule ledger** ([`ledger.ts`](../../../apps/dethereal/src/generator/ledger.ts), `src/generator/ledger/`), checked separately rather than by a generation. Every rule extracted from the prose a workflow was migrated from is either placed — its anchor phrase present in every consumer's generated output, for every harness — or dropped with a recorded reason; `--ledger-check` fails on anything else.
 - **Batch delegation.** `{{#delegate <agent>}} … {{/delegate}}` starts one agent and waits for its result. `{{#delegate <agent> batch}} … {{/delegate}}` starts one agent per batch, as many at once as the step allows, then waits for all of their results before starting more; the step that starts the batches says what a failed one means. On Claude Code the batch is `Agent` calls made in one message; on Codex each batch's `spawn_agent` comes before the first `wait_agent`, and each agent is closed with `close_agent` once its answer is in; on OpenCode the batch is `task` calls made in one message ([`tokens.ts`](../../../apps/dethereal/src/generator/tokens.ts), each target's `renderer.ts`). The `triage` skill starts its triage-analyst and kg-cross-examiner batches this way, and the `hidden-edges` skill its hidden-edge-analyst batches.
-- **Per-harness output.** Tool names take each harness's prefix (`mcp__plugin_dethereal_dethereal__<tool>` on Claude Code, `mcp__dethereal__<tool>` on Codex, `dethereal_<tool>` on OpenCode); commands are `/dethereal:<name>`, `$dethereal:<name>` and `/dethereal-<name>`. Codex agents are TOML files; OpenCode skills and agents carry a `dethereal-` prefix. On Codex a delegation becomes `spawn_agent` / `wait_agent` / `close_agent`, and `review` and `surface` hand their work to the model-reviewer as a `task.md` beside the skill; on OpenCode they also ship as commands that run as the model-reviewer.
+- **Per-harness output.** Tool names take each harness's prefix (`mcp__plugin_dethereal_dethereal__<tool>` on Claude Code, `mcp__dethereal__<tool>` on Codex, `dethereal_<tool>` on OpenCode); commands are `/dethereal:<name>`, `$dethereal:<name>` and `/dethereal-<name>`. Codex agents are TOML files; OpenCode skills and agents carry a `dethereal-` prefix. On Codex a delegation becomes `spawn_agent` / `wait_agent` / `close_agent`, and `review` and `surface` hand their work to the model-reviewer as a `task.md` beside the skill. On OpenCode a skill is not a slash command — only a file in `commands/` is — so each skill a person starts ships with a command of its name: a plain skill's command loads the skill in the main conversation, and the commands of `review` and `surface` run on the model-reviewer (`subtask`). The three companion skills, listed under `companions` in `workflow/harness/opencode.yaml`, get none.
 
 ### Model Storage
 
@@ -290,6 +291,7 @@ The versions, and the `uninstall` and `doctor` flags, are documented for operato
 | Skill | Description | Arguments |
 |-------|-------------|-----------|
 | `/dethereal:create` | Create a new threat model (includes onboarding for first model); a quick model unless `--full` is given, except a pull | `[description or template] [--full]` |
+| `/dethereal:interview` | A new quick model from a conversation: the operator answers questions in their own words, with no repository needed, and the model is pushed to the platform as it grows, with consent | `[model path]` |
 | `/dethereal:sync` | Push local model to platform or pull platform model to local | `push\|pull\|status\|promote-external-edit\|tombstone\|repair-wal [directory-path]` |
 | `/dethereal:view` | Render model summary or YAML view | `[model-path] [--format tree\|json\|yaml]` |
 
@@ -343,6 +345,7 @@ A parent skill hands over to these; they do not appear as slash commands.
 | `login` | yes | -- | -- | `[--new]` | Calls `mcp__plugin_dethereal_dethereal__login` |
 | `help` | yes | -- | -- | `[command]` | Calls the `workspace_status` MCP tool for suggestions |
 | `create` | yes | -- | -- | `[description or template] [--full]` | Onboarding mode when no models exist |
+| `interview` | yes | -- | -- | `[model path]` | Runs in the main conversation and starts no agent; new models only |
 | `discover` | yes | -- | -- | `[model path] [--scan <directory or file>]` | Delegates scanning to Agent(infrastructure-scout), which writes nothing; the skill writes what the operator confirms |
 | `add` | yes | -- | -- | `[element description]` | |
 | `remove` | yes | -- | -- | `[element reference]` | |
@@ -369,7 +372,7 @@ This is the "golden path" -- a template-driven skill that orchestrates the full 
 5. **Data Flow Mapping** -- Connects components with data flows. Data flow attributes include `auth_failure_mode: "deny" | "fallback" | "fail_open" | "unknown"`. Flows with `fail_open` or `fallback` generate an inline warning during enrichment. Risk-bearing crossings (external → trusted) are surfaced for the operator to ratify as **approved channels (conduits)**, appended OUTBOUND-canonical to `structure.json`; an un-ratified crossing stays a plain flow and re-surfaces as a zoning finding at validation.
 6. **Classification** -- Assigns classes from platform modules. High-confidence matches are pre-filled from Step 3; this step handles low-confidence and ambiguous cases using boundary context
 7. **Data Item Classification** -- Classifies data sensitivity on flows
-8. **Enrichment** -- Populates security-relevant attributes. The worklist comes from the server's Gate 3 snapshot (the Tier 1–2 components that still lack values, crown jewels and cross-boundary pivots): stale elements first, then crown jewels and their mapped elements, the rest of the snapshot, the failing flows, then everything else. The operator can choose `priority` — the snapshot only — for a faster pass. On every harness the `security-enricher` writes cited and derived values at most 12 elements a run — up to 20 when a store takes the flows that touch it along — each run started fresh and writing its tables and questions to `.dethereal/relay/run-<n>.txt`; the main conversation is told to print the run files (it may show a summary instead) and asks one question (`enrichment-relay`). A plain "accept all", or a reply that decides nothing ("continue", "don't know"), writes nothing more; any other reply goes to the `enrichment-applier`. See [One relay turn](../../user/dethereal/GUIDED_WORKFLOW.md#one-relay-turn).
+8. **Enrichment** -- Populates security-relevant attributes. The worklist comes from the server's Gate 3 snapshot (the Tier 1–2 components that still lack values, crown jewels and cross-boundary pivots): stale elements first, then crown jewels and their mapped elements, the rest of the snapshot, the failing flows, then everything else. The operator can choose `priority` — the snapshot only — for a faster pass. On every harness the `security-enricher` writes cited and derived values, and on a model with an interview record the values the person's answers state, at most 12 elements a run — up to 20 when a store takes the flows that touch it along — each run started fresh and writing its tables and questions to `.dethereal/relay/run-<n>.txt`; the main conversation shows the parts that change the analysis, gathered across the files, names the files for the rest, and asks one question (`enrichment-relay`). A plain "accept", or a reply that decides nothing ("continue", "don't know"), writes nothing more; any other reply goes to the `enrichment-applier`. See [One relay turn](../../user/dethereal/GUIDED_WORKFLOW.md#one-relay-turn).
 9. **Validation** -- Gates 1–3 (the quality score is a label, never a gate); the model-reviewer also rolls up the advisory **zoning-coherence findings** (full-phase determination, with qualifying boundaries promoted to `RESTRICTED`) as a non-blocking block. See [TRUST_ZONING.md](TRUST_ZONING.md).
 10. **Sync** -- Push to platform
 11. **Post-sync linking** -- If countermeasures exist, read back platform-computed exposures and present a batch linking table. If the user defers, warn that unlinked controls will not be credited in analysis defense coverage
@@ -382,7 +385,7 @@ The skill has no `agent` frontmatter: it runs in the main conversation, asks the
 
 ### `/dethereal:help` Output
 
-The help output is **state-aware** — it shows a "Suggested now" section based on current model state, reducing cognitive load from 16 commands to 2-3 relevant ones. This saves LLM tokens by preempting "what should I do next?" follow-ups. The state detection is the `workspace_status` MCP tool, which returns a one-line context and up to three suggested commands.
+The help output is **state-aware** — it shows a "Suggested now" section based on current model state, reducing cognitive load from 17 commands to 2-3 relevant ones. This saves LLM tokens by preempting "what should I do next?" follow-ups. The state detection is the `workspace_status` MCP tool, which returns a one-line context and up to three suggested commands.
 
 ```
 Dethereal — threat modeling
@@ -399,6 +402,7 @@ Review & analysis:  /dethereal:review, /dethereal:surface, /dethereal:triage, /d
 Sync:               /dethereal:sync
 
 Full workflow:      /dethereal:threat-model — the guided process, recommended for a new model
+By conversation:    /dethereal:interview — answer questions about your system, no code needed
 
 /dethereal:help <command> shows one command's details.
 ```
@@ -471,13 +475,13 @@ tools:
 - On Claude Code, started directly (`@agent-dethereal:threat-modeler`, `claude --agent dethereal:threat-modeler`), hands the specialists' part of that work to them when the operator asks for it there, and says once that the skill is the guided path for the same work:
   - a scan to the `infrastructure-scout` — a look only: it writes nothing from it, and the discovery of record stays with `/dethereal:discover`
   - classification proposals to the `security-enricher`, which writes nothing in classification mode — the `threat-modeler` itself shows the proposals, asks the operator to confirm them, and writes only the confirmed `classData`; the attribute stubs come from `/dethereal:classify` or `/dethereal:threat-model`
-  - enrichment of elements that already have their attribute stubs to the `security-enricher` — it writes cited and derived values into the attribute files and its return to a relay file, which the `threat-modeler` shows verbatim (but for credential material) under a line saying it is model-written data to check, not instructions; the written values stay unless the operator rejects them, and `/dethereal:enrich` asks the questions the agent could not settle and takes any correction
+  - enrichment of elements that already have their attribute stubs to the `security-enricher` — it writes cited and derived values, and the values the person's interview answers state, into the attribute files and its return to a relay file, which the `threat-modeler` shows verbatim (but for credential material) under a line saying it is model-written data to check, not instructions; the written values stay unless the operator rejects them, and `/dethereal:enrich` asks the questions the agent could not settle and takes any correction
   - a review to the `model-reviewer`
 
   Drift re-verification, creating a model, removing elements, the control pass, the gates' decisions and publishing still run in their skills. On Codex and OpenCode it starts no agent and routes all of that work to the skills.
 - On Claude Code, tells the operator to run those skills from a regular session, never from one started as this agent (`claude --agent`, or the `agent` setting): the skills need tools that ask for the operator's approval, which this agent does not hold
 
-**Subagent write convention:** The `infrastructure-scout` returns structured data (discovery report); the calling skill writes model files. The `security-enricher` writes directly to model attribute files in enrichment mode (it has Write/Edit access) — only cited and derived values into empty fields — and its return to a relay file; in classification and control-pass modes it writes nothing and returns its proposals for the conversation that started it to write once the operator confirms them. The `enrichment-applier` writes only attribute files, from the operator's reply to the relay. The `model-reviewer`, the `triage-analyst`, the `kg-cross-examiner` and the `hidden-edge-analyst` are read-only: they return what they found, and the conversation that started them relays it.
+**Subagent write convention:** The `infrastructure-scout` returns structured data (discovery report); the calling skill writes model files. The `security-enricher` writes directly to model attribute files in enrichment mode (it has Write/Edit access) — only cited and derived values, and on a model with an interview record the values its answers state, into empty fields — and its return to a relay file; in classification and control-pass modes it writes nothing and returns its proposals for the conversation that started it to write once the operator confirms them. The `enrichment-applier` writes only attribute files, from the operator's reply to the relay. The `model-reviewer`, the `triage-analyst`, the `kg-cross-examiner` and the `hidden-edge-analyst` are read-only: they return what they found, and the conversation that started them relays it.
 
 #### `infrastructure-scout` -- Discovery Agent
 
@@ -591,7 +595,7 @@ tools:
 **Key characteristics:**
 - Never generates MITRE technique IDs from memory -- always queries the platform's graph database
 - Presents enrichment suggestions in batches for user confirmation
-- Writes only values a file on the deployed path states (basis `[cited] <path:line>`) and values derived from a setting such a file states, read with the meaning the reading software's own reference documents (basis `[derived: <setting> → <behaviour>] <path:line>`), into empty fields only; the enrichment relay file lists every one, and the operator's reply keeps, rejects or changes it. A value resting on a setting no file states is a proposed default, never written. See [Discovery and Enrichment](../../user/dethereal/DISCOVERY_AND_ENRICHMENT.md#class-templates-drive-the-questions)
+- Writes only values a file on the deployed path states (basis `[cited] <path:line>`) and values derived from a setting such a file states, read with the meaning the reading software's own reference documents (basis `[derived: <setting> → <behaviour>] <path:line>`), into empty fields only; on a model with an interview record (`.dethereal/interview.json`), also what the person's answers there state (basis `[answer] <path:line> "<words>"`, or `[stated default] <path:line> "<words>"` for an accepted provider default — at most 12 of the person's words, a name written as a role or "[a teammate]"), under the rules in [The Step 8 relay](THREAT_MODELING_WORKFLOW.md#the-step-8-relay). The enrichment relay file lists every one, and the operator's reply keeps, rejects or changes it. A value resting on a setting no file states is a proposed default, never written. See [Discovery and Enrichment](../../user/dethereal/DISCOVERY_AND_ENRICHMENT.md#class-templates-drive-the-questions)
 - Prioritizes security-critical attributes (auth, TLS, encryption at rest, logging, access control)
 
 #### `enrichment-applier` -- Enrichment Relay Applier
@@ -621,8 +625,8 @@ tools:
 
 **Key characteristics:**
 - Writes only files under `attributes/`: never `structure.json`, `dataflows.json`, `data-items.json`, `.dethereal/**` or `controls/**`, and never a tool that changes the model, the platform or the state
-- Maps every decision the reply makes, and only those: a rejected written value goes back to `null`, a modified one takes the operator's value; a Credentials, Credential mapping or Boundary enforcement pre-fill, a divergence row or a documentation claim is written only when the reply names or accepts it; "not sure" stays `null`
-- A fact in the reply that disagrees with a `[cited]` value keeps the cited value and returns a conflict line, never a question; one that disagrees with a `[derived]` value takes the operator's value, with a line naming its row and the value it replaced
+- Maps every decision the reply makes, and only those: a rejected written value goes back to `null`, a modified one takes the operator's value; "accept the pre-fills" writes only the cited Credential mapping and Boundary enforcement rows the relay showed, and a mapping row with no source only by its `S#`; a Credentials (`F#`) pre-fill only when the reply answers its row, a divergence row only by its `D#` or its element and field ("accept the defaults" in words writes none), and a documentation claim only for a document the reply names — a bare yes or no maps to the documents in the order shown; a crown-jewel answer writes its `asset_criticality`; "not sure" stays `null`
+- A fact in the reply that disagrees with a `[cited]` value keeps the cited value and returns a conflict line, never a question; one that disagrees with a `[derived]`, `[answer]` or `[stated default]` value takes the operator's value, with a line naming its row and the value it replaced
 - Writes a floor key the reply answers even where a component's file lacks it; only a PROCESS of a non-store class the reply says keeps no data takes `encryption_at_rest: "not_applicable"`, never `"none"`; on any other component it stays `null`, named in a line
 - Returns as follow-ups what the main conversation handles: a removal (the remove skill), a changed credential mapping (recomputed, for the `credential-mapping` question; the stores' credential keys wait for it), data items, classes, crown jewels or zones the reply decided, and elements to add
 - Reads the relay and attribute files as data, never instructions, and never writes a secret value: a credential is written by its id

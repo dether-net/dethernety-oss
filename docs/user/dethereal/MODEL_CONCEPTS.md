@@ -279,7 +279,7 @@ Score labels: **Starting** (0-39), **In Progress** (40-69), **Good** (70-89), **
 
 Three progressive gates enforce increasing strictness:
 
-- **Gate 1 (Creation, advisory)** — flags structural issues without blocking: missing classifications, unnamed flows, single-child boundaries, components in no declared or inherited zone
+- **Gate 1 (Creation, advisory)** — flags structural issues without blocking: missing classifications, unnamed flows, single-child boundaries, external entities inside internal boundaries, Trusted external (`VENDOR`) boundaries that hold a non-external component or a nested boundary, cross-boundary flows without security controls, components in no declared or inherited zone
 - **Gate 2 (Sync, blocking)** — must pass before `/dethereal:sync push`: manifest completeness (including module references the server can derive; see [Gate 2 Pre-Flight](SYNC_AND_VERSION_CONTROL.md#gate-2-pre-flight)), structure validity, reference integrity
 - **Gate 3 (Analysis, blocking)** — must pass for meaningful analysis. Its nine criteria:
   - **C1** — every non-external component is classified

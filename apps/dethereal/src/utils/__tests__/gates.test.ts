@@ -488,11 +488,17 @@ describe('Gate 1 — advisory', () => {
       Object.assign(fAttrs(m, 'f-submit'), { auth_failure_mode: 'none', encryption_in_transit: 'none', required_credentials: [] })
     }, ['f-submit']],
     ['unzoned_components', (m: GateModel) => { delete boundary(m, 'b-app').zone }, ['c-notify', 'c-orders']],
+    ['vendor_boundaries_holding_internal', (m: GateModel) => { boundary(m, 'b-app').zone = 'VENDOR' }, ['b-app']],
   ])('warns on %s', async (name, mutate, failing) => {
     const r = await gatesOf(mutate as (m: GateModel) => void)
     expect(r.gate1.verdict).toBe('WARN')
     expect(r.gate1.checks[name as string]!.verdict).toBe('WARN')
     expect(ids(r.gate1.checks[name as string]!)).toEqual(failing)
+  })
+
+  it('lets Trusted external hold outside parties only', async () => {
+    const r = await gatesOf((m) => { boundary(m, 'b-internet').zone = 'VENDOR' })
+    expect(r.gate1.checks.vendor_boundaries_holding_internal!.verdict).toBe('PASS')
   })
 
   it('counts a formal control as protection', async () => {

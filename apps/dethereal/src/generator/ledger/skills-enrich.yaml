@@ -317,43 +317,43 @@ rules:
   - id: 531ed52a15
     line: 132
     anchor: and the surface report's encryption/auth coverage read these literal keys and no others
-    destination: shared/enrichment-protocol.md
+    destination: shared/floor-fields.md
   - id: f616fb5e72
     line: 136
     anchor: "| 1 | Authentication | `authentication_type` | component |"
-    destination: shared/enrichment-protocol.md
+    destination: shared/floor-fields.md
   - id: 67e4732d7c
     line: 137
     anchor: "| 2 | Encryption in transit | `encryption_in_transit` | **data flow** and component |"
-    destination: shared/enrichment-protocol.md
+    destination: shared/floor-fields.md
   - id: e909b24e75
     line: 138
     anchor: "| 3 | Encryption at rest | `encryption_at_rest` | component |"
-    destination: shared/enrichment-protocol.md
+    destination: shared/floor-fields.md
   - id: a6b58ff53f
     line: 139
     anchor: "| 4 | Logging | *(no scored key)* | — | — | Capture per the class template;"
-    destination: shared/enrichment-protocol.md
+    destination: shared/floor-fields.md
   - id: 92ab06833e
     line: 140
     anchor: "| 5 | Access control | `implicit_deny_enabled` | component (boundaries too, but only the component value"
-    destination: shared/enrichment-protocol.md
+    destination: shared/floor-fields.md
   - id: cd74d7179d
     line: 141
     anchor: "| 6 | Log telemetry | `monitoring_tools` | component | a list of strings, `[]` included |"
-    destination: shared/enrichment-protocol.md
+    destination: shared/floor-fields.md
   - id: 2b353155ea
     line: 143
     anchor: Write the exact key names above.
-    destination: shared/enrichment-protocol.md
+    destination: shared/floor-fields.md
   - id: 1d1bbb43f7
     line: 143
     anchor: and the surface report's encryption/auth coverage read these literal keys and no others, so a semantically-equivalent
-    destination: shared/enrichment-protocol.md
+    destination: shared/floor-fields.md
   - id: 7be41899af
     line: 143
     anchor: "Types are strict: a boolean `true` for `encryption_at_rest` scores as absent — these want the concrete"
-    destination: shared/enrichment-protocol.md
+    destination: shared/floor-fields.md
   - id: 1f42f4e13d
     line: 146
     anchor: "Unclassified elements: skip template-driven enrichment"

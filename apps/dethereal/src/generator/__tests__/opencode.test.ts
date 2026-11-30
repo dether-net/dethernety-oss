@@ -205,7 +205,7 @@ describe('agent permissions', () => {
 })
 
 describe('the fixture workflow for OpenCode', () => {
-  it('emits skills, agents, one command for the forked skill, the MCP entry and the plugin', () => {
+  it('emits skills, agents, a command for each skill, the MCP entry and the plugin', () => {
     expect([...out.keys()]).toEqual([
       'bundles/opencode/agents/dethereal-enricher.md',
       'bundles/opencode/agents/dethereal-lead.md',
@@ -213,6 +213,9 @@ describe('the fixture workflow for OpenCode', () => {
       'bundles/opencode/agents/dethereal-scout.md',
       'bundles/opencode/bundle.json',
       'bundles/opencode/commands/dethereal-audit.md',
+      'bundles/opencode/commands/dethereal-guide.md',
+      'bundles/opencode/commands/dethereal-orchestrate.md',
+      'bundles/opencode/commands/dethereal-status.md',
       'bundles/opencode/mcp.fragment.json',
       'bundles/opencode/plugins/dethereal.ts',
       'bundles/opencode/skills/dethereal-audit/SKILL.md',
@@ -242,6 +245,24 @@ describe('the fixture workflow for OpenCode', () => {
     expect(file('skills/dethereal-audit/SKILL.md')).toContain('`subagent_type: "dethereal-reviewer"`')
     expect(file('skills/dethereal-audit/SKILL.md')).toContain('Read and follow the task file `task.md`')
     expect(file('skills/dethereal-audit/task.md')).toMatch(/^Audit the model at the operator's text quoted in your task prompt/)
+  })
+
+  it('starts a plain skill with a command of its name that loads the skill in the main conversation', () => {
+    const command = file('commands/dethereal-orchestrate.md')
+    const skill = frontmatter(file('skills/dethereal-orchestrate/SKILL.md'))
+    expect(frontmatter(command)).toEqual({ description: `${skill.description} [subject]` })
+    expect(command).toContain('Load the `dethereal-orchestrate` skill with the `skill` tool, which takes only its name, and follow it. If it cannot be loaded, stop and tell the operator.')
+    expect(command).toMatch(/\$ARGUMENTS\n$/)
+    expect(command).not.toMatch(/^agent:|^subtask:/m)
+  })
+
+  it('gives a companion skill no command, and refuses a companion that is not a skill', () => {
+    const withCompanion = generateFromSource({ pkg, source: new Map([...fixture, ['harness/opencode.yaml', 'companions:\n  - guide\n']]), harness: 'opencode' })
+    expect(withCompanion.has('bundles/opencode/commands/dethereal-guide.md')).toBe(false)
+    expect(withCompanion.has('bundles/opencode/skills/dethereal-guide/SKILL.md')).toBe(true)
+    expect(withCompanion.has('bundles/opencode/commands/dethereal-status.md')).toBe(true)
+    expect(() => generateFromSource({ pkg, source: new Map([...fixture, ['harness/opencode.yaml', 'companions:\n  - nope\n']]), harness: 'opencode' }))
+      .toThrow('companion nope is not a skill')
   })
 
   it('writes agents as subagents with a step limit and the leaf preamble', () => {
@@ -339,7 +360,9 @@ describe('OpenCode rules', () => {
     expect(found.join('\n')).toContain(`ask id ${long} is longer than ${ASK_ID_MAX} characters`)
   })
 
-  it('needs an empty harness file', () => {
-    expect(findingsOf({ 'harness/opencode.yaml': 'plugin: x\n' }).join('\n')).toContain('must be an empty mapping')
+  it('takes only a list of companion skills in its harness file', () => {
+    expect(findingsOf({ 'harness/opencode.yaml': 'plugin: x\n' }).join('\n')).toContain('must be a mapping with at most `companions`')
+    expect(findingsOf({ 'harness/opencode.yaml': 'companions: guide\n' }).join('\n')).toContain('must be a mapping with at most `companions`')
+    expect(findingsOf({ 'harness/opencode.yaml': 'companions: []\n' })).toEqual([])
   })
 })

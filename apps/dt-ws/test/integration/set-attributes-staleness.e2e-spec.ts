@@ -19,7 +19,13 @@
 //     count → staleFlippedCount = 0 (state stays stale)
 //   - Case H (cleared answer): an attribute sent as null is removed from the
 //     instantiation edge (back to unanswered) and counts as a change → count=1
+//   - Case I (empty list): `tools: []` over stored `tools[0]`/`tools[1]` leaves
+//     only `tools: []`, counts as a change, reads back as [] through the export's
+//     query, and the same `[]` again is no change
+//   - Case J (entry over an empty list): `tools[0]` replaces a stored `tools: []`
 
+import * as fs from 'fs';
+import * as path from 'path';
 import { ConfigService } from '@nestjs/config';
 import { startMemgraph, clearGraph, MemgraphHandle } from './memgraph-container';
 import { SetInstantiationAttributesService } from '../../src/gql/resolver-services/set-instantiation-attributes.service';
@@ -99,6 +105,26 @@ async function readExposureStale(
   } finally {
     await session.close();
   }
+}
+
+async function readProps(driver: any): Promise<Record<string, unknown>> {
+  const session = driver.session();
+  try {
+    const r = await session.run(
+      `MATCH (:Component {id: 'cmp-1'})-[r:IS_INSTANCE_OF]->(:ComponentClass {id: 'cls-1'}) RETURN properties(r) AS p`,
+    );
+    return r.records[0].get('p');
+  } finally {
+    await session.close();
+  }
+}
+
+/** The statement of the getAttributesFromClassRel query, read from the schema so this test reads what the export reads. */
+function exportAttributesCypher(): string {
+  const schema = fs.readFileSync(path.join(__dirname, '../../schema/schema.graphql'), 'utf8');
+  const match = /getAttributesFromClassRel\([\s\S]*?statement: """([\s\S]*?)"""/.exec(schema);
+  if (!match) throw new Error('getAttributesFromClassRel has no @cypher statement in schema.graphql');
+  return match[1];
 }
 
 async function seedFixture(
@@ -426,6 +452,37 @@ describe('SetInstantiationAttributesService — staleness extension (e2e)', () =
     }
     const exp = await readExposureStale(mg.driver, 'exp-1');
     expect(exp.stale).toBe(true);
+  });
+
+  it('Case I — an empty list replaces the stored entries of its list, counts as a change, and the export reads it as []', async () => {
+    await seedFixture(mg.driver, {
+      initialAttrs: { 'tools[0]': 'siem', 'tools[1]': 'edr', tls_enabled: 'true' },
+      dispositionedExposureIds: ['exp-1'],
+    });
+    const result = await svc.setAttributes({ componentId: 'cmp-1', classId: 'cls-1', attributes: { tools: [] } });
+    expect(result.success).toBe(true);
+    expect(result.staleFlippedCount).toBe(1);
+    expect(await readProps(mg.driver)).toEqual({ tools: [], tls_enabled: 'true' });
+    // The model export reads the answers through this query, and dt-core rebuilds them from its properties.
+    const session = mg.driver.session();
+    try {
+      const r = await session.run(exportAttributesCypher(), { componentId: 'cmp-1', classId: 'cls-1' });
+      expect(r.records[0].get('attributes').properties).toEqual({ tools: [], tls_enabled: 'true' });
+    } finally {
+      await session.close();
+    }
+    // Sending the same empty list again changes nothing: with the exposure fresh again, nothing flips it.
+    await runWrite(mg.driver, `MATCH (e:Exposure {id: 'exp-1'}) SET e.dispositionStale = false`);
+    const again = await svc.setAttributes({ componentId: 'cmp-1', classId: 'cls-1', attributes: { tools: [] } });
+    expect(again.success).toBe(true);
+    expect(again.staleFlippedCount).toBe(0);
+  });
+
+  it('Case J — a list entry written over a stored empty list replaces it', async () => {
+    await seedFixture(mg.driver, { initialAttrs: { tools: [] } });
+    const result = await svc.setAttributes({ componentId: 'cmp-1', classId: 'cls-1', attributes: { 'tools[0]': 'siem' } });
+    expect(result.success).toBe(true);
+    expect(await readProps(mg.driver)).toEqual({ 'tools[0]': 'siem' });
   });
 
   // ===========================================================================

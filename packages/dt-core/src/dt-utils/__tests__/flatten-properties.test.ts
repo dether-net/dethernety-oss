@@ -16,4 +16,15 @@ describe('DtUtils.flattenProperties', () => {
     expect(DtUtils.flattenProperties(fixture.answers)).toEqual(fixture.flat)
     expect(DtUtils.unflattenProperties(fixture.flat)).toEqual(fixture.answers)
   })
+
+  it('keeps an empty list as one key holding [], at every depth, and it rebuilds to the same answer', () => {
+    const answers = { tools: [], a: { b: [] }, rules: [{ sources: [] }], grid: [[]] }
+    const flat = DtUtils.flattenProperties(answers)
+    expect(flat).toEqual({ tools: [], 'a.b': [], 'rules[0].sources': [], 'grid[0]': [] })
+    expect(DtUtils.unflattenProperties(flat)).toEqual(answers)
+  })
+
+  it('writes nothing for an empty list given with no key', () => {
+    expect(DtUtils.flattenProperties([])).toEqual({})
+  })
 })

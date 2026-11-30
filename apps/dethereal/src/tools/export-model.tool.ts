@@ -22,7 +22,7 @@
 
 import { z } from 'zod'
 import path from 'path'
-import { DtExportSplit } from '@dethernety/dt-core'
+import { DtExportSplit, type ConsolidatedAttributesFile } from '@dethernety/dt-core'
 import { ClientDependentTool, ToolContext, ToolResult } from './base-tool.js'
 import {
   writeModelDirectory,
@@ -31,10 +31,13 @@ import {
   isModelDirectory,
   ensureModelDirectoryStructure,
   validatePathConfinement,
+  readModelDirectory,
+  type AttributeReadIssue,
 } from '../utils/directory-utils.js'
 import { pathExists } from '../utils/file-utils.js'
 import { getConfig, debugLog } from '../config.js'
 import { computeContentHash, collectBaselineElementIds, readSyncJson } from '../utils/sync-utils.js'
+import { keepLocalOnlyValues } from '../utils/local-only-values.js'
 import { baselineForSync, fingerprintSplitModel, recordSyncBaseline } from '../utils/platform-baseline.js'
 import { registerModel, registerWarning } from '../utils/model-registry.js'
 import { registerPulled, type Registration } from '../utils/settlement-writers.js'
@@ -118,8 +121,10 @@ export class ExportModelTool extends ClientDependentTool<ExportInput, ExportOutp
         }
       }
 
+      let localIsModel = false
       if (dirExists) {
         const isModel = await isModelDirectory(directoryPath)
+        localIsModel = isModel
 
         if (ifExists === 'error') {
           return {
@@ -159,8 +164,40 @@ export class ExportModelTool extends ClientDependentTool<ExportInput, ExportOutp
       const scope = splitModel.manifest.model.scope
       if (scope) delete splitModel.manifest.model.scope
 
+      // A pull over local files would drop what the platform does not hold: an empty list an older platform editor
+      // dropped, and every value of an element that has no class there. Read them before the write; the model
+      // written takes them back, while the values registered as pulled below stay exactly the platform's.
+      const keepWarnings: string[] = []
+      let written = splitModel
+      if (dirExists && localIsModel) {
+        const issues: AttributeReadIssue[] = []
+        let local: ConsolidatedAttributesFile | undefined
+        try {
+          const read: unknown = (await readModelDirectory(directoryPath, issues)).attributes
+          // An attributes file holding JSON that is no object (`null`) is read unchecked.
+          if (!read || typeof read !== 'object') throw new Error('they hold no attributes object')
+          local = read as ConsolidatedAttributesFile
+        } catch (readError) {
+          keepWarnings.push(
+            `The local attribute files could not be read before the pull (${readError instanceof Error ? readError.message : String(readError)}): ` +
+            'empty lists they held, and the values of elements without a class, are not kept.',
+          )
+        }
+        if (local) {
+          for (const issue of issues) {
+            keepWarnings.push(
+              `${issue.file} could not be read (${issue.reason}), so the pull wrote over or removed it` +
+              (backupPath ? `: the backup at ${backupPath} keeps it.` : ', and no backup was taken.'),
+            )
+          }
+          const kept = keepLocalOnlyValues(splitModel, local)
+          written = { ...splitModel, attributes: kept.attributes }
+          keepWarnings.push(...kept.warnings)
+        }
+      }
+
       // Write split model to directory
-      await writeModelDirectory(directoryPath, splitModel)
+      await writeModelDirectory(directoryPath, written)
       await writeScope(directoryPath, scope ?? {})
       debugLog(config, `Exported model to directory: ${directoryPath}`)
       // The files now name this platform's module for each class; a class-cache entry naming another
@@ -197,11 +234,13 @@ export class ExportModelTool extends ClientDependentTool<ExportInput, ExportOutp
       }
       const recorded = await recordSyncBaseline(directoryPath, syncFields, baseline, 'pull')
       const platformBaseline = recorded.status
-      // The values as pulled, registered for this platform model: exactly the model written (its scope moved out).
+      // The values as pulled, registered for this platform model: the platform's model (its scope moved out), without
+      // the empty lists and class-less values the files kept, which the platform does not hold.
       const settled = await registerPulled(directoryPath, splitModel, { modelId: input.model_id, prints: platformPrints }, { settlement: context.settlement })
       // The pulled directory in the project's model registry (added, or its entry updated).
       const modelRegistry = await registerModel(directoryPath, { name: splitModel.manifest.model.name || input.model_id, source: 'pull' })
       const warnings = [
+        ...keepWarnings,
         ...cacheWarnings,
         ...(recorded.warning ? [recorded.warning] : []),
         ...(settled.warning ? [settled.warning] : []),

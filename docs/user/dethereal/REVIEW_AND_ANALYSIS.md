@@ -60,7 +60,7 @@ Gate 1 WARN (2) · Gate 2 PASS · Gate 3 FAIL · Quality 78/100 Good
 
 Gate 1 is `PASS` or `WARN`, Gates 2 and 3 `PASS` or `FAIL`. When waivers change Gate 3's verdict, the line adds the verdict without them, e.g. `Gate 3 PASS (without waivers: FAIL)`. Under the line, each failing Gate 2 and Gate 3 criterion is listed with its value, up to five failing elements, and its remedy. In this example Gate 3 fails on C2: only 60% of the template fields on the Tier 1–2 components are answered, and C2 needs 80%.
 
-**Gate 1 (Creation, advisory):** Flags issues without blocking — missing classifications, unnamed flows, single-child boundaries, external entities inside internal boundaries, cross-boundary flows without security controls, and components in no declared or inherited zone.
+**Gate 1 (Creation, advisory):** Flags issues without blocking — missing classifications, unnamed flows, single-child boundaries, external entities inside internal boundaries, Trusted external (`VENDOR`) boundaries that hold a non-external component or a nested boundary, cross-boundary flows without security controls, and components in no declared or inherited zone.
 
 **Gate 2 (Sync, blocking):** Must pass before `/dethereal:sync push` — manifest completeness (including module references the server can derive; see [Gate 2 Pre-Flight](SYNC_AND_VERSION_CONTROL.md#gate-2-pre-flight) for the module gaps and their remedies), structure validity (at least one boundary besides the default boundary, one component, one data flow), reference integrity, no orphaned attribute files, every attribute file readable, no `controls` key in an attribute file, and no validation errors.
 

@@ -47,6 +47,7 @@ import {
   crownJewelIds,
   GateInputError,
   type GateCheck,
+  type GateInput,
   type GateFailure,
   type GatesResult,
   MAX_FAILING,
@@ -64,6 +65,7 @@ import {
 } from '../utils/gates.js'
 import { authenticationClaimed, encryptionClaim, flowAuthentication, normToken } from '../utils/lints.js'
 import { hiddenEdgeFlows } from '../hidden-edges/predicate.js'
+import { interviewCounts } from '../utils/interview-counts.js'
 import { readRepoJson, readState, StateFileError, updateDetherealJson } from '../utils/state-store.js'
 import type { SettlementMode } from '../utils/settlement-switch.js'
 
@@ -78,21 +80,30 @@ import type { SettlementMode } from '../utils/settlement-switch.js'
  * untouched elements as the loop's worklist. Reading never changes the record.
  */
 async function guardedGates(dirPath: string, settlement?: SettlementMode): Promise<GuardedGates> {
-  const { result, view } = computeGatesWithView(await loadGateInput(dirPath, { settlement }), await storedWaivers(dirPath))
+  return (await guardedGatesWithInput(dirPath, settlement)).gates
+}
+
+/** The guarded gates, and the model input they were computed from, read once. */
+async function guardedGatesWithInput(dirPath: string, settlement?: SettlementMode): Promise<{ gates: GuardedGates; input: GateInput }> {
+  const input = await loadGateInput(dirPath, { settlement })
+  const { result, view } = computeGatesWithView(input, await storedWaivers(dirPath))
   const read = await readLoopBack(dirPath)
-  if (read.state === 'none') return result
+  if (read.state === 'none') return { gates: result, input }
   if (read.state === 'unreadable') {
-    return { ...result, gate3: { verdict: 'NOT_COMPUTED', code: 'loop_back_unreadable', message: UNREADABLE_MESSAGE } }
+    return { gates: { ...result, gate3: { verdict: 'NOT_COMPUTED', code: 'loop_back_unreadable', message: UNREADABLE_MESSAGE } }, input }
   }
   const outcomes = evaluate(read.record, view)
   const counts = tally(outcomes)
   if (counts.untouched_total) {
     return {
-      ...result,
-      gate3: { verdict: 'NOT_COMPUTED', code: 'loopback_untouched', message: untouchedMessage(counts.untouched, counts.untouched_total), loop_back: counts },
+      gates: {
+        ...result,
+        gate3: { verdict: 'NOT_COMPUTED', code: 'loopback_untouched', message: untouchedMessage(counts.untouched, counts.untouched_total), loop_back: counts },
+      },
+      input,
     }
   }
-  return { ...result, loop_back_round: roundOf(outcomes) }
+  return { gates: { ...result, loop_back_round: roundOf(outcomes) }, input }
 }
 
 /** A gates report as the loop-back guard leaves it: Gate 3 held back, or computed with the round's outcome. */
@@ -278,9 +289,12 @@ const InputSchema = z.object({
   model_id: z.string().optional().describe('Model ID for online coverage analysis (requires authentication)'),
   data: z.union([z.string(), z.record(z.string(), z.any())]).optional().describe('JSON data to validate (string or object)'),
   file_type: FileTypeEnum.optional().describe('Type of file to validate when using data parameter'),
-  include: z.array(z.enum(['gates', 'zoning'])).min(1).max(2).optional().describe(
+  include: z.array(z.enum(['gates', 'zoning', 'interview'])).min(1).max(3).optional().describe(
     "For 'validate' with directory_path: also return the gates and/or the zoning, each exactly as its own action returns it " +
-    '(detail applies to gates, assets to zoning); a part that cannot be computed comes back as gates_unavailable or zoning_unavailable'),
+    "(detail applies to gates, assets to zoning), and/or 'interview': the interview's counts over Gate 3's C8 population, " +
+    'from the model files and .dethereal/interview.json (each floor field in one bucket, the fields not reached, the unzoned ' +
+    'components, the sidecar entries not counted and its unknown keys); a part that cannot be computed comes back as ' +
+    'gates_unavailable, zoning_unavailable or interview_unavailable'),
   detail: z.enum(['summary', 'full']).optional().default('full').describe(
     "For 'gates' (and validate's include gates) and 'quality' only. 'full' (default): every failing element with its fields, the loop-back worklist, and " +
     "attribute_residual.top_unresolved with its fields — what Step 9's gap list, a loop back and the enrichment worklist " +
@@ -484,7 +498,7 @@ export class ValidateModelTool extends ClientFreeTool<ValidateInput, ValidateOut
       if (input.include !== undefined && (input.action !== 'validate' || !input.directory_path)) {
         return {
           success: false,
-          error: "include adds the gates or the zoning to a model directory's validate: give it with action 'validate' and directory_path",
+          error: "include adds the gates, the zoning or the interview's counts to a model directory's validate: give it with action 'validate' and directory_path",
           data: { codes: ['include_scope'] } as never,
         }
       }
@@ -560,17 +574,24 @@ export class ValidateModelTool extends ClientFreeTool<ValidateInput, ValidateOut
    */
   private async included(dirPath: string, input: ValidateInput, context: ToolContext): Promise<Record<string, unknown>> {
     const out: Record<string, unknown> = {}
-    const part = async (name: 'gates' | 'zoning', run: () => Promise<ToolResult<unknown>>) => {
+    const part = async (name: 'gates' | 'zoning' | 'interview', run: () => Promise<ToolResult<unknown>>) => {
       try {
         const r = await run()
         if (r.success) out[name] = r.data
-        else out[`${name}_unavailable`] = { code: `${name}_failed`, message: r.error ?? 'failed' }
+        else out[`${name}_unavailable`] = { code: (r.data as { code?: string } | undefined)?.code ?? `${name}_failed`, message: r.error ?? 'failed' }
       } catch (err) {
         out[`${name}_unavailable`] = { code: err instanceof GateInputError ? err.code : `${name}_failed`, message: safeErrorMessage(err, `${name} failed`) }
       }
     }
     if (input.include!.includes('gates')) await part('gates', () => this.gates(dirPath, dirPath, input.detail, context.settlement))
     if (input.include!.includes('zoning')) await part('zoning', () => this.computeZoning(dirPath, input.assets))
+    if (input.include!.includes('interview')) await part('interview', async () => {
+      const r = await interviewCounts(dirPath, async () => {
+        const { gates, input: gateInput } = await guardedGatesWithInput(dirPath, context.settlement)
+        return { input: gateInput, gate3Computed: 'criteria' in gates.gate3 }
+      })
+      return 'unavailable' in r ? { success: false, error: r.unavailable.message, data: { code: r.unavailable.code } as never } : { success: true, data: r }
+    })
     return out
   }
 

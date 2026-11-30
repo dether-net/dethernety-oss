@@ -150,6 +150,10 @@ Zoning is ratified — never silently set — at Steps 4–7 of `/dethereal:thre
   evidence). A non-structural leaf discovery left unproposed whose components are all `EXTERNAL_ENTITY` is proposed
   the same way at Step 4, marked `[lo]` with its reason in a Note column; a leaf
   mixing external entities with other components gets no external zone, only the hierarchy check's move finding. A
+  party that sends into the system on its own (a scheduler calling a route the internet can reach, a webhook sender,
+  a callback) is moved by the hierarchy check to a boundary of its own, never one with a provider's managed services,
+  and a leaf that holds one is never proposed `VENDOR`: it is `UNTRUSTED`, with a "split it" note when it holds other
+  parties too. A
   leaf with no proposal that resolves to the default renders **needs a zone**, never a blank, and the step
   auto-skips only when the skeleton reports no `unclassified` finding. Structural containers render
   `— structural` and are not nagged. Accepted rows are written to `structure.json`; identity / compute-node /

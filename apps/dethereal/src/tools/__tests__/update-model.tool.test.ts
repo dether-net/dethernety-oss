@@ -321,6 +321,106 @@ describe('UpdateModelTool — the re-export path fixes up what it invalidates', 
     expect(state.staleElements).toEqual(['c-new'])
   })
 
+  it('keeps each empty list the platform cannot hold, with or without a platform bag for the element', async () => {
+    // The platform drops `[]` on every write, and the merge-back replaces each element's whole bag with the
+    // platform's: an element with another value there lost its `monitoring_tools: []` at every push.
+    const mysql = { id: 'cls-mysql', name: 'MySQL' }
+    const app = { id: 'cls-app', name: 'Application Service' }
+    const local = {
+      defaultBoundary: {
+        id: 'b-1', name: 'System', boundaries: [],
+        components: [{ id: 'c-db', name: 'Warehouse database', classData: mysql }, { id: 'c-wms', name: 'WMS', classData: app }],
+      },
+    }
+    await writeModelDir(tmpDir, local, [], [])
+    const attrDir = path.join(tmpDir, 'attributes', 'components')
+    await fs.mkdir(attrDir, { recursive: true })
+    await fs.writeFile(path.join(attrDir, 'c-db.json'), JSON.stringify(
+      { elementId: 'c-db', elementType: 'component', elementName: 'Warehouse database', classData: mysql, attributes: { audit_logging_enabled: true, monitoring_tools: [] } }, null, 2))
+    await fs.writeFile(path.join(attrDir, 'c-wms.json'), JSON.stringify(
+      { elementId: 'c-wms', elementType: 'component', elementName: 'WMS', classData: app, attributes: { monitoring_tools: [] } }, null, 2))
+
+    mockUpdateFromSplitModel.mockResolvedValue({ ...okResult, idMapping: new Map() })
+    mockExportModelToSplit.mockResolvedValue({
+      ...makeExportedModel(local, [], []),
+      attributes: {
+        boundaries: {}, dataFlows: {}, dataItems: {},
+        // What the platform returns: the other value, no empty list, and no bag at all for the WMS.
+        components: { 'c-db': { elementId: 'c-db', elementType: 'component', elementName: 'Warehouse database', classData: mysql, attributes: { audit_logging_enabled: true } } },
+      },
+    })
+
+    realMerge.on = true
+    try {
+      const res = await updateModelTool.run({ model_id: 'model-1', directory_path: tmpDir, create_backup: false }, contextWithClient)
+      expect(res.success, res.error).toBe(true)
+    } finally {
+      realMerge.on = false
+    }
+    expect(JSON.parse(await fs.readFile(path.join(attrDir, 'c-db.json'), 'utf-8')).attributes)
+      .toEqual({ audit_logging_enabled: true, monitoring_tools: [] })
+    expect(JSON.parse(await fs.readFile(path.join(attrDir, 'c-wms.json'), 'utf-8')).attributes).toEqual({ monitoring_tools: [] })
+  })
+
+  it('takes a list the platform holds after a push over a local empty one', async () => {
+    // A key the platform holds is the platform's: an editor may have set it.
+    const mysql = { id: 'cls-mysql', name: 'MySQL' }
+    const local = { defaultBoundary: { id: 'b-1', name: 'System', boundaries: [], components: [{ id: 'c-db', name: 'Warehouse database', classData: mysql }] } }
+    await writeModelDir(tmpDir, local, [], [])
+    const attrDir = path.join(tmpDir, 'attributes', 'components')
+    await fs.mkdir(attrDir, { recursive: true })
+    await fs.writeFile(path.join(attrDir, 'c-db.json'), JSON.stringify(
+      { elementId: 'c-db', elementType: 'component', elementName: 'Warehouse database', classData: mysql, attributes: { monitoring_tools: [] } }, null, 2))
+    mockUpdateFromSplitModel.mockResolvedValue({ ...okResult, idMapping: new Map() })
+    mockExportModelToSplit.mockResolvedValue({
+      ...makeExportedModel(local, [], []),
+      attributes: {
+        boundaries: {}, dataFlows: {}, dataItems: {},
+        components: { 'c-db': { elementId: 'c-db', elementType: 'component', elementName: 'Warehouse database', classData: mysql, attributes: { monitoring_tools: ['siem'] } } },
+      },
+    })
+    const res = await updateModelTool.run({ model_id: 'model-1', directory_path: tmpDir, create_backup: false }, contextWithClient)
+    expect(res.success, res.error).toBe(true)
+    expect(JSON.parse(await fs.readFile(path.join(attrDir, 'c-db.json'), 'utf-8')).attributes).toEqual({ monitoring_tools: ['siem'] })
+  })
+
+  it('keeps a class-less flow\'s values and names it; puts them back under a class the platform gave it since', async () => {
+    const https = { id: 'cls-https', name: 'HTTP(S) Request' }
+    const local = makeStructure([{ id: 'c-a', name: 'A' }, { id: 'c-b', name: 'B' }])
+    const flows = [
+      { id: 'f-none', name: 'Pull transactions', source: { id: 'c-a' }, target: { id: 'c-b' } },
+      { id: 'f-since', name: 'Send invoice', source: { id: 'c-a' }, target: { id: 'c-b' } },
+    ]
+    await writeModelDir(tmpDir, local, flows, [])
+    const flowDir = path.join(tmpDir, 'attributes', 'dataFlows')
+    await fs.mkdir(flowDir, { recursive: true })
+    for (const f of flows) {
+      await fs.writeFile(path.join(flowDir, `${f.id}.json`), JSON.stringify(
+        { elementId: f.id, elementType: 'dataFlow', elementName: f.name, attributes: { encryption_in_transit: 'TLS' } }, null, 2))
+    }
+    mockUpdateFromSplitModel.mockResolvedValue({ ...okResult, idMapping: new Map() })
+    // The platform: no class for the first flow; the editor gave the second a class since, with no answers. The export
+    // holds a bag only for an element with a class and answers, so it holds none for either.
+    mockExportModelToSplit.mockResolvedValue(makeExportedModel(local, [flows[0], { ...flows[1], classData: https }], []))
+    realMerge.on = true
+    let res
+    try {
+      res = await updateModelTool.run({ model_id: 'model-1', directory_path: tmpDir, create_backup: false }, contextWithClient)
+    } finally {
+      realMerge.on = false
+    }
+    expect(res.success, res.error).toBe(true)
+    const none = JSON.parse(await fs.readFile(path.join(flowDir, 'f-none.json'), 'utf-8'))
+    expect(none.attributes).toEqual({ encryption_in_transit: 'TLS' })
+    const since = JSON.parse(await fs.readFile(path.join(flowDir, 'f-since.json'), 'utf-8'))
+    expect(since.classData).toEqual(https)
+    expect(since.attributes).toEqual({ encryption_in_transit: 'TLS' })
+    expect(res.data!.warnings).toContain(
+      '"Pull transactions" has no class, so the platform keeps none of its values (encryption_in_transit); they stay in the model files until it has one.',
+    )
+    expect(res.data!.warnings.join(' ')).toContain('"Send invoice" was given the class HTTP(S) Request on the platform')
+  })
+
   it('does not delete an unreadable attribute file during the merge-back', async () => {
     // The warning about the unreadable file already existed; the very next
     // statement was the write whose stale-file cleanup deleted the file the

@@ -1,1 +1,5 @@
-{}
+# The skills only another skill starts (on Claude Code, `user-invocable: false`): they get no command.
+companions:
+  - enrich-controls
+  - sync-controls
+  - sync-pull

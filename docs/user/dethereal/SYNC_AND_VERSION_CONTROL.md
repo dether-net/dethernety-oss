@@ -28,6 +28,18 @@ A data item's sensitivity, regulatory flags, origin and credential flag travel t
 
 One exception: a data item's controls. A data item in `data-items.json` with a `controls` list (including `[]`) gets exactly that list on the platform, but a data item **without** a `controls` key keeps the controls it already has there. To remove a control from a data item, write the list without it; to remove them all, write `"controls": []`. Never delete the key — that leaves the platform's controls in place. (For components, boundaries, and flows, an absent `controls` key does clear them.)
 
+### Empty Lists Stay in Your Files
+
+An attribute written as `[]` — such as `"monitoring_tools": []`, "nothing watches it" — is an answer. A push sends it as one key holding `[]`: the platform stores it, in place of any list it held under that key, and a pull reads it back as `[]`. In the platform's editor, emptying a list saves it as `[]` too.
+
+An older platform editor (0.18.x and earlier) drops a stored `[]` when someone saves that element's attributes in it. Dethereal puts such a list back from your model files:
+
+- **When:** in the write-back after a later push, and on a pull into a folder that already holds the model. The first push only writes the new ids back, so a `[]` stays as it is.
+- **Where:** for an element with the same class on both sides, where the platform's element has no value for that key. An element whose class changed keeps none.
+- **Then:** the next push sends the `[]` again, and the platform holds it once more.
+
+Where the platform holds a value for the key, a list included, the files take the platform's value: someone may have set it in the editor.
+
 ---
 
 ## Pushing to the Platform
@@ -76,30 +88,33 @@ Your files keep the class you chose for that element, and its answers. Each push
 
 **If the platform refuses a change.** When the platform refuses a change, such as binding an element to a class, the push fails with an error that names the element and gives the platform's reason — for example, `Could not bind "API" to class <id> (<code>): <reason>`. The rest of the push is still written. Fix the cause and push again; that push lists the parts already written as changes on the platform (see [Conflict Detection](#conflict-detection--structural)).
 
+**If a push, pull, or control assignment fails with "Platform too old for this Dethereal version".** The platform you are connected to predates controls on data items, which this version of Dethereal reads and writes. The plugin checks for this before it pushes, pulls, or assigns controls, and stops with this error instead of a failure that does not say why; the message names the platform's address. Update the platform, or use a Dethereal version released before controls on data items.
+
+### Elements Without a Class
+
+The platform keeps an element's answers on its class, so a push skips the values of an element that has no class: the platform holds none of them. (An element whose class the platform does not have is a different case, covered in [Classes the Platform Does Not Have](#classes-the-platform-does-not-have).)
+
+Your model files keep these values. In the write-back after a later push, and on a pull into a folder that already holds the model, an element that has no class, in your files and on the platform, keeps its values, and the push or pull warns once per element, naming the values:
+
+```
+"Orders DB" has no class, so the platform keeps none of its values (encryption_at_rest, monitoring_tools); they stay in the model files until it has one.
+```
+
+The first push only writes the new ids back, so the files keep these values as they are.
+
+**If the platform gave the element a class since** — for example, someone chose one in the editor — each value whose key the platform's element lacks is put back in your files under that class, for the next push to send. A value set in the editor stays as the platform has it. The warning names the class:
+
+```
+"Orders DB" was given the class Database on the platform, which does not hold its values yet (encryption_at_rest, monitoring_tools): they were put back in the model files under that class. Push to keep them — a pull before that loses them.
+```
+
+Push before you pull again.
+
+**A file that names a class is not kept this way.** When your files give an element a class and the platform's element has none, its values are not kept: the class may have been removed in the editor, with **Remove class**.
+
 ### Pushing a Quick Model
 
 A quick model — a new model started by `/dethereal:threat-model` or made with `/dethereal:create` (except a pull) without `--full` — can be pushed. It is held to the same checks as any other push — Gate 2 — but it is never REVIEWED. In the guided workflow, the push confirmation says it is a quick model, that Gate 3 was not run, and that `/dethereal:threat-model` with `--full` on the same path deepens it. See [Quick Mode](GUIDED_WORKFLOW.md#quick-mode).
-
-### Classes the Platform Does Not Have
-
-Each element's class is looked up on the platform you push to: first by its ID, then by its module and class name. A class that has a different ID on that platform — for example, because the model came from another Dethernety instance — is still found.
-
-If a class in your model is not available on the platform you push to (for example, its module is not installed there), the push keeps going:
-
-- **First push:** the element is created without a class, and its answers are not written.
-- **Later pushes:** the element keeps its current class and answers on the platform.
-
-Either way, the push reports a warning that names the class. On later pushes the warning also names the element:
-
-```
-Component "Orders DB": Could not resolve component class (id=…, name=Database, module=example-module); it keeps its current class binding and answers.
-```
-
-Your files keep the class you chose for that element, and its answers. Each push reminds you with the warning above until the class is available on the platform (for example, once its module is installed there) or you choose another class for the element.
-
-**If the platform refuses a change.** When the platform refuses a change, such as binding an element to a class, the push fails with an error that names the element and gives the platform's reason — for example, `Could not bind "API" to class <id> (<code>): <reason>`. The rest of the push is still written. Fix the cause and push again.
-
-**If a push, pull, or control assignment fails with "Platform too old for this Dethereal version".** The platform you are connected to predates controls on data items, which this version of Dethereal reads and writes. The plugin checks for this before it pushes, pulls, or assigns controls, and stops with this error instead of a failure that does not say why; the message names the platform's address. Update the platform, or use a Dethereal version released before controls on data items.
 
 ### Gate 2 Pre-Flight
 
@@ -168,7 +183,7 @@ Whenever you confirm values — answering a question, accepting a proposal, or a
 
 Once you have answered, the assistant writes what you confirmed — and only that — into the model files with its edit tool, then validates the model. A value you did not confirm is not written.
 
-**One exception: Step 8 of the guided workflow.** The enrichment agent writes the values it can cite from a file line, or derive from a setting a file states, into empty attribute fields before you see them. The relay files that follow list every value it wrote, and your reply keeps, rejects or changes them. See [One relay turn](GUIDED_WORKFLOW.md#one-relay-turn).
+**One exception: Step 8 of the guided workflow.** The enrichment agent writes the values it can cite from a file line, or derive from a setting a file states — and, on a model built with `/dethereal:interview`, the values your answers there state — into empty attribute fields before you see them. The relay files list every value it wrote; the relay turn shows the ones in the secure direction — those that would hide an exposure if wrong — and names the files for the rest, and your reply keeps, rejects or changes them. See [One relay turn](GUIDED_WORKFLOW.md#one-relay-turn).
 
 To take back values that were written, revert the model files with git (see [Git as the Undo Mechanism](#git-as-the-undo-mechanism)), or change them with `/dethereal:enrich`.
 
@@ -317,6 +332,8 @@ Local "Production Stack" has changes the platform does not have. Pulling will OV
 - **push first** — stops, and tells you to run `/dethereal:sync push` for this directory, then `/dethereal:sync pull` again. Nothing is pulled.
 - **backup** or **overwrite** — pulls. Both take a backup first, since the pull always takes one.
 - **cancel** — stops; nothing changes.
+
+A pull over the model puts back an empty list an older platform editor dropped, as [Empty Lists Stay in Your Files](#empty-lists-stay-in-your-files) says, and keeps the values of an element without a class, as [Elements Without a Class](#elements-without-a-class) says.
 
 A recovery journal in the directory stops the pull before anything is exported and points you to `/dethereal:sync repair-wal`.
 

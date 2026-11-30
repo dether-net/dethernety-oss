@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "harness": "claude",
   "version": "<VERSION>",
-  "generatedFrom": "6bc2934bbd9352d826cefdd65ddc966544dae8394fbe7a87581674475f3fe49b",
-  "contentHash": "0d19815f557e8098cfe119e148a9d4f6afac26cc5db831444494a44e88dfa0b3",
+  "generatedFrom": "ba22a9d85400b67b84408d8f224267040439b3af1d94994f58d7d98ccaae3b5c",
+  "contentHash": "6faa6f0ddc8038812eba34df63c43b56a13b6335f4241dcce2000c89d1ecb993",
   "files": [
     {
       "path": ".claude-plugin/plugin.json",
@@ -15,7 +15,7 @@
     },
     {
       "path": "bundles/claude/agents/enrichment-applier.md",
-      "sha256": "98edc581767b747dac25ec5b9050afdec885e32d4a7800c9c1b56f2b92c83855"
+      "sha256": "5d34cd19b74fe134455cd13e813f83e41e4685c313d5a9a257391c6f90a714b4"
     },
     {
       "path": "bundles/claude/agents/hidden-edge-analyst.md",
@@ -39,11 +39,11 @@
     },
     {
       "path": "bundles/claude/agents/security-enricher.md",
-      "sha256": "8f4882347abc7286123c0918f1533fda276a5c717fb9f1fcef3598ea561d4847"
+      "sha256": "2c6c54f98e266da3d9a2127870463dedb8ba83208af7b93efb24513ba3d2d356"
     },
     {
       "path": "bundles/claude/agents/threat-modeler.md",
-      "sha256": "a48df5d57efe3ea14b3afb942300254dfdf18fc0050995173ccec122eca53f66"
+      "sha256": "de72cfa2a4f0e716643c046e227711ad64294acedd3bb63d0fcd9aa9a1b15cf3"
     },
     {
       "path": "bundles/claude/agents/triage-analyst.md",
@@ -115,7 +115,7 @@
     },
     {
       "path": "bundles/claude/skills/discover/SKILL.md",
-      "sha256": "3b938ceeeffa5629a9eca6107c8cb418052651360e2eddc67ca9d7adeaecbe17"
+      "sha256": "93016b357d425e083f92863b2f53d4dffd6c18b0c4a35bfdf0c799c9c9ae2784"
     },
     {
       "path": "bundles/claude/skills/discover/decomposition.md",
@@ -123,7 +123,7 @@
     },
     {
       "path": "bundles/claude/skills/discover/delegation.md",
-      "sha256": "d2f79820633a88b11cf50f5366a083298f482629266ba94331c8a41095d5d1d9"
+      "sha256": "c5b59b35ec5b8b8f1b7313d5de33886889a883d2d73e0528c1c1f27d86737284"
     },
     {
       "path": "bundles/claude/skills/discover/discovery-protocol.md",
@@ -163,7 +163,7 @@
     },
     {
       "path": "bundles/claude/skills/enrich-controls/relay.md",
-      "sha256": "c0fdbb472c094036a6a10ac699e911d06f6e0ba96ffc6ca06cd2277ce5985a00"
+      "sha256": "0ebaefa5f33f365f701d54f0f10d4dae9995fece9902e94b300b5dc9e97c319d"
     },
     {
       "path": "bundles/claude/skills/enrich-controls/secret-files.md",
@@ -183,11 +183,11 @@
     },
     {
       "path": "bundles/claude/skills/enrich/enrichment-protocol.md",
-      "sha256": "22e73674b077e3075dfdcdb52d3051f2f053ad256c1b03153c138960cc87f3a1"
+      "sha256": "967b964e0c631b7ac7c0d37d01e7c639eff778bcae74af368982fc796d2de8a7"
     },
     {
       "path": "bundles/claude/skills/enrich/relay.md",
-      "sha256": "c0fdbb472c094036a6a10ac699e911d06f6e0ba96ffc6ca06cd2277ce5985a00"
+      "sha256": "0ebaefa5f33f365f701d54f0f10d4dae9995fece9902e94b300b5dc9e97c319d"
     },
     {
       "path": "bundles/claude/skills/enrich/secret-files.md",
@@ -195,7 +195,7 @@
     },
     {
       "path": "bundles/claude/skills/help/SKILL.md",
-      "sha256": "ccfc1405023dc9a00f76c30744a4efb116339ccdacadad867c69665188c031b9"
+      "sha256": "d20a444fd4a5e8f920f6fb72d980cac85f1478f55303b568eeab117013076621"
     },
     {
       "path": "bundles/claude/skills/hidden-edges/SKILL.md",
@@ -204,6 +204,38 @@
     {
       "path": "bundles/claude/skills/hidden-edges/hidden-edges-publish.md",
       "sha256": "3f5d8d03f67766ba1d2cc7dc4519f3ee06584d07ca5d53152199b32139ed8d5b"
+    },
+    {
+      "path": "bundles/claude/skills/interview/SKILL.md",
+      "sha256": "5c8a50e9d9e9549ff22588fab473f24ac8648c6958f10ca71ae5c09069bdf470"
+    },
+    {
+      "path": "bundles/claude/skills/interview/guidelines-core.md",
+      "sha256": "c2b4be2399987d2d52a708aedeed2b9a94696a095eec7edc1d5e1165c63b1928"
+    },
+    {
+      "path": "bundles/claude/skills/interview/guidelines-layout.md",
+      "sha256": "65ae95d70c692124d99a7edc042e91689e6f16f69e86f47f705b7d6def600a60"
+    },
+    {
+      "path": "bundles/claude/skills/interview/guidelines-schema.md",
+      "sha256": "ccef31661efb5fb121f6d6084aba6e48456109015985c5607cbe32c3ad6740bb"
+    },
+    {
+      "path": "bundles/claude/skills/interview/interview-sync.md",
+      "sha256": "81668f341b59598ba236257ace509264481285f1140b8074e8405dc74ab58800"
+    },
+    {
+      "path": "bundles/claude/skills/interview/interview.md",
+      "sha256": "cd138cb697a65a644cd07ae2ec419e664763aec866620d0cf911f8535af17025"
+    },
+    {
+      "path": "bundles/claude/skills/interview/secret-files.md",
+      "sha256": "1dc168f4c208cb57acd67da3a88df59da0ff3f11555bd075a04ff4607ae78da7"
+    },
+    {
+      "path": "bundles/claude/skills/interview/tiers.md",
+      "sha256": "f12b6ad40df3e626947b155b4a3c1f3a362ef5ebf6e2be7d93a53b735838b067"
     },
     {
       "path": "bundles/claude/skills/login/SKILL.md",
@@ -275,7 +307,7 @@
     },
     {
       "path": "bundles/claude/skills/threat-model/guided-build.md",
-      "sha256": "dfab0b99f9f5a76a181b978f682a500fd3e20aac66de2945ae761d70c53447d9"
+      "sha256": "d4d46ba4503e02b5939cb724299ff4ecbb5a44625bf8f6e94863cf91addd476a"
     },
     {
       "path": "bundles/claude/skills/threat-model/guided-classify.md",
@@ -283,7 +315,7 @@
     },
     {
       "path": "bundles/claude/skills/threat-model/guided-enrich.md",
-      "sha256": "2b03948f39f387ba710fba14163e5129f870a1c90be78108eddc83ee86bbbd5e"
+      "sha256": "2bcf604ef3160b834cc3306601bc4d8fc738d9a8f71d872ca7028ed2f826e661"
     },
     {
       "path": "bundles/claude/skills/threat-model/guided-publish.md",
@@ -311,7 +343,7 @@
     },
     {
       "path": "bundles/claude/skills/threat-model/phase-tail.md",
-      "sha256": "d25c0e9bd67fbe77b7c4d7b2ec845efe02bbc57b756f3561561b32a69d23919c"
+      "sha256": "4e8431907f2428c78ca100fe4a80f58c88678166aa73ebbf7024571e6ebbbf2f"
     },
     {
       "path": "bundles/claude/skills/threat-model/secret-files.md",

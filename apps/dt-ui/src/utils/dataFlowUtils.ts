@@ -154,6 +154,11 @@ export function flattenProperties (
 
       if (value && typeof value === 'object') {
         if (Array.isArray(value)) {
+          // An empty list under a key is an answer ("none"): one key holding [], as dt-core writes it, so a save keeps it.
+          // An empty list inside a list (`[[]]`) still writes nothing here, unlike dt-core.
+          if (value.length === 0) {
+            result[prefixedKey] = []
+          }
           // For arrays, iterate over each element.
           value.forEach((item, index) => {
             // Instead of recursing directly on primitives (which would cause character-by-character flattening),
