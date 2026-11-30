@@ -7,14 +7,66 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-11-30
+
+The data flow editor brings a selection's neighbourhood forward and finds an element on the canvas
+by name, and the Browser finds a model or a control by name in any folder. An empty list, such as
+"no monitoring tools", is now saved and kept as an answer. `dethernety-hidden-edges` 0.2.0 explains
+each candidate and the model changes that would remove it, and judges edges already decided again,
+in a new answer contract that a caller asks for; a caller that asks for none gets the 0.1.2 answer.
+Reports from an installation with no brand of its own carry the Dethernety brand. See *Added*,
+*Changed* and *Fixed*.
+
+**Upgrading:** from 0.14.0, 0.15.0, 0.16.0, 0.17.0 or 0.18.0, `./byodt upgrade` does it (see the
+operator guide's Operations, *Upgrade with `./byodt upgrade`*). A 0.13.0 or 0.12.x deployment
+upgrades once with this release's installer, naming the deployment's folder (see Operations,
+*Upgrading from 0.13.0* and *Upgrading from 0.12.x*):
+
+```sh
+curl --proto '=https' --tlsv1.2 -fsSL https://github.com/dether-net/dethernety-oss/releases/download/v0.19.0/get-byodt.sh \
+  | sh -s -- --upgrade --dir /path/to/your/deployment
+```
+
+A deployment that skips releases reads the notes at the head of each skipped release in this
+changelog, so 0.17.0 to 0.19.0 also reads 0.18.0's, and 0.12.x to 0.19.0 those of every release
+from 0.13.0 to 0.18.0. The upgrade brings no new module and asks nothing new; `dethernety-hidden-edges`
+moves to 0.2.0 with it. After the upgrade, a deployment with nothing in `branding/` exports its
+reports with the Dethernety brand (see *Operators*).
+
+**Operators:** reports from a deployment with no brand of its own now carry the Dethernety brand:
+the name "dethernety", a link to https://dether.net and the Dethernety logo. Your own brand,
+`brand.json` in `branding/` (or the file `BRANDING_FILE` names, outside the bundle), replaces it
+completely; a brand without a logo prints no logo. A brand file the platform cannot use also leaves
+the default, and the platform's start-up log (`./byodt logs platform`) then ends its `Brand` line
+with `reports carry the default Dethernety brand, not yours`. See the Configuration guide, *Report
+branding*, and the operator guide's Configuration, *Branding your reports*.
+
+**Module authors:** `@dethernety/dt-module` is 0.19.0. A module whose manifest declares
+`compatibility.dtModule` must move it to `^0.19.0` to be packaged against it: a caret on a 0.x
+version pins the minor, so `scripts/package-module.js` refuses `^0.18.0`. dt-module adds no export
+in this release. dt-core adds `DtFolder.getContentIndex()`, which reads every model and control with
+only its id, name and folder (types `ContentIndex` and `ContentIndexEntry`; `folderId` is unset for
+one at the root). `DtUtils.flattenProperties` now keeps an empty list as one key holding `[]`, at
+any depth, where before it left the key out (see *Fixed*). The report kit stays at version 1:
+`brand()` returns the Dethernety brand when the installation has none, and `null` only when the
+brand cannot be read; pass the result to `buildReport` as it is (see *Changed*).
+
+**API callers:** the GraphQL schema does not change. `hiddenEdgeCandidates` takes the same
+arguments; its `options` string reads two new keys, `contract` and `recheck`, and a caller that
+sends neither gets the 0.1.2 answer unchanged (see *Added*).
+
 **Dethereal users:** Dethereal 0.8.0 builds a first threat model from a conversation, with no
 repository needed (`/dethereal:interview`), and a `--full` run of `/dethereal:threat-model` on such
-a model writes what your answers stated. On OpenCode, every command the guides name is now in the
-command palette. An empty list, such as "no monitoring tools", is kept through a save in the
-platform's editor only on a platform with this release's empty-list fix. On an older platform,
-Dethereal puts the list back into your model files when it pulls, or writes back after a push, and
-your next push sends it again (see *Fixed*). The interview's known limits are listed under *Known
-issues*. Dethereal is published separately from this release.
+a model writes what your answers stated. A hidden-edge review shows why each candidate edge holds and
+what removes it, which needs this release's `dethernety-hidden-edges` 0.2.0; on 0.1.2 the rows are
+shorter. Triage and hidden-edge reviews can be published to the Triage and Hidden edges workspaces when
+the platform has the `dethermine-review` module. On OpenCode, every command the guides name is now in
+the command palette. An empty list, such as "no monitoring tools", is kept through a save in the
+platform's editor only from platform 0.19.0. On an older platform, Dethereal puts the list back into
+your model files when it pulls, or writes back after a push, and your next push sends it again (see
+*Fixed*). The interview's known limits are listed under *Known issues*. Dethereal is published
+separately: 0.8.0 goes to npm right after this release, not before it, so update the platform to
+0.19.0 first.
 
 ### Added
 
@@ -56,6 +108,36 @@ issues*. Dethereal is published separately from this release.
   selects; an id that is not in the loaded model selects nothing and shows a warning, *The linked
   element is not in this model.* See the frontend architecture, *Linking to an element*.
 - **A link to the editor survives sign-in:** a tab that must sign in first returns to the linked page afterwards, instead of the home page.
+- **The data flow editor brings a selection's neighbourhood forward.** Select a component and its
+  data flows are drawn thicker, the flows into it in one colour and the flows out of it in another,
+  each with an arrowhead of its colour, and the components at their other ends are outlined. Select
+  a data flow and it is drawn thicker, with its two ends outlined. The rest of the canvas dims;
+  boundaries and the palette's tiles never dim, and clicking a dimmed element moves the highlight to
+  it. A selected boundary, or the empty canvas, highlights nothing. See *Building Your First Model*,
+  *The editor at a glance*.
+- **Search the data flow canvas by name.** Ctrl+F (⌘F on a Mac), or the magnifier button now at the
+  top of the canvas rail, opens a field, *Search components, boundaries and data flows*. As you type,
+  every match stays lit and the rest of the canvas dims, and a list under the field shows the best
+  50, each with its type and where it is: the boundary that holds it, or a flow's two ends. Case,
+  accents and repeated spaces do not matter; a whole name ranks first, then a name's start, then a
+  word's start. Pick a match with the arrow keys and Enter, or click it, to select it and centre the
+  view on it; Esc or the close icon closes the search. The shortcut leaves the browser's own find to
+  another text field, a dialog or a menu. The canvas rail is now two groups: search and the edit
+  lock, then **Model settings**, **Zoning overview** and **Analyses**. On a locked canvas, dropping
+  an element from the palette now turns edit mode on and says so (*Edit mode is on. Click the
+  padlock to lock the canvas again.*); moving, resizing and connecting existing elements still need
+  the padlock open. See *Building Your First Model*, *The editor at a glance*.
+- **Find a model or a control in any folder from the Browser.** The **Search models and controls**
+  field in the Browser's header, between the folder path and the folder buttons, finds models and
+  controls by name in every folder, matching as the canvas search does. Its list shows the best 50,
+  each marked **Model** or **Control**, with its folder. Enter or a click opens it: a model in the
+  data flow editor, after the Browser moves to its folder, so Back returns there; a control in its
+  **Control** dialog. Alt+Enter (Option+Enter on a Mac), or the row's folder icon (**Show in
+  folder**), opens its folder and outlines its tile for a moment. Esc clears the field, and Esc again
+  leaves it; in a narrow window the field is a magnifier button. In a folder four or more levels
+  below **Home**, the folder path shows **Home**, a **…** menu of the folders in between, and the
+  last two. The home page's tagline now reads "Built to analyse, at the pace of change." See
+  *Working with Security Controls*, *Finding a Control or Model*.
 - **Dethereal: hidden edges can publish to the Hidden edges workspace, on all three harnesses.**
   When the platform has the `dethermine-review` module with its Hidden edges workspace, a hidden-edge
   review can go there for a person to decide in the browser, instead of being decided in the chat.
@@ -208,6 +290,18 @@ issues*. Dethereal is published separately from this release.
   installation brand. The report kit stays at version 1: `brand()` returns the installation's
   brand, or the Dethernety brand when it has none, and `null` only when the brand cannot be read.
   See the Configuration guide, *Report branding*.
+- **Tidier exposures, zoning and attributes views, and one canvas lock.** In the maximised exposures
+  dialog (*Exposures of* the element), the list and the selected exposure each scroll on their own,
+  and the exposure's name and its actions (**Affirm**, **Dispose**, **Customize** and the others)
+  stay at the top while its details scroll below them, its disposition first; the issue button sits
+  at the right end of the actions. In the **Zoning overview**, only the rows scroll: the toolbar and
+  the column headers stay put, and the pager is gone, since every row is always shown. An
+  **Attributes** tab, in an element's settings and in the data item dialog, shows its questions as
+  expansion panels only (the switch to tabs is gone), with one **Open expanded view** button beside
+  them in place of the two floating buttons that covered the first panel. The canvas controls keep
+  zoom in, zoom out and fit view but no longer show their own interactivity lock, which could let
+  elements be dragged in view mode: the padlock on the canvas rail is the one lock. See *Building
+  Your First Model*, *The editor at a glance*.
 
 ### Fixed
 
@@ -4784,6 +4878,7 @@ greenfield ID rebinding, and append-only audit log (#104).
 - GraphQL API with real-time subscriptions
 - OIDC/JWT authentication support
 
+[0.19.0]: https://github.com/dether-net/dethernety-oss/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/dether-net/dethernety-oss/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/dether-net/dethernety-oss/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/dether-net/dethernety-oss/compare/v0.15.0...v0.16.0
