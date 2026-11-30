@@ -18,11 +18,11 @@
     "docs:api": "node scripts/generate-api-docs.mjs"
   },
   "devDependencies": {
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.11",
     "neo4j-driver": "^5.28.3",
     "prettier": "^3.10.1",
     "tsx": "^4.23.15",
-    "turbo": "^2.11.11",
+    "turbo": "^2.11.13",
     "typescript": "5.9.3"
   },
   "engines": {
