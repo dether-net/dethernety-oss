@@ -68,6 +68,7 @@ vi.mock('@/utils/dataFlowUtils', async () => {
 
 const store = reactive<Record<string, any>>({})
 vi.mock('@/stores/flowStore', () => ({ useFlowStore: () => store, crownJewelClass: () => '' }))
+vi.mock('@/composables/useRecentModels', () => ({ useRecentModels: () => ({ recordOpen: vi.fn() }) }))
 
 vi.mock('@/components/DataFlow/CanvasSearch.vue', () => ({ default: SearchStub }))
 vi.mock('@/components/DataFlow/DataFlowBackground.vue', () => ({ default: BackgroundStub }))

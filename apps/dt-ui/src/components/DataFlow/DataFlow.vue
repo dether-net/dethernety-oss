@@ -26,6 +26,7 @@
   import ConfirmDeleteDialog from '@/components/Dialogs/General/ConfirmDeleteDialog.vue'
   import ConfirmEdgeRerouteDialog from '@/components/Dialogs/DataFlow/ConfirmEdgeRerouteDialog.vue'
   import ModelDialog from '@/components/Dialogs/Model/ModelDialog.vue'
+  import { useRecentModels } from '@/composables/useRecentModels'
 
   interface SnackBar {
     show: boolean;
@@ -234,9 +235,15 @@
   }
 
   const modelName = ref<string | null>(null)
+  // The home page lists the models this user opened last; a model counts as opened once it has loaded here.
+  const { recordOpen } = useRecentModels()
 
-  flowStore.getModelData({ modelId: modelId.value || '' }).then(model => {
+  const firstModelId = modelId.value
+  flowStore.getModelData({ modelId: firstModelId || '' }).then(model => {
+    // Another model opened from inside the editor before this load came back: that one is the open model.
+    if (modelId.value !== firstModelId) return
     modelName.value = model.name
+    recordOpen({ id: model?.id, name: model?.name })
   })
 
   // utility functions
@@ -662,6 +669,7 @@
     flowStore.getModelData({ modelId: updatedModelId }).then(model => {
       if (modelId.value === updatedModelId) {
         modelName.value = model.name
+        recordOpen({ id: model?.id, name: model?.name })
       }
     })
     openSettings.value = false

@@ -110,6 +110,8 @@ const resetStore = (loaded: boolean | 'overtaken') => {
   })
 }
 vi.mock('@/stores/flowStore', () => ({ useFlowStore: () => store, crownJewelClass: () => '' }))
+const recent = vi.hoisted(() => ({ recordOpen: vi.fn() }))
+vi.mock('@/composables/useRecentModels', () => ({ useRecentModels: () => recent }))
 
 vi.mock('@/components/DataFlow/DataFlowBackground.vue', () => ({ default: BackgroundStub }))
 vi.mock('@/components/DataFlow/Nodes/ProcessNode.vue', () => ({ default: { template: '<div />' } }))
@@ -253,5 +255,64 @@ describe('DataFlow — an editor link', () => {
     vi.advanceTimersByTime(100)
     await flushPromises()
     expect(store.setSelectedItem).not.toHaveBeenCalled()
+  })
+})
+
+// The home page lists the models the user opened last: the editor records a model once it has loaded.
+describe('DataFlow — the recently opened models', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    flow.onInit = null
+    recent.recordOpen.mockClear()
+  })
+  afterEach(() => { vi.useRealTimers() })
+
+  it('records the model the editor loaded', async () => {
+    resetStore(true)
+    store.getModelData = vi.fn().mockResolvedValue({ id: 'm1', name: 'Payments' })
+    query.value = { id: 'm1' }
+    mount(DataFlow, { global: { stubs: { teleport: true, 'v-snackbar': true, 'v-progress-circular': true } } })
+    await flushPromises()
+    expect(recent.recordOpen).toHaveBeenCalledExactlyOnceWith({ id: 'm1', name: 'Payments' })
+  })
+
+  it('records a model opened from inside the editor', async () => {
+    const w = await open({})
+    recent.recordOpen.mockClear()
+    store.getModelData = vi.fn().mockResolvedValue({ id: 'm2', name: 'Other' })
+    await background(w).vm.$emit('open-model', 'm2')
+    await flushPromises()
+    expect(recent.recordOpen).toHaveBeenCalledExactlyOnceWith({ id: 'm2', name: 'Other' })
+  })
+
+  it('does not record a model whose load came back after another model was opened', async () => {
+    const w = await open({})
+    recent.recordOpen.mockClear()
+    let resolveM2: (m: unknown) => void = () => {}
+    store.getModelData = vi.fn()
+      .mockReturnValueOnce(new Promise(resolve => { resolveM2 = resolve }))
+      .mockResolvedValueOnce({ id: 'm3', name: 'Third' })
+    await background(w).vm.$emit('open-model', 'm2')
+    await background(w).vm.$emit('open-model', 'm3')
+    await flushPromises()
+    resolveM2({ id: 'm2', name: 'Other' })
+    await flushPromises()
+    expect(recent.recordOpen.mock.calls).toEqual([[{ id: 'm3', name: 'Third' }]])
+  })
+
+  it('does not record the first model when its load came back after another model was opened', async () => {
+    resetStore(true)
+    let resolveM1: (m: unknown) => void = () => {}
+    store.getModelData = vi.fn()
+      .mockReturnValueOnce(new Promise(resolve => { resolveM1 = resolve }))
+      .mockResolvedValueOnce({ id: 'm2', name: 'Other' })
+    query.value = { id: 'm1' }
+    const w = mount(DataFlow, { global: { stubs: { teleport: true, 'v-snackbar': true, 'v-progress-circular': true } } })
+    await flushPromises()
+    await background(w).vm.$emit('open-model', 'm2')
+    await flushPromises()
+    resolveM1({ id: 'm1', name: 'Payments' })
+    await flushPromises()
+    expect(recent.recordOpen.mock.calls).toEqual([[{ id: 'm2', name: 'Other' }]])
   })
 })

@@ -213,6 +213,12 @@ export const useIssueStore = defineStore('issue', () => {
     }
   }
 
+  /**
+   * The issue summaries matching `params`, without publishing them: the store's list, loading and error state stay
+   * as they are. For read-only views outside the Issues page, such as the home page. Throws on failure.
+   */
+  const findIssues = async (params: FetchIssuesParams): Promise<Issue[]> => dtIssue.findIssues(params)
+
   const getIssueById = (issueId: string): Issue | null => {
     const result = issues.value.find((issue: Issue) => issue.id === issueId)
     return result ?? null
@@ -505,7 +511,7 @@ export const useIssueStore = defineStore('issue', () => {
     setIssueDataClipboard, getIssueDataClipboard, clearIssueDataClipboard,
     
     // Fetch operations
-    fetchIssueClasses, fetchIssues, getIssueById, fetchIssueDetail,
+    fetchIssueClasses, fetchIssues, findIssues, getIssueById, fetchIssueDetail,
     
     // CRUD operations
     createIssue, updateIssue, deleteIssue,

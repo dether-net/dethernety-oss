@@ -68,10 +68,12 @@ declare module 'vue' {
     ModelPreview: typeof import('./components/DataFlow/ClassPicker/ModelPreview.vue')['default']
     ModuleCard: typeof import('./components/Dialogs/Module/ModuleCard.vue')['default']
     ModuleHealthTable: typeof import('./components/Modules/ModuleHealthTable.vue')['default']
+    OpenIssuesCard: typeof import('./components/Home/OpenIssuesCard.vue')['default']
     OrphanedClassesPanel: typeof import('./components/Modules/OrphanedClassesPanel.vue')['default']
     PaletteWindow: typeof import('./components/DataFlow/PaletteWindow.vue')['default']
     PendingBadge: typeof import('./components/Disposition/PendingBadge.vue')['default']
     ProcessNode: typeof import('./components/DataFlow/Nodes/ProcessNode.vue')['default']
+    RecentModelsCard: typeof import('./components/Home/RecentModelsCard.vue')['default']
     ReportDetailsDialog: typeof import('./components/Dialogs/Analysis/ReportDetailsDialog.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
@@ -94,5 +96,6 @@ declare module 'vue' {
     UnclassifiedPill: typeof import('./components/DataFlow/ClassPicker/UnclassifiedPill.vue')['default']
     UnresolvedReferencesBadge: typeof import('./components/Disposition/UnresolvedReferencesBadge.vue')['default']
     UserQuestionDialog: typeof import('./components/Dialogs/Analysis/UserQuestionDialog.vue')['default']
+    WorkspaceCounts: typeof import('./components/Home/WorkspaceCounts.vue')['default']
   }
 }
