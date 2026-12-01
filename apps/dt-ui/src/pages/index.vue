@@ -1,191 +1,291 @@
 <script setup lang="ts">
-  import { ref } from 'vue'
+  import { computed, onMounted, onUnmounted, ref } from 'vue'
   import { useRouter } from 'vue-router'
-  import { Control, Model } from '@dethernety/dt-core'
+  import type { ContentIndex, Control, Issue, Model } from '@dethernety/dt-core'
+  import { useFolderStore } from '@/stores/folderStore'
+  import { useIssueStore } from '@/stores/issueStore'
+  import { useModelsStore } from '@/stores/modelsStore'
+  import { useRecentModels } from '@/composables/useRecentModels'
+  import { getNewName } from '@/utils/dataFlowUtils'
+
+  interface SnackBar {
+    show: boolean
+    message: string
+    color: string
+  }
 
   const router = useRouter()
+  const folderStore = useFolderStore()
+  const issueStore = useIssueStore()
+  const modelsStore = useModelsStore()
+  const { recent, reconcile } = useRecentModels()
 
-  const features = ref<{
-    title: string
-    description: string
-    icon: string
-    function: Function
-    action: string
-    params?: string
-  }[]>([
-    {
-      title: 'Data Flow Models',
-      description: 'Create data flow diagrams to visualize data flow.',
-      icon: 'mdi-vector-polyline',
-      function: () => {
-        showContentSelectDialog.value = true
-        contentType.value = 'Model'
-      },
-      action: 'Open Model',
-    },
-    {
-      title: 'Control Catalog',
-      description: 'Implement security controls to mitigate risks.',
-      icon: 'mdi-shield-sword-outline',
-      function: () => {
-        contentType.value = 'Control'
-        showContentSelectDialog.value = true
-      },
-      action: 'Open Control',
-    },
-    {
-      title: 'Issues',
-      description: 'View and manage your issues.',
-      icon: 'mdi-alert-outline',
-      function: () => {
-        router.push({ path: '/issues' })
-      },
-      action: 'Manage Issues',
-    },
-    {
-      title: 'Modules',
-      description: 'Configure and manage the system modules.',
-      icon: 'mdi-toy-brick-outline',
-      function: () => {
-        router.push({ path: '/modules', query: { action: 'configureModules' } })
-      },
-      action: 'Configure Modules',
-    },
-  ])
+  const snackBar = ref<SnackBar>({ show: false, message: '', color: '' })
 
-  const showContentSelectDialog = ref(false)
-  const contentType = ref<'Control' | 'Model' | null>(null)
-  const showControlDialog = ref(false)
-  const selectedControlId = ref<string | null>(null)
+  // Every model and control across all folders: the counts, the empty-workspace check, and the
+  // reconcile that drops deleted models from the recent list and picks up renames.
+  const contentIndex = ref<ContentIndex | null>(null)
+  const indexLoading = ref(true)
+  const indexFailed = ref(false)
 
-  const onSelectContent = (selectedModels: Model[], selectedControls: Control[]) => {
-    showContentSelectDialog.value = false
-    if (contentType.value === 'Control') {
-      selectedControlId.value = selectedControls[0]?.id ?? null
-      showControlDialog.value = true
-    } else if (contentType.value === 'Model') {
-      router.push({ path: '/dataflow', query: { id: selectedModels[0]?.id } })
+  const openIssues = ref<Issue[] | null>(null)
+  const issuesLoading = ref(true)
+  const issuesFailed = ref(false)
+
+  const isEmptyWorkspace = computed(() => contentIndex.value !== null && contentIndex.value.models.length === 0)
+
+  // A load that comes back after the page has gone must not reconcile: a model opened since then is not in it.
+  let unmounted = false
+  onUnmounted(() => { unmounted = true })
+
+  const loadIndex = async (): Promise<void> => {
+    indexLoading.value = true
+    indexFailed.value = false
+    const index = await folderStore.fetchContentIndex()
+    if (unmounted) return
+    contentIndex.value = index
+    indexFailed.value = index === null
+    if (index) reconcile(index.models)
+    indexLoading.value = false
+  }
+
+  const loadIssues = async (): Promise<void> => {
+    issuesLoading.value = true
+    issuesFailed.value = false
+    try {
+      openIssues.value = await issueStore.findIssues({ issueStatus: 'open' })
+    } catch (err) {
+      console.error('Home page issues:', err)
+      openIssues.value = null
+      issuesFailed.value = true
+    } finally {
+      issuesLoading.value = false
     }
+  }
+
+  const loadAll = (): Promise<unknown> => Promise.all([loadIndex(), loadIssues()])
+
+  onMounted(loadAll)
+
+  // Open model: the model picker, then the editor.
+  const showContentSelectDialog = ref(false)
+  const onSelectContent = (selectedModels: Model[], _selectedControls: Control[]) => {
+    showContentSelectDialog.value = false
+    const id = selectedModels[0]?.id
+    if (id) router.push({ path: '/dataflow', query: { id } })
+  }
+
+  // New model: created at the root folder, then the model dialog opens on it, with the same actions as in the
+  // Browser. Its "Open data flow editor" button goes to the editor; closing it stays here.
+  const newModelId = ref<string | null>(null)
+  const isCreating = ref(false)
+
+  const createModel = async (): Promise<void> => {
+    if (isCreating.value) return
+    isCreating.value = true
+    try {
+      const existingNames = contentIndex.value?.models.map(m => m.name) ?? []
+      const model = await modelsStore.createModel({
+        name: getNewName({ baseName: 'New Model', existingNames }),
+        description: 'A new model',
+        modules: [],
+        folderId: undefined,
+      })
+      if (model) {
+        newModelId.value = model.id
+      } else {
+        snackBar.value = { show: true, message: `Failed to create model: ${modelsStore.error}`, color: 'error' }
+      }
+    } finally {
+      isCreating.value = false
+    }
+  }
+
+  // The new model is in the counts from now on, whatever the dialog did with it.
+  const closeNewModel = () => {
+    newModelId.value = null
+    loadIndex()
+  }
+
+  const onNewModelSaved = (success: boolean, error?: string) => {
+    snackBar.value = success
+      ? { show: true, message: 'Model saved', color: 'success' }
+      : { show: true, message: error || 'Failed to save model', color: 'error' }
+  }
+
+  const onNewModelMoved = (folderId: string | null) => {
+    snackBar.value = folderId
+      ? { show: true, message: 'Model moved', color: 'success' }
+      : { show: true, message: 'Failed to move model', color: 'error' }
+    if (folderId) closeNewModel()
+  }
+
+  const onNewModelDeleted = (deleted: boolean) => {
+    snackBar.value = deleted
+      ? { show: true, message: 'Model deleted', color: 'success' }
+      : { show: true, message: 'Failed to delete model', color: 'error' }
+    if (deleted) closeNewModel()
+  }
+
+  // Import (offered on an empty workspace): the dialog shows its own result and warnings, so the imported model
+  // opens in the editor once the user closes it.
+  const showImportModelDialog = ref(false)
+  const importedModelId = ref<string | null>(null)
+  const onImported = (modelId?: string) => {
+    importedModelId.value = modelId ?? null
+  }
+  const onImportClosed = () => {
+    showImportModelDialog.value = false
+    const id = importedModelId.value
+    importedModelId.value = null
+    if (id) router.push({ path: '/dataflow', query: { id } })
+    else loadIndex()
   }
 </script>
 
 <template>
-  <v-container class="pa-15" fluid>
-    <!-- Hero Banner -->
-    <v-row>
-      <v-sheet
-        class="hero-banner elevation-12 mb-4"
-        height="400"
-        rounded="lg"
-        style="position: relative; overflow: hidden;"
-      >
-        <v-img
-          alt="Cybersecurity"
-          class="banner-image"
-          cover
-          gradient="to bottom, rgba(0,0,0,0.7), rgba(0,0,0,0.7)"
-          height="100%"
-          src="/img/main.jpg"
-          style="position: absolute; top: 0; left: 0;"
-          width="100%"
-        />
-        <div
-          class="d-flex flex-column align-center justify-center text-center mt-10 pt-10"
-          style="position: relative; z-index: 1; height: 100%; color: white;"
-        >
-          <span class="title text-h3 pt-10 mt-10 display-2 font-weight-bold">
-            <!-- <v-icon class="title-icon" color="primary">mdi-circle-outline</v-icon> -->
-            dethernety
-          </span>
-          <span class="display-2 font-weight-bold mb-5">dether.net</span>
-          <p class="headline mb-4">
-            Built to analyse, at the pace of change.
-          </p>
-          <v-row>
-            <v-col cols="auto">
-              <v-btn color="primary" large prepend-icon="mdi-file-tree-outline" @click="router.push({ path: '/browser' })">
-                Browse Content
-              </v-btn>
-            </v-col>
-          </v-row>
+  <v-container class="pa-6 pa-md-10" fluid>
+    <!-- Header band -->
+    <v-sheet class="header-band elevation-8 mb-6" rounded="lg">
+      <v-img
+        alt=""
+        class="header-image"
+        cover
+        gradient="to right, rgba(0,0,0,0.8), rgba(0,0,0,0.45)"
+        height="100%"
+        src="/img/main.jpg"
+      />
+      <div class="header-content d-flex flex-wrap align-center justify-space-between px-6 py-4 ga-4">
+        <div>
+          <div class="wordmark text-h4 font-weight-bold">dethernety</div>
+          <div class="text-body-2 text-medium-emphasis">Built to analyse, at the pace of change.</div>
         </div>
-      </v-sheet>
-    </v-row>
+        <div class="d-flex flex-wrap ga-2">
+          <v-btn color="secondary" :loading="isCreating" prepend-icon="mdi-plus" variant="flat" @click="createModel">
+            New model
+          </v-btn>
+          <v-btn color="secondary" prepend-icon="mdi-folder-open-outline" variant="tonal" @click="showContentSelectDialog = true">
+            Open model
+          </v-btn>
+          <v-btn color="secondary" prepend-icon="mdi-file-tree-outline" to="/browser" variant="tonal">
+            Browse
+          </v-btn>
+        </div>
+      </div>
+    </v-sheet>
 
-    <!-- Feature Cards Section -->
-    <v-row class="mx-6" justify="center">
-      <v-col v-for="(item, index) in features" :key="index" cols="12" md="3">
-        <v-card class="pa-4 opacity-90 feature-card elevation-12" height="100%" outlined>
-          <v-card-title class="feature-card-title">
-            <v-sheet class="feature-card-title-sheet" height="50px">
-              <v-icon class="mb-3 pr-6" color="primary" size="35">{{ item.icon }}</v-icon>
-              <span class="text-h5">{{ item.title }}</span>
-            </v-sheet>
-          </v-card-title>
-          <v-card-text class="feature-card-text">
-            <v-sheet class="feature-card-description-sheet" height="50px">
-              <p class="mb-4">{{ item.description }}</p>
-            </v-sheet>
-          </v-card-text>
-          <v-card-actions class="feature-card-actions d-flex justify-center align-center">
-            <v-btn
-              class="w-100"
-              color="primary"
-              variant="flat"
-              @click="item.function"
-            >
-              {{ item.action }}
-            </v-btn>
-          </v-card-actions>
-        </v-card>
-      </v-col>
-    </v-row>
+    <!-- Empty workspace -->
+    <v-sheet
+      v-if="isEmptyWorkspace"
+      class="pa-10 opacity-80 border-thin rounded-lg elevation-11 text-center"
+      color="background"
+    >
+      <v-icon class="mb-4" color="secondary" icon="mdi-vector-polyline" size="56" />
+      <div class="text-h5 mb-2">Create your first model</div>
+      <p class="text-medium-emphasis mb-6">
+        Draw your system as a data flow diagram, or import a model you already have.
+      </p>
+      <div class="d-flex justify-center flex-wrap ga-2">
+        <v-btn color="secondary" :loading="isCreating" prepend-icon="mdi-plus" variant="flat" @click="createModel">
+          New model
+        </v-btn>
+        <v-btn color="secondary" prepend-icon="mdi-import" variant="tonal" @click="showImportModelDialog = true">
+          Import
+        </v-btn>
+      </div>
+    </v-sheet>
+
+    <!-- The workspace: framed like the Issues page's list, with the counts in its header -->
+    <v-sheet
+      v-else
+      border="opacity-50 quinary thin"
+      class="pa-4 pa-md-6 rounded-lg"
+      color="transparent"
+    >
+      <div class="d-flex flex-wrap align-center justify-space-between ga-2 mb-4">
+        <h2 class="text-overline text-medium-emphasis">Your workspace</h2>
+        <WorkspaceCounts
+          v-if="!indexLoading && !issuesLoading"
+          :controls="contentIndex?.controls.length ?? null"
+          :models="contentIndex?.models.length ?? null"
+          :open-issues="openIssues?.length ?? null"
+        />
+      </div>
+      <v-row>
+        <v-col cols="12" md="6">
+          <RecentModelsCard
+            :failed="indexFailed"
+            :loading="indexLoading"
+            :recent="recent"
+            @open-model="showContentSelectDialog = true"
+            @retry="loadIndex"
+          />
+        </v-col>
+        <v-col cols="12" md="6">
+          <OpenIssuesCard :failed="issuesFailed" :issues="openIssues" :loading="issuesLoading" @retry="loadIssues" />
+        </v-col>
+      </v-row>
+    </v-sheet>
   </v-container>
 
   <ContentSelectDialog
     v-if="showContentSelectDialog"
-    :content-type="contentType ?? 'Both'"
+    content-type="Model"
     select-type="single"
     :show="showContentSelectDialog"
     @close="showContentSelectDialog = false"
     @select="onSelectContent"
   />
 
-  <ControlDialog
-    v-if="showControlDialog && selectedControlId !== null"
-    :id="selectedControlId ?? ''"
-    :show="showControlDialog && selectedControlId !== null"
-    :show-file-actions="false"
-    @control:closed="showControlDialog = false; selectedControlId = null"
+  <ModelDialog
+    v-if="newModelId !== null"
+    :id="newModelId"
+    :show="newModelId !== null"
+    :show-file-actions="true"
+    @model:closed="closeNewModel"
+    @model:deleted="onNewModelDeleted"
+    @model:moved="onNewModelMoved"
+    @model:saved="onNewModelSaved"
+    @redirect:issue="router.push({ path: '/issues' })"
   />
+
+  <ImportModelDialog
+    v-if="showImportModelDialog"
+    :show="showImportModelDialog"
+    @import:success="onImported"
+    @update:show="onImportClosed"
+  />
+
+  <v-snackbar v-model="snackBar.show" :color="snackBar.color" :timeout="3000">
+    {{ snackBar.message }}
+  </v-snackbar>
 </template>
 
 <style scoped>
-
-:deep(.banner-image .v-img__img--cover) {
-  object-position: center 65% !important;
-}
-
-.hero-banner {
+.header-band {
+  position: relative;
+  overflow: hidden;
+  min-height: 120px;
   background-color: #363640;
-  width: 100%;
 }
 
-.title {
+.header-image {
+  position: absolute;
+  inset: 0;
+}
+
+:deep(.header-image .v-img__img--cover) {
+  object-position: center 65%;
+}
+
+.header-content {
+  position: relative;
+  z-index: 1;
+  min-height: 120px;
+  color: white;
+}
+
+.wordmark {
   font-family: 'JetBrains Mono', monospace !important;
-  z-index: 1000;
-}
-
-.feature-card-content {
-  min-height: 12cap;
-}
-.feature-card {
-  min-height: 18cap;
-}
-
-.title-icon {
-  margin-right: -79px;
-  margin-top: -10px;
-  z-index: -1;
 }
 </style>

@@ -2,7 +2,7 @@
   import { computed, nextTick, onMounted, ref, watch } from 'vue'
   import { useIssueStore } from '@/stores/issueStore'
   import { Class, Issue } from '@dethernety/dt-core'
-  import { LocationQueryRaw, onBeforeRouteLeave, useRouter } from 'vue-router'
+  import { LocationQueryRaw, onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
   import {
     applyLocalFiltering,
     buildRemoteFilterParams,
@@ -13,6 +13,7 @@
     validateSearchQuery,
   } from '@/utils/issueSearchUtils'
   import { severityOf, SEVERITY_COLOR, type Severity } from '@/utils/issueSeverity'
+  import { hasIssuesDeepLink, parseIssuesDeepLink } from '@/utils/issuesDeepLink'
   import IssueCard from '@/components/Dialogs/Issues/IssueCard.vue'
   import ConfirmDeleteDialog from '@/components/Dialogs/General/ConfirmDeleteDialog.vue'
 
@@ -23,6 +24,7 @@
   }
 
   const router = useRouter()
+  const route = useRoute()
 
   const issueStore = useIssueStore()
   const snackBar = ref<SnackBar>({ show: false, message: '', color: '' })
@@ -492,16 +494,31 @@
     performSearch()
   })
 
-  onMounted(() => {
+  onMounted(async () => {
     fetchIssueClasses()
-    // issueStatusFilter defaults to 'open', so effectiveQuery is issueStatus:"open"
-    // here — this explicit call is the single mount fetch (no watcher fires on
-    // initial ref values).
-    performSearch()
+    // A deep link (`?severity=<level>`, `?issue=<id>`, from the home page) is applied once, on top of the
+    // open-issues default, and then dropped from the address so a refresh or a later filter change does not
+    // re-apply it. Severity is a local filter, so setting it needs no fetch of its own.
+    const link = parseIssuesDeepLink(route.query)
+    if (link.severity) selectedSeverities.value = [link.severity]
+    if (hasIssuesDeepLink(route.query)) {
+      const query = { ...route.query }
+      delete query.severity
+      delete query.issue
+      router.replace({ query })
+    }
     if (issueStore.getIssueDataClipboard()) {
       snackBar.value.show = true
       snackBar.value.message = 'Select an issue to add the data'
       snackBar.value.color = 'success'
+    }
+    // issueStatusFilter defaults to 'open', so effectiveQuery is issueStatus:"open"
+    // here — this explicit call is the single mount fetch (no watcher fires on
+    // initial ref values).
+    await performSearch()
+    // Open the linked issue when it is in the list; a closed or deleted one opens nothing.
+    if (link.issue && displayedIssues.value.some(issue => issue.id === link.issue)) {
+      expanded.value = [link.issue]
     }
   })
 

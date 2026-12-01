@@ -1074,9 +1074,9 @@ A **Degraded** or **Fault** verdict, or any banner, is explained in [Troubleshoo
 
 Browse to <http://127.0.0.1:3000>, or select **Open platform →** in the console header.
 
-**Result:** the Dethernety home page loads, with cards for **Data Flow Models**, **Control Catalog**, **Issues** and **Modules**.
+**Result:** the Dethernety home page loads, with the **New model**, **Open model** and **Browse** buttons in its header. A fresh install has no models yet, so below the header a **Create your first model** panel offers **New model** and **Import**.
 
-![The Dethernety platform home page at 127.0.0.1:3000. A banner reads "Built to analyse, at the pace of change." above a Browse Content button, and below it four cards: Data Flow Models with Open Model, Control Catalog with Open Control, Issues with Manage Issues, and Modules with Configure Modules.](../images/first-model/platform-home.webp)
+![The Dethernety platform home page at 127.0.0.1:3000. A left rail of icons runs down the side: the account at the top, then Home (selected), Browser, Issues and Modules, and Settings at the bottom. A header band shows the dethernety wordmark and the tagline "Built to analyse, at the pace of change." on the left, and three buttons on the right: New model, Open model and Browse. Below it, a panel headed "Create your first model" reads "Draw your system as a data flow diagram, or import a model you already have." above two buttons, New model and Import.](../images/first-model/platform-home.webp)
 
 The deployment is installed. Continue with the [Quick Start](../QUICK_START.md#draw-the-model) for a first finding in minutes, or [Building Your First Model](../BUILDING_YOUR_FIRST_MODEL.md) for a full threat model.
 

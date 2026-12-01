@@ -689,7 +689,7 @@ Routes auto-generated from `pages/` directory:
 | `pages/index.vue` | `/` | Yes |
 | `pages/dataflow.vue` | `/dataflow?id=<model>&element=<id>&tab=<name>`: `id` opens the model; `element` and `tab` are optional, see [Linking to an element](#linking-to-an-element) | Yes |
 | `pages/browser.vue` | `/browser?dir=<folder>`: `dir` is a folder id, or `root` for Home; without it the remembered folder opens, see [Browser](#10-browser) | Yes |
-| `pages/issues.vue` | `/issues` | Yes |
+| `pages/issues.vue` | `/issues?severity=<level>&issue=<id>`: both optional, see [Linking to the Issues page](#linking-to-the-issues-page) | Yes |
 | `pages/modules.vue` | `/modules` | Yes |
 | `pages/login.vue` | `/login` | No |
 | `pages/auth/callback.vue` | `/auth/callback` | No |
@@ -718,6 +718,17 @@ Routes auto-generated from `pages/` directory:
 **Not covered yet:** a session that ends in an open tab, an expired session or a refused token, still returns home after signing in again.
 
 **Source:** `apps/dt-ui/src/router/returnPath.ts` (`rememberReturnPath`, `takeReturnPath`, `isReturnPath`), `router/guard.ts` (`createAuthGuard`), and `stores/authStore.ts` (`handleCallback`).
+
+### Linking to the Issues page
+
+The home page's open-issues card links into the Issues page with two optional parameters. Both apply on top of the page's default, the open issues.
+
+- `/issues?severity=<critical|high|medium|low>` opens the page filtered to that severity. The value is not case-sensitive; any other value is ignored.
+- `/issues?issue=<id>` opens the page with that issue expanded and scrolled into view, when it is among the listed issues. A closed or deleted issue, or an id that is empty or longer than 128 characters, opens nothing.
+- A repeated parameter uses its first value.
+- The link is applied once, when the page opens. Both parameters are then removed from the address, valid or not, so a reload shows the unfiltered page and a later filter change does not bring them back.
+
+**Source:** `apps/dt-ui/src/utils/issuesDeepLink.ts` (`parseIssuesDeepLink`, `hasIssuesDeepLink`), applied in the `onMounted` of `pages/issues.vue`.
 
 ### Navigation Guard
 

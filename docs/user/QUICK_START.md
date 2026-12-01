@@ -102,7 +102,7 @@ These commands use the current release; newer releases are listed on the [releas
 The installer returns before the platform is ready. On the first start, the deployment installs its modules and loads the MITRE reference data first, and only then starts the platform.
 
 1. Browse to <http://127.0.0.1:3000>. For the first few minutes, the browser may refuse to connect. Wait and reload. To check progress, see [Verify the deployment is healthy](byodt/INSTALLATION.md#verify-the-deployment-is-healthy).
-2. The home page loads, with cards for **Data Flow Models**, **Control Catalog**, **Issues** and **Modules**.
+2. The home page loads. A header carries the **New model**, **Open model** and **Browse** buttons. On a fresh install, below it, a **Create your first model** panel offers **New model** and **Import**.
 
 There is no sign-in. A fresh install runs in standalone mode: it is reachable only from this machine, and anyone using this machine has full access to it.
 
