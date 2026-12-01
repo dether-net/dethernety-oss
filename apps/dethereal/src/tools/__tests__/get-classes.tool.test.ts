@@ -131,8 +131,17 @@ describe('get_classes pages', () => {
     expect(one.data.classes[0].guide).toBeDefined()
   })
 
+  it("never passes on a guide's security_impact, at any depth, as get_class_guide never does", async () => {
+    getClassById.mockImplementationOnce((async ({ classId }: { classId: string }) => ({ id: classId, name: 'guided', type: 'PROCESS', category: 'storage', description: '', template: {},
+      guide: [{ option_name: 'tls_enabled', option_description: 'kept', security_impact: 'withheld', how_to_obtain: [{ instruction: 'look', security_impact: 'withheld' }] }] })) as never)
+    const r = await call({ class_id: allIds()[3], fields: ['id', 'guide'] })
+    expect(r.success).toBe(true)
+    expect(JSON.stringify(r.data)).not.toContain('security_impact')
+    expect(r.data.classes[0].guide).toEqual([{ option_name: 'tls_enabled', option_description: 'kept', how_to_obtain: [{ instruction: 'look' }] }])
+  })
+
   it('sends a class larger than a page alone, marked oversized', async () => {
-    getClassById.mockImplementationOnce((async ({ classId }: { classId: string }) => ({ id: classId, name: 'huge', type: 'PROCESS', category: 'storage', description: '', template: {}, guide: 'z'.repeat(GET_CLASSES_PAGE_CHARS) })) as never)
+    getClassById.mockImplementationOnce((async ({ classId }: { classId: string }) => ({ id: classId, name: 'huge', type: 'PROCESS', category: 'storage', description: '', template: {}, guide: { text: 'z'.repeat(GET_CLASSES_PAGE_CHARS) } })) as never)
     const r = await call({ category: 'storage' })
     expect(r.data.returned).toBe(1)
     expect(r.data.oversized).toBe(true)

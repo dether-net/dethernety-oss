@@ -12,6 +12,7 @@ import path from 'node:path'
 import { flattenStructure, type ModelStructure } from '@dethernety/dt-core'
 import { validatePathConfinement, assertRealModelTree, writeFileNoFollow, ModelTreeError } from './path-confinement.js'
 import { readChecked, readRepoJson, StateFileError } from './state-store.js'
+import { withoutSecurityImpact } from './guide-redaction.js'
 
 export interface ModuleRef {
   id: string
@@ -208,8 +209,9 @@ const SAFE_CLASS_ID = /^[\w-]+$/
  * for its class. Module ids are the platform's own: a model built against one platform and pushed to another comes
  * back naming the second platform's module, and an entry still naming the first would read as a conflict in Gate 2.
  *
- * Only an existing entry whose module id differs, only for a class whose elements name one module, and only its
- * `module`: every other entry is left byte for byte. The entry is read as Gate 2 reads it; one Gate 2 cannot use
+ * Only an existing entry whose module id differs, or whose guide still holds a `security_impact` an older version
+ * wrote, only for a class whose elements name one module, and only its `module` and that guide text: every other
+ * entry is left byte for byte (generate_attribute_stubs cleans the rest). The entry is read as Gate 2 reads it; one Gate 2 cannot use
  * (malformed, too large) holds no module to conflict and is left alone. Any other read or write failure is a warning.
  */
 export async function alignClassCacheModules(
@@ -244,8 +246,14 @@ export async function alignClassCacheModules(
     }
     if (!entry || (entry.classId !== undefined && entry.classId !== classId)) continue
     const cached = moduleRef(entry.module)
-    if (!cached || cached.id === m.id) continue
-    entry.module = { id: m.id, name: m.name }
+    const moved = !!cached && cached.id !== m.id
+    // An entry an older version wrote may still hold a guide's security_impact: any rewrite drops it, and so does
+    // finding one.
+    const guide = Object.hasOwn(entry, 'guide') ? withoutSecurityImpact(entry.guide) : undefined
+    const redacted = Object.hasOwn(entry, 'guide') && JSON.stringify(guide) !== JSON.stringify(entry.guide)
+    if (!moved && !redacted) continue
+    if (moved) entry.module = { id: m.id, name: m.name }
+    if (Object.hasOwn(entry, 'guide')) entry.guide = guide
     try {
       await writeFileNoFollow(path.join(dir, rel), JSON.stringify(entry, null, 2), dir)
     } catch (err) {

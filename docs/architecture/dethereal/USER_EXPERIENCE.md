@@ -596,8 +596,8 @@ Per-model metadata lives in `<model-path>/.dethereal/`:
     scope.json                # Scope definition, crown-jewel map, active modules
     discovery.json            # Auto-discovery provenance records
     quality.json              # Last quality score (cache)
-    class-cache/              # Class templates, keyed by class id
-    template-fields/          # Per-element template field manifests
+    class-cache/              # Class templates, keyed by class id (this machine only)
+    template-fields/          # Per-element template field manifests (this machine only)
     loop-back.json            # An armed Gate 3 loop back
     relay/                    # Enrichment relay files, run-<n>.txt, one per enrichment run (this machine only)
 ```
@@ -608,7 +608,8 @@ Separates plugin state from model data that syncs to the platform. Models are st
 ```gitignore
 # This machine's records — the server lists these in .dethereal/.gitignore itself
 # .dethereal/sync.json, .dethereal/relay/, .dethereal/control-audit.log,
-# .dethereal/settlement-baseline.json, .dethereal/settlements.json (settlement on only)
+# .dethereal/settlement-baseline.json, .dethereal/settlements.json (settlement on only),
+# .dethereal/class-cache/, .dethereal/template-fields/ (generate_attribute_stubs fetches them again)
 
 # Transient or local — recommended entries
 .dethereal/pending-id-rewrite.json
@@ -624,7 +625,6 @@ Separates plugin state from model data that syncs to the platform. Models are st
 # .dethereal/scope.json              # scope is part of the threat model record
 # .dethereal/discovery.json          # provenance; drift detection reads it
 # .dethereal/quality.json            # quality score cache
-# .dethereal/class-cache/, .dethereal/template-fields/
 # .dethernety/models.json, a decomposition plan
 ```
 

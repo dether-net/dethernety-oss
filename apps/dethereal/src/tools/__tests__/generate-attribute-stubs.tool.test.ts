@@ -155,6 +155,104 @@ describe('GenerateAttributeStubsTool', () => {
     expect(await cached('class-api')).not.toHaveProperty('module')
   })
 
+  it("never writes a guide's security_impact to the cache, and keeps the cache and the template-field lists out of git", async () => {
+    await writeModel(tmpDir, makeStructure([
+      { id: 'c-redis', name: 'Redis', type: 'STORE', classData: { id: 'class-redis', name: 'Redis' } },
+      { id: 'c-api', name: 'API', type: 'PROCESS', classData: { id: 'class-api', name: 'API' } },
+    ]))
+    mockGetClassById.mockImplementation(async ({ classId }: { classId: string }) => ({
+      id: classId,
+      name: classId,
+      template: makeClassTemplate({ tls_enabled: { type: 'boolean' } }),
+      // An object guide, and one given as JSON text.
+      guide: classId === 'class-redis'
+        ? [{ option_name: 'tls_enabled', security_impact: 'top', how_to_obtain: [{ instruction: 'look', security_impact: 'nested' }] }]
+        : JSON.stringify([{ option_name: 'tls_enabled', security_impact: 'top' }]),
+    }))
+    const result = await generateAttributeStubsTool.run({ directory_path: tmpDir }, contextWithClient)
+    expect(result.success).toBe(true)
+    const cacheDir = path.join(tmpDir, '.dethereal', 'class-cache')
+    for (const f of await fs.readdir(cacheDir)) {
+      expect(await fs.readFile(path.join(cacheDir, f), 'utf-8'), f).not.toContain('security_impact')
+    }
+    const redis = JSON.parse(await fs.readFile(path.join(cacheDir, 'class-redis.json'), 'utf-8'))
+    expect(redis.guide).toEqual([{ option_name: 'tls_enabled', how_to_obtain: [{ instruction: 'look' }] }])
+    const api = JSON.parse(await fs.readFile(path.join(cacheDir, 'class-api.json'), 'utf-8'))
+    expect(api.guide).toEqual([{ option_name: 'tls_enabled' }])
+    const ignore = (await fs.readFile(path.join(tmpDir, '.dethereal', '.gitignore'), 'utf-8')).split('\n')
+    expect(ignore).toContain('class-cache/')
+    expect(ignore).toContain('template-fields/')
+    expect(result.data!.warnings.join(' ')).not.toContain('.gitignore could not be written')
+  })
+
+  it('cleans every cache entry an older version wrote, a class the model no longer uses included, and names one it cannot read', async () => {
+    await writeModel(tmpDir, makeStructure([
+      { id: 'c-api', name: 'API', type: 'PROCESS', classData: { id: 'class-api', name: 'API' } },
+    ]))
+    const cacheDir = path.join(tmpDir, '.dethereal', 'class-cache')
+    await fs.mkdir(cacheDir, { recursive: true })
+    const old = { classId: 'class-gone', className: 'Gone', classType: 'component', cachedAt: '2026-01-01T00:00:00.000Z', template: makeClassTemplate({ a: { type: 'string' } }),
+      guide: [{ option_name: 'a', security_impact: 'old text' }] }
+    await fs.writeFile(path.join(cacheDir, 'class-gone.json'), JSON.stringify(old, null, 2))
+    await fs.writeFile(path.join(cacheDir, 'class-broken.json'), '{ "guide": [{ "security_impact": "old" }')
+    mockGetClassById.mockResolvedValue({ id: 'class-api', name: 'API', template: makeClassTemplate({ tls_enabled: { type: 'boolean' } }), guide: [] })
+    const result = await generateAttributeStubsTool.run({ directory_path: tmpDir }, contextWithClient)
+    expect(result.success).toBe(true)
+    expect(JSON.parse(await fs.readFile(path.join(cacheDir, 'class-gone.json'), 'utf-8'))).toEqual({ ...old, guide: [{ option_name: 'a' }] })
+    expect(result.data!.warnings.join(' ')).toContain('.dethereal/class-cache/class-broken.json could not be read, so guide text an older version cached may remain in it')
+  })
+
+  describe('a call that stubs nothing still cleans the cache and keeps it out of git', () => {
+    const old = { classId: 'class-gone', className: 'Gone', classType: 'component', cachedAt: '2026-01-01T00:00:00.000Z', template: makeClassTemplate({ a: { type: 'string' } }),
+      guide: [{ option_name: 'a', nested: { security_impact: 'old nested' }, security_impact: 'old text' }] }
+
+    async function withOldEntry(components: Array<{ id: string; name: string; type?: string; classData?: any }>) {
+      await writeModel(tmpDir, makeStructure(components))
+      const cacheDir = path.join(tmpDir, '.dethereal', 'class-cache')
+      await fs.mkdir(cacheDir, { recursive: true })
+      await fs.writeFile(path.join(cacheDir, 'class-gone.json'), JSON.stringify(old, null, 2))
+    }
+
+    async function expectCleaned() {
+      const text = await fs.readFile(path.join(tmpDir, '.dethereal', 'class-cache', 'class-gone.json'), 'utf-8')
+      expect(text).not.toContain('security_impact')
+      expect(JSON.parse(text)).toEqual({ ...old, guide: [{ option_name: 'a', nested: {} }] })
+      const ignore = (await fs.readFile(path.join(tmpDir, '.dethereal', '.gitignore'), 'utf-8')).split('\n')
+      expect(ignore).toContain('class-cache/')
+      expect(ignore).toContain('template-fields/')
+    }
+
+    it('with no classified element', async () => {
+      await withOldEntry([{ id: 'c-1', name: 'Unclassified' }])
+      const result = await generateAttributeStubsTool.run({ directory_path: tmpDir }, contextWithClient)
+      expect(result.success).toBe(true)
+      expect(result.data!.warnings).toEqual(['No classified elements found.'])
+      expect(mockGetClassById).not.toHaveBeenCalled()
+      await expectCleaned()
+    })
+
+    it('with element_ids that match no element', async () => {
+      await withOldEntry([{ id: 'c-api', name: 'API', type: 'PROCESS', classData: { id: 'class-api', name: 'API' } }])
+      const result = await generateAttributeStubsTool.run({ directory_path: tmpDir, element_ids: ['c-nowhere'] }, contextWithClient)
+      expect(result.success).toBe(true)
+      expect(result.data!.generated).toBe(0)
+      expect(mockGetClassById).not.toHaveBeenCalled()
+      await expectCleaned()
+    })
+
+    it('with no platform client, when called directly', async () => {
+      // The server (server.ts, callTool) and BaseTool.run both refuse a client-dependent tool without a client before
+      // execute() runs, so this case is reached only by a direct call; it pins that the local cleanup comes first.
+      await withOldEntry([{ id: 'c-api', name: 'API', type: 'PROCESS', classData: { id: 'class-api', name: 'API' } }])
+      const result = await generateAttributeStubsTool.execute({ directory_path: tmpDir }, contextWithoutClient)
+      expect(result.success).toBe(false)
+      expect(result.error).toContain('Apollo client not available')
+      expect(result.warnings).toBeUndefined()
+      expect(mockGetClassById).not.toHaveBeenCalled()
+      await expectCleaned()
+    })
+  })
+
   it('should create new attribute file from template when none exists', async () => {
     const classId = 'class-redis'
     await writeModel(tmpDir, makeStructure([

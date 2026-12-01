@@ -585,7 +585,7 @@ The **settlement** holds each value in the model files to the operator's registr
 
 **A switch from on to off is still seen.** With the settlement off, a model whose `.dethereal/` holds settlement records (`settlement-baseline.json` or `settlements.json`) is flagged: `workspace_status` gives it `settledWithSettlementOn: true`, and the session-start model line adds `settled with the settlement on, which is now off`. At startup the line shows only when the project has one model (startup reads one model and, with several, shows only a count); after compaction it shows on each model listed. Only the files' presence is checked; nothing in them is read. With the settlement on, nothing is added. This catches a switch made outside the guarded configuration.
 
-With the settlement off, a pull, a push and every `model_state` change still keep this machine's files out of git through `.dethereal/.gitignore`. The write is idempotent and keeps any line the user added.
+With the settlement off, a pull, a push and every `model_state` change still keep this machine's files out of git through `.dethereal/.gitignore`; so does every `generate_attribute_stubs` run, in either mode. The write is idempotent and keeps any line the user added.
 
 Both modes keep Gates 1–3, the Gate 3 waivers and their machine key, the orphaned-file prune and the secret-file guard.
 
@@ -894,7 +894,7 @@ attribute_residual: {
 }
 ```
 
-`basis` is load-bearing. It is `template` when the rate was measured against real class template fields, and `file-presence` when no class cache exists and the rate fell back to counting attribute *files*. A consumer that reads only `quality_score` cannot tell a `1.0` that means "fully enriched" from a `1.0` that means "no class cache, so we counted files" — run `generate_attribute_stubs` to populate the cache. `blocked` names the classified elements the ratio could not measure; `top_unresolved` is capped so the payload stays usable on a large model.
+`basis` is load-bearing. It is `template` when the rate was measured against real class template fields, and `file-presence` when no class cache exists (a fresh clone has none: the cache is kept out of git) and the rate fell back to counting attribute *files*. A consumer that reads only `quality_score` cannot tell a `1.0` that means "fully enriched" from a `1.0` that means "no class cache, so we counted files" — run `generate_attribute_stubs` to populate the cache. `blocked` names the classified elements the ratio could not measure; `top_unresolved` is capped so the payload stays usable on a large model.
 
 **`gates` / `quality` -> `detail`.** `full` (default) keeps every failing element with its fields, the loop-back worklist (`gate3.loopback`) and `attribute_residual.top_unresolved` with its fields — what Step 9's gap list, a loop back and the enrichment worklist read. `summary` is for a progress check:
 
@@ -1342,7 +1342,7 @@ Query available classes from installed modules, or list the installed modules.
 
 - `view: 'classes'` (default) lists the classes that match the filters, in pages: when `truncated` is true, call again with `offset` = `next_offset`. A page also stops at a size budget (24,000 characters), and is sent without indentation. `listing` is a short hash of the matching class ids: a change between pages means the catalogue changed. `PROCESS`, `EXTERNAL_ENTITY` and `STORE` select component classes of that type.
 - A truncated page also gives `remaining_modules`: the modules whose classes the later pages hold, in listing order. Its `note` names them, and says to call again with the offset or to narrow the listing with `module_name`.
-- `fields` selects what each class carries; without it, every field but `enrich` and `template_keys` is returned. `attributes` (the JSON Schema template) and `guide` are large, so they, and `enrich`, which is built from them, need `class_id`, `name` or `category`: list with lean fields, then fetch one class's template by `class_id`.
+- `fields` selects what each class carries; without it, every field but `enrich` and `template_keys` is returned. `guide` is the class's guide with every `security_impact` key removed, in any spelling (`securityImpact`, `Security-Impact`, …) and at any depth (`withoutSecurityImpact` in `src/utils/guide-redaction.ts`): like `get_class_guide`, `get_classes` never passes that text on. `attributes` (the JSON Schema template) and `guide` are large, so they, and `enrich`, which is built from them, need `class_id`, `name` or `category`: list with lean fields, then fetch one class's template by `class_id`.
 - `enrich` is the compact view for enriching a class's attributes. For each template field, in the template's order, it gives `name`, `value_type` (the guide's, else the schema's `type`), `typical_values`, `enum` (from the schema property, or its `items`), `description` (the guide's full option description, else the schema's `description`) and `how_to_obtain`; each `how_to_obtain` step keeps only `type`, `instruction`, `file_path`, `navigation` and `source`, and a step given as plain text is kept as `{ instruction }`. The guide's commands, expected outputs and security impact are left out. A guide entry names its field by `attribute_name` where it has one (its `option_name` is then a title), else by `option_name`; the first entry for a field counts. A guide entry for a field the template lacks is dropped; a template field without a guide entry keeps its type and allowed values. `enrich` is returned only when `fields` names it, so `fields: ['id', 'name', 'enrich']` is the call to use when enriching. For the median of the 75 shipped `dethernety-general` classes it is about a third of the template plus guide; large classes page, as below.
 - `enrich` pages by field. Every class entry that carries `enrich` also carries `enrich_total`, the template fields in all. A class whose enrich view is larger than the page budget comes back alone, with as many fields as fit and `enrich_next_offset`; the page's `note` says "N more fields of <name>: call again with class_id <id> and enrich_offset <k>", and `next_offset`, when there is one, still goes on to the next class. The next page is a call with the same `class_id`, `fields` including `enrich`, and `enrich_offset` set to that value. A single field larger than a page is sent alone, and the page is marked `oversized`. Across the shipped classes every page stays under the budget, and about a dozen classes take two pages.
 - `template_keys` gives one class's template field names only, in the template's order. Use it to tell two close classes apart: `fields: ['id', 'name', 'template_keys']` with `class_id`. It is returned only when `fields` names it.
@@ -1414,8 +1414,10 @@ Write class template attribute stubs to disk for classified elements.
 Auto-scans `structure.json`, `dataflows.json`, and `data-items.json` for classified elements (or just `element_ids`, when given), deduplicates class IDs so N elements with K unique classes cost K fetches, and merges template fields into existing attribute files. Template fields are seeded as `null`; **existing values always win**. Running it twice produces identical output.
 
 Two side effects other tools depend on:
-- `.dethereal/class-cache/` — the cached class templates. `validate_model_json(action: 'quality')` reads this to score attribute completion against real template fields; without it the score falls back to counting attribute files (`attribute_residual.basis: 'file-presence'`). Each entry also records the class's `module`, from which `manifest.json`'s module list is [derived](#manifest-modules).
+- `.dethereal/class-cache/` — the cached class templates and guides; a guide is written without any `security_impact` key, in any spelling and at any depth. Each run also rewrites every entry whose guide still holds one (an older version's, for any class, the model's or not, even when the fetch fails); an entry it cannot read is named in a warning to delete it and run the tool again. `validate_model_json(action: 'quality')` reads this to score attribute completion against real template fields; without it the score falls back to counting attribute files (`attribute_residual.basis: 'file-presence'`). Each entry also records the class's `module`, from which `manifest.json`'s module list is [derived](#manifest-modules).
 - `.dethereal/template-fields/` — per-element template field manifests, used to detect reclassification.
+
+Both folders are kept out of git: they are in `PER_MACHINE_FILES` (`src/utils/settlement-writers.ts`), and each run keeps `.dethereal/.gitignore` listing them (a refused write is a warning). A fresh clone has neither until this tool runs with platform access.
 
 Call it after classification so attribute files carry the exact field names the platform's policies evaluate.
 
@@ -1828,7 +1830,7 @@ A class's authored configuration guidance, for the attributes asked about.
 | **dt-core class** | None: the server's own document, one per class type |
 | **Approval** | `auto` |
 
-`element_kind` selects the class type whose `guide` is read. Only the entries for the requested keys with at least one usable step are returned. The authored security impact is never copied, so it cannot leave the tool. A missing or malformed guide, or keys with no guidance, return `{ entries: [] }`; a failed platform read is a tool error.
+`element_kind` selects the class type whose `guide` is read. Only the entries for the requested keys with at least one usable step are returned. The authored security impact is never copied, so it cannot leave the tool; `get_classes` withholds it from its `guide` field too, and the class cache never stores it. A missing or malformed guide, or keys with no guidance, return `{ entries: [] }`; a failed platform read is a tool error.
 
 #### The two-phase gate
 
@@ -2120,7 +2122,7 @@ The server derives `manifest.json`'s `modules` list, so it does not need to be w
 
 Derivation only adds. A module leaves the list only when it is deliberately edited out of `manifest.json`, with neither the scope nor a class of the model still bringing it in. An update push sets the platform model's modules to exactly this list.
 
-**A class's module** comes from its class-cache entry (`.dethereal/class-cache/<class id>.json` records `module: { id, name }`, written by [`generate_attribute_stubs`](#generate_attribute_stubs) from the platform), else from the elements' `classData.module` (a pulled model carries it). An entry cached before the cache recorded modules has none; `generate_attribute_stubs` with platform access refreshes it.
+**A class's module** comes from its class-cache entry (`.dethereal/class-cache/<class id>.json` records `module: { id, name }`, written by [`generate_attribute_stubs`](#generate_attribute_stubs) from the platform), else from the elements' `classData.module` (a pulled model carries it). An entry cached before the cache recorded modules has none; `generate_attribute_stubs` with platform access refreshes it. The cache is kept out of git, so on a fresh clone a class whose elements carry no module (a model committed before its first push) is `module_unknown` until `generate_attribute_stubs` runs.
 
 **What cannot be derived fails Gate 2.** Each gap is a `manifest_complete` failure, named by class (with the elements that use it) or by file:
 

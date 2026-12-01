@@ -1944,7 +1944,9 @@ describe('enrichment and classification quality: what they write', () => {
     expect(r).toContain('under a heading that carries their count')
     // a flag line carries the element's name, so it still reads after the ids change (a pull re-keys them)
     expect(workflow.get('agents/model-reviewer.md')!).toMatch(/^- \*\*Orders API → Orders DB\*\* \(`f-api-db`\): /m)
-    expect(r).toContain("a value the class guide's security_impact marks insecure, in either polarity")
+    expect(r).toContain('under a heading that carries their count: an insecure value, in either polarity')
+    // A guide's security_impact never reaches the agent, so no rule may send it there.
+    expect(r).not.toContain('security_impact')
     expect(r).toContain('and true on a permissive or exposed one (permit_any_, allow_any_, _exposed, a legacy or weak _enabled, _hardcoded_)')
     expect(r).toContain('Find them with one search across attributes/, not file by file')
     expect(r).toContain('### Red Flags (3)')

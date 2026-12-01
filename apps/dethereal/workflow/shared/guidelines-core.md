@@ -158,4 +158,4 @@ Quality labels: >= 90 "Comprehensive", 70-89 "Good", 40-69 "In Progress", < 40 "
 
 - **`.dethernety/`** (project root) — plugin-level metadata: model registry, config
 - **`.dethereal/`** (per-model) — per-model workflow metadata: state, discovery, quality, scope, sync
-  - `.dethereal/class-cache/<class-id>.json` and `.dethereal/template-fields/<element-id>.json` are written by {{tool:generate_attribute_stubs}}. The class cache is what `attribute_completion_rate` measures against — without it the factor degrades to `basis: "file-presence"`.
+  - `.dethereal/class-cache/<class-id>.json` and `.dethereal/template-fields/<element-id>.json` are written by {{tool:generate_attribute_stubs}} (not in git: a clone refetches). The class cache is what `attribute_completion_rate` measures against; else `basis: "file-presence"`.

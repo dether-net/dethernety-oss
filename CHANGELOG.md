@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- **Dethereal no longer stores the classes' security-impact text in the model folder, and keeps
+  the class cache out of git.** A model that already committed them untracks them once, from the
+  model folder: `git rm -r --cached .dethereal/class-cache .dethereal/template-fields`.
+
 ## [0.19.0] - 2026-11-30
 
 The data flow editor brings a selection's neighbourhood forward and finds an element on the canvas

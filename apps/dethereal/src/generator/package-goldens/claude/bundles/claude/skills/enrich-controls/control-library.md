@@ -24,7 +24,7 @@ Show one status line: `Pulled N controls into controls/`.
 
 For each `controls/<id>.json`, iterate `classes[]`. For every class entry:
 
-1. Fetch the ControlClass template with `mcp__plugin_dethereal_dethereal__get_classes` (`class_id: '<classId>'`, `fields: ['attributes', 'guide']`) — reuse `.dethereal/class-cache/<classId>.json` when present; the template rarely changes.
+1. Fetch the ControlClass template with `mcp__plugin_dethereal_dethereal__get_classes` (`class_id: '<classId>'`, `fields: ['attributes', 'guide']`).
 2. Compute `sparse_keys = template.properties.keys() - Object.keys(entry.attributes)`.
 3. Record the per-Control summary.
 

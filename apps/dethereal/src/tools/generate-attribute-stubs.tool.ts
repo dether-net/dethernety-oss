@@ -32,6 +32,8 @@ import { ClientDependentTool, ToolContext, ToolResult } from './base-tool.js'
 import { assertRealModelTree, writeFileNoFollow, ModelTreeError } from '../utils/path-confinement.js'
 import { moduleRef } from '../utils/manifest-modules.js'
 import { readChecked, StateFileError } from '../utils/state-store.js'
+import { withoutSecurityImpact } from '../utils/guide-redaction.js'
+import { GITIGNORE_REFUSED_WARNING, keepMachineFilesOut } from '../utils/settlement-writers.js'
 import {
   validatePathConfinement,
   validateElementId,
@@ -113,17 +115,27 @@ export class GenerateAttributeStubsTool extends ClientDependentTool<GenerateStub
 
   async execute(input: GenerateStubsInput, context: ToolContext): Promise<ToolResult<GenerateStubsResult>> {
     try {
-      if (!context.apolloClient) {
-        return {
-          success: false,
-          error: 'Apollo client not available. Please ensure you are authenticated.',
-        }
-      }
-
       // 1. Validate path
       const dirPath = await validatePathConfinement(input.directory_path)
       // Everything below writes into attributes/ and .dethereal/: none of it through a link.
       await assertRealModelTree(dirPath)
+
+      // Local, and done on every call that gets this far, whatever follows: an entry an older version wrote may still
+      // hold a guide's security_impact, whether or not the model uses its class; and the class cache and the
+      // template-field lists stay out of git, since this tool writes them and they are fetched again.
+      const warnings: string[] = []
+      const classCacheDir = path.join(dirPath, '.dethereal', 'class-cache')
+      await this.redactCachedGuides(classCacheDir, dirPath, warnings)
+      if ((await keepMachineFilesOut(dirPath)) === 'refused') warnings.push(GITIGNORE_REFUSED_WARNING)
+
+      // The server refuses a call without a platform client before it gets here; this guards a direct call.
+      if (!context.apolloClient) {
+        return {
+          success: false,
+          error: 'Apollo client not available. Please ensure you are authenticated.',
+          ...(warnings.length ? { warnings } : {}),
+        }
+      }
 
       // 2. Read model files
       const structure = await readStructure(dirPath)
@@ -139,7 +151,7 @@ export class GenerateAttributeStubsTool extends ClientDependentTool<GenerateStub
       if (classifiedElements.length === 0) {
         return {
           success: true,
-          data: { generated: 0, skipped: 0, reclassified: 0, cached_classes: 0, failed: [], warnings: ['No classified elements found.'] },
+          data: { generated: 0, skipped: 0, reclassified: 0, cached_classes: 0, failed: [], warnings: [...warnings, 'No classified elements found.'] },
         }
       }
 
@@ -163,10 +175,8 @@ export class GenerateAttributeStubsTool extends ClientDependentTool<GenerateStub
       const dtClass = new DtClass(context.apolloClient)
       const classMap = new Map<string, Class>()
       const failed: GenerateStubsResult['failed'] = []
-      const warnings: string[] = []
 
       // Ensure cache directories exist
-      const classCacheDir = path.join(dirPath, '.dethereal', 'class-cache')
       const templateFieldsDir = path.join(dirPath, '.dethereal', 'template-fields')
       await fs.mkdir(classCacheDir, { recursive: true })
       await fs.mkdir(templateFieldsDir, { recursive: true })
@@ -494,10 +504,41 @@ export class GenerateAttributeStubsTool extends ClientDependentTool<GenerateStub
       ...(moduleRef(cls.module) ? { module: moduleRef(cls.module) } : {}),
       cachedAt: new Date().toISOString(),
       template: cls.template,
-      guide: cls.guide,
+      // Never a guide's security_impact: the cache sits in the model folder.
+      guide: withoutSecurityImpact(cls.guide),
     }
     const cachePath = path.join(cacheDir, `${classId}.json`)
     await writeCacheFile(cachePath, JSON.stringify(cacheEntry, null, 2), path.resolve(cacheDir, '..', '..'), warnings)
+  }
+
+  /**
+   * Rewrite each class-cache entry whose guide still holds a `security_impact`, keeping everything else. An entry that
+   * cannot be read is named in a warning: it may hold such text, and nothing else would clean it.
+   */
+  private async redactCachedGuides(cacheDir: string, root: string, warnings: string[]): Promise<void> {
+    let files: string[]
+    try {
+      files = (await fs.readdir(cacheDir)).filter((f) => f.endsWith('.json')).sort()
+    } catch {
+      return
+    }
+    for (const f of files) {
+      const rel = `.dethereal/class-cache/${f}`
+      let entry: unknown
+      try {
+        const bytes = await readChecked(path.join(cacheDir, f), rel, MAX_CACHE_BYTES)
+        if (bytes === null) continue
+        entry = JSON.parse(bytes.toString('utf-8'))
+      } catch {
+        warnings.push(`${rel} could not be read, so guide text an older version cached may remain in it: delete it, and run generate_attribute_stubs again.`)
+        continue
+      }
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry) || !Object.hasOwn(entry, 'guide')) continue
+      const e = entry as Record<string, unknown>
+      const guide = withoutSecurityImpact(e.guide)
+      if (JSON.stringify(guide) === JSON.stringify(e.guide)) continue
+      await writeCacheFile(path.join(cacheDir, f), JSON.stringify({ ...e, guide }, null, 2), root, warnings)
+    }
   }
 
   /**

@@ -86,8 +86,11 @@ export interface Registration {
   warning?: string
 }
 
-/** The files the server keeps out of git: they hold this machine's attestations and records, never shared. */
-export const PER_MACHINE_FILES = ['settlement-baseline.json', 'settlements.json', 'sync.json', 'control-audit.log', 'relay/', 'triage-log.json', 'triage-run/', 'hidden-edges-log.json'] as const
+/**
+ * The files the server keeps out of git: this machine's attestations and records, never shared, and the class cache
+ * and template-field lists generate_attribute_stubs fetches again, whose guide text is not the user's data.
+ */
+export const PER_MACHINE_FILES = ['settlement-baseline.json', 'settlements.json', 'sync.json', 'control-audit.log', 'relay/', 'triage-log.json', 'triage-run/', 'hidden-edges-log.json', 'class-cache/', 'template-fields/'] as const
 const GITIGNORE_REL = '.dethereal/.gitignore'
 
 interface Context {
@@ -164,7 +167,7 @@ export async function ensureGitignore(io: SettlementIO): Promise<'written' | 'pr
     const have = new Set(text.split(/\r?\n/).map((l) => l.trim()))
     const missing = PER_MACHINE_FILES.filter((f) => !have.has(f) && !have.has(`/${f}`))
     if (!missing.length) return 'present'
-    const prefix = text === '' ? '# Written by Dethereal: the settlement, sync, control audit, triage and hidden-edge records of this machine, the relay files of its specialists and its triage runs, never shared.\n' : text.endsWith('\n') ? '' : '\n'
+    const prefix = text === '' ? '# Written by Dethereal: the settlement, sync, control audit, triage and hidden-edge records of this machine, the relay files of its specialists and its triage runs, never shared; and the class cache and template-field lists, fetched again by generate_attribute_stubs.\n' : text.endsWith('\n') ? '' : '\n'
     await io.replace(GITIGNORE_REL, `${text}${prefix}${missing.join('\n')}\n`, bytes)
     return 'written'
   } catch {
@@ -186,7 +189,7 @@ export async function keepMachineFilesOut(dir: string): Promise<'written' | 'pre
 
 /** Said when `.dethereal/.gitignore` could not be kept: the per-machine files may then be committed. */
 export const GITIGNORE_REFUSED_WARNING =
-  ".dethereal/.gitignore could not be written (a link, not a file, or the model busy): this machine's sync and audit files are not kept out of git"
+  ".dethereal/.gitignore could not be written (a link, not a file, or the model busy): this machine's sync and audit files, and the class cache, are not kept out of git"
 
 /** What a writer does with the settlement off: nothing registered, the per-machine files kept out of git. */
 async function settlementOff(dir: string): Promise<Registration> {

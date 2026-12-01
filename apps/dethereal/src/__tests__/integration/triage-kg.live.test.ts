@@ -201,6 +201,11 @@ describe.runIf(platform.enabled)('knowledge-graph tools against the named platfo
     const serialized = JSON.stringify(r.data)
     expect(serialized).not.toContain('security_impact')
     expect(serialized).not.toContain('securityImpact')
+    // get_classes passes the same guide on whole but for that field.
+    const whole = await getClassesTool.run({ class_id: target.classId, fields: ['id', 'guide'] }, context)
+    expect(whole.success).toBe(true)
+    expect(JSON.stringify(whole.data)).not.toContain('security_impact')
+    expect(JSON.stringify(whole.data)).toContain(target.keys[0]!)
 
     const unmatched = await getClassGuideTool.run(
       { class_id: target.classId, element_kind: 'component', attribute_keys: ['no_such_attribute_key'] },

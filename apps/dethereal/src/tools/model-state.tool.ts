@@ -47,6 +47,7 @@ import {
   type Criterion,
   type GateInput,
   type Verdict,
+  uncachedClasses,
 } from '../utils/gates.js'
 import { deleteDetherealFile, readRepoJson, readState, StateFileError, updateState, type ModelState } from '../utils/state-store.js'
 import {
@@ -369,6 +370,15 @@ async function assess(dir: string, state: ModelState | null, mode: SettlementMod
   }
 }
 
+/**
+ * Said beside a REVIEWED claim the gates no longer support when the class cache lacks a class the model uses: the
+ * cache is not in git, so a fresh clone has none, and the measures that need a template fail until it is fetched.
+ */
+function uncachedNote(a: Assessment): string {
+  const n = a.input ? uncachedClasses(a.input).length : 0
+  return n ? ` The class cache has no entry for ${n} class(es) the model uses, so the gates cannot count their templates: run generate_attribute_stubs with platform access, then check again.` : ''
+}
+
 /** The REVIEWED refusal reasons a settlement gives. */
 function settlementReasons(a: Assessment): Array<[string, string]> {
   const s = a.settlement
@@ -657,9 +667,9 @@ export class ModelStateTool extends ClientFreeTool<Input, Record<string, unknown
       ...this.reviewFields(state, a, effective),
       loop_back: await loopBackSummary(dir),
       ...(claimed === 'REVIEWED' && effective !== 'REVIEWED' && !isQuick(state)
-        ? { note: mode === 'on'
+        ? { note: (mode === 'on'
           ? 'The state file claims REVIEWED, but the gates, the stale queue, pending enrichment or unregistered attribute values do not support it; it reads as ENRICHING.'
-          : 'The state file claims REVIEWED, but the gates or the stale queue do not support it; it reads as ENRICHING.' }
+          : 'The state file claims REVIEWED, but the gates or the stale queue do not support it; it reads as ENRICHING.') + uncachedNote(a) }
         : {}),
     }
   }
@@ -737,6 +747,8 @@ export class ModelStateTool extends ClientFreeTool<Input, Record<string, unknown
     // No current hash (a read refused, the model unreadable) is stale: the content cannot be shown unchanged.
     const current = typeof a.hash === 'string' ? a.hash : null
     const stale = effective === 'REVIEWED' ? (hash === null || current === null ? true : hash !== current) : null
+    // The class cache is not in git: on a fresh clone, each class the model uses is uncached until it is fetched again.
+    const uncached = stale && a.input ? uncachedClasses(a.input).length : 0
     // Waiver ids are echoed only when they name an element the model has.
     const waivers = a.waivers.filter((w) => a.ids.has(w.id))
     return {
@@ -744,7 +756,10 @@ export class ModelStateTool extends ClientFreeTool<Input, Record<string, unknown
       ...(effective === 'REVIEWED'
         ? { reviewed_stale: stale,
           ...(hash === null ? { reviewed_stale_reason: 'no review hash recorded' }
-            : current === null ? { reviewed_stale_reason: `review hash unavailable (${this.unavailable(a).code})` } : {}),
+            : current === null ? { reviewed_stale_reason: `review hash unavailable (${this.unavailable(a).code})` }
+            : uncached
+              ? { reviewed_stale_reason: `the class cache has no entry for ${uncached} class(es) the model uses, which changes the review hash if they had one at the review (a fresh clone has none): run generate_attribute_stubs with platform access, then check again; if the review is still stale, the model changed` }
+              : {}),
           reviewed_at: typeof state.reviewedAt === 'string' && ISO_8601.test(state.reviewedAt) ? state.reviewedAt : null }
         : {}),
       waivers_in_use: a.waivedTotal,
