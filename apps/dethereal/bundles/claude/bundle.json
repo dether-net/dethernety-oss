@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "harness": "claude",
-  "version": "0.8.0",
-  "generatedFrom": "ba22a9d85400b67b84408d8f224267040439b3af1d94994f58d7d98ccaae3b5c",
-  "contentHash": "6faa6f0ddc8038812eba34df63c43b56a13b6335f4241dcce2000c89d1ecb993",
+  "version": "0.8.1-dev.1",
+  "generatedFrom": "accea0790ed613271c4c70323a13dfb524ca22630525765c7d889b2bfcd96a7e",
+  "contentHash": "3e68b38ce03f18650d06af4f7d3dc38d97276a0f105d1ccc0cc3750cc359a120",
   "files": [
     {
       "path": ".claude-plugin/plugin.json",
-      "sha256": "369fe5c209827df0eecbbc43c6a964cd9afd29b39e65759b3e1ebf5284e10773"
+      "sha256": "3970e23b4a338578afbd6d456cd59a342abe208ecb60c67e6ca3a31b6898216a"
     },
     {
       "path": "bundles/claude/.mcp.json",
@@ -27,7 +27,7 @@
     },
     {
       "path": "bundles/claude/agents/infrastructure-scout.md",
-      "sha256": "094c7bbd839aa7300a25bbcbf5080162ec63c49ac1dea2d976a1c6f3d5da1996"
+      "sha256": "13473f9b96a961baf5fd3deeb756f9e219bdc9b719d4e99ec4520d1fa0d35e40"
     },
     {
       "path": "bundles/claude/agents/kg-cross-examiner.md",
@@ -35,7 +35,7 @@
     },
     {
       "path": "bundles/claude/agents/model-reviewer.md",
-      "sha256": "a67d50d6f9f86ed3369bb8c9d37de6f61a92958872424a8e645957d270899a2d"
+      "sha256": "7dd41e0dbae0701c01678e98e7f6e8b9b523acaf66ab2ac96f87333b6d07e816"
     },
     {
       "path": "bundles/claude/agents/security-enricher.md",
@@ -43,7 +43,7 @@
     },
     {
       "path": "bundles/claude/agents/threat-modeler.md",
-      "sha256": "de72cfa2a4f0e716643c046e227711ad64294acedd3bb63d0fcd9aa9a1b15cf3"
+      "sha256": "5a6e3e073093db9eb769617e6419f2ed241c8b79ff0d20c5487b52e72a3a1411"
     },
     {
       "path": "bundles/claude/agents/triage-analyst.md",
@@ -63,7 +63,7 @@
     },
     {
       "path": "bundles/claude/skills/add/guidelines-core.md",
-      "sha256": "c2b4be2399987d2d52a708aedeed2b9a94696a095eec7edc1d5e1165c63b1928"
+      "sha256": "9c2ba4b4acb7921eefc1d67c9fcd1f72979a1ab9fa240b5259bb198bdb9b34b1"
     },
     {
       "path": "bundles/claude/skills/add/guidelines-layout.md",
@@ -95,7 +95,7 @@
     },
     {
       "path": "bundles/claude/skills/create/guidelines-core.md",
-      "sha256": "c2b4be2399987d2d52a708aedeed2b9a94696a095eec7edc1d5e1165c63b1928"
+      "sha256": "9c2ba4b4acb7921eefc1d67c9fcd1f72979a1ab9fa240b5259bb198bdb9b34b1"
     },
     {
       "path": "bundles/claude/skills/create/guidelines-examples.md",
@@ -127,11 +127,11 @@
     },
     {
       "path": "bundles/claude/skills/discover/discovery-protocol.md",
-      "sha256": "cb588ba537998c1f9952ea0bf4ab6a9d1f2a0176f0e5473299ff665ab3cb2040"
+      "sha256": "67d327611637fcff4fe4c2bc6aa70e2e469cf1df367f12a8087db1ff1a126c01"
     },
     {
       "path": "bundles/claude/skills/discover/guidelines-core.md",
-      "sha256": "c2b4be2399987d2d52a708aedeed2b9a94696a095eec7edc1d5e1165c63b1928"
+      "sha256": "9c2ba4b4acb7921eefc1d67c9fcd1f72979a1ab9fa240b5259bb198bdb9b34b1"
     },
     {
       "path": "bundles/claude/skills/discover/guidelines-layout.md",
@@ -151,7 +151,7 @@
     },
     {
       "path": "bundles/claude/skills/enrich-controls/control-library.md",
-      "sha256": "1b39badbdfba19a0ac84d9af50d3858a64848866e1e93eaab2c8a36c1e367585"
+      "sha256": "3a731ceeacd8e180e69e08b2a101f591c980bde13ee902ae7aa0bce7d3f7b808"
     },
     {
       "path": "bundles/claude/skills/enrich-controls/controls-enrichment.md",
@@ -211,7 +211,7 @@
     },
     {
       "path": "bundles/claude/skills/interview/guidelines-core.md",
-      "sha256": "c2b4be2399987d2d52a708aedeed2b9a94696a095eec7edc1d5e1165c63b1928"
+      "sha256": "9c2ba4b4acb7921eefc1d67c9fcd1f72979a1ab9fa240b5259bb198bdb9b34b1"
     },
     {
       "path": "bundles/claude/skills/interview/guidelines-layout.md",
@@ -271,7 +271,7 @@
     },
     {
       "path": "bundles/claude/skills/sync-controls/control-library-push.md",
-      "sha256": "8e519a46c16b6e621678cb6c3a322d2b2732702e170d88e399ad49b005253d27"
+      "sha256": "f80d268b30e945771762594c1b68fd2e87eaaef8a6000d386ec9da3cf6b4d7c1"
     },
     {
       "path": "bundles/claude/skills/sync-pull/SKILL.md",
@@ -279,11 +279,11 @@
     },
     {
       "path": "bundles/claude/skills/sync-pull/sync-pull-reference.md",
-      "sha256": "336a3294ecc557fd8dd34f052751bfa3d96eacea4bffe888e53c8fd8f6f4c15c"
+      "sha256": "92826dbd9b76c56f1044f46e78176d2a61e8f1f904fc8a419c12aaddc48bbc80"
     },
     {
       "path": "bundles/claude/skills/sync/SKILL.md",
-      "sha256": "09eb0cb4a036b735ea06b5670c1036c316c23530ef7d36231df18e423e02fe78"
+      "sha256": "f28230f278a45a9f9f1e98dc37e4f1cf5c2dcf380d4d6b78ffa52da38e49d1c0"
     },
     {
       "path": "bundles/claude/skills/sync/control-resolution.md",
@@ -307,7 +307,7 @@
     },
     {
       "path": "bundles/claude/skills/threat-model/guided-build.md",
-      "sha256": "d4d46ba4503e02b5939cb724299ff4ecbb5a44625bf8f6e94863cf91addd476a"
+      "sha256": "b3e35076a3a11346b9aaab7a522f19801d0d2cb4021b8fa2997c31dd2617caea"
     },
     {
       "path": "bundles/claude/skills/threat-model/guided-classify.md",
@@ -331,7 +331,7 @@
     },
     {
       "path": "bundles/claude/skills/threat-model/guidelines-core.md",
-      "sha256": "c2b4be2399987d2d52a708aedeed2b9a94696a095eec7edc1d5e1165c63b1928"
+      "sha256": "9c2ba4b4acb7921eefc1d67c9fcd1f72979a1ab9fa240b5259bb198bdb9b34b1"
     },
     {
       "path": "bundles/claude/skills/threat-model/guidelines-examples.md",

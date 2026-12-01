@@ -317,9 +317,9 @@ threat-models/my-system/
 │   ├── settlement-baseline.json  # Settlement on only: your registered values (this machine only; kept out of git)
 │   ├── settlements.json   # Settlement on only: log of your registrations (this machine only; kept out of git)
 │   ├── control-audit.log  # Append-only control-decision ledger (this machine only; gitignore)
-│   ├── class-cache/       # Cached class templates and guides
+│   ├── class-cache/       # Cached class templates and guides (this machine only; kept out of git)
 │   │   └── {class-id}.json
-│   └── template-fields/   # Per-element template field manifests
+│   └── template-fields/   # Per-element template field manifests (this machine only; kept out of git)
 │       └── {element-id}.json
 ├── attributes/            # Per-element security attributes
 │   ├── boundaries/
@@ -392,8 +392,8 @@ Per-model workflow metadata inside each model directory:
 - **`relay/`** — the enrichment relay files, one per enrichment run: Step 8 of the guided workflow, or an enrichment the threat-modeler agent hands to the security-enricher (this machine's own; the server keeps them out of git). Nothing reads them once that enrichment is over; you may delete the folder by hand when no enrichment is running — see [One relay turn](GUIDED_WORKFLOW.md#one-relay-turn)
 - **`settlement-baseline.json`**, **`settlements.json`** — written only with the server's [settlement](SYNC_AND_VERSION_CONTROL.md#the-settlement-switch) switched on, which is off by default: the values you registered on this machine, and the log of those registrations (this machine's own; the server keeps them out of git)
 - **`control-audit.log`** — append-only ledger of shared-ownership control decisions (gitignore — it stays on your machine). Records no attribute values, only tags that mean something on this machine; see [Sync and Version Control](SYNC_AND_VERSION_CONTROL.md#what-to-commit) for an older log that may hold values
-- **`class-cache/`** — class templates and configuration guides cached at classification time. This is what makes enrichment work offline, and it is the basis the attribute-completion factor is measured against. Delete it and the quality score silently falls back to counting attribute *files* instead of resolved *fields*; `generate_attribute_stubs` rebuilds it.
-- **`template-fields/`** — one manifest per element, recording which fields its current class declared. When an element is reclassified, this is what lets the plugin drop the old class's unanswered fields while preserving values you already enriched.
+- **`class-cache/`** — class templates and configuration guides cached at classification time, without the guides' security-impact text. This is what makes enrichment work offline, and it is the basis the attribute-completion factor is measured against. The server keeps it out of git, so a fresh clone has none: until `generate_attribute_stubs` rebuilds it, the quality score falls back to counting attribute *files* instead of resolved *fields*, and the gates name what they lack — see [After a Fresh Clone](SYNC_AND_VERSION_CONTROL.md#after-a-fresh-clone).
+- **`template-fields/`** — one manifest per element, recording which fields its current class declared. When an element is reclassified, this is what lets the plugin drop the old class's unanswered fields while preserving values you already enriched. Kept out of git with `class-cache/`.
 
 ---
 

@@ -407,7 +407,6 @@ The plugin uses content hashes to determine if local changes exist. Diagram layo
 - Workflow metadata: `.dethereal/state.json`, `.dethereal/quality.json`, `.dethereal/scope.json` — `state.json` is safe to share: a Gate 3 waiver it records counts only on the machine that granted it (see [Waiving a Gate 3 gap](GUIDED_WORKFLOW.md#waiving-a-gate-3-gap))
 - Discovery provenance: `.dethereal/discovery.json` — drift detection reads it
 - Hidden-edge decisions: `.dethereal/hidden-edges-decisions.json` — the hidden edges you accepted and rejected, shared with your teammates (see [Working With Teammates](HIDDEN_EDGES.md#working-with-teammates))
-- Class files: `.dethereal/class-cache/`, `.dethereal/template-fields/`
 - Auto-generated README: `README.md`
 - Model registry: `.dethernety/models.json`
 - Decomposition plan: `.dethernety/decomposition-plan.json` (multi-model projects)
@@ -418,12 +417,21 @@ The plugin uses content hashes to determine if local changes exist. Diagram layo
 - `.dethereal/settlement-baseline.json`, `.dethereal/settlements.json` — the settlement's records, written only with the [settlement](#the-settlement-switch) switched on
 - `.dethereal/triage-log.json`, `.dethereal/triage-run/` — triage's record and run folders (see [Triaging Platform Findings](TRIAGE.md#on-this-machine))
 - `.dethereal/hidden-edges-log.json` — the hidden-edge record (see [Reviewing Hidden Edges](HIDDEN_EDGES.md#on-this-machine))
+- `.dethereal/class-cache/`, `.dethereal/template-fields/` — the class templates and guides, and the per-element template field lists, that `generate_attribute_stubs` writes. The class guides' text is not your data: it comes from the platform, and `generate_attribute_stubs` fetches it again (see [After a Fresh Clone](#after-a-fresh-clone))
 
-These belong to this machine and are never shared. With the default settings, the Dethereal server writes `.dethereal/.gitignore` listing them, together with `control-audit.log`, on every pull, push and workflow-state change. It creates the file if there is none; otherwise it only appends the lines that are missing, and never changes a line you wrote. If `.dethereal/.gitignore` is a link or not a regular file, the server leaves it alone, and the plugin tells you to keep these files out of git yourself. If your repository already tracks one of them, untrack it once, in your own terminal:
+These belong to this machine and are never shared. With the default settings, the Dethereal server writes `.dethereal/.gitignore` listing them, together with `control-audit.log`, on every pull, push, workflow-state change and `generate_attribute_stubs` run. It creates the file if there is none; otherwise it only appends the lines that are missing, and never changes a line you wrote. If `.dethereal/.gitignore` is a link or not a regular file, the server leaves it alone, and the plugin tells you to keep these files out of git yourself. If your repository already tracks one of them, untrack it once, in your own terminal:
 
 ```bash
 git rm --cached -- <model-path>/.dethereal/sync.json
 ```
+
+**If you committed the class cache.** Earlier versions told you to commit `.dethereal/class-cache/` and `.dethereal/template-fields/`. Untrack both once, from the model folder:
+
+```bash
+git rm -r --cached .dethereal/class-cache .dethereal/template-fields
+```
+
+Your local copies stay where they are. Dethereal no longer stores a class guide's security-impact text in the class cache: an entry an older version wrote loses it at the next `generate_attribute_stubs` run, which rewrites every such entry, including those of classes the model no longer uses, or when a push or pull rewrites the entry. An entry it cannot read is named in a warning: delete that file and run `generate_attribute_stubs` again. The text remains in the repository's history.
 
 **Recommended for `.gitignore`:**
 - `.dethereal/pending-id-rewrite.json` — WAL journal (transient; replayed automatically by the next control-library action)
@@ -450,7 +458,8 @@ Token storage (`~/.dethernety/`) is in your home directory, outside the reposito
 Add to your `.gitignore`:
 
 ```gitignore
-# sync.json, relay/ and the settlement files need no entry here:
+# sync.json, relay/, the settlement files, class-cache/ and template-fields/
+# need no entry here:
 # the server lists them in the model's .dethereal/.gitignore (see above)
 
 # Control audit log (stays on this machine)
@@ -471,6 +480,15 @@ Add to your `.gitignore`:
 # Timestamped model backups (push, and backup-mode pull)
 *.backup-*/
 ```
+
+### After a Fresh Clone
+
+A fresh clone has no class cache. Ask the plugin to run `generate_attribute_stubs` with platform access, and it fetches the cache again. Until then, the plugin says what is missing rather than changing anything silently:
+
+- Gate 3's C2, and the other template-based measures, name each Tier 1–2 component as having no usable cached class template.
+- The quality score's attribute-completion factor counts attribute *files* (`basis: "file-presence"`), not resolved fields.
+- A class whose elements carry no module — a model committed before its first push — fails Gate 2 as `module_unknown`.
+- A model whose state file says REVIEWED reads as ENRICHING, and `model_state` names the missing cache and the remedy. A REVIEWED model missing only some cache entries can read as stale (`reviewed_stale`): the reason names the missing entries as a possible cause. Run `generate_attribute_stubs` with platform access and check again; if the review is still stale, the model changed.
 
 ### Git as the Undo Mechanism
 

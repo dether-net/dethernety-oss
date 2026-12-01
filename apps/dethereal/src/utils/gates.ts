@@ -248,10 +248,13 @@ const CLASS_CACHE = path.join('.dethereal', 'class-cache')
  * element id and are re-keyed only alongside it. It is also what the enricher
  * reads, so completion is measured against the enricher's own checklist.
  *
- * The cache is committed content: an entry is used only when it is a plain
- * file inside the model, its `classId` (if any) matches its file name, and it
- * declares at least one field. Anything else is refused and listed — a refused
- * entry must never shrink what a template-based measure counts.
+ * The cache is kept out of git (`.dethereal/.gitignore`), so a fresh clone has
+ * none until generate_attribute_stubs fetches it again; the measures that need
+ * a template then name what they lack. It is still agent-writable content: an
+ * entry is used only when it is a plain file inside the model, its `classId`
+ * (if any) matches its file name, and it declares at least one field. Anything
+ * else is refused and listed — a refused entry must never shrink what a
+ * template-based measure counts.
  */
 export async function readClassTemplates(dirPath: string): Promise<ClassTemplates> {
   const out: ClassTemplates = { templates: new Map(), refused: [], modules: new Map() }
@@ -2488,6 +2491,20 @@ export function reviewHash(input: GateInput): { hash: string } | { unavailable: 
   const blocking = refusedReads(input).filter((r) => r.file === '.dethereal/scope.json' || r.file === cacheDir || used.has(classOf(r.file) ?? ''))
   if (blocking.length) return { unavailable: { code: 'state_files_refused', ...shownFiles(blocking.map((r) => r.file)) } }
   return { hash: sha256(project(input).entries.join('\n')) }
+}
+
+/**
+ * The classes the model uses that the class cache has no entry for, refused entries aside: their template is null in
+ * the review hash, so a fresh clone, whose cache is not in git, reads a review as stale until the cache is fetched.
+ */
+export function uncachedClasses(input: GateInput): string[] {
+  // A cache folder that was refused is named as refused (refusedReads), never as missing entries.
+  if (input.classTemplates.listing) return []
+  const { boundaries, components } = flattenStructure(input.structure)
+  const used = new Set([...boundaries, ...components, ...ordinaryFlows(input), ...input.dataItems].map((e) => e.classData?.id).filter(Boolean) as string[])
+  const cacheDir = CLASS_CACHE.split(path.sep).join('/')
+  const refused = new Set(input.classTemplates.refused.map((r) => r.file))
+  return [...used].filter((id) => !input.classTemplates.templates.has(id) && !refused.has(`${cacheDir}/${id}.json`)).sort()
 }
 
 /** The review hash; throws when a read it needs was refused (see `reviewHash`). */

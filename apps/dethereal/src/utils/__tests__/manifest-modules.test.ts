@@ -6,7 +6,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { promises as fs } from 'fs'
 import os from 'os'
 import path from 'path'
-import { deriveManifestModules, moduleRef, persistDerivedModules, sameModules, shownModules, type DerivationInput, type ModuleRef } from '../manifest-modules.js'
+import { alignClassCacheModules, deriveManifestModules, moduleRef, persistDerivedModules, sameModules, shownModules, type DerivationInput, type ModuleRef } from '../manifest-modules.js'
 
 const GENERAL: ModuleRef = { id: 'mod-general', name: 'dethernety-general' }
 const AWS: ModuleRef = { id: 'mod-aws', name: 'aws-identity' }
@@ -245,5 +245,51 @@ describe('persistDerivedModules', () => {
     } finally {
       await fs.rm(outside, { recursive: true, force: true })
     }
+  })
+})
+
+describe('alignClassCacheModules: a cache entry an older version wrote', () => {
+  let root: string
+  beforeAll(async () => {
+    root = await fs.mkdtemp(path.join(process.cwd(), '.test-align-cache-'))
+  })
+  afterAll(async () => {
+    await fs.rm(root, { recursive: true, force: true })
+  })
+  const model = (classModule: ModuleRef) => ({
+    structure: { defaultBoundary: { id: 'b-root', name: 'System', boundaries: [], components: [{ id: 'c-db', name: 'DB', classData: { id: 'cls-db', name: 'DB', module: classModule } }] } },
+    dataFlows: [], dataItems: [],
+  }) as never
+  const oldEntry = (module: ModuleRef) => ({
+    classId: 'cls-db', className: 'DB', classType: 'component', module, template: { schema: { properties: { a: { type: 'string' } } } },
+    guide: [{ option_name: 'a', security_impact: 'how a bears on the findings', how_to_obtain: [{ instruction: 'look', security_impact: 'nested' }] }],
+  })
+  async function dirWith(entry: unknown): Promise<string> {
+    const dir = await fs.mkdtemp(path.join(root, 'm-'))
+    await fs.mkdir(path.join(dir, '.dethereal', 'class-cache'), { recursive: true })
+    await fs.writeFile(path.join(dir, '.dethereal', 'class-cache', 'cls-db.json'), JSON.stringify(entry, null, 2))
+    return dir
+  }
+  const read = async (dir: string) => JSON.parse(await fs.readFile(path.join(dir, '.dethereal', 'class-cache', 'cls-db.json'), 'utf8'))
+
+  it('drops the guide\'s security_impact when it points the entry at another module', async () => {
+    const dir = await dirWith(oldEntry(AWS))
+    expect(await alignClassCacheModules(dir, model(GENERAL))).toEqual([])
+    const entry = await read(dir)
+    expect(entry.module).toEqual(GENERAL)
+    expect(JSON.stringify(entry)).not.toContain('security_impact')
+    expect(entry.guide).toEqual([{ option_name: 'a', how_to_obtain: [{ instruction: 'look' }] }])
+    expect(entry.template).toEqual(oldEntry(AWS).template)
+  })
+
+  it('drops it when the module already agrees, and leaves a clean entry unwritten', async () => {
+    const dir = await dirWith(oldEntry(GENERAL))
+    await alignClassCacheModules(dir, model(GENERAL))
+    const entry = await read(dir)
+    expect(JSON.stringify(entry)).not.toContain('security_impact')
+    expect(entry.module).toEqual(GENERAL)
+    const before = await fs.stat(path.join(dir, '.dethereal', 'class-cache', 'cls-db.json'))
+    await alignClassCacheModules(dir, model(GENERAL))
+    expect((await fs.stat(path.join(dir, '.dethereal', 'class-cache', 'cls-db.json'))).mtimeMs).toBe(before.mtimeMs)
   })
 })

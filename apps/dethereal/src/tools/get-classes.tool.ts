@@ -17,6 +17,7 @@ import { Class, Module } from '@dethernety/dt-core'
 import { HIDDEN_EDGES_MODULE } from '../hidden-edges/contract.js'
 import { ClientDependentTool, ToolContext, ToolResult } from './base-tool.js'
 import { getConfig, debugLog } from '../config.js'
+import { withoutSecurityImpact } from '../utils/guide-redaction.js'
 
 const ClassTypeEnum = z.enum(['PROCESS', 'EXTERNAL_ENTITY', 'STORE', 'BOUNDARY', 'SECURITY_BOUNDARY', 'DATA_FLOW', 'DATA', 'CONTROL'])
 
@@ -447,7 +448,8 @@ export class GetClassesTool extends ClientDependentTool<GetClassesInput, GetClas
     }
 
     if (allFields || fields?.includes('guide')) {
-      info.guide = cls.guide
+      // As get_class_guide: a guide's security_impact never reaches the agent.
+      info.guide = withoutSecurityImpact(cls.guide)
     }
 
     if (allFields || fields?.includes('module')) {
