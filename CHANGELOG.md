@@ -7,6 +7,61 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.19.1] - 2026-12-02
+
+This patch release moves the front door to `nginx:1.30.8-alpine`, the current stable nginx, from
+an image that is no longer maintained, and the tested Neo4j image to the current 5.26 patch
+release. The next Dethereal release keeps the class guides' security-impact text out of the model
+folder and the class cache out of git. The home page becomes a start page with your recent models
+and the open issues. See *Security* and *Added*.
+
+**Upgrading:** from 0.14.0, 0.15.0, 0.16.0, 0.17.0, 0.18.0 or 0.19.0, `./byodt upgrade` does it
+(see the operator guide's Operations, *Upgrade with `./byodt upgrade`*). It offers the new
+front-door image to a deployment whose `PROXY_IMAGE` is still the previous default. On Neo4j it
+offers, after its backup, to move the database to the tested image; the move is one-way, and
+`NEO4J_IMAGE` stays as it is unless you accept. The tested Memgraph image does not change. A
+0.13.0 or 0.12.x deployment upgrades once with this release's installer, naming the deployment's
+folder (see Operations, *Upgrading from 0.13.0* and *Upgrading from 0.12.x*):
+
+```sh
+curl --proto '=https' --tlsv1.2 -fsSL https://github.com/dether-net/dethernety-oss/releases/download/v0.19.1/get-byodt.sh \
+  | sh -s -- --upgrade --dir /path/to/your/deployment
+```
+
+A deployment that skips releases reads the notes at the head of each skipped release in this
+changelog, so 0.18.0 to 0.19.1 also reads 0.19.0's, and 0.12.x to 0.19.1 those of every release
+from 0.13.0 to 0.19.0.
+
+**Operators:** a `PROXY_IMAGE` that names another image than the previous default, such as a
+mirror you operate, stays as it is through the upgrade. Point it at `nginx:1.30.8-alpine`, or your
+copy of it, and run `./byodt up`.
+
+**Module authors:** `@dethernety/dt-module` is 0.19.1. A manifest whose `compatibility.dtModule`
+is `^0.19.0` needs no change: the caret admits 0.19.1, so `scripts/package-module.js` packages
+against it. dt-module and dt-core add or change no export in this release.
+
+**API callers:** the GraphQL schema does not change.
+
+**Dethereal users:** the Dethereal fix under *Security* reaches you with the next Dethereal
+release, published separately after this one. Until you update Dethereal, the installed version
+keeps writing the class guides' security-impact text into `.dethereal/class-cache/` and does not
+keep the class cache out of git. After the update, the next `generate_attribute_stubs` run
+rewrites the cached entries without that text and lists both folders in `.dethereal/.gitignore`;
+then run the bullet's `git rm -r --cached` once in a model that committed them. The text stays in
+the repository's history. See the Dethereal guide, *Sync and Version Control*, *Version Control
+with Git*.
+
+### Added
+
+- **The home page opens on your work: recent models, open issues and the workspace's counts.**
+  It lists the six models you opened last in this browser, counts the workspace's models, controls
+  and open issues, and shows the open issues by severity: each severity opens the Issues page
+  filtered to it, and each of the five most severe issues, and of the oldest with no change in 30
+  days, opens there expanded. New model, Open model and Browse sit in its header, and a workspace
+  with no models offers New model and Import. The Issues page reads the same links from its
+  address, `?severity=<critical|high|medium|low>` and `?issue=<id>`, once when it opens. See the
+  Quick Start, *Open the platform*.
+
 ### Security
 
 - **Dethereal no longer stores the classes' security-impact text in the model folder, and keeps
@@ -4894,6 +4949,7 @@ greenfield ID rebinding, and append-only audit log (#104).
 - GraphQL API with real-time subscriptions
 - OIDC/JWT authentication support
 
+[0.19.1]: https://github.com/dether-net/dethernety-oss/compare/v0.19.0...v0.19.1
 [0.19.0]: https://github.com/dether-net/dethernety-oss/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/dether-net/dethernety-oss/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/dether-net/dethernety-oss/compare/v0.16.0...v0.17.0
