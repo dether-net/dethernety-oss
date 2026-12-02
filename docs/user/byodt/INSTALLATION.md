@@ -249,7 +249,7 @@ If you run Docker Desktop rather than Docker Engine, the systemd drop-in and `da
 
 ```sh
 docker pull ghcr.io/dether-net/byodt-console:0.19.0
-docker pull docker.io/nginx:1.27-alpine
+docker pull docker.io/nginx:1.30.8-alpine
 ```
 
 The second is the front-door image. `PROXY_IMAGE` in the release's `.env.example` names the tag it uses.
@@ -632,7 +632,7 @@ At the end it says what it wrote, and what to watch for:
 With `--start` (or `y` to `Start the stack now?`), setup checks before it writes anything that no other folder runs this bundle's deployment (see [Operations → A deployment in another folder](./OPERATIONS.md#a-deployment-in-another-folder)), then starts it with `./byodt up`. It says what the first start downloads:
 
 ```
-==> Starting. It downloads the platform and console images, and docker.io/memgraph/memgraph:3.13.2 docker.io/nginx:1.27-alpine, then the embedding model (about 1.26 GB) on the first start.
+==> Starting. It downloads the platform and console images, and docker.io/memgraph/memgraph:3.13.2 docker.io/nginx:1.30.8-alpine, then the embedding model (about 1.26 GB) on the first start.
 ```
 
 It names the database and front-door images that are not on the machine yet, and the model's size. It gives no total: the size of an image download depends on what your engine already holds.

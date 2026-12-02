@@ -195,7 +195,7 @@ DB_ENGINE=neo4j
 
 # The Neo4j image this deployment runs, recorded by byodt on first run. Back up before you change it:
 # a store moved to a newer Neo4j cannot be moved back.
-NEO4J_IMAGE=docker.io/library/neo4j:5.26.32-community'
+NEO4J_IMAGE=docker.io/library/neo4j:5.26.34-community'
 if [ "$(cat "$d/.env")" = "$golden" ]; then ok "ensure_engine and ensure_db_engine record exactly what they always have"
 else bad "ensure_engine and ensure_db_engine output"; diff <(printf '%s\n' "$golden") "$d/.env" || true; fi
 

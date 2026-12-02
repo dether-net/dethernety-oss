@@ -63,7 +63,7 @@ The bundle runs one of two graph databases:
 | `DB_ENGINE` | Database | Image |
 |-------------|----------|-------|
 | `memgraph` (default) | Memgraph | `DB_IMAGE` in `.env` |
-| `neo4j` | Neo4j 5.26 Community | `NEO4J_IMAGE` in `.env`; on the first Neo4j run `byodt` records the image it was tested with, `docker.io/library/neo4j:5.26.32-community` |
+| `neo4j` | Neo4j 5.26 Community | `NEO4J_IMAGE` in `.env`; on the first Neo4j run `byodt` records the image it was tested with, `docker.io/library/neo4j:5.26.34-community` |
 
 Set `DB_ENGINE` in `.env` before the first start, or run `DB_ENGINE=neo4j ./byodt up`
 once: `byodt` records the engine in `.env` on the first run. An exported `DB_ENGINE`
