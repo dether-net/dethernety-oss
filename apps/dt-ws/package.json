@@ -24,7 +24,7 @@
     "migrate:class-identity": "node dist/scripts/migrate-class-identity.js"
   },
   "dependencies": {
-    "@apollo/server": "^5.5.2",
+    "@apollo/server": "^5.5.3",
     "@as-integrations/express5": "^1.1.2",
     "@dethernety/dt-core": "workspace:*",
     "@dethernety/dt-module": "workspace:*",
