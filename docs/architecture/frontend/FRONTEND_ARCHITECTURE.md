@@ -27,7 +27,6 @@ The Dethernety frontend is a Vue 3 single-page application providing an interact
 | **Vue Flow** | Node-based diagram editor |
 | **JSONForms** | Dynamic form generation from JSON Schema |
 | **Chart.js** | Data visualization |
-| **Mermaid** | Diagram rendering |
 
 ### State & Data
 

@@ -30,7 +30,6 @@
     "graphql-tag": "^2.12.7",
     "graphql-ws": "^6.4.3",
     "jwt-decode": "^4.0.0",
-    "mermaid": "^11.17.2",
     "pinia-plugin-persistedstate": "^4.7.1",
     "roboto-fontface": "^0.10.0",
     "rollup-plugin-visualizer": "^7.3.0",
