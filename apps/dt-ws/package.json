@@ -45,7 +45,7 @@
     "class-validator": "^0.15.1",
     "express": "5.2.1",
     "graphql": "^16.15.0",
-    "graphql-query-complexity": "^1.1.1",
+    "graphql-query-complexity": "^2.0.0",
     "graphql-sse": "^2.6.4",
     "graphql-subscriptions": "^3.1.0",
     "graphql-type-json": "^0.3.2",

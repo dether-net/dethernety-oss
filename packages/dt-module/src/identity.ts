@@ -1,5 +1,5 @@
-import { v5 as uuidv5 } from 'uuid';
 import { ASSISTANT_NAMESPACE_UUID, MODULE_CLASS_NAMESPACE_UUID } from './constants';
+import { uuidv5 } from './uuid-v5';
 
 export type ClassKind =
   | 'analysisClasses'
