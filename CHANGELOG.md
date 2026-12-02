@@ -12,6 +12,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Dethereal no longer stores the classes' security-impact text in the model folder, and keeps
   the class cache out of git.** A model that already committed them untracks them once, from the
   model folder: `git rm -r --cached .dethereal/class-cache .dethereal/template-fields`.
+- **The front door moves to `docker.io/nginx:1.30.8-alpine`, the current stable nginx.** The
+  previous `nginx:1.27-alpine` is no longer maintained: its last build is from April 2025, on an
+  Alpine release out of support since 1 November 2026. 1.30.7 fixes CVE-2026-118899, an
+  infinite loop while reading a request body over TLS 1.3, which reaches a front door that
+  serves HTTPS (`./byodt tls`). The proxy configuration is unchanged. `./byodt upgrade` offers the
+  new image to a deployment whose `PROXY_IMAGE` is still the previous default.
+- **The tested Neo4j image moves to `docker.io/library/neo4j:5.26.34-community`**, the current
+  5.26 patch release, with its third-party library fixes and a rebuilt Java runtime and base
+  image. A deployment on Neo4j keeps the image recorded in `.env`: `./byodt upgrade` offers the
+  move after its backup, and `./byodt up` notes that it differs from the tested image.
 
 ## [0.19.0] - 2026-11-30
 

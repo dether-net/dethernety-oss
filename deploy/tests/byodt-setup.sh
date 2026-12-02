@@ -77,7 +77,7 @@ sha_of() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d
 
 MODEL="onnx-community/embeddinggemma-300m-ONNX@5090578d9565bb06545b4552f76e6bc2c93e4a66"
 # What compose config prints for the bundle's own files: the images .env.example names.
-export STUB_CONFIG_BASE=$'name: dethernety\nservices:\n  db:\n    image: docker.io/memgraph/memgraph:3.13.2\n  proxy:\n    image: docker.io/nginx:1.27-alpine'
+export STUB_CONFIG_BASE=$'name: dethernety\nservices:\n  db:\n    image: docker.io/memgraph/memgraph:3.13.2\n  proxy:\n    image: docker.io/nginx:1.30.8-alpine'
 n=0
 # bundle: a fresh scratch bundle in $B, unpacked as the release ships it.
 bundle() {
@@ -120,13 +120,13 @@ check "--yes: the defaults, and the notice printed with the images and model thi
   '[ "$rc" = 0 ] && env_has "$B" DB_ENGINE=memgraph && env_has "$B" FRONT_DOOR_BIND=127.0.0.1 && env_has "$B" FRONT_DOOR_PORT=3000 \
    && ! grep -q "^HTTPS_PROXY=" "$B/.env" && [ ! -e "$B/.env.secrets" ] && ! started && shown \
    && grep -q "Image:    docker.io/memgraph/memgraph:3.13.2" "$work/out" && grep -q "Hugging Face, $MODEL" "$work/out" \
-   && grep -q "Image:    docker.io/nginx:1.27-alpine" "$work/out" && ! grep -q "Neo4j" "$work/out" \
+   && grep -q "Image:    docker.io/nginx:1.30.8-alpine" "$work/out" && ! grep -q "Neo4j" "$work/out" \
    && ! grep -q "points at" "$work/out" && grep -q "Ready. Start with: ./byodt up" "$work/out"'
 # .env.example ships DB_ENGINE commented out; every other default is already its own value.
 check "--yes: .env is .env.example with only the DB_ENGINE line changed" \
   '[ "$(diff "$SRC/.env.example" "$B/.env" | grep -c "^[<>]")" = 2 ]'
 check "--yes: the record holds the text version and hash, the images, the model, how, and the release" \
-  'last_record "$B" | grep -Eq "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z	text-version=1	text-sha256=$(sha_of "$B/THIRD-PARTY-ACKNOWLEDGEMENT")	db=docker.io/memgraph/memgraph:3.13.2	model=$MODEL	front-door=docker.io/nginx:1.27-alpine	via=yes	release=[0-9]" \
+  'last_record "$B" | grep -Eq "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z	text-version=1	text-sha256=$(sha_of "$B/THIRD-PARTY-ACKNOWLEDGEMENT")	db=docker.io/memgraph/memgraph:3.13.2	model=$MODEL	front-door=docker.io/nginx:1.30.8-alpine	via=yes	release=[0-9]" \
    && [ "$(records "$B")" = 1 ] && [ "$(mode_of "$B/third-party-acknowledgement.log")" = 644 ]'
 
 bundle; : > "$CALLS"; : > "$CALLS.env"; rc=0
@@ -138,8 +138,8 @@ bundle; notty "$B" setup --yes --db neo4j --bind 0.0.0.0 --port 3443
 check "flags win over defaults: neo4j, 0.0.0.0 with its warning and the TLS step, a port with its note" \
   '[ "$rc" = 0 ] && env_has "$B" DB_ENGINE=neo4j && env_has "$B" FRONT_DOOR_BIND=0.0.0.0 && env_has "$B" FRONT_DOOR_PORT=3443 \
    && grep -q "anyone who can reach port 3443" "$work/out" && grep -q "tls generate" "$work/out" && grep -q "Port 3443" "$work/out" \
-   && grep -q "Image:    docker.io/library/neo4j:5.26.32-community" "$work/out" && ! grep -q "Memgraph" "$work/out" \
-   && last_record "$B" | grep -q "db=docker.io/library/neo4j:5.26.32-community"'
+   && grep -q "Image:    docker.io/library/neo4j:5.26.34-community" "$work/out" && ! grep -q "Memgraph" "$work/out" \
+   && last_record "$B" | grep -q "db=docker.io/library/neo4j:5.26.34-community"'
 
 all_refused=1
 for bad_flag in "--db postgres" "--port 70000" "--port 0" "--port 08080" "--bind 10.0.0.5" "--db-data nfs" "--frobnicate" \
@@ -207,7 +207,7 @@ bundle; DB_IMAGE=$'docker.io/memgraph/memgraph:3.13.2\033[2J' notty "$B" setup -
 check "an image value with a control character is refused when read, and nothing is written" \
   '[ "$rc" != 0 ] && grep -q "holds a character byodt does not print" "$work/out" && nothing_written "$B"'
 bundle; printf 'services:\n    db:\n        image: registry.example.internal/mirror/memgraph:3.13.2\n' > "$B/compose.override.yaml"
-STUB_CONFIG=$'name: dethernety\nservices:\n  db:\n    image: registry.example.internal/mirror/memgraph:3.13.2\n  proxy:\n    image: docker.io/nginx:1.27-alpine' \
+STUB_CONFIG=$'name: dethernety\nservices:\n  db:\n    image: registry.example.internal/mirror/memgraph:3.13.2\n  proxy:\n    image: docker.io/nginx:1.30.8-alpine' \
   notty "$B" setup --yes
 check "compose.override.yaml's image, read through compose config (any indentation), is shown, with the [mirror] paragraph" \
   '[ "$rc" = 0 ] && grep -q "Image:    registry.example.internal/mirror/memgraph:3.13.2" "$work/out" \

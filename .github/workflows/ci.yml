@@ -592,7 +592,7 @@ jobs:
             fi
             printf '%s\n' "$images" | sed 's/^/  /'
             # Order matters: empty and literal first, then an empty tag, then a real tag. An
-            # official image carries no namespace (nginx:1.27-alpine), so requiring a slash would
+            # official image carries no namespace (nginx:1.30.8-alpine), so requiring a slash would
             # reject a correct reference.
             while IFS= read -r img; do
               case "$img" in
@@ -606,7 +606,7 @@ jobs:
               # unqualified-search-registries, which a default install does not. A short name is
               # therefore a bundle that starts under one engine and fails under the other — the
               # third defect of exactly that family found in 0.6.0.
-              # No slash at all means no registry component (nginx:1.27-alpine). Test that FIRST:
+              # No slash at all means no registry component (nginx:1.30.8-alpine). Test that FIRST:
               # ${img%%/*} on a slashless string yields the whole reference, whose tag separator
               # would otherwise read as a registry port and let a short name through.
               case "$img" in

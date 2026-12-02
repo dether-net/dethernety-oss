@@ -28,7 +28,7 @@ readonly MODE_FILE="mode/mode.env"
 # kept across upgrades, so a deployment can run another database than the bundle was tested with.
 readonly TESTED_DB_IMAGE="docker.io/memgraph/memgraph:3.13.2"
 # The Neo4j image this bundle was tested with, used when DB_ENGINE=neo4j. NEO4J_IMAGE in .env overrides it.
-readonly TESTED_NEO4J_IMAGE="docker.io/library/neo4j:5.26.32-community"
+readonly TESTED_NEO4J_IMAGE="docker.io/library/neo4j:5.26.34-community"
 # The shortest Memgraph password byodt treats as a long random value: Memgraph stores it with a fast hash (see
 # compose.memgraph.yaml). byodt generates 48 characters.
 readonly MIN_DB_PASSWORD_LENGTH=32

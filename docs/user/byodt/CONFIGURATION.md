@@ -71,7 +71,7 @@ Spell boolean values exactly `true` or `false`. Do not rename any of these keys 
 |---|---|---|---|
 | `PLATFORM_VERSION` | **The one version knob.** It selects the platform image *and* the console image, and it selects which release's module payloads the one-shot downloads and which signing identity it requires. | The version of the bundle you downloaded | Upgrading. |
 | `DB_IMAGE` | The Memgraph image, used when `DB_ENGINE=memgraph`. | The Memgraph version tested with this release | Repointing at a mirror you operate. |
-| `NEO4J_IMAGE` | The Neo4j image, used when `DB_ENGINE=neo4j`. | Recorded in `.env` on the first Neo4j run: the image the bundle was tested with, `docker.io/library/neo4j:5.26.32-community` | Repointing at a mirror, or moving the database to a newer image (see below). |
+| `NEO4J_IMAGE` | The Neo4j image, used when `DB_ENGINE=neo4j`. | Recorded in `.env` on the first Neo4j run: the image the bundle was tested with, `docker.io/library/neo4j:5.26.34-community` | Repointing at a mirror, or moving the database to a newer image (see below). |
 | `PROXY_IMAGE` | The front-door proxy image. | The nginx version tested with this release | Repointing at a mirror you operate. |
 
 Upgrading is therefore a one-line change. The platform and the console are cut from the same release and cannot drift apart, because the console image follows `PLATFORM_VERSION` unless you deliberately override it.
@@ -336,7 +336,7 @@ Other error text is not masked. In tests, Node's own proxy errors left the login
 
 | | Memgraph | Neo4j |
 |---|---|---|
-| Image | `DB_IMAGE` | `NEO4J_IMAGE`, recorded on the first run as the tested image `docker.io/library/neo4j:5.26.32-community` |
+| Image | `DB_IMAGE` | `NEO4J_IMAGE`, recorded on the first run as the tested image `docker.io/library/neo4j:5.26.34-community` |
 | Data | `DB_DATA` (default `./data/memgraph`) | `NEO4J_DATA` (default `./data/neo4j`) |
 | Logs | `data/memgraph-log` | `data/neo4j-logs` |
 | Memory | A fixed 4096 MiB limit | `NEO4J_HEAP_SIZE` (`2G`) plus `NEO4J_PAGECACHE_SIZE` (`1G`) |

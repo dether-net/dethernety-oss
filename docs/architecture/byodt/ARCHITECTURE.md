@@ -112,7 +112,7 @@ Pinning avoids a silent multi-gigabyte difference in the first-run pull.
 
 | | |
 |---|---|
-| Image | `${NEO4J_IMAGE}` — exported by `byodt` from `.env`, where the first Neo4j run records the image the bundle was tested with (`docker.io/library/neo4j:5.26.32-community`) |
+| Image | `${NEO4J_IMAGE}` — exported by `byodt` from `.env`, where the first Neo4j run records the image the bundle was tested with (`docker.io/library/neo4j:5.26.34-community`) |
 | Credentials | User `neo4j`, the Community administrator; `NEO4J_AUTH` sets its initial password from `NEO4J_PASSWORD` on the first start only |
 | Storage | `${NEO4J_DATA}` (default `./data/neo4j`) mounted at `/data` |
 | Memory | `NEO4J_HEAP_SIZE` (default `2G`) as initial and maximum heap; `NEO4J_PAGECACHE_SIZE` (default `1G`) |
