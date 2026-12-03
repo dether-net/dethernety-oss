@@ -12,7 +12,10 @@ name: Release
 # image workflow cannot make this split — buildx needs the working tree — which is why
 # this one does.
 #
-# A fourth job, `npm`, builds the npm package from this tag's sources and the installer `publish`
+# `publish` leaves the release a draft. A fourth job, `release`, publishes it once the Docker workflow has put
+# this version's images in the registry, so no release is visible, or `latest`, before its images exist.
+#
+# A fifth job, `npm`, builds the npm package from this tag's sources and the installer `publish`
 # signed, and publishes it with provenance through npm's trusted publishing; it runs no repository
 # code either. It is off until the repository variable BYODT_NPM_PUBLISH is true.
 
@@ -335,15 +338,17 @@ jobs:
         with:
           name: compose-bundle
           path: bundle/
-          retention-days: 1
+          # `npm` reads it after `release`, which may be a re-run long after the tag (it waits for the images); a
+          # workflow run can be re-run for 30 days.
+          retention-days: 30
 
   # ---------------------------------------------------------------------------
-  # Sign, index, and publish. Holds the release write and the signing identity; runs
+  # Sign, index, and draft the release. Holds the release write and the signing identity; runs
   # no workspace code. Everything it signs arrived from a job that could not obtain a
   # certificate, and is rebuilt or checked here before it is signed.
   # ---------------------------------------------------------------------------
   publish:
-    name: Sign and publish the release
+    name: Sign and draft the release
     needs: [modules, bundle]
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -628,31 +633,6 @@ jobs:
             cmp -s "drafted/$f" "bundle/$f" || { echo "::error::the draft's $f is not the one signed"; exit 1; }
           done
 
-      # `byodt upgrade` with no version follows the release GitHub marks as latest. A stable release takes that mark
-      # only when it is newer than the current one, so a patch to an older line does not take it back; a pre-release
-      # never takes it.
-      - name: Publish the release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
-          VERSION: ${{ needs.modules.outputs.version }}
-        run: |
-          set -euo pipefail
-          LATEST=true
-          case "$VERSION" in
-            *-*) LATEST=false ;;
-            *)
-              # Only a repository with no published release yet may have no latest; any other failure stops here.
-              if CURRENT="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>"$RUNNER_TEMP/latest.err")"; then :
-              elif grep -q "HTTP 404" "$RUNNER_TEMP/latest.err"; then CURRENT=""
-              else cat "$RUNNER_TEMP/latest.err"; echo "::error::could not read the repository's latest release"; exit 1; fi
-              CURRENT="${CURRENT#v}"
-              if [ -n "$CURRENT" ] && [ "$(printf '%s\n' "$CURRENT" "$VERSION" | sort -V | tail -1)" != "$VERSION" ]; then
-                LATEST=false
-              fi ;;
-          esac
-          gh release edit "$TAG" --draft=false --latest="$LATEST" --repo "$GITHUB_REPOSITORY"
-
       - name: Summary
         env:
           IDENTITY: https://github.com/${{ github.workflow_ref }}
@@ -686,6 +666,71 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   # ---------------------------------------------------------------------------
+  # Publish the draft once this version's images are in the registry. The Docker
+  # workflow builds them from the same tag, in parallel, and finishes minutes after
+  # `publish`. `byodt upgrade` with no version follows the release marked latest,
+  # so a release published before its images exist sends every upgrade in that
+  # window to an image pull that fails. If the images never arrive, the release
+  # stays a draft, invisible to installers; once they are published, re-run this
+  # job. It holds the release write only: no id-token, no checkout, and nothing of
+  # the repository runs.
+  # ---------------------------------------------------------------------------
+  release:
+    name: Publish the release once its images exist
+    needs: [modules, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: write
+
+    steps:
+      # A registry read, anonymous: both images are public. The platform image's version tag appears only once
+      # both architectures are built and joined, so its presence means the whole image.
+      - name: Wait for the platform and console images
+        env:
+          VERSION: ${{ needs.modules.outputs.version }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          DEADLINE=$(( $(date +%s) + 30 * 60 ))
+          for IMAGE in "ghcr.io/${OWNER}/dethernety:${VERSION}" "ghcr.io/${OWNER}/byodt-console:${VERSION}"; do
+            until docker buildx imagetools inspect "$IMAGE" >/dev/null 2>"$RUNNER_TEMP/inspect.err"; do
+              if [ "$(date +%s)" -ge "$DEADLINE" ]; then
+                cat "$RUNNER_TEMP/inspect.err"
+                echo "::error::$IMAGE is not in the registry after 30 minutes. The release stays a draft; re-run this job once the image is published."
+                exit 1
+              fi
+              sleep 30
+            done
+            echo "$IMAGE is published"
+          done
+
+      # `byodt upgrade` with no version follows the release GitHub marks as latest. A stable release takes that mark
+      # only when it is newer than the current one, so a patch to an older line does not take it back; a pre-release
+      # never takes it.
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.modules.outputs.version }}
+        run: |
+          set -euo pipefail
+          LATEST=true
+          case "$VERSION" in
+            *-*) LATEST=false ;;
+            *)
+              # Only a repository with no published release yet may have no latest; any other failure stops here.
+              if CURRENT="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>"$RUNNER_TEMP/latest.err")"; then :
+              elif grep -q "HTTP 404" "$RUNNER_TEMP/latest.err"; then CURRENT=""
+              else cat "$RUNNER_TEMP/latest.err"; echo "::error::could not read the repository's latest release"; exit 1; fi
+              CURRENT="${CURRENT#v}"
+              if [ -n "$CURRENT" ] && [ "$(printf '%s\n' "$CURRENT" "$VERSION" | sort -V | tail -1)" != "$VERSION" ]; then
+                LATEST=false
+              fi ;;
+          esac
+          gh release edit "$TAG" --draft=false --latest="$LATEST" --repo "$GITHUB_REPOSITORY"
+
+  # ---------------------------------------------------------------------------
   # Publish the npm package, with provenance, through npm's trusted publishing:
   # no stored token. It builds the package itself from this tag's sources and
   # the get-byodt.sh `publish` signed, never from a tarball another job made
@@ -701,7 +746,8 @@ jobs:
   # ---------------------------------------------------------------------------
   npm:
     name: Publish the npm package
-    needs: [modules, bundle, publish]
+    # After `release`: the package's installer must not reach npm before the release and its images exist.
+    needs: [modules, bundle, publish, release]
     if: ${{ vars.BYODT_NPM_PUBLISH == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
