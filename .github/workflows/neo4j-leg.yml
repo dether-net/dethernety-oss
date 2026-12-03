@@ -87,7 +87,7 @@ jobs:
 
       - name: Keep the suite logs
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: suite-logs-${{ matrix.engine }}
           path: test-logs/
