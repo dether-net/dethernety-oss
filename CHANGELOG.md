@@ -7,6 +7,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.19.2] - 2026-12-02
+
+This patch release brings 0.19.1's changes with their platform image. 0.19.1's build of the
+platform image failed, so `ghcr.io/dether-net/dethernety:0.19.1` was never published and 0.19.1
+cannot start: skip it and move to 0.19.2. 0.19.2 is 0.19.1 built again, with no other change; see
+0.19.1's notes for what changed.
+
+**Upgrading:** from 0.14.0, 0.15.0, 0.16.0, 0.17.0, 0.18.0 or 0.19.0, `./byodt upgrade` does it
+(see the operator guide's Operations, *Upgrade with `./byodt upgrade`*). A 0.13.0 or 0.12.x
+deployment upgrades once with this release's installer, naming the deployment's folder (see
+Operations, *Upgrading from 0.13.0* and *Upgrading from 0.12.x*):
+
+```sh
+curl --proto '=https' --tlsv1.2 -fsSL https://github.com/dether-net/dethernety-oss/releases/download/v0.19.2/get-byodt.sh \
+  | sh -s -- --upgrade --dir /path/to/your/deployment
+```
+
+A deployment that skips releases reads the notes at the head of each skipped release in this
+changelog, so 0.19.0 to 0.19.2 also reads 0.19.1's, and 0.12.x to 0.19.2 those of every release
+from 0.13.0 to 0.19.1.
+
+**Operators:** an upgrade to 0.19.1, by `./byodt upgrade` or the installer's `--upgrade`, stopped
+at `Applying 0.19.1 failed (above). If the pull failed, the old containers are still running.` The
+deployment kept running its earlier release, but the upgrade stays half done: `./byodt upgrade`
+only tries 0.19.1 again, and `up`, `update` and `restart` refuse. Drop it, then upgrade, from the
+deployment's folder:
+
+```sh
+./byodt upgrade --abandon --yes
+./byodt upgrade
+```
+
+The first command only drops the stopped upgrade; it changes nothing else. Keep the rollback steps
+it prints and their backup folder: they are the way back to the release you ran before. The steps
+the 0.19.2 upgrade prints go back to 0.19.1, which cannot start. A new install of 0.19.1 that never
+started holds no data: remove its folder and install 0.19.2.
+
+### Fixed
+
+- **The platform image is published again, for linux/amd64 and linux/arm64.** 0.19.1's build of
+  `ghcr.io/dether-net/dethernety` failed, so 0.19.1 has no platform image. 0.19.2 is built from
+  the same code and publishes it.
+
 ## [0.19.1] - 2026-12-02
 
 This patch release moves the front door to `nginx:1.30.8-alpine`, the current stable nginx, from
@@ -4949,6 +4992,7 @@ greenfield ID rebinding, and append-only audit log (#104).
 - GraphQL API with real-time subscriptions
 - OIDC/JWT authentication support
 
+[0.19.2]: https://github.com/dether-net/dethernety-oss/compare/v0.19.1...v0.19.2
 [0.19.1]: https://github.com/dether-net/dethernety-oss/compare/v0.19.0...v0.19.1
 [0.19.0]: https://github.com/dether-net/dethernety-oss/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/dether-net/dethernety-oss/compare/v0.17.0...v0.18.0
