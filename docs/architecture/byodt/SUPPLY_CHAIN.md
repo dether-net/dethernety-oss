@@ -385,7 +385,12 @@ with one edit.
         ▼                                └──────┬──────┘
   ┌───────────┐                                 ▼
   │  publish  │  signs + indexes         ghcr.io/…/dethernety:<X.Y.Z>
-  │           │  no workspace code       ghcr.io/…/byodt-console:<X.Y.Z>
+  │           │  drafts the release      ghcr.io/…/byodt-console:<X.Y.Z>
+  └─────┬─────┘                                 │
+        ▼                                       │
+  ┌───────────┐                                 │
+  │  release  │  waits for both images ◄────────┘
+  │           │  publishes the draft
   └─────┬─────┘
         ▼
   release assets: payloads + bundles, modules.json + bundle, byodt-<X.Y.Z>.tar.gz + bundle
@@ -399,7 +404,8 @@ are different jobs.
 | Job | Permissions | Runs |
 |---|---|---|
 | `modules` | `contents: read` | The workspace toolchain — package-manager lifecycle scripts, the build orchestrator, compilers |
-| `publish` | `contents: write`, `id-token: write` | Signing, indexing, and release publication. No workspace code |
+| `publish` | `contents: write`, `id-token: write` | Signing, indexing, and the draft release. No workspace code |
+| `release` | `contents: write` | An anonymous registry read of the version's two images, then publishing the draft. No checkout, no workspace code |
 | `console-assets` | `contents: read` | The console SPA's install and build, and the asset copy |
 | `console` | `packages: write`, `id-token: write` | Image build and signing. The only build-time code is a pure-Go compile inside the builder — dependencies are compiled, never executed |
 
@@ -430,6 +436,12 @@ follows release creation, so there is a window in which the release exists with 
 consumer that reads "release exists" as "assets present" would fetch an incomplete set. A draft is
 invisible to the anonymous API, so a failed run reads as "no release at this version" rather than a
 half-populated one.
+
+The draft is published only once the version's platform and console images are in the registry; until
+then it stays a draft. `byodt upgrade` with no version follows the latest release, so a release
+published before its images would send an upgrade to an image pull that fails. If the images never
+arrive, the `release` job fails and the release stays a draft; re-running that job after the images are
+published publishes it, and signs nothing again.
 
 ### The bundle tarball
 
