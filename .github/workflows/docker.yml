@@ -5,13 +5,19 @@ name: Docker
 # On a pull request it BUILDS (a gate — catches a broken Dockerfile before merge).
 # On a `v*` tag it BUILDS AND PUBLISHES to the GitHub Container Registry, signed.
 #
-# Two images live here: `image` builds the platform, `console` builds the operator console. They
-# are cut from the SAME tag in the SAME run, which is what makes the compose bundle's
-# PLATFORM_VERSION and CONSOLE_IMAGE agree by construction rather than by an operator remembering
-# to bump both. Splitting the platform build into its own file would duplicate the
-# pnpm/turbo/asset-prep preamble and let the two copies drift — at which point the thing CI proves
-# and the thing users pull stop being the same image. The `push` input is what differs, and nothing
-# else.
+# Two images live here: the platform (`meta` → `image` → `image-publish`) and the operator console
+# (`console-assets` → `console`). They are cut from the SAME tag in the SAME run, which is what makes
+# the compose bundle's PLATFORM_VERSION and CONSOLE_IMAGE agree by construction rather than by an
+# operator remembering to bump both. Splitting the platform build into its own file would duplicate
+# the pnpm/turbo/asset-prep preamble and let the two copies drift — at which point the thing CI
+# proves and the thing users pull stop being the same image. Whether anything is pushed is what
+# differs, and nothing else.
+#
+# The platform image is built natively: amd64 and arm64 each on a runner of that architecture,
+# joined into one multi-platform index only after both have built. Under QEMU emulation the arm64
+# half's dependency install began dying with an illegal-instruction signal on publishing runs while
+# the same tree passed on pull requests; the trigger was never found, so the platform path uses no
+# emulation at all.
 
 on:
   pull_request:
@@ -32,6 +38,13 @@ on:
         description: "Version tag to publish (e.g. 0.4.0). Publishes to the container registry."
         required: true
         type: string
+      # Off for a run that only re-publishes the platform image for a version whose console image
+      # is already published, so that one is not rebuilt and re-tagged with a new digest.
+      console:
+        description: "Also rebuild and re-publish the console image. Set false to publish only the platform image for an existing version."
+        required: false
+        default: true
+        type: boolean
 
 # A re-pushed PR cancels its superseded build. A publishing run (tag or dispatch) is never
 # cancelled — a half-finished one can leave a pushed image unsigned.
@@ -47,68 +60,35 @@ env:
   CONSOLE_IMAGE: ghcr.io/${{ github.repository_owner }}/byodt-console
 
 jobs:
-  image:
+  # Every value below arrives through `env`, never through `${{ }}` interpolation into the
+  # script. Tag names and dispatch inputs are caller-supplied, and interpolation would splice
+  # them into the shell — in a run whose jobs hold `packages: write` and `id-token: write`, i.e.
+  # the ability to push AND SIGN an image with this project's identity. That is precisely the
+  # signature the keyless design exists to make trustworthy, so it must not be forgeable from
+  # a tag name.
+  #
+  # `env` alone is necessary and not sufficient, and the release workflow proved it: a value
+  # can arrive through the runner environment without ever touching `${{ }}` and still be
+  # spliced into an interpreter's program text. The rule that actually holds is
+  #
+  #   validate the value before anything reads it, and never build a program by string
+  #   concatenation — hand it to the interpreter as a variable (`awk -v`, `jq --arg`)
+  #
+  # which is what the version gate below does. It is a job of its own, and every platform-image
+  # job needs it, so the gate runs before anything reads the version and every job reads the one
+  # validated result rather than resolving it again. The job checks out nothing and runs nothing
+  # but this step, so nothing else can write its outputs.
+  meta:
     runs-on: ubuntu-latest
-    # Generous: the arm64 half is emulated, and a pull request builds without a warm cache.
-    timeout-minutes: 45
-
+    timeout-minutes: 5
     permissions:
       contents: read
-      # Required to push to the registry.
-      packages: write
-      # Required for keyless signing: cosign exchanges this workflow's OIDC identity for a
-      # short-lived certificate, so there is no signing key to generate, store, rotate or lose.
-      # This is the whole reason the images are built here rather than anywhere else.
-      id-token: write
-      attestations: write
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      publish: ${{ steps.meta.outputs.publish }}
+      tags: ${{ steps.meta.outputs.tags }}
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-        # No step needs git after the checkout, and a token left in .git/config is readable by any code the job runs.
-        with:
-          persist-credentials: false
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v6
-        with:
-          version: 9.13.2
-
-      # The line the image runs (Dockerfile.production), so what is built is what executes.
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: 26
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Build
-        run: pnpm turbo build --filter='!mitre-frameworks'
-
-      # The SPA is served by the API process from its own public/ directory, so the frontend build
-      # has to land there before the image is assembled.
-      - name: Prepare Docker assets
-        run: |
-          mkdir -p apps/dt-ws/public
-          cp -r apps/dt-ui/dist/* apps/dt-ws/public/
-
-      # Every value below arrives through `env`, never through `${{ }}` interpolation into the
-      # script. Tag names and dispatch inputs are caller-supplied, and interpolation would splice
-      # them into the shell — in a job that holds `packages: write` and `id-token: write`, i.e. the
-      # ability to push AND SIGN an image with this project's identity. That is precisely the
-      # signature the keyless design exists to make trustworthy, so it must not be forgeable from
-      # a tag name.
-      #
-      # `env` alone is necessary and not sufficient, and the release workflow proved it: a value
-      # can arrive through the runner environment without ever touching `${{ }}` and still be
-      # spliced into an interpreter's program text. The rule that actually holds is
-      #
-      #   validate the value before anything reads it, and never build a program by string
-      #   concatenation — hand it to the interpreter as a variable (`awk -v`, `jq --arg`)
-      #
-      # which is what the version gate below does, and why it runs before every other step.
       - name: Resolve version and publish decision
         id: meta
         env:
@@ -148,21 +128,83 @@ jobs:
             printf 'TAGS_EOF\n'
           } >> "$GITHUB_OUTPUT"
 
-      # Cross-building for arm64 under emulation. Both architectures are required rather than
-      # nice-to-have: the audience runs this on Apple Silicon laptops (arm64) and on Linux hosts
-      # (amd64), and an image that only serves one of them fails half of first runs.
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v3
+  # The platform image, one build per architecture, each on a runner of that architecture — no
+  # emulation. Both architectures are required rather than nice-to-have: the audience runs this on
+  # Apple Silicon laptops (arm64) and on Linux hosts (amd64), and an image that only serves one of
+  # them fails half of first runs. So `image-publish` needs both legs, and a failed leg publishes
+  # nothing.
+  #
+  # A leg runs the workspace toolchain (the install's lifecycle scripts, the build), so it holds no
+  # id-token: when publishing it pushes its image by digest, untagged and unsigned, and nothing
+  # more. Tagging, signing and attesting happen in `image-publish`, which runs no repository code.
+  image:
+    name: image (${{ matrix.arch }})
+    needs: meta
+    strategy:
+      matrix:
+        include:
+          - platform: linux/amd64
+            arch: amd64
+            runner: ubuntu-latest
+          # GitHub's native arm64 runner for public repositories. The leg's host OS does not reach
+          # the image (the Dockerfile sets the base), so it need not match `ubuntu-latest`; there is
+          # no `-latest` alias for arm64.
+          - platform: linux/arm64
+            arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    # Both legs build natively; the margin is for a pull request, which builds without a warm cache.
+    timeout-minutes: 30
+
+    permissions:
+      contents: read
+      # Required to push the leg's image, by digest, to the registry.
+      packages: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        # No step needs git after the checkout, and a token left in .git/config is readable by any code the job runs.
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 9.13.2
+
+      # The line the image runs (Dockerfile.production), so what is built is what executes.
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm turbo build --filter='!mitre-frameworks'
+
+      # The SPA is served by the API process from its own public/ directory, so the frontend build
+      # has to land there before the image is assembled.
+      - name: Prepare Docker assets
+        run: |
+          mkdir -p apps/dt-ws/public
+          cp -r apps/dt-ui/dist/* apps/dt-ws/public/
 
       - name: Set up Buildx
         uses: docker/setup-buildx-action@v3
 
       # The bundle's outbound proxy relies on the image's own Node: with NODE_USE_ENV_PROXY=1 it must send fetch, the
       # core https agent and the GraphQL layer's signing-key fetch through the proxy and keep NO_PROXY names direct.
-      # That changes with Node or a dependency, not with this repository's code, so it is checked on the image itself,
-      # before anything is pushed: the amd64 half is built and loaded locally (it shares the builder's cache with the
-      # multi-arch build below), and the check runs it with no network.
+      # That changes with Node or a dependency, not with this repository's code, so it is checked on the image itself:
+      # the amd64 leg builds its image and loads it locally (the build below reuses the builder's cache), and the check
+      # runs it with no network. On a pull request nothing is pushed. On a publishing run the amd64 leg checks its image
+      # before it pushes, and nothing is tagged or signed unless both legs succeed — the arm64 leg may already have
+      # pushed an untagged digest, which nothing references.
       - name: Build the amd64 image locally for the proxy check
+        if: matrix.arch == 'amd64'
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -170,57 +212,180 @@ jobs:
           platforms: linux/amd64
           load: true
           push: false
-          build-args: VERSION=${{ steps.meta.outputs.version }}
+          build-args: VERSION=${{ needs.meta.outputs.version }}
           tags: dethernety-proxy-check:local
-          cache-from: type=gha
+          cache-from: type=gha,scope=platform-${{ matrix.arch }}
 
       - name: Check the image's proxy handling
+        if: matrix.arch == 'amd64'
         run: bash deploy/tests/image-env-proxy.sh dethernety-proxy-check:local
 
       - name: Log in to the container registry
-        if: steps.meta.outputs.publish == 'true'
+        if: needs.meta.outputs.publish == 'true'
         uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # When publishing, the leg pushes its image by digest only: no tag points at it until
+      # `image-publish` has both legs' digests and creates the multi-platform index. On a pull request
+      # there is no output, and the build is the gate.
+      #
       # The layer cache is WRITTEN only by a publishing run, never by a pull request. A cache entry
       # is scoped to the ref that wrote it, so a pull request's entries serve only later runs of that
       # same pull request — and at mode=max, across two architectures, they grew to most of the
       # repository's cache quota and evicted the dependency caches `main` relies on. An empty
-      # `cache-to` exports nothing. `cache-from` stays unconditional: reading is free.
-      - name: Build and push
+      # `cache-to` exports nothing. `cache-from` stays unconditional: reading is free. Each
+      # architecture has its own scope, so the two legs do not overwrite each other's cache.
+      - name: Build, and push by digest when publishing
         id: build
         uses: docker/build-push-action@v6
         with:
           context: .
           file: Dockerfile.production
-          platforms: linux/amd64,linux/arm64
-          push: ${{ steps.meta.outputs.publish == 'true' }}
-          build-args: VERSION=${{ steps.meta.outputs.version }}
-          tags: ${{ steps.meta.outputs.tags }}
-          cache-from: type=gha
-          cache-to: ${{ steps.meta.outputs.publish == 'true' && 'type=gha,mode=max' || '' }}
+          platforms: ${{ matrix.platform }}
+          build-args: VERSION=${{ needs.meta.outputs.version }}
+          outputs: ${{ needs.meta.outputs.publish == 'true' && format('type=image,name={0},push-by-digest=true,name-canonical=true,push=true', env.IMAGE) || '' }}
+          cache-from: type=gha,scope=platform-${{ matrix.arch }}
+          cache-to: ${{ needs.meta.outputs.publish == 'true' && format('type=gha,mode=max,scope=platform-{0}', matrix.arch) || '' }}
+
+      # The digest is the leg's whole hand-off: `image-publish` joins the legs by digest, so the index
+      # it tags and signs holds exactly the images these legs built.
+      - name: Export the digest
+        if: needs.meta.outputs.publish == 'true'
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          if [[ ! "${DIGEST}" =~ ^sha256:[a-f0-9]{64}$ ]]; then
+            echo "::error::the build reported no usable image digest: '${DIGEST}'"
+            exit 1
+          fi
+          mkdir -p "${RUNNER_TEMP}/digests"
+          touch "${RUNNER_TEMP}/digests/${DIGEST#sha256:}"
+
+      - name: Upload the digest
+        if: needs.meta.outputs.publish == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: image-digest-${{ matrix.arch }}
+          path: ${{ runner.temp }}/digests/*
+          if-no-files-found: error
+          retention-days: 1
+          # A re-run of a failed leg uploads again under the same name.
+          overwrite: true
+
+      - name: Summary
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          PUBLISH: ${{ needs.meta.outputs.publish }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          {
+            echo "### Image (${PLATFORM})"
+            echo
+            if [ "${PUBLISH}" = "true" ]; then
+              echo "Pushed by digest, untagged and unsigned until the publish job joins both architectures:"
+              echo
+              echo '```'
+              echo "${IMAGE}@${DIGEST}"
+              echo '```'
+            else
+              echo "Built only (pull request) — not pushed."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # Joins the two legs into one multi-platform index under the gate's tags, then signs and attests
+  # that index. It checks out nothing and runs no repository or dependency code — only the registry
+  # client, cosign and the attestation action — so the job that holds the signing identity is never
+  # a job a dependency's install script runs in.
+  image-publish:
+    needs: [meta, image]
+    if: needs.meta.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    permissions:
+      contents: read
+      # Required to push the index, its signature and its attestation to the registry.
+      packages: write
+      # Required for keyless signing: cosign exchanges this workflow's OIDC identity for a
+      # short-lived certificate, so there is no signing key to generate, store, rotate or lose.
+      # This is the whole reason the images are published and signed from this workflow (this job
+      # builds nothing itself).
+      id-token: write
+      attestations: write
+
+    steps:
+      - name: Download the digests
+        uses: actions/download-artifact@v4
+        with:
+          pattern: image-digest-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/digests
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to the container registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # The digests came from jobs that ran dependency code, so each must be a bare digest before it
+      # reaches a command line, and there must be exactly one per architecture. The tags are the
+      # gate's, one per line.
+      - name: Create the multi-platform index
+        id: index
+        env:
+          TAGS: ${{ needs.meta.outputs.tags }}
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          cd "${RUNNER_TEMP}/digests"
+          sources=()
+          for d in *; do
+            if [[ ! "${d}" =~ ^[a-f0-9]{64}$ ]]; then
+              echo "::error::not an image digest: '${d}'"
+              exit 1
+            fi
+            sources+=("${IMAGE}@sha256:${d}")
+          done
+          if [ "${#sources[@]}" -ne 2 ]; then
+            echo "::error::expected one digest per architecture (2), found ${#sources[@]}"
+            exit 1
+          fi
+          tag_args=()
+          while IFS= read -r tag; do
+            if [ -n "${tag}" ]; then tag_args+=(--tag "${tag}"); fi
+          done <<< "${TAGS}"
+          docker buildx imagetools create "${tag_args[@]}" "${sources[@]}"
+          # Read back by tag, so a version must not be published by two runs at once (a dispatch of
+          # a version while its tag run is in flight): the two are in different concurrency groups.
+          DIGEST="$(docker buildx imagetools inspect "${IMAGE}:${VERSION}" --format '{{json .Manifest}}' | jq -r '.digest')"
+          if [[ ! "${DIGEST}" =~ ^sha256:[a-f0-9]{64}$ ]]; then
+            echo "::error::could not read the index digest: '${DIGEST}'"
+            exit 1
+          fi
+          echo "digest=${DIGEST}" >> "$GITHUB_OUTPUT"
 
       - name: Install cosign
-        if: steps.meta.outputs.publish == 'true'
         uses: sigstore/cosign-installer@v3
 
       # Signed by digest, not by tag: a tag can be repointed, a digest cannot. Verification on a
       # deployment checks this signature against the workflow identity below.
       - name: Sign the image
-        if: steps.meta.outputs.publish == 'true'
         run: cosign sign --yes "${IMAGE}@${DIGEST}"
         env:
-          DIGEST: ${{ steps.build.outputs.digest }}
+          DIGEST: ${{ steps.index.outputs.digest }}
 
       - name: Attest build provenance
-        if: steps.meta.outputs.publish == 'true'
         uses: actions/attest-build-provenance@v4
         with:
           subject-name: ${{ env.IMAGE }}
-          subject-digest: ${{ steps.build.outputs.digest }}
+          subject-digest: ${{ steps.index.outputs.digest }}
           push-to-registry: true
           # v4 also records the artifact in GitHub's artifact metadata store by default, which needs
           # artifact-metadata: write. Nothing reads that record; keep v2's behaviour and the permissions as they are.
@@ -228,9 +393,8 @@ jobs:
 
       - name: Summary
         env:
-          VERSION: ${{ steps.meta.outputs.version }}
-          PUBLISH: ${{ steps.meta.outputs.publish }}
-          DIGEST: ${{ steps.build.outputs.digest }}
+          VERSION: ${{ needs.meta.outputs.version }}
+          DIGEST: ${{ steps.index.outputs.digest }}
           # The signing certificate names this workflow file at this run's ref, exactly: owner/repo/path@ref.
           WORKFLOW_REF: ${{ github.workflow_ref }}
         run: |
@@ -241,17 +405,13 @@ jobs:
             echo "${IMAGE}:${VERSION}"
             echo "digest ${DIGEST}"
             echo '```'
-            if [ "${PUBLISH}" = "true" ]; then
-              echo "Published and signed. Verify with:"
-              echo
-              echo '```'
-              echo "cosign verify ${IMAGE}:${VERSION} \\"
-              echo "  --certificate-identity 'https://github.com/${WORKFLOW_REF}' \\"
-              echo "  --certificate-oidc-issuer https://token.actions.githubusercontent.com"
-              echo '```'
-            else
-              echo "Built only (pull request) — not pushed."
-            fi
+            echo "Published and signed. Verify with:"
+            echo
+            echo '```'
+            echo "cosign verify ${IMAGE}:${VERSION} \\"
+            echo "  --certificate-identity 'https://github.com/${WORKFLOW_REF}' \\"
+            echo "  --certificate-oidc-issuer https://token.actions.githubusercontent.com"
+            echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
   # The operator console image (byodt-console). Split into two jobs on purpose — mirroring the
@@ -262,7 +422,11 @@ jobs:
   # dependencies are compiled, never executed). A malicious SPA dependency therefore cannot reach the
   # OIDC token to mint a signing certificate. Cut from the same tag/run as the platform image, so the
   # bundle's PLATFORM_VERSION and CONSOLE_IMAGE agree by construction.
+  #
+  # A dispatch with `console` off skips both jobs (`console` needs `console-assets`, and states the
+  # same condition so the reason reads on each); tag and pull-request runs always build the console.
   console-assets:
+    if: github.event_name != 'workflow_dispatch' || inputs.console
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -304,6 +468,7 @@ jobs:
 
   console:
     needs: console-assets
+    if: github.event_name != 'workflow_dispatch' || inputs.console
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -336,8 +501,8 @@ jobs:
           tar -xzf console-embed.tar.gz -C apps/byodt-console/internal/assets
           test -f apps/byodt-console/internal/assets/embed/console-ui/index.html
 
-      # See the platform job's note above on why the version is resolved through validated env and
-      # never interpolated into the script. Identical gate; kept in lockstep with the image job.
+      # See the `meta` job's note above on why the version is resolved through validated env and
+      # never interpolated into the script. Identical gate; kept in lockstep with that job.
       - name: Resolve version and publish decision
         id: meta
         env:
@@ -355,8 +520,8 @@ jobs:
           fi
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "publish=${PUBLISH}" >> "$GITHUB_OUTPUT"
-          # Same tag policy as the platform image, for the same reason — see that job's note. The
-          # two images are cut from one tag and a deployment resolves the console through
+          # Same tag policy as the platform image, for the same reason — see the `meta` job's note.
+          # The two images are cut from one tag and a deployment resolves the console through
           # PLATFORM_VERSION, so a prerelease that moved one `latest` and not the other would pair
           # a candidate console with a released platform.
           {
