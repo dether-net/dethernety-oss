@@ -57,16 +57,83 @@
   },
   {
     "option_name": "third_party_actions_pinned_to_commit_sha",
-    "option_description": "Whether every third-party GitHub Action referenced via uses: is pinned to a full-length 40-char commit SHA rather than a mutable tag/branch (@v4, @main, @latest).",
-    "security_impact": "One of the OR-triggers for the policy exposure \"Mutable third-party action / dependency substitution\" — fires when third_party_actions_pinned_to_commit_sha is false: a hijacked upstream maintainer can repoint a mutable tag to malicious code (tj-actions/changed-files, CVE-2025-30066; T1195.001).",
+    "option_description": "Whether every third-party action the workflows run, including actions called from composite actions and other actions, resolves to a full-length commit SHA from the action's own repository, in the uses: line or in an actions lockfile. A Docker container action's image: counts as a nested reference and needs a digest.",
+    "security_impact": "Raises \"Mutable third-party action / dependency substitution\" when false: a compromised or hijacked upstream repoints a mutable tag, including one nested inside another action, to malicious code that runs with the job's secrets (tj-actions/changed-files, CVE-2025-30066; ATT&CK T1195.001).",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Grep every uses: directive and filter out those pinned to a 40-hex-char SHA; any remaining line is a mutable reference.",
+        "instruction": "List the top-level uses: lines that are not pinned to a 40-character commit SHA.",
         "command": "grep -rnE 'uses:\\s+[^@]+@' .github/workflows/ | grep -vE '@[0-9a-f]{40}'",
         "file_path": ".github/workflows/*.yml",
-        "expected_output": "No matches (every uses: pinned to a 40-hex-char SHA = secure); any line with @v4/@main/@latest = insecure mutable reference",
-        "source": "GitHub Actions — Secure use reference"
+        "navigation": null,
+        "expected_output": "No matches (top level pinned; nested references still need the checks below) vs any line with @v4, @main or @latest (answer false)",
+        "source": "GitHub Docs — Secure use reference"
+      },
+      {
+        "type": "config_file",
+        "instruction": "List Docker images used directly as actions that are not pinned to a digest.",
+        "command": "grep -rnE 'uses:\\s+docker://' .github/workflows/ | grep -v '@sha256:'",
+        "file_path": ".github/workflows/*.yml",
+        "navigation": null,
+        "expected_output": "No matches (secure) vs any docker:// image on a tag (answer false)",
+        "source": "GitHub Docs — Workflow syntax for GitHub Actions"
+      },
+      {
+        "type": "config_file",
+        "instruction": "If the repository uses an actions lockfile, read it.",
+        "command": "cat .github/workflows/actions.lock",
+        "file_path": ".github/workflows/actions.lock",
+        "navigation": null,
+        "expected_output": "Every action of each onboarded workflow, nested ones included, is recorded with a commit, and GitHub rejects a locked commit that exists only in a fork (secure for onboarded workflows) vs no lockfile (check nested references by hand, next step)",
+        "source": "GitHub Docs — Workflow dependency lockfiles"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "For each action pinned in the uses: lines, open its action.yml at the pinned commit. For a composite action (runs.using: composite), check every uses: under runs.steps; for a Docker container action (runs.using: docker), check runs.image. Repeat for the actions those call.",
+        "command": null,
+        "file_path": "action.yml of each action used",
+        "navigation": null,
+        "expected_output": "Every nested reference pinned to a full-length SHA and every image to a digest (secure) vs any nested tag or branch (answer false). Example: a workflow pins an action by full SHA, but that action's composite action.yml runs reviewdog/action-setup@v1; the nested @v1 is a mutable tag, so answer false. This nested reference is how tj-actions/changed-files was compromised in 2025.",
+        "source": "GitHub Docs — Metadata syntax for GitHub Actions; Unit 42 — GitHub Actions Supply Chain Attack"
+      },
+      {
+        "type": "gui",
+        "instruction": "For each pinned SHA, open the commit page in the action's repository (https://github.com/OWNER/ACTION/commit/SHA). GitHub shows a warning above a commit that does not belong to any branch of the repository; such a commit may come from a fork.",
+        "command": null,
+        "file_path": null,
+        "navigation": "GitHub: action repository > commit page of the pinned SHA",
+        "expected_output": "No warning: the commit is on a branch of the action's own repository (secure) vs the warning is shown (answer false unless you confirm where the commit comes from)",
+        "source": "GitHub Docs — Secure use reference"
+      }
+    ],
+    "value_type": "boolean",
+    "typical_values": [
+      true,
+      false
+    ]
+  },
+  {
+    "option_name": "build_time_downloads_checksum_verified",
+    "option_description": "Whether every script, tool or binary that a job step or an action downloads at run time and executes is checked before it runs against a checksum kept in your own repository or workflow. Package installs, actions and images are answered on their own attributes; with no such downloads, answer true.",
+    "security_impact": "Raises \"Mutable third-party action / dependency substitution\" when false: a replaced script or binary runs inside the job with its secrets, as in the Codecov Bash Uploader compromise (2021) (ATT&CK T1195.001).",
+    "how_to_obtain": [
+      {
+        "type": "config_file",
+        "instruction": "Find downloads in workflow steps, then repeat the search in the scripts those steps call.",
+        "command": "grep -rnE 'curl |wget |Invoke-WebRequest' .github/workflows/",
+        "file_path": ".github/workflows/*.yml",
+        "navigation": null,
+        "expected_output": "Each download is checked before it runs against a checksum stored in the repository or workflow, for example with sha256sum -c (secure) vs a download piped into a shell or run without a check (answer false). Example: a step that fetches https://codecov.io/bash and pipes it to bash answers false.",
+        "source": "OWASP Top 10 CI/CD Security Risks — CICD-SEC-9 Improper Artifact Integrity Validation"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "For each third-party action the workflows use, read its action.yml and scripts at the pinned commit to see whether it downloads a tool, script or uploader at run time and runs it. A check that the action runs itself, against a checksum stored in the action, does not count. Count the download as checked only when your own workflow checks it against a checksum kept in your own repository or workflow, for example by downloading the file in an earlier step, checking it with sha256sum -c against a committed value, and passing it to the action through an input that takes a pre-downloaded file.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "No action downloads and runs anything at run time, or each such file is downloaded by your own workflow, checked against a checksum kept in your own repository or workflow, and passed to the action (secure) vs an action that downloads and runs a tool your workflow does not check, even when the action checks it itself (answer false). Example: the Codecov GitHub Action downloaded and ran the Bash Uploader unverified in 2021 (answer false).",
+        "source": "Codecov — Bash Uploader Security Update (2021)"
       }
     ],
     "value_type": "boolean",
@@ -162,24 +229,17 @@
   },
   {
     "option_name": "internal_scope_registry_namespace_claimed",
-    "option_description": "Whether internal package names/scopes resolve from the private registry only (scoped .npmrc pinning the internal @scope to the private host, and the namespace reserved on the public registry) so a build never falls back to public-registry resolution for an internal name.",
-    "security_impact": "One of the OR-triggers for the policy exposure \"Dependency confusion / unpinned dependencies\" — fires when internal_scope_registry_namespace_claimed is false: an attacker publishes a higher-version package under the same internal name publicly and the resolver prefers it (T1195.001 / T1204.005).",
+    "option_description": "Whether each internal package scope (for example the npm scope @org) is claimed or reserved by the organisation on the public registry, so no one else can publish under it. How to answer this pair: internal_scope_registry_namespace_claimed covers only whether the internal scope is claimed on the public registry; internal_names_public_resolution_permitted covers whether a public source can still serve an internal name to the build. Answer each on its own evidence. They no longer overlap, so any combination is possible and none is a contradiction.",
+    "security_impact": "Raises \"Dependency confusion / unpinned dependencies\" when false: an attacker can publish a higher-version package under an unscoped internal name or an unclaimed internal scope on the public registry (ATT&CK T1195.001, T1204.005).",
     "how_to_obtain": [
       {
-        "type": "config_file",
-        "instruction": "Inspect .npmrc/registry config for the internal @scope pinned to the private host.",
-        "command": "grep -rnE '@[a-z0-9-]+:registry=' .npmrc 2>/dev/null",
-        "file_path": ".npmrc",
-        "expected_output": "Each internal @scope mapped to the private registry host (secure pinning); no scoped registry mapping, so internal names can resolve from the public registry (insecure)",
-        "source": "general-knowledge"
-      },
-      {
         "type": "process_audit",
-        "instruction": "Confirm the internal package namespace/scope is reserved (claimed) on the public registry so an attacker cannot publish under it.",
+        "instruction": "Confirm the organisation owns each internal scope on the public registry: on npm, an organisation or user account with the scope's name that belongs to you.",
         "command": null,
         "file_path": null,
-        "expected_output": "The internal @scope exists as a reserved/claimed org on the public registry (secure); the scope is unclaimed publicly (insecure — dependency-confusion exposure)",
-        "source": "general-knowledge"
+        "navigation": "https://www.npmjs.com/org/<scope>",
+        "expected_output": "The scope's organisation exists and is yours (secure) vs internal packages unscoped, or the scope unclaimed or owned by someone else (insecure)",
+        "source": "npm Docs — About scopes"
       }
     ],
     "value_type": "boolean",
@@ -189,13 +249,43 @@
     ]
   },
   {
+    "option_name": "internal_names_public_resolution_permitted",
+    "option_description": "Whether a public registry can supply an internal package name to the build: fallback to a public registry on a miss, a merged, virtual or group repository or several pip indexes serving the highest version across private and public sources, or a public upstream with no exclude or routing rule for internal names. When the registry is drawn, copy its answer unless the pipeline configures resolution itself. How to answer this pair: internal_scope_registry_namespace_claimed covers only whether the internal scope is claimed on the public registry; internal_names_public_resolution_permitted covers whether a public source can still serve an internal name to the build. Answer each on its own evidence. They no longer overlap, so any combination is possible and none is a contradiction.",
+    "security_impact": "Raises \"Dependency confusion / unpinned dependencies\" when true: an attacker publishes a higher-version package under an internal name on a public registry and the build installs it (ATT&CK T1195.001, T1204.005).",
+    "how_to_obtain": [
+      {
+        "type": "config_file",
+        "instruction": "Find the package resolution the pipeline configures itself: registry lines in a CI-written .npmrc, pip index options and pip environment variables in workflow steps.",
+        "command": "grep -rnE 'registry=|index-url|PIP_INDEX_URL|PIP_EXTRA_INDEX_URL' .github/workflows/ .npmrc pip.conf",
+        "file_path": ".github/workflows/*.yml, .npmrc, pip.conf",
+        "navigation": null,
+        "expected_output": "Resolution only through the drawn private registry: copy the registry's answer. A private index added with --extra-index-url (or PIP_EXTRA_INDEX_URL) next to PyPI: answer true, because pip picks the best version across all indexes. Example: pip install --extra-index-url https://pypi.internal.example/simple internal-lib answers true.",
+        "source": "pip documentation — pip install (Finding packages; --extra-index-url warning)"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "If the registry the pipeline resolves through is drawn as its own element, copy its answer unless the step above found pipeline-configured resolution. If it is not drawn, answer for it here from its virtual or group repository settings (exclude patterns, routing rules).",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "The answer matches the registry's, or reflects the pipeline's own configuration where that adds a public source",
+        "source": "JFrog Artifactory documentation — Virtual Repositories; Sonatype Nexus Repository documentation — Routing Rules"
+      }
+    ],
+    "value_type": "boolean",
+    "typical_values": [
+      false,
+      true
+    ]
+  },
+  {
     "option_name": "dependency_vulnerability_scanning_enabled",
     "option_description": "Whether CI runs software-composition-analysis / SBOM + dependency-vulnerability scanning on resolved dependencies, with a gate that fails the build on known-malicious or vulnerable packages.",
     "security_impact": "One of the OR-triggers for the policy exposure \"Dependency confusion / unpinned dependencies\" — fires when dependency_vulnerability_scanning_enabled is false: absent pinning/namespace controls, this removes the last detection layer for dependency-chain abuse (OWASP CICD-SEC-3).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Confirm a committed lockfile and SCA tooling exist; the dossier's dependency-pinning inspect also surfaces the SCA/SBOM scan expectation in CI.",
+        "instruction": "Confirm a committed lockfile and SCA tooling exist.",
         "command": "ls pnpm-lock.yaml package-lock.json yarn.lock 2>/dev/null && grep -n 'integrity' package-lock.json | head",
         "file_path": null,
         "expected_output": "A committed lockfile present with integrity= hashes, and CI installs with --frozen-lockfile/ci (secure); no lockfile or unpinned semver ranges (insecure — dependency confusion exposure)",
@@ -218,8 +308,8 @@
   },
   {
     "option_name": "github_token_write_scope_granted",
-    "option_description": "Whether the workflow GITHUB_TOKEN is granted broad write scope — permissions omitted (broad default), 'contents: write', or 'write-all' — rather than least-privilege 'contents: read' at the top level with per-job elevation.",
-    "security_impact": "One of the OR-triggers for the policy exposure \"Over-privileged pipeline identity / long-lived cloud keys\" — fires when github_token_write_scope_granted is true: a standing write token lets a compromised step push code, mint releases, or move tags (OWASP CICD-SEC-2; T1098.003).",
+    "option_description": "Whether the workflow GITHUB_TOKEN is granted broad write scope (permissions omitted under a permissive read-and-write default, 'contents: write', or 'write-all') rather than least-privilege 'contents: read' at the top level with per-job elevation.",
+    "security_impact": "Raises \"Over-privileged pipeline identity / long-lived cloud keys\" when true: a standing write token lets a compromised step push code, create releases or move tags (OWASP CICD-SEC-2).",
     "how_to_obtain": [
       {
         "type": "config_file",
@@ -427,7 +517,7 @@
   {
     "option_name": "required_signatures_enforced_on_deploy_ref",
     "option_description": "Whether only cryptographically signed commits/artifacts may reach the protected deploy ref — branch-protection required_signatures.enabled AND/OR a deploy-admission signature gate (cosign verify) blocking unsigned artifacts.",
-    "security_impact": "OR-trigger for the policy exposure \"Insufficient flow control / weak change control\" (fires when false), and part of the AND-group with artifact_supply_chain_signed_provenance_verified that triggers \"Missing artifact integrity / no signed provenance\" — fires when required_signatures_enforced_on_deploy_ref is false: unsigned/forged commits or artifacts are accepted (Invalid Code Signature, T1036.001).",
+    "security_impact": "Raises \"Insufficient flow control / weak change control\" when false, and, together with artifact_supply_chain_signed_provenance_verified false, \"Missing artifact integrity / no signed provenance\": unsigned or forged commits or artifacts are accepted into the build and can reach production.",
     "how_to_obtain": [
       {
         "type": "api",
@@ -604,14 +694,14 @@
   {
     "option_name": "self_hosted_runner_used",
     "option_description": "Whether any workflow targets a self-hosted runner (runs-on: self-hosted) rather than GitHub-hosted runners.",
-    "security_impact": "The gating AND-condition (is_true) in every OR-group of the policy exposure \"Self-hosted runner compromise / open egress\" — when self_hosted_runner_used is true it enables the runner-compromise vector's other conditions (non-ephemeral, public repo, open egress); on GitHub-hosted runners the host is disposable and the exposure does not apply (OWASP CICD-SEC-4).",
+    "security_impact": "Gates \"Self-hosted runner compromise / open egress\": the exposure is raised only when this is true together with a persistent runner, a public repository or open egress. A GitHub-hosted runner is a fresh, isolated machine for each job, so the exposure does not apply (OWASP CICD-SEC-4).",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Grep all workflows for a self-hosted runs-on target; any match means self-hosted runners are in use.",
         "command": "grep -rn 'runs-on:.*self-hosted' .github/workflows/",
         "file_path": ".github/workflows/*.yml",
-        "expected_output": "No self-hosted use on public repos; where present, runner is ephemeral/JIT and in a scoped runner group (verify in org Settings -> Actions -> Runner groups)",
+        "expected_output": "No matches: every job runs on GitHub-hosted runners (answer false) vs any match (answer true, then answer the runner's other settings)",
         "source": "GitHub Actions — Secure use reference (self-hosted runner hardening)"
       }
     ],
@@ -624,11 +714,11 @@
   {
     "option_name": "runner_ephemeral_jit",
     "option_description": "Whether the self-hosted runner is ephemeral / just-in-time (registered per-job via run.sh --jitconfig and torn down after one job) rather than a persistent, reused host.",
-    "security_impact": "Paired with self_hosted_runner_used (is_true) in an AND-group that OR-triggers the policy exposure \"Self-hosted runner compromise / open egress\" — fires when runner_ephemeral_jit is false: a persistent runner lets untrusted PR code that compromises one job persist as a privileged foothold for subsequent builds (OWASP CICD-SEC-4; T1584).",
+    "security_impact": "Together with self_hosted_runner_used true, raises \"Self-hosted runner compromise / open egress\" when false: untrusted pull request code that compromises one job persists on the runner as a privileged foothold for later builds (OWASP CICD-SEC-4; ATT&CK T1677).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Verify the self-hosted runner registration mode — ephemeral/JIT runners register per-job (--ephemeral / --jitconfig) and tear down after one job. The dossier directs verifying scoped runner groups in org settings.",
+        "instruction": "Verify the self-hosted runner registration mode: ephemeral or JIT runners register for one job (--ephemeral / --jitconfig) and are removed after it. Also check that runners sit in scoped runner groups in the organisation settings.",
         "command": null,
         "file_path": null,
         "navigation": "org Settings -> Actions -> Runner groups",
@@ -652,16 +742,26 @@
   },
   {
     "option_name": "repository_visibility",
-    "option_description": "Visibility of the repository whose workflows the self-hosted runner serves (public, internal, or private).",
-    "security_impact": "Paired with self_hosted_runner_used (is_true) in an AND-group that OR-triggers the policy exposure \"Self-hosted runner compromise / open egress\" — fires when repository_visibility == \"public\": a public repo accepts PRs from arbitrary external contributors, so attacker-authored PR code can compromise the self-hosted runner (highest blast radius; OWASP CICD-SEC-4).",
+    "option_description": "Visibility of the repositories whose workflows this pipeline runs: public, internal or private. Public includes a host where anyone can register an account and then read; if any of the repositories is public, answer public.",
+    "security_impact": "Together with self_hosted_runner_used true, raises \"Self-hosted runner compromise / open egress\" when public: anyone can open a pull request, and code from it can run on the self-hosted runner (OWASP CICD-SEC-4; ATT&CK T1677).",
     "how_to_obtain": [
       {
         "type": "api",
-        "instruction": "Query the repository's visibility via the GitHub API.",
+        "instruction": "Query the visibility of each repository whose workflows the pipeline runs.",
         "command": "gh api repos/{owner}/{repo} --jq '.visibility'",
         "file_path": null,
-        "expected_output": "private or internal (lower exposure); public (fires when combined with a self-hosted runner)",
-        "source": "GitHub Actions — Secure use reference (self-hosted runner hardening)"
+        "navigation": null,
+        "expected_output": "private or internal (the runner condition stays silent) vs public (raises the exposure when a self-hosted runner is used)",
+        "source": "GitHub REST API — Repositories (Get a repository)"
+      },
+      {
+        "type": "gui",
+        "instruction": "Self-managed GitLab: check whether anyone can create an account without administrator approval. If so, answer internal projects as public.",
+        "command": null,
+        "file_path": null,
+        "navigation": "GitLab: Admin > Settings > General > New user account restrictions",
+        "expected_output": "New accounts turned off, or require administrator approval: internal stays internal. New accounts allowed without approval: answer internal projects as public.",
+        "source": "GitLab Docs — Sign-up restrictions"
       }
     ],
     "value_type": "enum",
@@ -674,7 +774,7 @@
   {
     "option_name": "egress_default_deny_enforced",
     "option_description": "Whether the runner's outbound network is default-deny (e.g. step-security/harden-runner with egress-policy: block, or a host/network policy on the self-hosted runner) so only explicitly allowed destinations are reachable.",
-    "security_impact": "Paired with self_hosted_runner_used (is_true) in an AND-group that OR-triggers the policy exposure \"Self-hosted runner compromise / open egress\" — fires when egress_default_deny_enforced is false: a poisoned build step has an open path to exfiltrate secrets or reach attacker C2 (OWASP CICD-SEC-4; T1567).",
+    "security_impact": "Together with self_hosted_runner_used true, raises \"Self-hosted runner compromise / open egress\" when false: a poisoned build step has an open path to exfiltrate secrets or reach attacker command and control (OWASP CICD-SEC-4; ATT&CK T1071).",
     "how_to_obtain": [
       {
         "type": "config_file",
@@ -694,7 +794,7 @@
   {
     "option_name": "app_tier_egress_destination_allowlisted",
     "option_description": "Whether the runner's permitted outbound destinations are constrained to a known FQDN/registry allowlist (package mirrors, container registries, the GitHub API) rather than arbitrary internet hosts.",
-    "security_impact": "Paired with self_hosted_runner_used (is_true) in an AND-group that OR-triggers the policy exposure \"Self-hosted runner compromise / open egress\" — fires when app_tier_egress_destination_allowlisted is false: even with deny-by-default, an over-broad allowlist re-opens the exfiltration path (OWASP CICD-SEC-4; T1567).",
+    "security_impact": "Together with self_hosted_runner_used true, raises \"Self-hosted runner compromise / open egress\" when false: even with deny-by-default, an over-broad allowlist re-opens the exfiltration path (OWASP CICD-SEC-4).",
     "how_to_obtain": [
       {
         "type": "config_file",
@@ -722,7 +822,7 @@
   {
     "option_name": "pipeline_run_audit_logging_enabled",
     "option_description": "Whether workflow runs, deployment approvals, secret access, and runner-registration events are captured in the pipeline/org audit log.",
-    "security_impact": "One of the OR-triggers for the policy exposure \"Insufficient pipeline logging and visibility\" — fires when pipeline_run_audit_logging_enabled is false: a build-system compromise goes unlogged, undetectable and unreconstructable (OWASP CICD-SEC-10; NIST SP 800-92; T1562.008).",
+    "security_impact": "Raises \"Insufficient pipeline logging and visibility\" when false: a build-system compromise goes unlogged, so it can be neither detected nor reconstructed (OWASP CICD-SEC-10; NIST SP 800-92).",
     "how_to_obtain": [
       {
         "type": "api",

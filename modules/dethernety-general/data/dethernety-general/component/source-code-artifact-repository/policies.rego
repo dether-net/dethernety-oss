@@ -62,7 +62,9 @@ _missing_branch_repo_integrity_controls_def := {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
             "value": "T1195",
-            "attributes": {}
+            "attributes": {
+                "justification": "Manipulation of source code repositories (public or private). T1195 explicitly lists manipulation of source code repositories as a supply chain compromise stage; a default branch with no protection, unreviewed/unsigned commits, force-push and history rewrite lets an adversary inject code that reaches downstream consumers."
+            }
         }
     ],
     "attack_vector": "NETWORK"
@@ -104,13 +106,17 @@ _unsigned_unverified_artifacts_with_no_provenance_def := {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
             "value": "T1195",
-            "attributes": {}
+            "attributes": {
+                "justification": "Replacement of legitimate software with modified versions. Unsigned artifacts with mutable tags and no signature, provenance or checksum verification at deploy let an adversary replace a legitimate artifact/image with a modified one that propagates downstream, which is the replacement stage T1195 lists."
+            }
         },
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
             "value": "T1195.002",
-            "attributes": {}
+            "attributes": {
+                "justification": "Supply chain compromise of software can take place in a number of ways, including manipulation of the application source code, manipulation of the update/distribution mechanism for that software, or replacing compiled releases with a modified version. In an artifact repository with no signing, no signature or checksum verification at deploy, and mutable tags, an adversary can overwrite published artifacts with tampered builds that propagate to consumers. This is replacing compiled releases or manipulating the distribution mechanism, which is T1195.002's scope."
+            }
         }
     ],
     "attack_vector": "NETWORK"
@@ -272,6 +278,10 @@ dependency_confusion_malicious_dependency[_dependency_confusion_malicious_depend
     not input.package_sources_allowlisted
 }
 
+dependency_confusion_malicious_dependency[_dependency_confusion_malicious_dependency_def] if {
+    input.internal_names_public_resolution_permitted == true
+}
+
 exposures contains _dependency_confusion_malicious_dependency_def if {
     count(dependency_confusion_malicious_dependency) > 0
 }
@@ -288,7 +298,9 @@ _webhook_third_party_integration_trust_abuse_def := {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
             "value": "T1199",
-            "attributes": {}
+            "attributes": {
+                "justification": "Organizations often grant elevated access to second or third-party external providers in order to allow them to manage internal systems as well as cloud-based environments."
+            }
         }
     ],
     "attack_vector": "NETWORK"
@@ -312,7 +324,7 @@ exposures contains _webhook_third_party_integration_trust_abuse_def if {
 
 _missing_encryption_audit_logging_gaps_def := {
     "name": "Missing encryption + audit-logging gaps",
-    "description": "Plaintext HTTP/git protocol or non-enforced TLS 1.2+/1.3 exposes clone/push/pull and API traffic, unencrypted at-rest storage exposes repos and artifacts, and with audit-log streaming off (web-only short retention, Git push events not even visible) anomalous access and admin changes go uncaptured off-host and unalerted \u2014 defeating detection of every other vector.",
+    "description": "Plaintext HTTP/git protocol or non-enforced TLS 1.2+/1.3 exposes clone/push/pull and API traffic, unencrypted at-rest storage exposes repos and artifacts, and with audit-log streaming off (web-only short retention, Git push events not even visible) anomalous access and admin changes go uncaptured off-host and unalerted \u2014 defeating detection of every other attack path.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
@@ -382,13 +394,17 @@ _network_exposure_self_hosted_runner_unpatched_instance_def := {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
             "value": "T1190",
-            "attributes": {}
+            "attributes": {
+                "justification": "Adversaries may attempt to exploit a weakness in an Internet-facing host or system to initially access a network. The weakness in the system can be a software bug, a temporary glitch, or a misconfiguration."
+            }
         },
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
             "value": "T1677",
-            "attributes": {}
+            "attributes": {
+                "justification": "Finally, if a pipeline leverages a self-hosted runner, a threat actor may be able to execute arbitrary code on a host inside the organization's network."
+            }
         }
     ],
     "attack_vector": "NETWORK"
@@ -416,4 +432,32 @@ network_exposure_self_hosted_runner_unpatched_instance[_network_exposure_self_ho
 
 exposures contains _network_exposure_self_hosted_runner_unpatched_instance_def if {
     count(network_exposure_self_hosted_runner_unpatched_instance) > 0
+}
+
+_repository_publicly_readable_without_authentication_def := {
+    "name": "Repository publicly readable without authentication",
+    "description": "The repository is public: anyone, with no account or with an account anyone can create, can read and clone its source code and its full history, including every past commit, branch and tag. Attackers search public code repositories to plan an attack: the languages and libraries in use, how the software is built and deployed, contributors' names, and any credential that was ever committed. Publishing cannot be undone: forks and clones keep the content after the repository is made private, so a credential that was ever public must be rotated. The exposure is raised for repositories that are public on purpose too: it records what anyone can read. It covers source code repositories only; a public container image or package registry is not this exposure.",
+    "type": "misconfiguration",
+    "category": "",
+    "criticality": "medium",
+    "score": 5.3,
+    "exploited_by": [
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1593.003",
+            "attributes": {
+                "justification": "ATT&CK T1593.003 names a public code repository as the source an adversary searches: \"Adversaries may search various public code repositories for various information about a victim. Public code repositories can often be a source of various general information about victims, such as commonly used programming languages and libraries as well as the names of employees.\" A public repository on this element is such a source, with its full history. The technique applies to code repositories; a public container image or package registry does not carry it."
+            }
+        }
+    ],
+    "attack_vector": "NETWORK"
+}
+
+repository_publicly_readable_without_authentication[_repository_publicly_readable_without_authentication_def] if {
+    input.repository_visibility == "public"
+}
+
+exposures contains _repository_publicly_readable_without_authentication_def if {
+    count(repository_publicly_readable_without_authentication) > 0
 }

@@ -5,7 +5,7 @@
 import { createHash } from 'node:crypto';
 
 export const MODULE_NAME = 'dethernety-hidden-edges';
-export const MODULE_VERSION = '0.2.0';
+export const MODULE_VERSION = '0.2.1';
 /** The contract an answer is in when the caller asks for none. */
 export const CONTRACT_VERSION = 1;
 /** The contracts this module answers in, by the caller's `options.contract`. */

@@ -10,20 +10,20 @@
       },
       "mfa_available": {
         "type": "boolean",
-        "title": "MFA Available",
-        "description": "Whether multi-factor authentication is available and required for accounts that can access the repository/registry. Secure when true; when false single-factor credentials alone grant access, enabling maintainer account takeover.",
+        "title": "MFA Required for All Users",
+        "description": "TRUE only when an MFA step is required; optional MFA is FALSE. Whether every account that can access the repository or registry must complete multi-factor authentication. True when MFA is enforced for all such accounts; false when MFA is optional, only offered, or absent, so a stolen password alone grants access and enables maintainer account takeover.",
         "default": false
       },
       "least_privilege_access_enforced": {
         "type": "boolean",
         "title": "Least-Privilege Access Enforced",
-        "description": "Whether members hold least-privilege roles with a minimized owner/admin set and base permissions default to read/none, write/admin granted per-need. Secure when true; when false over-broad org/admin roles widen the blast radius of any compromised account. Also serves as the cross-cutting least-privilege context for the CI-token facets.",
+        "description": "Whether members hold least-privilege roles: a minimal set of owners and admins, base permissions that default to read or none, and write or admin access granted only where needed. Over-broad roles widen the blast radius of any compromised account, including a CI token that carries a member's permissions. True when roles follow least privilege; false when org or admin roles are over-broad.",
         "default": false
       },
       "shared_admin_accounts": {
         "type": "boolean",
         "title": "Shared Admin Accounts",
-        "description": "Negative-polarity attribute: whether admin/owner access is via shared, non-attributable accounts rather than per-individual identities. Secure when false; fires when true because shared admin credentials defeat attribution and concentrate takeover risk."
+        "description": "Whether any admin or owner access goes through a shared, non-attributable account rather than a per-person identity. Shared admin credentials defeat attribution and concentrate takeover risk. True when any admin or owner access uses a shared account; false when every admin and owner is an individual, named identity. Secure value false."
       },
       "external_collaborator_access_controlled": {
         "type": "boolean",
@@ -33,8 +33,18 @@
       "no_anonymous_access_to_private_repos": {
         "type": "boolean",
         "title": "No Anonymous Access to Private Repos",
-        "description": "Whether private source repos and private artifact registries reject unauthenticated read/write and no internal repo is exposed publicly (no anonymous pull on a private registry). Secure when true; when false anonymous/public access exposes source, secrets, and IP from the central repository.",
+        "description": "Whether repositories and artifact registries meant to be private or internal reject unauthenticated read and write, with no anonymous pull on a private registry. Unauthenticated read of those exposes source, secrets and intellectual property from the central repository. Answer true when this element's repositories are public on purpose: that case is answered on repository_visibility, and this attribute covers only repositories meant to be private or internal. True when every repository meant to be private or internal rejects unauthenticated access, or the repositories are public on purpose; false when any of them can be read or written without authentication.",
         "default": false
+      },
+      "repository_visibility": {
+        "type": "string",
+        "enum": [
+          "public",
+          "internal",
+          "private"
+        ],
+        "title": "Repository Visibility",
+        "description": "Visibility of the repositories this element stands for: public, internal or private. Public means readable by anyone with no account, or with an account anyone can create: a host where anyone can register and then read the repositories answers public, not internal. Internal means readable only by signed-in members of the organisation, enterprise or instance, on a host where not just anyone can get an account. Private means readable only by accounts given access. If any repository this element stands for is public, answer public; where you can, draw a host with mixed visibility as separate elements. For a code or artifact repository: answer for the source code repositories this element holds. An element drawn only for a package or image registry leaves this blank. Anything ever published, history included, stays readable in forks and clones after the repository is made private, so a credential that was ever public must be rotated."
       },
       "branch_protection_required_reviews_enabled": {
         "type": "boolean",
@@ -68,25 +78,25 @@
       "artifact_signing_enabled": {
         "type": "boolean",
         "title": "Artifact Signing Enabled",
-        "description": "Whether published artifacts/container images are cryptographically signed (Sigstore/cosign keyless) at release time. Secure value = true (all released images signed); the exposure fires when signing is absent, so unsigned, swappable artifacts can be published and consumed.",
+        "description": "Whether published artifacts and container images are cryptographically signed (Sigstore/cosign keyless) at release time. True when all released artifacts and images are signed; false when signing is absent, so unsigned, swappable artifacts can be published and consumed.",
         "default": false
       },
       "artifact_signature_verified_at_deploy": {
         "type": "boolean",
         "title": "Artifact Signature Verified at Deploy",
-        "description": "Whether consumers verify the artifact/image signature and signer identity before deploy (e.g. cosign verify with pinned --certificate-identity and --certificate-oidc-issuer, or a Sigstore policy-controller admission gate). Secure value = true; the exposure fires when no verification gate exists, so a tampered or wrong-identity artifact runs unchecked downstream.",
+        "description": "Whether consumers verify the artifact or image signature and signer identity before deploy (e.g. cosign verify with pinned --certificate-identity and --certificate-oidc-issuer, or a Sigstore policy-controller admission gate). True when a verification gate checks signature and signer identity; false when no verification gate exists, so a tampered or wrong-identity artifact runs unchecked downstream.",
         "default": false
       },
       "slsa_provenance_attested": {
         "type": "boolean",
         "title": "SLSA Provenance Attested",
-        "description": "Whether builds emit and consumers verify SLSA / in-toto provenance attestations binding the artifact to its source repo, builder identity, and inputs (SLSA Build L2+/L3). Secure value = true; the exposure fires when no provenance exists, so an artifact's origin is unverifiable and a substituted build cannot be detected.",
+        "description": "Whether builds emit and consumers verify SLSA / in-toto provenance attestations binding the artifact to its source repo, builder identity, and inputs (SLSA Build L2+/L3). True when provenance is emitted and verified; false when no provenance exists, so an artifact's origin is unverifiable and a substituted build cannot be detected.",
         "default": false
       },
       "immutable_artifact_tags_enforced": {
         "type": "boolean",
         "title": "Immutable Artifact Tags Enforced",
-        "description": "Whether published artifact/image release tags are immutable so a tag cannot be silently overwritten with tampered content after verification (Artifactory/Harbor immutable tag rules). Secure value = true; the exposure fires when tags are mutable, so a release tag can be re-pushed to point at different content post-verification."
+        "description": "Whether published artifact and image release tags are immutable, so a tag cannot be silently overwritten with tampered content after verification (Harbor tag immutability rules; on Artifactory, deployers to release repositories without the Delete/Overwrite permission). True when release tags cannot be overwritten; false when tags are mutable, so a release tag can be re-pushed to point at different content after verification."
       },
       "oidc_short_lived_tokens_used": {
         "type": "boolean",
@@ -108,30 +118,35 @@
       "secret_scanning_enabled": {
         "type": "boolean",
         "title": "Secret Scanning Enabled",
-        "description": "Whether secret scanning is enabled on the repo/org so that committed credentials (API keys, tokens) are detected. Off by default; when disabled, secrets land in git history unnoticed. Secure value: true (scanning enabled, ideally auto-enabled org-wide for new repos).",
+        "description": "Whether secret scanning is enabled on the repo/org so that committed credentials (API keys, tokens) are detected. On GitHub it runs automatically on public repositories but must be enabled for private ones; when disabled, secrets land in git history unnoticed. True when scanning is enabled (ideally auto-enabled org-wide for new repos); false when it is disabled.",
         "default": false
       },
       "push_protection_enabled": {
         "type": "boolean",
         "title": "Push Protection Enabled",
-        "description": "Whether secret-scanning push protection blocks a push that contains a credential before it reaches the repository. Disabled by default; when off, secrets are committed into git history and persist even after later removal. Secure value: true (push protection enabled).",
+        "description": "Whether secret-scanning push protection blocks a push that contains a credential before it reaches the repository. Push protection for repositories is disabled by default; when off, secrets are committed into git history and persist even after later removal. True when push protection is enabled; false when it is off.",
         "default": false
       },
       "secrets_not_in_build_logs": {
         "type": "boolean",
         "title": "Secrets Not in Build Logs",
-        "description": "Whether CI/build pipelines mask registered secrets in build/job logs so credentials are not exposed in plaintext log output (the secondary leak path for this vector). Secure value: true (secrets masked / not printed in build logs)."
+        "description": "Whether CI and build pipelines mask registered secrets in build and job logs, so credentials never appear in plain text in log output. Build logs are the second place, after the repository itself, where credentials leak. True when secrets are masked and no credential is printed in logs; false when a credential can appear in plain text in a build or job log."
       },
       "secrets_in_secret_manager_not_repo": {
         "type": "boolean",
         "title": "Secrets in Secret Manager, Not Repo",
-        "description": "Whether credentials are sourced from a dedicated secret manager / encrypted CI secret store rather than committed as plaintext into the repository or config files. Secure value: true (secret-manager usage; no static secrets in the repo)."
+        "description": "Whether credentials are sourced from a dedicated secret manager or encrypted CI secret store rather than committed as plain text into the repository or config files. True when credentials come from a secret manager or secret store and no static secret is committed; false when any credential is committed to the repository or its config files."
       },
       "internal_packages_scoped_no_public_fallback": {
         "type": "boolean",
-        "title": "Internal Packages Scoped, No Public Fallback",
-        "description": "Internal packages are namespaced/scoped (e.g. @org/*) and bound in .npmrc (or registry config) to the private registry only, with public-registry fallback DISABLED for internal scopes and the scope owned on the public registry. When true, an attacker cannot publish a higher-versioned public package under an internal name to be resolved into builds. When false, unscoped internal names plus public-fallback resolution permit a dependency-confusion substitution.",
+        "title": "Internal Package Scope Bound and Owned",
+        "description": "Whether internal packages are published under a scope or namespace the organisation controls (for example @org/*), that scope is bound in .npmrc or the registry configuration to the private registry, and the organisation owns the same scope on the public registry, so no one else can publish under it. Whether a public registry can still supply internal names through fallback, merged repositories or public upstreams is answered on internal_names_public_resolution_permitted. True when all three hold; false when internal packages are unscoped, the scope is not bound to the private registry, or the scope is not owned on the public registry.",
         "default": false
+      },
+      "internal_names_public_resolution_permitted": {
+        "type": "boolean",
+        "title": "Internal Names Public Resolution Permitted",
+        "description": "Whether a public registry can supply an internal package name to builds that resolve through this element. True when any of these applies: the registry falls back to a public registry when an internal name is not found; a merged, virtual or group repository, or a client given several indexes (such as pip with --extra-index-url), serves the highest version of a name across private and public sources; or a public upstream or member is configured and no exclude or routing rule keeps internal names off it. False when none applies; a registry with no public upstream or member answers false. Secure value false. Whether internal packages are scoped, the scope is bound to the private registry and the scope is owned on the public registry is answered on internal_packages_scoped_no_public_fallback."
       },
       "dependency_versions_pinned_lockfile": {
         "type": "boolean",
@@ -192,6 +207,8 @@
       },
       "log_retention_days": {
         "type": "integer",
+        "minimum": 0,
+        "maximum": 3650,
         "title": "Log Retention (Days)",
         "description": "Configured retention period (in days) for audit/access logs. Insecure when below 90 days, the threshold at which short/default web-only retention prevents detection and forensic reconstruction of slow-burn repository access abuse."
       },
@@ -214,8 +231,7 @@
       "unpatched_known_rce_cve": {
         "type": "boolean",
         "title": "Unpatched Known RCE CVE",
-        "description": "Negative-polarity attribute: true (insecure) when the self-hosted repo/registry instance (GitLab/Artifactory) is running a version affected by a known, actively-exploited remote-code-execution CVE (e.g. listed in CISA KEV / vendor advisory) that has not been remediated. Secure state is false (no outstanding known-exploited RCE).",
-        "default": false
+        "description": "Whether the self-hosted repository or registry instance (for example GitLab or Artifactory) runs a version affected by a known, actively exploited remote-code-execution vulnerability (listed in the CISA Known Exploited Vulnerabilities catalog or a vendor advisory) that has not been remediated. True when such an unremediated vulnerability applies; false when none does. Secure value false."
       },
       "edge_appliance_patched_within_sla": {
         "type": "boolean",
@@ -226,7 +242,7 @@
       "control_plane_api_not_publicly_exposed": {
         "type": "boolean",
         "title": "Control-Plane API Not Publicly Exposed",
-        "description": "Attested true when the self-hosted instance's API / control-plane endpoint that should be private is not reachable from untrusted public networks (placed behind VPN/private network/allowlist). False (insecure) when a private instance's API is publicly exposed, presenting an externally reachable attack surface for T1190 exploitation.",
+        "description": "Whether the self-hosted instance's API or control-plane endpoint, which should be private, is unreachable from untrusted public networks (placed behind a VPN, a private network or an allowlist). True when it is not publicly reachable; false when a private instance's API is publicly exposed, giving an attacker an externally reachable surface to exploit.",
         "default": false
       },
       "edge_management_interfaces_not_internet_reachable": {
@@ -242,6 +258,7 @@
       "shared_admin_accounts",
       "external_collaborator_access_controlled",
       "no_anonymous_access_to_private_repos",
+      "repository_visibility",
       "branch_protection_required_reviews_enabled",
       "force_push_blocked_on_default_branch",
       "required_status_checks_enforced",
@@ -259,6 +276,7 @@
       "secrets_not_in_build_logs",
       "secrets_in_secret_manager_not_repo",
       "internal_packages_scoped_no_public_fallback",
+      "internal_names_public_resolution_permitted",
       "dependency_versions_pinned_lockfile",
       "dependency_vuln_scanning_block_on_critical",
       "package_sources_allowlisted",
@@ -305,6 +323,10 @@
               {
                 "type": "Control",
                 "scope": "#/properties/sso_with_phishing_resistant_mfa_enforced"
+              },
+              {
+                "type": "Control",
+                "scope": "#/properties/repository_visibility"
               }
             ]
           }
@@ -506,56 +528,60 @@
             "elements": [
               {
                 "type": "Control",
-                "scope": "#/properties/internal_packages_scoped_no_public_fallback"
+                "scope": "#/properties/internal_names_public_resolution_permitted"
               },
+              {
+                "type": "Control",
+                "scope": "#/properties/internal_packages_scoped_no_public_fallback"
+              }
+            ]
+          },
+          {
+            "type": "HorizontalLayout",
+            "elements": [
               {
                 "type": "Control",
                 "scope": "#/properties/required_status_checks_enforced"
-              }
-            ]
-          },
-          {
-            "type": "HorizontalLayout",
-            "elements": [
+              },
               {
                 "type": "Control",
                 "scope": "#/properties/signed_commits_required"
-              },
+              }
+            ]
+          },
+          {
+            "type": "HorizontalLayout",
+            "elements": [
               {
                 "type": "Control",
                 "scope": "#/properties/slsa_provenance_attested"
-              }
-            ]
-          },
-          {
-            "type": "HorizontalLayout",
-            "elements": [
+              },
               {
                 "type": "Control",
                 "scope": "#/properties/webhook_signature_verified"
-              },
+              }
+            ]
+          },
+          {
+            "type": "HorizontalLayout",
+            "elements": [
               {
                 "type": "Control",
                 "scope": "#/properties/immutable_artifact_tags_enforced"
-              }
-            ]
-          },
-          {
-            "type": "HorizontalLayout",
-            "elements": [
-              {
-                "type": "Control",
-                "scope": "#/properties/installed_integrations_reviewed_approved"
               },
               {
                 "type": "Control",
-                "scope": "#/properties/package_sources_allowlisted"
+                "scope": "#/properties/installed_integrations_reviewed_approved"
               }
             ]
           },
           {
             "type": "HorizontalLayout",
             "elements": [
+              {
+                "type": "Control",
+                "scope": "#/properties/package_sources_allowlisted"
+              },
               {
                 "type": "Control",
                 "scope": "#/properties/protected_immutable_tags"

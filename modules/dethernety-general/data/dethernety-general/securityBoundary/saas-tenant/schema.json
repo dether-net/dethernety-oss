@@ -5,7 +5,7 @@
       "admin_phishing_resistant_mfa_enforced": {
         "type": "boolean",
         "title": "Phishing-Resistant MFA for Admins",
-        "description": "TRUE when every tenant administrator must complete a phishing-resistant second factor (a FIDO2 security key, passkey or certificate) before they can use admin privileges. FALSE when an admin can sign in with a password alone or with a phishable factor such as SMS, voice or a one-time code."
+        "description": "An administrator is any account that can change sign-on or authentication policy, add identity providers or domains, assign applications, or reset other users' factors. TRUE when every administrator must complete a phishing-resistant second factor (such as a FIDO2 security key, passkey or certificate) before they can use admin privileges. FALSE when an administrator can sign in with a password alone or with a phishable factor: SMS, voice, a one-time code, or a push notification, number-matching push included."
       },
       "all_user_mfa_enforced": {
         "type": "boolean",

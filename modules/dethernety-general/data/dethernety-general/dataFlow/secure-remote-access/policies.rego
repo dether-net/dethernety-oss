@@ -48,7 +48,7 @@ exposures contains _single_factor_remote_authentication_at_boundary_def if {
 
 _phishable_mfa_factor_sms_totp_push_on_vpn_portal_def := {
     "name": "Phishable MFA factor (SMS/TOTP/push) on VPN portal",
-    "description": "Second factor is SMS, voice, email OTP, or push-only, allowing adversary-in-the-middle proxies to relay credentials and OTP/push approval in real time and capture a working VPN session token (T1557).",
+    "description": "Second factor is SMS, voice, email OTP, or push-only, allowing adversary-in-the-middle proxies to relay credentials and OTP/push approval in real time and capture a working VPN session token.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
@@ -84,7 +84,7 @@ exposures contains _phishable_mfa_factor_sms_totp_push_on_vpn_portal_def if {
 
 _weak_or_legacy_vpn_protocol_and_cipher_suite_def := {
     "name": "Weak or legacy VPN protocol and cipher suite",
-    "description": "Tunnel negotiates PPTP, bare L2TP, IKEv1 aggressive-mode PSK, or legacy ciphers (3DES/SHA-1/RC4), permitting offline cracking, downgrade, and MITM of the encrypted crossing (T1040).",
+    "description": "Tunnel negotiates PPTP, bare L2TP, IKEv1 aggressive-mode PSK, or legacy ciphers (3DES/SHA-1/RC4), permitting offline cracking, downgrade, and MITM of the encrypted crossing.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
@@ -94,13 +94,17 @@ _weak_or_legacy_vpn_protocol_and_cipher_suite_def := {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
             "value": "T1557",
-            "attributes": {}
+            "attributes": {
+                "justification": "[Downgrade Attack](https://attack.mitre.org/techniques/T1689)s can also be used to establish an AiTM position, such as by negotiating a less secure, deprecated, or weaker version of communication protocol (SSL/TLS) or encryption algorithm."
+            }
         },
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
             "value": "T1689",
-            "attributes": {}
+            "attributes": {
+                "justification": "Adversaries may downgrade and use various less-secure versions of features of a system, such as [Command and Scripting Interpreter](https://attack.mitre.org/techniques/T1059) or even network protocols that can be abused to enable [Adversary-in-the-Middle](https://attack.mitre.org/techniques/T1557) or [Network Sniffing](https://attack.mitre.org/techniques/T1040)."
+            }
         }
     ],
     "attack_vector": "NETWORK"
@@ -120,7 +124,7 @@ exposures contains _weak_or_legacy_vpn_protocol_and_cipher_suite_def if {
 
 _split_tunnel_dns_traffic_leak_bridging_trust_zones_def := {
     "name": "Split-tunnel DNS / traffic leak bridging trust zones",
-    "description": "Client retains a parallel cleartext path to the internet while connected, so a compromised endpoint can be used to pivot untrusted traffic into the trusted zone or exfiltrate around the tunnel (T1572).",
+    "description": "Client retains a parallel cleartext path to the internet while connected, so a compromised endpoint can be used to pivot untrusted traffic into the trusted zone or exfiltrate around the tunnel.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
@@ -129,9 +133,9 @@ _split_tunnel_dns_traffic_leak_bridging_trust_zones_def := {
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
-            "value": "T1040",
+            "value": "T1090",
             "attributes": {
-                "justification": "A split-tunnel client keeps a parallel cleartext path while connected, so DNS lookups and other leaked traffic cross the local, often untrusted, network where they can be captured and reveal internal hostnames (Network Sniffing, T1040)."
+                "justification": "A split-tunnel client holds the tunnel and a parallel internet path at the same time, so an adversary who controls the endpoint can use it as a proxy that relays traffic from their own infrastructure into the trusted zone, without a direct connection the boundary would see."
             }
         }
     ],
@@ -148,7 +152,7 @@ exposures contains _split_tunnel_dns_traffic_leak_bridging_trust_zones_def if {
 
 _no_device_posture_endpoint_health_attestation_def := {
     "name": "No device posture / endpoint health attestation",
-    "description": "Admission to the tunnel/bastion is granted on user credential alone with no managed-device, EDR, patch, or disk-encryption signal, so a malware-infected or unmanaged endpoint becomes a trusted-zone foothold (T1133).",
+    "description": "Admission to the tunnel/bastion is granted on user credential alone with no managed-device, EDR, patch, or disk-encryption signal, so a malware-infected or unmanaged endpoint becomes a trusted-zone foothold.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
@@ -158,7 +162,9 @@ _no_device_posture_endpoint_health_attestation_def := {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
             "value": "T1133",
-            "attributes": {}
+            "attributes": {
+                "justification": "Remote services such as VPNs, Citrix, and other access mechanisms allow users to connect to internal enterprise network resources from external locations. There are often remote service gateways that manage connections and credential authentication for these services. With admission on credentials alone and no device-posture check, an adversary can connect to the remote-access gateway from their own unmanaged machine using obtained credentials, which is the external remote services access T1133 describes."
+            }
         }
     ],
     "attack_vector": "NETWORK"
@@ -178,7 +184,7 @@ exposures contains _no_device_posture_endpoint_health_attestation_def if {
 
 _bastion_bypass_via_direct_admin_path_to_backend_def := {
     "name": "Bastion bypass via direct admin path to backend",
-    "description": "Production hosts accept SSH/RDP from sources other than the bastion, so an administrator (or attacker with admin creds) can reach the trusted zone directly \u2014 defeating mediation, session recording, and JIT (T1133).",
+    "description": "Production hosts accept SSH/RDP from sources other than the bastion, so an administrator (or attacker with admin creds) can reach the trusted zone directly \u2014 defeating mediation, session recording, and JIT.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
@@ -188,7 +194,9 @@ _bastion_bypass_via_direct_admin_path_to_backend_def := {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
             "value": "T1021",
-            "attributes": {}
+            "attributes": {
+                "justification": "If an adversary is able to obtain a set of valid domain credentials, they could login to many different machines using remote access protocols such as secure shell (SSH) or remote desktop protocol (RDP)."
+            }
         }
     ],
     "attack_vector": "NETWORK"
@@ -204,7 +212,7 @@ exposures contains _bastion_bypass_via_direct_admin_path_to_backend_def if {
 
 _standing_admin_privilege_with_no_jit_and_no_session_recording_def := {
     "name": "Standing admin privilege with no JIT and no session recording",
-    "description": "Permanent admin entitlements on production combined with absent bastion/PAM session recording let an attacker who phishes an admin escalate immediately and leave no forensic record of the crossing (T1078).",
+    "description": "Permanent admin entitlements on production combined with absent bastion/PAM session recording let an attacker who phishes an admin escalate immediately and leave no forensic record of the crossing.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
@@ -236,7 +244,7 @@ exposures contains _standing_admin_privilege_with_no_jit_and_no_session_recordin
 
 _unpatched_management_exposed_vpn_edge_appliance_def := {
     "name": "Unpatched / management-exposed VPN edge appliance",
-    "description": "SSL-VPN or IPsec edge runs a version affected by known KEV-listed CVEs, or exposes its admin/management interface to the internet, yielding pre-auth RCE or session-token theft against the boundary itself (T1190).",
+    "description": "SSL-VPN or IPsec edge runs a version affected by known KEV-listed CVEs, or exposes its admin/management interface to the internet, yielding pre-auth RCE or session-token theft against the boundary itself.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "critical",

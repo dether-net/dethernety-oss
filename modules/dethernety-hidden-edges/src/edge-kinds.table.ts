@@ -396,7 +396,7 @@ export const EDGE_KIND_TABLE: unknown = {
       "tier_cap": "high",
       "provenance": "ATT&CK v19 T1021 Remote Services: valid accounts used to log in to a service that accepts remote connections (mitigations M1035, M1032).",
       "emitters": [
-        "dethernety-general/dataFlow/secure-remote-access/policies.rego:179"
+        "dethernety-general/dataFlow/secure-remote-access/policies.rego:185"
       ]
     },
     {

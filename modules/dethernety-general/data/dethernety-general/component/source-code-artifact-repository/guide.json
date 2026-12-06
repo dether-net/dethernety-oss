@@ -31,7 +31,7 @@
   },
   {
     "option_name": "mfa_available",
-    "option_description": "Whether multi-factor authentication is available and required for accounts that can access the repository/registry.",
+    "option_description": "TRUE only when an MFA step is required; optional MFA is FALSE. Whether multi-factor authentication is required for every account that can access the repository or registry.",
     "security_impact": "One of the OR-triggers for the exposure \"Weak access control / maintainer account takeover\" — fires when mfa_available is false, because single-factor credentials alone then grant access, enabling maintainer account takeover (ATT&CK T1078).",
     "how_to_obtain": [
       {
@@ -61,7 +61,7 @@
   },
   {
     "option_name": "least_privilege_access_enforced",
-    "option_description": "Whether members hold least-privilege roles with a minimized owner/admin set and base permissions default to read/none, write/admin granted per-need; also the cross-cutting least-privilege context for the CI-token facets.",
+    "option_description": "Whether members hold least-privilege roles with a minimized owner/admin set and base permissions default to read/none, write/admin granted per-need.",
     "security_impact": "One of the OR-triggers for both \"Weak access control / maintainer account takeover\" and \"Over-privileged CI tokens / OIDC federation failures\" — fires when least_privilege_access_enforced is false, because over-broad org/admin roles widen the blast radius of any compromised account.",
     "how_to_obtain": [
       {
@@ -91,7 +91,7 @@
   },
   {
     "option_name": "shared_admin_accounts",
-    "option_description": "Negative-polarity attribute: whether admin/owner access is via shared, non-attributable accounts rather than per-individual identities.",
+    "option_description": "Whether any admin or owner access goes through a shared, non-attributable account rather than a per-person identity.",
     "security_impact": "One of the OR-triggers for the exposure \"Weak access control / maintainer account takeover\" — fires when shared_admin_accounts is true, because shared admin credentials defeat attribution and concentrate takeover risk.",
     "how_to_obtain": [
       {
@@ -151,26 +151,35 @@
   },
   {
     "option_name": "no_anonymous_access_to_private_repos",
-    "option_description": "Whether private source repos and private artifact registries reject unauthenticated read/write and no internal repo is exposed publicly (no anonymous pull on a private registry).",
-    "security_impact": "One of the OR-triggers for the exposure \"Weak access control / maintainer account takeover\" — fires when no_anonymous_access_to_private_repos is false, because anonymous/public access exposes source, secrets, and IP from the central repository (ATT&CK T1213).",
+    "option_description": "Whether repositories and artifact registries meant to be private or internal reject unauthenticated read and write (no anonymous pull on a private registry). Repositories that are public on purpose answer true; their visibility is answered on repository_visibility.",
+    "security_impact": "Raises \"Weak access control / maintainer account takeover\" when false: anyone can read source code, secrets and intellectual property that were meant to be private.",
     "how_to_obtain": [
       {
-        "type": "gui",
-        "instruction": "GitHub: Org Settings > Member privileges > Repository visibility change; review repos with Public visibility. Artifactory/Harbor: confirm anonymous access disabled on private repos/projects.",
-        "command": null,
+        "type": "command",
+        "instruction": "List the organisation's public repositories and confirm each one is meant to be public. Replace ORG with your organisation.",
+        "command": "gh repo list ORG --visibility public --limit 1000",
         "file_path": null,
-        "navigation": "GitHub: Org Settings > Member privileges; review Public repos. Artifactory/Harbor: anonymous-access setting on private repos/projects",
-        "expected_output": "No internal repo set Public; anonymous access disabled (secure) vs anonymous/public access permitted (insecure)",
-        "source": "MITRE ATT&CK T1213 Data from Information Repositories"
+        "navigation": null,
+        "expected_output": "Only repositories meant to be public are listed (secure) vs a repository meant to be private or internal is listed (insecure: answer false)",
+        "source": "GitHub CLI manual — gh repo list"
       },
       {
         "type": "network_test",
-        "instruction": "Attempt an unauthenticated clone/pull against a known-private repo/registry URL to prove the endpoint rejects anonymous access.",
-        "command": null,
+        "instruction": "Without credentials, try to list the refs of a repository meant to be private. Replace the URL with one of your private repositories.",
+        "command": "GIT_TERMINAL_PROMPT=0 git -c credential.helper= ls-remote https://git.example.com/org/private-repo.git",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Unauthenticated request returns 401/403 / auth required (secure) vs returns repo content (insecure)",
-        "source": "general-knowledge"
+        "expected_output": "An authentication error such as 'could not read Username' or HTTP 401/403 (secure) vs a list of refs (insecure)",
+        "source": "Git documentation — git-ls-remote"
+      },
+      {
+        "type": "network_test",
+        "instruction": "Without credentials, request the tag list of an image in a registry repository meant to be private. Replace the host and image name with yours.",
+        "command": "curl -s -o /dev/null -w '%{http_code}\\n' https://registry.example.com/v2/private-image/tags/list",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "401 or 403 (secure) vs 200 (insecure: the tag list is readable without authentication)",
+        "source": "OCI Distribution Specification"
       }
     ],
     "value_type": "boolean",
@@ -180,9 +189,49 @@
     ]
   },
   {
+    "option_name": "repository_visibility",
+    "option_description": "Visibility of the source code repositories this element holds: public, internal or private. Public includes a host where anyone can register an account and then read; if any repository is public, answer public.",
+    "security_impact": "Raises \"Repository publicly readable without authentication\" when public: anyone can read the source code and its full history and use it to plan an attack (ATT&CK T1593.003). It is raised for repositories that are public on purpose too.",
+    "how_to_obtain": [
+      {
+        "type": "api",
+        "instruction": "Query the visibility of each repository this element holds.",
+        "command": "gh api repos/{owner}/{repo} --jq '.visibility'",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "private or internal (the exposure stays silent) vs public (raises the exposure)",
+        "source": "GitHub REST API — Repositories (Get a repository)"
+      },
+      {
+        "type": "command",
+        "instruction": "List an organisation's public repositories. Replace ORG with your organisation.",
+        "command": "gh repo list ORG --visibility public --limit 1000",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "No repositories listed (answer private or internal) vs any repository listed (answer public)",
+        "source": "GitHub CLI manual — gh repo list"
+      },
+      {
+        "type": "gui",
+        "instruction": "Self-managed GitLab: check whether anyone can create an account without administrator approval. If so, answer internal projects as public.",
+        "command": null,
+        "file_path": null,
+        "navigation": "GitLab: Admin > Settings > General > New user account restrictions",
+        "expected_output": "New accounts turned off, or require administrator approval: internal stays internal. New accounts allowed without approval: answer internal projects as public.",
+        "source": "GitLab Docs — Sign-up restrictions"
+      }
+    ],
+    "value_type": "enum",
+    "typical_values": [
+      "public",
+      "internal",
+      "private"
+    ]
+  },
+  {
     "option_name": "branch_protection_required_reviews_enabled",
     "option_description": "Whether the default/protected branch requires a pull request with at least one approving review (and CODEOWNERS review on sensitive paths) before merge, with no direct push permitted.",
-    "security_impact": "One of the OR-triggers for the exposure \"Missing branch/repo integrity controls\" — fires when branch_protection_required_reviews_enabled is false (direct pushes or zero required reviews), because unreviewed code can be injected straight into the default branch (ATT&CK T1195.001).",
+    "security_impact": "Raises \"Missing branch/repo integrity controls\" when false (direct pushes or zero required reviews): unreviewed code can be injected straight into the default branch (ATT&CK T1195).",
     "how_to_obtain": [
       {
         "type": "api",
@@ -228,12 +277,21 @@
     "how_to_obtain": [
       {
         "type": "api",
-        "instruction": "Query the protected-branch ruleset and confirm it contains a 'required_status_checks' rule and a pull_request rule with require_code_owner_review where applicable.",
-        "command": "gh api repos/{owner}/{repo}/rules/branches/main",
+        "instruction": "Query the rulesets that apply to the protected branch and show the required status checks rule. Replace main with the protected branch's name if it differs.",
+        "command": "gh api repos/{owner}/{repo}/rules/branches/main --jq '.[] | select(.type == \"required_status_checks\") | .parameters'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "ruleset contains 'required_status_checks' (and pull_request rule with require_code_owner_review=true; CODEOWNERS file present) (secure)",
-        "source": "GitHub Docs — Available rules for rulesets"
+        "expected_output": "A required_status_checks rule listing the CI and security checks, with strict_required_status_checks_policy true (secure) vs no output: no required status checks rule (insecure)",
+        "source": "GitHub REST API — Rules for a branch"
+      },
+      {
+        "type": "api",
+        "instruction": "If the branch uses classic branch protection instead of rulesets, read its required status checks.",
+        "command": "gh api repos/{owner}/{repo}/branches/main/protection --jq '.required_status_checks'",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "An object with strict true and the required checks listed (secure) vs null, or a 'Branch not protected' error (insecure)",
+        "source": "GitHub REST API — Branch protection"
       }
     ],
     "value_type": "boolean",
@@ -376,17 +434,26 @@
   },
   {
     "option_name": "immutable_artifact_tags_enforced",
-    "option_description": "Whether published artifact/image release tags are immutable so a tag cannot be silently overwritten with tampered content after verification (Artifactory/Harbor immutable tag rules).",
+    "option_description": "Whether published artifact and image release tags are immutable, so a tag cannot be silently overwritten with tampered content after verification (Harbor tag immutability rules; on Artifactory, deployers to release repositories without the Delete/Overwrite permission).",
     "security_impact": "One of the OR-triggers for the exposure \"Unsigned / unverified artifacts with no provenance\" — fires when immutable_artifact_tags_enforced is false (mutable tags), allowing a release tag to be re-pushed to different content post-verification.",
     "how_to_obtain": [
       {
         "type": "gui",
-        "instruction": "Confirm the registry enforces immutable release tags (Artifactory/Harbor immutable tag rules) so published artifact tags cannot be overwritten.",
+        "instruction": "Harbor: open each project that holds release images and check that tag immutability rules cover the release tags.",
         "command": null,
         "file_path": null,
-        "navigation": "Artifactory/Harbor: immutable tag rules on release repos",
-        "expected_output": "Immutable/locked release tags configured (secure) vs tags freely overwritable (insecure)",
-        "source": "GitHub Docs — Available rules for rulesets"
+        "navigation": "Harbor: Projects > project > Policy > Tag Immutability",
+        "expected_output": "A rule matches the release tags, so they cannot be re-pushed, re-tagged or deleted (secure) vs no rule, or a rule that misses the release tags (insecure)",
+        "source": "Harbor documentation — Create Tag Immutability Rules"
+      },
+      {
+        "type": "gui",
+        "instruction": "Artifactory: check the permission targets that cover each release repository. Users and groups that deploy must not hold the Delete/Overwrite permission, which is what lets them replace a published artifact.",
+        "command": null,
+        "file_path": null,
+        "navigation": "Artifactory: Administration > User Management > Permissions",
+        "expected_output": "Deployers hold Deploy but not Delete/Overwrite on release repositories (secure) vs Delete/Overwrite granted to deployers (insecure)",
+        "source": "JFrog Knowledge Base — Preventing Artifact Overwrites in Artifactory"
       }
     ],
     "value_type": "boolean",
@@ -398,7 +465,7 @@
   {
     "option_name": "oidc_short_lived_tokens_used",
     "option_description": "Whether CI authenticates to cloud/registries via short-lived OIDC federation (id-token: write) scoped by the token 'sub' claim, with no long-lived PATs or static cloud access keys stored as Actions secrets.",
-    "security_impact": "One of the OR-triggers for the exposure \"Over-privileged CI tokens / OIDC federation failures\" — fires when oidc_short_lived_tokens_used is false, because a standing PAT/static cloud key stored as a secret can be exfiltrated and replayed by compromised workflow code (ATT&CK T1552.001).",
+    "security_impact": "Raises \"Over-privileged CI tokens / OIDC federation failures\" when false: a standing PAT or static cloud key stored as a secret can be exfiltrated by compromised workflow code and replayed (ATT&CK T1550.001, T1078.004).",
     "how_to_obtain": [
       {
         "type": "config_file",
@@ -427,7 +494,7 @@
   {
     "option_name": "workflow_token_least_privilege",
     "option_description": "Whether the default workflow GITHUB_TOKEN is set to read-only and each workflow/job declares an explicit narrow 'permissions:' block (e.g. contents: read) granting only the minimum scopes.",
-    "security_impact": "One of the OR-triggers for the exposure \"Over-privileged CI tokens / OIDC federation failures\" — fires when workflow_token_least_privilege is false (default read/write-all, no explicit per-job permissions), so any compromised step wields write-all repo scopes (ATT&CK T1552.001).",
+    "security_impact": "Raises \"Over-privileged CI tokens / OIDC federation failures\" when false (default read/write-all, no explicit per-job permissions): any compromised step wields write-all repository scopes (ATT&CK T1550.001).",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -527,7 +594,7 @@
   },
   {
     "option_name": "secrets_not_in_build_logs",
-    "option_description": "Whether CI/build pipelines mask registered secrets in build/job logs so credentials are not exposed in plaintext log output (the secondary leak path for this vector).",
+    "option_description": "Whether CI/build pipelines mask registered secrets in build/job logs so credentials are not exposed in plaintext log output.",
     "security_impact": "One of the OR-triggers for the exposure \"Secrets committed to repo with no push protection\" — fires when secrets_not_in_build_logs is false, because credentials are then exposed in plaintext build/job log output (ATT&CK T1552.001).",
     "how_to_obtain": [
       {
@@ -587,31 +654,62 @@
   },
   {
     "option_name": "internal_packages_scoped_no_public_fallback",
-    "option_description": "Internal packages are namespaced/scoped (@org/*) and bound in .npmrc (or registry config) to the private registry only, with public-registry fallback DISABLED for internal scopes and the scope owned on the public registry.",
-    "security_impact": "One of the OR-triggers for the exposure \"Dependency confusion / malicious dependency\" — fires when internal_packages_scoped_no_public_fallback is false, because unscoped internal names plus public-fallback resolution permit a dependency-confusion substitution (ATT&CK T1195.001).",
+    "option_description": "Whether internal packages are scoped (@org/*), the scope is bound in .npmrc or the registry configuration to the private registry, and the scope is owned on the public registry. How to answer this pair: this attribute covers the scope (scoped names, bound to the private registry, owned on the public registry); internal_names_public_resolution_permitted covers whether a public source can still serve an internal name. Answer each on its own evidence. Both can be true at once, for example when the scope is owned but an unscoped internal package is still reachable through a public upstream; that is not a contradiction.",
+    "security_impact": "Raises \"Dependency confusion / malicious dependency\" when false: an unscoped internal name, or a scope someone else can publish under, lets an attacker publish a higher-versioned public package that builds install (ATT&CK T1195.001).",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Inspect .npmrc for the @org scope binding to the private registry only and confirm a committed lockfile is present.",
-        "command": "cat .npmrc; ls package-lock.json yarn.lock poetry.lock",
+        "instruction": "Inspect .npmrc (or the registry configuration) for each internal scope bound to the private registry.",
+        "command": "grep -nE '^@[^:]+:registry=' .npmrc",
         "file_path": ".npmrc",
-        "expected_output": ".npmrc maps @org scope to the private registry only, no public fallback for internal scopes; lockfile present and committed (secure) vs unscoped names + public-fallback registry (insecure)",
-        "source": "Snyk — Detect and prevent dependency confusion attacks on npm"
+        "navigation": null,
+        "expected_output": "Each internal scope (for example @org:registry=https://registry.internal.example/) points at the private registry (secure) vs internal packages unscoped, or no binding for the internal scope (insecure)",
+        "source": "npm Docs — scope (Associating a scope with a registry)"
       },
       {
         "type": "process_audit",
-        "instruction": "Confirm the internal scope is claimed/owned on the public registry so an attacker cannot publish under the same scope.",
+        "instruction": "Confirm the organisation owns each internal scope on the public registry: on npm, an organisation or user account with the scope's name that belongs to you.",
         "command": null,
         "file_path": null,
-        "navigation": null,
-        "expected_output": "Internal @org scope owned on the public registry (secure) vs scope unclaimed (insecure)",
-        "source": "Snyk — Detect and prevent dependency confusion attacks on npm"
+        "navigation": "https://www.npmjs.com/org/<scope>",
+        "expected_output": "The scope's organisation exists and is yours (secure) vs the scope is unclaimed or owned by someone else (insecure)",
+        "source": "npm Docs — About scopes"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
       true,
       false
+    ]
+  },
+  {
+    "option_name": "internal_names_public_resolution_permitted",
+    "option_description": "Whether a public registry can supply an internal package name to builds that resolve through this registry: fallback to a public registry on a miss, a merged, virtual or group repository that serves the highest version across private and public members, or a public upstream with no exclude or routing rule for internal names. How to answer this pair: internal_packages_scoped_no_public_fallback covers the scope (scoped names, bound to the private registry, owned on the public registry); internal_names_public_resolution_permitted covers whether a public source can still serve an internal name. Answer each on its own evidence. Both can be true at once, for example when the scope is owned but an unscoped internal package is still reachable through a public upstream; that is not a contradiction.",
+    "security_impact": "Raises \"Dependency confusion / malicious dependency\" when true: an attacker publishes a higher-versioned package under an internal name on a public registry, and builds that resolve through this registry install it and run its code (ATT&CK T1195.001).",
+    "how_to_obtain": [
+      {
+        "type": "gui",
+        "instruction": "Artifactory: open each virtual repository that builds resolve through and list its members. For every remote member that points at a public registry, check the exclude patterns (on the remote or on the virtual repository) for the internal names and scopes. Priority Resolution alone does not keep internal names off: when a name is missing from the priority members, Artifactory merges metadata from the other members.",
+        "command": null,
+        "file_path": null,
+        "navigation": "Artifactory: Administration > Repositories (Virtual tab) > repository > Selected Repositories; each remote repository's Include and Exclude Patterns",
+        "expected_output": "Every public remote member excludes the internal names, or there is no public remote member (answer false) vs a public remote member with no exclude pattern for the internal names (answer true). Example: an npm virtual repository with a local member and a remote member for registry.npmjs.org, and no exclude pattern for the internal scope, answers true.",
+        "source": "JFrog Artifactory documentation — Virtual Repositories"
+      },
+      {
+        "type": "gui",
+        "instruction": "Nexus Repository: open each group repository that builds resolve through. For every proxy member that points at a public registry, check that a routing rule blocking the internal names is applied to it.",
+        "command": null,
+        "file_path": null,
+        "navigation": "Nexus Repository: Settings > Repositories (group members); Settings > Routing Rules",
+        "expected_output": "Each public proxy member has a BLOCK routing rule that matches the internal names (answer false) vs a public proxy member with no such rule (answer true): the group merges package metadata from all members, so a higher version from a public member can be chosen.",
+        "source": "Sonatype Nexus Repository documentation — Routing Rules"
+      }
+    ],
+    "value_type": "boolean",
+    "typical_values": [
+      false,
+      true
     ]
   },
   {
@@ -945,7 +1043,7 @@
   },
   {
     "option_name": "unpatched_known_rce_cve",
-    "option_description": "Negative-polarity attribute: true (insecure) when the self-hosted repo/registry instance (GitLab/Artifactory) runs a version affected by a known, actively-exploited RCE CVE (e.g. in CISA KEV / vendor advisory) that has not been remediated.",
+    "option_description": "Whether the self-hosted repository or registry instance (for example GitLab or Artifactory) runs a version affected by a known, actively exploited remote-code-execution vulnerability (for example in CISA KEV or a vendor advisory) that has not been remediated.",
     "security_impact": "One of the OR-triggers for the exposure \"Network exposure / self-hosted runner & unpatched instance\" — fires when unpatched_known_rce_cve is true, because an actively-exploited unremediated RCE leaves the supply-chain root remotely exploitable (ATT&CK T1190).",
     "how_to_obtain": [
       {

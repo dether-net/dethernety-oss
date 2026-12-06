@@ -5,25 +5,28 @@
       "pull_request_target_with_untrusted_checkout": {
         "type": "boolean",
         "title": "pull_request_target Checks Out Untrusted PR Head",
-        "description": "Interpreted: a workflow uses the on: pull_request_target trigger AND checks out the untrusted PR head (github.event.pull_request.head.ref/.sha) while secrets and a writable GITHUB_TOKEN are available to the job. This is the canonical Poisoned Pipeline Execution path — fork-contributor code runs on the runner with the base repo's privileges (OWASP CICD-SEC-4). The assessor sets this true when a pull_request_target workflow both checks out the PR head and exposes secrets; false when pull_request_target is avoided, or used read-only and never checking out/executing untrusted head code.",
-        "default": false
+        "description": "Whether a workflow uses the on: pull_request_target trigger and checks out the untrusted pull request head (github.event.pull_request.head.ref or .sha) while secrets and a writable GITHUB_TOKEN are available to the job. This is the main poisoned pipeline execution path: code from a fork contributor runs on the runner with the base repository's privileges (OWASP CICD-SEC-4). True when a pull_request_target workflow both checks out the pull request head and exposes secrets; false when pull_request_target is not used, or is used read-only and never checks out or runs code from the pull request head. Secure value false."
       },
       "untrusted_input_in_run_step": {
         "type": "boolean",
         "title": "Untrusted Context Interpolated Into run: Step",
-        "description": "Interpreted: attacker-controllable context (github.event.* — PR title, branch/head ref name, issue/comment body) is interpolated directly into a run: shell step (e.g. ${{ github.event.pull_request.title }} inlined into a command), allowing shell command injection that executes on the runner with pipeline privileges. The assessor sets this true when any run: block inlines untrusted github.event.* values; false when untrusted context is bound to an env: variable and referenced as \"$VAR\" inside the script. Modelled as an interpreted boolean (not a raw-string regex) so it is polarity-safe — the secure env-var form does not false-fire.",
-        "default": false
+        "description": "Whether attacker-controllable context (github.event.* values such as a pull request title, a branch or head ref name, or an issue or comment body) is interpolated directly into a run: shell step, for example ${{ github.event.pull_request.title }} inlined into a command. This allows shell command injection that runs on the runner with the pipeline's privileges. True when any run: block inlines an untrusted github.event.* value; false when untrusted context is bound to an env: variable and referenced as \"$VAR\" inside the script. Secure value false."
       },
       "third_party_actions_pinned_to_commit_sha": {
         "type": "boolean",
         "title": "Third-Party Actions Pinned to Commit SHA",
-        "description": "Interpreted: every third-party GitHub Action referenced in workflows (uses:) is pinned to a full-length 40-char commit SHA rather than a mutable tag/branch (@v4, @main, @latest). True when all action references are SHA-pinned (immutable); false when any is a mutable tag/branch that a compromised or hijacked upstream maintainer can repoint to malicious code — the tj-actions/changed-files supply-chain compromise (CVE-2025-30066). The assessor evaluates the raw uses: directives and reports this boolean; do not pattern-match the composite reference string. Fires on the insecure (unpinned) config.",
+        "description": "Whether every third-party action the workflows run, including actions called from composite actions and other actions (transitive references), resolves to a full-length commit SHA, in the uses: line or in an actions lockfile (.github/workflows/actions.lock). The SHA must be a commit of the action's own repository, not an impostor commit that exists only in its fork network: GitHub resolves such a commit under the original repository's name. A Docker container action's image: reference, and a docker:// image named in a uses: line, count as nested references and must be pinned to a digest (@sha256:...), not a tag. True when every reference, nested ones included, is pinned this way; false when any of them is a mutable tag or branch (@v4, @main, @latest), a commit from a fork, or an image tag, which a compromised or hijacked upstream can repoint to malicious code, as in the tj-actions/changed-files compromise (CVE-2025-30066).",
         "default": false
+      },
+      "build_time_downloads_checksum_verified": {
+        "type": "boolean",
+        "title": "Build-Time Downloads Checksum-Verified",
+        "description": "Whether every script, tool or binary that a job step or an action fetches from a third party at run time and executes is checked against a pinned checksum or digest before it runs. A pinned checksum is one kept in the pipeline's own repository or workflow, not one stored inside a third-party action the pipeline uses, and not one fetched at run time from the download's origin, which an attacker who replaces the file can replace too. Package installs are answered on frozen_lockfile_with_integrity_hashes, actions on third_party_actions_pinned_to_commit_sha, and images on artifact_references_immutable_digest_pinned, except a Docker action's image:, which is answered on third_party_actions_pinned_to_commit_sha; this attribute covers every other download. True when every such download is checked against a pinned checksum, or there are none; false when any is fetched and run unverified, such as curl ... | bash or an action or orb that downloads its uploader at run time, as in the Codecov Bash Uploader compromise (2021)."
       },
       "artifact_references_immutable_digest_pinned": {
         "type": "boolean",
         "title": "Artifact References Pinned to Immutable Digest",
-        "description": "Shared workspace vocabulary: artifacts and external references consumed and deployed by the pipeline (container base images, deploy manifests, actions, dependencies) are referenced by an immutable content digest (e.g. image@sha256:...) rather than a mutable tag that an attacker or upstream can repoint to a substituted build output. True when all such references are digest-pinned; false when any resolves through a mutable tag the publisher can move — so a tampered or substituted artifact transparently reaches production under the same reference (mutable-artifact substitution; OWASP CICD-SEC-9 / T1195.002). Fires on the insecure (unpinned) config.",
+        "description": "Whether artifacts and external references consumed and deployed by the pipeline (container base images, deploy manifests, actions, dependencies) are referenced by an immutable content digest (e.g. image@sha256:...) rather than a mutable tag that an attacker or upstream can repoint to a substituted build output. Otherwise a tampered or substituted artifact reaches production under the same reference (OWASP CICD-SEC-9). True when all such references are digest-pinned; false when any resolves through a mutable tag the publisher can move.",
         "default": false
       },
       "third_party_action_policy": {
@@ -35,41 +38,45 @@
           "verified_and_sha_pinned"
         ],
         "title": "Org/Repo Allowed-Actions Policy",
-        "description": "Org/repo Actions permissions policy governing which external actions may execute. 'allow_all' (Allow all actions and reusable workflows, no SHA-pin requirement) lets any marketplace, typosquatted, or repointed action run in the pipeline — the insecure value this rule fires on. 'verified_and_sha_pinned' (Allow select actions + 'Require actions pinned to full length commit SHA') is the secure baseline; 'verified_only' / 'selected_allowlist' are intermediate restrictions. From dossier 'allowed-actions allowlist policy' (gh api repos/{owner}/{repo}/actions/permissions/selected-actions)."
+        "description": "The organisation or repository Actions permissions policy that governs which external actions may run. 'allow_all' (Allow all actions and reusable workflows, with no SHA-pin requirement) lets any marketplace, typosquatted or repointed action run in the pipeline, and raises the exposure. 'verified_and_sha_pinned' (Allow select actions, plus 'Require actions to be pinned to a full-length commit SHA') is the secure baseline; 'verified_only' and 'selected_allowlist' are intermediate restrictions."
       },
       "frozen_lockfile_with_integrity_hashes": {
         "type": "boolean",
         "title": "Frozen Lockfile With Integrity Hashes",
-        "description": "Interpreted boolean: true when build-time dependencies resolve from a committed lockfile (e.g. pnpm-lock.yaml / package-lock.json) carrying per-package integrity= digests AND CI installs with --frozen-lockfile / npm ci (no unpinned semver ranges resolved at build time), so transitive dependencies cannot be silently substituted by a moved/republished upstream package. False — no lockfile, unpinned ranges, or installs that mutate the lockfile — lets a higher-version public typosquat or a substituted mutable dependency be pulled into the build (dependency confusion; OWASP CICD-SEC-3). Assessor verifies via the dossier 'dependency pinning + lockfile integrity' inspect (ls lockfiles + grep integrity + confirm --frozen-lockfile/ci). Modelled as an interpreted boolean rather than a raw-string match. Fires on the insecure config.",
+        "description": "Whether build-time dependencies resolve from a committed lockfile (e.g. pnpm-lock.yaml / package-lock.json) carrying per-package integrity= digests and CI installs with --frozen-lockfile / npm ci, so no unpinned semver range is resolved at build time and transitive dependencies cannot be silently substituted by a moved or republished upstream package. True when all of this holds; false when there is no lockfile, ranges are unpinned, or installs can change the lockfile, which lets a higher-version public typosquat or a substituted mutable dependency into the build (dependency confusion; OWASP CICD-SEC-3).",
         "default": false
       },
       "internal_scope_registry_namespace_claimed": {
         "type": "boolean",
-        "title": "Internal Scope Pinned to Private Registry and Claimed Publicly",
-        "description": "Interpreted boolean: true when internal package names/scopes resolve from the private registry only (scoped .npmrc / registry config pinning the internal @scope to the private host, and the namespace is claimed/reserved on the public registry) so a build never falls back to a public-registry resolution for an internal name. False — public-registry resolution permitted for internal package names, or the internal scope is unclaimed publicly — is the core dependency-confusion exposure: an attacker publishes a higher-version package under the same name on the public registry and the resolver prefers it.",
+        "title": "Internal Scope Claimed on Public Registry",
+        "description": "Whether the scope or namespace used for internal package names (for example the npm scope @org) is claimed or reserved by the organisation on the public registry, so no one else can publish a package under it. Whether a public registry can supply internal names to the build is answered on internal_names_public_resolution_permitted. True when every internal scope is claimed on the public registry; false when internal packages are unscoped or an internal scope is unclaimed, so an attacker can publish a higher-version package under that name on the public registry.",
         "default": false
+      },
+      "internal_names_public_resolution_permitted": {
+        "type": "boolean",
+        "title": "Internal Names Public Resolution Permitted",
+        "description": "Whether a public registry can supply an internal package name to builds that resolve through this element. True when any of these applies: the registry falls back to a public registry when an internal name is not found; a merged, virtual or group repository, or a client given several indexes (such as pip with --extra-index-url), serves the highest version of a name across private and public sources; or a public upstream or member is configured and no exclude or routing rule keeps internal names off it. False when none applies; a registry with no public upstream or member answers false. Secure value false. Whether the internal scope is claimed on the public registry is answered on internal_scope_registry_namespace_claimed. When the registry is drawn as its own element, copy its answer, unless the pipeline itself configures resolution (a CI-injected .npmrc or pip.conf, or an --extra-index-url): then answer for what the pipeline configures. Where the registry is not drawn, answer for the registry the pipeline resolves through."
       },
       "dependency_vulnerability_scanning_enabled": {
         "type": "boolean",
         "title": "Dependency / SCA Vulnerability Scanning Enabled",
-        "description": "Interpreted boolean (aligned to the workspace-canonical name): true when CI runs software-composition-analysis / SBOM + dependency-vulnerability scanning on resolved dependencies (e.g. an SCA gate that fails the build on known-malicious or vulnerable packages). False leaves a malicious or vulnerable substituted dependency undetected after resolution — a secondary trigger that, absent pinning/namespace controls, removes the last detection layer for dependency-chain abuse (OWASP CICD-SEC-3)."
+        "description": "Whether CI runs software-composition-analysis / SBOM and dependency-vulnerability scanning on resolved dependencies (e.g. an SCA gate that fails the build on known-malicious or vulnerable packages). Without it a malicious or vulnerable substituted dependency goes undetected after resolution; where pinning and namespace controls are also missing, the last detection layer for dependency-chain abuse is gone (OWASP CICD-SEC-3). True when an enforcing scan gate runs in CI; false when none does."
       },
       "github_token_write_scope_granted": {
         "type": "boolean",
         "title": "GITHUB_TOKEN Granted Broad Write Scope",
-        "description": "Interpreted assessment of the workflow GITHUB_TOKEN 'permissions' block: true when the job-level token is granted broad write scope — permissions omitted (broad default), 'contents: write', or 'write-all' — rather than the least-privilege 'contents: read' at workflow top level with elevation per-job only where needed. A standing write token lets a compromised step push code, mint releases, or move tags (OWASP CICD-SEC-2). Modelled as an interpreted boolean rather than a substring match on the raw permissions directive so the trigger is polarity-safe; the assessor reads .github/workflows/*.yml 'permissions:' blocks. Subsumes the prior github_token_permissions_scope contextual enum.",
-        "default": false
+        "description": "Whether the workflow GITHUB_TOKEN is granted broad write scope: permissions omitted while the enterprise, organisation or repository default is the permissive read-and-write setting, 'contents: write', or 'write-all', rather than least-privilege 'contents: read' at the workflow top level with elevation per job only where needed. A standing write token lets a compromised step push code, create releases or move tags (OWASP CICD-SEC-2). True when the effective token scope is broad write; false when it is least privilege. Secure value false."
       },
       "cicd_pipeline_identity_per_environment_no_long_lived_keys": {
         "type": "boolean",
         "title": "Per-Environment Federated Identity, No Long-Lived Keys",
-        "description": "Shared-workspace attestation: true when the pipeline authenticates to cloud providers via short-lived, per-environment OIDC-federated identity (id-token: write + role-to-assume, trust policy pinning repository/ref/environment claims) and stores NO long-lived cloud access keys as CI secrets. Fires (is_false) when long-lived keys (e.g. aws-access-key-id/aws-secret-access-key) are stored in secrets and passed to the job — standing credentials that persist and leak (Codecov-style exfiltration; OWASP CICD-SEC-6).",
+        "description": "Whether the pipeline authenticates to cloud providers via short-lived, per-environment OIDC-federated identity (id-token: write + role-to-assume, trust policy pinning repository/ref/environment claims) and stores no long-lived cloud access keys as CI secrets. Long-lived keys are standing credentials that persist and leak (Codecov-style exfiltration; OWASP CICD-SEC-6). True when the pipeline gets its cloud credentials through federation and stores no long-lived cloud keys; false when long-lived keys (e.g. aws-access-key-id/aws-secret-access-key) are stored in secrets and passed to the job.",
         "default": false
       },
       "least_privilege_access_enforced": {
         "type": "boolean",
         "title": "Pipeline Identity Scoped to Least Privilege",
-        "description": "Shared-workspace attestation: true when the pipeline identity and its cloud role are scoped to the minimum privileges required for the deploy, with no over-broad role bindings or wildcard cloud permissions attached to the federated/CI identity. Fires (is_false) when the pipeline identity carries standing privilege beyond what the build/deploy needs, enabling additional-role abuse from a compromised step."
+        "description": "Whether the pipeline identity and its cloud role are scoped to the minimum privileges required for the deploy, with no over-broad role bindings or wildcard cloud permissions attached to the federated/CI identity. True when the identity is scoped to least privilege; false when it carries standing privilege beyond what the build or deploy needs, so a compromised step can abuse the extra role."
       },
       "secrets_masked_in_logs": {
         "type": "boolean",
@@ -96,63 +103,62 @@
       "artifact_supply_chain_signed_provenance_verified": {
         "type": "boolean",
         "title": "Signed Build Provenance Produced and Verified at Deploy",
-        "description": "Interpreted: the pipeline generates signed, non-falsifiable SLSA in-toto build provenance for every artifact AND deploy admission verifies that provenance + signature against a pinned identity/issuer before promotion (e.g. actions/attest-build-provenance + cosign verify / Sigstore policy-controller ClusterImagePolicy). True when provenance is both produced at build and verified at the deploy gate; false when artifacts are unsigned unverifiable blobs or admission accepts them without a cosign verify / policy gate. The insecure (false) state is the SolarWinds build-system tampering / improper artifact integrity validation class (OWASP CICD-SEC-9).",
+        "description": "Whether the pipeline generates signed, non-falsifiable SLSA in-toto build provenance for every artifact and deploy admission verifies that provenance and signature against a pinned identity/issuer before promotion (e.g. actions/attest-build-provenance + cosign verify / Sigstore policy-controller ClusterImagePolicy). The missing check is the SolarWinds build-system tampering / improper artifact integrity validation class (OWASP CICD-SEC-9). True when provenance is both produced at build and verified at the deploy gate; false when artifacts are unsigned, unverifiable blobs or admission accepts them without a cosign verify / policy gate.",
         "default": false
       },
       "required_signatures_enforced_on_deploy_ref": {
         "type": "boolean",
         "title": "Required Signatures Enforced on Deploy Ref",
-        "description": "Interpreted: only cryptographically signed commits/artifacts may reach the protected deploy ref, anchoring provenance to a verified identity — branch-protection required_signatures.enabled on the protected deploy ref AND/OR a deploy-admission signature gate (cosign verify) that blocks unsigned artifacts. True when an enforcing signature/admission gate is in place; false/unset when unsigned or forged commits/artifacts are accepted to feed the build and reach production (Invalid Code Signature, T1036.001). Verified via gh api repos/{owner}/{repo}/branches/{branch}/protection --jq '.required_signatures.enabled' plus the deploy-admission verify step.",
+        "description": "Whether only cryptographically signed commits or artifacts may reach the protected deploy ref, anchoring provenance to a verified identity: branch-protection required_signatures.enabled on the protected deploy ref, a deploy-admission signature gate (cosign verify) that blocks unsigned artifacts, or both. True when an enforcing signature or admission gate is in place; false or unset when unsigned or forged commits or artifacts are accepted to feed the build and reach production.",
         "default": false
       },
       "deploy_ref_protected_branch_only": {
         "type": "boolean",
         "title": "Deploy Ref Reachable Only Via Protected Branch",
-        "description": "Whether the deploy branch is reachable only via the protected-branch flow (PR + protection), so unreviewed code cannot land directly. Insecure (false) when direct pushes to the deploy ref are possible (deployment_branch_policy not restricting to the protected branch). Verified via gh api repos/{owner}/{repo}/branches/{branch}/protection.",
+        "description": "Whether the deploy branch is reachable only via the protected-branch flow (PR + protection), so unreviewed code cannot land directly. Insecure (false) when direct pushes to the deploy ref are possible (deployment_branch_policy not restricting to the protected branch).",
         "default": false
       },
       "deploy_required_reviewers_configured": {
         "type": "boolean",
         "title": "Deployment Environment Required Reviewers Configured",
-        "description": "Whether the production deployment environment has required_reviewers (environment-scoped approval) configured so privileged deploys are gated. Insecure (false) when the environment has empty protection_rules and prod secrets are available to any branch/workflow. Verified via gh api repos/{owner}/{repo}/environments/production protection_rules.required_reviewers.",
+        "description": "Whether the production deployment environment has required_reviewers (environment-scoped approval) configured so privileged deploys are gated. Insecure (false) when the environment has empty protection_rules and prod secrets are available to any branch/workflow.",
         "default": false
       },
       "required_approving_review_count": {
         "type": "integer",
         "title": "Required Approving Review Count",
-        "description": "Branch-protection required_pull_request_reviews.required_approving_review_count on the protected deploy branch. Insecure when < 1 (no required PR reviews), letting a single compromised identity land unreviewed code the pipeline builds and ships. Secure baseline >= 1 (ideally 2) with code-owner reviews. Verified via gh api repos/{owner}/{repo}/branches/{branch}/protection.",
+        "description": "Branch-protection required_pull_request_reviews.required_approving_review_count on the protected deploy branch. Insecure when < 1 (no required PR reviews), letting a single compromised identity land unreviewed code the pipeline builds and ships. Secure baseline >= 1 (ideally 2) with code-owner reviews.",
         "minimum": 0
       },
       "required_status_checks_strict": {
         "type": "boolean",
         "title": "Strict Required Status Checks on Deploy Branch",
-        "description": "Branch-protection required_status_checks.strict on the deploy branch — merges require passing, up-to-date CI gates. Insecure (false) when status checks are absent/advisory, so untested or failing code can bypass the pipeline into the deploy branch. Verified via gh api repos/{owner}/{repo}/branches/{branch}/protection --jq '.required_status_checks'."
+        "description": "Branch-protection required_status_checks.strict on the deploy branch — merges require passing, up-to-date CI gates. Insecure (false) when status checks are absent/advisory, so untested or failing code can bypass the pipeline into the deploy branch."
       },
       "force_pushes_allowed_on_deploy_ref": {
         "type": "boolean",
         "title": "Force Pushes Allowed on Deploy Ref",
-        "description": "Branch-protection allow_force_pushes.enabled on the deploy branch. Insecure (true) when history can be rewritten on the protected ref, defeating change control and letting unreviewed history reach the build. Secure baseline false. Verified via gh api repos/{owner}/{repo}/branches/{branch}/protection --jq '.allow_force_pushes.enabled'."
+        "description": "Branch-protection allow_force_pushes.enabled on the deploy branch. True when force pushes are allowed, so history on the protected ref can be rewritten, defeating change control and letting unreviewed history reach the build; false when force pushes are blocked. Secure value false."
       },
       "branch_protection_enforced_for_admins": {
         "type": "boolean",
         "title": "Branch Protection Enforced for Admins",
-        "description": "Branch-protection enforce_admins.enabled on the deploy branch — protection rules apply to admins too. Insecure (false) when admins bypass review/checks and push directly to the deploy ref. Modelled positive-secure (true = protection applies) so the insecure firing state is is_false. Verified via gh api repos/{owner}/{repo}/branches/{branch}/protection --jq '.enforce_admins.enabled'."
+        "description": "Branch-protection enforce_admins.enabled on the deploy branch: protection rules apply to admins too. True when protection applies to admins; false when admins can bypass review and checks and push directly to the deploy ref."
       },
       "deployment_environment_protection_configured": {
         "type": "boolean",
         "title": "Deployment Environment Protection Configured",
-        "description": "Whether the production deployment environment has protection rules (deployment_branch_policy restricting to the protected branch, with environment-scoped secrets). Insecure (false) when prod can be deployed from any branch/workflow with no environment gate. Verified via gh api repos/{owner}/{repo}/environments/production."
+        "description": "Whether the production deployment environment has protection rules (deployment_branch_policy restricting to the protected branch, with environment-scoped secrets). Insecure (false) when prod can be deployed from any branch/workflow with no environment gate."
       },
       "self_hosted_runner_used": {
         "type": "boolean",
         "title": "Self-Hosted Runner In Use",
-        "description": "Whether any workflow targets a self-hosted runner (runs-on: self-hosted) rather than GitHub-hosted runners. Self-hosted runners are the precondition for runner-compromise and persistent-foothold risk; on GitHub-hosted runners the host is disposable and managed, so this exposure does not apply. Assessor: grep -rn 'runs-on:.*self-hosted' .github/workflows/ (any match => true).",
-        "default": false
+        "description": "Whether any workflow targets a self-hosted runner (runs-on: self-hosted) rather than a GitHub-hosted runner. A self-hosted runner is the precondition for runner compromise and a persistent foothold; a GitHub-hosted runner is a fresh, isolated machine for each job, so the runner exposure does not apply. A self-hosted runner is not a finding on its own: answer as it is, and the runner's other settings decide whether the exposure is raised. True when any workflow runs on a self-hosted runner; false when every job runs on GitHub-hosted runners. Secure value false."
       },
       "runner_ephemeral_jit": {
         "type": "boolean",
         "title": "Self-Hosted Runner Is Ephemeral / JIT",
-        "description": "Whether the self-hosted runner is ephemeral / just-in-time (registered per-job via run.sh --jitconfig and torn down after one job) rather than a persistent, reused host. A persistent runner (false) lets untrusted PR code that compromises one job persist as a privileged foothold for subsequent builds (OWASP CICD-SEC-4). Secure value: true. Assessor verifies the runner registration mode (org/repo Actions runner config; --ephemeral / JIT). Fires when a self-hosted runner is NOT ephemeral."
+        "description": "Whether the self-hosted runner is ephemeral / just-in-time (registered per job via run.sh --jitconfig and torn down after one job) rather than a persistent, reused host. A persistent runner lets untrusted PR code that compromises one job persist as a privileged foothold for subsequent builds (OWASP CICD-SEC-4). True when the runner is ephemeral or JIT; false when a self-hosted runner persists across jobs."
       },
       "repository_visibility": {
         "type": "string",
@@ -162,47 +168,49 @@
           "private"
         ],
         "title": "Repository Visibility",
-        "description": "Visibility of the repository whose workflows the self-hosted runner serves. A public repo accepts pull requests from arbitrary external contributors, so attacker-authored PR code can run on (and compromise) the runner — the highest-blast-radius case for a self-hosted runner. Insecure (firing) value when combined with a self-hosted runner: public."
+        "description": "Visibility of the repositories this element stands for: public, internal or private. Public means readable by anyone with no account, or with an account anyone can create: a host where anyone can register and then read the repositories answers public, not internal. Internal means readable only by signed-in members of the organisation, enterprise or instance, on a host where not just anyone can get an account. Private means readable only by accounts given access. If any repository this element stands for is public, answer public; where you can, draw a host with mixed visibility as separate elements. For a CI/CD pipeline: answer for the repositories whose workflows this pipeline runs. Where the CI runs on the repository host, a public repository by default also exposes its pipeline runs and logs: GitHub shows them to any signed-in account, and GitLab shows them to everyone unless the project's Project-based pipeline visibility setting is cleared. A public repository accepts pull requests from anyone, so code from such a pull request can run on a self-hosted runner that serves the repository."
       },
       "egress_default_deny_enforced": {
         "type": "boolean",
         "title": "Runner Egress Default-Deny Enforced",
-        "description": "Shared workspace attribute: whether the runner's outbound network is default-deny (e.g. step-security/harden-runner with egress-policy: block, or a host/network policy on the self-hosted runner) so only explicitly allowed destinations are reachable. Secure value: true. When false, a poisoned build step on the runner has an open path to exfiltrate secrets or reach attacker C2 (OWASP CICD-SEC-4; T1567). Fires (with a self-hosted runner) when egress is NOT default-deny.",
+        "description": "Whether the runner's outbound network is default-deny (e.g. step-security/harden-runner with egress-policy: block, or a host/network policy on the self-hosted runner) so only explicitly allowed destinations are reachable. Open egress gives a poisoned build step a path to exfiltrate secrets or reach attacker command and control (OWASP CICD-SEC-4). True when egress is default-deny; false when it is not, which raises the exposure where a self-hosted runner is used.",
         "default": false
       },
       "app_tier_egress_destination_allowlisted": {
         "type": "boolean",
         "title": "Runner Egress Destinations Allowlisted",
-        "description": "Shared workspace attribute: whether the runner's permitted outbound destinations are constrained to a known FQDN/registry allowlist (package mirrors, container registries, the GitHub API) rather than arbitrary internet hosts. Secure value: true. Complements default-deny: even with deny-by-default, an over-broad allowlist re-opens the exfiltration path. Fires (with a self-hosted runner) when egress destinations are NOT allowlisted."
+        "description": "Whether the runner's permitted outbound destinations are constrained to a known FQDN/registry allowlist (package mirrors, container registries, the GitHub API) rather than arbitrary internet hosts. This complements default-deny: even with deny-by-default, an over-broad allowlist re-opens the exfiltration path. True when egress destinations are allowlisted; false when they are not, which raises the exposure where a self-hosted runner is used."
       },
       "pipeline_run_audit_logging_enabled": {
         "type": "boolean",
         "title": "Pipeline Run Audit Logging Enabled",
-        "description": "Attested true when workflow runs, deployment approvals, secret access, and runner-registration events are captured in the pipeline/org audit log. False fires this exposure: a build-system compromise goes unlogged, so it is undetectable and unreconstructable (OWASP CICD-SEC-10; NIST SP 800-92). Assessor verifies via the org audit-log API (e.g. gh api /orgs/{org}/audit-log) returning recent workflow/deploy/secret events.",
+        "description": "Attested true when workflow runs, deployment approvals, secret access, and runner-registration events are captured in the pipeline/org audit log. False fires this exposure: a build-system compromise goes unlogged, so it is undetectable and unreconstructable (OWASP CICD-SEC-10; NIST SP 800-92).",
         "default": false
       },
       "logs_stored_on_separate_system": {
         "type": "boolean",
         "title": "Logs Stored Off-Box on Separate System",
-        "description": "Attested true when the pipeline audit log is streamed off-box to an external system (SIEM / log-archive) the build infrastructure cannot tamper with. False fires this exposure: on-box-only logs are wiped or altered by the same compromise that produced them, defeating post-incident reconstruction. Shared workspace vocabulary — keep the name aligned across components."
+        "description": "Attested true when the pipeline audit log is streamed off-box to an external system (SIEM / log-archive) the build infrastructure cannot tamper with. False fires this exposure: on-box-only logs are wiped or altered by the same compromise that produced them, defeating post-incident reconstruction."
       },
       "centralized_log_aggregation": {
         "type": "boolean",
         "title": "Centralized Log Aggregation",
-        "description": "Attested true when pipeline logs are streamed into a centralized SIEM/aggregation platform for correlation and alerting rather than living only in per-repo run logs. False fires this exposure: scattered, uncorrelated logs mean a cross-repo build-system compromise is not surfaced. Shared workspace vocabulary."
+        "description": "Attested true when pipeline logs are streamed into a centralized SIEM/aggregation platform for correlation and alerting rather than living only in per-repo run logs. False fires this exposure: scattered, uncorrelated logs mean a cross-repo build-system compromise is not surfaced."
       },
       "security_events_fully_logged": {
         "type": "boolean",
         "title": "Security Events Fully Logged",
-        "description": "Attested true when security-relevant pipeline events — deployment approvals, secret access, runner registration/de-registration, permission changes — are fully captured (not just job pass/fail). False fires this exposure: the high-value events an attacker abuses are invisible. Shared workspace vocabulary."
+        "description": "Attested true when security-relevant pipeline events — deployment approvals, secret access, runner registration/de-registration, permission changes — are fully captured (not just job pass/fail). False fires this exposure: the high-value events an attacker abuses are invisible."
       },
       "access_audit_trail_enabled": {
         "type": "boolean",
         "title": "Actor-Attributed Access Audit Trail Enabled",
-        "description": "Attested true when who triggered, approved, or accessed each workflow run / secret is recorded with actor identity in a retained audit trail. False fires this exposure: there is no record of who drove a deploy, so a compromised identity cannot be traced. Shared workspace vocabulary."
+        "description": "Attested true when who triggered, approved, or accessed each workflow run / secret is recorded with actor identity in a retained audit trail. False fires this exposure: there is no record of who drove a deploy, so a compromised identity cannot be traced."
       },
       "log_retention_days": {
         "type": "integer",
+        "minimum": 0,
+        "maximum": 3650,
         "title": "Audit Log Retention (Days)",
         "description": "Number of days the pipeline audit log is retained off-box. Below ~90 days a build-system compromise that dwells (SolarWinds-style) is unreconstructable because the relevant events have already aged out. Fires this exposure when retention is shorter than the 90-day floor."
       }
@@ -211,10 +219,12 @@
       "pull_request_target_with_untrusted_checkout",
       "untrusted_input_in_run_step",
       "third_party_actions_pinned_to_commit_sha",
+      "build_time_downloads_checksum_verified",
       "artifact_references_immutable_digest_pinned",
       "third_party_action_policy",
       "frozen_lockfile_with_integrity_hashes",
       "internal_scope_registry_namespace_claimed",
+      "internal_names_public_resolution_permitted",
       "dependency_vulnerability_scanning_enabled",
       "github_token_write_scope_granted",
       "cicd_pipeline_identity_per_environment_no_long_lived_keys",
@@ -368,7 +378,20 @@
             "elements": [
               {
                 "type": "Control",
+                "scope": "#/properties/build_time_downloads_checksum_verified"
+              },
+              {
+                "type": "Control",
                 "scope": "#/properties/frozen_lockfile_with_integrity_hashes"
+              }
+            ]
+          },
+          {
+            "type": "HorizontalLayout",
+            "elements": [
+              {
+                "type": "Control",
+                "scope": "#/properties/internal_names_public_resolution_permitted"
               },
               {
                 "type": "Control",

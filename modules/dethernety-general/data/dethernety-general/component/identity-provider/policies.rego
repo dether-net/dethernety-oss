@@ -14,19 +14,25 @@ _signing_key_compromise_golden_token_golden_saml_def := {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
             "value": "T1606.002",
-            "attributes": {}
+            "attributes": {
+                "justification": "An adversary may utilize [Private Keys](https://attack.mitre.org/techniques/T1552/004) to compromise an organization's token-signing certificate to create forged SAML tokens. If the adversary has sufficient permissions to establish a new federation trust with their own Active Directory Federation Services (AD FS) server, they may instead generate their own trusted token-signing certificate. For forged non-SAML tokens such as OIDC JWTs, the parent T1606 is the fit."
+            }
         },
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
             "value": "T1484.002",
-            "attributes": {}
+            "attributes": {
+                "justification": "Instead, an adversary can manipulate domain trusts to add their own signing certificate."
+            }
         },
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
             "value": "T1606",
-            "attributes": {}
+            "attributes": {
+                "justification": "Adversaries may forge credential materials that can be used to gain access to web applications or Internet services. Web applications and services (hosted in cloud SaaS environments or on-premise servers) often use session cookies, tokens, or other materials to authenticate and authorize user access. Threat is a compromised/unrotated IdP signing key (or rogue federation trust) letting an attacker forge tokens/SAML assertions for any user (golden SAML/golden token), bypassing MFA across every relying party."
+            }
         }
     ],
     "attack_vector": "NETWORK"
@@ -68,13 +74,9 @@ _lax_redirect_uri_open_redirect_code_theft_def := {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
             "value": "T1528",
-            "attributes": {}
-        },
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1550.001",
-            "attributes": {}
+            "attributes": {
+                "justification": "Adversaries can steal application access tokens as a means of acquiring credentials to access remote systems and resources. A lax or open-redirect redirect_uri on the identity provider sends the OAuth authorization code or token to an attacker-controlled URL, which is exactly the theft of an application access token that T1528 scopes; the Description also places this in the OAuth Authorization Code Grant flow with user action required."
+            }
         }
     ],
     "attack_vector": "NETWORK"
@@ -100,7 +102,9 @@ _jwt_algorithm_confusion_alg_none_rs256_hs256_def := {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
             "value": "T1606",
-            "attributes": {}
+            "attributes": {
+                "justification": "Adversaries may forge credential materials that can be used to gain access to web applications or Internet services. An identity provider that accepts alg:none or RS256->HS256 key-confusion signatures lets an adversary mint new, self-signed JWTs. That is forging web credentials, which T1606 covers, not stealing them; the page separates this from T1539/T1528 because the credentials are new and forged by the adversary. The parent id is correct: a JWT is neither a web cookie (T1606.001) nor a SAML token (T1606.002)."
+            }
         }
     ],
     "attack_vector": "NETWORK"
@@ -137,14 +141,10 @@ _insecure_oauth_flow_authorization_code_interception_without_pkce_def := {
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
-            "value": "T1550.001",
-            "attributes": {}
-        },
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
             "value": "T1528",
-            "attributes": {}
+            "attributes": {
+                "justification": "Adversaries can steal application access tokens as a means of acquiring credentials to access remote systems and resources. Without PKCE, or with Implicit/ROPC grants and no state/nonce, an intercepted authorization code can be redeemed, or a token taken from the front channel, so the adversary obtains the victim's OAuth access token. That is the token theft T1528 covers, and the Description names the Authorization Code Grant flow as its OAuth setting."
+            }
         }
     ],
     "attack_vector": "NETWORK"
@@ -230,7 +230,9 @@ _missing_audience_restriction_cross_rp_token_replay_def := {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
             "value": "T1550.001",
-            "attributes": {}
+            "attributes": {
+                "justification": "Therefore, compromise of the token can grant the adversary access to resources of other sites through a malicious application. An IdP that issues tokens without a per-RP audience lets a validly issued token be replayed at a different relying party; that is the use of an obtained application access token to reach another site's resources, which T1550.001 covers (audience confusion / replay of a validly issued token is the canonical T1550.001 case, as opposed to forged assertions under T1606)."
+            }
         }
     ],
     "attack_vector": "NETWORK"
@@ -264,19 +266,25 @@ _weak_phishable_mfa_and_credential_brute_force_on_the_idp_def := {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
             "value": "T1110",
-            "attributes": {}
+            "attributes": {
+                "justification": "Without knowledge of the password for an account or set of accounts, an adversary may systematically guess the password using a repetitive or iterative mechanism. Password-only IdP and admin logins with no lockout leave the login open to repeated guessing and credential stuffing, which is the act T1110 covers. T1110.004 (Credential Stuffing) is the more precise child."
+            }
         },
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
             "value": "T1621",
-            "attributes": {}
+            "attributes": {
+                "justification": "To circumvent this, adversaries may abuse the automatic generation of push notifications to MFA services such as Duo Push, Microsoft Authenticator, Okta, or similar services to have the user grant access to their account."
+            }
         },
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
             "value": "T1598.003",
-            "attributes": {}
+            "attributes": {
+                "justification": "Adversaries can use phishing kits such as `EvilProxy` and `Evilginx2` to perform adversary-in-the-middle phishing by proxying the connection between the victim and the legitimate website. On a successful login, the victim is redirected to the legitimate website, while the adversary captures their session cookie (i.e., [Steal Web Session Cookie](https://attack.mitre.org/techniques/T1539)) in addition to their username and password. On an IdP with password-only or phishable MFA, an adversary can use a spearphishing link to a cloned or proxied corporate login portal to harvest credentials and session cookies. T1598.003's description covers exactly that act, including AiTM kits that capture cookies and bypass MFA. If this is framed as initial access rather than reconnaissance, T1566.002 fits too."
+            }
         }
     ],
     "attack_vector": "NETWORK"
@@ -300,6 +308,10 @@ weak_phishable_mfa_and_credential_brute_force_on_the_idp[_weak_phishable_mfa_and
 
 weak_phishable_mfa_and_credential_brute_force_on_the_idp[_weak_phishable_mfa_and_credential_brute_force_on_the_idp_def] if {
     not input.breached_password_screening_enabled
+}
+
+weak_phishable_mfa_and_credential_brute_force_on_the_idp[_weak_phishable_mfa_and_credential_brute_force_on_the_idp_def] if {
+    not input.admin_phishing_resistant_mfa_enforced
 }
 
 exposures contains _weak_phishable_mfa_and_credential_brute_force_on_the_idp_def if {
@@ -363,7 +375,9 @@ _over_broad_client_scopes_over_privileged_clients_def := {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
             "value": "T1550.001",
-            "attributes": {}
+            "attributes": {
+                "justification": "Adversaries may use stolen application access tokens to bypass the typical authentication process and access restricted accounts, information, or services on remote systems. Over-broad client scopes mean every token the IdP issues to a full-scope client carries every role, so an adversary who steals one of those tokens and replays it reaches the broad set of federated services the span describes."
+            }
         }
     ],
     "attack_vector": "NETWORK"
@@ -393,13 +407,17 @@ _unencrypted_idp_transport_def := {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
             "value": "T1040",
-            "attributes": {}
+            "attributes": {
+                "justification": "Data captured via this technique may include user credentials, especially those sent over an insecure, unencrypted protocol."
+            }
         },
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
             "value": "T1557",
-            "attributes": {}
+            "attributes": {
+                "justification": "Adversaries may also manipulate DNS and leverage their position in order to intercept user credentials, including access tokens ([Steal Application Access Token](https://attack.mitre.org/techniques/T1528)) and session cookies ([Steal Web Session Cookie](https://attack.mitre.org/techniques/T1539))."
+            }
         }
     ],
     "attack_vector": "ADJACENT"
@@ -437,7 +455,9 @@ _idp_software_exploitation_unpatched_cve_def := {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
             "value": "T1190",
-            "attributes": {}
+            "attributes": {
+                "justification": "Adversaries may attempt to exploit a weakness in an Internet-facing host or system to initially access a network. The weakness in the system can be a software bug, a temporary glitch, or a misconfiguration. An unpatched internet-facing identity provider exploited through a known CVE (auth bypass, redirect bypass, RCE) is exploitation of a software bug in an Internet-facing system, which is exactly T1190's scope."
+            }
         }
     ],
     "attack_vector": "NETWORK"
@@ -493,4 +513,40 @@ idp_availability_dos_single_point_of_failure[_idp_availability_dos_single_point_
 
 exposures contains _idp_availability_dos_single_point_of_failure_def if {
     count(idp_availability_dos_single_point_of_failure) > 0
+}
+
+_administrator_factor_reset_without_strong_identity_verification_def := {
+    "name": "Administrator factor reset without strong identity verification",
+    "description": "A caller who impersonates an administrator to the help desk, or who recovers an administrator account through a weak self-service path, has that administrator's password or MFA factors reset and signs in as the administrator. On an identity provider this gives control of every federated application: the attacker can change sign-on policy, add an identity provider, or assign any account to any application. Help-desk resets of highly privileged users' factors were used this way against Okta customers in 2023.",
+    "type": "misconfiguration",
+    "category": "",
+    "criticality": "high",
+    "score": 8.1,
+    "exploited_by": [
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1566.004",
+            "attributes": {
+                "justification": "A caller who impersonates an administrator phones the help desk and persuades the staff to reset that administrator's password or MFA factors, which is voice phishing aimed at the help desk. The reference covers the help-desk path, not weak self-service recovery."
+            }
+        },
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1684.001",
+            "attributes": {
+                "justification": "The caller poses as the administrator, a person the help desk trusts, so that the help desk resets that administrator's password or MFA factors on the caller's behalf. The reference covers the help-desk path, not weak self-service recovery."
+            }
+        }
+    ],
+    "attack_vector": "NETWORK"
+}
+
+administrator_factor_reset_without_strong_identity_verification[_administrator_factor_reset_without_strong_identity_verification_def] if {
+    not input.admin_factor_reset_requires_strong_verification
+}
+
+exposures contains _administrator_factor_reset_without_strong_identity_verification_def if {
+    count(administrator_factor_reset_without_strong_identity_verification) > 0
 }
