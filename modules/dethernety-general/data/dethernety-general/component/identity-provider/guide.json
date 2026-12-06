@@ -5,22 +5,22 @@
     "security_impact": "Triggers \"Signing-key compromise / golden token / golden SAML\" — one of its OR-conditions — firing when keys_managed_in_hsm_or_kms is false. A disk-resident static signing key an attacker can steal yields golden-token / golden-SAML forgery for any user across every federated RP (T1606.002 / T1649).",
     "how_to_obtain": [
       {
-        "type": "gui",
-        "instruction": "Inspect the realm signing-key providers and confirm the active key material is HSM/KMS-backed (non-exportable) rather than a plaintext rsa-generated key on disk.",
-        "command": null,
+        "type": "command",
+        "instruction": "Keycloak: list the realm's keys and note the provider of each active signing key.",
+        "command": "kcadm.sh get keys -r {realm}",
         "file_path": null,
-        "navigation": "Admin Console > Realm Settings > Keys > Providers",
-        "expected_output": "An rsa/rsa-generated provider with rotation; old keys shown as passive, not a single permanent active key",
-        "source": "Keycloak Server Administration Guide (regularly rotate keys); OWASP Key Management Cheat Sheet"
+        "navigation": null,
+        "expected_output": "Each key shows providerId, status and use. Secure: the ACTIVE key with use SIG comes from a key provider that signs inside an HSM or cloud KMS and cannot export the private key (a vendor HSM plugin or a custom key provider). Insecure: the active signing key comes from rsa-generated or ecdsa-generated (a software key that Keycloak generates and holds itself) or from rsa or java-keystore (a private key imported from a PEM value or a keystore file).",
+        "source": "Keycloak Server Administration Guide - Admin CLI (Listing the realm keys); Configuring realm keys"
       },
       {
         "type": "process_audit",
-        "instruction": "Review where the active signing private key actually lives — confirm it is held in an HSM/KMS as non-exportable material (NIST SP 800-63C requires FIPS 140 L1+ signing keys at AAL3/government AAL2), not a key file on the filesystem.",
+        "instruction": "Review where the active signing private key actually lives: confirm it is held in an HSM/KMS as non-exportable material, not a key file on the filesystem. NIST SP 800-63C-4 requires federal IdPs that present assertions at FAL2 or higher to protect their assertion signing keys with FIPS 140 Level 1 or higher validated mechanisms.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Key custody documented as HSM/KMS-resident and non-exportable; no plaintext private-key file readable on the IdP host",
-        "source": "general-knowledge"
+        "expected_output": "Secure: key custody documented as HSM/KMS-resident and non-exportable, with signing done inside the module. Insecure: a private-key file, keystore or database value that an administrator of the IdP host can copy.",
+        "source": "OWASP Key Management Cheat Sheet; NIST SP 800-63C"
       }
     ],
     "value_type": "boolean",
@@ -143,7 +143,7 @@
   {
     "option_name": "redirect_uri_exact_match_enforced",
     "option_description": "Whether the IdP enforces exact-string matching of each client's Valid Redirect URIs (no wildcard '*', no overly-broad host/path, no http://localhost or 127.0.0.1 entries in production) per RFC 9700.",
-    "security_impact": "Triggers \"Lax redirect_uri / open-redirect code theft\" — its sole OR-condition — firing when redirect_uri_exact_match_enforced is false. Wildcard/loopback/path-traversable redirect URIs let an attacker exfiltrate the authorization code/token (account takeover; Keycloak CVE-2024-8883 / CVE-2024-1132 / CVE-2023-6927; T1190 / T1550.001).",
+    "security_impact": "Triggers \"Lax redirect_uri / open-redirect code theft\" — its sole OR-condition — firing when redirect_uri_exact_match_enforced is false. Wildcard/loopback/path-traversable redirect URIs let an attacker exfiltrate the authorization code/token (account takeover; Keycloak CVE-2024-8883 / CVE-2024-1132 / CVE-2023-6927; T1528).",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -266,7 +266,7 @@
   {
     "option_name": "pkce_required",
     "option_description": "Whether Proof Key for Code Exchange (PKCE) is enforced for the OAuth/OIDC authorization-code flow on this client. RFC 9700 mandates PKCE for ALL client types.",
-    "security_impact": "Triggers \"Insecure OAuth flow / authorization-code interception without PKCE\" — one of its OR-conditions — firing when pkce_required is false. Without PKCE an intercepted authorization code can be redeemed by an attacker (T1550.001 / T1539).",
+    "security_impact": "Triggers \"Insecure OAuth flow / authorization-code interception without PKCE\" — one of its OR-conditions — firing when pkce_required is false. Without PKCE an intercepted authorization code can be redeemed by an attacker (T1528).",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -287,7 +287,7 @@
   {
     "option_name": "pkce_method_s256_required",
     "option_description": "Whether PKCE is enforced specifically with the S256 (SHA-256) code-challenge method rather than the weak 'plain' method.",
-    "security_impact": "Triggers \"Insecure OAuth flow / authorization-code interception without PKCE\" — one of its OR-conditions — firing when pkce_method_s256_required is false. The 'plain' method transmits the verifier-equivalent in the clear, removing the code-binding protection (T1550.001 / T1539).",
+    "security_impact": "Triggers \"Insecure OAuth flow / authorization-code interception without PKCE\" — one of its OR-conditions — firing when pkce_method_s256_required is false. The 'plain' method transmits the verifier-equivalent in the clear, removing the code-binding protection (T1528).",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -308,7 +308,7 @@
   {
     "option_name": "code_challenge_method_plain_accepted",
     "option_description": "Whether the IdP accepts the deprecated 'plain' PKCE code-challenge method (alongside or instead of S256). 'plain' offers no protection against a passive observer of the challenge.",
-    "security_impact": "Triggers \"Insecure OAuth flow / authorization-code interception without PKCE\" — one of its OR-conditions — firing when code_challenge_method_plain_accepted is true. Accepting 'plain' negates PKCE's defence against code interception (T1550.001 / T1539).",
+    "security_impact": "Triggers \"Insecure OAuth flow / authorization-code interception without PKCE\" — one of its OR-conditions — firing when code_challenge_method_plain_accepted is true. Accepting 'plain' negates PKCE's defence against code interception (T1528).",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -338,7 +338,7 @@
   {
     "option_name": "implicit_or_ropc_grant_enabled",
     "option_description": "Whether either the deprecated Implicit grant (token in URL fragment, no PKCE) or the Resource Owner Password Credentials (ROPC / Direct Access Grants) grant is enabled on this client. RFC 9700 deprecates both.",
-    "security_impact": "Triggers \"Insecure OAuth flow / authorization-code interception without PKCE\" — one of its OR-conditions — firing when implicit_or_ropc_grant_enabled is true. Implicit exposes tokens in the URL with no code-exchange protection; ROPC makes the client handle the raw password and bypasses MFA/consent/federation (T1550.001 / T1539).",
+    "security_impact": "Triggers \"Insecure OAuth flow / authorization-code interception without PKCE\" — one of its OR-conditions — firing when implicit_or_ropc_grant_enabled is true. Implicit exposes tokens in the URL with no code-exchange protection (T1528). ROPC makes the client handle the raw password and bypasses MFA/consent/federation.",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -368,7 +368,7 @@
   {
     "option_name": "oauth_state_bound_and_verified",
     "option_description": "Whether the OAuth 'state' parameter is generated, bound to the user's session, and verified on the authorization-response callback (RFC 6749 CSRF defence on the redirect endpoint).",
-    "security_impact": "Triggers \"Insecure OAuth flow / authorization-code interception without PKCE\" — one of its OR-conditions — firing when oauth_state_bound_and_verified is false. An unbound/unverified state enables login-CSRF on the redirect endpoint (T1550.001 / T1539).",
+    "security_impact": "Triggers \"Insecure OAuth flow / authorization-code interception without PKCE\" — one of its OR-conditions — firing when oauth_state_bound_and_verified is false. An unbound/unverified state enables login-CSRF on the redirect endpoint.",
     "how_to_obtain": [
       {
         "type": "network_test",
@@ -398,7 +398,7 @@
   {
     "option_name": "oidc_nonce_validated",
     "option_description": "Whether the OIDC 'nonce' claim is sent on the authentication request and validated against the returned ID token, defeating ID-token replay (OIDC Core requirement).",
-    "security_impact": "Triggers \"Insecure OAuth flow / authorization-code interception without PKCE\" — one of its OR-conditions — firing when oidc_nonce_validated is false. Without nonce validation an ID token can be replayed (T1550.001 / T1539).",
+    "security_impact": "Triggers \"Insecure OAuth flow / authorization-code interception without PKCE\" — one of its OR-conditions — firing when oidc_nonce_validated is false. Without nonce validation an ID token can be replayed.",
     "how_to_obtain": [
       {
         "type": "network_test",
@@ -461,13 +461,22 @@
     "security_impact": "Triggers \"SAML assertion forgery / signature-wrapping / replay\" — one of its OR-conditions — firing when saml_audience_restriction_strict is false. An assertion minted for one SP can be replayed at another to impersonate the user (NIST SP 800-63C; T1606.002).",
     "how_to_obtain": [
       {
+        "type": "gui",
+        "instruction": "Capture a SAML response: in the browser's developer tools, keep the network log, sign in to the SP, and copy the SAMLResponse form value posted to the SP's ACS URL.",
+        "command": null,
+        "file_path": null,
+        "navigation": "Browser developer tools > Network (Preserve log) > POST to the SP's ACS URL > Payload > SAMLResponse",
+        "expected_output": "A base64 SAMLResponse value. If the assertion is encrypted (EncryptedAssertion), read the decrypted assertion from the SP's debug log instead.",
+        "source": "OWASP SAML Security Cheat Sheet"
+      },
+      {
         "type": "command",
-        "instruction": "Decode an issued SAML assertion and inspect the AudienceRestriction; confirm it names the specific SP EntityID (not missing/empty or shared/wildcard).",
-        "command": "Decode an issued access/ID token (e.g. jwt decode) and inspect aud, iss, exp claims",
+        "instruction": "Decode the captured SAMLResponse (Linux or macOS) and read the Conditions of the Assertion.",
+        "command": "printf '%s' '{saml_response}' | base64 --decode | xmllint --format -",
         "file_path": null,
         "navigation": null,
-        "expected_output": "aud == the specific client_id/RP; iss == IdP issuer URL; exp present and short",
-        "source": "NIST SP 800-63C-4 (audience restriction, signed assertions); OpenID Connect Core ID Token validation"
+        "expected_output": "Secure: Conditions holds an AudienceRestriction whose Audience equals this SP's EntityID (in Keycloak, the SAML client's Client ID). Insecure: no AudienceRestriction, an empty Audience, or an Audience shared by several SPs.",
+        "source": "OASIS SAML 2.0 Core, section 2.5.1.4 (AudienceRestriction and Audience)"
       },
       {
         "type": "process_audit",
@@ -475,8 +484,8 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "SP rejects an assertion whose AudienceRestriction names a different SP",
-        "source": "general-knowledge"
+        "expected_output": "Secure: the SP rejects an assertion whose AudienceRestriction names a different SP. Insecure: the SP accepts it, or does not check the audience at all.",
+        "source": "OWASP SAML Security Cheat Sheet"
       }
     ],
     "value_type": "boolean",
@@ -615,12 +624,12 @@
     "how_to_obtain": [
       {
         "type": "gui",
-        "instruction": "Inspect the browser authentication flow and Required Actions; confirm an MFA execution (OTP/WebAuthn) is required, not merely optional.",
+        "instruction": "Inspect the browser flow of the realm end users sign in to (and any client browser flow override) and its Required Actions; confirm every user must complete an MFA step, not merely those who chose to set one up.",
         "command": null,
         "file_path": null,
-        "navigation": "Admin Console > Authentication > Flows (browser flow) — WebAuthn/OTP required; Required Actions: Configure OTP / WebAuthn enabled",
-        "expected_output": "An MFA execution is REQUIRED (not Alternative/Disabled) in the flow used by admins",
-        "source": "NIST SP 800-63B Rev 4 (AAL2/AAL3, phishing-resistant); CISA Implementing Phishing-Resistant MFA"
+        "navigation": "Admin Console > (end-user realm) > Authentication > Flows (browser flow); Authentication > Required actions",
+        "expected_output": "Secure: an MFA step (OTP Form or WebAuthn Authenticator) runs for every end user, because it is REQUIRED or because a default required action makes every user enrol a second factor. Insecure: the default 'Browser - Conditional 2FA' sub-flow is left as shipped, so the OTP Form runs only for users who already set up OTP and everyone else signs in with a password alone; or the MFA step is Disabled.",
+        "source": "NIST SP 800-63B Rev 4 (AAL2); Keycloak Server Administration Guide - Authentication flows"
       }
     ],
     "value_type": "boolean",
@@ -636,12 +645,12 @@
     "how_to_obtain": [
       {
         "type": "gui",
-        "instruction": "Inspect the authentication flow and confirm a phishing-resistant authenticator (WebAuthn/FIDO2 or PKI) is required, not merely offered alongside phishable SMS OTP/push.",
+        "instruction": "Inspect the browser flow of the realm end users sign in to and confirm a phishing-resistant authenticator (WebAuthn/FIDO2 or X.509 client certificate) is required, not merely offered beside OTP.",
         "command": null,
         "file_path": null,
-        "navigation": "Admin Console > Authentication > Flows (browser flow) — WebAuthn/OTP required; Required Actions: Configure OTP / WebAuthn enabled",
-        "expected_output": "An MFA execution is REQUIRED (not Alternative/Disabled) in the flow used by admins",
-        "source": "NIST SP 800-63B Rev 4 (AAL2/AAL3, phishing-resistant); CISA Implementing Phishing-Resistant MFA"
+        "navigation": "Admin Console > (end-user realm) > Authentication > Flows (browser flow)",
+        "expected_output": "Secure: for end users the second step is a WebAuthn Authenticator or WebAuthn Passwordless Authenticator step (or X.509 client-certificate sign-in) and no OTP Form is offered beside it. Insecure: OTP Form is the second factor, or WebAuthn is ALTERNATIVE beside OTP Form so a phishable code still completes sign-in. Administrators are answered on admin_phishing_resistant_mfa_enforced.",
+        "source": "NIST SP 800-63B Rev 4 (AAL3, phishing-resistant); CISA Implementing Phishing-Resistant MFA; Keycloak Server Administration Guide - W3C Web Authentication (WebAuthn)"
       }
     ],
     "value_type": "boolean",
@@ -663,6 +672,129 @@
         "navigation": "Admin Console > Authentication > Flows (browser flow) — WebAuthn/OTP required; Required Actions: Configure OTP / WebAuthn enabled",
         "expected_output": "An MFA execution is REQUIRED (not Alternative/Disabled) in the flow used by admins",
         "source": "NIST SP 800-63B Rev 4 (AAL2/AAL3, phishing-resistant); CISA Implementing Phishing-Resistant MFA"
+      }
+    ],
+    "value_type": "boolean",
+    "typical_values": [
+      "true",
+      "false"
+    ]
+  },
+  {
+    "option_name": "admin_phishing_resistant_mfa_enforced",
+    "option_description": "Whether every administrator (any account that can change sign-on or authentication policy, add identity providers or domains, assign applications, or reset other users' factors) must complete a phishing-resistant second factor, such as a FIDO2 security key, passkey or certificate, before using admin privileges, rather than a password alone or a phishable factor such as SMS, voice, a one-time code or a push notification (number-matching push included). If this is true, admin_mfa_enforced is true as well.",
+    "security_impact": "Raises \"Weak / phishable MFA and credential brute force on the IdP\" when this is false or not answered. An administrator who can sign in with push, SMS, voice or a one-time code can be flooded with push prompts until one is approved (T1621 Multi-Factor Authentication Request Generation), or led to a fake sign-in page that relays the password and code (T1598.003 Spearphishing Link). Either gives the attacker an administrator session on the IdP and, through it, every federated application. The exposure also carries T1110 Brute Force for its password-only, lockout and breached-password conditions; this attribute does not lead to it.",
+    "how_to_obtain": [
+      {
+        "type": "gui",
+        "instruction": "Okta: open the Okta Admin Console app sign-in policy and read every rule that admits administrators.",
+        "command": null,
+        "file_path": null,
+        "navigation": "Okta Admin Console > Security > Authentication Policies > App sign-in > Okta Admin Console > Admin App Policy rule (and any other rule above the Catch-all rule)",
+        "expected_output": "Secure: every rule that admits administrators requires two factor types with the possession factor constraint 'Phishing resistant', met by Okta FastPass or a FIDO2 WebAuthn passkey. Insecure: any such rule without the 'Phishing resistant' constraint, so Okta Verify push (with or without number challenge), SMS, voice or a one-time code completes the sign-in.",
+        "source": "Okta Help Center - Enable MFA for the Admin Console; Create phishing-resistant app sign-in policies"
+      },
+      {
+        "type": "gui",
+        "instruction": "Microsoft Entra ID: open the Conditional Access policies and find the policy that targets the administrator directory roles. Check that it requires the phishing-resistant authentication strength and is enforced.",
+        "command": null,
+        "file_path": null,
+        "navigation": "Microsoft Entra admin center > Entra ID > Conditional Access > Policies",
+        "expected_output": "Secure: an enabled policy (On, not Report-only) that includes the administrator directory roles (at least Global, Privileged Role, Privileged Authentication, Authentication, Helpdesk, Password, User, Security, Application, Cloud Application and Conditional Access Administrator), excludes only emergency-access accounts, targets All resources, and grants access with 'Require authentication strength' = 'Phishing-resistant MFA strength'. Insecure: no such policy, Report-only, a plain 'Require multifactor authentication' grant, or administrators who hold only custom or administrative-unit-scoped roles, which a role-based policy does not cover.",
+        "source": "Microsoft Learn - Require phishing-resistant MFA for Microsoft Entra administrator roles; Overview of Conditional Access authentication strengths"
+      },
+      {
+        "type": "command",
+        "instruction": "Keycloak: read which flow the master realm uses for browser sign-in. Repeat with -r for every realm whose users hold realm-management roles, and check the security-admin-console client for a browser flow override.",
+        "command": "kcadm.sh get realms/master --fields browserFlow",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "The alias of the browser flow (default 'browser'). Use it in the next step.",
+        "source": "Keycloak Server Administration Guide - Admin CLI; Authentication flows"
+      },
+      {
+        "type": "command",
+        "instruction": "Keycloak: list the steps of that flow and their requirement.",
+        "command": "kcadm.sh get authentication/flows/{flow-alias}/executions -r master --fields displayName,requirement,level",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Secure: a WebAuthn Authenticator or WebAuthn Passwordless Authenticator step runs for every administrator (REQUIRED) and no OTP Form is offered beside it. Insecure: OTP Form is the second factor; WebAuthn is ALTERNATIVE beside OTP Form; or the second factor sits in the default conditional sub-flow, which runs only for users who have already configured it.",
+        "source": "Keycloak Server Administration Guide - Authentication flows; W3C Web Authentication (WebAuthn)"
+      }
+    ],
+    "value_type": "boolean",
+    "typical_values": [
+      "true",
+      "false"
+    ]
+  },
+  {
+    "option_name": "admin_factor_reset_requires_strong_verification",
+    "option_description": "Whether every path that resets an administrator's password or MFA factors uses a strong identity check. It covers two paths for administrator accounts: help-desk resets, including resets by a help-desk administrator role, and self-service recovery, where recovery by SMS, voice or email answers false. It does not cover how end users recover their passwords or factors; no attribute on this class does, so do not read a true answer, or silence, as covering end-user recovery.",
+    "security_impact": "Raises \"Administrator factor reset without strong identity verification\" when this is false or not answered. A caller who impersonates an administrator to the help desk (T1566.004 Spearphishing Voice, T1684.001 Impersonation) gets that administrator's password or MFA factors reset and signs in as the administrator, with control of every application federated to the IdP. Weak self-service recovery by SMS, voice or email leads to the same takeover and raises the same exposure.",
+    "how_to_obtain": [
+      {
+        "type": "process_audit",
+        "instruction": "Read the help-desk procedure for administrator accounts and the records of recent administrator resets. Find the identity check required before a password or MFA reset, including resets done by help-desk administrator roles.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Secure: every administrator reset needs an in-person check, a live verified video ID check, a second administrator who verifies the requester out of band, or recovery with an already-enrolled passkey or FIDO2 key. Insecure: a phone call, a callback to the number on file, knowledge answers or a manager's email approval is enough, or a help-desk administrator resets administrators after a call.",
+        "source": "CISA advisory AA23-320A (Scattered Spider); Okta Security - Account Recovery, without Password Resets"
+      },
+      {
+        "type": "gui",
+        "instruction": "Okta: list the admin role assignments that can reset passwords or MFA factors, and the users or groups each one covers.",
+        "command": null,
+        "file_path": null,
+        "navigation": "Okta Admin Console > Security > Administrators > Admins and Resources tabs (or Reports > Admin role assignments report)",
+        "expected_output": "Secure: no Help Desk Administrator or custom role with password or authenticator reset permissions covers a group that holds administrators, or every such reset follows the strong check in the first step. Insecure: a Help Desk Administrator, or a custom role that can reset passwords or factors, is assigned to all users or to a group that includes administrators.",
+        "source": "Okta Help Center - Help desk administrators; About the Administrators page"
+      },
+      {
+        "type": "gui",
+        "instruction": "Okta: open the Password authenticator rules and read the rule that applies to administrators.",
+        "command": null,
+        "file_path": null,
+        "navigation": "Okta Admin Console > Security > Authenticators > Password > Actions > Edit > the rule that covers administrator groups",
+        "expected_output": "Secure: the rule that covers administrators allows no self-service recovery, or recovery also needs an enrolled phishing-resistant authenticator through the Okta account management policy. Insecure: Email, Phone (SMS / Voice call) or Okta Verify is selected under 'Users can initiate recovery with' on a rule that covers administrators.",
+        "source": "Okta Help Center - Self-service account recovery"
+      },
+      {
+        "type": "api",
+        "instruction": "Microsoft Entra ID: read whether administrators may use self-service password reset (needs Policy.Read.All).",
+        "command": "GET https://graph.microsoft.com/v1.0/policies/authorizationPolicy?$select=allowedToUseSSPR",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Secure: allowedToUseSSPR is false, so administrators cannot reset their own password. Insecure: true (the default), so administrators reset through the two-gate policy, which accepts email, phone and authenticator-app checks.",
+        "source": "Microsoft Learn - Self-service password reset policies (Administrator reset policy differences); Microsoft Graph - Get authorizationPolicy"
+      },
+      {
+        "type": "gui",
+        "instruction": "Microsoft Entra ID: list who holds the roles that can reset administrators' passwords or authentication methods: Privileged Authentication Administrator and Global Administrator (all administrators), and Authentication, Helpdesk, Password and User Administrator (some administrator roles).",
+        "command": null,
+        "file_path": null,
+        "navigation": "Microsoft Entra admin center > Entra ID > Roles & admins > (role) > Assignments",
+        "expected_output": "Secure: every holder resets an administrator only after the strong check in the first step. Insecure: a help-desk team that holds any of these roles resets administrators after a phone call or callback.",
+        "source": "Microsoft Learn - Privileged roles and permissions in Microsoft Entra ID (Who can reset passwords)"
+      },
+      {
+        "type": "command",
+        "instruction": "Keycloak: read whether the master realm offers Forgot password. Repeat with -r for every realm whose users hold realm-management roles.",
+        "command": "kcadm.sh get realms/master --fields resetPasswordAllowed",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Secure: false, so the login page shows no 'Forgot Password?' link. Insecure: true, so an administrator's password or OTP can be reset through a link sent by email.",
+        "source": "Keycloak Server Administration Guide - Enabling forgot password; Admin CLI"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "Keycloak: find who holds the master realm admin role or a realm's manage-users role, and how they verify a requester before resetting another administrator's credentials.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Secure: a second administrator resets an administrator only after verifying the requester out of band. Insecure: a help-desk team with manage-users resets administrators after a phone call.",
+        "source": "Keycloak Server Administration Guide - Realm-specific admin roles (realm-management client)"
       }
     ],
     "value_type": "boolean",
@@ -1048,12 +1180,30 @@
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Review the network fronting the IdP and confirm upstream volumetric DoS protection (WAF/CDN/scrubbing or provider DDoS mitigation) protects the public auth/token endpoints.",
+        "instruction": "Trace the public DNS name of the IdP's login and token endpoints to the first network hop, and identify what absorbs volumetric traffic in front of them. For a hosted IdP, read the vendor's published availability and DDoS statement.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Deployment topology shows >=2 IdP replicas, LB health probes, and rate limiting on the public auth/token endpoints",
-        "source": "Keycloak Server Administration Guide (clustering); OWASP (availability)"
+        "expected_output": "Secure: the endpoints are reached through a DDoS-mitigating edge (a CDN or WAF with DDoS protection, a scrubbing service, or the cloud provider's DDoS protection plan), or the hosted vendor states that it mitigates DDoS in front of the service. Insecure: the endpoints resolve straight to the IdP host or a plain load balancer with no upstream mitigation.",
+        "source": "OWASP Denial of Service Cheat Sheet"
+      },
+      {
+        "type": "command",
+        "instruction": "AWS: list the Shield Advanced protections in the account that fronts the IdP.",
+        "command": "aws shield list-protections",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Secure: a protection whose ResourceArn is the CloudFront distribution, Application Load Balancer, Elastic IP or Global Accelerator in front of the IdP. Insecure: none of those resources is listed and step 1 found no other mitigating edge.",
+        "source": "AWS CLI Command Reference - shield list-protections"
+      },
+      {
+        "type": "command",
+        "instruction": "Azure: list the DDoS protection plans and the virtual networks linked to them.",
+        "command": "az network ddos-protection list --query \"[].{name:name, vnets:virtualNetworks[].id}\"",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Secure: a plan whose virtual networks include the one that holds the IdP's public IP or load balancer. Insecure: no plan, or the IdP's virtual network is not linked to one.",
+        "source": "Azure CLI reference - az network ddos-protection"
       }
     ],
     "value_type": "boolean",

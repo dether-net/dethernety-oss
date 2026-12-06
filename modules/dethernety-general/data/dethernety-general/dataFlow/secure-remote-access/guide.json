@@ -2,7 +2,7 @@
   {
     "option_name": "mfa_enforced_at_boundary_crossing",
     "option_description": "Attestation that every remote-access session crossing this boundary (VPN tunnel, bastion login, ZTNA grant) requires multi-factor authentication before the session is established — no password-only path, no bypass groups, no single-factor fallback.",
-    "security_impact": "References \"Single-factor remote authentication at boundary\" — its sole OR-condition — firing when mfa_enforced_at_boundary_crossing is false (T1078 Valid Accounts, T1133 External Remote Services, T1110 Brute Force). With MFA absent at the trust edge, a credential-stuffed or phished password yields a full tunnel into the trusted zone.",
+    "security_impact": "False fires \"Single-factor remote authentication at boundary\" (T1078 Valid Accounts, T1133 External Remote Services, T1110 Brute Force). With no MFA at the trust edge, a credential-stuffed or phished password yields a full tunnel into the trusted zone.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -16,10 +16,10 @@
       {
         "type": "network_test",
         "instruction": "Attempt VPN/bastion login with only username and password from an unenrolled client; observe whether the session is refused before tunnel establishment.",
-        "command": "Attempt VPN/bastion login with only username+password from an unenrolled client; expect rejection or MFA challenge before tunnel/session is established.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Authentication fails or prompts a second factor; no session is granted on password alone.",
+        "expected_output": "Secure: authentication fails or a second factor is demanded before any tunnel or session is granted. Insecure: a session is granted on username and password alone.",
         "source": "NSA/CISA Selecting and Hardening Standards-based Remote Access VPN Solutions"
       },
       {
@@ -41,7 +41,7 @@
   {
     "option_name": "phishing_resistant_authenticator_required",
     "option_description": "Attestation that the remote-access boundary (VPN/bastion/ZTNA portal) accepts only phishing-resistant authenticators — FIDO2/WebAuthn security keys or PKI smartcards (PIV/CAC) — for the second factor. SMS, voice, email OTP, and push-only methods are disabled for this app.",
-    "security_impact": "References \"Phishable MFA factor (SMS/TOTP/push) on VPN portal\" — its sole OR-condition — firing when phishing_resistant_authenticator_required is false (T1557 Adversary-in-the-Middle). Non-domain-bound factors can be relayed in real time by an AiTM proxy, yielding a working VPN session token despite MFA.",
+    "security_impact": "False fires \"Phishable MFA factor (SMS/TOTP/push) on VPN portal\" (T1111 Multi-Factor Authentication Interception, T1621 Multi-Factor Authentication Request Generation). Factors that are not bound to the site's origin can be relayed in real time by an adversary-in-the-middle proxy, and push, SMS and voice prompts can be repeated until the user approves one, so the attacker gets a working VPN session despite MFA.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -55,10 +55,10 @@
       {
         "type": "network_test",
         "instruction": "From a controlled test, attempt sign-in to a look-alike phishing origin proxying the real VPN portal and observe whether the FIDO2 authenticator refuses to assert.",
-        "command": "Attempt sign-in to a look-alike phishing origin proxying the real VPN portal; expect the FIDO2 authenticator to refuse to assert because origin does not match.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Authenticator returns no assertion / browser surfaces origin mismatch; no credential leaves the device.",
+        "expected_output": "Secure: the authenticator returns no assertion and the browser reports an origin mismatch; no credential leaves the device. Insecure: the sign-in completes through the look-alike origin.",
         "source": "CISA Implementing Phishing-Resistant MFA fact sheet"
       },
       {
@@ -78,36 +78,75 @@
     ]
   },
   {
+    "option_name": "ssh_agent_forwarding_enabled",
+    "option_description": "Whether SSH sessions on this flow forward the client's SSH agent to the target host (ssh -A, or ForwardAgent in the client configuration, with AllowAgentForwarding permitting it on the target). ProxyJump (ssh -J) reaches hosts behind the target without forwarding the agent. Leave it blank for flows that are not SSH.",
+    "security_impact": "No exposure of this class reads this attribute, so answering it changes no finding of this class. The multi-element threat patterns read it: a forwarded agent lets an attacker with a foothold on the target host use the forwarding user's keys to reach every other host that accepts them, for as long as the session stays open (SSH hijacking). The key material never leaves the client, so protecting the key on the workstation does not stop this. Answer it on SSH flows into hosts that could be compromised, such as build nodes, CI runners and jump hosts.",
+    "how_to_obtain": [
+      {
+        "type": "command",
+        "instruction": "On the client that opens the session to this hop (the admin workstation, or the bastion for the onward hop), print the effective client setting for the target host.",
+        "command": "ssh -G <target-host> | grep -i forwardagent",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Secure: forwardagent no. Insecure: forwardagent yes, or an agent socket path, which also forwards the agent. ssh -G reads the configuration files only; a session started with ssh -A forwards the agent even when this shows no, so also run the process audit step.",
+        "source": "OpenSSH ssh(1) manual page (-G, -A) and ssh_config(5) manual page (ForwardAgent)"
+      },
+      {
+        "type": "command",
+        "instruction": "On the target host, print the effective server setting for the connecting user and client. Pass the connection with -C so that Match blocks apply.",
+        "command": "sudo sshd -T -C user=<user>,host=<client-host>,addr=<client-addr> | grep -i allowagentforwarding",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Secure: allowagentforwarding no. Insecure: allowagentforwarding yes. The default is yes, so this nearly always shows yes and the client setting decides the answer. A no here is a weak control on its own: users with shell access can install their own forwarders, and an attacker who controls the host can turn it back on.",
+        "source": "OpenSSH sshd(8) manual page (-T, -C) and sshd_config(5) manual page (AllowAgentForwarding)"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "Review how engineers open sessions to this hop: shell aliases, wrapper scripts, runbooks and ~/.ssh/config Host blocks, looking for ssh -A or ForwardAgent yes. ssh -A on the command line bypasses what ssh -G shows.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Secure: no -A and no ForwardAgent yes for this host; hosts behind it are reached with ProxyJump (ssh -J or a ProxyJump entry). Insecure: an alias, script, runbook or Host block that forwards the agent to this host.",
+        "source": "OpenSSH ssh(1) manual page (-A, -J) and ssh_config(5) manual page (ForwardAgent, ProxyJump)"
+      }
+    ],
+    "value_type": "boolean",
+    "typical_values": [
+      true,
+      false
+    ]
+  },
+  {
     "option_name": "vpn_protocol_modern_strong",
-    "option_description": "Attestation that the remote-access tunnel negotiates only a modern, NIST-recommended VPN protocol — WireGuard, IKEv2/IPsec with strong suites, or TLS-based SSL VPN with current TLS (>=1.2, preferably 1.3). Legacy protocols (PPTP, bare L2TP without IPsec, IKEv1 aggressive-mode PSK, SSLv2/SSLv3) are disabled and not negotiable.",
-    "security_impact": "References \"Weak or legacy VPN protocol and cipher suite\" — one of its two OR-conditions — firing when vpn_protocol_modern_strong is false (T1040 Network Sniffing, T1562.010 Downgrade Attack). Legacy protocols permit offline cracking, downgrade, and MITM of the encrypted crossing.",
+    "option_description": "Attestation that the remote-access tunnel negotiates only a modern VPN protocol: WireGuard, IKEv2/IPsec with strong suites, or a TLS-based SSL VPN on TLS 1.2 or later (preferably 1.3). Legacy protocols (PPTP, bare L2TP without IPsec, IKEv1 aggressive-mode PSK, SSLv2/SSLv3) are disabled and not negotiable.",
+    "security_impact": "False fires \"Weak or legacy VPN protocol and cipher suite\" (T1557 Adversary-in-the-Middle, T1689 Downgrade Attack); vpn_cipher_suites_strong_only false fires it too. Legacy protocols permit offline cracking, downgrade, and interception of the encrypted crossing.",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Inspect the VPN concentrator configuration for the list of enabled protocols and tunnel-group / connection-profile definitions.",
-        "command": "Inspect VPN concentrator config: enabled protocols / tunnel-group definitions.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Only IKEv2/IPsec (per NIST SP 800-77r1) or modern TLS-based SSL VPN (per NIST SP 800-113) enabled; PPTP/L2TP-bare/SSLv2/SSLv3/TLS<1.2 absent.",
+        "expected_output": "Secure: only IKEv2/IPsec, WireGuard or a TLS 1.2+ SSL VPN is enabled. Insecure: PPTP, L2TP without IPsec, IKEv1 aggressive mode, SSLv2/SSLv3 or TLS below 1.2 is enabled in any tunnel group or connection profile.",
         "source": "NIST SP 800-77r1 Guide to IPsec VPNs"
       },
       {
         "type": "network_test",
-        "instruction": "From an internet-side host, port-scan the VPN edge for the canonical VPN protocol ports and confirm legacy protocols do not answer.",
-        "command": "nmap -sV -p 500,4500,1701,1723,443 <vpn_edge>",
+        "instruction": "From an internet-side host, scan the VPN edge's TCP and UDP VPN ports and confirm legacy protocols do not answer.",
+        "command": "sudo nmap -sS -sU -sV -p U:500,4500,1701,T:443,1723 <vpn_edge>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Only sanctioned ports/protocols respond; 1723/tcp (PPTP) closed/absent.",
+        "expected_output": "Secure: 1723/tcp (PPTP) closed or filtered and 1701/udp (L2TP) not answering; only sanctioned service ports respond, such as 500/udp and 4500/udp for IKEv2/IPsec and 443/tcp for an SSL VPN. UDP ports often show open|filtered, so confirm the IPsec result with the next step. Insecure: 1723/tcp open, or 1701/udp answering outside IPsec.",
         "source": "NSA/CISA Selecting and Hardening Standards-based Remote Access VPN Solutions"
       },
       {
         "type": "network_test",
-        "instruction": "Enumerate IKE proposals on the IPsec edge to confirm IKEv1 aggressive mode (and PSK paths) are not selectable.",
+        "instruction": "Send an IKEv1 aggressive-mode probe to the IPsec edge to confirm aggressive mode is not offered. Some gateways answer only for a known group name; add --id=<group-name> when one is configured.",
         "command": "ike-scan -M -A <vpn_edge>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No IKEv1 aggressive-mode handshake; only IKEv2 proposals returned.",
-        "source": "NIST SP 800-113 Guide to SSL VPNs"
+        "expected_output": "Secure: no aggressive-mode handshake is returned (no response, or a Notify message such as NO-PROPOSAL-CHOSEN). Insecure: an aggressive-mode handshake is returned; with a pre-shared key, the returned hash can be cracked offline.",
+        "source": "NIST SP 800-77 Rev. 1 Guide to IPsec VPNs"
       }
     ],
     "value_type": "boolean",
@@ -119,34 +158,43 @@
   {
     "option_name": "vpn_cipher_suites_strong_only",
     "option_description": "Attestation that the tunnel's negotiable cryptographic proposals include only NIST-approved suites for key exchange, encryption, and integrity — ECDH P-256+ or X25519 for KEX, AES-GCM-128/256 for confidentiality, SHA-256+ for integrity. Weak/legacy primitives (DES, 3DES, RC4, MD5, SHA-1, anon-DH, export-grade) are absent from IKE/IPsec proposals, OpenVPN cipher/tls-cipher lists, and TLS suite lists.",
-    "security_impact": "References \"Weak or legacy VPN protocol and cipher suite\" — one of its two OR-conditions — firing when vpn_cipher_suites_strong_only is false (T1040 Network Sniffing, T1562.010 Downgrade Attack). Weak suites enable downgrade and offline cryptanalysis of the tunnelled traffic.",
+    "security_impact": "False fires \"Weak or legacy VPN protocol and cipher suite\" (T1557 Adversary-in-the-Middle, T1689 Downgrade Attack); vpn_protocol_modern_strong false fires it too. Weak suites enable downgrade and offline cryptanalysis of the tunnelled traffic.",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Read the IKE/IPsec proposal configuration (e.g. crypto ikev2 proposal stanzas, wg show, or openvpn server.conf 'cipher' / 'tls-cipher' directives).",
-        "command": "Read IKE/IPsec proposal config (e.g. crypto ikev2 proposal / wg show / openvpn server.conf 'cipher','tls-cipher').",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Proposals list only NIST-approved suites; no DES, 3DES, MD5, SHA-1, RC4, anon-DH, or export-grade.",
+        "expected_output": "Secure: proposals list only NIST-approved suites. Insecure: any proposal or cipher list still contains DES, 3DES, MD5, SHA-1, RC4, anonymous DH or export-grade suites.",
         "source": "NIST SP 800-77r1 Guide to IPsec VPNs"
       },
       {
         "type": "network_test",
-        "instruction": "Probe the SSL VPN edge with testssl.sh (TLS) and the IPsec edge with ike-scan -M to enumerate every negotiable suite.",
-        "command": "testssl.sh --severity HIGH https://<ssl_vpn_edge> ; ike-scan -M <vpn_edge>",
+        "instruction": "Enumerate every cipher suite the SSL VPN edge accepts, per TLS protocol version.",
+        "command": "testssl.sh -E <ssl_vpn_edge>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No weak/legacy suite negotiable; handshake fails for deprecated proposals.",
-        "source": "NIST SP 800-113 Guide to SSL VPNs"
+        "expected_output": "Secure: only TLS 1.2/1.3 suites with ECDHE key exchange, AES-GCM encryption and SHA-256 or stronger are accepted. Insecure: any accepted suite uses RC4, 3DES, DES, NULL, EXPORT, anonymous DH or MD5.",
+        "source": "NIST SP 800-52 Rev. 2 Guidelines for the Selection, Configuration, and Use of TLS Implementations"
+      },
+      {
+        "type": "network_test",
+        "instruction": "Probe the IPsec edge with a legacy IKEv1 transform (3DES, SHA-1, pre-shared key, DH group 2) to confirm it is refused; repeat with other legacy transforms as needed. This probes IKEv1 only; read IKEv2 proposals from the configuration (first step).",
+        "command": "ike-scan -M --trans=5,2,1,2 <vpn_edge>",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Secure: no handshake is returned (no response, or a Notify message such as NO-PROPOSAL-CHOSEN). Insecure: a handshake is returned, so the edge accepts 3DES, SHA-1 and DH group 2.",
+        "source": "NIST SP 800-77 Rev. 1 Guide to IPsec VPNs"
       },
       {
         "type": "command",
-        "instruction": "If a bastion is in scope, enumerate the SSH KEX, cipher, and MAC algorithms it offers.",
-        "command": "sshd -T | grep -Ei 'ciphers|macs|kexalgorithms|hostkeyalgorithms'",
+        "instruction": "If a bastion is in scope, print the SSH key exchange, cipher, MAC and host key algorithms it offers. Run on the bastion.",
+        "command": "sudo sshd -T | grep -Ei 'ciphers|macs|kexalgorithms|hostkeyalgorithms'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Only modern algorithms (chacha20-poly1305, aes256-gcm, curve25519-sha256, ssh-ed25519); no CBC, hmac-md5, sha1, or deprecated DH groups.",
-        "source": "OpenSSH bastion / jump host hardening practice"
+        "expected_output": "Secure: only modern algorithms (chacha20-poly1305, aes256-gcm, curve25519-sha256, ssh-ed25519). Insecure: any CBC cipher, hmac-md5, SHA-1 MAC or key exchange, or deprecated DH group is listed.",
+        "source": "OpenSSH sshd(8) manual page (-T) and sshd_config(5) manual page (Ciphers, MACs, KexAlgorithms)"
       }
     ],
     "value_type": "boolean",
@@ -157,16 +205,16 @@
   },
   {
     "option_name": "split_tunnel_disabled",
-    "option_description": "Interpreted attestation that the remote-access channel forces all client traffic — including DNS — through the VPN tunnel (full-tunnel mode, default route 0.0.0.0/0 and ::/0 pushed, corporate DNS pushed, no split-include/exclude routes for internet ranges). True iff there is no parallel cleartext egress path on the VPN-connected device.",
-    "security_impact": "References \"Split-tunnel DNS / traffic leak bridging trust zones\" — its sole OR-condition — firing when split_tunnel_disabled is false (T1572 Protocol Tunneling). A parallel cleartext egress on the VPN-connected host becomes an uncontrolled channel an adversary can pivot through, bridging untrusted-to-trusted.",
+    "option_description": "Attestation that the remote-access channel forces all client traffic, DNS included, through the VPN tunnel: full-tunnel mode, default routes 0.0.0.0/0 and ::/0 pushed, corporate DNS pushed, and no split-include or split-exclude routes for internet ranges. True when the VPN-connected device has no parallel cleartext egress path; false when it has one.",
+    "security_impact": "False fires \"Split-tunnel DNS / traffic leak bridging trust zones\" (T1090 Proxy). While the client is connected, the parallel cleartext path lets a compromised endpoint relay untrusted traffic from the internet into the trusted zone. DNS lookups and other leaked traffic also cross the local, often untrusted network, where they can be captured and reveal internal host names.",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Read the VPN client profile / connection profile and inspect the routes and DNS directives pushed to clients.",
-        "command": "Read VPN client profile: routes pushed, dns directives.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Default route (0.0.0.0/0 and ::/0) pushed; DNS servers pushed; no split-include/exclude routes for internet ranges.",
+        "expected_output": "Secure: default routes (0.0.0.0/0 and ::/0) and DNS servers are pushed; no split-include or split-exclude routes for internet ranges. Insecure: only internal ranges are pushed, internet ranges are excluded, or local DNS stays in use.",
         "source": "NSA/CISA Selecting and Hardening Standards-based Remote Access VPN Solutions"
       },
       {
@@ -180,12 +228,30 @@
       },
       {
         "type": "command",
-        "instruction": "On a connected client, dump the effective routing table and confirm a single default route via the tunnel interface, with no parallel default through the physical NIC.",
-        "command": "route print  # Windows -- or: ip route show  # Linux",
+        "instruction": "On a connected Windows client, print the routing table and check which interface carries the default route.",
+        "command": "route print",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Default route points through the tunnel adapter; no competing 0.0.0.0/0 via the local NIC.",
-        "source": "general-knowledge"
+        "expected_output": "Secure: the 0.0.0.0 default route with the lowest metric (or the two half-routes 0.0.0.0 and 128.0.0.0 with netmask 128.0.0.0) points through the VPN adapter, and ::/0 goes through the tunnel too. Insecure: the preferred default route goes through the physical network adapter while the VPN is connected, and only internal ranges use the tunnel.",
+        "source": "Microsoft Learn route command reference"
+      },
+      {
+        "type": "command",
+        "instruction": "On a connected Linux client, print the main routing table and check which interface carries the default route.",
+        "command": "ip route",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Secure: default dev <tunnel interface> (for example tun0), or the half-routes 0.0.0.0/1 and 128.0.0.0/1 through the tunnel. WireGuard set up with wg-quick overrides the default with a routing rule, so the main table can still show the physical default; in that case ip route get 1.1.1.1 must show the tunnel interface. Insecure: internet traffic leaves through the physical interface while the VPN is connected.",
+        "source": "ip-route(8) manual page (iproute2)"
+      },
+      {
+        "type": "command",
+        "instruction": "On a connected macOS client, print the routing table and check which interface carries the default route.",
+        "command": "netstat -rn",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Secure: the default route, or the half-routes 0/1 and 128.0/1, points through the tunnel interface (utun, ipsec or ppp) for IPv4 and IPv6. Insecure: internet ranges route through the physical interface (such as en0) while the VPN is connected.",
+        "source": "macOS netstat(1) manual page"
       }
     ],
     "value_type": "boolean",
@@ -197,7 +263,7 @@
   {
     "option_name": "admin_endpoint_health_attested_at_elevation",
     "option_description": "Attestation that before the remote-access session is established, the policy enforcement point evaluates endpoint health signals — patch level, EDR/AV running and healthy, disk encryption on, OS within supported baseline — as a hard precondition; non-compliant devices are denied or quarantined.",
-    "security_impact": "References \"No device posture / endpoint health attestation\" — one of its two OR-conditions — firing when admin_endpoint_health_attested_at_elevation is false (T1133 External Remote Services). Without a posture verdict, a malware-infected or unmanaged endpoint terminates the tunnel and pivots into the trusted zone.",
+    "security_impact": "False fires \"No device posture / endpoint health attestation\" (T1133 External Remote Services); managed_device_enrollment_enforced false fires it too. Without a posture verdict, a malware-infected or unmanaged endpoint terminates the tunnel and pivots into the trusted zone.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -211,10 +277,10 @@
       {
         "type": "network_test",
         "instruction": "Attempt connection from a deliberately non-compliant test device (out-of-date OS, EDR stopped, FDE off) with valid user MFA and observe whether admission is denied or quarantined.",
-        "command": "Connect from an unmanaged / non-compliant device with valid user MFA; expect denial or quarantine VLAN.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Session denied or routed to remediation; trusted-zone resources unreachable.",
+        "expected_output": "Secure: the session is denied or routed to remediation; trusted-zone resources are unreachable. Insecure: the non-compliant device is admitted with full access.",
         "source": "NIST SP 800-46r2 Telework / Remote / BYOD"
       }
     ],
@@ -227,7 +293,7 @@
   {
     "option_name": "managed_device_enrollment_enforced",
     "option_description": "Attestation that the remote-access boundary requires a managed-device claim (MDM/UEM enrollment, corporate device certificate, or equivalent attested device identity) before granting the tunnel/session; unenrolled or BYOD devices without a verified managed identity are refused.",
-    "security_impact": "References \"No device posture / endpoint health attestation\" — one of its two OR-conditions — firing when managed_device_enrollment_enforced is false (T1133 External Remote Services). Without a managed-device claim, any device with valid user credentials is admitted, turning a compromised personal device into a trusted-zone foothold.",
+    "security_impact": "False fires \"No device posture / endpoint health attestation\" (T1133 External Remote Services); admin_endpoint_health_attested_at_elevation false fires it too. Without a managed-device claim, any device with valid user credentials is admitted, turning a compromised personal device into a trusted-zone foothold.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -241,10 +307,10 @@
       {
         "type": "network_test",
         "instruction": "From an unmanaged device with valid user credentials and MFA, attempt to establish the tunnel and confirm admission is denied for lack of a managed-device claim.",
-        "command": "Attempt VPN/bastion connection from an unmanaged device with valid user MFA; expect denial at the policy enforcement point.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Authentication may succeed but the session is denied due to missing device claim; no trusted-zone reachability.",
+        "expected_output": "Secure: authentication may succeed, but the session is denied for the missing device claim; no trusted-zone reachability. Insecure: the unmanaged device is admitted.",
         "source": "NIST SP 800-46r2 Telework / Remote / BYOD"
       }
     ],
@@ -257,25 +323,25 @@
   {
     "option_name": "bastion_mediates_all_admin_access",
     "option_description": "Attestation that administrative SSH/RDP into the trusted zone is mediated exclusively through the bastion / jump host — production hosts reject management connections from any non-bastion source via host firewall and network ACL, with no direct admin path that bypasses recording / JIT / mediation controls.",
-    "security_impact": "References \"Bastion bypass via direct admin path to backend\" — its sole OR-condition — firing when bastion_mediates_all_admin_access is false (T1133 External Remote Services). Direct admin paths defeat mediation, session recording, and JIT.",
+    "security_impact": "False fires \"Bastion bypass via direct admin path to backend\" (T1021 Remote Services). Direct SSH or RDP to production hosts skips the bastion's mediation, session recording, and JIT controls.",
     "how_to_obtain": [
       {
         "type": "network_test",
         "instruction": "From a non-bastion source on the user network, attempt ssh and rdp directly to a production host's management interface and observe filtering.",
-        "command": "From a non-bastion source on the user network, attempt ssh/rdp directly to a production host's management interface.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Connection refused / filtered by host firewall and network ACL; only the bastion's source IP/identity is permitted.",
-        "source": "OpenSSH bastion / jump host hardening practice"
+        "expected_output": "Secure: connections are refused or filtered by the host firewall and the network ACL; only the bastion's source identity is permitted. Insecure: an SSH or RDP session, or a login prompt, is reachable from the non-bastion source.",
+        "source": "NIST SP 800-115 Technical Guide to Information Security Testing and Assessment"
       },
       {
         "type": "process_audit",
         "instruction": "Review network ACLs / security groups for management ports (22, 3389, equivalents) on trusted-zone hosts and confirm the inbound allow-list resolves to the bastion identity only.",
-        "command": "Review network ACLs / security groups for management ports on trusted-zone hosts.",
+        "command": null,
         "file_path": null,
         "navigation": "Cloud console -> VPC / Security Groups -> Production tier -> Inbound rules for 22/3389",
-        "expected_output": "Inbound 22/3389 (and equivalent management ports) restricted to the bastion's source identity; no broader allow-list.",
-        "source": "BeyondTrust ZSP Zero Standing Privilege"
+        "expected_output": "Secure: inbound 22/3389 (and equivalent management ports) restricted to the bastion's source identity. Insecure: any broader allow-list, such as a user-network or VPN CIDR, or 0.0.0.0/0.",
+        "source": "NIST SP 800-41 Rev. 1 Guidelines on Firewalls and Firewall Policy"
       },
       {
         "type": "process_audit",
@@ -295,8 +361,8 @@
   },
   {
     "option_name": "no_standing_admin_privileges_jit_required",
-    "option_description": "Attests that administrative privilege on production is granted just-in-time (time-bound, approval-gated) and that no permanent/standing admin entitlements exist on production hosts or control-plane roles. Secure value is true (JIT-only, no standing admin).",
-    "security_impact": "References \"Standing admin privilege with no JIT and no session recording\" — one of its two OR-conditions — firing when no_standing_admin_privileges_jit_required is false (T1078 Valid Accounts). Standing admin lets an attacker who phishes a user inherit durable admin power without traversing a recorded, gated path.",
+    "option_description": "Attests that administrative privilege on production is granted just in time (time-bound, approval-gated) and that no permanent/standing admin entitlements exist on production hosts or control-plane roles.",
+    "security_impact": "False fires \"Standing admin privilege with no JIT and no session recording\" (T1078 Valid Accounts); privileged_access_via_pam_with_session_recording false fires it too. Standing admin lets an attacker who phishes a user inherit durable admin power without passing through a recorded, gated path.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -309,12 +375,21 @@
       },
       {
         "type": "command",
-        "instruction": "Enumerate effective admin group members on a sample production host (Linux: wheel/sudo via getent; Windows: privileged AD groups) and confirm only break-glass and JIT-elevated principals appear, each with expiry.",
-        "command": "getent group wheel ; getent group sudo  # Linux  -- or: Get-ADGroupMember -Identity 'Domain Admins'  # Windows",
+        "instruction": "On a sample Linux production host, list the members of the admin groups (wheel and sudo).",
+        "command": "getent group wheel sudo",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No permanent human members; only break-glass and JIT-elevated principals present, with expiry.",
-        "source": "BeyondCorp / Google zero-trust access model"
+        "expected_output": "Secure: no permanent human members; only break-glass accounts and principals added by the JIT system, which the JIT grant log shows as time-bound. Insecure: named user accounts hold permanent membership.",
+        "source": "getent(1) manual page (Linux man-pages)"
+      },
+      {
+        "type": "command",
+        "instruction": "In Active Directory, list the members of each privileged group, including nested groups (repeat for Enterprise Admins and Administrators).",
+        "command": "Get-ADGroupMember -Identity 'Domain Admins' -Recursive",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Secure: no permanent human members; only break-glass accounts and principals added by the JIT system, which the JIT grant log shows as time-bound. Insecure: named user accounts hold permanent membership.",
+        "source": "Microsoft Learn Get-ADGroupMember (ActiveDirectory module)"
       },
       {
         "type": "log_analysis",
@@ -334,8 +409,8 @@
   },
   {
     "option_name": "privileged_access_via_pam_with_session_recording",
-    "option_description": "Attests that all interactive administrative sessions traverse a PAM/bastion that records the session (keystroke, command transcript, or video) to tamper-evident storage. Secure value is true (PAM-mediated and recorded).",
-    "security_impact": "References \"Standing admin privilege with no JIT and no session recording\" — one of its two OR-conditions — firing when privileged_access_via_pam_with_session_recording is false (T1078 Valid Accounts). Without mediation and recording, admin actions are unattributable and forensically opaque, removing the deterrent and detection value of the crossing.",
+    "option_description": "Attests that all interactive administrative sessions traverse a PAM/bastion that records the session (keystroke, command transcript, or video) to tamper-evident storage.",
+    "security_impact": "False fires \"Standing admin privilege with no JIT and no session recording\" (T1078 Valid Accounts); no_standing_admin_privileges_jit_required false fires it too. Without mediation and recording, admin actions are unattributable and forensically opaque, removing the deterrent and detection value of the crossing.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -344,16 +419,16 @@
         "file_path": null,
         "navigation": "PAM admin console -> Recording policy -> Storage integrity",
         "expected_output": "PAM/bastion config shows recording enabled for all admin tunnels; storage is write-once or integrity-protected; retention meets policy.",
-        "source": "BeyondTrust ZSP Zero Standing Privilege"
+        "source": "NIST SP 800-53 Rev. 5 AU-14 Session Audit and AU-9 Protection of Audit Information"
       },
       {
         "type": "log_analysis",
         "instruction": "Open a test admin session through the PAM/bastion and verify a recording artefact (command transcript / .cast / video) is produced and cannot be deleted by the session owner.",
-        "command": "Open a test admin session; verify the recording artefact exists (command transcript / .cast / video) and that an unprivileged user cannot delete it.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Recording present, attributable to the session, immutable to the session owner.",
-        "source": "OWASP Application Security Verification Standard (ASVS)"
+        "expected_output": "Secure: a recording is present, attributable to the session, and cannot be deleted or changed by the session owner. Insecure: no recording, or the session owner can delete or alter it.",
+        "source": "NIST SP 800-53 Rev. 5 AU-14 Session Audit and AU-9 Protection of Audit Information"
       }
     ],
     "value_type": "boolean",
@@ -365,15 +440,15 @@
   {
     "option_name": "edge_appliance_patched_within_sla",
     "option_description": "Attests the VPN/bastion edge appliance is on a vendor-supported version and current on security patches within the organisation's SLA, with no open KEV-listed CVE applicable to the running version (e.g. CVE-2023-27997 FortiOS, CVE-2024-3400 PAN-OS, CVE-2023-46805 Ivanti Connect Secure).",
-    "security_impact": "References \"Unpatched / management-exposed VPN edge appliance\" — one of its two OR-conditions — firing when edge_appliance_patched_within_sla is false (T1190 Exploit Public-Facing Application). Unpatched edges with KEV-listed CVEs are the canonical target for pre-auth RCE or session-token theft against the boundary itself.",
+    "security_impact": "False fires \"Unpatched / management-exposed VPN edge appliance\" (T1190 Exploit Public-Facing Application); edge_management_interfaces_not_internet_reachable false fires it too. Unpatched edges with KEV-listed CVEs are the canonical target for pre-auth RCE or session-token theft against the boundary itself.",
     "how_to_obtain": [
       {
-        "type": "command",
-        "instruction": "Query the VPN/bastion edge appliance for its running software version and cross-check the result against vendor advisories and the CISA KEV catalog.",
-        "command": "Query VPN appliance for software version; cross-check against vendor advisories / CISA KEV.",
+        "type": "process_audit",
+        "instruction": "Read the running software version of the VPN/bastion edge appliance (admin console or CLI) and cross-check it against the vendor's advisories and support lifecycle and the CISA KEV catalog.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Version is supported and not affected by open KEV entries.",
+        "expected_output": "Secure: the version is vendor-supported and not affected by any open KEV entry. Insecure: the version is end-of-support, or is listed as affected by a KEV CVE with no fix applied.",
         "source": "CISA Enterprise VPN Security (AA20-073A)"
       },
       {
@@ -395,7 +470,7 @@
   {
     "option_name": "edge_management_interfaces_not_internet_reachable",
     "option_description": "Attests the VPN/bastion edge appliance's administrative / management interfaces (web-admin, SSH-admin, API console on ports such as 8443/4443/22) are not reachable from untrusted internet sources — only the VPN service ports answer on the public interface; the management plane is bound to an internal interface or jump-host network.",
-    "security_impact": "References \"Unpatched / management-exposed VPN edge appliance\" — one of its two OR-conditions — firing when edge_management_interfaces_not_internet_reachable is false (T1190 Exploit Public-Facing Application). Internet-exposed management planes magnify the blast radius of any edge CVE.",
+    "security_impact": "False fires \"Unpatched / management-exposed VPN edge appliance\" (T1190 Exploit Public-Facing Application); edge_appliance_patched_within_sla false fires it too. Internet-exposed management planes magnify the blast radius of any edge CVE.",
     "how_to_obtain": [
       {
         "type": "network_test",

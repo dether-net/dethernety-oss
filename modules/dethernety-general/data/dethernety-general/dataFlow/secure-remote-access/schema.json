@@ -11,25 +11,30 @@
       "phishing_resistant_authenticator_required": {
         "type": "boolean",
         "title": "Phishing-Resistant Authenticator Required",
-        "description": "Attestation: the remote-access boundary (VPN/bastion/ZTNA portal) accepts ONLY phishing-resistant authenticators — FIDO2/WebAuthn security keys or PKI smartcards (PIV/CAC) — for the second factor. SMS, voice, email OTP, and push-only methods are disabled for this app. Fires (insecure) when phishable factors are permitted, allowing an adversary-in-the-middle proxy to relay credentials and OTP/push approval in real time. Source: CISA Implementing Phishing-Resistant MFA fact sheet; NSA/CISA Selecting and Hardening Standards-based Remote Access VPN Solutions.",
+        "description": "Attests that the remote-access boundary (VPN, bastion or ZTNA portal) accepts only phishing-resistant authenticators for the second factor: FIDO2/WebAuthn security keys or PKI smartcards (PIV/CAC). Phishable methods let an adversary-in-the-middle proxy relay the credentials and the OTP or push approval in real time. Guidance: CISA Implementing Phishing-Resistant MFA fact sheet; NSA/CISA Selecting and Hardening Standards-based Remote Access VPN Solutions. True when only phishing-resistant authenticators are accepted and SMS, voice, email OTP and push-only methods are disabled for this application; false when any of those phishable methods is permitted.",
         "default": false
+      },
+      "ssh_agent_forwarding_enabled": {
+        "type": "boolean",
+        "title": "SSH Agent Forwarding Enabled",
+        "description": "Whether SSH sessions on this flow forward the client's SSH agent to the session's target host. While such a session is open, anyone who can open the forwarded agent's socket on the target can authenticate as the user to every host that accepts the user's keys, without obtaining the key material. Leave it blank for flows that are not SSH (VPN, ZTNA, RDP) and when it is not known. True when the client forwards its agent to this hop (ssh -A on the command line, or ForwardAgent set to yes or to an agent socket path in the client configuration) and the target permits it (AllowAgentForwarding); false when sessions do not forward the agent and hosts behind the target are reached with ProxyJump (ssh -J) instead. Secure value false."
       },
       "vpn_protocol_modern_strong": {
         "type": "boolean",
         "title": "VPN Protocol Modern and Strong",
-        "description": "Attestation: the remote-access tunnel negotiates only a modern, NIST-recommended VPN protocol — WireGuard, IKEv2/IPsec with strong suites, or TLS-based SSL VPN with current TLS (>=1.2, preferably 1.3). Legacy protocols (PPTP, bare L2TP without IPsec, IKEv1 aggressive-mode PSK, SSLv2/SSLv3) are disabled on the concentrator and not negotiable. Interpreted boolean (not a substring of a protocol-list string) so polarity is safe: the secure attestation is true, the insecure attestation (legacy protocol enabled or negotiable) is false. Grounded in NIST SP 800-77r1 (IPsec) and NIST SP 800-113 (SSL VPN); operationalised by NSA/CISA Selecting and Hardening Standards-based Remote Access VPN Solutions.",
+        "description": "Attests that the remote-access tunnel negotiates only a modern VPN protocol: WireGuard, IKEv2/IPsec with strong suites, or a TLS-based SSL VPN on TLS 1.2 or later (preferably 1.3). Legacy protocols (PPTP, bare L2TP without IPsec, IKEv1 aggressive-mode PSK, SSLv2/SSLv3) are disabled on the concentrator and cannot be negotiated. Guidance: NIST SP 800-77 Rev. 1 (IPsec) and NIST SP 800-113 (SSL VPN), operationalised by NSA/CISA Selecting and Hardening Standards-based Remote Access VPN Solutions. True when only modern protocols can be negotiated; false when any legacy protocol is enabled or negotiable.",
         "default": false
       },
       "vpn_cipher_suites_strong_only": {
         "type": "boolean",
         "title": "VPN Cipher Suites Strong Only",
-        "description": "Attestation: the tunnel's negotiable cryptographic proposals include only NIST-approved suites for key exchange, encryption, and integrity — e.g. ECDH P-256+ or X25519 for KEX, AES-GCM-128/256 for confidentiality, SHA-256+ for integrity. Weak/legacy primitives (DES, 3DES, RC4, MD5, SHA-1, anon-DH, export-grade, CBC-mode in SSH contexts) are absent from IKE/IPsec proposals, openvpn cipher/tls-cipher lists, and TLS suite lists. Modeled as an interpreted boolean rather than a regex over the raw cipher string because raw cipher lists are composite directives where 'HIGH:!aNULL:!MD5' securely excludes weak tokens that still appear as substrings — pattern matching would false-fire on hardened config. The assessor interprets the raw configuration (per the dossier inspect commands: testssl.sh, ike-scan -M, sshd -T ciphers/macs/kex) and attests true when only strong suites are negotiable. Grounded in NIST SP 800-77r1 and NIST SP 800-113.",
+        "description": "Attests that the tunnel's negotiable cryptographic proposals include only NIST-approved suites for key exchange, encryption and integrity, for example ECDH P-256 or stronger or X25519 for key exchange, AES-GCM-128/256 for confidentiality and SHA-256 or stronger for integrity. Weak or legacy primitives (DES, 3DES, RC4, MD5, SHA-1, anonymous DH, export-grade suites, and CBC-mode ciphers on SSH) are absent from IKE/IPsec proposals, OpenVPN cipher and tls-cipher lists, and TLS suite lists. Guidance: NIST SP 800-77 Rev. 1 and NIST SP 800-113. True when only strong suites can be negotiated; false when any weak or legacy primitive remains selectable.",
         "default": false
       },
       "split_tunnel_disabled": {
         "type": "boolean",
         "title": "Split Tunnel Disabled",
-        "description": "Interpreted attestation: the remote-access channel forces ALL client traffic — including DNS — through the VPN tunnel (full-tunnel mode, default route 0.0.0.0/0 and ::/0 pushed, corporate DNS pushed, no split-include/exclude routes for internet ranges). True iff there is no parallel cleartext egress path on the VPN-connected device that could bridge untrusted-to-trusted. Per NSA/CISA Selecting and Hardening Standards-based Remote Access VPN Solutions and CMMC SC.L2-3.13.7.",
+        "description": "Attests that the remote-access channel forces all client traffic, DNS included, through the VPN tunnel: full-tunnel mode, default routes 0.0.0.0/0 and ::/0 pushed, the corporate DNS resolver pushed, and no split-include or split-exclude routes for internet ranges. Guidance: NSA/CISA Selecting and Hardening Standards-based Remote Access VPN Solutions and CMMC SC.L2-3.13.7 (split tunnelling). True when the VPN-connected device has no parallel cleartext path to the internet that could bridge the untrusted and trusted zones; false when split tunnelling or a local-network exception leaves such a path.",
         "default": false
       },
       "admin_endpoint_health_attested_at_elevation": {
@@ -47,19 +52,19 @@
       "bastion_mediates_all_admin_access": {
         "type": "boolean",
         "title": "Bastion Mediates All Admin Access",
-        "description": "Attestation: administrative SSH/RDP into the trusted zone is mediated exclusively through the bastion / jump host — production hosts reject management connections from any non-bastion source via host firewall and network ACL, and no direct admin path bypasses recording / JIT / mediation controls. Verified by attempting ssh/rdp to a production management interface from a non-bastion user-network source (must be refused/filtered) and by reviewing network ACLs / security groups so inbound 22/3389 (and equivalent management ports) is restricted to the bastion's source identity with no broader allow-list.",
+        "description": "Attests that administrative SSH/RDP into the trusted zone goes only through the bastion or jump host: production hosts refuse management connections from any other source at the host firewall and the network ACL, so no direct admin path bypasses the bastion's recording, JIT and mediation controls. True when the bastion is the only permitted source of management connections; false when any production host accepts SSH, RDP or another management protocol from a source other than the bastion.",
         "default": false
       },
       "no_standing_admin_privileges_jit_required": {
         "type": "boolean",
         "title": "No Standing Admin Privileges — JIT Required",
-        "description": "Attests that administrative privilege on production is granted just-in-time (time-bound, approval-gated) and that no permanent/standing admin entitlements exist on production hosts or control-plane roles. Secure value is true (JIT-only, no standing admin); insecure value is false (standing admin entitlements present). When false, an attacker who compromises a user account inherits durable admin power without traversing a recorded, gated path.",
+        "description": "Attests that administrative privilege on production is granted just in time (time-bound and approval-gated) and that no permanent admin entitlements exist on production hosts or control-plane roles. Without it, an attacker who compromises a user account inherits durable admin power without passing through a recorded, gated path. True when admin rights are JIT-only; false when standing admin entitlements exist.",
         "default": false
       },
       "privileged_access_via_pam_with_session_recording": {
         "type": "boolean",
         "title": "Privileged Access via PAM with Session Recording",
-        "description": "Attests that all interactive administrative sessions traverse a PAM/bastion that records the session (keystroke, command transcript, or video) to tamper-evident storage. Secure value is true (PAM-mediated and recorded); insecure value is false (no bastion/PAM mediation or no session recording). When false, admin actions are unattributable and forensically opaque, removing the deterrent and detection value of mediation.",
+        "description": "Attests that all interactive administrative sessions go through a PAM or bastion that records the session (keystroke log, command transcript or video) to tamper-evident storage. Without recording, admin actions cannot be attributed or investigated afterwards, which removes the deterrent and detection value of mediation. True when admin sessions are mediated and recorded; false when there is no PAM or bastion mediation or no session recording.",
         "default": false
       },
       "edge_appliance_patched_within_sla": {
@@ -107,6 +112,15 @@
               {
                 "type": "Control",
                 "scope": "#/properties/phishing_resistant_authenticator_required"
+              }
+            ]
+          },
+          {
+            "type": "HorizontalLayout",
+            "elements": [
+              {
+                "type": "Control",
+                "scope": "#/properties/ssh_agent_forwarding_enabled"
               }
             ]
           }

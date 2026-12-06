@@ -5,6 +5,7 @@
     "input": {
       "mfa_enforced_at_boundary_crossing": false,
       "phishing_resistant_authenticator_required": false,
+      "ssh_agent_forwarding_enabled": false,
       "vpn_protocol_modern_strong": false,
       "vpn_cipher_suites_strong_only": false,
       "split_tunnel_disabled": false,
@@ -33,6 +34,7 @@
     "input": {
       "mfa_enforced_at_boundary_crossing": true,
       "phishing_resistant_authenticator_required": true,
+      "ssh_agent_forwarding_enabled": true,
       "vpn_protocol_modern_strong": true,
       "vpn_cipher_suites_strong_only": true,
       "split_tunnel_disabled": true,
@@ -52,6 +54,7 @@
     "input": {
       "mfa_enforced_at_boundary_crossing": true,
       "phishing_resistant_authenticator_required": true,
+      "ssh_agent_forwarding_enabled": true,
       "vpn_protocol_modern_strong": true,
       "vpn_cipher_suites_strong_only": true,
       "split_tunnel_disabled": true,
@@ -79,5 +82,25 @@
       "Single-factor remote authentication at boundary",
       "Weak or legacy VPN protocol and cipher suite"
     ]
+  },
+  {
+    "name": "Regression guard: SSH agent forwarding on",
+    "description": "Secure baseline with SSH agent forwarding enabled. No exposure of this class reads the attribute, so nothing fires; this case guards that behaviour.",
+    "input": {
+      "mfa_enforced_at_boundary_crossing": true,
+      "phishing_resistant_authenticator_required": true,
+      "ssh_agent_forwarding_enabled": true,
+      "vpn_protocol_modern_strong": true,
+      "vpn_cipher_suites_strong_only": true,
+      "split_tunnel_disabled": true,
+      "admin_endpoint_health_attested_at_elevation": true,
+      "managed_device_enrollment_enforced": true,
+      "bastion_mediates_all_admin_access": true,
+      "no_standing_admin_privileges_jit_required": true,
+      "privileged_access_via_pam_with_session_recording": true,
+      "edge_appliance_patched_within_sla": true,
+      "edge_management_interfaces_not_internet_reachable": true
+    },
+    "expectedExposures": []
   }
 ]

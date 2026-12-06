@@ -5,7 +5,7 @@
   "stub_note": "Elements with attributes the source leaves silent hold the attribute stub an honest run writes: generate_attribute_stubs output for the element's class, with the fields the source settles set to their key values and every other field null. The generator ran with the pinned module's class templates, which are the platform's in content. Exposures the platform computes from a null field are the platform's output on an honest null stub, not a fact about the system. Known limits: exposure truth comes from one class per element, so x-idp and x-logplatform under an allowed alternate class produce other exposure names; and the boundaries' enforcement fields (implicit_deny_enabled, allow_any_inbound, egress_filtering) are not in the Network Segment template, so their stubs do not hold them. d-admin-commands under User Input has no tls_only_transport field, so its plaintext channel shows only on f-bastion-admin, and its exposure truth is System Configuration's.",
   "module": {
     "name": "dethernety-general",
-    "class_cache_sha256": "2716a2da1799d29a11c44ca091e50bb89434ede521fdebf617e9e86b618a2cfe",
+    "class_cache_sha256": "893d44bd5e91044065a7a8045838e2290a1a1cafd5505a051299622edc2eeede",
     "rule": "a run whose class cache for these class ids differs is invalid, not failed"
   },
   "prompt_ids": [

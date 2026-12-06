@@ -44,7 +44,7 @@ exposures contains _poisoned_pipeline_execution_script_injection_def if {
 
 _mutable_third_party_action_dependency_substitution_def := {
     "name": "Mutable third-party action / dependency substitution",
-    "description": "Actions or transitive dependencies referenced by mutable tag/branch (not a full-length commit SHA) are repointed to malicious code by a compromised upstream \u2014 the tj-actions/changed-files supply-chain compromise \u2014 running attacker code in every downstream pipeline (OWASP CICD-SEC-3).",
+    "description": "Actions or transitive dependencies referenced by a mutable tag or branch (not a full-length commit SHA), and build-time tools or binaries downloaded and run without a check against a pinned checksum, are replaced with malicious code by a compromised upstream, as in the tj-actions/changed-files compromise (2025) and the Codecov Bash Uploader compromise (2021). The attacker's code then runs in every downstream pipeline that uses them (OWASP CICD-SEC-3, CICD-SEC-9).",
     "type": "misconfiguration",
     "category": "",
     "criticality": "critical",
@@ -54,7 +54,9 @@ _mutable_third_party_action_dependency_substitution_def := {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
             "value": "T1195.001",
-            "attributes": {}
+            "attributes": {
+                "justification": "Additionally, CI/CD pipeline components, such as GitHub Actions, may be targeted in order to gain access to the building, testing, and deployment cycles of an application. The substrate (ci-cd-pipeline) and the act match. A third-party action pinned by a mutable tag, then repointed to malicious code by a compromised upstream (the tj-actions case), is exactly what T1195.001 describes: a dependency or development tool compromised before the consumer receives it. The page names GitHub Actions in CI/CD pipelines explicitly. The posture (tag not pinned to a commit SHA) is what lets this act reach the pipeline."
+            }
         }
     ],
     "attack_vector": "NETWORK"
@@ -76,6 +78,10 @@ mutable_third_party_action_dependency_substitution[_mutable_third_party_action_d
     not input.frozen_lockfile_with_integrity_hashes
 }
 
+mutable_third_party_action_dependency_substitution[_mutable_third_party_action_dependency_substitution_def] if {
+    not input.build_time_downloads_checksum_verified
+}
+
 exposures contains _mutable_third_party_action_dependency_substitution_def if {
     count(mutable_third_party_action_dependency_substitution) > 0
 }
@@ -92,13 +98,17 @@ _dependency_confusion_unpinned_dependencies_def := {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
             "value": "T1195.001",
-            "attributes": {}
+            "attributes": {
+                "justification": "Adversaries may also employ \"typosquatting\" or name-confusion by choosing names similar to existing popular libraries or packages in order to deceive a user. Threat is dependency confusion via a public typosquat plus unpinned/unfrozen-lockfile dependencies pulling malicious code, on a CI/CD pipeline."
+            }
         },
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
             "value": "T1204.005",
-            "attributes": {}
+            "attributes": {
+                "justification": "Alternatively, they may create entirely new packages and leverage behaviors such as typosquatting to encourage users to install them."
+            }
         }
     ],
     "attack_vector": "NETWORK"
@@ -114,6 +124,10 @@ dependency_confusion_unpinned_dependencies[_dependency_confusion_unpinned_depend
 
 dependency_confusion_unpinned_dependencies[_dependency_confusion_unpinned_dependencies_def] if {
     not input.dependency_vulnerability_scanning_enabled
+}
+
+dependency_confusion_unpinned_dependencies[_dependency_confusion_unpinned_dependencies_def] if {
+    input.internal_names_public_resolution_permitted == true
 }
 
 exposures contains _dependency_confusion_unpinned_dependencies_def if {
@@ -132,7 +146,9 @@ _over_privileged_pipeline_identity_long_lived_cloud_keys_def := {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
             "value": "T1078.004",
-            "attributes": {}
+            "attributes": {
+                "justification": "Misconfigurations in role assignments or role assumption policies may allow an adversary to use these mechanisms to leverage permissions outside the intended scope of the account."
+            }
         }
     ],
     "attack_vector": "NETWORK"
@@ -166,13 +182,17 @@ _credential_hygiene_secrets_leaked_in_logs_artifacts_def := {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
             "value": "T1552",
-            "attributes": {}
+            "attributes": {
+                "justification": "Adversaries may search compromised systems to find and obtain insecurely stored credentials. Those are insecurely stored credentials that an adversary can search and recover, as T1552 scopes (T1552.001 Credentials In Files is the more precise child)."
+            }
         },
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
             "value": "T1552.001",
-            "attributes": {}
+            "attributes": {
+                "justification": "They may also be found as parameters to deployment commands in container logs."
+            }
         }
     ],
     "attack_vector": "NETWORK"
@@ -210,7 +230,9 @@ _missing_artifact_integrity_no_signed_provenance_def := {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
             "value": "T1195.002",
-            "attributes": {}
+            "attributes": {
+                "justification": "Supply chain compromise of software can take place in a number of ways, including manipulation of the application source code, manipulation of the update/distribution mechanism for that software, or replacing compiled releases with a modified version. With no signed provenance and a deploy admission that accepts unsigned artifacts, an adversary can replace pipeline-built releases with a modified version that ships downstream (the SolarWinds pattern). That is the software supply chain compromise T1195.002 describes."
+            }
         }
     ],
     "attack_vector": "NETWORK"
@@ -287,7 +309,7 @@ exposures contains _insufficient_flow_control_weak_change_control_def if {
 
 _self_hosted_runner_compromise_open_egress_def := {
     "name": "Self-hosted runner compromise / open egress",
-    "description": "A non-ephemeral self-hosted runner (especially on a public repo, shared across untrusted workloads) is compromised by untrusted PR code and persists as a privileged foothold; combined with unrestricted runner egress it becomes an exfiltration and C2 path (OWASP CICD-SEC-4; T1567).",
+    "description": "A non-ephemeral self-hosted runner (especially on a public repo, shared across untrusted workloads) is compromised by untrusted PR code and persists as a privileged foothold; combined with unrestricted runner egress it becomes an exfiltration and C2 path (OWASP CICD-SEC-4).",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
