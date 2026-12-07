@@ -10,7 +10,7 @@ import { Request } from 'express';
 import { GqlConfig } from '../../gql/gql.config';
 import { extractBearerToken } from '../utils/extract-bearer-token';
 import * as jwt from 'jsonwebtoken';
-import * as jwksClient from 'jwks-rsa';
+import jwksClient from 'jwks-rsa';
 import { createJwksFetcher } from './jwks-fetcher';
 
 @Injectable()

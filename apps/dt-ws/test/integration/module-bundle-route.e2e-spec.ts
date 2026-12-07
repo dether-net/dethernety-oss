@@ -19,7 +19,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { createHash } from 'crypto';
 import * as jwt from 'jsonwebtoken';
-import * as request from 'supertest';
+import request from 'supertest';
 import { JwtAuthGuard } from '../../src/common/guards/jwt-auth.guard';
 import { ModuleBundleController } from '../../src/modules/module-bundle.controller';
 import { ModuleRegistryService } from '../../src/gql/module-management-services/module-registry.service';

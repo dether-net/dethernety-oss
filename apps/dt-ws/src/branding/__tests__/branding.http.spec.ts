@@ -1,6 +1,6 @@
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import * as request from 'supertest';
+import request from 'supertest';
 import { SpaFallbackController } from '../../common/controllers/spa-fallback.controller';
 import { BrandingController } from '../branding.controller';
 import { BrandingService, type BrandLogo } from '../branding.service';
