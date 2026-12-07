@@ -519,8 +519,12 @@ export class ModuleRegistryService implements OnModuleInit {
       delete require.cache[require.resolve(filePath)];
     }
 
-    // Import module
-    const customModule = await import(filePath);
+    // Load the module with require(), so its exports object is used as is: `exports.default`
+    // is the module class whether or not the file sets the __esModule marker. A dynamic
+    // import() would wrap an unmarked CommonJS module and hide that class behind another
+    // `default`.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const customModule = require(filePath);
     const ModuleClass = customModule.default;
 
     if (!ModuleClass) {

@@ -1,5 +1,7 @@
 import * as fs from 'fs';
-import * as fsp from 'fs/promises';
+// A default import is the module object itself (not a namespace copy of it), so jest.spyOn
+// can replace `open`.
+import fsp from 'fs/promises';
 import { execFileSync } from 'child_process';
 import * as os from 'os';
 import * as path from 'path';
