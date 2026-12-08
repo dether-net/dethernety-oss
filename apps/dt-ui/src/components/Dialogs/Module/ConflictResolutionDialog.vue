@@ -247,7 +247,7 @@
               <span class="text-medium-emphasis">DB:</span> <code>{{ row.detail.dbId }}</code>
               &nbsp;→&nbsp;
               <span class="text-medium-emphasis">Module:</span> <code>{{ row.detail.moduleDeclaredId }}</code>
-              <div v-if="row.errorMessage" class="text-caption text-error mt-1">
+              <div v-if="row.errorMessage" class="text-body-small text-error mt-1">
                 {{ row.errorMessage }}
               </div>
             </v-list-item-subtitle>
@@ -273,7 +273,7 @@
       </v-card-text>
 
       <v-card-actions class="px-6 pb-4">
-        <span class="text-caption text-medium-emphasis">
+        <span class="text-body-small text-medium-emphasis">
           {{ doneRows }} done · {{ failedRows.length }} failed · {{ totalRows }} total
         </span>
         <v-spacer />

@@ -220,7 +220,7 @@
           class="sheet-header d-flex align-center justify-space-between px-4 py-2"
           color="primary"
         >
-          <div class="text-subtitle-1">{{ sheetTitle }}</div>
+          <div class="text-title-medium">{{ sheetTitle }}</div>
           <v-btn
             class="close-btn"
             color="foreground"
@@ -259,10 +259,10 @@
         <v-divider />
 
         <div class="sheet-results-header d-flex align-center justify-space-between px-4 py-1">
-          <span class="text-caption text-disabled">
+          <span class="text-body-small text-disabled">
             Results ({{ filteredEntries.length }}<span v-if="filteredEntries.length < allEntries.length"> of {{ allEntries.length }}</span>)
           </span>
-          <span class="text-caption text-disabled mode-pill">
+          <span class="text-body-small text-disabled mode-pill">
             {{ hasActiveFilter ? 'Filtered' : 'Browsing catalogue' }}
           </span>
         </div>
@@ -294,7 +294,7 @@
         <div class="sheet-actions d-flex justify-end px-4 py-2 ga-2">
           <span
             v-if="selectedMitreIds.length > 0"
-            class="multi-bind-hint text-caption text-medium-emphasis mr-auto align-self-center"
+            class="multi-bind-hint text-body-small text-medium-emphasis mr-auto align-self-center"
           >
             Adding multiple — use Cancel when done.
           </span>

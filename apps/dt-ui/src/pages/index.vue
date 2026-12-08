@@ -146,7 +146,7 @@
 <template>
   <v-container class="pa-6 pa-md-10" fluid>
     <!-- Header band -->
-    <v-sheet class="header-band elevation-8 mb-6" rounded="lg">
+    <v-sheet class="header-band elevation-3 mb-6" rounded="lg">
       <v-img
         alt=""
         class="header-image"
@@ -157,8 +157,8 @@
       />
       <div class="header-content d-flex flex-wrap align-center justify-space-between px-6 py-4 ga-4">
         <div>
-          <div class="wordmark text-h4 font-weight-bold">dethernety</div>
-          <div class="text-body-2 text-medium-emphasis">Built to analyse, at the pace of change.</div>
+          <div class="wordmark text-headline-large font-weight-bold">dethernety</div>
+          <div class="text-body-medium text-medium-emphasis">Built to analyse, at the pace of change.</div>
         </div>
         <div class="d-flex flex-wrap ga-2">
           <v-btn color="secondary" :loading="isCreating" prepend-icon="mdi-plus" variant="flat" @click="createModel">
@@ -177,11 +177,11 @@
     <!-- Empty workspace -->
     <v-sheet
       v-if="isEmptyWorkspace"
-      class="pa-10 opacity-80 border-thin rounded-lg elevation-11 text-center"
+      class="pa-10 opacity-80 border-thin rounded-lg elevation-3 text-center"
       color="background"
     >
       <v-icon class="mb-4" color="secondary" icon="mdi-vector-polyline" size="56" />
-      <div class="text-h5 mb-2">Create your first model</div>
+      <div class="text-headline-small mb-2">Create your first model</div>
       <p class="text-medium-emphasis mb-6">
         Draw your system as a data flow diagram, or import a model you already have.
       </p>
@@ -203,7 +203,7 @@
       color="transparent"
     >
       <div class="d-flex flex-wrap align-center justify-space-between ga-2 mb-4">
-        <h2 class="text-overline text-medium-emphasis">Your workspace</h2>
+        <h2 class="text-label-medium text-uppercase text-medium-emphasis">Your workspace</h2>
         <WorkspaceCounts
           v-if="!indexLoading && !issuesLoading"
           :controls="contentIndex?.controls.length ?? null"

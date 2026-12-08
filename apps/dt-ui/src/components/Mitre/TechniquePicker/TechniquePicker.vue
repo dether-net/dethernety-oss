@@ -122,7 +122,7 @@
 
 <template>
   <div class="technique-picker">
-    <div class="text-caption text-disabled mb-1">{{ labelText }}</div>
+    <div class="text-body-small text-disabled mb-1">{{ labelText }}</div>
 
     <TechniquePickerChips
       :mitre-ids="modelValue"

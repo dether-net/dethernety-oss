@@ -52,7 +52,7 @@
 <template>
   <div class="class-picker-facets">
     <div v-if="sortedCategories.length" class="facet-group facet-group--category">
-      <div class="text-caption text-disabled facet-group-label">Category</div>
+      <div class="text-body-small text-disabled facet-group-label">Category</div>
       <v-chip-group>
         <v-chip
           v-for="c in sortedCategories"
@@ -69,7 +69,7 @@
     </div>
 
     <div v-if="sortedModules.length" class="facet-group facet-group--module">
-      <div class="text-caption text-disabled facet-group-label">Module</div>
+      <div class="text-body-small text-disabled facet-group-label">Module</div>
       <v-chip-group show-arrows>
         <v-chip
           v-for="m in sortedModules"

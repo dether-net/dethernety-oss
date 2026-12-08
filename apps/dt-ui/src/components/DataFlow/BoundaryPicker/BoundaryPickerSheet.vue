@@ -242,7 +242,7 @@
     >
       <div class="sheet-root" role="dialog" aria-label="Add approved channel">
         <v-sheet class="sheet-header d-flex align-center justify-space-between px-4 py-2" color="primary">
-          <div class="text-subtitle-1">Add approved channel</div>
+          <div class="text-title-medium">Add approved channel</div>
           <v-btn
             class="close-btn"
             color="foreground"
@@ -270,7 +270,7 @@
         <v-divider />
 
         <div class="sheet-results">
-          <div v-if="visibleRows.length === 0" class="text-caption text-disabled px-4 py-4 empty-state">
+          <div v-if="visibleRows.length === 0" class="text-body-small text-disabled px-4 py-4 empty-state">
             No boundaries match.
           </div>
           <v-list v-else class="py-0" density="compact">
@@ -318,7 +318,7 @@
                  one pass. An already-approved direction renders read-only (checked, muted, "Added") so it stays
                  in the tab order and is announced to assistive tech — it can't be un-ticked here (deletion is the
                  tab's ✕). -->
-            <div class="direction-label text-caption text-medium-emphasis mt-1">Direction</div>
+            <div class="direction-label text-body-small text-medium-emphasis mt-1">Direction</div>
             <div class="d-flex align-center flex-wrap ga-2">
               <v-checkbox
                 class="dir-checkbox dir-out"
@@ -395,7 +395,7 @@
           <div
             v-if="addDisabled"
             :id="addReasonId"
-            class="add-reason me-auto text-caption text-medium-emphasis"
+            class="add-reason me-auto text-body-small text-medium-emphasis"
             role="status"
             aria-live="polite"
           >

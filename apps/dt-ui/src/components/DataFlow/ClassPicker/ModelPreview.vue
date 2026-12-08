@@ -10,15 +10,15 @@
 
 <template>
   <v-card v-if="modelItem" class="pa-4" flat>
-    <div class="text-h6">{{ modelItem.name || '—' }}</div>
+    <div class="text-title-large">{{ modelItem.name || '—' }}</div>
     <v-row class="mt-2">
       <v-col cols="12">
-        <div class="text-caption text-disabled">Description</div>
+        <div class="text-body-small text-disabled">Description</div>
         <div>{{ modelItem.description || '—' }}</div>
       </v-col>
     </v-row>
   </v-card>
   <v-card v-else class="pa-4" flat>
-    <div class="text-caption text-disabled">No model selected</div>
+    <div class="text-body-small text-disabled">No model selected</div>
   </v-card>
 </template>

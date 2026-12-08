@@ -73,7 +73,7 @@
 
 <template>
   <v-expansion-panels variant="accordion">
-    <v-expansion-panel class="rounded-lg elevation-12" static>
+    <v-expansion-panel class="rounded-lg elevation-4" static>
       <v-expansion-panel-title class="elevation-0" color="primary">
         <div class="d-flex align-center w-100">
           <v-icon class="mr-2" size="small">mdi-ghost-outline</v-icon>
@@ -99,9 +99,9 @@
             class="mb-4"
           >
             <template v-if="orphansByKind[kind.key as string].length > 0">
-              <h4 class="text-subtitle-2 font-weight-medium mb-2">
+              <h4 class="text-title-small font-weight-medium mb-2">
                 {{ kind.label }}
-                <span class="text-caption text-medium-emphasis">
+                <span class="text-body-small text-medium-emphasis">
                   ({{ orphansByKind[kind.key as string].length }})
                 </span>
               </h4>

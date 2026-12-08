@@ -31,7 +31,7 @@
       blocked installs
       ({{ totalBlockedClasses }} class{{ totalBlockedClasses === 1 ? '' : 'es' }} conflicting)
     </p>
-    <p class="text-body-2 mb-2">
+    <p class="text-body-medium mb-2">
       Modules with strict-mode rebind conflicts cannot complete install until the
       operator aligns the class id.
     </p>

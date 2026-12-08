@@ -12,7 +12,7 @@ Dethernety's frontend is a Vue 3 single-page application providing an interactiv
    │  │ (Vue Flow)   │ │  (Charts)    │ │  (Tables)    │ │  (Dynamic)   │     │
    │  └──────────────┘ └──────────────┘ └──────────────┘ └──────────────┘     │
    │                                                                          │
-   │    UI Framework: Vuetify 3 │ Dynamic Forms: JSONForms │ Charts: Chart.js │
+   │    UI Framework: Vuetify 4 │ Dynamic Forms: JSONForms │ Charts: Chart.js │
    └──────────────────────────────────────────────────────────────────────────┘
                                         │
                                         ▼
@@ -63,7 +63,7 @@ Dethernety's frontend is a Vue 3 single-page application providing an interactiv
 | Technology | Purpose |
 |------------|---------|
 | **Vue 3** | Reactive UI framework with Composition API and TypeScript support |
-| **Vuetify 3** | Material Design components with accessibility and theming |
+| **Vuetify 4** | Material Design components with accessibility and theming |
 | **Pinia** | Composition API-based state management with devtools integration |
 | **Apollo Client** | GraphQL client with caching, subscriptions, and error handling |
 | **Vue Flow** | Interactive node-based diagram editor |

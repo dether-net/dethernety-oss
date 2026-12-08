@@ -27,7 +27,7 @@ onMounted(async () => {
         <v-progress-circular indeterminate size="64" class="mb-4"></v-progress-circular>
         <h2>Initiating Login</h2>
         <p>Redirecting you to the authentication provider...</p>
-        <p class="text-caption mt-4">
+        <p class="text-body-small mt-4">
           Environment: {{ environmentText }}
         </p>
       </div>

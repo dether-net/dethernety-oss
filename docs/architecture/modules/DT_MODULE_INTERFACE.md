@@ -1490,7 +1490,7 @@ A module can ship Vue components for dt-ui. The frontend is not part of the `DTM
 {
   "manifestVersion": 1,
   "components": ["my_report_view"],
-  "hostApi": { "min": 1, "max": 1 }
+  "hostApi": { "min": 2, "max": 2 }
 }
 ```
 
@@ -1505,7 +1505,7 @@ No other field is allowed, at the top level or in `hostApi`.
 
 ### The host API range
 
-dt-ui gives `install()` a set of host dependencies (the host's Vue runtime, its JSONForms engine, `useHostContext`, the component registry, the app context, the report kit) and versions that shape as `HOST_API_VERSION`, currently **1**. The host raises it when the shape changes incompatibly. A module whose `hostApi` range does not include the host's version is refused before its bundle is fetched, and the view that needed it reports that the app and the module do not match. A frontend built against today's host declares `{ "min": 1, "max": 1 }`.
+dt-ui gives `install()` a set of host dependencies (the host's Vue runtime, its JSONForms engine, `useHostContext`, the component registry, the app context, the report kit), and a module's templates render with the host's Vuetify components and styles. `HOST_API_VERSION` versions both, currently **2**: `1` was Vuetify 3, `2` is Vuetify 4. The host raises it when either changes incompatibly. A module whose `hostApi` range does not include the host's version is refused before its bundle is fetched, and the view that needed it reports that the app and the module do not match. A frontend built against today's host declares `{ "min": 2, "max": 2 }` and follows Vuetify 4's select slot props, MD3 typography class names, elevations 0–5 and utility classes that are no longer `!important`; see [Dynamic Module System → Host Vuetify](../frontend/LLD/MODULE_SYSTEM.md#host-vuetify).
 
 ### What `install()` may register
 

@@ -243,12 +243,17 @@ export interface HostDependencies {
   reporting?: ReportingKit
 }
 
-export const HOST_API_VERSION = 1
+export const HOST_API_VERSION = 2
 ```
 
-`HOST_API_VERSION` is the version of this shape. A module frontend's manifest names the range it works with (`hostApi`); the host raises the version when the shape changes incompatibly, and refuses a module whose range excludes it.
+`HOST_API_VERSION` is the version of what the host gives a module frontend: this shape, and the host's Vuetify, whose components a bundle resolves by name and whose styles it renders with. A module frontend's manifest names the range it works with (`hostApi`); the host raises the version when either changes incompatibly, and refuses a module whose range excludes it.
 
-`reporting` is optional and only adds to the shape, so `HOST_API_VERSION` stays **1**. The kit carries its own `version`; see [Report Kit](#report-kit).
+| Version | Host |
+|---------|------|
+| `1` | Vuetify 3 |
+| `2` | Vuetify 4: select slot props, typography classes, elevations and the utility classes' cascade differ; see [Host Vuetify](#host-vuetify) |
+
+`reporting` is optional and only adds to the shape, so it needs no new `HOST_API_VERSION`. The kit carries its own `version`; see [Report Kit](#report-kit).
 
 ### Why Window Global?
 
@@ -521,7 +526,7 @@ if (kit && kit.version >= 1) {
 
 - Never throw when the kit is missing. An older host has no `reporting`.
 - `version` is raised only when a member is added. A member is never changed or removed, so `version >= n` is the whole check.
-- `HOST_API_VERSION` stays **1**: the kit is an optional addition to the host dependencies.
+- The kit needs no new `HOST_API_VERSION`: it is an optional addition to the host dependencies.
 
 ### Members (version 1)
 
@@ -763,7 +768,7 @@ modules/my-module/frontend/
 {
   "manifestVersion": 1,
   "components": ["my_component", "another_component"],
-  "hostApi": { "min": 1, "max": 1 }
+  "hostApi": { "min": 2, "max": 2 }
 }
 ```
 
@@ -1007,7 +1012,20 @@ watch(() => props.content, (newContent) => {
 | Utilities | From `useHostContext().utils` | `utils.getPageDisplayName()` |
 | Report kit | From `useHostContext().reporting` or `window.__HOST_DEPENDENCIES__.reporting` (same object) | `if (kit && kit.version >= 1) kit.buildReport(...)`; see [Report Kit](#report-kit) |
 | Other module components | Direct import | `import MyDialog from './MyDialog.vue'` |
-| Host components (Vuetify) | Use in template directly | `<v-card>`, `<v-btn>` |
+| Host components (Vuetify) | Use in template directly | `<v-card>`, `<v-btn>`; see [Host Vuetify](#host-vuetify) |
+
+### Host Vuetify
+
+A module frontend never imports Vuetify: its templates resolve the host's components by name and render with the host's styles, so the bundle is written for the host's Vuetify major. Host API `2` is **Vuetify 4**, and a frontend that declares `{ "min": 2, "max": 2 }` follows its rules:
+
+| Area | Rule |
+|------|------|
+| Select slots | In the `item`, `chip` and `selection` slots of `v-select`, `v-autocomplete` and `v-combobox`, `item` is the raw item and `internalItem` the list-item wrapper. Either read the raw item as `item`, or rename the wrapper with `{ internalItem: item }` and keep reading `item.raw`, as the shipped modules do |
+| Typography | Use the MD3 class names; the MD2 ones no longer exist. dt-ui's own replacements, which keep Vuetify 3's sizes on this host: `text-h4` → `text-headline-large`, `text-h5` → `text-headline-small`, `text-h6` → `text-title-large`, `text-subtitle-1` → `text-title-medium`, `text-subtitle-2` → `text-title-small`, `text-body-1` → `text-body-large`, `text-body-2` → `text-body-medium`, `text-caption` → `text-body-small`, `text-overline` → `text-label-medium text-uppercase` |
+| Elevation | `0` to `5` only, as the `elevation` prop or an `elevation-*` class |
+| Cascade | Utility and theme classes (`pa-0`, `rounded-lg`, `overflow-y-auto`, `bg-primary`, `text-primary`, the type classes) are not `!important`; they sit in Vuetify's `vuetify-utilities` [cascade layer](https://vuetifyjs.com/styles/layers/), so any unlayered style, the module's own CSS included, overrides them whatever its specificity. Don't set in the module's CSS a property that a utility class on the same element sets, unless you mean to override it |
+
+dt-ui keeps Vuetify 3's look where Vuetify 4 changed it, so a frontend laid out against Vuetify 3 keeps its spacing: the renamed type classes carry Vuetify 3's sizes, the breakpoints are Vuetify 3's, and buttons, list item titles and alert titles keep Vuetify 3's text (`apps/dt-ui/src/styles/settings.scss`); the element reset still zeroes margins and padding (`apps/dt-ui/src/styles/vuetify3-reset.css`); and rows and columns keep Vuetify 3's grid spacing, through Vuetify's grid legacy mode (`apps/dt-ui/src/styles/vuetify3-grid.css`).
 
 ### Building and Packaging
 
@@ -1131,7 +1149,7 @@ dt-ws logs `Module frontend loaded` (with `moduleName`, `hash`, `size`, and `com
 | dt-ws logs `invalid frontend-manifest.json: …` | The manifest fails validation | Fix the problems it names; run the contract test |
 | "No module frontend owns the component" | No allowed module with a frontend declares the key, or two modules do | Check `getFrontendModuleManifest` and `ALLOWED_MODULES` |
 | "did not register the component … it declares" | `install()` and the manifest disagree | Run `assertFrontendManifest` in the module's tests |
-| "needs host API …" | The module's `hostApi` range excludes this host's `HOST_API_VERSION` | Update the module, or the app |
+| "needs host API …" | The module's `hostApi` range excludes this host's `HOST_API_VERSION` | Update the module, or the app. A frontend built for host API 1 (Vuetify 3) must be moved to the [Host Vuetify](#host-vuetify) rules and declare `2` |
 | "bundle does not match its hash" | The bytes received are not the ones the manifest names | Check any proxy in front of dt-ws |
 | "Refusing a module bundle URL off the API server" | The manifest `url` resolves to another origin or path | Check the configured API URL |
 | "Module <name> has no install function" | Module doesn't export `install` | Check module's default export |

@@ -47,7 +47,7 @@
     <v-card class="d-flex flex-column overflow-hidden pa-0 ma-0 rounded-lg">
       <v-card-title class="pa-0">
         <v-sheet
-          class="pa-2 ma-0 text-body-1 d-flex flex-row justify-space-between"
+          class="pa-2 ma-0 text-body-large d-flex flex-row justify-space-between"
           color="primary"
           density="compact"
           variant="plain"
@@ -61,7 +61,7 @@
             />
             <!-- Defensive title: an Edge host may lack data.label — fall back rather
                  than render "Exposures of ". -->
-            <span class="ml-2 text-body-1">Exposures of {{ selectedItem?.data?.label || 'this element' }}</span>
+            <span class="ml-2 text-body-large">Exposures of {{ selectedItem?.data?.label || 'this element' }}</span>
           </div>
           <v-btn
             color="foreground"
@@ -74,7 +74,7 @@
       </v-card-title>
       <!-- The panel sits on an elevated inner card, as in the other dialogs, and fills the height under the title. -->
       <v-card-text class="exposures-dialog-body">
-        <v-card class="exposures-dialog-sheet border-thin elevation-8">
+        <v-card class="exposures-dialog-sheet border-thin elevation-3">
           <ExposuresPanel
             variant="expanded"
             :selected-item="selectedItem"

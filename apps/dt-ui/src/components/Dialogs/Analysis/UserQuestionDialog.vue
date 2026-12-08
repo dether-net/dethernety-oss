@@ -72,7 +72,7 @@
   >
     <v-card class="pa-0 ma-0 rounded-lg">
       <v-card-title class="pa-0">
-        <v-sheet class="pa-2 ma-0 text-body-1 d-flex flex-row justify-space-between" color="primary" density="compact" variant="plain">
+        <v-sheet class="pa-2 ma-0 text-body-large d-flex flex-row justify-space-between" color="primary" density="compact" variant="plain">
           <div>
             <v-icon
               class="mr-2"
@@ -80,7 +80,7 @@
               icon="mdi-forum-outline"
               size="small"
             />
-            <span class="ml-2 text-body-1">Question</span>
+            <span class="ml-2 text-body-large">Question</span>
           </div>
           <v-btn
             color="foreground"
@@ -93,7 +93,7 @@
       </v-card-title>
       <v-card-text>
         <v-container
-          class="mt-5 pa-5 rounded-lg elevation-11 border-thin"
+          class="mt-5 pa-5 rounded-lg elevation-3 border-thin"
         >
           <v-row>
             <v-col cols="12">
@@ -109,7 +109,7 @@
                     size="x-large"
                   />
                   <div class="question-container">
-                    <span class="text-h6 text-wrap">
+                    <span class="text-title-large text-wrap">
                       {{ parseQuestion(interrupt.value)?.question }}
                     </span>
                   </div>

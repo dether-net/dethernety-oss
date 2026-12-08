@@ -79,14 +79,14 @@
   <v-card class="elevation-0" >
     <v-card-title class="pa-0">
       <v-sheet
-        class="pa-2 ma-0 text-body-1 d-flex flex-row justify-space-between"
+        class="pa-2 ma-0 text-body-large d-flex flex-row justify-space-between"
         color="primary"
         density="compact"
         variant="plain"
       >
         <div>
           <v-icon color="tertiary" size="small">mdi-toy-brick-outline</v-icon>
-          <span class="ml-2 text-body-1">Module: {{ module.name }}</span>
+          <span class="ml-2 text-body-large">Module: {{ module.name }}</span>
         </div>
       </v-sheet>
 

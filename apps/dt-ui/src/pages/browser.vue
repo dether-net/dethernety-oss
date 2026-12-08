@@ -351,7 +351,7 @@
     <v-row class="ma-0 folders-row mt-5 mx-10 mb-3">
       <v-col class="pa-0 ma-0" cols="12">
         <v-card
-          class="opacity-80 border-thin rounded-lg elevation-11 pa-1 folders"
+          class="opacity-80 border-thin rounded-lg elevation-3 pa-1 folders"
           color="background"
         >
           <v-card-title>
@@ -394,7 +394,7 @@
                 <v-btn
                   class="mx-1"
                   color="secondary"
-                  elevation="12"
+                  elevation="4"
                   icon="mdi-folder-plus-outline"
                   size="x-large"
                   variant="outlined"
@@ -404,7 +404,7 @@
                   class="mx-1"
                   color="secondary"
                   :disabled="!folderStore.selectedFolder"
-                  elevation="12"
+                  elevation="4"
                   icon="mdi-folder-edit-outline"
                   size="x-large"
                   variant="outlined"
@@ -414,7 +414,7 @@
                   class="mx-1"
                   color="secondary"
                   :disabled="!folderStore.selectedFolder"
-                  elevation="12"
+                  elevation="4"
                   icon="mdi-folder-arrow-right-outline"
                   size="x-large"
                   variant="outlined"
@@ -424,7 +424,7 @@
                   class="mx-1"
                   color="error"
                   :disabled="!folderStore.selectedFolder || (folderStore.selectedFolder?.childrenFolders?.length ?? 0) > 0"
-                  elevation="12"
+                  elevation="4"
                   icon="mdi-trash-can-outline"
                   size="x-large"
                   variant="outlined"
@@ -449,7 +449,7 @@
                 :key="folder.id"
               >
                 <v-card
-                  class="ma-2 pt-1 pb-0 elevation-11 folder-card"
+                  class="ma-2 pt-1 pb-0 elevation-3 folder-card"
                   color="background"
                   height="80px"
                   rounded="lg"
@@ -469,7 +469,7 @@
                 </v-card>
               </template>
               <v-card
-                class="ma-2 pt-1 pb-0 elevation-11 folder-card opacity-50"
+                class="ma-2 pt-1 pb-0 elevation-3 folder-card opacity-50"
                 color="background"
                 height="80px"
                 rounded="lg"
@@ -506,7 +506,7 @@
                 aria-label="Create or import"
                 class="ma-2"
                 color="secondary"
-                elevation="12"
+                elevation="4"
                 icon="mdi-plus"
                 size="x-large"
                 variant="outlined"
@@ -517,7 +517,7 @@
               v-tooltip:start="'New model'"
               aria-label="New model"
               color="quinary"
-              elevation="12"
+              elevation="4"
               icon="mdi-vector-polyline"
               size="x-large"
               variant="outlined"
@@ -528,7 +528,7 @@
               v-tooltip:start="'New control'"
               aria-label="New control"
               color="quinary"
-              elevation="12"
+              elevation="4"
               icon="mdi-shield-sword-outline"
               size="x-large"
               variant="outlined"
@@ -539,7 +539,7 @@
               v-tooltip:start="'Import model'"
               aria-label="Import model"
               color="quinary"
-              elevation="12"
+              elevation="4"
               icon="mdi-import"
               size="x-large"
               variant="outlined"
@@ -567,7 +567,7 @@
             <template v-else-if="modelsStore.fetchModelsError">
               <div class="d-flex flex-column align-center text-center pa-6 ma-2">
                 <v-icon class="mb-2" color="error" icon="mdi-alert-circle-outline" size="40" />
-                <div class="text-body-2 mb-2">{{ modelsStore.fetchModelsError }}</div>
+                <div class="text-body-medium mb-2">{{ modelsStore.fetchModelsError }}</div>
                 <v-btn color="secondary" variant="tonal" @click="loadFolderView()">Retry</v-btn>
               </div>
             </template>
@@ -579,7 +579,7 @@
               >
                 <v-card
                   border="opacity-100 primary md"
-                  class="ma-2 opacity-90 rounded-lg elevation-11 pa-0 context-card opacity-90"
+                  class="ma-2 opacity-90 rounded-lg elevation-3 pa-0 context-card opacity-90"
                   :class="{ 'tile-found': foundId === model.id }"
                   color="surface"
                   :data-browser-item="model.id"
@@ -590,10 +590,10 @@
                   @contextmenu.prevent="selectedModelId = model.id; showModelDialog = true"
                 >
                   <v-card-title class="ma-0 pa-0">
-                    <v-sheet class="pa-1 ma-0 text-body-1 d-flex flex-row align-center justify-space-between" color="primary" density="compact" variant="plain">
+                    <v-sheet class="pa-1 ma-0 text-body-large d-flex flex-row align-center justify-space-between" color="primary" density="compact" variant="plain">
                       <div class="d-flex align-center">
                         <v-icon color="tertiary" size="small">mdi-vector-polyline</v-icon>
-                        <span class="ml-2 text-body-1">Model</span>
+                        <span class="ml-2 text-body-large">Model</span>
                       </div>
                       <!-- Same dialog the card's right-click opens; .stop keeps the
                            card's own click from navigating to the canvas instead. -->
@@ -612,7 +612,7 @@
                     </v-sheet>
                   </v-card-title>
                   <v-card-text class="pa-2 ma-0">
-                    <span class="text-body-1">{{ model.name }}</span>
+                    <span class="text-body-large">{{ model.name }}</span>
                   </v-card-text>
                 </v-card>
               </template>
@@ -627,7 +627,7 @@
               >
                 <div class="d-flex flex-column align-center text-disabled">
                   <v-icon size="large">mdi-plus</v-icon>
-                  <span class="text-caption mt-1">{{ models.length === 0 ? 'No models yet — create one' : 'New model' }}</span>
+                  <span class="text-body-small mt-1">{{ models.length === 0 ? 'No models yet — create one' : 'New model' }}</span>
                 </div>
               </v-card>
             </template>
@@ -650,7 +650,7 @@
             <template v-else-if="controlsStore.errors['fetchingControls']">
               <div class="d-flex flex-column align-center text-center pa-6 ma-2">
                 <v-icon class="mb-2" color="error" icon="mdi-alert-circle-outline" size="40" />
-                <div class="text-body-2 mb-2">{{ controlsStore.errors['fetchingControls'] }}</div>
+                <div class="text-body-medium mb-2">{{ controlsStore.errors['fetchingControls'] }}</div>
                 <v-btn color="secondary" variant="tonal" @click="loadFolderView()">Retry</v-btn>
               </div>
             </template>
@@ -662,7 +662,7 @@
               >
                 <v-card
                   border="opacity-100 secondary md"
-                  class="ma-2 opacity-90 rounded-lg elevation-11 pa-0 context-card opacity-90"
+                  class="ma-2 opacity-90 rounded-lg elevation-3 pa-0 context-card opacity-90"
                   :class="{ 'tile-found': foundId === control.id }"
                   color="surface"
                   :data-browser-item="control.id"
@@ -674,11 +674,11 @@
                   <v-card-title class="ma-0 pa-0">
                     <v-sheet class="pa-1 ma-0" color="secondary" density="compact" variant="plain">
                       <v-icon color="primary" size="small">mdi-shield-sword-outline</v-icon>
-                      <span class="ml-2 text-body-1">Control</span>
+                      <span class="ml-2 text-body-large">Control</span>
                     </v-sheet>
                   </v-card-title>
                   <v-card-text class="pa-2 ma-0">
-                    <span class="text-body-1">{{ control.name }}</span>
+                    <span class="text-body-large">{{ control.name }}</span>
                   </v-card-text>
                 </v-card>
               </template>
@@ -693,7 +693,7 @@
               >
                 <div class="d-flex flex-column align-center text-disabled">
                   <v-icon size="large">mdi-plus</v-icon>
-                  <span class="text-caption mt-1">{{ controls.length === 0 ? 'No controls yet — create one' : 'New control' }}</span>
+                  <span class="text-body-small mt-1">{{ controls.length === 0 ? 'No controls yet — create one' : 'New control' }}</span>
                 </div>
               </v-card>
             </template>

@@ -125,9 +125,9 @@
 
     <!-- App Bar -->
     <v-app-bar app class="app-bar" style="height: 30px;">
-      <div class="title page-title text-h5 pa-2 px-5">
+      <div class="title page-title text-headline-small pa-2 px-5">
         <v-sheet
-          class="d-flex flex-row flex-nowrap align-center text-h5 pa-2 ma-2 px-2 pl-2"
+          class="d-flex flex-row flex-nowrap align-center text-headline-small pa-2 ma-2 px-2 pl-2"
           color="transparent"
           height="100%"
           width="30%"
@@ -140,7 +140,7 @@
             src="/img/DT.png"
             style="width: 35px; height: 35px;"
           />
-          <span class="title-text text-h5">dethernety</span>
+          <span class="title-text text-headline-small">dethernety</span>
         </v-sheet>
       </div>
     </v-app-bar>

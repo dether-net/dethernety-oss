@@ -97,7 +97,7 @@
       @click:close="emit('remove', mitreId)"
       @keydown="onChipKey($event, mitreId)"
     >
-      <span class="font-monospace text-caption mr-2">{{ mitreId }}</span>
+      <span class="font-monospace text-body-small mr-2">{{ mitreId }}</span>
       <template v-if="nameFor(mitreId)">{{ nameFor(mitreId) }}</template>
       <v-skeleton-loader
         v-else

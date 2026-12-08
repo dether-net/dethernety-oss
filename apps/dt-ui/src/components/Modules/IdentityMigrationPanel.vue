@@ -113,21 +113,21 @@
 </script>
 
 <template>
-  <v-expansion-panel class="elevation-12 rounded-lg" static>
+  <v-expansion-panel class="elevation-4 rounded-lg" static>
     <v-expansion-panel-title color="primary">
       <v-icon class="mr-2" size="small">mdi-database-cog-outline</v-icon>
       <span>Advanced — Identity migration (re-run cleanup)</span>
     </v-expansion-panel-title>
 
     <v-expansion-panel-text>
-      <p class="text-body-2 text-medium-emphasis mb-3">
+      <p class="text-body-medium text-medium-emphasis mb-3">
         Re-runs the idempotent class-identity cleanup against the current DB.
         Safe to invoke any time (a clean second run reports zero changes).
       </p>
 
       <!-- IDLE -->
       <template v-if="panelState === 'idle'">
-        <v-row align="center" class="mb-2" dense>
+        <v-row align="center" class="mb-2" density="compact">
           <v-col cols="auto">
             <v-switch
               v-model="dryRunMode"
@@ -137,7 +137,7 @@
               label="Dry-run"
             />
           </v-col>
-          <v-col class="text-caption text-medium-emphasis">
+          <v-col class="text-body-small text-medium-emphasis">
             Dry-run: <strong>{{ dryRunMode ? 'ON' : 'OFF (will write to the database)' }}</strong>
           </v-col>
         </v-row>
@@ -186,7 +186,7 @@
               <span class="ml-2 text-medium-emphasis">{{ elapsedSeconds }}s elapsed</span>
             </div>
           </div>
-          <p class="text-caption text-medium-emphasis mt-2 mb-0">
+          <p class="text-body-small text-medium-emphasis mt-2 mb-0">
             ~30s on typical databases, longer on large ones.
             <strong>The operation cannot be cancelled</strong> — the server
             completes it regardless.
@@ -210,12 +210,12 @@
       <!-- DRY-RUN-COMPLETE -->
       <template v-if="panelState === 'dry-run-complete' && lastReport">
         <v-card class="mb-3" variant="outlined">
-          <v-card-title class="text-subtitle-1">
+          <v-card-title class="text-title-medium">
             <v-icon class="mr-2" color="info" size="small">mdi-clipboard-text-outline</v-icon>
             Dry-run report
           </v-card-title>
           <v-card-text>
-            <p class="text-h5 mb-3">
+            <p class="text-headline-small mb-3">
               Will perform <strong>{{ lastReport.totalActions }}</strong>
               {{ lastReport.totalActions === 1 ? 'action' : 'actions' }}
             </p>
@@ -225,7 +225,7 @@
                   Details ({{ lastReport.details.length }} log lines)
                 </v-expansion-panel-title>
                 <v-expansion-panel-text>
-                  <ul class="text-body-2">
+                  <ul class="text-body-medium">
                     <li v-for="(line, idx) in lastReport.details" :key="idx">
                       <code>{{ line }}</code>
                     </li>
@@ -256,12 +256,12 @@
       <!-- APPLY-COMPLETE -->
       <template v-if="panelState === 'apply-complete' && lastReport">
         <v-card class="mb-3" variant="outlined">
-          <v-card-title class="text-subtitle-1">
+          <v-card-title class="text-title-medium">
             <v-icon class="mr-2" color="success" size="small">mdi-check-circle-outline</v-icon>
             Migration applied
           </v-card-title>
           <v-card-text>
-            <p class="text-h5 mb-3">
+            <p class="text-headline-small mb-3">
               Performed <strong>{{ lastReport.totalActions }}</strong>
               {{ lastReport.totalActions === 1 ? 'action' : 'actions' }}
             </p>
@@ -271,7 +271,7 @@
                   Details ({{ lastReport.details.length }} log lines)
                 </v-expansion-panel-title>
                 <v-expansion-panel-text>
-                  <ul class="text-body-2">
+                  <ul class="text-body-medium">
                     <li v-for="(line, idx) in lastReport.details" :key="idx">
                       <code>{{ line }}</code>
                     </li>

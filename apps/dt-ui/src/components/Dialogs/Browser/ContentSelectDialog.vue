@@ -307,10 +307,10 @@
   >
     <v-card class="pa-0 ma-0 rounded-lg">
       <v-card-title class="pa-0">
-        <v-sheet class="pa-2 ma-0 text-body-1 d-flex flex-row justify-space-between" color="primary" density="compact" variant="plain">
+        <v-sheet class="pa-2 ma-0 text-body-large d-flex flex-row justify-space-between" color="primary" density="compact" variant="plain">
           <div>
             <v-icon color="foreground" size="small">mdi-file-multiple</v-icon>
-            <span class="ml-2 text-body-1">Select {{ contentType === 'Both' ? 'Item' : contentType }}{{ selectType === 'multiple' ? 's' : '' }}</span>
+            <span class="ml-2 text-body-large">Select {{ contentType === 'Both' ? 'Item' : contentType }}{{ selectType === 'multiple' ? 's' : '' }}</span>
           </div>
           <v-btn
             color="foreground"
@@ -363,7 +363,7 @@
 
           <v-col class="pa-4" cols="7">
             <div class="d-flex justify-space-between align-center mb-4">
-              <h3 class="text-h6">
+              <h3 class="text-title-large">
                 Content
                 <span v-if="selectedFolder">
                   in {{

@@ -118,7 +118,7 @@
     @keydown.esc="onPickerClose"
   >
     <v-card color="foreground">
-      <v-card-title class="text-body-1 d-flex align-center">
+      <v-card-title class="text-body-large d-flex align-center">
         <v-icon class="mr-2" color="warning" icon="mdi-alert-plus-outline" size="small" />
         Raise an issue from this finding
       </v-card-title>
@@ -137,7 +137,7 @@
         </v-btn>
         <template v-if="issueStore.issueClasses.length">
           <v-divider class="my-2" />
-          <div class="text-caption text-medium-emphasis mb-1">Or create an issue:</div>
+          <div class="text-body-small text-medium-emphasis mb-1">Or create an issue:</div>
           <v-btn
             v-for="cls in issueStore.issueClasses"
             :key="cls.id"

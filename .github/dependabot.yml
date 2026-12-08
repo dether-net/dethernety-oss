@@ -18,9 +18,10 @@ updates:
       # Memgraph only supports @neo4j/graphql 7.2.0
       # https://memgraph.com/docs/client-libraries/graphql
       - dependency-name: "@neo4j/graphql"
-      # @jsonforms/vue-vuetify 3.8.0 peer-requires vuetify ^3.11.0. Bumping
-      # vuetify to 4.x breaks JSONForms-rendered UI. Lift when upstream ships
-      # Vuetify 4 support.
+      # @jsonforms/vue-vuetify 3.9.0 peer-requires vuetify ^4.3.0, and module
+      # frontends render with the host's Vuetify, so a vuetify major breaks
+      # JSONForms-rendered UI and module frontends. Lift when upstream
+      # supports the next major.
       - dependency-name: "vuetify"
         update-types: ["version-update:semver-major"]
       # graphql 17: @neo4j/graphql 7.2.0, @nestjs/graphql, @apollo/server,

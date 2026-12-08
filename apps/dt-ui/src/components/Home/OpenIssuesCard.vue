@@ -43,10 +43,10 @@
 
 <template>
   <v-sheet
-    class="pa-4 opacity-80 border-thin rounded-lg elevation-11 h-100"
+    class="pa-4 opacity-80 border-thin rounded-lg elevation-3 h-100"
     color="background"
   >
-    <h3 class="d-flex align-center mb-2 text-h6">
+    <h3 class="d-flex align-center mb-2 text-title-large">
       <v-icon class="mr-2" color="secondary" icon="mdi-alert-outline" />
       Open issues
     </h3>
@@ -77,12 +77,12 @@
         >
           {{ chip.count }} {{ chip.severity }}
         </v-chip>
-        <span v-if="summary.bySeverity.unrated > 0" class="text-caption text-medium-emphasis">
+        <span v-if="summary.bySeverity.unrated > 0" class="text-body-small text-medium-emphasis">
           {{ summary.bySeverity.unrated }} unrated
         </span>
       </div>
 
-      <div class="text-overline text-medium-emphasis">{{ topHeading }}</div>
+      <div class="text-label-medium text-uppercase text-medium-emphasis">{{ topHeading }}</div>
       <v-list bg-color="transparent" density="compact" class="pa-0">
         <v-list-item v-for="issue in summary.top" :key="issue.id" rounded="lg" :to="issueLink(issue)">
           <v-list-item-title :title="issue.name">{{ issue.name }}</v-list-item-title>
@@ -97,7 +97,7 @@
               >
                 {{ severityOf(issue) }}
               </v-chip>
-              <span v-if="changed(issue)" class="text-caption text-medium-emphasis" :title="changed(issue)!.exact">
+              <span v-if="changed(issue)" class="text-body-small text-medium-emphasis" :title="changed(issue)!.exact">
                 changed {{ changed(issue)!.relative }}
               </span>
             </div>
@@ -138,7 +138,7 @@
                 >
                   {{ severityOf(issue) }}
                 </v-chip>
-                <span class="text-caption text-medium-emphasis" :title="changed(issue)?.exact">
+                <span class="text-body-small text-medium-emphasis" :title="changed(issue)?.exact">
                   changed {{ changed(issue)?.relative }}
                 </span>
               </div>

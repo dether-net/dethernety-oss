@@ -84,6 +84,7 @@ apps/dt-ui/src/
 │   ├── apolloClient.ts         # GraphQL client setup
 │   └── vuetify.ts              # UI framework config
 │
+├── styles/                      # Vuetify settings, Vuetify 3 reset and grid, app styles (see its README)
 ├── composables/                 # Reusable composition functions
 ├── services/                    # Service classes
 ├── reporting/                   # Report kit for module exports
@@ -399,8 +400,9 @@ interface HostDependencies {
   reporting?: ReportingKit;     // the report kit (optional; see 9. Report Kit)
 }
 
-// The version of this shape; a module's manifest names the range it supports.
-const HOST_API_VERSION = 1;
+// The version of this shape and of the host's Vuetify (1: Vuetify 3, 2: Vuetify 4);
+// a module's manifest names the range it supports.
+const HOST_API_VERSION = 2;
 ```
 
 The loading flow, failure handling and scoped registry are in [Dynamic Module System](./LLD/MODULE_SYSTEM.md).

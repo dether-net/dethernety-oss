@@ -359,7 +359,7 @@
   >
     <div class="sheet-root" role="dialog" aria-label="Browse classes" @keydown="onKeydown">
       <v-sheet class="sheet-header d-flex align-center justify-space-between px-4 py-2" color="primary">
-        <div class="text-subtitle-1">Browse classes</div>
+        <div class="text-title-medium">Browse classes</div>
         <v-btn
           class="close-btn"
           color="foreground"
@@ -399,10 +399,10 @@
       <v-divider />
 
       <div class="sheet-results-header d-flex align-center justify-space-between px-4 py-1">
-        <span class="text-caption text-disabled">
+        <span class="text-body-small text-disabled">
           Results ({{ currentRows.length }}<span v-if="!inSearchMode && totalCount > currentRows.length"> of {{ totalCount }}</span>)
         </span>
-        <span class="text-caption text-disabled mode-pill">
+        <span class="text-body-small text-disabled mode-pill">
           {{ inSearchMode ? 'Ranked by relevance' : 'Browsing catalogue' }}
         </span>
       </div>
@@ -434,7 +434,7 @@
           />
         </template>
         <template v-else-if="currentRows.length === 0">
-          <div class="text-caption text-disabled px-4 py-4 empty-state">No classes match the current filters.</div>
+          <div class="text-body-small text-disabled px-4 py-4 empty-state">No classes match the current filters.</div>
         </template>
         <template v-else>
           <v-virtual-scroll
@@ -480,7 +480,7 @@
       <div class="sheet-actions d-flex justify-end px-4 py-2 ga-2">
         <span
           v-if="boundClassIds.length > 0"
-          class="multi-bind-hint text-caption text-medium-emphasis mr-auto align-self-center"
+          class="multi-bind-hint text-body-small text-medium-emphasis mr-auto align-self-center"
         >
           Adding multiple — use Cancel when done.
         </span>

@@ -318,10 +318,10 @@
       class="pa-0 ma-0 rounded-lg"
     >
       <v-card-title class="pa-0">
-        <v-sheet class="pa-2 ma-0 text-body-1 d-flex flex-row justify-space-between" color="primary" density="compact" variant="plain">
+        <v-sheet class="pa-2 ma-0 text-body-large d-flex flex-row justify-space-between" color="primary" density="compact" variant="plain">
           <div>
             <v-icon color="tertiary" size="small">mdi-vector-polyline</v-icon>
-            <span class="ml-2 text-body-1">Model: {{ modelName }}</span>
+            <span class="ml-2 text-body-large">Model: {{ modelName }}</span>
           </div>
           <v-btn
             color="foreground"
@@ -334,7 +334,7 @@
       </v-card-title>
       <v-card-text>
         <v-form @submit.prevent="onSubmit">
-          <v-card class="model-card elevation-8 mb-4 border-thin rounded-lg">
+          <v-card class="model-card elevation-3 mb-4 border-thin rounded-lg">
             <v-container class="w-100">
               <!-- Tabs -->
               <v-row>
@@ -379,7 +379,7 @@
                             <template #chip="{ props: chipProps }">
                               <v-chip v-bind="chipProps" size="small" />
                             </template>
-                            <template #item="{ props: itemProps, item }">
+                            <template #item="{ props: itemProps, internalItem: item }">
                               <v-list-item v-bind="itemProps" :subtitle="complianceDriverSubtitle[item.title]" />
                             </template>
                           </v-combobox>
@@ -444,7 +444,7 @@
               <div class="d-flex flex-row align-center justify-space-between">
                 <v-card class="ma-0 pa-0 elevation-0 border-e-thin">
                   <v-card-title class="d-flex flex-row align-center justify-center">
-                    <span class="ml-2 text-body-1">Add Issue</span>
+                    <span class="ml-2 text-body-large">Add Issue</span>
                   </v-card-title>
                   <v-card-text class="d-flex flex-row align-center justify-center">
                     <IssueSelector
@@ -460,7 +460,7 @@
                 </v-card>
                 <v-card class="ma-0 pa-0 elevation-0 border-e-thin">
                   <v-card-title>
-                    <span class="ml-2 text-body-1" />
+                    <span class="ml-2 text-body-large" />
                   </v-card-title>
                   <v-card-text>
                     <!-- Every control that can start a write is disabled while one is in flight. Two
@@ -510,7 +510,7 @@
               </div>
               <v-card class="ma-0 pa-0 elevation-0">
                 <v-card-title>
-                  <span class="ml-2 text-body-1" />
+                  <span class="ml-2 text-body-large" />
                 </v-card-title>
                 <v-card-text>
                   <v-btn

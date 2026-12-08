@@ -136,7 +136,7 @@
       </template>
     </v-text-field>
 
-    <v-sheet v-if="showList" class="canvas-search-results mt-1" elevation="6" rounded>
+    <v-sheet v-if="showList" class="canvas-search-results mt-1" elevation="2" rounded>
       <v-list v-if="listed.length" :id="LIST_ID" density="compact" role="listbox">
         <!-- mousedown.prevent keeps the focus in the field, so the list is still there when the click lands. -->
         <v-list-item
@@ -157,11 +157,11 @@
             <v-icon :icon="iconOf(result.type)" size="small" />
           </template>
           <template #append>
-            <span class="text-caption text-medium-emphasis ml-3">{{ labelOf(result.type) }}</span>
+            <span class="text-body-small text-medium-emphasis ml-3">{{ labelOf(result.type) }}</span>
           </template>
         </v-list-item>
       </v-list>
-      <div v-else class="canvas-search-empty pa-3 text-body-2 text-medium-emphasis">No matches</div>
+      <div v-else class="canvas-search-empty pa-3 text-body-medium text-medium-emphasis">No matches</div>
     </v-sheet>
   </div>
 </template>

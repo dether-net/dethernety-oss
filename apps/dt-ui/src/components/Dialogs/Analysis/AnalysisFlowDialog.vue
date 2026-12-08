@@ -200,7 +200,7 @@
   >
     <v-card class="pa-0 ma-0 rounded-lg">
       <v-card-title class="pa-0">
-        <v-sheet class="pa-2 ma-0 text-body-1 d-flex flex-row justify-space-between" color="primary" density="compact" variant="plain">
+        <v-sheet class="pa-2 ma-0 text-body-large d-flex flex-row justify-space-between" color="primary" density="compact" variant="plain">
           <div>
             <v-icon
               class="mr-2"
@@ -208,7 +208,7 @@
               icon="mdi-forum-outline"
               size="small"
             />
-            <span class="ml-2 text-body-1">Analysis Flow</span>
+            <span class="ml-2 text-body-large">Analysis Flow</span>
           </div>
           <v-btn
             color="foreground"
@@ -220,7 +220,7 @@
         </v-sheet>
       </v-card-title>
       <v-card-text class="overflow-y-auto">
-        <v-container class="mt-5 pa-5 rounded-lg elevation-11 border-thin">
+        <v-container class="mt-5 pa-5 rounded-lg elevation-3 border-thin">
           <v-row>
             <v-col cols="12">
               <v-card>
@@ -232,7 +232,7 @@
                       icon="mdi-message-text-outline"
                       size="x-large"
                     />
-                    <span class="text-h6">Analysis Responses</span>
+                    <span class="text-title-large">Analysis Responses</span>
                   </div>
                   <div class="d-flex justify-end pa-0 ma-0">
                     <v-icon
@@ -300,12 +300,3 @@
   />
 </template>
 
-<style scoped>
-.text-white {
-  color: white;
-}
-
-.text-grey {
-  color: grey;
-}
-</style>

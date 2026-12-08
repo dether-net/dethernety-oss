@@ -328,10 +328,10 @@
     <v-form ref="form" @submit.prevent="onSubmit">
       <v-card>
         <v-card-title class="pa-0">
-          <v-sheet class="pa-2 ma-0 text-body-1 d-flex flex-row justify-space-between" color="primary" density="compact" variant="plain">
+          <v-sheet class="pa-2 ma-0 text-body-large d-flex flex-row justify-space-between" color="primary" density="compact" variant="plain">
             <div>
               <v-icon color="tertiary" size="small">mdi-shield-star-outline</v-icon>
-              <span class="ml-2 text-body-1">{{ action === 'create' ? 'Add Countermeasure' : 'Update Countermeasure' }}</span>
+              <span class="ml-2 text-body-large">{{ action === 'create' ? 'Add Countermeasure' : 'Update Countermeasure' }}</span>
             </div>
             <v-btn
               color="foreground"
@@ -352,7 +352,7 @@
                   <v-tab prepend-icon="mdi-shield-sun-outline" text="D3FEND Techniques" value="defend-techniques" />
                 </v-tabs>
               </v-col>
-              <v-col class="pa-1 px-6 elevation-11 border-thin rounded-lg" cols="9">
+              <v-col class="pa-1 px-6 elevation-3 border-thin rounded-lg" cols="9">
                 <v-container class="content-container">
                   <v-tabs-window v-model="tab" class="settings-window">
                     <v-tabs-window-item value="information">

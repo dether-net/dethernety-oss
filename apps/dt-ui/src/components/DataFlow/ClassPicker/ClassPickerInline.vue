@@ -263,7 +263,7 @@
         <template v-else>
           <template v-if="!searchQuery">
             <template v-if="recent.length">
-              <div class="text-caption text-disabled px-4 py-2 recent-header">
+              <div class="text-body-small text-disabled px-4 py-2 recent-header">
                 Recently used in this model
               </div>
               <v-list-item
@@ -281,7 +281,7 @@
             <template v-if="currentResults.length">
               <div
                 v-if="!isPureTypeMatch"
-                class="text-caption text-disabled px-4 py-2 suggested-header"
+                class="text-body-small text-disabled px-4 py-2 suggested-header"
               >
                 Suggested for this element
               </div>
@@ -289,7 +289,7 @@
             </template>
             <div
               v-if="!recent.length && !currentResults.length"
-              class="text-caption text-disabled px-4 py-2 empty-prompt"
+              class="text-body-small text-disabled px-4 py-2 empty-prompt"
             >
               Type to search, or browse all classes.
             </div>
@@ -300,13 +300,13 @@
         </template>
         <div
           v-if="showVectorUnavailableCaption"
-          class="text-caption text-disabled px-4 py-2 vector-unavailable-caption"
+          class="text-body-small text-disabled px-4 py-2 vector-unavailable-caption"
         >
           Semantic search is unavailable on this deployment — showing name-based matches.
         </div>
         <div
           v-if="showDescriptionEmptyCaption"
-          class="text-caption text-disabled px-4 py-2 description-empty-caption"
+          class="text-body-small text-disabled px-4 py-2 description-empty-caption"
         >
           Add a description above to get semantic suggestions.
         </div>

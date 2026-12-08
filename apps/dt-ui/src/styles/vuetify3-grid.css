@@ -1,0 +1,40 @@
+/*
+ * Vuetify 3's grid.
+ *
+ * Vuetify 4 spaces rows and columns with `gap`; Vuetify 3 used negative row margins and column padding. The app
+ * and the module frontends it hosts were laid out on the old grid, and a padding utility on a column (`pa-0`,
+ * `py-0`) or a component's column override only changes the spacing in the old one. These are Vuetify's own
+ * legacy-mode rules (https://vuetifyjs.com/getting-started/grid-legacy-mode/), in the layer Vuetify gives them;
+ * the gap sizes still come from each row's density. They read Vuetify's internal `--v-col-*` properties, so
+ * compare them with that page on every Vuetify upgrade. One change from the page: the offset divides by
+ * `--v-col-offset-columns`, which Vuetify's own offset rule uses and every offset class sets, so a column with an
+ * offset but no `cols` is still offset.
+ *
+ * The last rule is Vuetify 3's fill-height container, which centred its content vertically; Vuetify 4's
+ * fill-height only sets the height.
+ */
+@layer vuetify-overrides {
+  .v-row {
+    gap: unset;
+    margin: calc(var(--v-col-gap-y) * -.5) calc(var(--v-col-gap-x) * -.5);
+  }
+
+  .v-row + .v-row {
+    margin-top: calc(var(--v-col-gap-y) * .5);
+  }
+
+  .v-col {
+    padding: calc(var(--v-col-gap-y) * .5) calc(var(--v-col-gap-x) * .5);
+    flex-basis: var(--v-col-is-size, calc(100% * var(--v-col-size) / var(--v-col-size-columns))) var(--v-col-is-auto, auto) var(--v-col-is-grow, 0);
+  }
+
+  .v-col:where([class*='v-col--offset-']) {
+    margin-inline-start: calc(100% * var(--v-col-offset) / var(--v-col-offset-columns));
+  }
+
+  .v-container.fill-height {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+  }
+}

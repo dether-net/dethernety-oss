@@ -258,10 +258,10 @@
   >
     <v-card class="pa-0 ma-0 rounded-lg">
       <v-card-title class="pa-0">
-        <v-sheet class="pa-2 ma-0 text-body-1 d-flex flex-row justify-space-between" color="primary" density="compact" variant="plain">
+        <v-sheet class="pa-2 ma-0 text-body-large d-flex flex-row justify-space-between" color="primary" density="compact" variant="plain">
           <div>
             <v-icon color="tertiary" size="small">mdi-card-account-details-outline</v-icon>
-            <span class="ml-2 text-body-1">Report details</span>
+            <span class="ml-2 text-body-large">Report details</span>
           </div>
           <v-btn aria-label="Close" color="foreground" icon="mdi-close" size="medium" variant="text" @click="close" />
         </v-sheet>
@@ -289,7 +289,7 @@
           variant="outlined"
           @keydown.enter="save"
         />
-        <div class="text-subtitle-2 mt-4 mb-1">Custom fields</div>
+        <div class="text-title-small mt-4 mb-1">Custom fields</div>
         <div v-for="(row, index) in rows" :key="row.id" class="report-details-row d-flex align-start ga-2">
           <v-text-field
             v-model="row.label"
@@ -338,7 +338,7 @@
           variant="text"
           @click="addRow"
         >Add field</v-btn>
-        <div class="text-caption text-medium-emphasis mt-1">Printed on the report's cover in a Report details block.</div>
+        <div class="text-body-small text-medium-emphasis mt-1">Printed on the report's cover in a Report details block.</div>
         <v-alert
           v-if="tooLarge"
           class="mt-4 report-details-total"

@@ -69,7 +69,7 @@ The shared `scripts/package-module.js` packaging script auto-detects and include
 - **Class definitions**: the platform ingests each module's class metadata into the graph at load
 - **Rego policies**: shipped as `policies.rego` in each class directory, evaluated in-process (one Regorus WASM engine per class); registered eagerly at module load and freed on module reload/dispose — no external policy server
 - **Analysis config**: `DtLgModule` uses `LgAnalysisConfig` to define graph names, types, and input builders
-- **Frontend bundles**: Vite-compiled single `bundle.js` with Vue runtime shimmed to avoid host conflicts; it needs its `frontend-manifest.json` (component keys, `hostApi` range), and a frontend without a valid manifest is not loaded
+- **Frontend bundles**: Vite-compiled single `bundle.js` with Vue runtime shimmed to avoid host conflicts; it needs its `frontend-manifest.json` (component keys, `hostApi` range), and a frontend without a valid manifest is not loaded. Templates use the host's Vuetify 4 (`hostApi` `{ "min": 2, "max": 2 }`): select slots' `item` is the raw item, MD3 text classes (`text-title-large`, `text-body-small`, …), elevation 0–5, and utility classes are not `!important` (any unlayered module CSS overrides them, so don't set a property a utility on the same element sets); see `docs/architecture/frontend/LLD/MODULE_SYSTEM.md#host-vuetify`
 
 ## Testing
 

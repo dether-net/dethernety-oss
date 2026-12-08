@@ -48,7 +48,7 @@
 </script>
 
 <template>
-  <div class="health-table-div pa-0 rounded-lg elevation-12">
+  <div class="health-table-div pa-0 rounded-lg elevation-4">
     <v-table density="compact" class="health-table">
       <thead>
         <tr>
@@ -82,7 +82,7 @@
               >
                 {{ m.lastInstallStatus ?? 'unknown' }}
               </v-chip>
-              <span class="ml-2 text-caption text-medium-emphasis">
+              <span class="ml-2 text-body-small text-medium-emphasis">
                 {{ formatRelative(m.lastAttemptedInstall) }}
               </span>
             </template>
@@ -118,7 +118,7 @@
                 View
               </v-btn>
             </v-badge>
-            <span v-else-if="showRestartHint(m)" class="text-caption text-warning">
+            <span v-else-if="showRestartHint(m)" class="text-body-small text-warning">
               Restart <code>dt-ws</code> to retry
             </span>
             <span v-else class="text-disabled">—</span>
@@ -144,6 +144,5 @@
   border-style: solid;
   border-color: rgba(var(--v-theme-quinary), 1);
   background-color: rgba(var(--v-theme-background), 0);
-  border-radius: 0;
 }
 </style>

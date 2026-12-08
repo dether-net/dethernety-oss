@@ -48,10 +48,10 @@
       class="pa-0 ma-0 rounded-lg"
     >
       <v-card-title class="pa-0">
-        <v-sheet class="pa-2 ma-0 text-body-1 d-flex flex-row justify-space-between" color="primary" density="compact" variant="plain">
+        <v-sheet class="pa-2 ma-0 text-body-large d-flex flex-row justify-space-between" color="primary" density="compact" variant="plain">
           <div>
             <v-icon color="tertiary" size="small">mdi-creation</v-icon>
-            <span class="ml-2 text-body-1">Analysis: {{ modelName }}</span>
+            <span class="ml-2 text-body-large">Analysis: {{ modelName }}</span>
           </div>
           <v-btn
             color="foreground"
@@ -63,7 +63,7 @@
         </v-sheet>
       </v-card-title>
       <v-card-text>
-        <v-card class="elevation-8 mb-4 border-thin rounded-lg">
+        <v-card class="elevation-3 mb-4 border-thin rounded-lg">
           <v-container class="w-100">
             <v-row>
               <!-- Matches the height/scroll of ModelDialog's tab window, so the
