@@ -36,8 +36,9 @@ updates:
       - dependency-name: "typescript"
         versions: [">=7.0.0"]
       # express: dt-ws matches the exact express pin of
-      # @nestjs/platform-express 11.x, the copy Nest serves on, so a minor or
-      # patch bump of dt-ws alone would split the two. Lift with Nest 12.
+      # @nestjs/platform-express (5.3.0 in 12.6), the copy Nest serves on, so a
+      # minor or patch bump of dt-ws alone would split the two. Move it with
+      # platform-express; lift if platform-express stops pinning it exactly.
       - dependency-name: "express"
         update-types: ["version-update:semver-minor", "version-update:semver-patch"]
       # onnxruntime-node 1.31: changed CPU GELU fusion can move embeddings, and

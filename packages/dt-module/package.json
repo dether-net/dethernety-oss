@@ -112,7 +112,7 @@
     "@dethernety/dt-core": "workspace:*",
     "@dethernety/regorus-wasm": "workspace:*",
     "@langchain/langgraph-sdk": "^1.17.0",
-    "@nestjs/common": "^11.2.12",
+    "@nestjs/common": "^12.6.3",
     "graphql": "^16.15.0",
     "graphql-subscriptions": "^3.1.0"
   },

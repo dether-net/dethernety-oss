@@ -52,7 +52,7 @@ modules/my-module/
   },
   "dependencies": {
     "@dethernety/dt-module": "workspace:*",
-    "@nestjs/common": "^11.0.0"
+    "@nestjs/common": "^12.0.0"
   },
   "devDependencies": {
     "typescript": "^5.0.0"

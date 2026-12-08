@@ -32,18 +32,18 @@
     "@graphql-tools/schema": "^10.1.5",
     "@langchain/langgraph-sdk": "^1.17.0",
     "@neo4j/graphql": "7.2.0",
-    "@nestjs/apollo": "^13.4.5",
-    "@nestjs/common": "^11.2.12",
-    "@nestjs/config": "^4.0.4",
-    "@nestjs/core": "^11.2.12",
-    "@nestjs/graphql": "^13.4.5",
-    "@nestjs/platform-express": "^11.2.12",
-    "@nestjs/serve-static": "^5.0.5",
+    "@nestjs/apollo": "^14.2.2",
+    "@nestjs/common": "^12.6.3",
+    "@nestjs/config": "^12.1.1",
+    "@nestjs/core": "^12.6.3",
+    "@nestjs/graphql": "^14.2.2",
+    "@nestjs/platform-express": "^12.6.3",
+    "@nestjs/serve-static": "^12.1.1",
     "@types/jsonwebtoken": "^9.0.10",
     "axios": "^1.21.1",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
-    "express": "5.2.1",
+    "express": "5.3.0",
     "graphql": "^16.15.0",
     "graphql-query-complexity": "^2.0.0",
     "graphql-sse": "^2.6.4",
@@ -59,9 +59,9 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@nestjs/cli": "^11.0.24",
-    "@nestjs/schematics": "^11.1.0",
-    "@nestjs/testing": "^11.2.12",
+    "@nestjs/cli": "^12.0.15",
+    "@nestjs/schematics": "^12.0.17",
+    "@nestjs/testing": "^12.6.3",
     "@types/express": "^5.0.6",
     "@types/jest": "^30.0.0",
     "@types/node": "^26.6.11",
@@ -92,8 +92,12 @@
     "rootDir": "src",
     "testRegex": ".*\\.spec\\.ts$",
     "transform": {
+      "/node_modules/.+\\.js$": "<rootDir>/../test/esm-to-cjs.transform.js",
       "^.+\\.(t|j)s$": "ts-jest"
     },
+    "transformIgnorePatterns": [
+      "node_modules/(?!(\\.pnpm/)?@nestjs[+/])"
+    ],
     "moduleNameMapper": {
       "^@langchain/langgraph-sdk$": "<rootDir>/../test/langgraph-sdk-jest-stub.ts"
     },

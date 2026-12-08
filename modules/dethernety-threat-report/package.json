@@ -17,7 +17,7 @@
   "dependencies": {
     "@dethernety/dt-core": "workspace:*",
     "@dethernety/dt-module": "workspace:*",
-    "@nestjs/common": "^11.2.12",
+    "@nestjs/common": "^12.6.3",
     "graphql-tag": "^2.12.7"
   },
   "devDependencies": {

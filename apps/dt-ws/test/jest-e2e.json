@@ -4,9 +4,10 @@
   "testEnvironment": "node",
   "testRegex": ".e2e-spec.ts$",
   "transform": {
+    "/node_modules/.+\\.js$": "<rootDir>/esm-to-cjs.transform.js",
     "^.+\\.(t|j)s$": "ts-jest"
   },
-  "transformIgnorePatterns": ["node_modules/(?!(\\.pnpm/)?jose[@/])"],
+  "transformIgnorePatterns": ["node_modules/(?!(\\.pnpm/)?(jose[@/]|@nestjs[+/]))"],
   "moduleNameMapper": {
     "^@langchain/langgraph-sdk$": "<rootDir>/langgraph-sdk-jest-stub.ts"
   }
