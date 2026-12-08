@@ -42,23 +42,23 @@
 
 <template>
   <v-card v-if="item" class="pa-4" flat>
-    <div class="text-h6">{{ item.name }}</div>
+    <div class="text-title-large">{{ item.name }}</div>
     <v-row class="mt-2">
       <v-col cols="6">
-        <div class="text-caption text-disabled">{{ idLabel }}</div>
+        <div class="text-body-small text-disabled">{{ idLabel }}</div>
         <div class="font-monospace">{{ item.mitreId }}</div>
       </v-col>
       <v-col v-if="showTactic" cols="6">
-        <div class="text-caption text-disabled">Tactic</div>
+        <div class="text-body-small text-disabled">Tactic</div>
         <div>{{ item.tactic || '—' }}</div>
       </v-col>
       <v-col cols="12">
-        <div class="text-caption text-disabled">Description</div>
+        <div class="text-body-small text-disabled">Description</div>
         <div>{{ item.description || '—' }}</div>
       </v-col>
     </v-row>
   </v-card>
   <v-card v-else class="pa-4" flat>
-    <div class="text-caption text-disabled">{{ emptyText }}</div>
+    <div class="text-body-small text-disabled">{{ emptyText }}</div>
   </v-card>
 </template>

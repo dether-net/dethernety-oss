@@ -41,10 +41,10 @@
   >
     <v-card class="pa-0 ma-0 rounded-lg">
       <v-card-title class="pa-0">
-        <v-sheet class="pa-2 ma-0 text-body-1 d-flex flex-row justify-space-between" color="primary" density="compact" variant="plain">
+        <v-sheet class="pa-2 ma-0 text-body-large d-flex flex-row justify-space-between" color="primary" density="compact" variant="plain">
           <div>
             <v-icon color="tertiary" size="small">mdi-shield-star-outline</v-icon>
-            <span class="ml-2 text-body-1">{{ technique?.name }}</span>
+            <span class="ml-2 text-body-large">{{ technique?.name }}</span>
           </div>
           <v-btn
             color="foreground"

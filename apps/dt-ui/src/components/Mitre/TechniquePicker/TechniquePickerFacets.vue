@@ -36,7 +36,7 @@
 
 <template>
   <div v-if="facets.length" class="technique-picker-facets">
-    <div class="text-caption text-disabled facet-group-label">Tactic</div>
+    <div class="text-body-small text-disabled facet-group-label">Tactic</div>
     <v-chip-group>
       <v-chip
         v-for="f in facets"

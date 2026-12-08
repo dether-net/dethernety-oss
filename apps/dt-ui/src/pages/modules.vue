@@ -230,7 +230,7 @@
                       static
                       :value="module.id"
                     >
-                      <v-expansion-panel-title class="elevation-12 rounded-lg pa-2 ma-0 modules-panel-title">
+                      <v-expansion-panel-title class="elevation-4 rounded-lg pa-2 ma-0 modules-panel-title">
                         <div class="d-flex align-center">
                           {{ module.name }}
                           <v-chip
@@ -268,7 +268,7 @@
                 <v-col cols="12">
                   <v-alert class="surface-alert" type="info" variant="tonal" border="start">
                     <p class="mb-1 font-weight-medium">Operations requires admin role</p>
-                    <p class="text-body-2 mb-0">
+                    <p class="text-body-medium mb-0">
                       Module install diagnostics, orphaned class cleanup, and identity events.
                       Ask your administrator for access if you need this surface.
                     </p>
@@ -301,7 +301,7 @@
 
                 <v-row>
                   <v-col cols="12">
-                    <h3 class="text-subtitle-1 font-weight-medium mb-2">Module health</h3>
+                    <h3 class="text-title-medium font-weight-medium mb-2">Module health</h3>
                     <ModuleHealthTable
                       :modules="modulesStore.modules"
                       :recently-resolved-modules="recentlyResolvedModules"
@@ -370,7 +370,8 @@
   border-width: 0;
 }
 
-.modules-panel * {
+/* Flattens the panel's buttons and other parts; an element with an elevation (prop or class) keeps its shadow. */
+.modules-panel *:not([class*='elevation-']) {
   box-shadow: none;
 }
 
@@ -378,8 +379,6 @@
   border-width: 1px;
   border-style: solid;
   border-color: rgba(var(--v-theme-quinary), 1);
-  background-color: rgba(var(--v-theme-background), 0);
-  border-radius: 0;
 }
 
 .modules-sheet {

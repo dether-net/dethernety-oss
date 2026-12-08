@@ -121,7 +121,7 @@
   <v-card flat>
     <v-container class="zoning-tab">
       <!-- First-use teaching line — only while no concrete zone is set here. -->
-      <p v-if="isUnset" class="text-caption text-medium-emphasis mb-2 zoning-firstuse">
+      <p v-if="isUnset" class="text-body-small text-medium-emphasis mb-2 zoning-firstuse">
         Optionally place this boundary on your trust gradient — everything here is optional; skip what doesn't apply.
       </p>
 
@@ -142,20 +142,20 @@
         aria-describedby="zone-hint"
         @update:model-value="onZone"
       >
-        <template #item="{ props: itemProps, item }">
+        <template #item="{ props: itemProps, internalItem: item }">
           <v-list-subheader v-if="item.raw.type === 'subheader'">{{ item.raw.title }}</v-list-subheader>
           <v-list-item v-else v-bind="itemProps" :subtitle="item.raw.subtitle" />
         </template>
       </v-select>
-      <p id="zone-hint" class="text-caption text-medium-emphasis mt-1 mb-0 zone-consequence">
+      <p id="zone-hint" class="text-body-small text-medium-emphasis mt-1 mb-0 zone-consequence">
         {{ consequenceHint }}
       </p>
       <!-- Over-claim guardrail — once, quietly, under the zone field. -->
-      <p class="text-caption text-disabled mt-0 mb-1 zone-guardrail">
+      <p class="text-body-small text-disabled mt-0 mb-1 zone-guardrail">
         Declared design intent, not verified evidence.
       </p>
       <!-- Inheritance nudge — only while unset and inheriting a zone from an ancestor. -->
-      <p v-if="isUnset && inheritedFromName" class="text-caption text-medium-emphasis mt-0 mb-3 zone-inherited-note">
+      <p v-if="isUnset && inheritedFromName" class="text-body-small text-medium-emphasis mt-0 mb-3 zone-inherited-note">
         Inherited from {{ inheritedFromName }}. Set it here if this boundary differs.
       </p>
       <div v-else class="mb-2" />
@@ -232,7 +232,7 @@
             </v-btn>
           </v-expansion-panel-title>
           <v-expansion-panel-text>
-            <p v-if="channelCount === 0" class="text-caption text-medium-emphasis mb-0">
+            <p v-if="channelCount === 0" class="text-body-small text-medium-emphasis mb-0">
               No approved channels declared.
             </p>
             <ul v-else class="channels-list">
@@ -253,7 +253,7 @@
                 />
               </li>
             </ul>
-            <p class="text-caption text-medium-emphasis mt-2 mb-0">
+            <p class="text-body-small text-medium-emphasis mt-2 mb-0">
               Channels you intend and accept. The analysis judges them.
             </p>
           </v-expansion-panel-text>

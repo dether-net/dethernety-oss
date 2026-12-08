@@ -344,7 +344,7 @@
         <template v-else>
           <template v-if="!searchQuery">
             <template v-if="recent.length">
-              <div class="text-caption text-disabled px-4 py-2">Recently used in this model</div>
+              <div class="text-body-small text-disabled px-4 py-2">Recently used in this model</div>
               <v-list-item
                 v-for="(rec, idx) in recent"
                 :id="`tp-opt-${idx}`"
@@ -355,12 +355,12 @@
                 @click="onSelectCandidate(rec)"
               >
                 <template #prepend>
-                  <span class="font-monospace text-caption mr-3">{{ rec.mitreId }}</span>
+                  <span class="font-monospace text-body-small mr-3">{{ rec.mitreId }}</span>
                 </template>
                 <v-list-item-title>{{ rec.name }}</v-list-item-title>
               </v-list-item>
             </template>
-            <div v-else class="text-caption text-disabled px-4 py-2">{{ emptyHint }}</div>
+            <div v-else class="text-body-small text-disabled px-4 py-2">{{ emptyHint }}</div>
           </template>
           <template v-else>
             <!-- Local-tier results (synchronous catalog scan). -->
@@ -379,7 +379,7 @@
 
             <!-- Vector-tier results (server-side semantic match). -->
             <template v-if="mergedVectorResults.length || isVectorLoading">
-              <div class="text-caption text-disabled px-4 py-2">Related techniques</div>
+              <div class="text-body-small text-disabled px-4 py-2">Related techniques</div>
               <v-list-item v-if="isVectorLoading" class="loading-row">
                 <v-skeleton-loader type="text" />
               </v-list-item>
@@ -400,7 +400,7 @@
             <!-- No local + no vector + not loading → no-match copy. -->
             <div
               v-if="!localResults.length && !mergedVectorResults.length && !isVectorLoading"
-              class="text-caption text-disabled px-4 py-2"
+              class="text-body-small text-disabled px-4 py-2"
             >
               {{ noMatchHint }}
             </div>
@@ -410,7 +410,7 @@
         <!-- Vector-disabled caption (4 reasons → 4 copy strings). -->
         <div
           v-if="vectorDisabledCaption"
-          class="text-caption text-disabled px-4 py-2 vector-disabled-caption"
+          class="text-body-small text-disabled px-4 py-2 vector-disabled-caption"
         >
           {{ vectorDisabledCaption }}
         </div>

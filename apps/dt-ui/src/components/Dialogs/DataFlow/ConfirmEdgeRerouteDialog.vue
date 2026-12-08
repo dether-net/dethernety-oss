@@ -33,10 +33,10 @@
     >
       <v-card class="pa-0 ma-0 rounded-lg">
         <v-card-title class="pa-0">
-          <v-sheet class="pa-2 ma-0 text-body-1 d-flex flex-row justify-space-between" color="primary" density="compact" variant="plain">
+          <v-sheet class="pa-2 ma-0 text-body-large d-flex flex-row justify-space-between" color="primary" density="compact" variant="plain">
             <div>
               <v-icon color="tertiary" size="small">mdi-vector-polyline-edit</v-icon>
-              <span class="ml-2 text-body-1">
+              <span class="ml-2 text-body-large">
                 Reroute &ldquo;{{ oldSourceName }} &rarr; {{ oldTargetName }}&rdquo;
                 to &ldquo;{{ newSourceName }} &rarr; {{ newTargetName }}&rdquo;?
               </span>
@@ -52,7 +52,7 @@
         </v-card-title>
         <v-card-text>
           <v-container>
-            <v-row dense>
+            <v-row density="compact">
               <v-col class="text-medium-emphasis" cols="2">Source:</v-col>
               <v-col cols="10">
                 <template v-if="sourceChanged">
@@ -63,7 +63,7 @@
                 </template>
               </v-col>
             </v-row>
-            <v-row dense>
+            <v-row density="compact">
               <v-col class="text-medium-emphasis" cols="2">Target:</v-col>
               <v-col cols="10">
                 <template v-if="targetChanged">

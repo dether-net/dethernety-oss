@@ -19,9 +19,6 @@
 </style>
 
 <style scoped>
-  .v-container {
-    height: 100vh;
-  }
   .v-col {
   display: flex;
   flex-direction: column;

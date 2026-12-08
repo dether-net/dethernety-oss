@@ -681,7 +681,7 @@
                 <LifecycleBadge :item="ex" finding-type="EXPOSURE" />
                 <span
                   v-if="lifecycleStatus(ex) === 'pending'"
-                  class="text-caption text-medium-emphasis ml-1"
+                  class="text-body-small text-medium-emphasis ml-1"
                 >(pending)</span>
               </template>
             </v-list-item>
@@ -711,11 +711,11 @@
                     />
                   </template>
                 </v-tooltip>
-                <span class="text-h6 text-capitalize">{{ selectedExposure.name?.replaceAll('_', ' ') }}</span>
+                <span class="text-title-large text-capitalize">{{ selectedExposure.name?.replaceAll('_', ' ') }}</span>
                 <LifecycleBadge :item="selectedExposure" class="ml-2" finding-type="EXPOSURE" />
                 <span
                   v-if="lifecycleStatus(selectedExposure) === 'pending'"
-                  class="text-caption text-medium-emphasis ml-2"
+                  class="text-body-small text-medium-emphasis ml-2"
                 >(pending)</span>
               </div>
 
@@ -794,7 +794,7 @@
                    that Review and Edit disposition act on. -->
               <v-sheet v-if="showDispositionBlock" class="pa-3 mb-3 rounded border-thin">
                 <div class="d-flex align-center mb-1">
-                  <span class="text-subtitle-2">Disposition ({{ dispositionKindLabel(selectedExposure.dispositionKind) }})</span>
+                  <span class="text-title-small">Disposition ({{ dispositionKindLabel(selectedExposure.dispositionKind) }})</span>
                   <v-chip
                     v-if="selectedExposure.dispositionStale"
                     class="ml-2"
@@ -805,15 +805,15 @@
                 </div>
                 <div
                   v-if="selectedExposure.dispositionedBy || selectedExposure.dispositionedAt"
-                  class="text-caption text-medium-emphasis"
+                  class="text-body-small text-medium-emphasis"
                 >
                   by {{ selectedExposure.dispositionedBy || 'unknown' }}<span v-if="selectedExposure.dispositionedAt"> · {{ formatDate(selectedExposure.dispositionedAt) }}</span>
                 </div>
-                <p v-if="selectedExposure.dispositionReason" class="text-body-2 mt-1 mb-0">{{ selectedExposure.dispositionReason }}</p>
+                <p v-if="selectedExposure.dispositionReason" class="text-body-medium mt-1 mb-0">{{ selectedExposure.dispositionReason }}</p>
               </v-sheet>
 
               <!-- Description -->
-              <p v-if="selectedExposure.description" class="text-body-2 mb-3">{{ selectedExposure.description }}</p>
+              <p v-if="selectedExposure.description" class="text-body-medium mb-3">{{ selectedExposure.description }}</p>
 
               <!-- Metadata strip (only fields that are present). "Score" — not "CVSS":
                    the platform score is a 0–10 CVSS-like triage value, not strict CVSS. -->
@@ -829,7 +829,7 @@
                 v-if="selectedExposure.exploitedBy?.length || selectedExposure.exploitedByAtlas?.length || selectedExposure.unresolvedReferences?.length"
                 class="mb-3"
               >
-                <div class="text-subtitle-2 mb-1">
+                <div class="text-title-small mb-1">
                   Exploited by
                   <UnresolvedReferencesBadge :references="selectedExposure.unresolvedReferences" />
                 </div>
@@ -859,26 +859,26 @@
 
               <!-- Suggested mitigations (generic — not controls applied to this element) -->
               <div v-if="selectedExposure.mitigationSuggestions?.length" class="mb-3">
-                <div class="text-subtitle-2">Suggested mitigations</div>
-                <p class="text-caption text-medium-emphasis mb-1">
+                <div class="text-title-small">Suggested mitigations</div>
+                <p class="text-body-small text-medium-emphasis mb-1">
                   Generic suggestions for this exposure type — not controls applied to this element.
                 </p>
-                <ul class="text-body-2 ml-4">
+                <ul class="text-body-medium ml-4">
                   <li v-for="(m, i) in selectedExposure.mitigationSuggestions" :key="i">{{ m }}</li>
                 </ul>
               </div>
 
               <!-- Detection methods -->
               <div v-if="selectedExposure.detectionMethods?.length" class="mb-3">
-                <div class="text-subtitle-2 mb-1">Detection methods</div>
-                <ul class="text-body-2 ml-4">
+                <div class="text-title-small mb-1">Detection methods</div>
+                <ul class="text-body-medium ml-4">
                   <li v-for="(d, i) in selectedExposure.detectionMethods" :key="i">{{ d }}</li>
                 </ul>
               </div>
 
               <!-- Tags -->
               <div v-if="selectedExposure.tags?.length" class="mb-3">
-                <div class="text-subtitle-2 mb-1">Tags</div>
+                <div class="text-title-small mb-1">Tags</div>
                 <v-chip v-for="(tag, i) in selectedExposure.tags" :key="i" class="ma-1" size="x-small">{{ tag }}</v-chip>
               </div>
             </div>

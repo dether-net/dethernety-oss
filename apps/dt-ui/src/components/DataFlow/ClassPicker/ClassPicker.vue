@@ -139,7 +139,7 @@
   <div class="class-picker">
     <!-- Orphan-only banner: the resolved-class case shows its name in the
          ClassPreview card below, so this row would be redundant there. -->
-    <div v-if="isOrphan" class="current-class-row current-class-row--orphan text-caption">
+    <div v-if="isOrphan" class="current-class-row current-class-row--orphan text-body-small">
       <span class="text-medium-emphasis mr-1">Current:</span>
       <span class="orphan-name font-italic">Unknown class</span>
       <v-tooltip

@@ -268,7 +268,7 @@
         >
           <div class="d-flex align-center">
             <v-icon class="mr-2" color="tertiary" icon="mdi-shield-lock-outline" size="small" />
-            <span id="zoning-overview-title" class="text-body-1">Zoning overview</span>
+            <span id="zoning-overview-title" class="text-body-large">Zoning overview</span>
           </div>
           <v-btn color="foreground" icon="mdi-close" size="medium" variant="text" @click="onClose" />
         </v-sheet>
@@ -278,7 +278,7 @@
            Only its rows scroll: the toolbar (#top) and the column headers stay put. Every row is always shown, so
            there is no pager. -->
       <v-card-text class="zoning-body">
-        <v-card class="zoning-sheet border-thin elevation-8">
+        <v-card class="zoning-sheet border-thin elevation-3">
           <v-data-table
             class="zoning-table pa-4"
             density="comfortable"
@@ -390,13 +390,13 @@
                   :persistent-placeholder="item.declared == null"
                   @update:model-value="onSetZone(item.id, $event)"
                 >
-                  <template #item="{ props: itemProps, item: zi }">
+                  <template #item="{ props: itemProps, internalItem: zi }">
                     <v-list-subheader v-if="zi.raw.type === 'subheader'">{{ zi.raw.title }}</v-list-subheader>
                     <v-list-item v-else v-bind="itemProps" :subtitle="zi.raw.subtitle" />
                   </template>
                 </v-select>
                 <span
-                  class="zone-source-caption text-caption"
+                  class="zone-source-caption text-body-small"
                   :class="item.ez.source === 'declared' ? 'text-medium-emphasis' : 'text-disabled'"
                 >
                   {{ sourceCaption(item.ez) }}

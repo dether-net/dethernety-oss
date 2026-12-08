@@ -208,7 +208,7 @@
   >
     <v-card class="overflow-hidden pa-0 ma-0 rounded-lg opacity-90">
       <v-card-title class="pa-0">
-        <v-sheet class="pa-2 ma-0 text-body-1 d-flex flex-row justify-space-between" color="primary" density="compact" variant="plain">
+        <v-sheet class="pa-2 ma-0 text-body-large d-flex flex-row justify-space-between" color="primary" density="compact" variant="plain">
           <div>
             <v-icon
               class="mr-2"
@@ -216,7 +216,7 @@
               icon="mdi-tune-vertical"
               size="small"
             />
-            <span class="ml-2 text-body-1">Attributes of {{ props.itemName }}</span>
+            <span class="ml-2 text-body-large">Attributes of {{ props.itemName }}</span>
           </div>
           <v-btn
             color="foreground"
@@ -240,7 +240,7 @@
                       icon="mdi-tune-vertical"
                       size="x-large"
                     />
-                    <span class="text-h6">Attributes</span>
+                    <span class="text-title-large">Attributes</span>
                   </div>
                 </v-card-title>
                 <v-card-text class="flex-grow-1 d-flex flex-column pa-0">
@@ -293,7 +293,7 @@
                       icon="mdi-book-open-variant-outline"
                       size="x-large"
                     />
-                    <span class="text-h6">Guide</span>
+                    <span class="text-title-large">Guide</span>
                   </div>
                 </v-card-title>
                 <v-card-text class="flex-grow-1 d-flex flex-column pa-0">
@@ -304,7 +304,7 @@
                       :key="item.option_name"
                     >
                       <v-card-title>
-                        <v-sheet class="elevation-0 w-100 pa-1 rounded-md d-flex flex-row justify-start align-center" color="primary">
+                        <v-sheet class="elevation-0 w-100 pa-1 d-flex flex-row justify-start align-center" color="primary">
                           <div>
                             <IssueSelector
                               :id="item.option_name || ''"
@@ -313,45 +313,45 @@
                               @add:issue="onAddIssue"
                               @copy:issue="onCopyToIssue"
                             />
-                            <span class="ml-2 text-body-1 text-capitalize text-wrap">{{ item.option_name.replaceAll('_', ' ') }}</span>
+                            <span class="ml-2 text-body-large text-capitalize text-wrap">{{ item.option_name.replaceAll('_', ' ') }}</span>
                           </div>
                         </v-sheet>
                       </v-card-title>
                       <v-card-text>
-                        <span class="text-caption">{{ item.option_description }}</span><br>
-                        <span class="text-caption"><strong>Value Type:</strong> {{ item.value_type }}</span><br>
-                        <span class="text-caption"><strong>Security Impact:</strong> {{ item.security_impact }}</span>
+                        <span class="text-body-small">{{ item.option_description }}</span><br>
+                        <span class="text-body-small"><strong>Value Type:</strong> {{ item.value_type }}</span><br>
+                        <span class="text-body-small"><strong>Security Impact:</strong> {{ item.security_impact }}</span>
                         <v-divider class="my-2" />
                         <v-expansion-panels class="elevation-0">
                           <v-expansion-panel v-for="howToObtain in item.how_to_obtain" :key="howToObtain.type" class="elevation-0">
                             <v-expansion-panel-title
-                              class="text-caption text-capitalize border-thin border-secondary rounded-lg elevation-2 my-1"
+                              class="text-body-small text-capitalize border-thin border-secondary rounded-lg elevation-1 my-1"
                               height="20px"
                               static
                             >
-                              <span class="text-caption text-capitalize">{{ howToObtain.type.replaceAll('_', ' ') }}</span>
+                              <span class="text-body-small text-capitalize">{{ howToObtain.type.replaceAll('_', ' ') }}</span>
                             </v-expansion-panel-title>
                             <v-expansion-panel-text class="elevation-0">
-                              <v-sheet class="text-caption elevation-0">
+                              <v-sheet class="text-body-small elevation-0">
                                 <div v-if="howToObtain.instruction">
-                                  <span class="text-caption"><strong>Instruction:</strong></span><br>
-                                  <span class="text-caption">{{ howToObtain.instruction }}</span><br><br>
+                                  <span class="text-body-small"><strong>Instruction:</strong></span><br>
+                                  <span class="text-body-small">{{ howToObtain.instruction }}</span><br><br>
                                 </div>
                                 <div v-if="howToObtain.command">
-                                  <span class="text-caption"><strong>Command:</strong></span><br>
-                                  <span class="text-caption text-code">{{ howToObtain.command }}</span><br><br>
+                                  <span class="text-body-small"><strong>Command:</strong></span><br>
+                                  <span class="text-body-small text-code">{{ howToObtain.command }}</span><br><br>
                                 </div>
                                 <div v-if="howToObtain.file_path">
-                                  <span class="text-caption"><strong>File Path:</strong></span><br>
-                                  <span class="text-caption">{{ howToObtain.file_path }}</span><br><br>
+                                  <span class="text-body-small"><strong>File Path:</strong></span><br>
+                                  <span class="text-body-small">{{ howToObtain.file_path }}</span><br><br>
                                 </div>
                                 <div v-if="howToObtain.navigation">
-                                  <span class="text-caption"><strong>Navigation:</strong></span><br>
-                                  <span class="text-caption">{{ howToObtain.navigation }}</span><br><br>
+                                  <span class="text-body-small"><strong>Navigation:</strong></span><br>
+                                  <span class="text-body-small">{{ howToObtain.navigation }}</span><br><br>
                                 </div>
                                 <div v-if="howToObtain.expected_output">
-                                  <span class="text-caption"><strong>Expected Output:</strong></span><br>
-                                  <span class="text-caption">{{ howToObtain.expected_output }}</span><br>
+                                  <span class="text-body-small"><strong>Expected Output:</strong></span><br>
+                                  <span class="text-body-small">{{ howToObtain.expected_output }}</span><br>
                                 </div>
                               </v-sheet>
                             </v-expansion-panel-text>
@@ -407,10 +407,10 @@
   >
     <v-card class="pa-0 ma-0 rounded-lg">
       <v-card-title class="pa-0">
-        <v-sheet class="pa-2 ma-0 text-body-1 d-flex flex-row justify-space-between" color="primary" density="compact" variant="plain">
+        <v-sheet class="pa-2 ma-0 text-body-large d-flex flex-row justify-space-between" color="primary" density="compact" variant="plain">
           <div>
             <v-icon color="foreground" icon="mdi-pencil-off-outline" size="small" />
-            <span class="ml-2 text-body-1">Unsaved attribute changes</span>
+            <span class="ml-2 text-body-large">Unsaved attribute changes</span>
           </div>
           <v-btn
             color="foreground"
@@ -422,7 +422,7 @@
         </v-sheet>
       </v-card-title>
       <v-card-text class="pa-0 px-5 pt-5 ma-2">
-        <span class="text-body-1">You have unsaved attribute changes. Save them, discard them, or keep editing?</span>
+        <span class="text-body-large">You have unsaved attribute changes. Save them, discard them, or keep editing?</span>
       </v-card-text>
       <v-card-actions class="py-6 px-6 d-flex justify-end flex-wrap">
         <v-btn
@@ -461,7 +461,6 @@
   }
   .text-code {
     font-family: 'JetBrains Mono', monospace;
-    font-size: 0.875rem;
     color: rgba(var(--v-theme-quinary), 1);
   }
 </style>

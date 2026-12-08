@@ -75,7 +75,7 @@ sits beside the bundle:
 {
   "manifestVersion": 1,
   "components": ["threat_report_dashboard"],
-  "hostApi": { "min": 1, "max": 1 }
+  "hostApi": { "min": 2, "max": 2 }
 }
 ```
 
@@ -90,8 +90,9 @@ loading state; on a failure, an error with **Retry**.
 
 `install()` receives a component registry scoped to the keys the manifest
 declares, so the module can register `threat_report_dashboard` and nothing else.
-`hostApi` `1`–`1` is the host dependency shape described here; a host on another
-version refuses the bundle. The loading flow and its failure handling are in
+`hostApi` `2`–`2` names the host the shell is built for: the host dependency
+shape described here, and Vuetify 4, whose components and styles the shell
+renders with. A host on another version refuses the bundle. The loading flow and its failure handling are in
 [Dynamic Module System](../frontend/LLD/MODULE_SYSTEM.md#module-loading-flow).
 
 The contract test

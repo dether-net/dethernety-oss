@@ -1116,7 +1116,7 @@
 
         <!-- Tabs Content -->
         <v-col cols="9">
-          <v-tabs-window v-model="tab" class="settings-window elevation-8 mb-4">
+          <v-tabs-window v-model="tab" class="settings-window elevation-3 mb-4">
             <v-tabs-window-item value="general">
               <SettingsGeneralTab
                 :formData="pendingFormData"
@@ -1263,7 +1263,7 @@
                 v-bind="activatorProps"
                 class="mx-8 ma-3"
                 color="quaternary"
-                elevation="12"
+                elevation="4"
                 icon="mdi-alert-plus-outline"
                 size="x-large"
                 variant="outlined"
@@ -1271,14 +1271,14 @@
             </template>
             <v-sheet
               key="add-to-issue-sheet"
-              class="d-flex flex-column align-center justify-center pa-2 elevation-12"
+              class="d-flex flex-column align-center justify-center pa-2 elevation-4"
               color="foreground"
             >
               <v-btn
                 key="add-to-issue"
                 class="issue-class-btn w-100"
                 color="secondary"
-                elevation="12"
+                elevation="4"
                 size="large"
                 variant="plain"
                 @click="onCopyToIssue"
@@ -1293,7 +1293,7 @@
                 :key="cls.id"
                 class="issue-class-btn mb-1 w-100"
                 color="secondary"
-                elevation="12"
+                elevation="4"
                 size="large"
                 variant="plain"
                 @click="onAddIssue(cls)"

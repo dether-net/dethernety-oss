@@ -12,7 +12,7 @@
     :styles="styles"
   >
     <div :aria-labelledby="labelId" class="tri-state-boolean" role="group">
-      <div :id="labelId" class="tri-state-boolean__label text-body-2">{{ computedLabel }}</div>
+      <div :id="labelId" class="tri-state-boolean__label text-body-medium">{{ computedLabel }}</div>
       <v-btn-toggle
         class="tri-state-boolean__choices"
         density="compact"
@@ -32,8 +32,8 @@
           @focus="handleFocus"
         >{{ choice.label }}</v-btn>
       </v-btn-toggle>
-      <div v-if="control.description && (isFocused || persistentHint())" class="tri-state-boolean__hint text-caption">{{ control.description }}</div>
-      <div v-for="(message, i) in errorMessages" :key="i" class="tri-state-boolean__error text-caption text-error">{{ message }}</div>
+      <div v-if="control.description && (isFocused || persistentHint())" class="tri-state-boolean__hint text-body-small">{{ control.description }}</div>
+      <div v-for="(message, i) in errorMessages" :key="i" class="tri-state-boolean__error text-body-small text-error">{{ message }}</div>
     </div>
   </control-wrapper>
 </template>

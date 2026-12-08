@@ -248,9 +248,9 @@
   <v-dialog :model-value="showDialog" max-width="600" persistent @keydown.esc="onCancel">
     <v-card class="pa-0 ma-0 rounded-lg">
       <v-card-title class="pa-0">
-        <v-sheet class="pa-2 ma-0 text-body-1 d-flex flex-row justify-space-between" color="primary" density="compact" variant="plain">
+        <v-sheet class="pa-2 ma-0 text-body-large d-flex flex-row justify-space-between" color="primary" density="compact" variant="plain">
           <span>{{ dialogTitle }}</span>
-          <span class="text-subtitle-2 text-disabled ml-2">{{ findingName }}</span>
+          <span class="text-title-small text-disabled ml-2">{{ findingName }}</span>
         </v-sheet>
       </v-card-title>
 
@@ -293,7 +293,7 @@
           :aria-label="`Disposition kind, locked: ${dispositionKindLabel(initialKind)}`"
           class="locked-kind-line mb-3"
         >
-          <span class="text-subtitle-2 text-medium-emphasis">Disposition:</span>
+          <span class="text-title-small text-medium-emphasis">Disposition:</span>
           <span class="ml-2">{{ dispositionKindLabel(initialKind) }}</span>
         </div>
 
@@ -315,7 +315,7 @@
             <template #label>
               <div class="d-flex flex-column">
                 <span>{{ dispositionKindLabel(k) }}</span>
-                <span v-if="KIND_HELP[k]" class="text-caption text-medium-emphasis">{{ KIND_HELP[k] }}</span>
+                <span v-if="KIND_HELP[k]" class="text-body-small text-medium-emphasis">{{ KIND_HELP[k] }}</span>
               </div>
             </template>
           </v-radio>
@@ -335,7 +335,7 @@
           required
         />
 
-        <div v-if="initialDispositionedBy && initialDispositionedAt" class="text-caption text-disabled mt-2 provenance">
+        <div v-if="initialDispositionedBy && initialDispositionedAt" class="text-body-small text-disabled mt-2 provenance">
           Set by {{ initialDispositionedBy }} on {{ formatDate(initialDispositionedAt) }}
         </div>
 

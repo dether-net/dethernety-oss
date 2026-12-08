@@ -48,7 +48,7 @@
         v-bind="activatorProps"
         class="ma-0 pa-0"
         color="quaternary"
-        elevation="12"
+        elevation="4"
         icon="mdi-alert-plus-outline"
         :variant="variant ?? 'plain'"
         :size="size"
@@ -56,14 +56,14 @@
     </template>
     <v-sheet
       key="add-to-issue-sheet"
-      class="d-flex flex-column align-center justify-center pa-2 elevation-12"
+      class="d-flex flex-column align-center justify-center pa-2 elevation-4"
       color="foreground"
     >
       <v-btn
         key="add-to-issue"
         class="issue-class-btn w-100"
         color="secondary"
-        elevation="12"
+        elevation="4"
         size="large"
         variant="plain"
         @click="onCopyToIssue()"
@@ -78,7 +78,7 @@
         :key="cls.id"
         class="issue-class-btn mb-1 w-100"
         color="secondary"
-        elevation="12"
+        elevation="4"
         size="large"
         variant="plain"
         @click="onAddIssue(cls)"

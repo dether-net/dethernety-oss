@@ -130,17 +130,17 @@
 </script>
 
 <template>
-  <v-card class="event-timeline elevation-12 rounded-lg">
+  <v-card class="event-timeline elevation-4 rounded-lg">
     <v-card-title class="pa-0">
       <v-sheet
-        class="pa-2 ma-0 text-body-1 d-flex flex-row justify-space-between"
+        class="pa-2 ma-0 text-body-large d-flex flex-row justify-space-between"
         color="primary"
         variant="plain"
       >
         <v-icon class="mr-2" size="small">mdi-timeline-text-outline</v-icon>
         <div class="d-flex flex-column">
-          <span class="text-subtitle-1">Live identity events</span>
-          <span class="text-caption text-medium-emphasis">
+          <span class="text-title-medium">Live identity events</span>
+          <span class="text-body-small text-medium-emphasis">
             last {{ totalAvailable }} since server start (cap 1000)
           </span>
         </div>
@@ -167,7 +167,7 @@
     </v-card-title>
 
     <v-card-text>
-      <v-row dense class="pt-2 mb-2 align-center">
+      <v-row density="compact" class="pt-2 mb-2 align-center">
         <v-col cols="12" md="auto">
           <v-chip-group v-model="kindFilter" mandatory selected-class="text-primary">
             <v-chip
@@ -207,7 +207,7 @@
           />
         </v-col>
         <v-col cols="12" md="auto" class="ml-auto">
-          <span class="text-caption text-medium-emphasis">
+          <span class="text-body-small text-medium-emphasis">
             {{ totalShown }} of {{ totalAvailable }} shown
           </span>
         </v-col>
@@ -236,11 +236,11 @@
                 {{ item.kind }}
               </v-chip>
             </template>
-            <v-list-item-title class="text-body-2">
+            <v-list-item-title class="text-body-medium">
               <span class="text-medium-emphasis mr-2">{{ formatRelative(item.timestamp) }}</span>
               <span v-if="item.moduleName" class="font-weight-medium mr-2">{{ item.moduleName }}</span>
               <span v-if="item.className" class="mr-2"><code>{{ item.className }}</code></span>
-              <span class="text-caption text-medium-emphasis">{{ eventDetail(item) }}</span>
+              <span class="text-body-small text-medium-emphasis">{{ eventDetail(item) }}</span>
               <v-chip
                 v-if="item.burstChildren && item.burstChildren.length > 0"
                 size="x-small"

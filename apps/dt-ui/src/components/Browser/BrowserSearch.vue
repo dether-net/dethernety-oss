@@ -160,7 +160,7 @@
       aria-label="Search models and controls"
       class="mx-1"
       color="secondary"
-      elevation="12"
+      elevation="4"
       icon="mdi-magnify"
       size="x-large"
       variant="outlined"
@@ -189,7 +189,7 @@
     />
 
     <Teleport :disabled="!inApp" :to="APP_ROOT">
-    <v-sheet v-if="showList" class="browser-search-results" elevation="8" rounded :style="listStyle">
+    <v-sheet v-if="showList" class="browser-search-results" elevation="3" rounded :style="listStyle">
       <template v-if="listed.length">
         <v-list :id="LIST_ID" density="compact" role="listbox">
           <!-- mousedown.prevent keeps the focus in the field, so the list is still there when the click lands. -->
@@ -214,7 +214,7 @@
               <span :title="pathText(result.path, true)">{{ pathText(result.path) }}</span>
             </template>
             <template #append>
-              <span class="text-caption text-medium-emphasis mx-3">{{ LABELS[result.kind] }}</span>
+              <span class="text-body-small text-medium-emphasis mx-3">{{ LABELS[result.kind] }}</span>
               <!-- Alt+Enter does the same from the keyboard (the hint below the list says so). -->
               <v-icon
                 aria-hidden="true"
@@ -227,15 +227,15 @@
             </template>
           </v-list-item>
         </v-list>
-        <div class="browser-search-hint px-4 py-1 text-caption text-medium-emphasis">
+        <div class="browser-search-hint px-4 py-1 text-body-small text-medium-emphasis">
           Enter opens · Alt+Enter shows it in its folder
         </div>
       </template>
-      <div v-else-if="!index && loading" class="browser-search-empty pa-3 text-body-2 text-medium-emphasis">Searching…</div>
-      <div v-else-if="!index && failed" class="browser-search-empty pa-3 text-body-2 text-medium-emphasis">
+      <div v-else-if="!index && loading" class="browser-search-empty pa-3 text-body-medium text-medium-emphasis">Searching…</div>
+      <div v-else-if="!index && failed" class="browser-search-empty pa-3 text-body-medium text-medium-emphasis">
         The search is unavailable right now. Click into the field to try again.
       </div>
-      <div v-else class="browser-search-empty pa-3 text-body-2 text-medium-emphasis">No matches</div>
+      <div v-else class="browser-search-empty pa-3 text-body-medium text-medium-emphasis">No matches</div>
     </v-sheet>
     </Teleport>
   </div>

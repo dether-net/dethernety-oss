@@ -292,7 +292,6 @@
                 :variant="crownJewel ? 'tonal' : 'outlined'"
                 color="crownjewel"
                 size="x-large"
-                class="rounded-md"
                 @click="updateCrownJewel(!crownJewel)"
               />
               <v-switch

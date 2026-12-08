@@ -173,7 +173,7 @@
         variant="popout"
       >
         <v-expansion-panel
-          class="opacity-90 border-thin rounded-lg elevation-11"
+          class="opacity-90 border-thin rounded-lg elevation-3"
         >
           <!-- Header with dynamic class binding -->
           <v-expansion-panel-title
@@ -202,7 +202,7 @@
     <v-container class="settings-container">
       <v-expansion-panels v-model="open">
         <v-expansion-panel
-          class="opacity-90 border-thin rounded-lg elevation-11"
+          class="opacity-90 border-thin rounded-lg elevation-3"
         >
           <!-- Header with dynamic class binding -->
           <v-expansion-panel-title
@@ -246,7 +246,7 @@
 
     <div
       v-if="modelName"
-      class="pa-1 px-6 model-name-container border-md rounded-lg border-opacity-25 elevation-5"
+      class="pa-1 px-6 model-name-container border-md rounded-lg border-opacity-25 elevation-2"
     >
       <v-icon
         color="tertiary"
@@ -255,7 +255,7 @@
         variant="outlined"
       />
       <span
-        class="model-name text-h6 font-italic py-0 pl-2 pr-4"
+        class="model-name text-title-large font-italic py-0 pl-2 pr-4"
         :title="modelName ?? ''"
       >
         {{ modelName }}
@@ -276,7 +276,7 @@
           <div
             v-bind="tip"
             aria-label="Search the canvas"
-            class="rail-btn pa-1 px-2 border-md rounded-lg border-opacity-25 elevation-5"
+            class="rail-btn pa-1 px-2 border-md rounded-lg border-opacity-25 elevation-2"
             role="button"
             tabindex="0"
             @click="emits('open-search')"
@@ -301,7 +301,7 @@
           <div
             v-bind="tip"
             :aria-label="flowStore.editMode ? 'Lock the canvas (currently editable)' : 'Unlock the canvas for editing'"
-            class="rail-btn pa-1 px-2 border-md rounded-lg border-opacity-25 elevation-5"
+            class="rail-btn pa-1 px-2 border-md rounded-lg border-opacity-25 elevation-2"
             role="button"
             tabindex="0"
             @click="flowStore.editMode = !flowStore.editMode"
@@ -325,7 +325,7 @@
           <div
             v-bind="tip"
             aria-label="Open model settings"
-            class="rail-btn pa-1 px-2 border-md rounded-lg border-opacity-25 elevation-5"
+            class="rail-btn pa-1 px-2 border-md rounded-lg border-opacity-25 elevation-2"
             role="button"
             tabindex="0"
             @click="editModel"
@@ -347,7 +347,7 @@
           <div
             v-bind="tip"
             aria-label="Open zoning overview"
-            class="rail-btn pa-1 px-2 border-md rounded-lg border-opacity-25 elevation-5"
+            class="rail-btn pa-1 px-2 border-md rounded-lg border-opacity-25 elevation-2"
             role="button"
             tabindex="0"
             @click="showZoningOverview = true"
@@ -369,7 +369,7 @@
           <div
             v-bind="tip"
             :aria-label="analysesTooltip"
-            class="rail-btn pa-1 px-2 border-md rounded-lg border-opacity-25 elevation-5"
+            class="rail-btn pa-1 px-2 border-md rounded-lg border-opacity-25 elevation-2"
             role="button"
             tabindex="0"
             @click="showAnalyses = true"

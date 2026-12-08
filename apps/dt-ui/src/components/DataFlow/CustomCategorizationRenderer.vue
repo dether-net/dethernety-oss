@@ -45,9 +45,9 @@
 -->
 
 <script lang="ts">
-import { defineComponent, computed, ref, inject, nextTick } from 'vue'
-import { JsonForms } from '@jsonforms/vue'
-import { rankWith, isCategorization, type Category, type Categorization, type JsonFormsRendererRegistryEntry, type JsonFormsCellRendererRegistryEntry } from '@jsonforms/core'
+import { defineComponent, computed, ref, inject, toRaw } from 'vue'
+import { JsonForms, useDispatch, type JsonFormsChangeEvent } from '@jsonforms/vue'
+import { Actions, rankWith, isCategorization, type Category, type Categorization, type JsonFormsRendererRegistryEntry, type JsonFormsCellRendererRegistryEntry } from '@jsonforms/core'
 
 // Tester function to determine when this renderer should be used
 // Higher rank means higher priority
@@ -104,7 +104,8 @@ export default defineComponent({
 
     // Try to get data from JSON Forms context
     const jsonforms = inject('jsonforms', null) as any
-    
+    const dispatch = useDispatch()
+
     // Inject event handlers from parent component
     const panelOpenedHandler = inject('panelOpenedHandler', null) as any
     const infoClickedHandler = inject('infoClickedHandler', null) as any
@@ -156,19 +157,17 @@ export default defineComponent({
       }) as Category[]
     })
 
-    // Handle form changes and emit to parent
-    const handleChange = (event: any) => {
-      // Update JSON Forms context directly for consistency
-      if (jsonforms && jsonforms.core) {
-        jsonforms.core.data = event.data
-        jsonforms.core.errors = event.errors || []
+    // A category's nested form edits the whole data object. Its change goes to the outer form through
+    // the outer form's own update action, which revalidates and makes the outer form emit its change.
+    // Writing into the outer form's state instead reaches nobody once that state is shallow, as it is
+    // from JSON Forms 3.9. A nested form also emits for data it received from the outer form, on mount
+    // and after every update; that data is already the outer form's, so it is not sent back. Both sides
+    // are compared unwrapped, because JSON Forms 3.8 hands out reactive proxies of the data.
+    const handleChange = (event: JsonFormsChangeEvent) => {
+      if (toRaw(event.data) !== toRaw(jsonforms?.core?.data)) {
+        dispatch(Actions.update('', () => event.data))
       }
-      
-      // Emit event to trigger parent component reactivity
       emit('change', event)
-      
-      // Ensure Vue reactivity processes the updates
-      nextTick()
     }
 
     // Extract variable keys from a category's UI schema
@@ -357,7 +356,7 @@ export default defineComponent({
       :value="index"
     >
       <v-expansion-panel-title
-        class="elevation-12 rounded-lg pa-2 ma-0 categories-panel-title"
+        class="elevation-4 rounded-lg pa-2 ma-0 categories-panel-title"
       >
         <v-icon v-if="'icon' in category && category.icon" :icon="String(category.icon)" class="me-2" />
         {{ category.label || `Category ${index + 1}` }}
@@ -373,7 +372,7 @@ export default defineComponent({
       </v-expansion-panel-title>
       <v-expansion-panel-text>
         <!-- Debug info -->
-        <div v-if="false" class="mb-2 pa-2 bg-grey-darken-3 text-caption">
+        <div v-if="false" class="mb-2 pa-2 bg-grey-darken-3 text-body-small">
           <strong>Debug - Category {{ index }}:</strong><br>
           Elements: {{ category.elements?.length || 0 }}<br>
           Data keys: {{ Object.keys(actualData || {}).join(', ') }}<br>
@@ -430,7 +429,8 @@ export default defineComponent({
   border-width: 0;
 }
 
-.categories-panel * {
+/* Flattens the panel's buttons and other parts; an element with an elevation (prop or class) keeps its shadow. */
+.categories-panel *:not([class*='elevation-']) {
   box-shadow: none;
 }
 
@@ -439,6 +439,5 @@ export default defineComponent({
   border-style: solid;
   border-color: rgba(var(--v-theme-quinary), 1);
   background-color: rgba(var(--v-theme-background), 0);
-  border-radius: 0;
 }
 </style>

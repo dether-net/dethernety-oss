@@ -11,6 +11,8 @@ import '@mdi/font/css/materialdesignicons.css'
 // solely from a third-party <link> in index.html.
 import 'roboto-fontface/css/roboto/roboto-fontface.css'
 import 'vuetify/styles'
+import '@/styles/vuetify3-reset.css'
+import '@/styles/vuetify3-grid.css'
 import colors from 'vuetify/util/colors'
 import { md2 } from 'vuetify/blueprints'
 
@@ -47,9 +49,23 @@ export default createVuetify({
       density: 'compact',
       dense: true,
     },
+    // Rows did not follow the global density in Vuetify 3; at the default density they keep Vuetify 3's 24px
+    // gutters (styles/vuetify3-grid.css). A row's own `density` still applies.
     VRow: {
       class: 'py-0',
+      density: 'default',
     },
+    // The md2 blueprint makes buttons uppercase with a `text-uppercase` class, which a button's own `text-none`
+    // cannot undo. $button-text-transform in styles/settings.scss makes them uppercase instead, as in Vuetify 3.
+    VBtn: {
+      class: null,
+    },
+    // The md2 blueprint indents these controls' hints and messages; Vuetify 3 did not.
+    VCheckbox: { indentDetails: false },
+    VRadioGroup: { indentDetails: false },
+    VSlider: { indentDetails: false },
+    VRangeSlider: { indentDetails: false },
+    VSwitch: { indentDetails: false },
     VField: {
       density: 'compact',
     },
@@ -60,7 +76,7 @@ export default createVuetify({
       density: 'compact',
       dense: true,
       VToolbarTitle: {
-        class: 'py-0 text-body-1',
+        class: 'py-0 text-body-large',
       },
     },
     VWindow: {
@@ -76,6 +92,11 @@ export default createVuetify({
     },
   },
   blueprint: md2,
+  // Vuetify 3's breakpoints; Vuetify 4 lowered md, lg, xl and xxl, which would switch the layouts at other widths.
+  // Keep them equal to $grid-breakpoints in styles/settings.scss, which sets the CSS breakpoints.
+  display: {
+    thresholds: { md: 960, lg: 1280, xl: 1920, xxl: 2560 },
+  },
   icons: {
     defaultSet: 'mdi',
   },

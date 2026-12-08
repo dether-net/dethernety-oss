@@ -24,10 +24,10 @@
 
 <template>
   <v-sheet
-    class="pa-4 opacity-80 border-thin rounded-lg elevation-11 h-100"
+    class="pa-4 opacity-80 border-thin rounded-lg elevation-3 h-100"
     color="background"
   >
-    <h3 class="d-flex align-center mb-2 text-h6">
+    <h3 class="d-flex align-center mb-2 text-title-large">
       <v-icon class="mr-2" color="secondary" icon="mdi-history" />
       Continue where you left off
     </h3>
@@ -45,7 +45,7 @@
         >
           <v-list-item-title :title="model.name">{{ model.name || 'Untitled model' }}</v-list-item-title>
           <template #append>
-            <span class="ml-3 text-caption text-medium-emphasis text-no-wrap" :title="exactTime(model.openedAt)">
+            <span class="ml-3 text-body-small text-medium-emphasis text-no-wrap" :title="exactTime(model.openedAt)">
               opened {{ formatRelative(model.openedAt) }}
             </span>
           </template>

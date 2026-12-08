@@ -1,10 +1,41 @@
 /**
  * src/styles/settings.scss
  *
- * Configures SASS variables and Vuetify overwrites
+ * Vuetify's Sass variables (https://vuetifyjs.com/features/sass-variables/).
+ *
+ * Vuetify 3's breakpoints. Vuetify 4 lowered md, lg, xl and xxl; the grid, the container widths (derived from
+ * these) and the display helpers would switch at other widths. Keep them equal to display.thresholds in
+ * plugins/vuetify.ts, which sets what useDisplay reports.
+ *
+ * Vuetify 3's type scale for the type classes the app uses: title-large, title-medium, title-small, body-small,
+ * headline-large and label-medium carry the size, weight and spacing of Vuetify 3's h6, subtitle-1, subtitle-2,
+ * caption, h4 and overline. Card and empty-state titles read title-large, as they read h6 in Vuetify 3; the
+ * empty state's small-screen headline reads headline-large, as it read h4. body-large, body-medium and headline-small already match Vuetify 3's body-1, body-2 and h5.
+ *
+ * Vuetify 3's text on three components that now read other keys: buttons (uppercase, with the old letter
+ * spacing), list item titles (subtitle-1's letter spacing) and alert titles (h6, not headline-small).
  */
-
-// https://vuetifyjs.com/features/sass-variables/`
-// @use 'vuetify/settings' with (
-//   $color-pack: false
-// );
+@use 'vuetify/settings' with (
+  $grid-breakpoints: (
+    'xs': 0,
+    'sm': 600px,
+    'md': 960px,
+    'lg': 1280px,
+    'xl': 1920px,
+    'xxl': 2560px,
+  ),
+  $typography: (
+    'title-large': ('size': 1.25rem, 'weight': 500, 'line-height': 1.6, 'letter-spacing': .0125em),
+    'title-medium': ('size': 1rem, 'weight': 400, 'line-height': 1.75, 'letter-spacing': .009375em),
+    'title-small': ('size': .875rem, 'weight': 500, 'line-height': 1.6, 'letter-spacing': .0071428571em),
+    'body-small': ('size': .75rem, 'weight': 400, 'line-height': 1.667, 'letter-spacing': .0333333333em),
+    'headline-large': ('size': 2.125rem, 'weight': 400, 'line-height': 1.175, 'letter-spacing': .0073529412em),
+    'label-medium': ('size': .75rem, 'weight': 500, 'line-height': 2.667, 'letter-spacing': .1666666667em),
+  ),
+  $button-text-transform: uppercase,
+  $button-text-letter-spacing: .0892857143em,
+  $list-item-title-letter-spacing: .009375em,
+  $alert-title-font-size: 1.25rem,
+  $alert-title-font-weight: 500,
+  $alert-title-letter-spacing: .0125em,
+);

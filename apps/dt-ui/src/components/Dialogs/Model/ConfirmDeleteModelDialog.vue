@@ -48,10 +48,10 @@
       class="pa-0 ma-0 rounded-lg"
     >
       <v-card-title class="pa-0">
-        <v-sheet class="pa-2 ma-0 text-body-1 d-flex flex-row justify-space-between" color="primary" density="compact" variant="plain">
+        <v-sheet class="pa-2 ma-0 text-body-large d-flex flex-row justify-space-between" color="primary" density="compact" variant="plain">
           <div>
             <v-icon color="tertiary" size="small">mdi-trash-can-outline</v-icon>
-            <span class="ml-2 text-body-1">Delete Model</span>
+            <span class="ml-2 text-body-large">Delete Model</span>
           </div>
           <v-btn
             color="foreground"
@@ -73,7 +73,7 @@
               title="Are you sure you want to delete this model?"
             />
             <v-spacer />
-            <span class="text-subtitle-2">Model Name: {{ modelName }}</span>
+            <span class="text-title-small">Model Name: {{ modelName }}</span>
             <v-spacer />
             <v-text-field
               v-model="confirmNameToDelete"

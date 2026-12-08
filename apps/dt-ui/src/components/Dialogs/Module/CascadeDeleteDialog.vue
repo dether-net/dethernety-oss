@@ -192,7 +192,7 @@
             the database becomes contended.
           </v-alert>
 
-          <p class="text-body-2 mb-2 text-medium-emphasis">
+          <p class="text-body-medium mb-2 text-medium-emphasis">
             Type the class name to confirm — case-sensitive.
           </p>
           <v-text-field
@@ -221,7 +221,7 @@
           Manual cleanup is required before this class can be deleted.
         </v-alert>
 
-        <p class="text-caption text-medium-emphasis mt-3">
+        <p class="text-body-small text-medium-emphasis mt-3">
           Threshold: {{ NEAR_CAP_THRESHOLD }} = "near limit", {{ CASCADE_CAP }} = hard cap.
         </p>
       </v-card-text>

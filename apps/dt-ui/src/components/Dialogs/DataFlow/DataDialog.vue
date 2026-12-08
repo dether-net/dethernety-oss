@@ -706,10 +706,10 @@
     <v-form @submit.prevent="onSubmit">
       <v-card class="overflow-hidden pa-0 ma-0 rounded-lg">
         <v-card-title class="pa-0">
-          <v-sheet class="pa-2 ma-0 text-body-1 d-flex flex-row justify-space-between" color="primary" density="compact" variant="plain">
+          <v-sheet class="pa-2 ma-0 text-body-large d-flex flex-row justify-space-between" color="primary" density="compact" variant="plain">
             <div>
               <v-icon color="tertiary" size="small">mdi-vector-polyline</v-icon>
-              <span class="ml-2 text-body-1">{{ action === 'create' ? 'Create New Data Entity' : 'Edit Data Entity' }}</span>
+              <span class="ml-2 text-body-large">{{ action === 'create' ? 'Create New Data Entity' : 'Edit Data Entity' }}</span>
             </div>
             <v-btn
               color="foreground"
@@ -745,7 +745,7 @@
                 </v-tabs>
               </v-col>
               <v-col cols="10">
-                <v-tabs-window v-model="tab" class="data-window elevation-8">
+                <v-tabs-window v-model="tab" class="data-window elevation-3">
 
                   <v-tabs-window-item value="general">
                     <v-container>
@@ -770,14 +770,14 @@
                               placeholder="Unclassified"
                               style="flex: 0 0 38%"
                             >
-                              <template #item="{ props: itemProps, item }">
+                              <template #item="{ props: itemProps, internalItem: item }">
                                 <v-list-item v-bind="itemProps">
                                   <template #prepend>
                                     <v-icon :color="item.raw.color" size="x-small">mdi-circle</v-icon>
                                   </template>
                                 </v-list-item>
                               </template>
-                              <template #selection="{ item }">
+                              <template #selection="{ internalItem: item }">
                                 <v-icon :color="item.raw.color" class="mr-2" size="x-small">mdi-circle</v-icon>
                                 {{ item.title }}
                               </template>
@@ -796,7 +796,7 @@
                               <template #chip="{ props: chipProps }">
                                 <v-chip v-bind="chipProps" size="small" />
                               </template>
-                              <template #item="{ props: itemProps, item }">
+                              <template #item="{ props: itemProps, internalItem: item }">
                                 <v-list-item v-bind="itemProps" :subtitle="regulatoryFlagFramework[item.title]" />
                               </template>
                             </v-combobox>
@@ -812,7 +812,7 @@
                               placeholder="Unclassified"
                               style="flex: 0 0 56%"
                             >
-                              <template #item="{ props: itemProps, item }">
+                              <template #item="{ props: itemProps, internalItem: item }">
                                 <v-list-item v-bind="itemProps" :subtitle="item.raw.subtitle">
                                   <template #append>
                                     <v-chip v-if="item.raw.untrusted" color="warning" size="x-small" variant="tonal">untrusted</v-chip>

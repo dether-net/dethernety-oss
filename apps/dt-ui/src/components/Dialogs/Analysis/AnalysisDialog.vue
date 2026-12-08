@@ -233,7 +233,7 @@
     <v-container fluid>
       <v-row>
         <v-col cols="12">
-          <v-sheet class="pa-2 opacity-90 border-thin rounded-lg elevation-11 mb-4">
+          <v-sheet class="pa-2 opacity-90 border-thin rounded-lg elevation-3 mb-4">
             <v-data-table
               v-model:expanded="expanded"
               :headers="headers"

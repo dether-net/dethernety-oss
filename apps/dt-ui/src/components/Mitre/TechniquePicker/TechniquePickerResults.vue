@@ -75,7 +75,7 @@
             @dblclick="$emit('confirm', candidate)"
           >
             <template #prepend>
-              <span class="font-monospace text-caption mr-3 mitre-id">{{ candidate.mitreId }}</span>
+              <span class="font-monospace text-body-small mr-3 mitre-id">{{ candidate.mitreId }}</span>
             </template>
             <v-list-item-title>
               {{ candidate.name }}
@@ -88,7 +88,7 @@
               >Added</v-chip>
               <span
                 v-if="candidate.matchType === 'VECTOR_SIMILARITY'"
-                class="text-caption text-disabled ml-1"
+                class="text-body-small text-disabled ml-1"
               >
                 · Suggested
                 <span class="similarity-meter ml-1">
@@ -108,7 +108,7 @@
                    column rhythm stays consistent across kinds. -->
               <span
                 v-if="showTacticColumn"
-                class="text-caption text-disabled tactic-column"
+                class="text-body-small text-disabled tactic-column"
               >{{ candidate.tactic || '' }}</span>
               <span v-else class="tactic-spacer" aria-hidden="true" />
             </template>

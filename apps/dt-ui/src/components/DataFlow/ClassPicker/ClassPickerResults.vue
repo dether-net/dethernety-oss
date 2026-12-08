@@ -35,7 +35,7 @@
 
 <template>
   <div class="class-picker-results">
-    <div v-if="showGroupHeader" class="text-caption text-disabled px-4 py-2 group-header">
+    <div v-if="showGroupHeader" class="text-body-small text-disabled px-4 py-2 group-header">
       All classes of this type
     </div>
 
@@ -57,11 +57,11 @@
           >Added</v-chip>
           <span
             v-if="candidate.matchType === 'fuzzy_name'"
-            class="text-caption text-disabled ml-1"
+            class="text-body-small text-disabled ml-1"
           >· Likely match</span>
           <span
             v-else-if="candidate.matchType === 'vector_similarity'"
-            class="text-caption text-disabled ml-1 vector-suggested"
+            class="text-body-small text-disabled ml-1 vector-suggested"
           >
             · Suggested
             <span class="similarity-meter ml-1">

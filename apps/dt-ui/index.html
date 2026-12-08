@@ -5,7 +5,16 @@
     <link rel="icon" href="/favicon.ico" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Dethernety | Threat Modeling</title>
-    
+    <!-- Vuetify's cascade-layer order. A layer's place is fixed where it first appears. Each Vuetify component
+         brings its own stylesheet, and components imported before vuetify/styles put theirs first; declared here
+         first, the reset stays below the components and the utilities above them. The list is Vuetify's own
+         (vuetify/styles/layers): compare it on every Vuetify upgrade. -->
+    <style>
+      @layer vuetify-core, vuetify-components, vuetify-overrides, vuetify-utilities, vuetify-final;
+      @layer vuetify-core.reset, vuetify-core.base;
+      @layer vuetify-utilities.theme-base, vuetify-utilities.typography, vuetify-utilities.helpers, vuetify-utilities.theme-background, vuetify-utilities.theme-foreground;
+      @layer vuetify-final.transitions, vuetify-final.trumps;
+    </style>
 </head>
 
 <body>

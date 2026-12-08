@@ -100,10 +100,10 @@
   >
     <v-card class="pa-0 ma-0 rounded-lg">
       <v-card-title class="pa-0">
-        <v-sheet class="pa-2 ma-0 text-body-1 d-flex flex-row justify-space-between" color="primary" density="compact" variant="plain">
+        <v-sheet class="pa-2 ma-0 text-body-large d-flex flex-row justify-space-between" color="primary" density="compact" variant="plain">
           <div>
             <v-icon color="foreground" size="small">mdi-folder-move</v-icon>
-            <span class="ml-2 text-body-1">Select Destination Folder</span>
+            <span class="ml-2 text-body-large">Select Destination Folder</span>
           </div>
           <v-btn
             color="foreground"

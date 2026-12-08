@@ -862,12 +862,12 @@
       class="pa-0 ma-0 rounded-lg"
     >
       <v-card-title class="pa-0">
-        <v-sheet class="pa-2 ma-0 text-body-1 d-flex flex-row justify-space-between" color="primary" density="compact" variant="plain">
+        <v-sheet class="pa-2 ma-0 text-body-large d-flex flex-row justify-space-between" color="primary" density="compact" variant="plain">
           <div>
             <!-- A control opened from the Browser's search need not be in the store's folder list: then the name it
                  was last saved with. -->
             <v-icon color="tertiary" size="small">mdi-shield-sword-outline</v-icon>
-            <span class="ml-2 text-body-1">Control: {{ controlsStore.controls.find(control => control.id === id)?.name ?? initialState.name }}</span>
+            <span class="ml-2 text-body-large">Control: {{ controlsStore.controls.find(control => control.id === id)?.name ?? initialState.name }}</span>
           </div>
           <v-btn
             color="foreground"
@@ -880,7 +880,7 @@
       </v-card-title>
       <v-card-text>
         <v-form ref="form" @submit.prevent="onSubmit">
-          <v-card class="model-card border-thin elevation-8 mb-4">
+          <v-card class="model-card border-thin elevation-3 mb-4">
             <v-container class="pa-5 px-10" fluid>
               <!-- Tabs -->
               <v-row>

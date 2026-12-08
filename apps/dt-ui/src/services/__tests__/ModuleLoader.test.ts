@@ -53,7 +53,7 @@ const entry = (
     size: 1,
     url: `/module-bundles/${name}/${hash}/bundle.js`,
     components,
-    hostApi: { min: 1, max: 1 },
+    hostApi: { min: HOST_API_VERSION, max: HOST_API_VERSION },
     ...rest,
   }
 }

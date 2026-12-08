@@ -785,7 +785,7 @@
 
               <!-- Advisory, non-blocking: bare keys the server-side filter silently
                    drops (e.g. `severity:high` without parentheses). Never blocks search. -->
-              <div v-if="searchHint" class="d-flex align-center w-100 text-caption text-medium-emphasis mb-2">
+              <div v-if="searchHint" class="d-flex align-center w-100 text-body-small text-medium-emphasis mb-2">
                 <v-icon class="mr-1" icon="mdi-information-outline" size="x-small" />
                 <span>{{ searchHint }}</span>
               </div>
@@ -796,8 +796,8 @@
                   class="mt-2 mb-5 w-100"
                   variant="tonal"
                 >
-                  <v-card-text class="pa-3 text-body-2">
-                    <v-row dense>
+                  <v-card-text class="pa-3 text-body-medium">
+                    <v-row density="compact">
                       <v-col cols="12" sm="6">
                         <div class="font-weight-bold mb-1">Server-side · <code>key:value</code></div>
                         <div class="text-medium-emphasis mb-1">Narrows what's fetched. No operators.</div>
@@ -843,7 +843,7 @@
                   class="ma-0 mr-2"
                   color="tertiary"
                   :disabled="selectedIssueIds.length < 2"
-                  elevation="12"
+                  elevation="4"
                   icon="mdi-link-variant"
                   size="x-large"
                   variant="outlined"
@@ -860,7 +860,7 @@
               :key="issueClass.id"
               class="issue-link-class-btn"
               color="tertiary"
-              elevation="12"
+              elevation="4"
               size="large"
               variant="plain"
               @click="requestMerge(issueClass)"
@@ -882,7 +882,7 @@
                   v-bind="activatorProps"
                   class="ma-0"
                   color="secondary"
-                  elevation="12"
+                  elevation="4"
                   icon="mdi-plus"
                   size="x-large"
                   variant="outlined"
@@ -899,7 +899,7 @@
               :key="issueClass.id"
               class="issue-class-btn"
               color="secondary"
-              elevation="12"
+              elevation="4"
               size="large"
               variant="plain"
               @click="onCreateIssueClick(issueClass)"
@@ -933,7 +933,7 @@
             class="d-flex flex-column align-center justify-center text-center text-medium-emphasis py-10 px-4"
           >
             <v-icon class="mb-3" color="error" icon="mdi-alert-circle-outline" size="48" />
-            <div class="text-body-1 mb-1">{{ issueStore.error }}</div>
+            <div class="text-body-large mb-1">{{ issueStore.error }}</div>
             <v-btn class="mt-3" color="tertiary" variant="tonal" @click="performSearch">Retry</v-btn>
           </div>
 
@@ -943,8 +943,8 @@
             class="d-flex flex-column align-center justify-center text-center text-medium-emphasis py-10 px-4"
           >
             <v-icon class="mb-3" color="secondary" icon="mdi-inbox-outline" size="48" />
-            <div class="text-body-1 mb-1">{{ remoteEmptyTitle }}</div>
-            <div class="text-caption text-disabled">{{ remoteEmptySubtitle }}</div>
+            <div class="text-body-large mb-1">{{ remoteEmptyTitle }}</div>
+            <div class="text-body-small text-disabled">{{ remoteEmptySubtitle }}</div>
           </div>
 
           <!-- Local-empty: rows were fetched but the local filters hid them all. -->
@@ -953,7 +953,7 @@
             class="d-flex flex-column align-center justify-center text-center text-medium-emphasis py-10 px-4"
           >
             <v-icon class="mb-3" color="secondary" icon="mdi-filter-variant-remove" size="48" />
-            <div class="text-body-1 mb-1">No issues match your filters.</div>
+            <div class="text-body-large mb-1">No issues match your filters.</div>
             <v-btn class="mt-3" color="tertiary" variant="tonal" @click="clearLocalFilters">
               Show all {{ issueStore.issues.length }} issues
             </v-btn>
@@ -969,7 +969,7 @@
               :value="issue.id"
             >
               <v-expansion-panel-title
-                class="elevation-12 rounded-lg pa-2 ma-0 issue-title"
+                class="elevation-4 rounded-lg pa-2 ma-0 issue-title"
               >
                 <v-sheet class="d-flex align-center justify-start elevation-0" color="background" variant="flat">
                   <v-checkbox
@@ -1052,7 +1052,7 @@
   display: flex;
   flex-direction: column;
   min-height: 0; /* Important for flex child to shrink */
-  overflow: hidden; /* Prevent content area from growing */
+  overflow-x: hidden; /* Prevent content area from growing; the overflow-y-auto class scrolls it */
   background-color: rgba(var(--v-theme-foreground), 0);
   height: calc(100vh - 210px); /* Account for app bar and some padding */
 }
@@ -1062,7 +1062,8 @@
   border-width: 0;
 }
 
-.issues-panel * {
+/* Flattens the panel's buttons and other parts; an element with an elevation (prop or class) keeps its shadow. */
+.issues-panel *:not([class*='elevation-']) {
   box-shadow: none;
 }
 

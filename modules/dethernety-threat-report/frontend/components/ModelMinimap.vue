@@ -371,7 +371,7 @@
       @click="openExpanded"
     />
 
-    <div v-if="!modelGraph || (!modelGraph.components?.length && !modelGraph.boundaries?.length)" class="text-center text-grey pa-3 text-caption">
+    <div v-if="!modelGraph || (!modelGraph.components?.length && !modelGraph.boundaries?.length)" class="text-center text-grey pa-3 text-body-small">
       No model data
     </div>
     <svg v-else :viewBox="layout.viewBox" class="minimap-svg" :style="{ height: sizing.svgHeight }" preserveAspectRatio="xMidYMid meet">

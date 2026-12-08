@@ -42,10 +42,14 @@ export interface HostDependencies {
 }
 
 /**
- * The version of HostDependencies above. A module frontend's manifest names the range it works
- * with (hostApi); raise this when the shape changes incompatibly.
+ * The version of what the host gives a module frontend: HostDependencies above, and the host's
+ * Vuetify, whose components a bundle resolves by name and whose styles it renders with. A module
+ * frontend's manifest names the range it works with (hostApi); raise this when either changes
+ * incompatibly.
+ *
+ * 1: Vuetify 3. 2: Vuetify 4, whose select slots, typography classes, elevations and utility-class cascade differ.
  */
-export const HOST_API_VERSION = 1
+export const HOST_API_VERSION = 2
 
 /**
  * Why a module's view could not be shown: the module is unhealthy (`unavailable`), built for

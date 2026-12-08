@@ -327,14 +327,14 @@
     <v-card class="elevation-0" height="450px">
       <v-card-title class="pa-0">
         <v-sheet
-          class="pa-2 ma-0 text-body-1 d-flex flex-row justify-space-between"
+          class="pa-2 ma-0 text-body-large d-flex flex-row justify-space-between"
           color="primary"
           density="compact"
           variant="plain"
         >
           <div>
             <v-icon color="tertiary" size="small">mdi-alert-outline</v-icon>
-            <span class="ml-2 text-body-1">Issue</span>
+            <span class="ml-2 text-body-large">Issue</span>
           </div>
           <div class="d-flex flex-row align-center">
             <!-- Passive auto-save status; never a call-to-action. Kept as type="submit"
@@ -376,7 +376,7 @@
         >
           {{ linkError }}
         </v-alert>
-        <v-sheet class="pa-1 ma-0 text-body-1 d-flex flex-row justify-space-between" color="transparent" density="compact" variant="plain">
+        <v-sheet class="pa-1 ma-0 text-body-large d-flex flex-row justify-space-between" color="transparent" density="compact" variant="plain">
           <v-container fluid>
             <v-row>
               <v-col cols="3">
@@ -407,8 +407,8 @@
                         variant="tonal"
                         @click="issueData.issueStatus = issueData.issueStatus === 'open' ? 'closed' : 'open'; onSave()"
                       >
-                        <span v-if="issueData.issueStatus === 'open'" class="text-body-1">Close Issue</span>
-                        <span v-else class="text-body-1">Open Issue</span>
+                        <span v-if="issueData.issueStatus === 'open'" class="text-body-large text-none">Close Issue</span>
+                        <span v-else class="text-body-large text-none">Open Issue</span>
                       </v-btn>
                     </div>
                     <v-btn
@@ -430,7 +430,7 @@
                     variant="outlined"
                     @click="onAddFromClipboard"
                   >
-                    <span class="text-body-1">Add from clipboard</span>
+                    <span class="text-body-large text-none">Add from clipboard</span>
                   </v-btn>
                   <v-btn
                     v-if="returnTo"
@@ -441,12 +441,12 @@
                     variant="text"
                     @click="navigateToElement(returnTo.path, returnTo.query)"
                   >
-                    <span class="text-body-1">Return to {{ returnTo.name }}</span>
+                    <span class="text-body-large text-none">Return to {{ returnTo.name }}</span>
                   </v-btn>
                 </v-sheet>
               </v-col>
               <v-col cols="9">
-                <v-tabs-window v-model="tab" class="data-window elevation-8 pa-0">
+                <v-tabs-window v-model="tab" class="data-window elevation-3 pa-0">
                   <v-tabs-window-item value="general">
                     <v-container class="pa-2 ma-2 w-100" fluid height="354px">
                       <v-row>
@@ -574,9 +574,9 @@
                           </div>
                           <v-list class="mt-2">
                             <v-list-item v-for="(comment, index) in issueData.comments" :key="comment">
-                              <v-list-item-title class="text-body-1 border-b-thin pb-1">
+                              <v-list-item-title class="text-body-large border-b-thin pb-1">
                                 <div class="d-flex flex-row justify-space-between align-center">
-                                  <span class="text-body-1 text-wrap">{{ comment }}</span>
+                                  <span class="text-body-large text-wrap">{{ comment }}</span>
                                   <v-btn
                                     class="mt-1 ml-1"
                                     color="error"

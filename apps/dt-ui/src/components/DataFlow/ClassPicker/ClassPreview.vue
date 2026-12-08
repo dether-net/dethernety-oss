@@ -12,23 +12,23 @@
 
 <template>
   <v-card v-if="classItem" class="pa-4" flat>
-    <div class="text-h6">{{ classItem.className }}</div>
+    <div class="text-title-large">{{ classItem.className }}</div>
     <v-row class="mt-2">
       <v-col cols="6">
-        <div class="text-caption text-disabled">Category</div>
+        <div class="text-body-small text-disabled">Category</div>
         <div>{{ classItem.classCategory || '—' }}</div>
       </v-col>
       <v-col cols="6">
-        <div class="text-caption text-disabled">Module</div>
+        <div class="text-body-small text-disabled">Module</div>
         <div>{{ classItem.moduleName || '—' }}</div>
       </v-col>
       <v-col cols="12">
-        <div class="text-caption text-disabled">Description</div>
+        <div class="text-body-small text-disabled">Description</div>
         <div>{{ ('classDescription' in classItem && classItem.classDescription) || '—' }}</div>
       </v-col>
     </v-row>
   </v-card>
   <v-card v-else class="pa-4" flat>
-    <div class="text-caption text-disabled">No class selected</div>
+    <div class="text-body-small text-disabled">No class selected</div>
   </v-card>
 </template>
