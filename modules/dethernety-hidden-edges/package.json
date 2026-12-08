@@ -18,7 +18,7 @@
   },
   "dependencies": {
     "@dethernety/dt-module": "workspace:*",
-    "@nestjs/common": "^11.2.12"
+    "@nestjs/common": "^12.6.3"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

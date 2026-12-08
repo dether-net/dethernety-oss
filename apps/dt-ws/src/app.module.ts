@@ -21,10 +21,6 @@ import { join } from 'path';
       isGlobal: true,
       envFilePath: process.env.NODE_ENV === 'production' ? '.env.production' : '.env',
       validate: environmentValidation.validate,
-      validationOptions: {
-        allowUnknown: true,
-        abortEarly: false,
-      },
     }),
     
     
