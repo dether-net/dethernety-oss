@@ -52,7 +52,7 @@
     "eslint-plugin-promise": "^7.3.0",
     "eslint-plugin-vue": "^10.12.1",
     "happy-dom": "^21.0.4",
-    "pinia": "^3.0.4",
+    "pinia": "^4.1.0",
     "sass": "^1.108.2",
     "typescript": "~6.0.3",
     "unplugin-auto-import": "^21.1.0",
