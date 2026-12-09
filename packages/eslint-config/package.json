@@ -12,7 +12,7 @@
     "@typescript-eslint/parser": "^8.74.0",
     "@vercel/style-guide": "^6.0.0",
     "eslint-config-prettier": "^10.1.9",
-    "eslint-config-turbo": "^2.11.13",
+    "eslint-config-turbo": "^2.11.14",
     "eslint-plugin-only-warn": "^1.2.1",
     "typescript": "6.0.3"
   }
