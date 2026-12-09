@@ -20,7 +20,7 @@
   "devDependencies": {
     "@types/node": "^26.6.11",
     "neo4j-driver": "^5.28.3",
-    "prettier": "^3.10.1",
+    "prettier": "^3.10.2",
     "tsx": "^4.23.15",
     "turbo": "^2.11.13",
     "typescript": "6.0.3"

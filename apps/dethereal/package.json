@@ -29,7 +29,7 @@
     "src/utils/source-globs.v1.json"
   ],
   "devDependencies": {
-    "@apollo/client": "4.3.8",
+    "@apollo/client": "4.3.9",
     "@dethernety/dt-core": "workspace:*",
     "@dethernety/dt-module": "workspace:*",
     "@modelcontextprotocol/sdk": "1.32.2",
