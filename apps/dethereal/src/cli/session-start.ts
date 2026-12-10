@@ -11,6 +11,7 @@
 import type { WorkspaceModel, WorkspaceStatus } from '../tools/workspace-status.tool.js'
 import type { SettlementMode } from '../utils/settlement-switch.js'
 import { safeName } from './text.js'
+import { FORM_ANSWER, FORM_READ_BACK } from '../interview/turn/form.js'
 
 export const SESSION_SOURCES = ['startup', 'resume', 'clear', 'compact'] as const
 export type SessionSource = (typeof SESSION_SOURCES)[number]
@@ -134,6 +135,12 @@ function orientation(status: WorkspaceStatus, harness?: Harness): string {
   return lines.join('\n')
 }
 
+/** Said after a compaction when a model has an interview under way: the form of its answer and read-back messages. */
+export const INTERVIEW_FORM_LINES: readonly string[] = [
+  `  Interview under way. An answer's message: ${FORM_ANSWER}`,
+  `  A part's read-back: ${FORM_READ_BACK}`,
+]
+
 function compactReminder(status: WorkspaceStatus): string {
   if (status.registry === 'unavailable') return noRoot(status)
   const lines = [
@@ -151,6 +158,8 @@ function compactReminder(status: WorkspaceStatus): string {
   // Under the model lines, without a blank line: the reminder is one block.
   if (status.settlement === 'on') lines.push(`  ${SETTLEMENT_ON_LINE}`)
   else if (status.settlementSwitchNotOn) lines.push(`  ${SETTLEMENT_SET_NOT_ON_LINE}`)
+  // A summary loses the interview's own messages, whose form the next ones copied; the two forms, said again.
+  if (status.registry !== 'invalid' && status.models.some((m) => m.interviewOpen)) lines.push(...INTERVIEW_FORM_LINES)
   return lines.join('\n')
 }
 

@@ -235,7 +235,7 @@ See [Quick Mode](GUIDED_WORKFLOW.md#quick-mode).
 
 ### `/dethereal:interview [model path]`
 
-Build a new quick model from a conversation: the plugin asks about your system one question at a time, and you answer in your own words, in any language, with no repository needed. It runs a set-up and six parts (how it's used, what would hurt, who else uses it, where things live and who runs them, how each part is protected, and what we have and what's still open), each ending with a read-back you correct. With your consent, the model is saved to the platform at the end of each part, so you can correct the picture in the editor.
+Build a new quick model from a conversation: the plugin asks about your system one question at a time, and you answer in your own words, in any language, with no repository needed. It runs a set-up and six parts (how it's used, what would hurt, who else uses it, where things live and who runs them, how each part is protected, and what we have and what's still open), each ending with a read-back you correct. With your consent, the model is saved to the platform, in the folder you choose, at the end of each part, so you can correct the picture in the editor; the last save runs while the sign-off is asked.
 
 ```
 > /dethereal:interview
@@ -247,7 +247,7 @@ Build a new quick model from a conversation: the plugin asks about your system o
 | *(none)* | A new interview; an existing model is never picked |
 | `model path` | A new interview in that folder when it holds no model; resumes a paused interview; for a signed-off interview, or a model that did not start as one, points to `/dethereal:threat-model` |
 
-**Creates:** Model directory at `./threat-models/<name>/` (or a folder inside the project you name) with manifest, structure, dataflows, data-items and scope; `.dethereal/interview.json`, the interview's record, committed with the model; and, before the sign-off, `open-questions.md`, the list to forward to the colleagues who can answer. The first save and every read of your editor edits leave a `<folder>.backup-<time>` copy beside the model folder: do not commit it.
+**Creates:** Model directory at `./threat-models/<name>/` (or a folder inside the project you name) with manifest, structure, dataflows, data-items and scope; `.dethereal/interview.json` and `.dethereal/interview-record.json`, the interview's notes and the values it wrote, both committed with the model; and, before the sign-off, `open-questions.md`, the list to forward to the colleagues who can answer. A save refused because the picture changed on the platform leaves a backup of the local model in `.dethereal/read-backup/`, kept out of git and removed by the next save that lands; the interview never deletes a copy itself, it says where one is for you to delete. Each save asks your tool's approval once.
 
 **State after:** SCOPE_DEFINED at set-up, DISCOVERED after part 1, STRUCTURE_COMPLETE after part 4, and ENRICHING at a sign-off after part 5; always a quick model, never REVIEWED. A pause ends with:
 

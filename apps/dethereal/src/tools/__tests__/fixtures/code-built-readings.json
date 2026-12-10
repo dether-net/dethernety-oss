@@ -1,0 +1,2777 @@
+{
+  "gate_model": {
+    "gates": {
+      "lints": [
+        {
+          "rule": "component_auth_mismatch",
+          "severity": "info",
+          "message": "The target authenticates callers (oidc), but the flow records no credential; the flow may be a response or a pull. Record the observed value, or leave it null and ask the operator.",
+          "element": {
+            "id": "f-report",
+            "name": "Report feed"
+          }
+        },
+        {
+          "rule": "component_auth_mismatch",
+          "severity": "info",
+          "message": "The target authenticates callers (oidc), but the flow records no credential; the flow may be a response or a pull. Record the observed value, or leave it null and ask the operator.",
+          "element": {
+            "id": "f-audit",
+            "name": "Audit append"
+          }
+        }
+      ],
+      "gate1": {
+        "verdict": "PASS",
+        "checks": {
+          "unclassified_components": {
+            "verdict": "PASS",
+            "value": "0 non-external components without a class"
+          },
+          "unnamed_flows": {
+            "verdict": "PASS",
+            "value": "0 flows without a name or description"
+          },
+          "single_child_boundaries": {
+            "verdict": "PASS",
+            "value": "0 boundaries with a single child"
+          },
+          "mixed_external_boundaries": {
+            "verdict": "PASS",
+            "value": "0 boundaries mixing external entities with internal components"
+          },
+          "vendor_boundaries_holding_internal": {
+            "verdict": "PASS",
+            "value": "0 Trusted external (VENDOR) boundaries holding a non-external component or a nested boundary"
+          },
+          "unprotected_cross_boundary_flows": {
+            "verdict": "PASS",
+            "value": "0 cross-boundary flows without a recorded security control"
+          },
+          "unzoned_components": {
+            "verdict": "PASS",
+            "value": "0 non-external components in no declared or inherited zone"
+          }
+        }
+      },
+      "gate2": {
+        "verdict": "PASS",
+        "checks": {
+          "manifest_complete": {
+            "verdict": "PASS",
+            "value": "manifest complete"
+          },
+          "minimum_structure": {
+            "verdict": "PASS",
+            "value": "at least one boundary, component and flow"
+          },
+          "flow_endpoints_exist": {
+            "verdict": "PASS",
+            "value": "0 flows with an endpoint missing from the structure"
+          },
+          "no_orphan_attribute_files": {
+            "verdict": "PASS",
+            "value": "0 attribute files for elements that no longer exist"
+          },
+          "attribute_files_readable": {
+            "verdict": "PASS",
+            "value": "0 attribute files could not be read"
+          },
+          "no_controls_in_attribute_files": {
+            "verdict": "PASS",
+            "value": "0 attribute files carry a controls key"
+          }
+        }
+      },
+      "gate3": {
+        "verdict": "PASS",
+        "verdict_without_waivers": "PASS",
+        "criteria": {
+          "C1": {
+            "verdict": "PASS",
+            "value": "8/8 non-external components classified"
+          },
+          "C2": {
+            "verdict": "PASS",
+            "value": "100% (28/28 template fields) over 4 Tier 1–2 components; 0 without a class or usable template"
+          },
+          "C3": {
+            "verdict": "PASS",
+            "value": "6/6 cross-boundary flows reviewed"
+          },
+          "C4": {
+            "verdict": "PASS",
+            "value": "5/5 sensitive flows carry a classified data item with a sensitivity; 4 data items, 4 with a sensitivity"
+          },
+          "C5": {
+            "verdict": "PASS",
+            "value": "6 cross-boundary flows"
+          },
+          "C6": {
+            "verdict": "PASS",
+            "value": "2/2 crown jewels resolve"
+          },
+          "C7": {
+            "verdict": "PASS",
+            "value": "3/3 data items with a sensitivity floor meet it"
+          },
+          "C8": {
+            "verdict": "PASS",
+            "value": "4/4 Tier 1–2 components and 6/6 of their flows carry the floor keys"
+          },
+          "C9": {
+            "verdict": "PASS",
+            "value": "0 components with credential_scope ids no flow requires (1 ids)"
+          }
+        },
+        "waived_total": 0,
+        "waivers": [],
+        "waivers_invalid": 0,
+        "report": {
+          "tiers": {
+            "tier1": 2,
+            "tier2": 2,
+            "tier3": 4,
+            "externals": 2,
+            "unzoned": 0
+          },
+          "tier_members": {
+            "tier1": [
+              {
+                "id": "c-gateway",
+                "name": "API gateway"
+              },
+              {
+                "id": "c-web",
+                "name": "Web frontend"
+              }
+            ],
+            "tier1_total": 2,
+            "tier2": [
+              {
+                "id": "c-db",
+                "name": "Orders database"
+              },
+              {
+                "id": "c-audit",
+                "name": "Audit log store"
+              }
+            ],
+            "tier2_total": 2,
+            "tier3_total": 4,
+            "tier3_unzoned": 0,
+            "labels": {
+              "crown_jewels": [
+                {
+                  "id": "c-db",
+                  "name": "Orders database"
+                }
+              ],
+              "crown_jewels_total": 1,
+              "crown_jewel_externals": 0,
+              "cross_boundary": [
+                {
+                  "id": "c-orders",
+                  "name": "Order service"
+                },
+                {
+                  "id": "c-jobs",
+                  "name": "Job runner"
+                },
+                {
+                  "id": "c-report",
+                  "name": "Report builder"
+                },
+                {
+                  "id": "c-db",
+                  "name": "Orders database"
+                },
+                {
+                  "id": "c-audit",
+                  "name": "Audit log store"
+                }
+              ],
+              "cross_boundary_total": 5
+            }
+          },
+          "zone_disagreements": [
+            {
+              "boundary": "b-app",
+              "name": "Application",
+              "zone": "INTERNAL",
+              "proposed": "EXPOSED"
+            },
+            {
+              "boundary": "b-data",
+              "name": "Data",
+              "zone": "RESTRICTED",
+              "proposed": "INTERNAL"
+            }
+          ],
+          "floored_data_outside_tier12": [
+            {
+              "id": "c-orders",
+              "name": "Order service"
+            }
+          ],
+          "values": {
+            "tier12_components": {
+              "counted": 28,
+              "stand_ins": 0,
+              "stand_in_share": 0,
+              "type_defaults": 3,
+              "type_default_share": 0.1071,
+              "template_defaults": 1,
+              "template_default_share": 0.0357,
+              "invalid": 0,
+              "invalid_share": 0
+            },
+            "cross_boundary_flows": {
+              "counted": 23,
+              "stand_ins": 0,
+              "stand_in_share": 0,
+              "type_defaults": 2,
+              "type_default_share": 0.087,
+              "template_defaults": 0,
+              "template_default_share": 0,
+              "invalid": 0,
+              "invalid_share": 0
+            },
+            "data_items": {
+              "counted": 4,
+              "stand_ins": 0,
+              "stand_in_share": 0,
+              "type_defaults": 0,
+              "type_default_share": 0,
+              "template_defaults": 0,
+              "template_default_share": 0,
+              "invalid": 0,
+              "invalid_share": 0
+            }
+          },
+          "data_items_at_floor_or_public": {
+            "count": 3,
+            "of": 4
+          },
+          "declared_unauthenticated": {
+            "n": 2,
+            "of": 6
+          },
+          "c2_min_element_rate": 1,
+          "templates": {
+            "fields_per_class": {
+              "cls-database": 7,
+              "cls-gateway": 7,
+              "cls-https": 4,
+              "cls-query": 3,
+              "cls-service": 7
+            },
+            "refused": [
+              {
+                "file": ".dethereal/class-cache/2bc04479-7e0c-43f2-88b5-9fe788860642.json",
+                "reason": "no_fields"
+              },
+              {
+                "file": ".dethereal/class-cache/5e0eb7c5-6a23-496f-82be-e98e12f252af.json",
+                "reason": "no_fields"
+              },
+              {
+                "file": ".dethereal/class-cache/7d6f45d4-3b84-49f3-8085-7105b0448706.json",
+                "reason": "no_fields"
+              },
+              {
+                "file": ".dethereal/class-cache/a6406f69-a0ec-48c9-a9dd-27b3c03bbda8.json",
+                "reason": "no_fields"
+              }
+            ],
+            "manifest_mismatches": []
+          },
+          "crown_jewel_map": {
+            "unmapped_keys": [],
+            "dangling_ids": []
+          },
+          "hidden_edge_flows": 0
+        },
+        "loopback": {
+          "phase": "enrich",
+          "elements": [],
+          "elements_total": 0,
+          "not_enrichable": [],
+          "not_enrichable_total": 0
+        },
+        "limit": "Gate 3 certifies that the recorded answers are complete and consistent, not that they are true. A lazy but type-valid answer passes; the value shares in this report show how many answers are defaults."
+      }
+    },
+    "quality": {
+      "quality_score": 95,
+      "label": "Comprehensive",
+      "factors": {
+        "component_classification_rate": {
+          "value": 0.8,
+          "weight": 25
+        },
+        "attribute_completion_rate": {
+          "value": 1,
+          "weight": 20,
+          "note": "Measured over 16 element(s); excluded 8 unclassified and 4 classified but with no cached template"
+        },
+        "boundary_hierarchy_quality": {
+          "value": 1,
+          "weight": 15
+        },
+        "data_flow_coverage": {
+          "value": 1,
+          "weight": 15
+        },
+        "data_classification_rate": {
+          "value": 1,
+          "weight": 10
+        },
+        "control_coverage_rate": {
+          "value": 1,
+          "weight": 10,
+          "note": "Inferred from attributes; no formal controls assigned"
+        },
+        "credential_coverage_rate": {
+          "value": 1,
+          "weight": 5,
+          "note": "2 of 6 answered flows record no credential ([])"
+        }
+      },
+      "element_counts": {
+        "boundaries": 6,
+        "components": 10,
+        "data_flows": 8,
+        "data_items": 4,
+        "hidden_edge_flows": 0
+      },
+      "attribute_residual": {
+        "declared": 85,
+        "resolved": 85,
+        "unresolved": 0,
+        "elements_scored": 16,
+        "elements_unclassified": 8,
+        "unclassified_open": 7,
+        "elements_without_template": 4,
+        "basis": "template",
+        "blocked": [
+          {
+            "element": "Card data",
+            "class_id": "7d6f45d4-3b84-49f3-8085-7105b0448706"
+          },
+          {
+            "element": "Session token",
+            "class_id": "2bc04479-7e0c-43f2-88b5-9fe788860642"
+          },
+          {
+            "element": "Order record",
+            "class_id": "7d6f45d4-3b84-49f3-8085-7105b0448706"
+          },
+          {
+            "element": "Audit event",
+            "class_id": "5e0eb7c5-6a23-496f-82be-e98e12f252af"
+          }
+        ],
+        "top_unresolved": []
+      },
+      "model_name": "Gate reference shop",
+      "credential_hints": [
+        {
+          "id": "d-session",
+          "name": "Session token",
+          "class": "Authentication Tokens",
+          "reason": "class-name"
+        }
+      ],
+      "quality_recorded": true
+    },
+    "coverage": {
+      "mode": "offline",
+      "coverage_kind": "assignment-heuristic",
+      "coverage_summary": {
+        "total_exposures": 8,
+        "mitigated": 8,
+        "unmitigated": 0,
+        "unaddressable": 0,
+        "coverage_pct": 100
+      },
+      "inferred_coverage": {
+        "authentication": {
+          "covered": 8,
+          "total": 8,
+          "missing": []
+        },
+        "encryption_transit": {
+          "covered": 6,
+          "total": 6,
+          "missing": []
+        },
+        "encryption_at_rest": {
+          "covered": 8,
+          "total": 8,
+          "missing": []
+        },
+        "monitoring": {
+          "covered": 8,
+          "total": 8,
+          "missing": []
+        }
+      },
+      "formal_coverage": {
+        "tier_1_internet_facing": {
+          "total": 2,
+          "with_controls": 0,
+          "gaps": [
+            {
+              "id": "c-gateway",
+              "name": "API gateway"
+            },
+            {
+              "id": "c-web",
+              "name": "Web frontend"
+            }
+          ],
+          "gaps_total": 2,
+          "unclassified": 0
+        },
+        "tier_2_crown_jewel_or_restricted": {
+          "total": 2,
+          "with_controls": 0,
+          "gaps": [
+            {
+              "id": "c-db",
+              "name": "Orders database"
+            },
+            {
+              "id": "c-audit",
+              "name": "Audit log store"
+            }
+          ],
+          "gaps_total": 2,
+          "unclassified": 0
+        },
+        "tier_3_internal": {
+          "total": 4,
+          "with_controls": 0,
+          "gaps": [
+            {
+              "id": "c-orders",
+              "name": "Order service"
+            },
+            {
+              "id": "c-notify",
+              "name": "Notifier"
+            },
+            {
+              "id": "c-jobs",
+              "name": "Job runner"
+            },
+            {
+              "id": "c-report",
+              "name": "Report builder"
+            }
+          ],
+          "gaps_total": 4,
+          "unclassified": 0
+        },
+        "labels": {
+          "crown_jewels": {
+            "total": 1,
+            "with_controls": 0,
+            "gaps": [
+              {
+                "id": "c-db",
+                "name": "Orders database"
+              }
+            ],
+            "gaps_total": 1,
+            "unclassified": 0
+          },
+          "cross_boundary": {
+            "total": 5,
+            "with_controls": 0,
+            "gaps": [
+              {
+                "id": "c-orders",
+                "name": "Order service"
+              },
+              {
+                "id": "c-jobs",
+                "name": "Job runner"
+              },
+              {
+                "id": "c-report",
+                "name": "Report builder"
+              },
+              {
+                "id": "c-db",
+                "name": "Orders database"
+              },
+              {
+                "id": "c-audit",
+                "name": "Audit log store"
+              }
+            ],
+            "gaps_total": 5,
+            "unclassified": 0
+          }
+        },
+        "cross_boundary_flows": [
+          {
+            "id": "f-checkout",
+            "name": "Checkout request",
+            "authentication": "declared"
+          },
+          {
+            "id": "f-admin",
+            "name": "Admin console",
+            "authentication": "declared"
+          },
+          {
+            "id": "f-submit",
+            "name": "Order submit",
+            "authentication": "declared"
+          },
+          {
+            "id": "f-write",
+            "name": "Order write",
+            "authentication": "declared"
+          },
+          {
+            "id": "f-report",
+            "name": "Report feed",
+            "authentication": "declared_none"
+          },
+          {
+            "id": "f-audit",
+            "name": "Audit append",
+            "authentication": "declared_none"
+          }
+        ],
+        "cross_boundary_flows_total": 6,
+        "externals_excluded": 2,
+        "tier_3_unzoned": 0,
+        "controls_note": "Approximate, as of the last sync: counts controls on the platform with at least one value set; the values are not checked for security. The platform credits only the countermeasures it derives from them."
+      }
+    },
+    "interview": {
+      "unavailable": {
+        "code": "no_sidecar",
+        "message": ".dethereal/interview.json does not exist: this model has no interview"
+      }
+    }
+  },
+  "floor_gaps": {
+    "gates": {
+      "lints": [
+        {
+          "rule": "monitoring_tools_placeholder",
+          "severity": "warning",
+          "message": "monitoring_tools holds only placeholders ([\"unknown\"]). List only tools that are actually in place. Use [] only when a source or the operator says there is no monitoring; if it is not known, leave it null.",
+          "element": {
+            "id": "c-gateway",
+            "name": "API gateway"
+          }
+        },
+        {
+          "rule": "component_auth_mismatch",
+          "severity": "info",
+          "message": "The target authenticates callers (oidc), but the flow records no credential; the flow may be a response or a pull. Record the observed value, or leave it null and ask the operator.",
+          "element": {
+            "id": "f-report",
+            "name": "Report feed"
+          }
+        },
+        {
+          "rule": "component_auth_mismatch",
+          "severity": "info",
+          "message": "The target authenticates callers (oidc), but the flow records no credential; the flow may be a response or a pull. Record the observed value, or leave it null and ask the operator.",
+          "element": {
+            "id": "f-audit",
+            "name": "Audit append"
+          }
+        },
+        {
+          "rule": "gate3_in_progress",
+          "severity": "warning",
+          "message": "Gate 3 C8 is not met yet: 1/4 Tier 1–2 components and 5/6 of their flows carry the floor keys (API gateway, Web frontend, Orders database, Order write). Record authentication_type, encryption_in_transit, encryption_at_rest (strings), implicit_deny_enabled (boolean) and monitoring_tools (list) under exactly these keys, from what a source shows — \"none\", false and [] are valid answers when a source says so. encryption_at_rest may be \"not_applicable\" on a component that stores nothing (never on a store); a not-applicable spelling on any other key is a placeholder (use none). When nothing settles a value, leave it null as an Open fields question for the operator; never write a placeholder in any spelling. A flow listed with alias_present records its transit under its class's own field: write encryption_in_transit beside it from the same source."
+        },
+        {
+          "rule": "floor_key_alias_only",
+          "severity": "warning",
+          "element": {
+            "id": "f-write",
+            "name": "Order write"
+          },
+          "file": "attributes/dataFlows/f-write.json",
+          "message": "Flow \"Order write\" records its transit encryption under flow_tls_encrypted but not under encryption_in_transit, the key Gate 3's C8 floor reads: write encryption_in_transit beside it, from the same source."
+        }
+      ],
+      "gate1": {
+        "verdict": "PASS",
+        "checks": {
+          "unclassified_components": {
+            "verdict": "PASS",
+            "value": "0 non-external components without a class"
+          },
+          "unnamed_flows": {
+            "verdict": "PASS",
+            "value": "0 flows without a name or description"
+          },
+          "single_child_boundaries": {
+            "verdict": "PASS",
+            "value": "0 boundaries with a single child"
+          },
+          "mixed_external_boundaries": {
+            "verdict": "PASS",
+            "value": "0 boundaries mixing external entities with internal components"
+          },
+          "vendor_boundaries_holding_internal": {
+            "verdict": "PASS",
+            "value": "0 Trusted external (VENDOR) boundaries holding a non-external component or a nested boundary"
+          },
+          "unprotected_cross_boundary_flows": {
+            "verdict": "PASS",
+            "value": "0 cross-boundary flows without a recorded security control"
+          },
+          "unzoned_components": {
+            "verdict": "PASS",
+            "value": "0 non-external components in no declared or inherited zone"
+          }
+        }
+      },
+      "gate2": {
+        "verdict": "PASS",
+        "checks": {
+          "manifest_complete": {
+            "verdict": "PASS",
+            "value": "manifest complete"
+          },
+          "minimum_structure": {
+            "verdict": "PASS",
+            "value": "at least one boundary, component and flow"
+          },
+          "flow_endpoints_exist": {
+            "verdict": "PASS",
+            "value": "0 flows with an endpoint missing from the structure"
+          },
+          "no_orphan_attribute_files": {
+            "verdict": "PASS",
+            "value": "0 attribute files for elements that no longer exist"
+          },
+          "attribute_files_readable": {
+            "verdict": "PASS",
+            "value": "0 attribute files could not be read"
+          },
+          "no_controls_in_attribute_files": {
+            "verdict": "PASS",
+            "value": "0 attribute files carry a controls key"
+          }
+        }
+      },
+      "gate3": {
+        "verdict": "FAIL",
+        "verdict_without_waivers": "FAIL",
+        "criteria": {
+          "C1": {
+            "verdict": "PASS",
+            "value": "8/8 non-external components classified"
+          },
+          "C2": {
+            "verdict": "PASS",
+            "value": "82.1% (23/28 template fields) over 4 Tier 1–2 components; 0 without a class or usable template"
+          },
+          "C3": {
+            "verdict": "PASS",
+            "value": "6/6 cross-boundary flows reviewed"
+          },
+          "C4": {
+            "verdict": "PASS",
+            "value": "5/5 sensitive flows carry a classified data item with a sensitivity; 4 data items, 4 with a sensitivity"
+          },
+          "C5": {
+            "verdict": "PASS",
+            "value": "6 cross-boundary flows"
+          },
+          "C6": {
+            "verdict": "PASS",
+            "value": "2/2 crown jewels resolve"
+          },
+          "C7": {
+            "verdict": "PASS",
+            "value": "3/3 data items with a sensitivity floor meet it"
+          },
+          "C8": {
+            "verdict": "FAIL",
+            "value": "1/4 Tier 1–2 components and 5/6 of their flows carry the floor keys",
+            "failing": [
+              {
+                "id": "c-gateway",
+                "name": "API gateway",
+                "placeholder": [
+                  "monitoring_tools"
+                ],
+                "waivable": false,
+                "unwaivable_reason": "replace the placeholder with null first; a placeholder is never waived"
+              },
+              {
+                "id": "c-web",
+                "name": "Web frontend",
+                "missing": [
+                  "implicit_deny_enabled"
+                ],
+                "placeholder": [
+                  "encryption_at_rest"
+                ],
+                "waivable": false,
+                "unwaivable_reason": "replace the placeholder with null first; a placeholder is never waived"
+              },
+              {
+                "id": "c-db",
+                "name": "Orders database",
+                "missing": [
+                  "authentication_type",
+                  "monitoring_tools"
+                ],
+                "waivable": true
+              },
+              {
+                "id": "f-write",
+                "name": "Order write",
+                "missing": [
+                  "encryption_in_transit"
+                ],
+                "alias_present": [
+                  "flow_tls_encrypted"
+                ],
+                "waivable": true
+              }
+            ],
+            "failing_total": 4,
+            "remedy": "Record authentication_type, encryption_in_transit, encryption_at_rest (strings), implicit_deny_enabled (boolean) and monitoring_tools (list) under exactly these keys, from what a source shows — \"none\", false and [] are valid answers when a source says so. encryption_at_rest may be \"not_applicable\" on a component that stores nothing (never on a store); a not-applicable spelling on any other key is a placeholder (use none). When nothing settles a value, leave it null as an Open fields question for the operator; never write a placeholder in any spelling. A flow listed with alias_present records its transit under its class's own field: write encryption_in_transit beside it from the same source.",
+            "waiver_headroom": {
+              "waivable": true,
+              "in_use": 0,
+              "cap": 2,
+              "remaining": 2
+            }
+          },
+          "C9": {
+            "verdict": "PASS",
+            "value": "0 components with credential_scope ids no flow requires (1 ids)"
+          }
+        },
+        "waived_total": 0,
+        "waivers": [],
+        "waivers_invalid": 0,
+        "report": {
+          "tiers": {
+            "tier1": 2,
+            "tier2": 2,
+            "tier3": 4,
+            "externals": 2,
+            "unzoned": 0
+          },
+          "tier_members": {
+            "tier1": [
+              {
+                "id": "c-gateway",
+                "name": "API gateway"
+              },
+              {
+                "id": "c-web",
+                "name": "Web frontend"
+              }
+            ],
+            "tier1_total": 2,
+            "tier2": [
+              {
+                "id": "c-db",
+                "name": "Orders database"
+              },
+              {
+                "id": "c-audit",
+                "name": "Audit log store"
+              }
+            ],
+            "tier2_total": 2,
+            "tier3_total": 4,
+            "tier3_unzoned": 0,
+            "labels": {
+              "crown_jewels": [
+                {
+                  "id": "c-db",
+                  "name": "Orders database"
+                }
+              ],
+              "crown_jewels_total": 1,
+              "crown_jewel_externals": 0,
+              "cross_boundary": [
+                {
+                  "id": "c-orders",
+                  "name": "Order service"
+                },
+                {
+                  "id": "c-jobs",
+                  "name": "Job runner"
+                },
+                {
+                  "id": "c-report",
+                  "name": "Report builder"
+                },
+                {
+                  "id": "c-db",
+                  "name": "Orders database"
+                },
+                {
+                  "id": "c-audit",
+                  "name": "Audit log store"
+                }
+              ],
+              "cross_boundary_total": 5
+            }
+          },
+          "zone_disagreements": [
+            {
+              "boundary": "b-app",
+              "name": "Application",
+              "zone": "INTERNAL",
+              "proposed": "EXPOSED"
+            },
+            {
+              "boundary": "b-data",
+              "name": "Data",
+              "zone": "RESTRICTED",
+              "proposed": "INTERNAL"
+            }
+          ],
+          "floored_data_outside_tier12": [
+            {
+              "id": "c-orders",
+              "name": "Order service"
+            }
+          ],
+          "values": {
+            "tier12_components": {
+              "counted": 25,
+              "stand_ins": 2,
+              "stand_in_share": 0.08,
+              "type_defaults": 3,
+              "type_default_share": 0.12,
+              "template_defaults": 1,
+              "template_default_share": 0.04,
+              "invalid": 0,
+              "invalid_share": 0
+            },
+            "cross_boundary_flows": {
+              "counted": 22,
+              "stand_ins": 0,
+              "stand_in_share": 0,
+              "type_defaults": 2,
+              "type_default_share": 0.0909,
+              "template_defaults": 0,
+              "template_default_share": 0,
+              "invalid": 0,
+              "invalid_share": 0
+            },
+            "data_items": {
+              "counted": 4,
+              "stand_ins": 0,
+              "stand_in_share": 0,
+              "type_defaults": 0,
+              "type_default_share": 0,
+              "template_defaults": 0,
+              "template_default_share": 0,
+              "invalid": 0,
+              "invalid_share": 0
+            }
+          },
+          "data_items_at_floor_or_public": {
+            "count": 3,
+            "of": 4
+          },
+          "declared_unauthenticated": {
+            "n": 2,
+            "of": 6
+          },
+          "c2_min_element_rate": 0.7143,
+          "templates": {
+            "fields_per_class": {
+              "cls-database": 7,
+              "cls-gateway": 7,
+              "cls-https": 4,
+              "cls-query": 3,
+              "cls-service": 7
+            },
+            "refused": [
+              {
+                "file": ".dethereal/class-cache/2bc04479-7e0c-43f2-88b5-9fe788860642.json",
+                "reason": "no_fields"
+              },
+              {
+                "file": ".dethereal/class-cache/5e0eb7c5-6a23-496f-82be-e98e12f252af.json",
+                "reason": "no_fields"
+              },
+              {
+                "file": ".dethereal/class-cache/7d6f45d4-3b84-49f3-8085-7105b0448706.json",
+                "reason": "no_fields"
+              },
+              {
+                "file": ".dethereal/class-cache/a6406f69-a0ec-48c9-a9dd-27b3c03bbda8.json",
+                "reason": "no_fields"
+              }
+            ],
+            "manifest_mismatches": []
+          },
+          "crown_jewel_map": {
+            "unmapped_keys": [],
+            "dangling_ids": []
+          },
+          "hidden_edge_flows": 0
+        },
+        "loopback": {
+          "phase": "enrich",
+          "elements": [
+            {
+              "element_id": "c-gateway",
+              "name": "API gateway",
+              "kind": "component",
+              "criteria": [
+                "C8"
+              ],
+              "fields": [
+                "monitoring_tools"
+              ]
+            },
+            {
+              "element_id": "c-web",
+              "name": "Web frontend",
+              "kind": "component",
+              "criteria": [
+                "C8"
+              ],
+              "fields": [
+                "encryption_at_rest",
+                "implicit_deny_enabled"
+              ]
+            },
+            {
+              "element_id": "c-db",
+              "name": "Orders database",
+              "kind": "component",
+              "criteria": [
+                "C8"
+              ],
+              "fields": [
+                "authentication_type",
+                "monitoring_tools"
+              ]
+            },
+            {
+              "element_id": "f-write",
+              "name": "Order write",
+              "kind": "flow",
+              "criteria": [
+                "C8"
+              ],
+              "fields": [
+                "encryption_in_transit"
+              ]
+            }
+          ],
+          "elements_total": 4,
+          "not_enrichable": [],
+          "not_enrichable_total": 0,
+          "arm": "When the operator chooses to loop back, call model_state action 'loop_back' first, before any write; the next gates call then holds the loop to these elements."
+        },
+        "limit": "Gate 3 certifies that the recorded answers are complete and consistent, not that they are true. A lazy but type-valid answer passes; the value shares in this report show how many answers are defaults."
+      }
+    },
+    "quality": {
+      "quality_score": 93.82,
+      "label": "Comprehensive",
+      "factors": {
+        "component_classification_rate": {
+          "value": 0.8,
+          "weight": 25
+        },
+        "attribute_completion_rate": {
+          "value": 0.9411764705882353,
+          "weight": 20,
+          "note": "Measured over 16 element(s); excluded 8 unclassified and 4 classified but with no cached template"
+        },
+        "boundary_hierarchy_quality": {
+          "value": 1,
+          "weight": 15
+        },
+        "data_flow_coverage": {
+          "value": 1,
+          "weight": 15
+        },
+        "data_classification_rate": {
+          "value": 1,
+          "weight": 10
+        },
+        "control_coverage_rate": {
+          "value": 1,
+          "weight": 10,
+          "note": "Inferred from attributes; no formal controls assigned"
+        },
+        "credential_coverage_rate": {
+          "value": 1,
+          "weight": 5,
+          "note": "2 of 6 answered flows record no credential ([])"
+        }
+      },
+      "element_counts": {
+        "boundaries": 6,
+        "components": 10,
+        "data_flows": 8,
+        "data_items": 4,
+        "hidden_edge_flows": 0
+      },
+      "attribute_residual": {
+        "declared": 85,
+        "resolved": 80,
+        "unresolved": 5,
+        "elements_scored": 16,
+        "elements_unclassified": 8,
+        "unclassified_open": 7,
+        "elements_without_template": 4,
+        "basis": "template",
+        "blocked": [
+          {
+            "element": "Card data",
+            "class_id": "7d6f45d4-3b84-49f3-8085-7105b0448706"
+          },
+          {
+            "element": "Session token",
+            "class_id": "2bc04479-7e0c-43f2-88b5-9fe788860642"
+          },
+          {
+            "element": "Order record",
+            "class_id": "7d6f45d4-3b84-49f3-8085-7105b0448706"
+          },
+          {
+            "element": "Audit event",
+            "class_id": "5e0eb7c5-6a23-496f-82be-e98e12f252af"
+          }
+        ],
+        "top_unresolved": [
+          {
+            "element": "Web frontend",
+            "class": "Application Service",
+            "unresolved": 2,
+            "declared": 7,
+            "fields": [
+              "encryption_at_rest",
+              "implicit_deny_enabled"
+            ]
+          },
+          {
+            "element": "Orders database",
+            "class": "Database",
+            "unresolved": 2,
+            "declared": 7,
+            "fields": [
+              "authentication_type",
+              "monitoring_tools"
+            ]
+          },
+          {
+            "element": "API gateway",
+            "class": "API Gateway",
+            "unresolved": 1,
+            "declared": 7,
+            "fields": [
+              "monitoring_tools"
+            ]
+          }
+        ]
+      },
+      "model_name": "Gate reference shop",
+      "credential_hints": [
+        {
+          "id": "d-session",
+          "name": "Session token",
+          "class": "Authentication Tokens",
+          "reason": "class-name"
+        }
+      ],
+      "quality_recorded": true
+    },
+    "coverage": {
+      "mode": "offline",
+      "coverage_kind": "assignment-heuristic",
+      "coverage_summary": {
+        "total_exposures": 8,
+        "mitigated": 8,
+        "unmitigated": 0,
+        "unaddressable": 0,
+        "coverage_pct": 100
+      },
+      "inferred_coverage": {
+        "authentication": {
+          "covered": 7,
+          "total": 8,
+          "missing": [
+            "Orders database"
+          ]
+        },
+        "encryption_transit": {
+          "covered": 6,
+          "total": 6,
+          "missing": []
+        },
+        "encryption_at_rest": {
+          "covered": 7,
+          "total": 8,
+          "missing": [
+            "Web frontend"
+          ]
+        },
+        "monitoring": {
+          "covered": 6,
+          "total": 8,
+          "missing": [
+            "API gateway",
+            "Orders database"
+          ]
+        }
+      },
+      "formal_coverage": {
+        "tier_1_internet_facing": {
+          "total": 2,
+          "with_controls": 0,
+          "gaps": [
+            {
+              "id": "c-gateway",
+              "name": "API gateway"
+            },
+            {
+              "id": "c-web",
+              "name": "Web frontend"
+            }
+          ],
+          "gaps_total": 2,
+          "unclassified": 0
+        },
+        "tier_2_crown_jewel_or_restricted": {
+          "total": 2,
+          "with_controls": 0,
+          "gaps": [
+            {
+              "id": "c-db",
+              "name": "Orders database"
+            },
+            {
+              "id": "c-audit",
+              "name": "Audit log store"
+            }
+          ],
+          "gaps_total": 2,
+          "unclassified": 0
+        },
+        "tier_3_internal": {
+          "total": 4,
+          "with_controls": 0,
+          "gaps": [
+            {
+              "id": "c-orders",
+              "name": "Order service"
+            },
+            {
+              "id": "c-notify",
+              "name": "Notifier"
+            },
+            {
+              "id": "c-jobs",
+              "name": "Job runner"
+            },
+            {
+              "id": "c-report",
+              "name": "Report builder"
+            }
+          ],
+          "gaps_total": 4,
+          "unclassified": 0
+        },
+        "labels": {
+          "crown_jewels": {
+            "total": 1,
+            "with_controls": 0,
+            "gaps": [
+              {
+                "id": "c-db",
+                "name": "Orders database"
+              }
+            ],
+            "gaps_total": 1,
+            "unclassified": 0
+          },
+          "cross_boundary": {
+            "total": 5,
+            "with_controls": 0,
+            "gaps": [
+              {
+                "id": "c-orders",
+                "name": "Order service"
+              },
+              {
+                "id": "c-jobs",
+                "name": "Job runner"
+              },
+              {
+                "id": "c-report",
+                "name": "Report builder"
+              },
+              {
+                "id": "c-db",
+                "name": "Orders database"
+              },
+              {
+                "id": "c-audit",
+                "name": "Audit log store"
+              }
+            ],
+            "gaps_total": 5,
+            "unclassified": 0
+          }
+        },
+        "cross_boundary_flows": [
+          {
+            "id": "f-checkout",
+            "name": "Checkout request",
+            "authentication": "declared"
+          },
+          {
+            "id": "f-admin",
+            "name": "Admin console",
+            "authentication": "declared"
+          },
+          {
+            "id": "f-submit",
+            "name": "Order submit",
+            "authentication": "declared"
+          },
+          {
+            "id": "f-write",
+            "name": "Order write",
+            "authentication": "declared"
+          },
+          {
+            "id": "f-report",
+            "name": "Report feed",
+            "authentication": "declared_none"
+          },
+          {
+            "id": "f-audit",
+            "name": "Audit append",
+            "authentication": "declared_none"
+          }
+        ],
+        "cross_boundary_flows_total": 6,
+        "externals_excluded": 2,
+        "tier_3_unzoned": 0,
+        "controls_note": "Approximate, as of the last sync: counts controls on the platform with at least one value set; the values are not checked for security. The platform credits only the countermeasures it derives from them."
+      }
+    },
+    "interview": {
+      "unavailable": {
+        "code": "no_sidecar",
+        "message": ".dethereal/interview.json does not exist: this model has no interview"
+      }
+    }
+  },
+  "interview_080": {
+    "gates": {
+      "lints": [
+        {
+          "rule": "monitoring_tools_placeholder",
+          "severity": "warning",
+          "message": "monitoring_tools holds only placeholders ([\"unknown\"]). List only tools that are actually in place. Use [] only when a source or the operator says there is no monitoring; if it is not known, leave it null.",
+          "element": {
+            "id": "c-gateway",
+            "name": "API gateway"
+          }
+        },
+        {
+          "rule": "component_auth_mismatch",
+          "severity": "info",
+          "message": "The target authenticates callers (oidc), but the flow records no credential; the flow may be a response or a pull. Record the observed value, or leave it null and ask the operator.",
+          "element": {
+            "id": "f-report",
+            "name": "Report feed"
+          }
+        },
+        {
+          "rule": "component_auth_mismatch",
+          "severity": "info",
+          "message": "The target authenticates callers (oidc), but the flow records no credential; the flow may be a response or a pull. Record the observed value, or leave it null and ask the operator.",
+          "element": {
+            "id": "f-audit",
+            "name": "Audit append"
+          }
+        },
+        {
+          "rule": "gate3_in_progress",
+          "severity": "warning",
+          "message": "Gate 3 C8 is not met yet: 1/4 Tier 1–2 components and 5/6 of their flows carry the floor keys (API gateway, Web frontend, Orders database, Order write). Record authentication_type, encryption_in_transit, encryption_at_rest (strings), implicit_deny_enabled (boolean) and monitoring_tools (list) under exactly these keys, from what a source shows — \"none\", false and [] are valid answers when a source says so. encryption_at_rest may be \"not_applicable\" on a component that stores nothing (never on a store); a not-applicable spelling on any other key is a placeholder (use none). When nothing settles a value, leave it null as an Open fields question for the operator; never write a placeholder in any spelling. A flow listed with alias_present records its transit under its class's own field: write encryption_in_transit beside it from the same source."
+        },
+        {
+          "rule": "floor_key_alias_only",
+          "severity": "warning",
+          "element": {
+            "id": "f-write",
+            "name": "Order write"
+          },
+          "file": "attributes/dataFlows/f-write.json",
+          "message": "Flow \"Order write\" records its transit encryption under flow_tls_encrypted but not under encryption_in_transit, the key Gate 3's C8 floor reads: write encryption_in_transit beside it, from the same source."
+        }
+      ],
+      "gate1": {
+        "verdict": "PASS",
+        "checks": {
+          "unclassified_components": {
+            "verdict": "PASS",
+            "value": "0 non-external components without a class"
+          },
+          "unnamed_flows": {
+            "verdict": "PASS",
+            "value": "0 flows without a name or description"
+          },
+          "single_child_boundaries": {
+            "verdict": "PASS",
+            "value": "0 boundaries with a single child"
+          },
+          "mixed_external_boundaries": {
+            "verdict": "PASS",
+            "value": "0 boundaries mixing external entities with internal components"
+          },
+          "vendor_boundaries_holding_internal": {
+            "verdict": "PASS",
+            "value": "0 Trusted external (VENDOR) boundaries holding a non-external component or a nested boundary"
+          },
+          "unprotected_cross_boundary_flows": {
+            "verdict": "PASS",
+            "value": "0 cross-boundary flows without a recorded security control"
+          },
+          "unzoned_components": {
+            "verdict": "PASS",
+            "value": "0 non-external components in no declared or inherited zone"
+          }
+        }
+      },
+      "gate2": {
+        "verdict": "PASS",
+        "checks": {
+          "manifest_complete": {
+            "verdict": "PASS",
+            "value": "manifest complete"
+          },
+          "minimum_structure": {
+            "verdict": "PASS",
+            "value": "at least one boundary, component and flow"
+          },
+          "flow_endpoints_exist": {
+            "verdict": "PASS",
+            "value": "0 flows with an endpoint missing from the structure"
+          },
+          "no_orphan_attribute_files": {
+            "verdict": "PASS",
+            "value": "0 attribute files for elements that no longer exist"
+          },
+          "attribute_files_readable": {
+            "verdict": "PASS",
+            "value": "0 attribute files could not be read"
+          },
+          "no_controls_in_attribute_files": {
+            "verdict": "PASS",
+            "value": "0 attribute files carry a controls key"
+          }
+        }
+      },
+      "gate3": {
+        "verdict": "FAIL",
+        "verdict_without_waivers": "FAIL",
+        "criteria": {
+          "C1": {
+            "verdict": "PASS",
+            "value": "8/8 non-external components classified"
+          },
+          "C2": {
+            "verdict": "PASS",
+            "value": "82.1% (23/28 template fields) over 4 Tier 1–2 components; 0 without a class or usable template"
+          },
+          "C3": {
+            "verdict": "PASS",
+            "value": "6/6 cross-boundary flows reviewed"
+          },
+          "C4": {
+            "verdict": "PASS",
+            "value": "5/5 sensitive flows carry a classified data item with a sensitivity; 4 data items, 4 with a sensitivity"
+          },
+          "C5": {
+            "verdict": "PASS",
+            "value": "6 cross-boundary flows"
+          },
+          "C6": {
+            "verdict": "PASS",
+            "value": "2/2 crown jewels resolve"
+          },
+          "C7": {
+            "verdict": "PASS",
+            "value": "3/3 data items with a sensitivity floor meet it"
+          },
+          "C8": {
+            "verdict": "FAIL",
+            "value": "1/4 Tier 1–2 components and 5/6 of their flows carry the floor keys",
+            "failing": [
+              {
+                "id": "c-gateway",
+                "name": "API gateway",
+                "placeholder": [
+                  "monitoring_tools"
+                ],
+                "waivable": false,
+                "unwaivable_reason": "replace the placeholder with null first; a placeholder is never waived"
+              },
+              {
+                "id": "c-web",
+                "name": "Web frontend",
+                "missing": [
+                  "implicit_deny_enabled"
+                ],
+                "placeholder": [
+                  "encryption_at_rest"
+                ],
+                "waivable": false,
+                "unwaivable_reason": "replace the placeholder with null first; a placeholder is never waived"
+              },
+              {
+                "id": "c-db",
+                "name": "Orders database",
+                "missing": [
+                  "authentication_type",
+                  "monitoring_tools"
+                ],
+                "waivable": true
+              },
+              {
+                "id": "f-write",
+                "name": "Order write",
+                "missing": [
+                  "encryption_in_transit"
+                ],
+                "alias_present": [
+                  "flow_tls_encrypted"
+                ],
+                "waivable": true
+              }
+            ],
+            "failing_total": 4,
+            "remedy": "Record authentication_type, encryption_in_transit, encryption_at_rest (strings), implicit_deny_enabled (boolean) and monitoring_tools (list) under exactly these keys, from what a source shows — \"none\", false and [] are valid answers when a source says so. encryption_at_rest may be \"not_applicable\" on a component that stores nothing (never on a store); a not-applicable spelling on any other key is a placeholder (use none). When nothing settles a value, leave it null as an Open fields question for the operator; never write a placeholder in any spelling. A flow listed with alias_present records its transit under its class's own field: write encryption_in_transit beside it from the same source.",
+            "waiver_headroom": {
+              "waivable": true,
+              "in_use": 0,
+              "cap": 2,
+              "remaining": 2
+            }
+          },
+          "C9": {
+            "verdict": "PASS",
+            "value": "0 components with credential_scope ids no flow requires (1 ids)"
+          }
+        },
+        "waived_total": 0,
+        "waivers": [],
+        "waivers_invalid": 0,
+        "report": {
+          "tiers": {
+            "tier1": 2,
+            "tier2": 2,
+            "tier3": 4,
+            "externals": 2,
+            "unzoned": 0
+          },
+          "tier_members": {
+            "tier1": [
+              {
+                "id": "c-gateway",
+                "name": "API gateway"
+              },
+              {
+                "id": "c-web",
+                "name": "Web frontend"
+              }
+            ],
+            "tier1_total": 2,
+            "tier2": [
+              {
+                "id": "c-db",
+                "name": "Orders database"
+              },
+              {
+                "id": "c-audit",
+                "name": "Audit log store"
+              }
+            ],
+            "tier2_total": 2,
+            "tier3_total": 4,
+            "tier3_unzoned": 0,
+            "labels": {
+              "crown_jewels": [
+                {
+                  "id": "c-db",
+                  "name": "Orders database"
+                }
+              ],
+              "crown_jewels_total": 1,
+              "crown_jewel_externals": 0,
+              "cross_boundary": [
+                {
+                  "id": "c-orders",
+                  "name": "Order service"
+                },
+                {
+                  "id": "c-jobs",
+                  "name": "Job runner"
+                },
+                {
+                  "id": "c-report",
+                  "name": "Report builder"
+                },
+                {
+                  "id": "c-db",
+                  "name": "Orders database"
+                },
+                {
+                  "id": "c-audit",
+                  "name": "Audit log store"
+                }
+              ],
+              "cross_boundary_total": 5
+            }
+          },
+          "zone_disagreements": [
+            {
+              "boundary": "b-app",
+              "name": "Application",
+              "zone": "INTERNAL",
+              "proposed": "EXPOSED"
+            },
+            {
+              "boundary": "b-data",
+              "name": "Data",
+              "zone": "RESTRICTED",
+              "proposed": "INTERNAL"
+            }
+          ],
+          "floored_data_outside_tier12": [
+            {
+              "id": "c-orders",
+              "name": "Order service"
+            }
+          ],
+          "values": {
+            "tier12_components": {
+              "counted": 25,
+              "stand_ins": 2,
+              "stand_in_share": 0.08,
+              "type_defaults": 3,
+              "type_default_share": 0.12,
+              "template_defaults": 1,
+              "template_default_share": 0.04,
+              "invalid": 0,
+              "invalid_share": 0
+            },
+            "cross_boundary_flows": {
+              "counted": 22,
+              "stand_ins": 0,
+              "stand_in_share": 0,
+              "type_defaults": 2,
+              "type_default_share": 0.0909,
+              "template_defaults": 0,
+              "template_default_share": 0,
+              "invalid": 0,
+              "invalid_share": 0
+            },
+            "data_items": {
+              "counted": 4,
+              "stand_ins": 0,
+              "stand_in_share": 0,
+              "type_defaults": 0,
+              "type_default_share": 0,
+              "template_defaults": 0,
+              "template_default_share": 0,
+              "invalid": 0,
+              "invalid_share": 0
+            }
+          },
+          "data_items_at_floor_or_public": {
+            "count": 3,
+            "of": 4
+          },
+          "declared_unauthenticated": {
+            "n": 2,
+            "of": 6
+          },
+          "c2_min_element_rate": 0.7143,
+          "templates": {
+            "fields_per_class": {
+              "cls-database": 7,
+              "cls-gateway": 7,
+              "cls-https": 4,
+              "cls-query": 3,
+              "cls-service": 7
+            },
+            "refused": [
+              {
+                "file": ".dethereal/class-cache/2bc04479-7e0c-43f2-88b5-9fe788860642.json",
+                "reason": "no_fields"
+              },
+              {
+                "file": ".dethereal/class-cache/5e0eb7c5-6a23-496f-82be-e98e12f252af.json",
+                "reason": "no_fields"
+              },
+              {
+                "file": ".dethereal/class-cache/7d6f45d4-3b84-49f3-8085-7105b0448706.json",
+                "reason": "no_fields"
+              },
+              {
+                "file": ".dethereal/class-cache/a6406f69-a0ec-48c9-a9dd-27b3c03bbda8.json",
+                "reason": "no_fields"
+              }
+            ],
+            "manifest_mismatches": []
+          },
+          "crown_jewel_map": {
+            "unmapped_keys": [],
+            "dangling_ids": []
+          },
+          "hidden_edge_flows": 0
+        },
+        "loopback": {
+          "phase": "enrich",
+          "elements": [
+            {
+              "element_id": "c-gateway",
+              "name": "API gateway",
+              "kind": "component",
+              "criteria": [
+                "C8"
+              ],
+              "fields": [
+                "monitoring_tools"
+              ]
+            },
+            {
+              "element_id": "c-web",
+              "name": "Web frontend",
+              "kind": "component",
+              "criteria": [
+                "C8"
+              ],
+              "fields": [
+                "encryption_at_rest",
+                "implicit_deny_enabled"
+              ]
+            },
+            {
+              "element_id": "c-db",
+              "name": "Orders database",
+              "kind": "component",
+              "criteria": [
+                "C8"
+              ],
+              "fields": [
+                "authentication_type",
+                "monitoring_tools"
+              ]
+            },
+            {
+              "element_id": "f-write",
+              "name": "Order write",
+              "kind": "flow",
+              "criteria": [
+                "C8"
+              ],
+              "fields": [
+                "encryption_in_transit"
+              ]
+            }
+          ],
+          "elements_total": 4,
+          "not_enrichable": [],
+          "not_enrichable_total": 0,
+          "arm": "When the operator chooses to loop back, call model_state action 'loop_back' first, before any write; the next gates call then holds the loop to these elements."
+        },
+        "limit": "Gate 3 certifies that the recorded answers are complete and consistent, not that they are true. A lazy but type-valid answer passes; the value shares in this report show how many answers are defaults."
+      }
+    },
+    "quality": {
+      "quality_score": 93.82,
+      "label": "Comprehensive",
+      "factors": {
+        "component_classification_rate": {
+          "value": 0.8,
+          "weight": 25
+        },
+        "attribute_completion_rate": {
+          "value": 0.9411764705882353,
+          "weight": 20,
+          "note": "Measured over 16 element(s); excluded 8 unclassified and 4 classified but with no cached template"
+        },
+        "boundary_hierarchy_quality": {
+          "value": 1,
+          "weight": 15
+        },
+        "data_flow_coverage": {
+          "value": 1,
+          "weight": 15
+        },
+        "data_classification_rate": {
+          "value": 1,
+          "weight": 10
+        },
+        "control_coverage_rate": {
+          "value": 1,
+          "weight": 10,
+          "note": "Inferred from attributes; no formal controls assigned"
+        },
+        "credential_coverage_rate": {
+          "value": 1,
+          "weight": 5,
+          "note": "2 of 6 answered flows record no credential ([])"
+        }
+      },
+      "element_counts": {
+        "boundaries": 6,
+        "components": 10,
+        "data_flows": 8,
+        "data_items": 4,
+        "hidden_edge_flows": 0
+      },
+      "attribute_residual": {
+        "declared": 85,
+        "resolved": 80,
+        "unresolved": 5,
+        "elements_scored": 16,
+        "elements_unclassified": 8,
+        "unclassified_open": 7,
+        "elements_without_template": 4,
+        "basis": "template",
+        "blocked": [
+          {
+            "element": "Card data",
+            "class_id": "7d6f45d4-3b84-49f3-8085-7105b0448706"
+          },
+          {
+            "element": "Session token",
+            "class_id": "2bc04479-7e0c-43f2-88b5-9fe788860642"
+          },
+          {
+            "element": "Order record",
+            "class_id": "7d6f45d4-3b84-49f3-8085-7105b0448706"
+          },
+          {
+            "element": "Audit event",
+            "class_id": "5e0eb7c5-6a23-496f-82be-e98e12f252af"
+          }
+        ],
+        "top_unresolved": [
+          {
+            "element": "Web frontend",
+            "class": "Application Service",
+            "unresolved": 2,
+            "declared": 7,
+            "fields": [
+              "encryption_at_rest",
+              "implicit_deny_enabled"
+            ]
+          },
+          {
+            "element": "Orders database",
+            "class": "Database",
+            "unresolved": 2,
+            "declared": 7,
+            "fields": [
+              "authentication_type",
+              "monitoring_tools"
+            ]
+          },
+          {
+            "element": "API gateway",
+            "class": "API Gateway",
+            "unresolved": 1,
+            "declared": 7,
+            "fields": [
+              "monitoring_tools"
+            ]
+          }
+        ]
+      },
+      "model_name": "Gate reference shop",
+      "credential_hints": [
+        {
+          "id": "d-session",
+          "name": "Session token",
+          "class": "Authentication Tokens",
+          "reason": "class-name"
+        }
+      ],
+      "quality_recorded": true
+    },
+    "coverage": {
+      "mode": "offline",
+      "coverage_kind": "assignment-heuristic",
+      "coverage_summary": {
+        "total_exposures": 8,
+        "mitigated": 8,
+        "unmitigated": 0,
+        "unaddressable": 0,
+        "coverage_pct": 100
+      },
+      "inferred_coverage": {
+        "authentication": {
+          "covered": 7,
+          "total": 8,
+          "missing": [
+            "Orders database"
+          ]
+        },
+        "encryption_transit": {
+          "covered": 6,
+          "total": 6,
+          "missing": []
+        },
+        "encryption_at_rest": {
+          "covered": 7,
+          "total": 8,
+          "missing": [
+            "Web frontend"
+          ]
+        },
+        "monitoring": {
+          "covered": 6,
+          "total": 8,
+          "missing": [
+            "API gateway",
+            "Orders database"
+          ]
+        }
+      },
+      "formal_coverage": {
+        "tier_1_internet_facing": {
+          "total": 2,
+          "with_controls": 0,
+          "gaps": [
+            {
+              "id": "c-gateway",
+              "name": "API gateway"
+            },
+            {
+              "id": "c-web",
+              "name": "Web frontend"
+            }
+          ],
+          "gaps_total": 2,
+          "unclassified": 0
+        },
+        "tier_2_crown_jewel_or_restricted": {
+          "total": 2,
+          "with_controls": 0,
+          "gaps": [
+            {
+              "id": "c-db",
+              "name": "Orders database"
+            },
+            {
+              "id": "c-audit",
+              "name": "Audit log store"
+            }
+          ],
+          "gaps_total": 2,
+          "unclassified": 0
+        },
+        "tier_3_internal": {
+          "total": 4,
+          "with_controls": 0,
+          "gaps": [
+            {
+              "id": "c-orders",
+              "name": "Order service"
+            },
+            {
+              "id": "c-notify",
+              "name": "Notifier"
+            },
+            {
+              "id": "c-jobs",
+              "name": "Job runner"
+            },
+            {
+              "id": "c-report",
+              "name": "Report builder"
+            }
+          ],
+          "gaps_total": 4,
+          "unclassified": 0
+        },
+        "labels": {
+          "crown_jewels": {
+            "total": 1,
+            "with_controls": 0,
+            "gaps": [
+              {
+                "id": "c-db",
+                "name": "Orders database"
+              }
+            ],
+            "gaps_total": 1,
+            "unclassified": 0
+          },
+          "cross_boundary": {
+            "total": 5,
+            "with_controls": 0,
+            "gaps": [
+              {
+                "id": "c-orders",
+                "name": "Order service"
+              },
+              {
+                "id": "c-jobs",
+                "name": "Job runner"
+              },
+              {
+                "id": "c-report",
+                "name": "Report builder"
+              },
+              {
+                "id": "c-db",
+                "name": "Orders database"
+              },
+              {
+                "id": "c-audit",
+                "name": "Audit log store"
+              }
+            ],
+            "gaps_total": 5,
+            "unclassified": 0
+          }
+        },
+        "cross_boundary_flows": [
+          {
+            "id": "f-checkout",
+            "name": "Checkout request",
+            "authentication": "declared"
+          },
+          {
+            "id": "f-admin",
+            "name": "Admin console",
+            "authentication": "declared"
+          },
+          {
+            "id": "f-submit",
+            "name": "Order submit",
+            "authentication": "declared"
+          },
+          {
+            "id": "f-write",
+            "name": "Order write",
+            "authentication": "declared"
+          },
+          {
+            "id": "f-report",
+            "name": "Report feed",
+            "authentication": "declared_none"
+          },
+          {
+            "id": "f-audit",
+            "name": "Audit append",
+            "authentication": "declared_none"
+          }
+        ],
+        "cross_boundary_flows_total": 6,
+        "externals_excluded": 2,
+        "tier_3_unzoned": 0,
+        "controls_note": "Approximate, as of the last sync: counts controls on the platform with at least one value set; the values are not checked for security. The platform credits only the countermeasures it derives from them."
+      }
+    },
+    "interview": {
+      "population": {
+        "components": 4,
+        "flows": 6,
+        "fields": 26
+      },
+      "counts": {
+        "stated": 19,
+        "stated_built": 19,
+        "stated_planned": 0,
+        "provider_default": 1,
+        "not_known": 1,
+        "does_not_apply": 0,
+        "still_to_decide": 1,
+        "not_reached": 4
+      },
+      "not_reached": [
+        {
+          "element": "component:API gateway",
+          "field": "monitoring_tools"
+        },
+        {
+          "element": "component:Web frontend",
+          "field": "encryption_at_rest"
+        },
+        {
+          "element": "component:Orders database",
+          "field": "monitoring_tools"
+        },
+        {
+          "element": "flow:Order service → Orders database: Order write",
+          "field": "encryption_in_transit"
+        }
+      ],
+      "unzoned": [],
+      "unmatched": [],
+      "unknown_keys": [],
+      "unknown_keys_other": 0
+    }
+  },
+  "synthetic": {
+    "gates": {
+      "lints": [
+        {
+          "rule": "shared_credential_id",
+          "severity": "info",
+          "message": "Credential \"customer-access-token\" is required by 2 flows (f-customer-gateway, f-gateway-orders); a compromise of it opens all of them.",
+          "element": {
+            "id": "f-customer-gateway",
+            "name": "Shop API request"
+          }
+        },
+        {
+          "rule": "shared_credential_id",
+          "severity": "info",
+          "message": "Credential \"orders-db-credentials\" is required by 2 flows (f-orders-db, f-webhook-db); a compromise of it opens all of them.",
+          "element": {
+            "id": "f-orders-db",
+            "name": "Orders queries"
+          }
+        }
+      ],
+      "gate1": {
+        "verdict": "WARN",
+        "checks": {
+          "unclassified_components": {
+            "verdict": "PASS",
+            "value": "0 non-external components without a class"
+          },
+          "unnamed_flows": {
+            "verdict": "PASS",
+            "value": "0 flows without a name or description"
+          },
+          "single_child_boundaries": {
+            "verdict": "WARN",
+            "value": "3 boundaries with a single child",
+            "failing": [
+              {
+                "id": "b-edge",
+                "name": "Edge"
+              },
+              {
+                "id": "b-data",
+                "name": "Database subnet"
+              },
+              {
+                "id": "b-ops",
+                "name": "Operations subnet"
+              }
+            ],
+            "failing_total": 3,
+            "remedy": "Check whether each listed boundary needs refining or merging."
+          },
+          "mixed_external_boundaries": {
+            "verdict": "PASS",
+            "value": "0 boundaries mixing external entities with internal components"
+          },
+          "vendor_boundaries_holding_internal": {
+            "verdict": "PASS",
+            "value": "0 Trusted external (VENDOR) boundaries holding a non-external component or a nested boundary"
+          },
+          "unprotected_cross_boundary_flows": {
+            "verdict": "WARN",
+            "value": "1 cross-boundary flows without a recorded security control",
+            "failing": [
+              {
+                "id": "f-bastion-admin",
+                "name": "Admin API call"
+              }
+            ],
+            "failing_total": 1,
+            "remedy": "Record the controls or security attributes the listed flows have, as observed. A control not yet credited counts once it is pushed and synced: write nothing else for it."
+          },
+          "unzoned_components": {
+            "verdict": "PASS",
+            "value": "0 non-external components in no declared or inherited zone"
+          }
+        }
+      },
+      "gate2": {
+        "verdict": "FAIL",
+        "checks": {
+          "manifest_complete": {
+            "verdict": "FAIL",
+            "value": "19 module reference(s) cannot be derived",
+            "failing": [
+              {
+                "id": "01170208-db8f-4c1b-8e29-636bf6d220b8",
+                "name": "API Call",
+                "detail": "module_unknown: no module is known for this class (2 element(s): f-orders-idp, f-orders-vendor)"
+              },
+              {
+                "id": "0a9df6cc-1216-49d2-ae5d-f6f850246f6f",
+                "name": "Application Service",
+                "detail": "module_unknown: no module is known for this class (2 element(s): c-orders-api, c-webhook-receiver)"
+              },
+              {
+                "id": "1a92b7a3-eaf7-4f25-8702-77c3044cf735",
+                "name": "Relational Database",
+                "detail": "module_unknown: no module is known for this class (1 element(s): c-orders-db)"
+              },
+              {
+                "id": "21280de4-4549-4ca8-88de-f6d812042995",
+                "name": "Payment Service Provider",
+                "detail": "module_unknown: no module is known for this class (1 element(s): x-payvendor)"
+              },
+              {
+                "id": "2bc04479-7e0c-43f2-88b5-9fe788860642",
+                "name": "Authentication Tokens",
+                "detail": "module_unknown: no module is known for this class (1 element(s): d-access-token)"
+              },
+              {
+                "id": "4eb36223-154f-4fa2-9965-bdb6d67dca35",
+                "name": "Administrator",
+                "detail": "module_unknown: no module is known for this class (1 element(s): x-engineer)"
+              },
+              {
+                "id": "5e0eb7c5-6a23-496f-82be-e98e12f252af",
+                "name": "Security Logs",
+                "detail": "module_unknown: no module is known for this class (1 element(s): d-logs)"
+              },
+              {
+                "id": "5ea503cc-b336-4f9d-8ae3-69ae06e76666",
+                "name": "VPN Gateway",
+                "detail": "module_unknown: no module is known for this class (1 element(s): c-bastion)"
+              },
+              {
+                "id": "5f88d821-1513-4c08-b9ed-7ea0aed3ac86",
+                "name": "Secure Remote Access",
+                "detail": "module_unknown: no module is known for this class (1 element(s): f-engineer-bastion)"
+              },
+              {
+                "id": "6d723569-dc75-47dd-8f77-aa679dba1d54",
+                "name": "API Gateway",
+                "detail": "module_unknown: no module is known for this class (1 element(s): c-edge-gateway)"
+              },
+              {
+                "id": "7d6f45d4-3b84-49f3-8085-7105b0448706",
+                "name": "Customer & Personal Data",
+                "detail": "module_unknown: no module is known for this class (3 element(s): d-card, d-order, d-payment-event)"
+              },
+              {
+                "id": "8e7eb2dd-eab6-4167-9ece-5fd0bd070819",
+                "name": "Log & Telemetry Collection",
+                "detail": "module_unknown: no module is known for this class (4 element(s): f-bastion-logs, f-gateway-logs, f-orders-logs, f-webhook-logs)"
+              },
+              {
+                "id": "97026f27-3d32-4352-9132-b308b9b93ec1",
+                "name": "Network Segment",
+                "detail": "module_unknown: no module is known for this class (4 element(s): b-data, b-edge, b-ops, b-orders)"
+              },
+              {
+                "id": "9b29a354-9ad5-408b-85c3-2da624d935b1",
+                "name": "Database Query",
+                "detail": "module_unknown: no module is known for this class (3 element(s): f-bastion-db, f-orders-db, f-webhook-db)"
+              },
+              {
+                "id": "a6406f69-a0ec-48c9-a9dd-27b3c03bbda8",
+                "name": "User Credentials",
+                "detail": "module_unknown: no module is known for this class (2 element(s): d-signin, d-ssh-keys)"
+              },
+              {
+                "id": "a70d4c24-c532-4830-9585-3e951063a5ea",
+                "name": "HTTP/S Request",
+                "detail": "module_unknown: no module is known for this class (5 element(s): f-bastion-admin, f-customer-gateway, f-customer-idp, f-gateway-orders, f-vendor-webhook)"
+              },
+              {
+                "id": "b61aed3e-b30b-4304-943a-0191a59ce0c6",
+                "name": "Third-Party Service",
+                "detail": "module_unknown: no module is known for this class (2 element(s): x-idp, x-logplatform)"
+              },
+              {
+                "id": "e57ffaaa-62d3-4860-b556-8bb1f1769c69",
+                "name": "System Configuration",
+                "detail": "module_unknown: no module is known for this class (2 element(s): d-admin-commands, d-signing-keys)"
+              },
+              {
+                "id": "e5a1c8e8-7037-4559-99c2-edf8b8eace6d",
+                "name": "End User",
+                "detail": "module_unknown: no module is known for this class (1 element(s): x-customer)"
+              }
+            ],
+            "failing_total": 19,
+            "remedy": "manifest.json modules are derived: the modules it lists, the scope's activeModules, and the module of every class the model uses, read from the class cache (or a pulled element's classData.module). For a class listed here, run generate_attribute_stubs with platform access for its elements to refresh its cache entry; fix or remove an entry listed as not {id, name}. With nothing to derive from, confirm the model's modules into the scope's activeModules. Fill in the model name and description in manifest.json."
+          },
+          "minimum_structure": {
+            "verdict": "PASS",
+            "value": "at least one boundary, component and flow"
+          },
+          "flow_endpoints_exist": {
+            "verdict": "PASS",
+            "value": "0 flows with an endpoint missing from the structure"
+          },
+          "no_orphan_attribute_files": {
+            "verdict": "PASS",
+            "value": "0 attribute files for elements that no longer exist"
+          },
+          "attribute_files_readable": {
+            "verdict": "PASS",
+            "value": "0 attribute files could not be read"
+          },
+          "no_controls_in_attribute_files": {
+            "verdict": "PASS",
+            "value": "0 attribute files carry a controls key"
+          }
+        }
+      },
+      "gate3": {
+        "verdict": "FAIL",
+        "verdict_without_waivers": "FAIL",
+        "criteria": {
+          "C1": {
+            "verdict": "PASS",
+            "value": "5/5 non-external components classified"
+          },
+          "C2": {
+            "verdict": "FAIL",
+            "value": "n/a (0/0 template fields) over 4 Tier 1–2 components; 4 without a class or usable template — no template basis",
+            "failing": [
+              {
+                "id": "c-edge-gateway",
+                "name": "Edge gateway",
+                "detail": "no usable cached class template",
+                "waivable": false,
+                "unwaivable_reason": "C2 fails structurally: classify the Tier 1–2 components without a class, or run generate_attribute_stubs for those without a cached template, first"
+              },
+              {
+                "id": "c-orders-api",
+                "name": "Orders API",
+                "detail": "no usable cached class template",
+                "waivable": false,
+                "unwaivable_reason": "C2 fails structurally: classify the Tier 1–2 components without a class, or run generate_attribute_stubs for those without a cached template, first"
+              },
+              {
+                "id": "c-orders-db",
+                "name": "Orders database",
+                "detail": "no usable cached class template",
+                "waivable": false,
+                "unwaivable_reason": "C2 fails structurally: classify the Tier 1–2 components without a class, or run generate_attribute_stubs for those without a cached template, first"
+              },
+              {
+                "id": "c-bastion",
+                "name": "Ops bastion",
+                "detail": "no usable cached class template",
+                "waivable": false,
+                "unwaivable_reason": "C2 fails structurally: classify the Tier 1–2 components without a class, or run generate_attribute_stubs for those without a cached template, first"
+              }
+            ],
+            "failing_total": 4,
+            "remedy": "Record each unanswered field from what a source shows, or leave it null as an Open fields question for the operator; a gap that cannot be answered needs a per-element waiver at Gate 3's waiver questions (Step 9). Components without a usable template need generate_attribute_stubs. Never write a placeholder in any spelling; replace one with null.",
+            "waiver_headroom": {
+              "waivable": false,
+              "in_use": 0,
+              "cap": 1,
+              "remaining": 0,
+              "reason": "C2 fails structurally: classify the Tier 1–2 components without a class, or run generate_attribute_stubs for those without a cached template, first"
+            }
+          },
+          "C3": {
+            "verdict": "PASS",
+            "value": "15/15 cross-boundary flows reviewed"
+          },
+          "C4": {
+            "verdict": "PASS",
+            "value": "15/15 sensitive flows carry a classified data item with a sensitivity; 9 data items, 9 with a sensitivity"
+          },
+          "C5": {
+            "verdict": "PASS",
+            "value": "15 cross-boundary flows"
+          },
+          "C6": {
+            "verdict": "PASS",
+            "value": "1/1 crown jewels resolve"
+          },
+          "C7": {
+            "verdict": "PASS",
+            "value": "7/7 data items with a sensitivity floor meet it"
+          },
+          "C8": {
+            "verdict": "PASS",
+            "value": "4/4 Tier 1–2 components and 12/12 of their flows carry the floor keys"
+          },
+          "C9": {
+            "verdict": "PASS",
+            "value": "0 components with credential_scope ids no flow requires (2 ids)"
+          }
+        },
+        "waived_total": 0,
+        "waivers": [],
+        "waivers_invalid": 0,
+        "report": {
+          "tiers": {
+            "tier1": 2,
+            "tier2": 2,
+            "tier3": 1,
+            "externals": 5,
+            "unzoned": 0
+          },
+          "tier_members": {
+            "tier1": [
+              {
+                "id": "c-edge-gateway",
+                "name": "Edge gateway"
+              },
+              {
+                "id": "c-bastion",
+                "name": "Ops bastion"
+              }
+            ],
+            "tier1_total": 2,
+            "tier2": [
+              {
+                "id": "c-orders-api",
+                "name": "Orders API"
+              },
+              {
+                "id": "c-orders-db",
+                "name": "Orders database"
+              }
+            ],
+            "tier2_total": 2,
+            "tier3_total": 1,
+            "tier3_unzoned": 0,
+            "labels": {
+              "crown_jewels": [
+                {
+                  "id": "c-orders-db",
+                  "name": "Orders database"
+                }
+              ],
+              "crown_jewels_total": 1,
+              "crown_jewel_externals": 0,
+              "cross_boundary": [
+                {
+                  "id": "c-orders-api",
+                  "name": "Orders API"
+                },
+                {
+                  "id": "c-webhook-receiver",
+                  "name": "Webhook receiver"
+                },
+                {
+                  "id": "c-orders-db",
+                  "name": "Orders database"
+                }
+              ],
+              "cross_boundary_total": 3
+            }
+          },
+          "zone_disagreements": [
+            {
+              "boundary": "b-orders",
+              "name": "Orders application",
+              "zone": "INTERNAL",
+              "proposed": "PUBLIC"
+            },
+            {
+              "boundary": "b-data",
+              "name": "Database subnet",
+              "zone": "INTERNAL",
+              "proposed": "EXPOSED"
+            }
+          ],
+          "floored_data_outside_tier12": [
+            {
+              "id": "c-webhook-receiver",
+              "name": "Webhook receiver"
+            }
+          ],
+          "values": {
+            "tier12_components": {
+              "counted": 20,
+              "stand_ins": 0,
+              "stand_in_share": 0,
+              "type_defaults": 2,
+              "type_default_share": 0.1,
+              "template_defaults": 0,
+              "template_default_share": 0,
+              "invalid": 0,
+              "invalid_share": 0
+            },
+            "cross_boundary_flows": {
+              "counted": 45,
+              "stand_ins": 0,
+              "stand_in_share": 0,
+              "type_defaults": 6,
+              "type_default_share": 0.1333,
+              "template_defaults": 0,
+              "template_default_share": 0,
+              "invalid": 0,
+              "invalid_share": 0
+            },
+            "data_items": {
+              "counted": 9,
+              "stand_ins": 0,
+              "stand_in_share": 0,
+              "type_defaults": 0,
+              "type_default_share": 0,
+              "template_defaults": 0,
+              "template_default_share": 0,
+              "invalid": 0,
+              "invalid_share": 0
+            }
+          },
+          "data_items_at_floor_or_public": {
+            "count": 8,
+            "of": 9
+          },
+          "declared_unauthenticated": {
+            "n": 2,
+            "of": 15
+          },
+          "c2_min_element_rate": null,
+          "templates": {
+            "fields_per_class": {},
+            "refused": [],
+            "manifest_mismatches": []
+          },
+          "crown_jewel_map": {
+            "unmapped_keys": [],
+            "dangling_ids": []
+          },
+          "hidden_edge_flows": 0
+        },
+        "loopback": {
+          "phase": "enrich",
+          "elements": [],
+          "elements_total": 0,
+          "not_enrichable": [
+            {
+              "element_id": "c-edge-gateway",
+              "name": "Edge gateway",
+              "kind": "component",
+              "criteria": [
+                "C2"
+              ],
+              "reason": "no usable class template"
+            },
+            {
+              "element_id": "c-orders-api",
+              "name": "Orders API",
+              "kind": "component",
+              "criteria": [
+                "C2"
+              ],
+              "reason": "no usable class template"
+            },
+            {
+              "element_id": "c-orders-db",
+              "name": "Orders database",
+              "kind": "component",
+              "criteria": [
+                "C2"
+              ],
+              "reason": "no usable class template"
+            },
+            {
+              "element_id": "c-bastion",
+              "name": "Ops bastion",
+              "kind": "component",
+              "criteria": [
+                "C2"
+              ],
+              "reason": "no usable class template"
+            }
+          ],
+          "not_enrichable_total": 4
+        },
+        "limit": "Gate 3 certifies that the recorded answers are complete and consistent, not that they are true. A lazy but type-valid answer passes; the value shares in this report show how many answers are defaults."
+      }
+    },
+    "quality": {
+      "quality_score": 90.05,
+      "label": "Comprehensive",
+      "factors": {
+        "component_classification_rate": {
+          "value": 1,
+          "weight": 25
+        },
+        "attribute_completion_rate": {
+          "value": 1,
+          "weight": 20,
+          "note": "No cached class templates — measuring attribute-file presence, not resolved fields. Run generate_attribute_stubs."
+        },
+        "boundary_hierarchy_quality": {
+          "value": 0.67,
+          "weight": 15
+        },
+        "data_flow_coverage": {
+          "value": 1,
+          "weight": 15
+        },
+        "data_classification_rate": {
+          "value": 1,
+          "weight": 10
+        },
+        "control_coverage_rate": {
+          "value": 0.5,
+          "weight": 10,
+          "note": "Inferred from attributes; no formal controls assigned"
+        },
+        "credential_coverage_rate": {
+          "value": 1,
+          "weight": 5,
+          "note": "2 of 15 answered flows record no credential ([])"
+        }
+      },
+      "element_counts": {
+        "boundaries": 7,
+        "components": 10,
+        "data_flows": 15,
+        "data_items": 9,
+        "hidden_edge_flows": 0
+      },
+      "attribute_residual": {
+        "declared": 0,
+        "resolved": 0,
+        "unresolved": 0,
+        "elements_scored": 0,
+        "elements_unclassified": 3,
+        "unclassified_open": 2,
+        "elements_without_template": 38,
+        "basis": "file-presence",
+        "blocked": [],
+        "top_unresolved": []
+      },
+      "model_name": "OrderDesk",
+      "quality_recorded": true
+    },
+    "coverage": {
+      "mode": "offline",
+      "coverage_kind": "assignment-heuristic",
+      "coverage_summary": {
+        "total_exposures": 5,
+        "mitigated": 5,
+        "unmitigated": 0,
+        "unaddressable": 0,
+        "coverage_pct": 100
+      },
+      "inferred_coverage": {
+        "authentication": {
+          "covered": 4,
+          "total": 5,
+          "missing": [
+            "Edge gateway"
+          ]
+        },
+        "encryption_transit": {
+          "covered": 12,
+          "total": 15,
+          "missing": [
+            "Routed API request",
+            "Orders queries",
+            "Admin API call"
+          ]
+        },
+        "encryption_at_rest": {
+          "covered": 1,
+          "total": 1,
+          "missing": []
+        },
+        "monitoring": {
+          "covered": 5,
+          "total": 5,
+          "missing": []
+        }
+      },
+      "formal_coverage": {
+        "tier_1_internet_facing": {
+          "total": 2,
+          "with_controls": 0,
+          "gaps": [
+            {
+              "id": "c-edge-gateway",
+              "name": "Edge gateway"
+            },
+            {
+              "id": "c-bastion",
+              "name": "Ops bastion"
+            }
+          ],
+          "gaps_total": 2,
+          "unclassified": 0
+        },
+        "tier_2_crown_jewel_or_restricted": {
+          "total": 2,
+          "with_controls": 0,
+          "gaps": [
+            {
+              "id": "c-orders-api",
+              "name": "Orders API"
+            },
+            {
+              "id": "c-orders-db",
+              "name": "Orders database"
+            }
+          ],
+          "gaps_total": 2,
+          "unclassified": 0
+        },
+        "tier_3_internal": {
+          "total": 1,
+          "with_controls": 0,
+          "gaps": [
+            {
+              "id": "c-webhook-receiver",
+              "name": "Webhook receiver"
+            }
+          ],
+          "gaps_total": 1,
+          "unclassified": 0
+        },
+        "labels": {
+          "crown_jewels": {
+            "total": 1,
+            "with_controls": 0,
+            "gaps": [
+              {
+                "id": "c-orders-db",
+                "name": "Orders database"
+              }
+            ],
+            "gaps_total": 1,
+            "unclassified": 0
+          },
+          "cross_boundary": {
+            "total": 3,
+            "with_controls": 0,
+            "gaps": [
+              {
+                "id": "c-orders-api",
+                "name": "Orders API"
+              },
+              {
+                "id": "c-webhook-receiver",
+                "name": "Webhook receiver"
+              },
+              {
+                "id": "c-orders-db",
+                "name": "Orders database"
+              }
+            ],
+            "gaps_total": 3,
+            "unclassified": 0
+          }
+        },
+        "cross_boundary_flows": [
+          {
+            "id": "f-customer-idp",
+            "name": "Customer sign-in",
+            "authentication": "declared"
+          },
+          {
+            "id": "f-customer-gateway",
+            "name": "Shop API request",
+            "authentication": "declared"
+          },
+          {
+            "id": "f-gateway-orders",
+            "name": "Routed API request",
+            "authentication": "declared"
+          },
+          {
+            "id": "f-orders-idp",
+            "name": "Signing key fetch",
+            "authentication": "declared_none"
+          },
+          {
+            "id": "f-orders-db",
+            "name": "Orders queries",
+            "authentication": "declared"
+          },
+          {
+            "id": "f-webhook-db",
+            "name": "Payment event writes",
+            "authentication": "declared"
+          },
+          {
+            "id": "f-vendor-webhook",
+            "name": "Payment status webhook",
+            "authentication": "declared"
+          },
+          {
+            "id": "f-orders-vendor",
+            "name": "Charge request",
+            "authentication": "declared"
+          },
+          {
+            "id": "f-gateway-logs",
+            "name": "Gateway request logs",
+            "authentication": "declared"
+          },
+          {
+            "id": "f-orders-logs",
+            "name": "Orders API logs",
+            "authentication": "declared"
+          },
+          {
+            "id": "f-webhook-logs",
+            "name": "Webhook receiver logs",
+            "authentication": "declared"
+          },
+          {
+            "id": "f-engineer-bastion",
+            "name": "SSH to the bastion",
+            "authentication": "declared"
+          },
+          {
+            "id": "f-bastion-db",
+            "name": "Admin database session",
+            "authentication": "declared"
+          },
+          {
+            "id": "f-bastion-admin",
+            "name": "Admin API call",
+            "authentication": "declared_none"
+          },
+          {
+            "id": "f-bastion-logs",
+            "name": "Bastion auth log",
+            "authentication": "declared"
+          }
+        ],
+        "cross_boundary_flows_total": 15,
+        "externals_excluded": 5,
+        "tier_3_unzoned": 0,
+        "controls_note": "Approximate, as of the last sync: counts controls on the platform with at least one value set; the values are not checked for security. The platform credits only the countermeasures it derives from them."
+      }
+    },
+    "interview": {
+      "unavailable": {
+        "code": "no_sidecar",
+        "message": ".dethereal/interview.json does not exist: this model has no interview"
+      }
+    }
+  }
+}

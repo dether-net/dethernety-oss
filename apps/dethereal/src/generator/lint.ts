@@ -466,8 +466,6 @@ export const NAMED_HANDOVERS: Readonly<Record<string, readonly string[]>> = {
   enrich: ['enrich-controls'],
   create: ['discover', 'sync'],
   sync: ['sync-pull', 'sync-controls'],
-  // the interview re-enters itself after a compaction, and hands over to no other skill
-  interview: ['interview'],
 }
 
 const INCLUDE = /\{\{include (shared\/[^\s}]+)/g

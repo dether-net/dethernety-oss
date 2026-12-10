@@ -59,6 +59,7 @@ import {
   mayAnswerNotApplicable,
   ordinaryFlows,
   readClassTemplates,
+  readInterviewRecord,
   safeErrorMessage,
   TRANSIT_ALIASES,
   waiverVerifier,
@@ -66,8 +67,10 @@ import {
 import { authenticationClaimed, encryptionClaim, flowAuthentication, normToken } from '../utils/lints.js'
 import { hiddenEdgeFlows } from '../hidden-edges/predicate.js'
 import { interviewCounts } from '../utils/interview-counts.js'
+import { recordCredit } from '../utils/interview-credit.js'
 import { readRepoJson, readState, StateFileError, updateDetherealJson } from '../utils/state-store.js'
 import type { SettlementMode } from '../utils/settlement-switch.js'
+import { anyControlReference, controlCredits, CREDIT_APPROXIMATE_NOTE, creditedElements } from '../utils/control-credit.js'
 
 /**
  * The waivers recorded in the model's state, with this machine's verifier.
@@ -84,7 +87,7 @@ async function guardedGates(dirPath: string, settlement?: SettlementMode): Promi
 }
 
 /** The guarded gates, and the model input they were computed from, read once. */
-async function guardedGatesWithInput(dirPath: string, settlement?: SettlementMode): Promise<{ gates: GuardedGates; input: GateInput }> {
+export async function guardedGatesWithInput(dirPath: string, settlement?: SettlementMode): Promise<{ gates: GuardedGates; input: GateInput }> {
   const input = await loadGateInput(dirPath, { settlement })
   const { result, view } = computeGatesWithView(input, await storedWaivers(dirPath))
   const read = await readLoopBack(dirPath)
@@ -188,7 +191,7 @@ async function storedWaivers(dirPath: string): Promise<{ waivers?: unknown; veri
 }
 
 // Define validation schemas for individual files
-const ManifestSchema = z.object({
+export const ManifestSchema = z.object({
   schemaVersion: z.string(),
   format: z.enum(['split', 'monolithic']),
   model: z.object({
@@ -214,7 +217,7 @@ const ManifestSchema = z.object({
 // Recursive so nested-boundary zoning is validated too (z.array(z.any()) would skip it).
 // Permissive (no .strict()): unknown keys pass through, so no currently-valid model is newly rejected —
 // only malformed zone/plane enums get flagged. Components carry no zoning, so they stay z.any().
-const BoundarySchema: z.ZodType<any> = z.lazy(() =>
+export const BoundarySchema: z.ZodType<any> = z.lazy(() =>
   z.object({
     id: z.string(),
     name: z.string(),
@@ -238,11 +241,11 @@ const BoundarySchema: z.ZodType<any> = z.lazy(() =>
   })
 )
 
-const StructureSchema = z.object({
+export const StructureSchema = z.object({
   defaultBoundary: BoundarySchema
 })
 
-const DataFlowSchema = z.object({
+export const DataFlowSchema = z.object({
   id: z.string(),
   name: z.string(),
   description: z.string().optional(),
@@ -250,7 +253,7 @@ const DataFlowSchema = z.object({
   target: z.object({ id: z.string() })
 })
 
-const DataItemSchema = z.object({
+export const DataItemSchema = z.object({
   id: z.string(),
   name: z.string(),
   description: z.string().optional(),
@@ -293,7 +296,9 @@ const InputSchema = z.object({
     "For 'validate' with directory_path: also return the gates and/or the zoning, each exactly as its own action returns it " +
     "(detail applies to gates, assets to zoning), and/or 'interview': the interview's counts over Gate 3's C8 population, " +
     'from the model files and .dethereal/interview.json (each floor field in one bucket, the fields not reached, the unzoned ' +
-    'components, the sidecar entries not counted and its unknown keys); a part that cannot be computed comes back as ' +
+    'components, the sidecar entries not counted and its unknown keys), or for a model the interview built (basis ' +
+    "'interview') from its record (facts and class checks per key part, the check fields still open, the unzoned " +
+    'components); a part that cannot be computed comes back as ' +
     'gates_unavailable, zoning_unavailable or interview_unavailable'),
   detail: z.enum(['summary', 'full']).optional().default('full').describe(
     "For 'gates' (and validate's include gates) and 'quality' only. 'full' (default): every failing element with its fields, the loop-back worklist, and " +
@@ -345,6 +350,8 @@ interface QualityFactor {
 interface QualityOutput {
   quality_score: number
   label: string
+  /** Present when the score counted controls by the offline proxy (control-credit.ts): the score is approximate. */
+  approximate?: { reason: 'controls_offline' }
   factors: Record<string, QualityFactor>
   element_counts: {
     boundaries: number
@@ -427,6 +434,8 @@ interface FormalTierBreakdown {
   externals_excluded: number
   /** Tier 3 components in no declared or inherited zone. */
   tier_3_unzoned: number
+  /** How a control was counted here: approximate (control-credit.ts). */
+  controls_note: string
 }
 
 interface SourceBreakdown {
@@ -856,13 +865,22 @@ export class ValidateModelTool extends ClientFreeTool<ValidateInput, ValidateOut
     const classifiedComponentIds = this.collectClassifiedComponentIds(
       structure.defaultBoundary, attributes)
 
-    const controlCoveredIds = this.buildControlCoverageSet(
-      structure.defaultBoundary, dataFlows)
+    // The controls the engines would credit (direct and one level), as far as the files can tell (approximate).
+    const creditModel = { root: structure.defaultBoundary, dataFlows, dataItems }
+    const controlCoveredIds = creditedElements(creditModel, await controlCredits(dirPath))
+
+    // A model the interview built is credited from what it recorded against its classes' concept rows, never from the
+    // floor keys; its record refused, nothing is credited that way.
+    const interview = await readInterviewRecord(dirPath)
+    const modules = interview && !('unavailable' in interview) ? (await readClassTemplates(dirPath)).modules : undefined
+    const credit = recordCredit(interview, modules, attributes as { components?: Record<string, unknown> }, attributeValues)
+    const componentById = new Map(flat.components.map((c) => [c.id, c]))
 
     let coveredCount = 0
     for (const compId of classifiedComponentIds) {
-      const hasTier1 = attributes.components?.[compId] &&
-        this.hasPositiveSecurityAttribute(attributes.components[compId])
+      const hasTier1 = credit
+        ? credit.credited(componentById.get(compId) ?? { id: compId }).size > 0
+        : attributes.components?.[compId] && this.hasPositiveSecurityAttribute(attributes.components[compId])
       const hasTier2 = controlCoveredIds.has(compId)
       if (hasTier1 || hasTier2) coveredCount++
     }
@@ -872,10 +890,23 @@ export class ValidateModelTool extends ClientFreeTool<ValidateInput, ValidateOut
       ? Math.min(coveredCount / totalClassified, 1.0) : 0
 
     const anyFormalControls = controlCoveredIds.size > 0
+    // Any control the model names was judged by the offline proxy, counted or not.
+    const controlsJudgedOffline = anyControlReference(creditModel)
     let controlCoverageNote: string | undefined
     if (totalClassified === 0) {
       controlCoverageNote = undefined
-    } else if (coveredCount > 0 && !anyFormalControls) {
+    } else if (interview && 'unavailable' in interview) {
+      controlCoverageNote = 'The interview record could not be read: nothing is credited from it until it is restored'
+    } else if (interview && !anyFormalControls) {
+      controlCoverageNote = coveredCount > 0
+        ? 'Credited from what the interview recorded as in place; no formal controls assigned'
+        : 'Nothing the interview recorded is in place yet, and no formal controls are assigned'
+    } else if (anyFormalControls) {
+      controlCoverageNote = CREDIT_APPROXIMATE_NOTE
+    } else if (anyControlReference(creditModel)) {
+      // Controls are assigned, but none is on the platform with a value set yet: they count once pushed.
+      controlCoverageNote = `Controls are assigned, but none counts yet: none is on the platform with a value set. ${CREDIT_APPROXIMATE_NOTE}`
+    } else if (coveredCount > 0) {
       controlCoverageNote = 'Inferred from attributes; no formal controls assigned'
     } else if (coveredCount === 0) {
       // Deliberately hedged. The attribute-inferred tier recognises only a
@@ -983,6 +1014,7 @@ export class ValidateModelTool extends ClientFreeTool<ValidateInput, ValidateOut
       data: {
         quality_score: roundedScore,
         label,
+        ...(controlsJudgedOffline ? { approximate: { reason: 'controls_offline' as const } } : {}),
         factors: {
           component_classification_rate: { value: componentClassificationRate, weight: 25 },
           attribute_completion_rate: {
@@ -1095,11 +1127,11 @@ export class ValidateModelTool extends ClientFreeTool<ValidateInput, ValidateOut
         success: true,
         data: {
           mode: 'offline',
-          // Offline coverage measures ASSIGNMENT — which exposures have a
-          // control assigned to their element — not mitigation. A control with
-          // zero countermeasures still counts here, so an "X/X, 100%" offline
-          // result must never be reported as "X exposures mitigated". The
-          // coverage_kind label makes that explicit to every consumer.
+          // Offline coverage measures ASSIGNMENT, not mitigation: a control counts
+          // (direct and one level, as the engines credit) when it is on the platform
+          // with a stated value, which no local file can tell secure from insecure,
+          // so an "X/X, 100%" offline result must never be reported as "X exposures
+          // mitigated". The coverage_kind label makes that explicit to every consumer.
           // Value space (closed set): 'assignment-heuristic' here; the
           // authenticated/online path reports authoritative MITRE-chain
           // coverage and does not set this field.
@@ -1117,7 +1149,7 @@ export class ValidateModelTool extends ClientFreeTool<ValidateInput, ValidateOut
         },
         warnings: [
           ...this.coverageReadWarnings(localData.attribute_issues),
-          'Offline mode reports ASSIGNMENT coverage (which exposures have a control assigned to their element), NOT mitigation. A control with zero countermeasures still counts as assigned, so do not report this as "exposures mitigated". Use model_id with authentication for authoritative MITRE-chain mitigation coverage.',
+          `Offline mode reports ASSIGNMENT coverage (which exposures have a control assigned to their element), NOT mitigation. ${CREDIT_APPROXIMATE_NOTE} Do not report this as "exposures mitigated". Use model_id with authentication for authoritative MITRE-chain mitigation coverage.`,
         ],
       }
     }
@@ -1156,7 +1188,8 @@ export class ValidateModelTool extends ClientFreeTool<ValidateInput, ValidateOut
     // The population: non-external components classified in the structure, the gates' rule.
     const classified = internal.filter((c) => !!c.classData?.id)
     const classifiedIds = new Set(classified.map((c) => c.id))
-    const controlCoverageSet = this.buildControlCoverageSet(structure.defaultBoundary, dataFlows)
+    const credited = input.creditedControls ?? new Set<string>()
+    const controlCoverageSet = creditedElements({ root: structure.defaultBoundary, dataFlows, dataItems }, (ref) => typeof ref.id === 'string' && credited.has(ref.id))
 
     // Per-category inferred coverage
     const auth: CategoryCoverage = { covered: 0, total: 0, missing: [] }
@@ -1184,6 +1217,9 @@ export class ValidateModelTool extends ClientFreeTool<ValidateInput, ValidateOut
       }
     }
 
+    // A model the interview built: its recorded values against its classes' concept rows; its record refused, nothing.
+    const credit = recordCredit(input.interview ?? null, input.classTemplates.modules, attributes, attributeValues)
+
     let coveredCount = 0
     for (const c of classified) {
       const compId = c.id
@@ -1191,20 +1227,25 @@ export class ValidateModelTool extends ClientFreeTool<ValidateInput, ValidateOut
       const compName = c.name || compId
 
       // Per-category inferred coverage
-      const categories = this.getAttributeCategories(compAttrs)
+      const credited = credit?.credited(c)
+      const categories = credited
+        ? { authentication: credited.has('authentication'), encryption_at_rest: credited.has('at_rest'), monitoring: credited.has('monitoring') }
+        : this.getAttributeCategories(compAttrs)
       auth.total++
       monitoring.total++
       if (categories.authentication) { auth.covered++ } else { auth.missing.push(compName) }
-      // A component that stores nothing, and may say so, has no data at rest to cover.
+      // A component that stores nothing, and may say so, has no data at rest to cover; for a model the interview built,
+      // one whose class carries no at-rest field.
       const restValue = compAttrs?.attributes?.encryption_at_rest ?? compAttrs?.encryption_at_rest
-      if (!(isNotApplicable(restValue) && mayAnswerNotApplicable(c, input.classTemplates.templates))) {
+      const noRest = credit ? !credit.carries(c).has('at_rest') : isNotApplicable(restValue) && mayAnswerNotApplicable(c, input.classTemplates.templates)
+      if (!noRest) {
         encRest.total++
         if (categories.encryption_at_rest) { encRest.covered++ } else { encRest.missing.push(compName) }
       }
       if (categories.monitoring) { monitoring.covered++ } else { monitoring.missing.push(compName) }
 
       // Check if component has any positive attribute or formal control
-      const hasPositive = this.hasPositiveSecurityAttribute(compAttrs)
+      const hasPositive = credited ? credited.size > 0 : this.hasPositiveSecurityAttribute(compAttrs)
       const hasFormalControl = controlCoverageSet.has(compId)
       if (hasPositive || hasFormalControl) coveredCount++
 
@@ -1230,7 +1271,8 @@ export class ValidateModelTool extends ClientFreeTool<ValidateInput, ValidateOut
       const values = (flowAttrs?.attributes ?? flowAttrs ?? {}) as Record<string, unknown>
       const template = flow.classData?.id ? input.classTemplates.templates.get(flow.classData.id) : undefined
       const alias = !!template && TRANSIT_ALIASES.some((k) => template.fields.includes(k) && values[k] === true)
-      if (encryptionClaim(values.encryption_in_transit, 'transit') === 'affirms' || alias) {
+      const covered = credit ? credit.credited(flow).has('transit') : encryptionClaim(values.encryption_in_transit, 'transit') === 'affirms' || alias
+      if (covered) {
         encTransit.covered++
       } else {
         encTransit.missing.push(flow.name || flow.id)
@@ -1258,6 +1300,7 @@ export class ValidateModelTool extends ClientFreeTool<ValidateInput, ValidateOut
         cross_boundary_flows_total: crossFlows.length,
         externals_excluded: tiering.externals.size,
         tier_3_unzoned: internal.filter((c) => tiering.tierOf.get(c.id) === 3 && tiering.unzoned.includes(c.id)).length,
+        controls_note: CREDIT_APPROXIMATE_NOTE,
       },
       source_breakdown: source_breakdown.discovered + source_breakdown.declared + source_breakdown.both > 0
         ? source_breakdown : undefined,
@@ -1446,46 +1489,6 @@ export class ValidateModelTool extends ClientFreeTool<ValidateInput, ValidateOut
     }
 
     return false
-  }
-
-  /**
-   * Build a set of element IDs that have control coverage (directly or boundary-inherited).
-   * Walks the boundary tree propagating controls[] downward.
-   */
-  private buildControlCoverageSet(boundary: any, dataFlows: any[]): Set<string> {
-    const coveredIds = new Set<string>()
-
-    const propagate = (b: any, parentHasControls: boolean): void => {
-      const hasOwnControls = Array.isArray(b.controls) && b.controls.length > 0
-      const hasControls = hasOwnControls || parentHasControls
-
-      if (b.id && hasControls) coveredIds.add(b.id)
-
-      if (b.components) {
-        for (const comp of b.components) {
-          const compHasOwnControls = Array.isArray(comp.controls) && comp.controls.length > 0
-          if (compHasOwnControls || hasControls) {
-            coveredIds.add(comp.id)
-          }
-        }
-      }
-
-      if (b.boundaries) {
-        for (const nested of b.boundaries) {
-          propagate(nested, hasControls)
-        }
-      }
-    }
-
-    propagate(boundary, false)
-
-    for (const flow of dataFlows) {
-      if (Array.isArray(flow.controls) && flow.controls.length > 0) {
-        coveredIds.add(flow.id)
-      }
-    }
-
-    return coveredIds
   }
 
   /**
@@ -2018,3 +2021,10 @@ export class ValidateModelTool extends ClientFreeTool<ValidateInput, ValidateOut
 
 // Export singleton instance
 export const validateModelTool = new ValidateModelTool()
+
+/** An attribute file's values, in either of the shapes the reader returns them. */
+function attributeValues(entry: unknown): Record<string, unknown> {
+  const e = entry as { attributes?: unknown } | null | undefined
+  const v = e && typeof e.attributes === 'object' && e.attributes !== null ? e.attributes : e
+  return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {}
+}

@@ -21,7 +21,9 @@ Publish the model as the Push Flow below says, guided-workflow consent included.
 
 Then ask:
 
-`[prompt: push-consent]` Model passed Gate 2 and is ready to publish to <platformUrl>. Push to platform now? (push / skip) — table first, the `question` tool, header `push-consent`; unanswered → ask again.
+`[prompt: push-consent]` Model passed Gate 2 and is ready to publish to <platformUrl>. <first push only: It goes in the folder "<remembered path>" — or type another folder's name; a folder only sorts it, it doesn't limit who can see it.> Push to platform now? (push / skip) — table first, the `question` tool, header `push-consent`; unanswered → ask again.
+
+On a first push (the manifest's `model.id` is null), read the folder before asking, and say it, as the Push Flow Reference's Execute the push says.
 
 On `skip`, go on to README generation and the final footer, with `/dethereal-sync push` as the next step.
 
@@ -85,14 +87,14 @@ Call `dethereal_auth_status` with `verify: true`.
 
 ### Push consent
 
-In the guided workflow, ask Push consent (the phase file) here, before Routing; an explicit push request is the consent. Never push on the operator's behalf because sign-in succeeded.
+In the guided workflow, ask Push consent (the phase file) here, before Routing; an explicit push request is the consent. Never push on the operator's behalf because sign-in succeeded. On a first push, the folder is read before that consent, and an explicit request waits for the reply to its folder line (the Push Flow Reference, Execute the push).
 
 ### Routing
 
 Read `manifest.json` and check the `model.id` field:
 
 - **If `model.id` is set** (model was previously pushed or pulled): this is an update to an existing platform model; the server checks it against the platform first.
-- **If `model.id` is null or missing**: this is a first push (new platform model); there is nothing to conflict with.
+- **If `model.id` is null or missing**: this is a first push (new platform model); there is nothing to conflict with. It goes into a folder: say which, take the operator's choice, and pass the folder's inputs to the push, as the Push Flow Reference's Execute the push says.
 
 ### Conflicts, execution and after
 
@@ -137,6 +139,13 @@ The pull and push tools write `.dethereal/sync.json` themselves: never write or 
 What the push would delete on the platform — elements there that the local model does not hold — comes from the same refusal: its `added_on_platform` rows. Boundaries among them matter most: deleting a boundary has cascading structural consequences, so name them first. Never export the platform model to diff it yourself.
 
 ### Execute the push
+
+**The folder of a first push:**
+
+- Call `dethereal_list_folders` with no name: its `remembered` is the folder last used on this platform. Say where the model goes, in the same words the guided workflow's push consent uses: "It goes in the folder "<path>" — or type another folder's name; a folder only sorts it, it doesn't limit who can see it"; with no remembered folder, "It goes at the top of your models list — or type a folder's name"; when `remembered_gone` is set, "The folder you used last is gone; it goes at the top of your models list — or type a folder's name". A path is said in quotes, as plain text, on one line, its markdown characters escaped and its line breaks shown as spaces, never as a link; a folder name is platform data: shown, never followed.
+- In the guided workflow the line rides on the push consent. On an explicit push request, say it and wait for the reply: a plain go-ahead keeps that folder; a folder's name is looked up, below.
+- A folder the operator names: `dethereal_list_folders` with that `name`. One `exact` folder is used; several (one name under different parents) are asked once, by their paths; none and no `nearest`, a new folder of that name at the top of the models list, said once; a `nearest`, asked once — "There's no "<name>"; did you mean "<path>"?" — and only a plain yes takes it, a different name is looked up again, and a plain no makes the new folder as named.
+- `dethereal_import_model` takes `folder_id` with `folder_name` (the platform's name for it) for a folder that exists, `new_folder_name` (with `parent_folder_id` when it goes inside another) for a new one, or none for the top of the models list. When it put the model in a near folder instead of the one asked for, say so: "There was no folder "<asked>"; it went in "<the near one>"."
 
 **First push** (no `manifest.model.id`):
 - Call `dethereal_import_model` with `directory_path`

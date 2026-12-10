@@ -155,9 +155,9 @@ The compaction reminder is a `SessionStart` hook because a `PreCompact` hook's o
 - Entry: `src/index.ts` — Stdio transport; the server reports the package version (`serverVersion()` in `src/server.ts`)
 - Config: `src/config.ts` — validation, HTTPS enforcement, debug mode
 
-### Tools (`src/tools/`) — 36 total
+### Tools (`src/tools/`) — 42 total
 
-The registered tools are `TOOL_MANIFEST` in `src/tools/manifest.ts`; this table lists each once. Settlement — registering the operator's confirmed values — is off by default (`src/utils/settlement-switch.ts`); with it off `model_state_settle` is not served (it is served only with `DETHEREAL_SETTLEMENT=on`), and nothing blocks a review or a push on unregistered or pending values.
+The registered tools are `TOOL_MANIFEST` in `src/tools/manifest.ts`; this table lists each once. A tool marked `unserved` there is listed here but not yet registered: the five interview tools are, until each is built. Settlement — registering the operator's confirmed values — is off by default (`src/utils/settlement-switch.ts`); with it off `model_state_settle` is not served (it is served only with `DETHEREAL_SETTLEMENT=on`), and nothing blocks a review or a push on unregistered or pending values.
 
 | Category | Tools |
 |----------|-------|
@@ -166,15 +166,16 @@ The registered tools are `TOOL_MANIFEST` in `src/tools/manifest.ts`; this table 
 | Validation (1) | validate_model_json |
 | Local Workspace (2) | workspace_status, detect_drift |
 | Workflow State (4) | model_state, model_state_settle, model_state_waive, model_state_prune |
-| Model CRUD (5) | create_threat_model, import_model, export_model, update_model, list_models |
+| Model CRUD (6) | create_threat_model, import_model, export_model, update_model, list_models, list_folders |
 | Element Management (4) | get_classes, match_classes, update_attributes, generate_attribute_stubs |
 | MITRE Frameworks (2) | search_mitre_attack, get_mitre_defend |
 | Security Elements (6) | manage_controls, manage_countermeasures, get_control_gaps, query_controls, query_exposures, query_countermeasures |
 | Analysis (1) | manage_analyses |
 | Triage (4) | triage_review, manage_dispositions, get_kg_chain, get_class_guide |
 | Hidden edges (2) | hidden_edges, manage_hidden_edges |
+| Interview (5) | interview_turn, interview_read, interview_save, interview_save_wait, interview_plan |
 
-`validate_model_json` covers validation, quality score, coverage, zoning and gates. The `query_*` tools are read-only; every control and countermeasure write goes through `manage_controls` and `manage_countermeasures`, and every disposition write through `manage_dispositions`.
+`interview_save_wait` only waits for a save already running in the server, by its `save_id`; it starts no save and sends nothing about the model, so it runs without asking, unlike `interview_save`. `validate_model_json` covers validation, quality score, coverage, zoning and gates. The `query_*` tools are read-only; every control and countermeasure write goes through `manage_controls` and `manage_countermeasures`, and every disposition write through `manage_dispositions`.
 
 ### Auth (`src/auth/`)
 

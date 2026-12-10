@@ -58,6 +58,7 @@ Call `dethereal_validate_model_json` with `action: 'coverage'` and `directory_pa
 - `externals_excluded`: external entities, never counted.
 - `tier_3_unzoned`: Tier 3 components in no declared zone — name the count.
 - The cross-boundary label: components outside Tier 1 that talk across a boundary to another component (east-west pivots). Like crown jewels it is a label, never summed into the tiers.
+- `controls_note`: say it under the table as the tool gives it — offline, the counts are approximate, as of the last sync.
 - No component with a control: "No formal controls assigned. Run `/dethereal-enrich` --focus controls."
 
 **4c. Control sources** (`source_breakdown`, when present): discovered (verified in code or IaC — full confidence), declared (asserted, unverified), both (highest confidence).

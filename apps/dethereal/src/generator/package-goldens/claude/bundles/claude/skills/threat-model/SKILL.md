@@ -39,8 +39,9 @@ The guided threat-modeling workflow: eleven steps from scope to publishing, in f
 
 Each phase's steps, questions and procedures are in its own file next to this skill. **Enter a phase** at the start, when a step moves into the next phase, on a jump from `resume-cursor`, on a loop back from `gate3-loopback`, on a backward transition to Step 4, into and out of a deepening run's Step 6, and after any compaction or summary:
 
-1. After any compaction or summary, invoke this skill again: the `Skill` tool with `skill: "dethereal:threat-model"` and `args: "--phase <phase> <model-path>"`. Then — and at the start, in the turn whose invocation started the run — before any message, read Secret Files, the Model Guidelines, the File Format, Relay and the phase's file.
-2. Any other entry: read the phase's file only — the others are still in your context. If that read is refused, invoke the skill again as in 1 and read at once.
+1. At the start, in the turn whose invocation started the run, and after any compaction or summary — this skill's text is still in the conversation — before any message, read Secret Files, the Model Guidelines, the File Format, Relay and the phase's file, in full. Never run this skill again through the `Skill` tool just for a compaction: it would ask the operator to approve it.
+2. Any other entry: read the phase's file only — the others are still in your context.
+3. If one of these reads is refused, invoke the skill again: the `Skill` tool with `skill: "dethereal:threat-model"` and `args: "--phase <phase> <model-path>"`, and read at once.
 
 If a file cannot be read, stop and tell the operator — never run a phase from memory. Then take up the step the state and the files show, and ask again any question still unanswered.
 

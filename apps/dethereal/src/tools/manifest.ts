@@ -18,6 +18,11 @@
  * - `platform_fields`: a strict object of platform-sourced fields;
  * - `integer`, `boolean`;
  * - `array`: a bounded list of structured entries (≤ 50)
+ * - `change_set`: a bounded list of model-file changes (≤ 2000 accepted, ≤ 500 applied in one turn), each an object whose
+ *   `op` is one of `CHANGE_SET_OPS`;
+ * - `prose`: bounded text with line breaks (≤ 4000 characters; `\n` is the only control
+ *   character allowed);
+ * - `platform_id`: a platform id, `^[A-Za-z0-9_-]{1,128}$`;
  * - `any`: an existing input, recorded by name only.
  *
  * `approval`: `auto` tools run without a prompt in harnesses that ask per tool;
@@ -27,6 +32,10 @@
  * harness that honours that hint never runs it unattended.
  *
  * `settlementOnly`: inputs the server lists only with the settlement on (`DETHEREAL_SETTLEMENT`).
+ *
+ * `unserved`: listed for the generator and the harness wiring, but the server does
+ * not register the tool yet; what counts or probes served tools leaves it out
+ * (`servedToolNames`). The slice that first registers a tool removes its marker.
  */
 
 export type InputKind =
@@ -40,6 +49,9 @@ export type InputKind =
   | 'integer'
   | 'boolean'
   | 'array'
+  | 'change_set'
+  | 'prose'
+  | 'platform_id'
   | `enum:${string}`
 
 export interface ManifestTool {
@@ -51,7 +63,14 @@ export interface ManifestTool {
   readonly retiring?: readonly string[]
   readonly requiresUser?: true
   readonly settlementOnly?: readonly string[]
+  readonly unserved?: true
 }
+
+/** The model-file changes a `change_set` input carries, by its `op`. */
+export const CHANGE_SET_OPS = [
+  'element.upsert', 'element.remove', 'flow.upsert', 'flow.remove', 'data_item.upsert', 'data_item.remove',
+  'class.set', 'attributes.set', 'scope.set', 'manifest.set',
+] as const
 
 const names = (...keys: string[]): Record<string, InputKind> => Object.fromEntries(keys.map((k) => [k, 'any' as const]))
 
@@ -144,7 +163,12 @@ export const TOOL_MANIFEST: readonly ManifestTool[] = Object.freeze<ManifestTool
   { name: 'get_example_models', approval: 'auto', status: 'conformant', inputs: names('type', 'file_type') },
 
   // Model files and platform sync
-  { name: 'import_model', approval: 'prompt', status: 'conformant', requiresUser: true, inputs: names('directory_path', 'folder_id', 'create_backup', 'disable_source_file_update') },
+  {
+    name: 'import_model', approval: 'prompt', status: 'conformant', requiresUser: true,
+    // folder_name with folder_id: the approval shows the folder's name, and the server holds the name to the id;
+    // new_folder_name and parent_folder_id: a folder made for the first import
+    inputs: { ...names('directory_path', 'folder_id', 'create_backup', 'disable_source_file_update'), folder_name: 'text', new_folder_name: 'text', parent_folder_id: 'platform_id' },
+  },
   { name: 'export_model', approval: 'prompt', status: 'conformant', inputs: names('model_id', 'directory_path', 'if_exists') },
   {
     name: 'update_model',
@@ -157,7 +181,12 @@ export const TOOL_MANIFEST: readonly ManifestTool[] = Object.freeze<ManifestTool
       overwrite_revision: 'text',
     },
   },
-  { name: 'create_threat_model', approval: 'prompt', status: 'conformant', requiresUser: true, inputs: names('model', 'folder_id', 'directory_path', 'include_schema', 'include_example', 'example_type') },
+  {
+    name: 'create_threat_model', approval: 'prompt', status: 'conformant', requiresUser: true,
+    // folder_name with folder_id: the approval shows the folder's name, and the server holds the name to the id;
+    // new_folder_name and parent_folder_id: a folder made for the new model
+    inputs: { ...names('model', 'folder_id', 'directory_path', 'include_schema', 'include_example', 'example_type'), folder_name: 'text', new_folder_name: 'text', parent_folder_id: 'platform_id' },
+  },
   { name: 'list_models', approval: 'auto', status: 'conformant', inputs: names('folder_id', 'name') },
 
   // Classes and attributes
@@ -251,6 +280,52 @@ export const TOOL_MANIFEST: readonly ManifestTool[] = Object.freeze<ManifestTool
     actions: ['prepare', 'record', 'commit', 'prepare_publish', 'publish'],
     inputs: names('action', 'directory_path', 'review_id', 'flow_id', 'plan_id', 'lines', 'reply'),
   },
+
+  // The interview: turns, reads, saves and the class-check plan
+  { name: 'list_folders', approval: 'auto', status: 'conformant', inputs: { name: 'text', limit: 'integer' } },
+  {
+    name: 'interview_turn', approval: 'auto', status: 'planned',
+    inputs: {
+      directory_path: 'model_dir',
+      turn_id: 'text',
+      sidecar: 'array', // patches to interview.json: { key, op: set | add | remove | settle, value }; server-owned keys are refused
+      changes: 'change_set', // the part's model-file changes, written locally; a larger part in several turns
+      part: 'integer',
+      parts: 'integer',
+      facts: 'array', // create | correct | retract | confirm a shared fact
+      groups: 'array', // the user groups, as the person named them
+      placements: 'array', // data items whose placement the person confirmed complete, with the places they were shown
+      answers: 'array', // { qid, elementIds, verdict, provider? }
+      // The next question: in phase 1 the committed interview.json keeps { id, text }, the agent's own question; from
+      // phase 3 a class-check question is an opaque message index there, its text kept on this machine only.
+      pending_id: 'text',
+      pending_text: 'prose',
+      pending_fields: 'array',
+      ends_part: 'integer', // the interview part (1–5) this turn ends: the server moves the state and checks the model
+      signs_off: 'boolean', // the sign-off: the state moves as far as the parts reached allow
+      read_back: 'boolean', // the turn that shows a part's read-back: the model is checked
+    },
+  },
+  { name: 'interview_read', approval: 'auto', status: 'planned', inputs: { directory_path: 'model_dir', after_refused_save: 'boolean', read_id: 'text' } },
+  {
+    name: 'interview_save', approval: 'prompt', status: 'planned', requiresUser: true,
+    inputs: {
+      directory_path: 'model_dir',
+      save_id: 'text',
+      folder_id: 'platform_id', // folder_id with folder_name, or new_folder_name with parent_folder_id: the first import's folder
+      folder_name: 'text', // shown in the approval; the server refuses a name that isn't the id's (folder_name_mismatch)
+      new_folder_name: 'text',
+      parent_folder_id: 'platform_id',
+      wait: 'boolean', // wait for the push's outcome (the sign-off, a pause); otherwise the call returns as it starts
+      deletions: 'integer', // the platform elements the save deletes, as approved: a different count is refused
+      deletions_digest: 'text', // the deleted set's digest (16 hex), as the turn gave it: another set is refused
+      reimport: 'boolean', // after import_unknown: make the model again (shown in the approval)
+      recreate_controls: 'array', // controls reported as not known, by fact and key: made again (shown in the approval)
+    },
+  },
+  { name: 'interview_plan', approval: 'auto', status: 'conformant', inputs: { directory_path: 'model_dir', final: 'boolean' } },
+  // Waits for the save of this save_id running in the server: it starts no save and sends nothing about the model, so it never asks.
+  { name: 'interview_save_wait', approval: 'auto', status: 'conformant', inputs: { directory_path: 'model_dir', save_id: 'text' } },
 ])
 
 export function manifestTool(name: string): ManifestTool | undefined {
@@ -259,4 +334,9 @@ export function manifestTool(name: string): ManifestTool | undefined {
 
 export function manifestToolNames(): string[] {
   return TOOL_MANIFEST.map((t) => t.name)
+}
+
+/** The tools the server registers: the manifest less those marked `unserved`. */
+export function servedToolNames(): string[] {
+  return TOOL_MANIFEST.filter((t) => !t.unserved).map((t) => t.name)
 }

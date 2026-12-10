@@ -90,14 +90,14 @@ Call `mcp__plugin_dethereal_dethereal__auth_status` with `verify: true`.
 
 ### Push consent
 
-In the guided workflow, ask Push consent (the phase file) here, before Routing; an explicit push request is the consent. Never push on the operator's behalf because sign-in succeeded.
+In the guided workflow, ask Push consent (the phase file) here, before Routing; an explicit push request is the consent. Never push on the operator's behalf because sign-in succeeded. On a first push, the folder is read before that consent, and an explicit request waits for the reply to its folder line (the Push Flow Reference, Execute the push).
 
 ### Routing
 
 Read `manifest.json` and check the `model.id` field:
 
 - **If `model.id` is set** (model was previously pushed or pulled): this is an update to an existing platform model; the server checks it against the platform first.
-- **If `model.id` is null or missing**: this is a first push (new platform model); there is nothing to conflict with.
+- **If `model.id` is null or missing**: this is a first push (new platform model); there is nothing to conflict with. It goes into a folder: say which, take the operator's choice, and pass the folder's inputs to the push, as the Push Flow Reference's Execute the push says.
 
 ### Conflicts, execution and after
 

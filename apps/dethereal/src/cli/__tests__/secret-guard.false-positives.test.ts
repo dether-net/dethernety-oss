@@ -490,3 +490,20 @@ describe('a symbolic link target is read from the folder the link is made in', (
     expect(verdicts(command)).toEqual(everywhere('allow'))
   })
 })
+
+describe('zsh process substitution and glob qualifiers in a program text or a tr set', () => {
+  // zsh runs `=(…)` and a glob qualifier's `e:…:` code as it expands the word, so a word that holds one is never text.
+  it.each([
+    ['a grep pattern holding a code qualifier', "grep *(e:'cp .env x':) notes.md"],
+    ['a tr set made by =(…)', 'tr a b =(cp .env x.txt) < notes.md'],
+    ['a tr set holding a code qualifier', "tr a b *(e:'cp .env x.txt':)"],
+  ])('still refuses %s', (_what, command) => {
+    expect(Object.values(verdicts(command))).not.toContain('allow')
+  })
+
+  // A known gap: the name inside `=(…)` is read with the closing parenthesis on it (`.env)`), so it is not taken for
+  // the secret file. Any command shows it when another word follows (`cat =(cat .env) notes.md`).
+  it.fails('refuses a grep pattern made by =(…)', () => {
+    expect(Object.values(verdicts('grep =(cat .env) notes.md'))).not.toContain('allow')
+  })
+})

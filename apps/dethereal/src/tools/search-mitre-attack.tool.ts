@@ -47,6 +47,16 @@ export const LOOKUP_TECHNIQUE = gql`
   }
 `
 
+/** Every ATT&CK technique's node id and name, for a search by name in any case. */
+export const TECHNIQUE_NAMES = gql`
+  query MitreAttackTechniqueNames {
+    mitreAttackTechniques {
+      id
+      name
+    }
+  }
+`
+
 /** An ATLAS technique by its exact id. ATLAS techniques carry no version of their own. */
 export const LOOKUP_ATLAS_TECHNIQUE = gql`
   query LookupAtlasTechnique($atlasId: String!) {
@@ -275,19 +285,8 @@ export class SearchMitreAttackTool extends ClientDependentTool<SearchMitreAttack
       const dtMitreAttack = new DtMitreAttack(context.apolloClient)
 
       switch (input.action) {
-        case 'search': {
-          const techniques = await dtMitreAttack.findMitreAttackTechniques({
-            query: { name: { contains: input.query! } }
-          })
-          return {
-            success: true,
-            data: {
-              techniques: techniques.slice(0, MAX_SEARCH_RESULTS),
-              total: techniques.length,
-              truncated: techniques.length > MAX_SEARCH_RESULTS
-            }
-          }
-        }
+        case 'search':
+          return await search(context.apolloClient, dtMitreAttack, input.query!)
 
         case 'tactics': {
           const tactics = await dtMitreAttack.getMitreAttackTactics()
@@ -349,6 +348,28 @@ export class SearchMitreAttackTool extends ClientDependentTool<SearchMitreAttack
 }
 
 type Client = NonNullable<ToolContext['apolloClient']>
+
+/**
+ * Techniques whose name holds the query in any case. The platform's name filter tells case apart, so the names are
+ * matched here, the query as plain text (never a pattern); the matches' full records come by node id.
+ */
+async function search(client: Client, dtMitreAttack: DtMitreAttack, query: string): Promise<ToolResult<unknown>> {
+  const result = (await client.query({ query: TECHNIQUE_NAMES })) as {
+    data?: { mitreAttackTechniques?: Array<{ id: string; name: string | null }> }
+  }
+  const all = result.data?.mitreAttackTechniques
+  if (!all) return { success: false, error: 'mitreAttackTechniques returned no data' }
+  const wanted = query.toLowerCase()
+  const ids = all.filter((t) => (t.name ?? '').toLowerCase().includes(wanted)).map((t) => t.id)
+  const shown = ids.slice(0, MAX_SEARCH_RESULTS)
+  const found = shown.length > 0 ? await dtMitreAttack.findMitreAttackTechniques({ query: { id: { in: shown } } }) : []
+  const rank = new Map(shown.map((id, i) => [id, i]))
+  const techniques = [...found].sort((a, b) => (rank.get(a.id) ?? shown.length) - (rank.get(b.id) ?? shown.length))
+  return {
+    success: true,
+    data: { techniques, total: ids.length, truncated: ids.length > MAX_SEARCH_RESULTS }
+  }
+}
 
 /** One technique by its exact id: an id starting with `AML.` is ATLAS, anything else ATT&CK. */
 async function lookup(client: Client, id: string): Promise<ToolResult<{ technique: TechniqueRecord }>> {

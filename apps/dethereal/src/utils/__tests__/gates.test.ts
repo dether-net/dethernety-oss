@@ -501,12 +501,41 @@ describe('Gate 1 — advisory', () => {
     expect(r.gate1.checks.vendor_boundaries_holding_internal!.verdict).toBe('PASS')
   })
 
-  it('counts a formal control as protection', async () => {
-    const r = await gatesOf((m) => {
+  it('counts a formal control as protection once the engines would credit it', async () => {
+    const withControl = (m: GateModel) => {
       Object.assign(fAttrs(m, 'f-submit'), { auth_failure_mode: 'none', encryption_in_transit: 'none', required_credentials: [] })
       flow(m, 'f-submit').controls = [{ id: 'ctl-mtls', name: 'mTLS' }]
+    }
+    // On the platform with a stated value: credited.
+    const credited = await gatesOf(withControl, async (dir) => {
+      await fs.mkdir(path.join(dir, 'controls'), { recursive: true })
+      await fs.writeFile(path.join(dir, 'controls', 'ctl-mtls.json'), JSON.stringify({ id: 'ctl-mtls', lifecycle: 'brownfield', classes: [{ platformAttributes: { mtls_enforced: true } }] }))
     })
-    expect(r.gate1.checks.unprotected_cross_boundary_flows!.verdict).toBe('PASS')
+    expect(credited.gate1.checks.unprotected_cross_boundary_flows!.verdict).toBe('PASS')
+    // Recorded but not yet on the platform: the warning stays, saying why.
+    const uncredited = await gatesOf(withControl)
+    const check = uncredited.gate1.checks.unprotected_cross_boundary_flows!
+    expect(check.verdict).toBe('WARN')
+    expect(check.failing.find((f) => f.id === 'f-submit')?.detail).toBe('control not yet credited (push and sync it)')
+  })
+})
+
+describe('a stock class\'s fixed floor', () => {
+  it('stays unwaivable without the class cache, and whatever module a file writes', async () => {
+    // Two more floored items, so the waiver share allows one and the fixed floor is what refuses it.
+    const belowFloor = (m: GateModel) => {
+      for (const d of m.dataItems as any[]) if (d.id === 'd-session') d.sensitivity = 'internal'
+      const personal = (m.dataItems as any[]).find((d) => d.classData?.name === 'Customer & Personal Data')!.classData
+      for (const id of ['d-x1', 'd-x2']) (m.dataItems as any[]).push({ id, name: id, description: id, classData: personal, sensitivity: 'confidential', regulatory_flags: [] })
+    }
+    const reasonOf = (r: GatesResult) => (r.gate3 as any).criteria?.C7?.failing?.find((f: any) => f.id === 'd-session')
+    const fixed = (r: GatesResult) => expect(reasonOf(r)).toMatchObject({ waivable: false, unwaivable_reason: expect.stringContaining('fixed by the data item\'s class') })
+    fixed(await gatesOf(belowFloor))
+    fixed(await gatesOf(belowFloor, (dir) => fs.rm(path.join(dir, '.dethereal', 'class-cache'), { recursive: true, force: true })))
+    fixed(await gatesOf((m) => {
+      belowFloor(m)
+      for (const d of m.dataItems as any[]) if (d.id === 'd-session') d.classData = { ...d.classData, module: { id: 'm-x', name: 'another-module' } }
+    }))
   })
 })
 

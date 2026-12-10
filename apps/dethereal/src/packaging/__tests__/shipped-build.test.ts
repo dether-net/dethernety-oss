@@ -18,7 +18,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { shippedBuild } from '../shipped-build.js'
 import { LICENSE_ALLOWLIST, shippedChecks, SUBPATH_ONLY_WORKSPACES, type CheckResult } from '../metafile-checks.js'
 import { manifestToolNames } from '../../tools/manifest.js'
-import { shippedToolNames } from '../../utils/settlement-switch.js'
+import { SETTLEMENT_ONLY_TOOLS } from '../../utils/settlement-switch.js'
 import { ensureStateRoot, type InstallerEnv } from '../../installer/core/paths.js'
 import { installRuntime, NODE_FLOOR } from '../../installer/core/runtime.js'
 
@@ -126,7 +126,8 @@ describe('the shipped build', () => {
     const off = await connect({})
     try {
       const { tools } = await off.listTools()
-      expect(tools.map((t) => t.name).sort()).toEqual(shippedToolNames().sort())
+      // With placeholders (as `connect` runs it), every manifest tool but the settlement's.
+      expect(tools.map((t) => t.name).sort()).toEqual(manifestToolNames().filter((t) => !SETTLEMENT_ONLY_TOOLS.includes(t)).sort())
     } finally {
       await off.close()
     }

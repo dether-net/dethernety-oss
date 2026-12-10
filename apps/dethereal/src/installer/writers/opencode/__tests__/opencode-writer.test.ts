@@ -107,7 +107,7 @@ describe('the OpenCode writer: install', INSTALLING, () => {
     expect(plugin).toContain(PLUGIN_MARKER)
     expect(plugin).toContain(`const NODE: string = ${JSON.stringify(process.execPath)}`)
     expect(plugin).toContain('const URL_ENV: Record<string, string> = {"DETHERNETY_PLATFORM_URL":"https://platform.example.test"}')
-    expect(plugin).not.toMatch(/<node-abs>|<runtime>|<ask-tools>|<platform-url>/)
+    expect(plugin).not.toMatch(/<node-abs>|<runtime>|<ask-tools>|<own-tools>|<platform-url>/)
     const config = JSON.parse(read('opencode.json'))
     expect(config.mcp.dethereal).toMatchObject({ type: 'local', command: [process.execPath, expect.stringMatching(/runtime\/0\.5\.0\/dist\/index\.js$/)], timeout: 60000 })
     // The install URL is a default: DETHERNETY_URL, which would override the shell's, is never written.

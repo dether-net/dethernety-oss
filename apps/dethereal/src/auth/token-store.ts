@@ -18,13 +18,14 @@
  * Reads take no lock: every write is a whole-file rename.
  */
 
-import { readFile, mkdir, unlink, rename, chmod, lstat, open, readdir } from 'fs/promises'
+import { readFile, unlink, lstat, readdir } from 'fs/promises'
 import { randomBytes } from 'crypto'
 import { homedir } from 'os'
 import { join } from 'path'
 import { debug } from '../config.js'
 import { registerSecret } from './redact.js'
 import { withFileLock } from '../utils/file-lock.js'
+import { preparePrivateDir, PrivateDirError, writePrivateFile } from '../utils/private-file.js'
 
 /** Directory for storing Dethernety config and tokens */
 const CONFIG_DIR = join(homedir(), '.dethernety')
@@ -219,20 +220,10 @@ async function readTokenFile(): Promise<FileRead> {
  */
 async function prepareConfigDir(): Promise<void> {
   try {
-    await mkdir(CONFIG_DIR, { recursive: true, mode: 0o700 })
+    await preparePrivateDir(CONFIG_DIR)
   } catch (error) {
-    throw new StoreError(fsErrorCode(error))
+    throw new StoreError(error instanceof PrivateDirError ? `session store directory ${error.reason}` : fsErrorCode(error))
   }
-  let stat
-  try {
-    stat = await lstat(CONFIG_DIR)
-  } catch (error) {
-    throw new StoreError(fsErrorCode(error))
-  }
-  if (!stat.isDirectory()) throw new StoreError('session store directory is not a directory')
-  const uid = process.getuid?.()
-  if (uid !== undefined && stat.uid !== uid) throw new StoreError('session store directory is owned by another user')
-  if ((stat.mode & 0o777) !== 0o700) await chmod(CONFIG_DIR, 0o700)
 }
 
 /** Remove tmp files left by a crashed writer. Every writer holds the lock, so none is in flight. */
@@ -256,28 +247,9 @@ async function sweepOrphans(): Promise<void> {
   }
 }
 
-/**
- * Write the token file: a unique tmp created exclusively with 0600, flushed, then
- * renamed over the store — but only while the lock is still ours.
- */
+/** Write the token file whole (private-file.ts), renamed over the store only while the lock is still ours. */
 async function writeTokenFile(tokenFile: TokenFile, assertHeld: () => Promise<void>): Promise<void> {
-  const tmpFile = `${TOKENS_FILE}.${process.pid}.${randomBytes(8).toString('hex')}.tmp`
-  let created = false
-  try {
-    const handle = await open(tmpFile, 'wx', 0o600)
-    created = true
-    try {
-      await handle.writeFile(JSON.stringify(tokenFile, null, 2))
-      await handle.sync()
-    } finally {
-      await handle.close()
-    }
-    await assertHeld()
-    await rename(tmpFile, TOKENS_FILE)
-    created = false
-  } finally {
-    if (created) await unlink(tmpFile).catch(() => undefined)
-  }
+  await writePrivateFile(TOKENS_FILE, JSON.stringify(tokenFile, null, 2), assertHeld)
 }
 
 /**

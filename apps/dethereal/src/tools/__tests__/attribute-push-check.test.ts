@@ -239,15 +239,15 @@ describe('update_attributes checks the platform before it pushes', () => {
     ]))
   })
 
-  it("checks a data item's attributes, which update_model does not write", async () => {
+  it("checks a data item's attributes, as update_model does", async () => {
     await recordBaseline()
     platform.model.attributes.dataItems['d-1'].attributes = { retention: 'colleague' }
     local('dataItems', 'd-1', { retention: '2y' })
     const res = await push()
     expect(res.data).toMatchObject({ changes: [{ id: 'd-1', kind: 'data_item', fields: ['item_attributes'] }], changed_ids: ['d-1'] })
     expect(updates.calls).toHaveLength(0)
-    // update_model never overwrites them, so it is not refused by them.
-    expect((await modelCheck()).refusal).toBeUndefined()
+    // update_model writes them too (with the item's class), so it is refused by them as well.
+    expect((await modelCheck()).refusal?.data.changed_ids).toEqual(['d-1'])
   })
 
   it('without a record, counts every element it writes, and keeps no record after', async () => {
@@ -313,10 +313,9 @@ describe('update_attributes checks the platform before it pushes', () => {
     local('components', 'c-web', { tls: false })
     const res = await push()
     expect(res.success, JSON.stringify(res)).toBe(true)
-    // Every element it wrote now reads as changed in its attributes (the data item's are not update_model's to check).
+    // Every element it wrote now reads as changed in its attributes, the data item's included.
     const listed = (await modelCheck()).refusal?.data.changes ?? []
-    expect(listed.map((c) => [c.id, c.fields])).toEqual(expect.arrayContaining([['c-web', ['attributes']], ['b-dmz', ['attributes']], ['f-1', ['attributes']]]))
-    expect(listed.map((c) => c.id)).not.toContain('d-1')
+    expect(listed.map((c) => [c.id, c.fields])).toEqual(expect.arrayContaining([['c-web', ['attributes']], ['b-dmz', ['attributes']], ['f-1', ['attributes']], ['d-1', ['item_attributes']]]))
   })
 
   it('removes the record when sync.json was rewritten during the push', async () => {
@@ -355,6 +354,7 @@ describe('update_attributes checks the platform before it pushes', () => {
 
   it('checks the same field classes it writes', () => {
     expect(ATTRIBUTE_PUSH_FIELDS).toEqual(['attributes', 'item_attributes'])
-    expect(MODEL_PUSH_FIELDS).not.toContain('item_attributes')
+    // A model push writes a data item's answers too (with its class), so it checks them.
+    expect(MODEL_PUSH_FIELDS).toContain('item_attributes')
   })
 })

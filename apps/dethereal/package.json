@@ -1,6 +1,6 @@
 {
   "name": "@dether.net/dethereal",
-  "version": "0.8.1-dev.1",
+  "version": "0.9.0",
   "description": "Dethereal - AI-guided threat modeling with Dethernety: an MCP server with skills and agents for AI coding assistants",
   "type": "module",
   "main": "dist/index.js",
@@ -9,6 +9,7 @@
   },
   "scripts": {
     "build": "tsup",
+    "build:dev": "tsx src/packaging/build-dev.ts",
     "prepack": "tsx src/generator/cli.ts --package-root && pnpm --filter @dethernety/dt-core build && pnpm --filter @dethernety/dt-module build && tsup",
     "build:types": "tsc --emitDeclarationOnly",
     "dev": "tsc -w",

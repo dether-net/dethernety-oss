@@ -78,9 +78,10 @@ describe('coverage by the gates\' tiers', () => {
     const gates = (await run('gates', m)).gate3.report.tier_members
     const fc = (await run('coverage', m)).formal_coverage
     expect(Object.keys(fc).sort()).toEqual([
-      'cross_boundary_flows', 'cross_boundary_flows_total', 'externals_excluded', 'labels',
+      'controls_note', 'cross_boundary_flows', 'cross_boundary_flows_total', 'externals_excluded', 'labels',
       'tier_1_internet_facing', 'tier_2_crown_jewel_or_restricted', 'tier_3_internal', 'tier_3_unzoned',
     ])
+    expect(fc.controls_note).toMatch(/^Approximate/)
     expect(fc.tier_1_internet_facing.total + fc.tier_1_internet_facing.unclassified).toBe(gates.tier1_total)
     expect(fc.tier_2_crown_jewel_or_restricted.total + fc.tier_2_crown_jewel_or_restricted.unclassified).toBe(gates.tier2_total)
     expect(fc.tier_3_internal.total + fc.tier_3_internal.unclassified).toBe(gates.tier3_total)

@@ -29,7 +29,8 @@
     "dethereal_manage_countermeasures": "ask",
     "dethereal_manage_analyses": "ask",
     "dethereal_manage_dispositions": "ask",
-    "dethereal_manage_hidden_edges": "ask"
+    "dethereal_manage_hidden_edges": "ask",
+    "dethereal_interview_save": "ask"
   },
   "agent": {
     "explore": {

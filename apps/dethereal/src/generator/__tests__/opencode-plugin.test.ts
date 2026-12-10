@@ -12,6 +12,7 @@ import { FALLBACK_IMPORT, inlineFallback, pluginSource } from '../targets/openco
 import * as fallback from '../../utils/secret-fallback.mjs'
 import { fillPlugin } from '../../installer/writers/opencode/index.js'
 import { expandHome, lastMatch, type Rule } from '../../installer/writers/opencode/rules.js'
+import { TOOL_MANIFEST } from '../../tools/manifest.js'
 
 type Hooks = Record<string, (input: unknown, output: Record<string, unknown>) => Promise<void>>
 type Plugin = (ctx: { directory: string; worktree?: string }) => Promise<Hooks>
@@ -122,6 +123,33 @@ describe('the OpenCode plugin: the secret guard before read, grep and bash', () 
     await expect(before(plugin, 'some_new_tool', { nested: { p: '../../.dethernety/x' } })).rejects.toThrow(/does not know/)
     await expect(before(plugin, 'some_new_tool', { p: '.dethernety/models.json' })).resolves.toBeUndefined()
     expect(calls()).toEqual([])
+  })
+
+  it('judges a Dethereal tool by its model folder alone: the interview\'s consent question names the product beside a slash', async () => {
+    setMode('deny')
+    const ask = /\{\{#ask id=interview-consent\}\}([\s\S]*?)\{\{\/ask\}\}/.exec(readFileSync(new URL('../../../workflow/shared/interview.md', import.meta.url), 'utf8'))
+    const consent = ask![1]!.replace('<platform host>', '127.0.0.1:3023').replace(/<before the first save: ([^>]*)>/, '$1').replace('<remembered path>', 'Tallyroom')
+    expect(consent).toMatch(/Dethernety at 127\.0\.0\.1:3023 .* \(save as we go \/ keep it here\)$/)
+    // The same text in a tool this plugin does not know is refused.
+    await expect(before(plugin, 'some_new_tool', { pending_text: consent })).rejects.toThrow(/does not know/)
+    await expect(before(plugin, 'dethereal_interview_turn', { directory_path: 'threat-models/tallyroom', turn_id: 't', pending_text: consent })).resolves.toBeUndefined()
+    await expect(before(plugin, 'dethereal_interview_save', { directory_path: path.join(project, 'threat-models', 'tallyroom'), folder_name: 'Dethernety / drafts' })).resolves.toBeUndefined()
+    expect(calls()).toEqual([])
+  })
+
+  it('refuses a Dethereal tool whose model folder reaches for the server folder, and judges a name the server lacks whole', async () => {
+    setMode('allow')
+    for (const s of ['~/.dethernety', '${HOME}/.dethernety/x', '../../.dethernety', '/home/u/.dethernety', ' ~/.dethernety']) {
+      await expect(before(plugin, 'dethereal_workspace_status', { directory_path: s }), s).rejects.toThrow(/its model folder names the server's own folder/)
+    }
+    await expect(before(plugin, 'dethereal_some_new_tool', { note: 'Dethernety / drafts' })).rejects.toThrow(/does not know/)
+    expect(calls()).toEqual([])
+  })
+
+  it('knows every input of the server that names a place on disk: only the model folder', () => {
+    // file_type is an enum; files are names the prune tool matches inside the model folder; the folders are the platform's.
+    const named = [...new Set(TOOL_MANIFEST.flatMap((t) => Object.keys(t.inputs)).filter((k) => /path|dir|file|folder|root|url|uri/i.test(k)))].sort()
+    expect(named).toEqual(['directory_path', 'disable_source_file_update', 'file_type', 'files', 'folder_id', 'folder_name', 'new_folder_name', 'parent_folder_id'])
   })
 
   it('refuses the server folder however a tool that runs, reads or fetches spells it, quoted, built or encoded, nested too', async () => {

@@ -13,6 +13,7 @@ import path from 'path'
 import { createHash } from 'crypto'
 import { assertRealModelTree, writeFileNoFollow } from './path-confinement.js'
 import { readRepoJson, readChecked, StateFileError } from './state-store.js'
+import type { SplitModel } from '@dethernety/dt-core'
 import type { PlatformBaselineRecord } from './platform-baseline.js'
 import {
   readManifest,
@@ -78,9 +79,14 @@ export async function writeSyncJson(
   await fs.mkdir(detherealDir, { recursive: true })
 
   const syncPath = path.join(detherealDir, SYNC_FILE)
+  await writeFileNoFollow(syncPath, syncJsonContent(await readSyncJson(modelDir), syncData), modelDir)
+}
 
-  // Merge with existing if present
-  const existing = await readSyncJson(modelDir)
+/** What a sync.json update writes over `existing` (null: none): `writeSyncJson`'s merge, as the file's text. */
+export function syncJsonContent(
+  existing: SyncMetadata | null,
+  syncData: Partial<Omit<SyncMetadata, 'platform_baseline'>> & { platform_baseline?: PlatformBaselineRecord | null }
+): string {
   const merged: SyncMetadata = {
     platform_model_id: syncData.platform_model_id || existing?.platform_model_id || '',
     platform_url: syncData.platform_url || existing?.platform_url || '',
@@ -97,8 +103,7 @@ export async function writeSyncJson(
   // other write keeps it as it is.
   const baseline = syncData.platform_baseline !== undefined ? syncData.platform_baseline : existing?.platform_baseline
   if (baseline) merged.platform_baseline = baseline
-
-  await writeFileNoFollow(syncPath, JSON.stringify(merged, null, 2), modelDir)
+  return JSON.stringify(merged, null, 2)
 }
 
 /**
@@ -155,18 +160,51 @@ async function hashInput(abs: string, rel: string, maxBytes: number): Promise<Bu
  * The digest is version-tagged (`sha256:<version>:<hex>`); see CONTENT_HASH_VERSION.
  */
 export async function computeContentHash(modelDir: string): Promise<string> {
-  const hash = createHash('sha256')
   // The attribute groups are listed below: none of them may be a link.
   await assertRealModelTree(modelDir)
+  const files = new Map<string, Buffer>()
+  for (const file of CONTENT_TOP_FILES) {
+    const bytes = await hashInput(path.join(modelDir, file), file, MAX_MODEL_FILE_BYTES)
+    if (bytes !== null) files.set(file, bytes)
+  }
+  const scopeRel = `${DETHEREAL_DIR}/scope.json`
+  const scopeRaw = await hashInput(path.join(modelDir, DETHEREAL_DIR, 'scope.json'), scopeRel, MAX_SIDE_FILE_BYTES)
+  if (scopeRaw !== null) files.set(scopeRel, scopeRaw)
+  for (const subdir of CONTENT_ATTRIBUTE_DIRS) {
+    const dir = path.join(modelDir, 'attributes', subdir)
+    let entries: string[]
+    try {
+      entries = (await fs.readdir(dir)).filter(f => f.endsWith('.json'))
+    } catch {
+      continue // subdir absent
+    }
+    for (const f of entries) {
+      const rel = `attributes/${subdir}/${f}`
+      const content = await hashInput(path.join(dir, f), rel, MAX_SIDE_FILE_BYTES)
+      if (content !== null) files.set(rel, content)
+    }
+  }
+  return contentHashOfFiles(files)
+}
+
+const CONTENT_TOP_FILES = ['manifest.json', 'structure.json', 'dataflows.json', 'data-items.json'] as const
+const CONTENT_ATTRIBUTE_DIRS = ['boundaries', 'components', 'dataFlows', 'dataItems'] as const
+
+/**
+ * The content hash of a model tree given as its files' bytes by relative path (the files a write is about to leave,
+ * for one): the same inputs, order and rules as `computeContentHash`, which reads them from disk. Paths outside the
+ * hashed set are ignored.
+ */
+export function contentHashOfFiles(files: ReadonlyMap<string, Buffer | string>): string {
+  const hash = createHash('sha256')
+  const text = (b: Buffer | string) => (typeof b === 'string' ? b : b.toString('utf-8'))
 
   // Read and hash each top-level file in deterministic order
-  const files = ['manifest.json', 'structure.json', 'dataflows.json', 'data-items.json']
-
-  for (const file of files) {
-    const bytes = await hashInput(path.join(modelDir, file), file, MAX_MODEL_FILE_BYTES)
-    if (bytes === null) continue
+  for (const file of CONTENT_TOP_FILES) {
+    const bytes = files.get(file)
+    if (bytes === undefined) continue
     try {
-      const parsed = JSON.parse(bytes.toString('utf-8'))
+      const parsed = JSON.parse(text(bytes))
       const stripped = stripNonSemanticProperties(parsed)
       hash.update(file + ':' + JSON.stringify(stripped))
     } catch {
@@ -176,28 +214,24 @@ export async function computeContentHash(modelDir: string): Promise<string> {
 
   // .dethereal/scope.json (whole file — synced keys AND local-only keys are both
   // legitimate local changes to surface)
-  const scopeRaw = await hashInput(path.join(modelDir, DETHEREAL_DIR, 'scope.json'), `${DETHEREAL_DIR}/scope.json`, MAX_SIDE_FILE_BYTES)
-  if (scopeRaw !== null) {
+  const scopeRaw = files.get(`${DETHEREAL_DIR}/scope.json`)
+  if (scopeRaw !== undefined) {
     try {
-      hash.update('scope.json:' + JSON.stringify(stripNonSemanticProperties(JSON.parse(scopeRaw.toString('utf-8')))))
+      hash.update('scope.json:' + JSON.stringify(stripNonSemanticProperties(JSON.parse(text(scopeRaw)))))
     } catch {
       // Not JSON: skipped, as before
     }
   }
 
   // attributes/{boundaries,components,dataFlows,dataItems}/*.json — fixed dir order, sorted files
-  for (const subdir of ['boundaries', 'components', 'dataFlows', 'dataItems']) {
-    const dir = path.join(modelDir, 'attributes', subdir)
-    let entries: string[]
-    try {
-      entries = (await fs.readdir(dir)).filter(f => f.endsWith('.json')).sort()
-    } catch {
-      continue // subdir absent
-    }
-    for (const f of entries) {
-      const content = await hashInput(path.join(dir, f), `attributes/${subdir}/${f}`, MAX_SIDE_FILE_BYTES)
-      if (content === null) continue
-      hash.update(`attributes/${subdir}/${f}:` + JSON.stringify(stripNonSemanticProperties(JSON.parse(content.toString('utf-8')))))
+  for (const subdir of CONTENT_ATTRIBUTE_DIRS) {
+    const prefix = `attributes/${subdir}/`
+    const names = [...files.keys()]
+      .filter((rel) => rel.startsWith(prefix) && !rel.slice(prefix.length).includes('/') && rel.endsWith('.json'))
+      .map((rel) => rel.slice(prefix.length))
+      .sort()
+    for (const f of names) {
+      hash.update(`${prefix}${f}:` + JSON.stringify(stripNonSemanticProperties(JSON.parse(text(files.get(prefix + f)!)))))
     }
   }
 
@@ -236,6 +270,15 @@ function stripNonSemanticProperties(obj: unknown): unknown {
  * Collect all element IDs from model files
  * Returns structured baseline element IDs for sync.json
  */
+/** The element ids a split model holds, as `baseline_element_ids` lists them: what `collectBaselineElementIds` reads. */
+export function baselineElementIdsOf(model: Pick<SplitModel, 'structure' | 'dataFlows' | 'dataItems'>): SyncMetadata['baseline_element_ids'] {
+  const result = { boundaries: [] as string[], components: [] as string[], flows: [] as string[], dataItems: [] as string[] }
+  if (model.structure?.defaultBoundary) collectFromBoundary(model.structure.defaultBoundary, result)
+  for (const flow of model.dataFlows ?? []) if (flow.id) result.flows.push(flow.id)
+  for (const item of model.dataItems ?? []) if (item.id) result.dataItems.push(item.id)
+  return result
+}
+
 export async function collectBaselineElementIds(modelDir: string): Promise<SyncMetadata['baseline_element_ids']> {
   const result = {
     boundaries: [] as string[],

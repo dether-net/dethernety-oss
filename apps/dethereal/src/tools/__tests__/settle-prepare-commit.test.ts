@@ -181,10 +181,11 @@ describe('prepare and commit', () => {
     const id = (await run({ action: 'prepare', directory_path: dir, items: [], accept_rows: { from: 1, to: 3, digest: await digestOf(dir), except: [] } })).data.plan_id
     const saved = modelStateSettleTool.storeOptions
     modelStateSettleTool.storeOptions = { lock: { waitMs: 0 } }
-    const { withSettlementLock } = await import('../../utils/state-store.js')
+    const { detachFromLocks, withSettlementLock } = await import('../../utils/state-store.js')
     try {
       await withSettlementLock(dir, async () => {
-        const busy = await run({ action: 'commit', directory_path: dir, plan_id: id, reply: REPLY })
+        // Held elsewhere: the commit runs outside this holder, as another caller would.
+        const busy = await detachFromLocks(() => run({ action: 'commit', directory_path: dir, plan_id: id, reply: REPLY }))
         expect(busy.data.codes).toEqual(['busy'])
       }, { lock: { waitMs: 0 } })
     } finally {

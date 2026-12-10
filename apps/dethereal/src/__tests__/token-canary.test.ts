@@ -25,6 +25,7 @@ import { build } from 'tsup'
 import { shippedBuild } from '../packaging/shipped-build.js'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
+import { gateModel, writeGateModel } from '../utils/__tests__/fixtures/gate-model.js'
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 
@@ -41,7 +42,7 @@ function jwt(claims: Record<string, unknown>): string {
 // so a clean scan proves registration works rather than a JWT-shaped pattern.
 const ACCESS = `canary-access-${randomBytes(16).toString('hex')}`
 const REFRESH = `canary-refresh-${randomBytes(16).toString('hex')}`
-const ID = jwt({ email: EMAIL, nonce: randomBytes(8).toString('hex') })
+const ID = jwt({ email: EMAIL, sub: 'canary-subject', nonce: randomBytes(8).toString('hex') })
 
 /** Every substring whose appearance anywhere would be a leak. */
 const NEEDLES = [
@@ -226,6 +227,11 @@ async function writeHiddenEdgesModel(sandbox: Sandbox, platformUrl: string): Pro
   }))
 }
 
+/** A model the push gate passes, never saved before: interview_save's first import takes it to the platform. */
+async function writeSaveModel(sandbox: Sandbox): Promise<void> {
+  await writeGateModel(path.join(sandbox.cwd, 'canary-save'), gateModel())
+}
+
 const TRIAGE_GROUPS = [{ group: 1, exposure_ids: ['canary-exposure'], proposal: { op: 'dispose', kind: 'FALSE_POSITIVE', reason: 'canary triage reason' } }]
 
 async function writeStore(sandbox: Sandbox, content: string): Promise<void> {
@@ -314,6 +320,8 @@ const ARGS: Record<string, Record<string, unknown>> = {
   manage_hidden_edges: { action: 'record', directory_path: 'canary-hidden-edges', flow_id: 'he-0000000000000000' },
   query_countermeasures: { action: 'list', control_id: 'canary-control' },
   generate_attribute_stubs: { directory_path: 'canary-model' },
+  // A save that waits for its push: the first import goes to the hostile platform.
+  interview_save: { directory_path: 'canary-save', save_id: 'canary-save', deletions: 0, wait: true },
   get_classes: { fields: ['id', 'name', 'module'] },
   match_classes: { elements: [{ name: 'web server', description: 'nginx reverse proxy' }], classLabel: 'COMPONENT', topN: 1 },
   get_control_gaps: { model_id: 'canary-model', top_n: 1, limit: 1 },
@@ -326,7 +334,7 @@ const ARGS: Record<string, Record<string, unknown>> = {
 }
 
 /** Tools that must have reached the hostile platform, or the echo channel was never exercised. */
-const MUST_REACH_PLATFORM = ['list_models', 'get_classes', 'search_mitre_attack', 'manage_controls', 'export_model', 'query_controls', 'get_kg_chain', 'get_class_guide', 'triage_review', 'manage_dispositions', 'hidden_edges', 'hidden_edges published']
+const MUST_REACH_PLATFORM = ['list_models', 'get_classes', 'search_mitre_attack', 'manage_controls', 'export_model', 'query_controls', 'get_kg_chain', 'get_class_guide', 'triage_review', 'manage_dispositions', 'hidden_edges', 'hidden_edges published', 'interview_save']
 
 describe('token canary (built server over stdio)', () => {
   let root: string
@@ -364,6 +372,7 @@ describe('token canary (built server over stdio)', () => {
     await writeSettleModel(sandbox)
     await writeTriageModel(sandbox, platform.url)
     await writeHiddenEdgesModel(sandbox, platform.url)
+    await writeSaveModel(sandbox)
     const s = await connect(entry, sandbox, platform.url)
     const leaks: string[] = []
     const reached: string[] = []

@@ -9,8 +9,10 @@
  */
 
 import { flattenStructure } from '@dethernety/dt-core'
-import { FLOOR_KEYS, floorPopulation, type FloorFieldState, type GateInput } from './gates.js'
+import { FLOOR_KEYS, floorPopulation, keyParts, type FloorFieldState, type GateInput } from './gates.js'
 import { readRepoJson, StateFileError } from './state-store.js'
+import type { PartState } from '../interview/plan/state.js'
+import { isInterviewBuilt } from '../interview/record/built.js'
 
 const SIDECAR = '.dethereal/interview.json'
 const SIDECAR_MAX_BYTES = 1024 * 1024
@@ -61,8 +63,30 @@ export interface InterviewCounts {
   unknown_keys_other: number
 }
 
+/**
+ * The counts of a model the interview built, read from its record: each key part's shared facts (one per fact kind, and
+ * per user group for sign-in) and its class checks. `not_reached` lists the check fields still open, by element: the
+ * stop waits on them.
+ */
+export interface InterviewBuiltCounts {
+  basis: 'interview'
+  population: { components: number; flows: number }
+  counts: {
+    facts: { confirmed: number; excepted: number; not_assessed: number }
+    /**
+     * Key parts by their checks: none open, handed to a role, or open. `handed_to` gives, by each role a line was handed
+     * to, how many key parts have one handed to it: a part counts under every role it has a line handed to, an open one
+     * included.
+     */
+    checks: { asked: number; handed: number; open: number; handed_to: Record<string, number> }
+  }
+  not_reached: Array<{ element: string; field: string }>
+  /** Gate 1's unzoned components, by sidecar key, with their tier. */
+  unzoned: Array<{ element: string; tier: number }>
+}
+
 export interface InterviewUnavailable {
-  code: 'no_sidecar' | 'sidecar_malformed' | 'sidecar_refused' | 'gate3_not_computed'
+  code: 'no_sidecar' | 'sidecar_malformed' | 'sidecar_refused' | 'gate3_not_computed' | 'record_unavailable'
   message: string
 }
 
@@ -71,7 +95,7 @@ type Entry = Record<string, unknown>
 const isObject = (v: unknown): v is Entry => typeof v === 'object' && v !== null && !Array.isArray(v)
 
 /** Every element's sidecar key: `<kind>:<name>`, a flow as `flow:<source> → <target>: <name>`. */
-function elementKeys(input: GateInput): { keyOf: Map<string, string>; idsOf: Map<string, string[]> } {
+export function elementKeys(input: Pick<GateInput, 'structure' | 'dataFlows'>): { keyOf: Map<string, string>; idsOf: Map<string, string[]> } {
   const { boundaries, components } = flattenStructure(input.structure)
   const names = new Map<string, string>()
   for (const e of [...boundaries, ...components]) if (e?.id) names.set(e.id, e.name)
@@ -98,7 +122,16 @@ function elementKeys(input: GateInput): { keyOf: Map<string, string>; idsOf: Map
 export async function interviewCounts(
   dirPath: string,
   load: () => Promise<{ input: GateInput; gate3Computed: boolean }>,
-): Promise<InterviewCounts | { unavailable: InterviewUnavailable }> {
+): Promise<InterviewCounts | InterviewBuiltCounts | { unavailable: InterviewUnavailable }> {
+  if (await isInterviewBuilt(dirPath)) {
+    // The gate input reads the record of an interview-built model (`loadGateInput`): nothing to read again here.
+    const { input } = await load()
+    const reading = input.interview
+    if (!reading || 'unavailable' in reading) {
+      return { unavailable: { code: 'record_unavailable', message: 'the interview record could not be read, so nothing is counted from it' } }
+    }
+    return builtCounts(input, reading.parts)
+  }
   let sidecar: Entry | null
   try {
     sidecar = await readRepoJson(dirPath, SIDECAR, { maxBytes: SIDECAR_MAX_BYTES })
@@ -205,4 +238,28 @@ function bucketOf(f: FloorFieldState, lists: Map<FieldList, Entry[]>): Bucket {
   const fromQuestion = (has('declined') || has('open_questions')) && asked
   const leftOpen = has('assumptions', (e) => e.written !== true) || has('conflicts', (e) => e.status !== 'settled')
   return fromQuestion || leftOpen ? 'not_known' : 'not_reached'
+}
+
+/** The counts of an interview-built model, from its key parts' state. */
+function builtCounts(input: GateInput, parts: readonly PartState[]): InterviewBuiltCounts {
+  // The population by kind: the parts' state carries no kind.
+  const kinds = keyParts(input)
+  const facts = { confirmed: 0, excepted: 0, not_assessed: 0 }
+  const checks = { asked: 0, handed: 0, open: 0 }
+  const handedTo = new Map<string, number>()
+  for (const p of parts) {
+    for (const state of Object.values(p.facts)) facts[state]++
+    checks[p.checks]++
+    for (const role of p.handedTo) handedTo.set(role, (handedTo.get(role) ?? 0) + 1)
+  }
+  const { keyOf } = elementKeys(input)
+  const notReached = parts.flatMap((p) => p.open.map((field) => ({ element: keyOf.get(p.elementId) ?? p.elementId, field })))
+  return {
+    basis: 'interview',
+    population: { components: kinds.filter((k) => k.kind === 'component').length, flows: kinds.filter((k) => k.kind === 'flow').length },
+    // Own keys whatever the role is called (`fromEntries` defines them), in the roles' order.
+    counts: { facts, checks: { ...checks, handed_to: Object.fromEntries([...handedTo].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) } },
+    not_reached: notReached,
+    unzoned: floorPopulation(input).unzoned.map((u) => ({ element: keyOf.get(u.id) ?? u.id, tier: u.tier })),
+  }
 }

@@ -37,6 +37,21 @@ approval_mode = "approve"
 [mcp_servers.dethereal.tools.hidden_edges]
 approval_mode = "approve"
 
+[mcp_servers.dethereal.tools.interview_plan]
+approval_mode = "approve"
+
+[mcp_servers.dethereal.tools.interview_read]
+approval_mode = "approve"
+
+[mcp_servers.dethereal.tools.interview_save_wait]
+approval_mode = "approve"
+
+[mcp_servers.dethereal.tools.interview_turn]
+approval_mode = "approve"
+
+[mcp_servers.dethereal.tools.list_folders]
+approval_mode = "approve"
+
 [mcp_servers.dethereal.tools.list_models]
 approval_mode = "approve"
 

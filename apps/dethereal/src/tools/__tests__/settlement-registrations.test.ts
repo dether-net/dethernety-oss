@@ -16,7 +16,7 @@ import { modelStateSettleTool } from '../model-state-settle.tool.js'
 import { modelStatePruneTool } from '../model-state-prune.tool.js'
 import { updateModelTool } from '../update-model.tool.js'
 import { gateModel, writeGateModel, type GateModel } from '../../utils/__tests__/fixtures/gate-model.js'
-import { MAC_TAGS, directoryPushRefusal, elementRefs, loadGateInput, macHex, reviewContentHash, subkey, updateBaselinePointers, waiverKeyState, withPointerLock } from '../../utils/gates.js'
+import { MAC_TAGS, directoryPushRefusal, elementRefs, pushRefusalDetail, loadGateInput, macHex, reviewContentHash, subkey, updateBaselinePointers, waiverKeyState, withPointerLock } from '../../utils/gates.js'
 import {
   ABSENT,
   canonicalJson,
@@ -387,6 +387,7 @@ describe('who registered a value', () => {
     expect(g.unregistered_changes.rows_total).toBe(3)
     expect(await directoryPushRefusal(dir, undefined, { modelId: 'M1' })).toBeNull()
     expect(await directoryPushRefusal(dir, undefined, { modelId: 'M2' })).toMatch(/unregistered_changes/)
+    expect(await pushRefusalDetail(dir, undefined, { modelId: 'M2' })).toEqual({ codes: ['unregistered_changes'], text: await directoryPushRefusal(dir, undefined, { modelId: 'M2' }) })
     expect(await directoryPushRefusal(dir)).toMatch(/unregistered_changes/)
 
     await syncedTo(dir, 'M1')

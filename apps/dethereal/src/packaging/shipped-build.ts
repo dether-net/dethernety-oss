@@ -7,6 +7,9 @@ import { shippedChecks } from './metafile-checks.js'
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const { version } = JSON.parse(readFileSync(path.join(pkgRoot, 'package.json'), 'utf8')) as { version: string }
 
+/** The developer build: the shipped options with the save's fault hook kept (`DETHEREAL_DEV_FAULT`). Never published. */
+export const devBuildDefine = { __DETHEREAL_DEV__: 'true' } as const
+
 /**
  * The options every shipped build uses, and every test that builds the server
  * spreads, so tests exercise what ships: everything bundled (the package has no
@@ -26,7 +29,8 @@ export const shippedBuild: Options = {
   sourcemap: false,
   dts: false,
   esbuildPlugins: [shippedChecks()],
-  define: { __DETHEREAL_VERSION__: JSON.stringify(version) },
+  // `__DETHEREAL_DEV__` is false here, so the developer-only fault hook is dropped; only `build:dev` turns it on.
+  define: { __DETHEREAL_VERSION__: JSON.stringify(version), __DETHEREAL_DEV__: 'false' },
   esbuildOptions(options) {
     options.mainFields = ['module', 'main']
     options.legalComments = 'none'

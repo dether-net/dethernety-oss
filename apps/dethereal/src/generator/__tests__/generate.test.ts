@@ -4,6 +4,7 @@ import { FIXTURE_WORKFLOW } from '../cli.js'
 import { generate, generateFromSource, GeneratorError, lintWorkflow } from '../index.js'
 import { readWorkflow } from '../source.js'
 import { claudeTools } from '../targets/claude/index.js'
+import { MAIN_SESSION_ONLY } from '../targets/common.js'
 import { manifestToolNames } from '../../tools/manifest.js'
 import { autoActions } from '../../cli/approve.js'
 import { hookSettlement, SETTLEMENT_ENV, SETTLEMENT_ON, settlementOn } from '../../utils/settlement-switch.js'
@@ -164,7 +165,7 @@ describe('the fixture workflow for Claude', () => {
       memory: 'project',
       color: 'cyan',
       // The server's wildcard reaches every tool but the main session's own, which are disallowed.
-      disallowedTools: ['mcp__plugin_dethereal_dethereal__triage_review', 'mcp__plugin_dethereal_dethereal__hidden_edges'],
+      disallowedTools: MAIN_SESSION_ONLY.map((t) => `mcp__plugin_dethereal_dethereal__${t}`),
       tools: ['Read', 'Glob', 'Grep', 'Write', 'Edit', 'Bash', 'mcp__plugin_dethereal_dethereal__*', 'Agent(dethereal:scout)', 'Agent(dethereal:reviewer)'],
     })
     expect(file('bundles/claude/agents/lead.md')).toContain('`subagent_type: "dethereal:scout"`')
@@ -232,9 +233,9 @@ describe('leaf grants', () => {
     expect(found).toContainEqual(expect.stringMatching(/^leaf-grant agents\/scout\.md: model_state_prune needs the operator's approval/))
   })
 
-  it.each(['claude', 'codex', 'opencode'] as const)('refuse the main session’s own tools to every agent, though they need no approval (%s)', (harness) => {
-    const found = findingsOf({ 'agents/scout.md': scout.replace('  - mcp:get_classes\n', '  - mcp:get_classes\n  - mcp:triage_review\n') }, harness)
-    expect(found).toContainEqual("leaf-grant agents/scout.md: triage_review is the main session's own tool, which no agent may hold; drop the grant")
+  it.each((['claude', 'codex', 'opencode'] as const).flatMap((harness) => MAIN_SESSION_ONLY.map((tool) => [harness, tool] as const)))('refuse the main session’s own tools to every agent, though they need no approval (%s, %s)', (harness, tool) => {
+    const found = findingsOf({ 'agents/scout.md': scout.replace('  - mcp:get_classes\n', `  - mcp:get_classes\n  - mcp:${tool}\n`) }, harness)
+    expect(found).toContainEqual(`leaf-grant agents/scout.md: ${tool} is the main session's own tool, which no agent may hold; drop the grant`)
   })
 })
 

@@ -49,7 +49,7 @@ With none, suggest `/dethereal:create`. Read model files from disk at the start 
 3. **Read** `manifest.json` (name, description, modules), `structure.json` (boundaries and components), `dataflows.json` and `data-items.json` from disk.
 4. **State, quality and sync** come from the tools, never from the files under `.dethereal/`:
    - `mcp__plugin_dethereal_dethereal__workspace_status` with `directory_path`: `model.displayState` (or `state`), `model.qualityScore`, and `sync` (`platformModelId`, `lastPushAt`, `lastPullAt`, `status`);
-   - for the tree's quality lines, `mcp__plugin_dethereal_dethereal__validate_model_json` with `action: 'quality'`, `detail: 'summary'` and the directory: `quality_score`, `label` and each factor's value and weight.
+   - for the tree's quality lines, `mcp__plugin_dethereal_dethereal__validate_model_json` with `action: 'quality'`, `detail: 'summary'` and the directory: `quality_score`, `label` and each factor's value and weight, and "(approximate: controls counted offline)" after the score when the result has `approximate`.
 
    What a tool cannot tell, the view leaves out; nothing is guessed.
 

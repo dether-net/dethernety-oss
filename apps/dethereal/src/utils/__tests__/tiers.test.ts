@@ -155,4 +155,3 @@ describe('the proposed zone of a boundary that allows any inbound traffic', () =
     expect(proposedZoneTier(ctx.boundariesById.get('b-app')!, ctx, true)).toEqual({ tier: 'PUBLIC', reason: 'allows any inbound traffic (allow_any_inbound: true)' })
   })
 })
-

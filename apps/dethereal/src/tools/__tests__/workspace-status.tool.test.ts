@@ -169,6 +169,26 @@ describe('workspace_status', () => {
       for (const source of ['startup', 'compact'] as const) expect(renderSessionStart(s, source)).not.toContain('NEEDLE')
     })
 
+    it('marks a model whose interview is under way, and only that one; after a compaction the reminder says the two forms', async () => {
+      const sidecar = (rel: string, content: string) => fs.writeFileSync(path.join(root, rel, '.dethereal', 'interview.json'), content)
+      for (const rel of ['models/open', 'models/false', 'models/signed', 'models/none', 'models/broken']) model(root, rel, { currentState: 'DISCOVERED' })
+      sidecar('models/open', JSON.stringify({ version: 1, stage: 3, status: 'NEEDLE-STATUS' }))
+      sidecar('models/false', JSON.stringify({ version: 1, signed_off: false }))
+      sidecar('models/signed', JSON.stringify({ version: 1, signed_off: '2026-12-08' }))
+      sidecar('models/broken', '{"version": 1,')
+      registry({ models: ['open', 'false', 'signed', 'none', 'broken'].map((n) => ({ name: n, path: `models/${n}` })) })
+      const s = await collect()
+      expect(s.models.map((m) => [m.name, m.interviewOpen ?? false])).toEqual([
+        ['open', true], ['false', true], ['signed', false], ['none', false], ['broken', false],
+      ])
+      expect(JSON.stringify(s)).not.toContain('NEEDLE')
+      const { renderSessionStart, INTERVIEW_FORM_LINES } = await import('../../cli/session-start.js')
+      expect(renderSessionStart(s, 'compact', 'opencode')).toContain(INTERVIEW_FORM_LINES.join('\n'))
+      expect(renderSessionStart(s, 'startup', 'opencode')).not.toContain('Interview under way')
+      registry({ models: [{ name: 'signed', path: 'models/signed' }, { name: 'none', path: 'models/none' }] })
+      expect(renderSessionStart(await collect(), 'compact', 'opencode')).not.toContain('Interview under way')
+    })
+
     it('covers every known state', () => {
       expect(MODEL_STATES).toHaveLength(6)
     })

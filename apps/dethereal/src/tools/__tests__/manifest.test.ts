@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { z } from 'zod'
-import { TOOL_MANIFEST } from '../manifest.js'
+import { CHANGE_SET_OPS, TOOL_MANIFEST, servedToolNames } from '../manifest.js'
+import { shippedToolNames } from '../../utils/settlement-switch.js'
 
 type Registry = typeof import('../index.js')
 
@@ -105,6 +106,76 @@ describe('tool manifest', () => {
     }
   })
 
+  it('serves exactly the tools not marked unserved: what the doctor and the installer count', async () => {
+    try {
+      // As shipped (settlement off): the registry is shippedToolNames(), which the doctor and the smoke script expect.
+      vi.stubEnv('DETHEREAL_SETTLEMENT', '')
+      const off = (await loadRegistry(false)).allTools.map((t) => t.name)
+      expect(sorted(off)).toEqual(sorted(shippedToolNames()))
+      // With the settlement on: every served tool, the settlement's included.
+      vi.stubEnv('DETHEREAL_SETTLEMENT', 'on')
+      const on = (await loadRegistry(false)).allTools.map((t) => t.name)
+      expect(sorted(on)).toEqual(sorted(servedToolNames()))
+      for (const entry of TOOL_MANIFEST.filter((t) => t.unserved)) {
+        expect(off, entry.name).not.toContain(entry.name)
+        expect(on, entry.name).not.toContain(entry.name)
+      }
+    } finally {
+      vi.unstubAllEnvs()
+      vi.resetModules()
+    }
+  })
+
+  it('lists the interview tools with flat, typed schemas', async () => {
+    const { allTools } = await loadRegistry(true)
+    for (const name of ['list_folders', 'interview_turn', 'interview_read', 'interview_save', 'interview_save_wait', 'interview_plan']) {
+      const tool = allTools.find((t) => t.name === name)
+      expect(tool, name).toBeDefined()
+      const json = z.toJSONSchema(tool!.inputSchema, { target: 'draft-07' }) as Record<string, unknown>
+      for (const key of ['anyOf', 'oneOf', 'allOf', '$ref']) expect(json[key], `${name}.${key}`).toBeUndefined()
+      for (const [key, prop] of Object.entries(listed(tool!.inputSchema))) {
+        expect(prop.type ?? prop.enum, `${name}.${key}`).toBeDefined()
+        for (const k of ['anyOf', 'oneOf', '$ref']) expect(prop[k], `${name}.${key}.${k}`).toBeUndefined()
+      }
+    }
+  })
+
+  it('asks for a folder by its name as well as its id wherever a folder is chosen', () => {
+    for (const name of ['create_threat_model', 'import_model', 'interview_save']) {
+      const entry = TOOL_MANIFEST.find((t) => t.name === name)!
+      expect(entry, name).toMatchObject({ approval: 'prompt', requiresUser: true })
+      expect(Object.keys(entry.inputs), name).toEqual(expect.arrayContaining(['folder_id', 'folder_name', 'new_folder_name', 'parent_folder_id']))
+      expect(entry.inputs.folder_name, name).toBe('text')
+      expect(entry.inputs.parent_folder_id, name).toBe('platform_id')
+    }
+  })
+
+  it('checks the change-set, prose, platform-id and id-set kinds', async () => {
+    const { StubTool } = await import('../stub-tool.js')
+    const stub = new StubTool({
+      name: 'kinds_probe', approval: 'auto', status: 'planned',
+      inputs: { changes: 'change_set', words: 'prose', folder: 'platform_id', ids: 'element_id_set' },
+    })
+    const ok = (input: Record<string, unknown>) => stub.inputSchema.safeParse(input).success
+    const ops = (n: number) => Array.from({ length: n }, () => ({ op: CHANGE_SET_OPS[0], id: 'c-1' }))
+    expect(ok({ changes: ops(500) })).toBe(true)
+    const parsed = stub.inputSchema.parse({ changes: [{ op: 'class.set', element_id: 'c-1', class_id: 'k-1' }] }) as { changes: Array<Record<string, unknown>> }
+    expect(parsed.changes[0]).toEqual({ op: 'class.set', element_id: 'c-1', class_id: 'k-1' })
+    expect(ok({ changes: ops(501) })).toBe(false)
+    expect(ok({ changes: [{ op: 'model.delete' }] })).toBe(false)
+    expect(ok({ changes: [{ id: 'c-1' }] })).toBe(false)
+    expect(ok({ words: '1. Does every call check the login?\n2. Is MFA required?' })).toBe(true)
+    expect(ok({ words: 'x'.repeat(4000) })).toBe(true)
+    for (const bad of ['a\rb', 'a\u2028b', 'a\u2029b', 'a\tb', 'a\u0000b', 'x'.repeat(4001)]) expect(ok({ words: bad }), JSON.stringify(bad.slice(0, 8))).toBe(false)
+    expect(ok({ folder: 'Folder_1-a' })).toBe(true)
+    expect(ok({ folder: 'x'.repeat(128) })).toBe(true)
+    for (const bad of ['a/b', 'a b', 'x'.repeat(129), '']) expect(ok({ folder: bad }), bad.slice(0, 8)).toBe(false)
+    expect(ok({ ids: ['c-1', 'c-2'] })).toBe(true)
+    expect(ok({ ids: Array.from({ length: 5000 }, (_, i) => `c-${i}`) })).toBe(true)
+    expect(ok({ ids: Array.from({ length: 5001 }, (_, i) => `c-${i}`) })).toBe(false)
+    expect(listed(stub.inputSchema).ids?.type).toBe('array')
+  })
+
   it('names no credential and no confinement base as an input', () => {
     const credential = /token|bearer|jwt|refresh|authorization|password|passw|secret|cookie|api_?key|verifier|session/i
     const base = /root|base_?dir|cwd|home/i
@@ -123,6 +194,7 @@ describe('tool manifest', () => {
       'get_example_models', 'list_models', 'get_classes', 'match_classes', 'search_mitre_attack',
       'get_mitre_defend', 'get_control_gaps', 'model_state', 'query_controls', 'query_exposures', 'query_countermeasures',
       'triage_review', 'get_kg_chain', 'get_class_guide', 'hidden_edges',
+      'list_folders', 'interview_turn', 'interview_read', 'interview_plan', 'interview_save_wait',
     ]))
     for (const entry of TOOL_MANIFEST) expect(['auto', 'prompt']).toContain(entry.approval)
   })

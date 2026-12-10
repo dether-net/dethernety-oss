@@ -509,6 +509,48 @@ describe('Control Coverage', () => {
     }
   })
 
+  /** A control as the library holds one on the platform, with a stated value there (it counts, approximately). */
+  const writeControl = async (id: string, over: Record<string, unknown> = {}) => {
+    await fs.mkdir(path.join(tmpDir, 'controls'), { recursive: true })
+    await fs.writeFile(path.join(tmpDir, 'controls', `${id}.json`), JSON.stringify({
+      id, name: id, source: 'declared', lifecycle: 'brownfield',
+      classes: [{ classId: 'cls-ctrl', className: 'Firewall Policy', moduleId: 'm', attributes: { default_action: 'deny' }, platformAttributes: { default_action: 'deny' } }],
+      ...over,
+    }, null, 2))
+  }
+
+  it('credits a boundary\'s control to its direct children only, and only a control on the platform with a stated value', async () => {
+    await writeModel(manifest, {
+      defaultBoundary: {
+        id: 'b-1', name: 'System',
+        boundaries: [{
+          id: 'b-2', name: 'Protected Zone',
+          controls: [{ id: 'ctrl-1', name: 'Firewall' }],
+          components: [{ id: 'c-1', name: 'App Server', classData: { id: 'cls-1', name: 'App' } }],
+          boundaries: [{ id: 'b-3', name: 'Inner', components: [{ id: 'c-2', name: 'Worker', classData: { id: 'cls-1', name: 'App' } }] }],
+        }],
+      },
+    })
+    await writeComponentAttrs('c-1', {})
+    await writeComponentAttrs('c-2', {})
+    const rate = async () => ((await validateModelTool.run({ action: 'quality', directory_path: tmpDir }, context)).data as any).factors.control_coverage_rate
+    // The headline says the score is approximate once a control was judged offline, counted or not.
+    expect(((await validateModelTool.run({ action: 'quality', directory_path: tmpDir }, context)).data as any).approximate).toEqual({ reason: 'controls_offline' })
+    // A reference with no library file credits nothing, and the note says it is assigned, not yet counted.
+    expect((await rate()).value).toBe(0)
+    expect((await rate()).note).toMatch(/^Controls are assigned, but none counts yet/)
+    // On the platform with a stated value: the direct child, not the grandchild.
+    await writeControl('ctrl-1')
+    expect((await rate()).value).toBe(0.5)
+    expect((await rate()).note).toMatch(/^Approximate/)
+    // Not yet on the platform, tombstoned, or with nothing stated there: nothing.
+    // A malformed file counts for nothing, and never breaks the score.
+    for (const over of [{ lifecycle: 'greenfield' }, { lifecycle: 'tombstoned' }, { classes: [{ classId: 'c', className: 'C', moduleId: 'm', attributes: { a: 'x' }, platformAttributes: { a: null, b: '', c: [] } }] }, { classes: {} }, { classes: [null] }, { classes: [{ platformAttributes: 'x' }] }]) {
+      await writeControl('ctrl-1', over)
+      expect((await rate()).value, JSON.stringify(over)).toBe(0)
+    }
+  })
+
   it('should inherit control coverage from parent boundary', async () => {
     await writeModel(manifest, {
       defaultBoundary: {
@@ -522,11 +564,18 @@ describe('Control Coverage', () => {
         }]
       }
     })
+    await writeControl('ctrl-1')
     await writeComponentAttrs('c-1', {})
 
     const result = await validateModelTool.run({ action: 'quality', directory_path: tmpDir }, context)
     const data = result.data as any
     expect(data.factors.control_coverage_rate.value).toBeGreaterThan(0)
+  })
+
+  it('carries no approximate flag when the model names no control', async () => {
+    await writeModel(manifest, { defaultBoundary: { id: 'b-1', name: 'System', components: [{ id: 'c-1', name: 'App', classData: { id: 'cls-1', name: 'App' } }] } })
+    await writeComponentAttrs('c-1', {})
+    expect((await validateModelTool.run({ action: 'quality', directory_path: tmpDir }, context)).data).not.toHaveProperty('approximate')
   })
 
   it('should count mixed attribute + formal coverage (max rule)', async () => {
@@ -546,6 +595,7 @@ describe('Control Coverage', () => {
       }
     })
     // c-1: covered by boundary controls (Tier 2)
+    await writeControl('ctrl-1')
     await writeComponentAttrs('c-1', {})
     // c-2: covered by attributes (Tier 1)
     await writeComponentAttrs('c-2', { encryption_in_transit: 'TLS 1.3' })
@@ -731,7 +781,7 @@ describe('Control Coverage', () => {
     const manifest = { schemaVersion: '2.0.0', format: 'split', model: { id: null, name: 'Test', defaultBoundaryId: 'b-1' } }
     const structure = { defaultBoundary: { id: 'b-1', name: 'System', components: [{ id: 'c-1', name: 'App' }] } }
     const items = [
-      { id: 'd-1', name: 'Login', classData: { id: 'a6406f69-a0ec-48c9-a9dd-27b3c03bbda8', name: 'User Credentials' } },
+      { id: 'd-1', name: 'Login', classData: { id: 'k-creds', name: 'User Credentials', module: { id: 'mod-general', name: 'dethernety-general' } } },
       { id: 'd-2', name: 'Cloud key', classData: { id: 'x-1', name: 'Agent Credential' } },
       { id: 'd-3', name: 'Answered', classData: { id: 'x-2', name: 'API Keys' }, is_credential: false },
       { id: 'd-4', name: 'Orders', classData: { id: 'x-3', name: 'Customer & Personal Data' } },
@@ -740,7 +790,7 @@ describe('Control Coverage', () => {
     await writeModel(manifest, structure, [], items)
     const withHints = (await validateModelTool.run({ action: 'quality', directory_path: tmpDir }, context)).data as any
     expect(withHints.credential_hints).toEqual([
-      { id: 'd-1', name: 'Login', class: 'User Credentials', reason: 'class-id' },
+      { id: 'd-1', name: 'Login', class: 'User Credentials', reason: 'stock-class' },
       { id: 'd-2', name: 'Cloud key', class: 'Agent Credential', reason: 'class-name' },
     ])
 

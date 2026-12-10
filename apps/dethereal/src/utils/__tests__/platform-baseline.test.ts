@@ -31,6 +31,28 @@ const changedFields = (before: SplitModel, after: SplitModel) =>
   platformChanges('verified', fingerprintSplitModel(before), fingerprintSplitModel(after), { includeAdded: true, scope: MODEL_SCOPE })
 
 describe('platform fingerprints', () => {
+  it('prints an answer entry with no answer as no entry: the platform holds none for it', () => {
+    const without = clone(richExport()) as any
+    delete without.attributes.components['c-web']
+    const empty = clone(richExport()) as any
+    empty.attributes.components['c-web'].attributes = {}
+    const nulls = clone(richExport()) as any
+    nulls.attributes.components['c-web'].attributes = { tls: null }
+    const none = fingerprintSplitModel(without)['c-web']!.f.attributes
+    expect(fingerprintSplitModel(empty)['c-web']!.f.attributes).toBe(none)
+    expect(fingerprintSplitModel(nulls)['c-web']!.f.attributes).toBe(none)
+  })
+
+  it('prints an entry with an answer with its class: another class is another print', () => {
+    const answered = fingerprintSplitModel(clone(richExport()) as any)['c-web']!.f.attributes
+    const without = clone(richExport()) as any
+    delete without.attributes.components['c-web']
+    expect(answered).not.toBe(fingerprintSplitModel(without)['c-web']!.f.attributes)
+    const other = clone(richExport()) as any
+    other.attributes.components['c-web'].classData = { id: 'cls-other' }
+    expect(fingerprintSplitModel(other)['c-web']!.f.attributes).not.toBe(answered)
+  })
+
   it('covers every element, the default boundary and the model itself', () => {
     const prints = fingerprintSplitModel(richExport())
     expect(Object.keys(prints).sort()).toEqual([MODEL_ELEMENT_ID, 'b-dmz', 'b-root', 'c-db', 'c-web', 'd-1', 'd-2', 'f-1'].sort())
@@ -58,7 +80,6 @@ describe('platform fingerprints', () => {
     b.dataItems[0].regulatory_flags.reverse()
     b.attributes.components['c-web'].modifiedAt = 't2'
     b.attributes.components['c-web'].elementName = 'Renamed in the bag'
-    b.attributes.dataItems['d-1'].attributes = { retention: '5y' }
     b.dataFlows[0] = { ...b.dataFlows[0] }
     expect(changedFields(a, b)).toEqual([])
   })
@@ -69,6 +90,7 @@ describe('platform fingerprints', () => {
       ['controls', (m) => { m.structure.defaultBoundary.boundaries[0].components[0].controls.push({ id: 'ctl-3' }) }, 'c-web', ['controls']],
       ['data items', (m) => { m.dataFlows[0].dataItemIds = [] }, 'f-1', ['data_items']],
       ['attributes', (m) => { m.attributes.components['c-web'].attributes.tls = false }, 'c-web', ['attributes']],
+      ['data item answers', (m) => { m.attributes.dataItems['d-1'].attributes = { retention: '5y' } }, 'd-1', ['item_attributes']],
       ['class', (m) => { m.structure.defaultBoundary.components[0].classData = { id: 'cls-db' } }, 'c-db', ['properties']],
       ['parent', (m) => {
         const [web] = m.structure.defaultBoundary.boundaries[0].components.splice(0, 1)

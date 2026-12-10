@@ -869,25 +869,25 @@ prompts:
     mandatory: true
     when: at the end of each part of an interview, before its writes
     after: nothing; the bullets are the question's own text
-    decides: the corrections applied before the part's elements, classes, zones or floor values are written
+    decides: the corrections applied before the part's elements, classes, zones or answers are written
     free_text: true
-    requires: ["at most six plain bullets", "Still open:", "What's wrong or missing?"]
+    requires: ["at most six plain bullets", "at most 120 words", "Never cut, even past the 120 words", "Still open:", "What's wrong or missing?"]
   - id: interview-defaults
     skill: interview
     mandatory: true
-    when: in the floor part, when the floor fields of a group of elements have vendor defaults with a stated basis
+    when: in Part 5, before the checks, when check lines have provider defaults with a stated basis
     after: nothing; the numbered defaults are the question's own text
-    decides: which proposed defaults are written, each with its basis in the element's description; only encryption at rest, and transit the provider enforces
+    decides: which proposed defaults are answered on their check lines, each with its basis in the element's description; only encryption at rest, and transit the provider enforces
     free_text: true
     requires: ["with its basis", "provider default, not checked", "aren't sure of"]
-  - id: interview-faster
+  - id: interview-stop
     skill: interview
     mandatory: true
-    when: only after the person asks to go faster, in any part
-    after: how many settings on how many parts are left
-    decides: whether the rest is asked in more short lists, or put unasked on a role's part of the forwarded list; a reply naming short lists, a hedge or a dismissal is more short lists
-    options: [more short lists, put them on the list]
-    requires: ["short lists", "Not asked in the interview", "leaves them open"]
+    when: once per interview, when Part 5's checks are announced, never before the plan has given them; not asked when it gives none
+    after: the checks' announcement, about N yes/no questions in up to 4 messages, and what else is left of the part
+    decides: whether the checks are asked now, the interview pauses, or they are handed to a role; a dismissal or a hedge is now
+    options: [now, later, hand them to <role>]
+    requires: ["now", "later", "hand them to"]
   - id: interview-two-statements
     skill: interview
     mandatory: true

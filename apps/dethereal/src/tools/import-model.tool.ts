@@ -50,10 +50,15 @@ import { settlementOn } from '../utils/settlement-switch.js'
 import { MODEL_REF_ID } from '../utils/gates.js'
 import { canonicalJson } from '../utils/canonical-json.js'
 import { controlResolutionRefusal } from './create-model.tool.js'
+import { rememberFolder } from '../utils/platform-settings.js'
+import { appliedFolderId, checkFolderChoice, folderChoiceFromInputs, folderRefused, materialiseFolder, type FolderRow, type FolderUse } from './list-folders.tool.js'
 
 const InputSchema = z.object({
   directory_path: z.string().describe('Path to the model directory to import'),
-  folder_id: z.string().optional().describe('Optional folder ID to organize the imported model'),
+  folder_id: z.string().max(256).optional().describe('An existing folder to put the model in, by its id from list_folders; give folder_name with it'),
+  folder_name: z.string().max(1000).optional().describe('The name of the folder folder_id names, as list_folders gives it'),
+  new_folder_name: z.string().max(1000).optional().describe('A folder to put the model in, by name: used if one of exactly that name exists there, otherwise created'),
+  parent_folder_id: z.string().max(256).optional().describe('With new_folder_name: the folder it goes in (default: the top level)'),
   create_backup: z.boolean().optional().describe('Create a timestamped backup of the directory before import (default: true)'),
   disable_source_file_update: z.boolean().optional().describe('Disable automatic update of the source files with server-generated IDs (default: false)')
 })
@@ -78,6 +83,10 @@ interface ImportOutput {
   settlement_registration?: Registration
   /** The module list sent (derived: manifest.json's, the scope's activeModules and the classes' modules); `before` when manifest.json was rewritten */
   manifest_modules: { after: ModuleRef[]; before?: unknown }
+  /** The folder the model went into (or was meant for, on a failure after it was made), and whether this call made it */
+  folder?: FolderUse
+  /** With a new folder created: folders of a close name there, in case one was meant */
+  folder_nearest?: FolderRow[]
 }
 
 /** Every controls list of a model, keyed by its group and the id a push reports it under. */
@@ -139,6 +148,9 @@ export class ImportModelTool extends ClientDependentTool<ImportInput, ImportOutp
   async execute(input: ImportInput, context: ToolContext): Promise<ToolResult<ImportOutput>> {
     const config = getConfig()
     const createBackup = input.create_backup !== false
+    // The folder this call put the model in, or made for it: named on every exit after it exists.
+    let folder: FolderUse | undefined
+    const withFolder = <T extends object>(data: T | undefined): T => ({ ...(data ?? ({} as T)), ...(folder ? { folder } : {}) })
 
     try {
       if (!context.apolloClient) {
@@ -147,6 +159,10 @@ export class ImportModelTool extends ClientDependentTool<ImportInput, ImportOutp
           error: 'Apollo client not available. Please ensure you are authenticated.'
         }
       }
+
+      // The folder inputs, checked locally before anything else.
+      const folderInput = folderChoiceFromInputs(input)
+      if ('refusal' in folderInput) return folderRefused(folderInput.refusal)
 
       // Validate path confinement
       input.directory_path = await validatePathConfinement(input.directory_path)
@@ -186,6 +202,11 @@ export class ImportModelTool extends ClientDependentTool<ImportInput, ImportOutp
       const pushGate = await directoryPushRefusal(input.directory_path, splitModel, { settlement: context.settlement })
       if (pushGate) return { success: false, error: pushGate }
 
+      // The folder, checked against the platform's list before the backup; a new one is made last, before the import.
+      const checkedFolder = folderInput.choice ? await checkFolderChoice(context.apolloClient, folderInput.choice) : null
+      if (checkedFolder && 'refusal' in checkedFolder) return folderRefused(checkedFolder.refusal)
+      const folderNearest = checkedFolder && 'create' in checkedFolder && checkedFolder.nearest.length > 0 ? checkedFolder.nearest : undefined
+
       let backupPath: string | undefined
 
       // Create backup before processing
@@ -217,11 +238,17 @@ export class ImportModelTool extends ClientDependentTool<ImportInput, ImportOutp
 
       debugLog(config, `Importing model: ${splitModel.manifest.model.name}`)
 
+      if (checkedFolder) {
+        const made = await materialiseFolder(context.apolloClient, checkedFolder, splitModel)
+        if ('refusal' in made) return folderRefused(made.refusal)
+        folder = made.use
+      }
+
       // Use DtImportSplit from dt-core
       const dtImportSplit = new DtImportSplit(context.apolloClient)
 
       const result = await dtImportSplit.importSplitModel(splitModel, {
-        folderId: input.folder_id,
+        folderId: folder?.id,
         // Every push is settled: a control reference links only the control it names beyond doubt.
         controlResolution: 'strict',
         beforeFirstWrite: recordModules,
@@ -230,14 +257,27 @@ export class ImportModelTool extends ClientDependentTool<ImportInput, ImportOutp
         }
       })
 
-      if (modulesRecord?.refusal !== undefined) return { success: false, error: modulesRecord.refusal }
+      if (modulesRecord?.refusal !== undefined) return { success: false, error: modulesRecord.refusal, ...(folder ? { data: withFolder({}) as never } : {}) }
       if (!result.success || !result.model) {
         // Refused before the model existed: say so, with what to fix. A failure after it exists keeps the usual wording.
         const refusal = result.model ? null : controlResolutionRefusal(result.errors)
-        if (refusal) return { success: false, error: refusal.error, data: refusal.data as never }
+        if (refusal) return { success: false, error: refusal.error, data: withFolder(refusal.data) as never }
         return {
           success: false,
-          error: `Import failed: ${result.errors.map((e: { error: string }) => e.error).join(', ')}`
+          error: `Import failed: ${result.errors.map((e: { error: string }) => e.error).join(', ')}`,
+          ...(folder ? { data: withFolder({}) as never } : {}),
+        }
+      }
+
+      // The model is where it was meant to go (a folder deleted since the check leaves it at the top level), and only
+      // then is the folder remembered for this platform.
+      if (folder) {
+        if (appliedFolderId(result.model) !== folder.id) {
+          result.warnings.push('folder_not_applied: the platform did not put the model in the chosen folder (was it deleted?); move it in the platform if needed.')
+        } else {
+          const remembered = await rememberFolder(config.baseUrl, folder.id)
+          if (!remembered.written) result.warnings.push(`The folder was not remembered for the next model (${remembered.problem}).`)
+          else if (remembered.replaced) result.warnings.push('The remembered-folder settings were unreadable, so they were started afresh.')
         }
       }
 
@@ -339,13 +379,16 @@ export class ImportModelTool extends ClientDependentTool<ImportInput, ImportOutp
           ...(settled.status !== 'nothing' ? { settlement_registration: settled } : {}),
           ...(result.resolvedControls ? { resolved_controls: result.resolvedControls } : {}),
           manifest_modules: { after: derivedModules.modules, ...(modulesRecord?.written ? { before: shownModules(modulesBefore) } : {}) },
+          ...(folder ? { folder } : {}),
+          ...(folderNearest ? { folder_nearest: folderNearest } : {}),
         }
       }
 
     } catch (error) {
       return {
         success: false,
-        error: error instanceof Error ? error.message : 'Import failed'
+        error: error instanceof Error ? error.message : 'Import failed',
+        ...(folder ? { data: withFolder({}) as never } : {}),
       }
     }
   }

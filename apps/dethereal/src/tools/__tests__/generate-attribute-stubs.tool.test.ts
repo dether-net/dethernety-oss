@@ -262,6 +262,7 @@ describe('GenerateAttributeStubsTool', () => {
     mockGetClassById.mockResolvedValue({
       id: classId,
       name: 'Redis',
+      category: 'Data Storage',
       template: makeClassTemplate({
         requirepass_present: { type: 'boolean', default: false },
         tls_enabled: { type: 'boolean' },
@@ -300,6 +301,8 @@ describe('GenerateAttributeStubsTool', () => {
     expect(cache.classId).toBe(classId)
     expect(cache.className).toBe('Redis')
     expect(cache.classType).toBe('component')
+    // The platform's export leaves the category out of the model's class data: the cache keeps it.
+    expect(cache.category).toBe('Data Storage')
     expect(cache.template).toBeDefined()
 
     // Verify template field manifest

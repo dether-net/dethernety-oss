@@ -14,7 +14,7 @@ import { z } from 'zod'
 // calls that take no mode read it from the environment (the tool list when it loads), hence before any import.
 vi.hoisted(() => { delete process.env.DETHEREAL_SETTLEMENT })
 
-const { settlementEnvProblem, settlementOn, shippedToolNames } = await import('../utils/settlement-switch.js')
+const { settlementEnvProblem, settlementOn, SETTLEMENT_ONLY_TOOLS } = await import('../utils/settlement-switch.js')
 const { directoryPushRefusal } = await import('../utils/gates.js')
 const { modelStateTool } = await import('../tools/model-state.tool.js')
 const { modelStatePruneTool } = await import('../tools/model-state-prune.tool.js')
@@ -123,7 +123,8 @@ describe('the tool list', () => {
     const off = (await import('../tools/index.js')).allTools.map((t) => t.name)
     expect(off).not.toContain('model_state_settle')
     expect(off).toContain('model_state_prune')
-    expect([...off].sort()).toEqual(shippedToolNames().sort())
+    // With placeholders, the unserved manifest tools are listed too; the settlement's tool is still left out.
+    expect([...off].sort()).toEqual(manifestToolNames().filter((t) => !SETTLEMENT_ONLY_TOOLS.includes(t)).sort())
     vi.stubEnv('DETHEREAL_SETTLEMENT', 'on')
     vi.resetModules()
     const on = (await import('../tools/index.js')).allTools.map((t) => t.name)

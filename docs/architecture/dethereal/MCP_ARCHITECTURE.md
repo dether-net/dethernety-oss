@@ -1435,7 +1435,7 @@ Search and browse ATT&CK techniques, tactics, and mitigations (D26); resolve an 
 
 | Action | dt-core Method | Required Params | Notes |
 |--------|---------------|-----------------|-------|
-| `search` | `findMitreAttackTechniques` | `query` | Matched on the platform as a technique-name `contains` filter. Returns at most 20, with `total` and `truncated`. |
+| `search` | `findMitreAttackTechniques` (by node id) | `query` | Matched in the server against technique names, in any case and as plain text, since the platform's name filter is case-sensitive. Names only, not descriptions. Returns at most 20, with `total` and `truncated`. |
 | `tactics` | `getMitreAttackTactics` | -- | Returns all 15 tactics. |
 | `techniques_by_tactic` | `getMitreAttackTactics`, then `getMitreAttackTechniquesByTactic` | `tactic_id`: the ATT&CK tactic id (e.g., "TA0008") | The platform selects a tactic by its node id, so the ATT&CK id is looked up among the platform's tactics first (a node id is still accepted). Returns `{ techniques, tactic_id }`, with the ATT&CK id. An unknown tactic is refused (`Tactic … not found`), not answered with an empty list. |
 | `technique` | `getMitreAttackTechnique` | `attack_id` (e.g., "T1190") | Anti-hallucination guardrail: validates technique exists before annotating. |

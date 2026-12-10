@@ -3,7 +3,8 @@
  * and leaves the details to workspace_status; and what it says of the settlement.
  */
 import { describe, it, expect } from 'vitest'
-import { renderSessionStart, SETTLED_WHILE_ON, SETTLEMENT_ON_LINE, SETTLEMENT_SET_NOT_ON_LINE } from '../session-start.js'
+import { INTERVIEW_FORM_LINES, renderSessionStart, SETTLED_WHILE_ON, SETTLEMENT_ON_LINE, SETTLEMENT_SET_NOT_ON_LINE } from '../session-start.js'
+import { FORM_ANSWER, FORM_READ_BACK } from '../../interview/turn/form.js'
 import { collectWorkspaceStatus } from '../../tools/workspace-status.tool.js'
 import { settlementEnvProblem } from '../../utils/settlement-switch.js'
 import type { WorkspaceStatus } from '../../tools/workspace-status.tool.js'
@@ -110,6 +111,14 @@ describe('session-start banner: the settlement', () => {
       else process.env.DETHEREAL_SETTLEMENT = before
     }
     expect(bannerText(bannerFor('off', 'ENRICHING'), 'startup')).not.toContain(SETTLEMENT_SET_NOT_ON_LINE)
+  })
+
+  it('says the interview\'s two message forms after a compaction, word for word as every turn\'s `form`', () => {
+    const text = bannerText(bannerFor('off', 'DISCOVERED', { interviewOpen: true }), 'compact')
+    expect(INTERVIEW_FORM_LINES).toEqual([`  Interview under way. An answer's message: ${FORM_ANSWER}`, `  A part's read-back: ${FORM_READ_BACK}`])
+    expect(text.endsWith(`\n${INTERVIEW_FORM_LINES.join('\n')}`)).toBe(true)
+    expect(bannerText(bannerFor('off', 'DISCOVERED', { interviewOpen: true }), 'startup')).not.toContain('Interview under way')
+    expect(bannerText(bannerFor('off', 'DISCOVERED'), 'compact')).not.toContain('Interview under way')
   })
 
   it('names a model settled with the settlement on when it is now off', () => {

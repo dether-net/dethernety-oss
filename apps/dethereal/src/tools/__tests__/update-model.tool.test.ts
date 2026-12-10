@@ -799,8 +799,8 @@ describe('UpdateModelTool — platform changes since the last pull or push', () 
   }
   /** The platform as the next exports return it: a fresh copy each time, as a real export is. */
   const platformIs = (change?: (m: any) => void) => mockExportModelToSplit.mockImplementation(async () => platform(change))
-  const pull = async () => {
-    platformIs()
+  const pull = async (change?: (m: any) => void) => {
+    platformIs(change)
     const pulled = await exportModelTool.run({ model_id: 'm-1', directory_path: dir, if_exists: 'update' }, contextWithClient)
     expect(pulled.success, JSON.stringify(pulled)).toBe(true)
     expect(pulled.data?.platform_baseline).toBe('recorded')
@@ -972,10 +972,76 @@ describe('UpdateModelTool — platform changes since the last pull or push', () 
     expect(res.data).toMatchObject({ code: 'PLATFORM_CHANGED_SINCE_SYNC', changed_ids: ['c-web'] })
   })
 
-  it("refuses on a data item's attributes only in update_attributes, never here: update_model does not write them", async () => {
+  it("refuses when a data item's answers changed on the platform, before writing anything: it writes them too", async () => {
     await pull()
     platformIs((m) => { m.attributes.dataItems['d-1'].attributes = { retention: 'colleague' } })
+    const before = await snapshot(parent)
     const res = await push()
-    expect(res.success, JSON.stringify(res)).toBe(true)
+    expect(res.success).toBe(false)
+    expect(res.data).toMatchObject({
+      code: 'PLATFORM_CHANGED_SINCE_SYNC',
+      changes: [{ id: 'd-1', kind: 'data_item', change: 'modified', fields: ['item_attributes'] }],
+      changed_ids: ['d-1'],
+    })
+    expect(mockUpdateFromSplitModel).not.toHaveBeenCalled()
+    expect(await snapshot(parent)).toEqual(before)
+  })
+
+  /** The first data item with a class, as the platform writes and exports its answers only then. */
+  const DATA_CLASS = { id: 'cls-data', name: 'Data' }
+  const withDataClass = (m: any) => {
+    m.dataItems[0].classData = DATA_CLASS
+    m.attributes.dataItems['d-1'] = { ...m.attributes.dataItems['d-1'], classData: DATA_CLASS }
+  }
+
+  it("refuses a push holding a data item's unanswered field when the platform answered it since", async () => {
+    await pull(withDataClass)
+    // The local file holds the field unanswered (as a stub leaves it); the platform got an answer after the pull.
+    const rel = path.join('attributes', 'dataItems', 'd-1.json')
+    const local = JSON.parse(await fs.readFile(path.join(dir, rel), 'utf8'))
+    local.attributes = { ...local.attributes, owner: null }
+    await fs.writeFile(path.join(dir, rel), JSON.stringify(local, null, 2))
+    platformIs((m) => { withDataClass(m); m.attributes.dataItems['d-1'].attributes = { ...m.attributes.dataItems['d-1'].attributes, owner: 'payments' } })
+    const res = await push()
+    expect(res.success).toBe(false)
+    expect(res.data).toMatchObject({ code: 'PLATFORM_CHANGED_SINCE_SYNC', changed_ids: ['d-1'] })
+    expect(mockUpdateFromSplitModel).not.toHaveBeenCalled()
+  })
+
+  it('refuses a push holding an unanswered field of a component, boundary or flow when the platform answered it since', async () => {
+    const cases: Array<[string, string, string]> = [['components', 'c-web', 'cipher'], ['boundaries', 'b-dmz', 'egress'], ['dataFlows', 'f-1', 'protocol']]
+    for (const [group, id, field] of cases) {
+      await pull()
+      const rel = path.join('attributes', group, `${id}.json`)
+      const local = JSON.parse(await fs.readFile(path.join(dir, rel), 'utf8'))
+      local.attributes = { ...local.attributes, [field]: null }
+      await fs.writeFile(path.join(dir, rel), JSON.stringify(local, null, 2))
+      platformIs((m) => { m.attributes[group][id].attributes = { ...m.attributes[group][id].attributes, [field]: 'set there' } })
+      const res = await push()
+      expect(res.success, group).toBe(false)
+      expect(res.data, group).toMatchObject({ code: 'PLATFORM_CHANGED_SINCE_SYNC', changes: [{ id, fields: ['attributes'] }], changed_ids: [id] })
+      expect(mockUpdateFromSplitModel, group).not.toHaveBeenCalled()
+    }
+  })
+
+  it("never reads its own write of a data item's answers as a platform change", async () => {
+    // The platform holds what the push wrote: the next export returns the pushed answers.
+    let held: Record<string, unknown> = { retention: '1y' }
+    const live = (m: any) => { withDataClass(m); m.attributes.dataItems['d-1'].attributes = JSON.parse(JSON.stringify(held)) }
+    mockUpdateFromSplitModel.mockImplementation(async (_id: string, split: any) => {
+      held = JSON.parse(JSON.stringify(split.attributes.dataItems['d-1'].attributes))
+      return { ...okResult, idMapping: new Map() }
+    })
+    await pull(live)
+    const rel = path.join('attributes', 'dataItems', 'd-1.json')
+    const local = JSON.parse(await fs.readFile(path.join(dir, rel), 'utf8'))
+    local.attributes = { ...local.attributes, retention: '2y' }
+    await fs.writeFile(path.join(dir, rel), JSON.stringify(local, null, 2))
+    for (const round of [1, 2]) {
+      const res = await push()
+      expect(res.success, `push ${round}: ${JSON.stringify(res)}`).toBe(true)
+    }
+    expect(held).toMatchObject({ retention: '2y' })
+    expect(mockUpdateFromSplitModel).toHaveBeenCalledTimes(2)
   })
 })

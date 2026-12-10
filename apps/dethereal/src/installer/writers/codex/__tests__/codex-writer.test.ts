@@ -113,8 +113,10 @@ afterAll(async () => {
   await fs.chmod(root, 0o700)
   if (process.env.KEEP_CODEX_WRITER) return
   await fs.rm(root, { recursive: true, force: true }).catch(async () => {
-    // runtime copies are read-only
-    await fs.chmod(root, 0o700)
+    // A read-only copy inside stops the removal: make all of it writable, then remove it again.
+    const { execFileSync } = await import('node:child_process')
+    execFileSync('chmod', ['-R', 'u+w', root])
+    await fs.rm(root, { recursive: true, force: true })
   })
 })
 

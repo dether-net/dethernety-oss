@@ -209,8 +209,8 @@ function claudeSummary(scope: ClaudeScope, project: string | undefined, url: str
  * local workflow state, which the server checks.
  */
 const AUTO_PHRASE = 'read-only tools and the ones whose changes the server checks'
-const AUTO_TOOLS = TOOL_MANIFEST.filter((t) => t.approval === 'auto').map((t) => t.name).sort()
-const PROMPT_TOOLS = TOOL_MANIFEST.filter((t) => t.approval === 'prompt').map((t) => t.name).sort()
+const AUTO_TOOLS = TOOL_MANIFEST.filter((t) => t.approval === 'auto' && !t.unserved).map((t) => t.name).sort()
+const PROMPT_TOOLS = TOOL_MANIFEST.filter((t) => t.approval === 'prompt' && !t.unserved).map((t) => t.name).sort()
 const PROMPT_COUNT = PROMPT_TOOLS.length
 // "The other N tools" holds only while every tool either runs without asking or asks: a third approval fails to compile here.
 const _approvals: Record<(typeof TOOL_MANIFEST)[number]['approval'], true> = { auto: true, prompt: true }

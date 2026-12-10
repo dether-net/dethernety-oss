@@ -25,7 +25,7 @@ const ENV_ALLOW: ReadonlySet<string> = new Set([
   'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'http_proxy', 'https_proxy', 'no_proxy', 'NODE_EXTRA_CA_CERTS', 'SSL_CERT_FILE', 'SSL_CERT_DIR',
 ])
 const MAX_BYTES = 1024 * 1024
-const MAX_LINE = 64 * 1024
+const MAX_LINE = 256 * 1024
 const DEFAULT_TIMEOUT_MS = 20_000
 const AUTH_WAIT_MS = 10_000
 const AUTH_POLL_MS = 250

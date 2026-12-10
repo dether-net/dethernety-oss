@@ -182,7 +182,7 @@ export function fillPlugin(template: string, execPath: string, entry: string, ur
     throw new OpenCodeRefusal('bundle_invalid', "The runtime's OpenCode plugin is not the one this installer fills in.")
   }
   const out = template.replace(node, () => JSON.stringify(execPath)).replace(runtime, () => JSON.stringify(entry)).replace(platform, () => JSON.stringify(url))
-  if (/<node-abs>|<runtime>|<ask-tools>|<platform-url>/.test(out)) throw new OpenCodeRefusal('bundle_invalid', "The runtime's OpenCode plugin has a placeholder left.")
+  if (/<node-abs>|<runtime>|<ask-tools>|<own-tools>|<platform-url>/.test(out)) throw new OpenCodeRefusal('bundle_invalid', "The runtime's OpenCode plugin has a placeholder left.")
   return out
 }
 

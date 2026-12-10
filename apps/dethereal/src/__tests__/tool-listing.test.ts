@@ -15,6 +15,7 @@ const REQUIRES_USER = [
   'create_threat_model',
   'manage_dispositions',
   'manage_hidden_edges',
+  'interview_save',
 ]
 
 // Prompted tools that stay unflagged: each asks under the harness's own rules, and the

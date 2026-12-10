@@ -67,7 +67,7 @@ Three factors determine the path: **platform reachability**, **`rank` outcome**,
 
 **Offline ≠ blocked.** "Platform unreachable" only means `rank` cannot pre-suggest matches and `push` cannot persist right now. Offline, a boundary's controls are recorded by name (Path 3, as the table says) and promoted to Path 1 or 2 when the control pass runs online again. Online, choose Path 2 (file-first) whenever attributes matter and the element has a class: the `controls/<temp-id>.json` is authored locally and the platform Control is created at the next `{{cmd:sync}} push`, as part of the journal-backed greenfield promotion of the control library. Choose Path 3 only when the element has no class **and** you expect a Control of that exact name to already exist in the library — Path 3 creates nothing.
 
-**Offline coverage is assignment, not mitigation.** {{tool:validate_model_json}} (`action: 'coverage'`) run offline reports **assignment coverage** — which exposures have a control assigned to their element — and tags the result `coverage_kind: "assignment-heuristic"`. A control with zero countermeasures still counts. Never report an offline "N/N, 100%" result as "N exposures mitigated"; label it "assignment coverage (offline heuristic)". Real mitigation coverage requires the platform's MITRE-chain analysis (`model_id` + auth).
+**Offline coverage is assignment, not mitigation.** {{tool:validate_model_json}} (`action: 'coverage'`) run offline reports **assignment coverage** — which exposures have a control assigned to their element — and tags the result `coverage_kind: "assignment-heuristic"`. Offline, a control counts only when its library file is there, it is on the platform, and at least one of its class entries holds a stated value; it then credits what the platform would credit (What a control credits). The count is approximate, as of the last sync: a stated value is not told secure from insecure. Relay the result's `controls_note` with it. Never report an offline "N/N, 100%" result as "N exposures mitigated"; label it "assignment coverage (offline, approximate)". Real mitigation coverage requires the platform's MITRE-chain analysis (`model_id` + auth).
 
 **Push-failure recovery (sanctioned path).** A `push-greenfield` that fails at the per-class `setInstantiationAttributes` step leaves the control at `lifecycle: "partially-pushed"` — the local file is preserved, with the instantiation attributes intact, precisely so the push can be resumed. Recover in one of two ways, never by deleting and recreating:
 
@@ -161,6 +161,10 @@ Decide where to write control references based on what the control protects:
 | SIEM, monitoring | Boundary or component | Depends on coverage scope |
 
 For boundary-scoped controls, write to the boundary's `controls[]` — not to each component individually. This avoids stale fan-out when components are added later.
+
+**What a control credits.** The platform credits a control to the element it is on; on a boundary, to that boundary's direct children (its components and the boundaries directly inside it), never to anything nested deeper; on a flow or a data item, to that flow or item only. Say it once, in the operator's terms, when a placement leaves a part uncredited:
+- a WAF placed on a gateway component, not on the boundary that holds the applications: the applications behind it get no credit from it — to credit them, place it on that boundary;
+- a service identity (mTLS, a service mesh) placed on flows: the flows are credited, the services at their ends are not.
 
 A data item's `controls[]` follows a different push rule from an element's: a present list (including `[]`) replaces the item's controls, and an absent key leaves them as they are. Remove a data-item control by writing the list without it, never by deleting the key.
 

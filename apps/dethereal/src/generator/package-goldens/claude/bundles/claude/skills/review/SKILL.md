@@ -22,7 +22,7 @@ Read `manifest.json`, `structure.json`, `dataflows.json` and `data-items.json` f
 Render every part below as markdown in your answer — a table stays a table, never a count or a one-line summary. Run the tools in this order: `mcp__plugin_dethereal_dethereal__validate_model_json` with `action: 'validate'`, then `'gates'`, then `'quality'`, then `'zoning'` (each with `directory_path`), then `mcp__plugin_dethereal_dethereal__workspace_status` with `directory_path` for the model's state and readiness.
 
 1. **Gates** — render them exactly as Gate Verdicts says: every verdict, failing check, waiver and the Gate 3 report and `limit` sentence come from the tool, never from you.
-2. **Quality** — `quality_score` with its `label` (Starting, In Progress, Good, Comprehensive), then one table row per factor:
+2. **Quality** — `quality_score` with its `label` (Starting, In Progress, Good, Comprehensive) — and, when the result has `approximate`, "(approximate: controls counted offline)" after it — then one table row per factor:
 
    | Factor | Score | Weight | Contribution |
    |---|---|---|---|

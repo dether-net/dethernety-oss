@@ -50,6 +50,7 @@ import {
   uncachedClasses,
 } from '../utils/gates.js'
 import { deleteDetherealFile, readRepoJson, readState, StateFileError, updateState, type ModelState } from '../utils/state-store.js'
+import { LockBusyError } from '../utils/file-lock.js'
 import {
   LOOP_BACK_LIMITS, UNREADABLE_MESSAGE, armedRecord, clearLoopBack, evaluate, readLoopBack, reasonProblem, tally, writeLoopBack,
 } from '../utils/loop-back.js'
@@ -505,15 +506,77 @@ function queue(stale: string[], add: readonly string[], a: Assessment): { stale:
  * write through here.
  */
 export async function writeStateChecked(dir: string, before: ModelState | null, next: (s: ModelState) => ModelState,
-  options: { create?: boolean } = {}): Promise<ModelState> {
+  options: { create?: boolean; waitMs?: number } = {}): Promise<ModelState> {
   const expected = before ?? {}
   const stored = await updateState(dir, (current) => {
     if (!isDeepStrictEqual(current, expected)) throw new Refusal('the state changed while this call was checking the model; retry', { codes: ['state_changed'] })
     const out = next(current)
     return { ...out, revision: nextRevision(current), lastModified: new Date().toISOString() }
-  }, { createIfMissing: options.create ?? false })
+  }, { createIfMissing: options.create ?? false, ...(options.waitMs !== undefined ? { lock: { waitMs: options.waitMs } } : {}) })
   if (!stored) throw new Refusal('the model has no workflow state yet: transition to SCOPE_DEFINED, or merge_pulled after a pull', { codes: ['no_state'] })
   return stored
+}
+
+// =============================================================================
+// A forward step, for a server-side caller
+// =============================================================================
+
+export type ForwardRefusal = 'no_state' | 'invalid_current_state' | 'not_forward_target' | 'not_next_state' | 'unreadable' | 'content_floor' | 'busy' | 'state_changed'
+
+/** The states a forward step may reach: REVIEWED has its own gates, and the first two states are set-up's. */
+const FORWARD_TARGETS: ReadonlySet<ModelStateName> = new Set(['DISCOVERED', 'STRUCTURE_COMPLETE', 'ENRICHING'])
+
+/**
+ * One forward step of the workflow state, as `model_state`'s `transition` makes it with no `add`, `mode`,
+ * `quick_through` or `commit`: the same rules (the next state only, `DISCOVERED` skippable from `SCOPE_DEFINED`; from
+ * `STRUCTURE_COMPLETE` on, a readable model whose content supports it), the same write (the milestones, the queued
+ * stale ids kept, a quick model's mark kept), with every refusal as a code. `input`: the model as the caller already
+ * read it, so no second evaluation; `waitMs` bounds the wait for the state's lock. A state already there or past it is
+ * left alone.
+ */
+export async function transitionForward(
+  dir: string,
+  to: ModelStateName,
+  options: { input?: GateInput; waitMs?: number; settlement?: SettlementMode } = {},
+): Promise<{ ok: true; from: ModelStateName; to: ModelStateName; unchanged?: true } | { ok: false; refusal: ForwardRefusal }> {
+  if (!FORWARD_TARGETS.has(to)) return { ok: false, refusal: 'not_forward_target' }
+  try {
+    const before = await readState(dir)
+    const claimed = claimedOf(before)
+    if (claimed === null) return { ok: false, refusal: before ? 'invalid_current_state' : 'no_state' }
+    if (rank(to) <= rank(claimed)) return { ok: true, from: claimed, to: claimed, unchanged: true }
+    const skipDiscovered = claimed === 'SCOPE_DEFINED' && to === 'STRUCTURE_COMPLETE'
+    if (rank(to) !== rank(claimed) + 1 && !skipDiscovered) return { ok: false, refusal: 'not_next_state' }
+    if (rank(to) >= rank('STRUCTURE_COMPLETE')) {
+      let input = options.input
+      if (!input) {
+        try {
+          input = await loadGateInput(dir, { settlement: options.settlement })
+        } catch {
+          return { ok: false, refusal: 'unreadable' }
+        }
+      }
+      if (rank(inferContentState(input)) < rank('STRUCTURE_COMPLETE')) return { ok: false, refusal: 'content_floor' }
+    }
+    const stale = normaliseStale(before!.staleElements).ids
+    await writeStateChecked(dir, before, (s) => ({
+      ...s,
+      currentState: to,
+      completedStates: ordered([
+        ...completedList(s.completedStates),
+        ...(claimed !== 'ENRICHING' ? [claimed] : []),
+        ...(to !== 'ENRICHING' ? [to] : []),
+      ]),
+      staleElements: stale,
+    }), { ...(options.waitMs !== undefined ? { waitMs: options.waitMs } : {}) })
+    return { ok: true, from: claimed, to }
+  } catch (err) {
+    if (err instanceof LockBusyError) return { ok: false, refusal: 'busy' }
+    if (err instanceof Refusal && (err.details.codes as string[] | undefined)?.includes('state_changed')) return { ok: false, refusal: 'state_changed' }
+    if (err instanceof Refusal && (err.details.codes as string[] | undefined)?.includes('no_state')) return { ok: false, refusal: 'no_state' }
+    if (err instanceof StateFileError) return { ok: false, refusal: 'unreadable' }
+    throw err
+  }
 }
 
 // =============================================================================
@@ -566,6 +629,11 @@ async function resolveBaseline(dir: string, commit: string | undefined): Promise
 // =============================================================================
 // The tool
 // =============================================================================
+
+/** The workflow state reconciled after the model files were replaced by the platform's (a read or a pull). */
+export function mergePulledState(dir: string, mode: SettlementMode): Promise<Record<string, unknown>> {
+  return new ModelStateTool().mergePulledFor(dir, mode)
+}
 
 export class ModelStateTool extends ClientFreeTool<Input, Record<string, unknown>> {
   readonly name = 'model_state'
@@ -1102,6 +1170,11 @@ export class ModelStateTool extends ClientFreeTool<Input, Record<string, unknown
       ...(warnings.length ? { warnings } : {}),
       ...(dropped ? { stale_dropped_invalid: dropped } : {}),
     })
+  }
+
+  /** `merge_pulled`, for a caller in this process. */
+  mergePulledFor(dir: string, mode: SettlementMode): Promise<Record<string, unknown>> {
+    return this.mergePulled(dir, mode)
   }
 
   private async mergePulled(dir: string, mode: SettlementMode): Promise<Record<string, unknown>> {
