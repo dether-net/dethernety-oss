@@ -9,9 +9,9 @@ tags: ['dethereal', 'plugin', 'claude-code', 'threat-modeling', 'overview']
 
 # Dethereal — Threat Modeling Plugin for Claude Code, Codex and OpenCode
 
-Dethereal is a threat modeling plugin for Claude Code, Codex and OpenCode that guides you through building structured threat models using conversational AI. You describe your system in natural language, and the plugin discovers infrastructure, maps trust boundaries and data flows, places each boundary on a trust gradient with approved channels (see [Boundary Trust Zones](../BOUNDARY_TRUST_ZONES.md)), enriches security attributes, and publishes the model to the Dethernety platform for analysis.
+Dethereal is a threat modeling plugin for Claude Code, Codex and OpenCode that guides you through building structured threat models using conversational AI. You start in one of two ways. With `/dethereal:threat-model`, you run it over your repository or describe your system in natural language, and the plugin discovers infrastructure, maps trust boundaries and data flows, places each boundary on a trust gradient with approved channels (see [Boundary Trust Zones](../BOUNDARY_TRUST_ZONES.md)), enriches security attributes, and publishes the model to the Dethernety platform for analysis. With `/dethereal:interview`, you answer plain-language questions about your system, in any language and with no repository needed, even for a system that is only planned, and it builds a first model from your answers — see [Building a Model by Interview](INTERVIEW.md).
 
-The plugin provides 17 slash commands, 9 specialized AI agents, 42 MCP tools (41 with the default settings), and an 11-step guided workflow that takes you from a system description to an analysis-ready threat model: a quick first pass by default, fully enriched once you deepen it. A per-Control library mirrors the platform's reusable security controls into local files (`controls/<id>.json`) with shared-ownership safety prompts on push — see [Sync and Version Control](SYNC_AND_VERSION_CONTROL.md#shared-ownership-prompts). Once the platform has analysed a model, `/dethereal:triage` puts each finding to you with an AI-assisted proposal and writes your decisions as dispositions only after you approve them — see [Triaging Platform Findings](TRIAGE.md). `/dethereal:hidden-edges` then puts to you the attack paths the platform infers between your components, which no declared flow shows, and adds the ones you accept to the model — see [Reviewing Hidden Edges](HIDDEN_EDGES.md). If you would rather talk than write, `/dethereal:interview` builds a first model from your answers, in any language and with no repository needed — see [Building a Model by Interview](INTERVIEW.md).
+The plugin provides 17 slash commands, 9 specialized AI agents, 42 MCP tools (41 with the default settings), and an 11-step guided workflow that takes you from a system description to an analysis-ready threat model: a quick first pass by default, fully enriched once you deepen it. A per-Control library mirrors the platform's reusable security controls into local files (`controls/<id>.json`) with shared-ownership safety prompts on push — see [Sync and Version Control](SYNC_AND_VERSION_CONTROL.md#shared-ownership-prompts). Once the platform has analysed a model, `/dethereal:triage` puts each finding to you with an AI-assisted proposal and writes your decisions as dispositions only after you approve them — see [Triaging Platform Findings](TRIAGE.md). `/dethereal:hidden-edges` then puts to you the attack paths the platform infers between your components, which no declared flow shows, and adds the ones you accept to the model — see [Reviewing Hidden Edges](HIDDEN_EDGES.md).
 
 **Harnesses:** each status says how far the harness is tested. **Claude Code — Stable:** the main target; the full workflow is tested on every release. **Codex — Experimental:** runs the workflow end to end in our tests; expect rough edges. **OpenCode — Preview:** runs end to end, but in our tests the model can skip a checkpoint question or write a value different from the one you confirmed (see [Known Issues on OpenCode](#known-issues-on-opencode)). Claude Code installs the plugin from the Dethernety marketplace; Codex and OpenCode install it with `dethereal install` — see [Installation](GETTING_STARTED.md#installation). These guides show commands in the Claude Code form (`/dethereal:<command>`); see [Command Reference](COMMAND_REFERENCE.md#slash-command-syntax) for the Codex and OpenCode forms.
 
@@ -31,7 +31,7 @@ OpenCode is in Preview. These issues were seen in our tests; each has a workarou
 
 | Guide | Description |
 |-------|-------------|
-| [Quick Start](QUICK_START.md) | From install to your first threat model, in about 15 minutes |
+| [Quick Start](QUICK_START.md) | From install to your first threat model, from a repository or by interview |
 | [Getting Started](GETTING_STARTED.md) | Installation, authentication, and creating your first model |
 | [Guided Workflow](GUIDED_WORKFLOW.md) | The 11-step threat modeling process from scope to sync |
 | [Building a Model by Interview](INTERVIEW.md) | Build a first model by answering questions about your system, with no repository needed |
@@ -50,10 +50,11 @@ OpenCode is in Preview. These issues were seen in our tests; each has a workarou
 
 ## Quick Start
 
-1. **[Quick Start](QUICK_START.md)** — install, sign in, and build your first model in about 15 minutes
+1. **[Quick Start](QUICK_START.md)** — install, sign in, and build your first model, from a repository (about 15 minutes) or by interview
 2. **[Getting Started](GETTING_STARTED.md)** — Install the plugin, connect to your platform, create your first model
 3. **[Guided Workflow](GUIDED_WORKFLOW.md)** — Run `/dethereal:threat-model` to continue your model; a new model is a quick first pass (priority-set enrichment, no Gate 3 review) that you deepen later with `--full`; add `--full` for the full run
-4. **[Model Concepts](MODEL_CONCEPTS.md)** — Understand what the model contains and how quality scoring works
+4. **[Building a Model by Interview](INTERVIEW.md)** — Run `/dethereal:interview` to build a first model from your answers, with no repository needed; you deepen it later with `/dethereal:threat-model --full`
+5. **[Model Concepts](MODEL_CONCEPTS.md)** — Understand what the model contains and how quality scoring works
 
 Coming from Dethereal 0.5.x? See [Upgrading from 0.5.x](GETTING_STARTED.md#upgrading-from-05x). From 0.4.x? See [Upgrading from 0.4.x](GETTING_STARTED.md#upgrading-from-04x).
 
