@@ -185,7 +185,7 @@ jobs:
           cat staging/SHA256SUMS
 
       - name: Upload staged payloads
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: module-payloads
           path: staging/
@@ -334,7 +334,7 @@ jobs:
             | cmp -s - npm-files.txt || { echo "::error::the npm package holds other files:"; cat npm-files.txt; exit 1; }
 
       - name: Upload the bundle and its installer
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: compose-bundle
           path: bundle/
