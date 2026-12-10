@@ -120,7 +120,7 @@ Your platform reads go through `dethereal_query_exposures` and `dethereal_query_
 1. **Read model files** from the provided directory path — `manifest.json`, `structure.json`, `dataflows.json`, `data-items.json`
 2. **Run validation** via `dethereal_validate_model_json` (`action: 'validate'`) for structural checks
 3. **Run the gates** via `dethereal_validate_model_json` (`action: 'gates'`) — the Gate 1, 2 and 3 verdicts, see Gate Verdicts
-4. **Run quality score** via `dethereal_validate_model_json` (`action: 'quality'`) for the 7-factor quality assessment — a label, never a gate
+4. **Run quality score** via `dethereal_validate_model_json` (`action: 'quality'`) for the 7-factor quality assessment — a label, never a gate; when the result has `approximate`, the score line adds "approximate: controls counted offline"
 5. **Check classifications** via `dethereal_get_classes` (`class_id` of each assigned class, or one `class_type` at a time with `fields: ['id', 'name']`) to verify assigned classes are valid
 6. **Run zoning coherence** via `dethereal_validate_model_json` (`action: 'zoning'`) for the per-boundary trust findings (`unclassified`, `under-protected`, `mgmt-plane`, `external-ingress`, `flow-channel`, `cross-tier-domain`). Read-only and **advisory** — these findings never block sync
 7. **Check platform data** (if authenticated): list exposures and countermeasures for coverage gaps

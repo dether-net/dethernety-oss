@@ -234,15 +234,27 @@ export function settlementBlocks(s: Pick<SettlementState, 'baseline' | 'drift'>)
  * for a payload that has no directory yet: then every value is unregistered).
  */
 export async function settlementPushRefusal(dir: string | null, payload: Payload, modelId: string | null = null): Promise<string | null> {
+  return (await settlementPushRefusalDetail(dir, payload, modelId))?.text ?? null
+}
+
+/** The settlement's push refusal with its code: `pointer_unavailable`, `baseline_key_unavailable` or `unregistered_changes`. */
+export async function settlementPushRefusalDetail(
+  dir: string | null,
+  payload: Payload,
+  modelId: string | null = null,
+): Promise<{ text: string; code: 'pointer_unavailable' | 'baseline_key_unavailable' | 'unregistered_changes' } | null> {
   const { drift, baseline } = await payloadDrift(dir, payload, modelId)
   if (baseline?.status === 'unavailable') {
     return baseline.code === 'pointer_unavailable'
-      ? "Push refused: this machine's settlement pointer file cannot be used, so no rollback can be seen and nothing counts as registered (pointer_unavailable). Fix the file beside the key, then push again."
-      : `Push refused: this machine's key cannot be used (${baseline.code}), so no value can be registered (baseline_key_unavailable). Fix the key, then register the values.`
+      ? { code: 'pointer_unavailable', text: "Push refused: this machine's settlement pointer file cannot be used, so no rollback can be seen and nothing counts as registered (pointer_unavailable). Fix the file beside the key, then push again." }
+      : { code: 'baseline_key_unavailable', text: `Push refused: this machine's key cannot be used (${baseline.code}), so no value can be registered (baseline_key_unavailable). Fix the key, then register the values.` }
   }
   if (drift.total > 0) {
-    return `Push refused: ${drift.total} value${drift.total === 1 ? ' is' : 's are'} not registered as the operator's (unregistered_changes). ` +
-      "model_state get with include ['unregistered_rows'] lists the rows; register what the operator confirms with model_state_settle, and move values written on elements themselves into their attribute files."
+    return {
+      code: 'unregistered_changes',
+      text: `Push refused: ${drift.total} value${drift.total === 1 ? ' is' : 's are'} not registered as the operator's (unregistered_changes). ` +
+        "model_state get with include ['unregistered_rows'] lists the rows; register what the operator confirms with model_state_settle, and move values written on elements themselves into their attribute files.",
+    }
   }
   return null
 }

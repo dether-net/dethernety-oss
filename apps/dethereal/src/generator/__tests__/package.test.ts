@@ -301,6 +301,18 @@ describe('the home directory state root', () => {
   })
 })
 
+/** OpenCode's read tool cuts a longer line (`... (line truncated to 2000 chars)`), so the text after it is never read. */
+const READ_LINE_MAX = 2000
+
+describe('the files a skill reads', () => {
+  it.each(GOLDEN_HARNESSES)('%s: no line is longer than a read tool keeps', (harness) => {
+    const files = [...packageGoldenFiles(harness)].filter(([p]) => /\/skills\/[^/]+\/[^/]+\.md$/.test(p))
+    expect(files.length).toBeGreaterThan(20)
+    const long = files.flatMap(([p, text]) => text.split('\n').flatMap((l, i) => (l.length > READ_LINE_MAX ? [`${p}:${i + 1} (${l.length})`] : [])))
+    expect(long).toEqual([])
+  })
+})
+
 describe('secret files', () => {
   it.each(GOLDEN_HARNESSES)('%s: no agent is told to search inside an env file', (harness) => {
     const files = tree(path.join(PACKAGE_GOLDENS, harness))
@@ -850,10 +862,10 @@ describe('the guided threat-model skill', () => {
     for (const w of ['personal', 'customer', 'PII']) expect(named(w), w).toBe(2)
     for (const f of ['PCI cardholder', 'PHI']) expect(regulatoryFlagFloor(f), f).toBe(3)
     // The stock classes' fixed floors agree with the name rule the prose states.
-    const { CLASS_FLOOR_IDS } = await import('../../utils/gates.js')
-    const stock: Record<string, string> = { 'User Credentials': 'a6406f69-a0ec-48c9-a9dd-27b3c03bbda8', 'Authentication Tokens': '2bc04479-7e0c-43f2-88b5-9fe788860642', 'Customer & Personal Data': '7d6f45d4-3b84-49f3-8085-7105b0448706' }
-    expect(Object.keys(CLASS_FLOOR_IDS).sort()).toEqual(Object.values(stock).sort())
-    for (const [name, id] of Object.entries(stock)) expect(classFloor({ id: 'not-a-stock-class', name }, new Map()), name).toBe(CLASS_FLOOR_IDS[id])
+    const { CLASS_FLOORS } = await import('../../utils/gates.js')
+    const stock = ['User Credentials', 'Authentication Tokens', 'Customer & Personal Data']
+    expect(Object.keys(CLASS_FLOORS).sort()).toEqual(stock.map((n) => `dethernety-general/${n}`).sort())
+    for (const name of stock) expect(classFloor({ id: 'not-a-stock-class', name }, new Map()), name).toBe(CLASS_FLOORS[`dethernety-general/${name}`])
     for (const f of ['PII', 'GDPR personal', 'SOX financial', 'CCPA personal']) expect(regulatoryFlagFloor(f), f).toBe(2)
     const registry = parseRegistry(workflow.get(REGISTRY_FILE)!).entries
     expect(registry.find((e) => e.id === 'data-class-confirm')).toBeUndefined()
@@ -1052,10 +1064,13 @@ describe('the guided threat-model skill', () => {
     expect(push).not.toContain('the changes cannot all be named')
   })
 
-  it('on Claude, invokes itself again only after a compaction and otherwise reads one phase file; the other harnesses read the phase file again', () => {
+  it('on Claude, reads its files again after a compaction and invokes itself only when a read is refused; the other harnesses read the phase file again', () => {
     const claude = golden('claude', `${skillDir.claude}/SKILL.md`)
-    expect(claude).toContain('1. After any compaction or summary, invoke this skill again: the `Skill` tool with `skill: "dethereal:threat-model"` and `args: "--phase <phase> <model-path>"`.')
-    expect(claude).toContain("2. Any other entry: read the phase's file only — the others are still in your context. If that read is refused, invoke the skill again as in 1 and read at once.")
+    // Claude Code keeps the skill's text through a compaction; a Skill call would ask the operator to approve it.
+    expect(claude).toContain('1. At the start, in the turn whose invocation started the run, and after any compaction or summary — this skill\'s text is still in the conversation — before any message, read Secret Files, the Model Guidelines, the File Format, Relay and the phase\'s file, in full. Never run this skill again through the `Skill` tool just for a compaction')
+    expect(claude).toContain("2. Any other entry: read the phase's file only — the others are still in your context.")
+    expect(claude).toContain('3. If one of these reads is refused, invoke the skill again: the `Skill` tool with `skill: "dethereal:threat-model"` and `args: "--phase <phase> <model-path>"`, and read at once.')
+    expect(claude).not.toContain('After any compaction or summary, invoke this skill again')
     expect(claude).not.toContain('They can be read only in the turn that invoked the skill')
     expect(frontmatter(claude)['allowed-tools']).toBe('Read(/${CLAUDE_SKILL_DIR}/*.md)')
     for (const harness of ['codex', 'opencode'] as const) {
@@ -3131,12 +3146,15 @@ describe('completeness: classes, credentials, failure modes and document-stated 
     expect(ref).not.toContain('aws_rds_instance')
     const protocol = plain(shared('classification-protocol.md'))
     expect(protocol).toContain('An element {{tool:match_classes}} lists in unmatched_type_only — every candidate it had was a type match, so it has none — is never given a type-match pick')
-    expect(protocol).toContain("list its class_type — or, with none, the call's classLabel type — by module")
+    expect(protocol).toContain("is never given a type-match pick: choose from the reply's type_classes for its class_type. Only with no class_type or no type_classes, list its class_type — or, with none, the call's classLabel type — by module")
+    // the reply lists the type's classes, so the hint is not a reason to page get_classes
+    expect(protocol).not.toContain('as its hint says')
   })
 
   it('reads a row as an exact name only when the match said so, and breaks ties by attack surface, with template keys only on a real tie', () => {
     expect(build()).toContain("A row's confidence reads exact name only when {{tool:match_classes}} returned exact_name for it. An element in its unmatched_type_only is never given a type-match pick")
-    expect(build()).toContain("and propose from what that finds, the scout's class, when it differs, beside it.")
+    expect(build()).toContain("is never given a type-match pick: propose from the reply's type_classes for its class_type, the scout's class, when it differs, beside it. Only with no class_type or no type_classes, list its class_type")
+    expect(build()).not.toContain('as its hint says')
     expect(build()).not.toContain('its attribute schema is more specific')
     for (const text of [build(), plain(shared('classification-protocol.md')), plain(shared('scout-reference.md'))]) {
       expect(text).toContain(TIE)
@@ -3254,5 +3272,30 @@ describe('one combined check per step', () => {
       expect(text, f).not.toContain("action: 'zoning'")
       expect(text, f).not.toContain("action: 'mode'")
     }
+  })
+})
+
+describe('what a control credits, and the approximate offline count', () => {
+  it('says a control credits its element, or a boundary\'s direct children, and names the two placements that leave parts out', () => {
+    const text = flat(shared('controls-enrichment.md'))
+    expect(text).toContain('on a boundary, to that boundary\'s direct children (its components and the boundaries directly inside it), never to anything nested deeper')
+    expect(text).toContain('a WAF placed on a gateway component, not on the boundary that holds the applications: the applications behind it get no credit from it')
+    expect(text).toContain('a service identity (mTLS, a service mesh) placed on flows: the flows are credited, the services at their ends are not')
+  })
+
+  it('counts a control offline only when it is on the platform with a stated value, and says the count is approximate', () => {
+    const text = flat(shared('controls-enrichment.md'))
+    expect(text).not.toContain('zero countermeasures still counts')
+    expect(text).toContain('Offline, a control counts only when its library file is there, it is on the platform, and at least one of its class entries holds a stated value')
+    expect(text).toContain('label it "assignment coverage (offline, approximate)"')
+    expect(text).toContain('Relay the result\'s `controls_note` with it.')
+  })
+
+  it('relays the coverage note and the quality score\'s approximate wherever they are shown', () => {
+    expect(workflow.get('skills/surface/SKILL.md')!).toContain('- `controls_note`: say it under the table as the tool gives it')
+    expect(workflow.get('skills/surface/SKILL.md')!).toContain('No formal controls assigned.')
+    expect(workflow.get('skills/review/SKILL.md')!).toContain('when the result has `approximate`, "(approximate: controls counted offline)" after it')
+    expect(workflow.get('skills/view/SKILL.md')!).toContain('"(approximate: controls counted offline)" after the score when the result has `approximate`')
+    expect(workflow.get('agents/model-reviewer.md')!).toContain('when the result has `approximate`, the score line adds "approximate: controls counted offline"')
   })
 })

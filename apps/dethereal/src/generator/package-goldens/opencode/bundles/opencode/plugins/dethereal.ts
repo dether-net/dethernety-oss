@@ -11,7 +11,8 @@
  *   folder or the server's folder, names such a folder anywhere (a `.codex`, `.claude`, `.dethernety`
  *   or `.local/share/opencode` segment), spells a variable that names one, or cannot be judged. A
  *   tool this plugin does not know is refused when its arguments reach for the server's folder from
- *   outside the project. OpenCode's own text-only tools, in their exact argument shape, are not
+ *   outside the project; a tool of the Dethereal server, when its model folder (`directory_path`)
+ *   does, its other arguments being text the server never opens as a path. OpenCode's own text-only tools, in their exact argument shape, are not
  *   judged that way (BUILTIN_SHAPES): a delegation's prompt goes to a subagent whose every call
  *   passes through this hook again. But OpenCode reads the files a `task` prompt mentions (`@path`)
  *   itself, past this hook and its permission rules, so each mention is judged as a `read` of that
@@ -704,7 +705,15 @@ const GUARDED = new Set(['read', 'grep', 'bash'])
 const WRITES = new Set(['write', 'edit', 'multiedit', 'patch', 'apply_patch'])
 const ALLOW = '{"deny":false}'
 /** Filled by the generator: the Dethereal tools that ask the operator before they run. */
-const ASK_TOOLS: readonly string[] = ["dethereal_login","dethereal_logout","dethereal_model_state_waive","dethereal_model_state_settle","dethereal_model_state_prune","dethereal_import_model","dethereal_export_model","dethereal_update_model","dethereal_create_threat_model","dethereal_update_attributes","dethereal_generate_attribute_stubs","dethereal_manage_controls","dethereal_manage_countermeasures","dethereal_manage_analyses","dethereal_manage_dispositions","dethereal_manage_hidden_edges"]
+const ASK_TOOLS: readonly string[] = ["dethereal_login","dethereal_logout","dethereal_model_state_waive","dethereal_model_state_settle","dethereal_model_state_prune","dethereal_import_model","dethereal_export_model","dethereal_update_model","dethereal_create_threat_model","dethereal_update_attributes","dethereal_generate_attribute_stubs","dethereal_manage_controls","dethereal_manage_countermeasures","dethereal_manage_analyses","dethereal_manage_dispositions","dethereal_manage_hidden_edges","dethereal_interview_save"]
+/** Filled by the generator: every tool of the Dethereal server, as OpenCode names it. */
+const OWN_TOOLS: ReadonlySet<string> = new Set(["dethereal_login","dethereal_auth_status","dethereal_logout","dethereal_workspace_status","dethereal_detect_drift","dethereal_model_state","dethereal_model_state_waive","dethereal_model_state_settle","dethereal_model_state_prune","dethereal_validate_model_json","dethereal_get_model_schema","dethereal_get_example_models","dethereal_import_model","dethereal_export_model","dethereal_update_model","dethereal_create_threat_model","dethereal_list_models","dethereal_get_classes","dethereal_match_classes","dethereal_update_attributes","dethereal_generate_attribute_stubs","dethereal_search_mitre_attack","dethereal_get_mitre_defend","dethereal_manage_controls","dethereal_manage_countermeasures","dethereal_manage_analyses","dethereal_get_control_gaps","dethereal_query_controls","dethereal_query_exposures","dethereal_query_countermeasures","dethereal_triage_review","dethereal_manage_dispositions","dethereal_get_kg_chain","dethereal_get_class_guide","dethereal_hidden_edges","dethereal_manage_hidden_edges","dethereal_list_folders","dethereal_interview_turn","dethereal_interview_read","dethereal_interview_save","dethereal_interview_plan","dethereal_interview_save_wait"])
+/**
+ * The one argument of the Dethereal server's tools that names a place on disk: the model folder. The
+ * others are the operator's words, the model's data and platform ids, which the server never opens as
+ * a path: a question naming the product beside a slash is text.
+ */
+const OWN_PATH_FIELDS = ['directory_path'] as const
 /** The server's own folder in the home directory, as OpenCode spells a home path in its permission rules. */
 const STATE_ROOT_RULES = ['~/.dethernety', '~/.dethernety/*']
 const KEEP_STATE = 'Copy the block below verbatim at the end of the summary, under its own heading: the next turn re-reads the Dethereal state from it.'
@@ -1126,6 +1135,11 @@ export const DetherealPlugin = async ({ directory, worktree }: PluginInput): Pro
     if (inBuiltinShape(input.tool, all)) return
     const guard = GUARDED.has(input.tool) ? 'secret-guard' : WRITES.has(input.tool) ? 'config-guard' : null
     if (guard === null) {
+      // The Dethereal server's own tools are judged by their model folder alone; any other tool by all it holds.
+      if (OWN_TOOLS.has(input.tool)) {
+        if (reachesStateRoot(pick(all, OWN_PATH_FIELDS))) throw new Error(unchecked('its model folder names the server\'s own folder'))
+        return
+      }
       if (reachesStateRoot(all)) throw new Error(unchecked('a tool this plugin does not know names the server\'s own folder'))
       return
     }

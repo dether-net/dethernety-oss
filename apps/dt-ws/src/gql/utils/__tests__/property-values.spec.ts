@@ -121,6 +121,8 @@ describe('withRequestShapes: the shape a request writes wins, at any depth', () 
     ['other entries of a list stay', { 'p[1]': 'b', q: 1 }, { 'p[0]': 'a' }, { 'p[0]': 'a' }],
     ['the parser decides the shape: p[x] is a group', { 'p.y': 1 }, { 'p[x]': 2 }, { 'p[x]': 2 }],
     ['keys sent as null are left as sent, and supersede nothing', { tags: ['a'] }, { 'tags[0]': null }, { 'tags[0]': null }],
+    ['a stored key the request leaves out is not touched, so the merge keeps it', { kept: 'v', x: 1 }, { x: 2 }, { x: 2 }],
+    ['a clear names each stored key of a list, and never a sibling', { 'tags[0]': 'a', 'tags[1]': 'b', tags2: 'k' }, { 'tags[0]': null, 'tags[1]': null }, { 'tags[0]': null, 'tags[1]': null }],
     ['names like built-ins are ordinary names', { toString: ['a'] }, { 'toString[0]': 'b' }, { 'toString[0]': 'b', toString: null }],
   ];
   it.each(cases)('%s', (_, stored, request, expected) => {

@@ -250,7 +250,7 @@ const NODE_IMPORT = /^import ([^'"]+) from '(node:(?:path|os|url|util))'$/
 /** Ways code is loaded or built at run time, which the module may not use: the plugin would load what no check saw. */
 const RUNTIME_LOAD = /\bimport\s*(\(|\/\*|\/\/|\.meta)|\brequire\s*\(|\bcreateRequire\b|\bgetBuiltinModule\b|\beval\s*\(|\bFunction\s*\(|\bprocess\.binding\b|\bBun\b/
 /** The installer's and the generator's placeholders, which must stay unique to the plugin. */
-const PLACEHOLDER = /<node-abs>|<runtime>|<ask-tools>|<platform-url>/
+const PLACEHOLDER = /<node-abs>|<runtime>|<ask-tools>|<own-tools>|<platform-url>/
 /** A top-level declaration of the plugin, whose name an import of the module may not bind. */
 const DECLARED = /^(?:export )?(?:async )?(?:function\*?|const|let|var|class|interface|type) ([A-Za-z_$][\w$]*)/
 const EXPORTED = /^export (?:async )?(?:function\*?|const|let|class) ([A-Za-z_$][\w$]*)/
@@ -324,8 +324,12 @@ export function inlineFallback(plugin: string, source: string): string {
 export function pluginSource(override?: McpEntryOverride, settlement = false): string {
   // The tools that must ask the operator, as the plugin sets them again over later configuration.
   const asks = TOOL_MANIFEST.filter((t) => t.approval === 'prompt').map((t) => `${PLUGIN_NAME}_${t.name}`)
+  // Every tool of the server, which the plugin judges by its model folder alone.
+  const own = TOOL_MANIFEST.map((t) => `${PLUGIN_NAME}_${t.name}`)
   const plugin = readFileSync(new URL('./plugin.ts', import.meta.url), 'utf8')
-  let template = inlineFallback(plugin, readFileSync(FALLBACK_MODULE, 'utf8')).replace('["<ask-tools>"]', () => JSON.stringify(asks))
+  let template = inlineFallback(plugin, readFileSync(FALLBACK_MODULE, 'utf8'))
+    .replace('["<ask-tools>"]', () => JSON.stringify(asks))
+    .replace('["<own-tools>"]', () => JSON.stringify(own))
   if (override) {
     template = template.replace('"<node-abs>"', () => JSON.stringify(override.node)).replace('"<runtime>/dist/index.js"', () => JSON.stringify(override.entry))
   }

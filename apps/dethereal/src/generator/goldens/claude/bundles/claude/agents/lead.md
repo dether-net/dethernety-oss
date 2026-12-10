@@ -9,6 +9,11 @@ color: cyan
 disallowedTools:
   - mcp__plugin_dethereal_dethereal__triage_review
   - mcp__plugin_dethereal_dethereal__hidden_edges
+  - mcp__plugin_dethereal_dethereal__interview_turn
+  - mcp__plugin_dethereal_dethereal__interview_read
+  - mcp__plugin_dethereal_dethereal__list_folders
+  - mcp__plugin_dethereal_dethereal__interview_plan
+  - mcp__plugin_dethereal_dethereal__interview_save_wait
 tools:
   - Read
   - Glob

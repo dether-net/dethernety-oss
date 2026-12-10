@@ -10,10 +10,8 @@
  *
  * - Fingerprints are always taken from a platform export, never from local
  *   files, so both sides go through the same normalisation. Each push compares
- *   only the field classes it writes (`update_model` never writes a data item's
- *   attributes, `update_attributes` writes nothing but attributes), so a push's
- *   own writes never read as a platform change, and a change it does not
- *   overwrite never refuses it.
+ *   only the field classes it writes (`update_attributes` writes nothing but
+ *   attributes), so a change to a field class it never writes never refuses it.
  * - The record lives in `.dethereal/sync.json`, signed with a key derived from
  *   this machine's waiver key and bound to the model id, the platform URL and
  *   the model directory's real path. A record that fails any of that is treated
@@ -43,8 +41,8 @@ export const PLATFORM_CHANGED_CODE = 'PLATFORM_CHANGED_SINCE_SYNC'
 export type ElementKind = 'model' | 'boundary' | 'component' | 'flow' | 'data_item'
 export type FieldClass = 'properties' | 'structure' | 'layout' | 'controls' | 'data_items' | 'attributes' | 'asset_context' | 'item_attributes'
 
-/** The field classes `update_model` writes: all but a data item's attributes, which it drops. */
-export const MODEL_PUSH_FIELDS: readonly FieldClass[] = ['properties', 'structure', 'layout', 'controls', 'data_items', 'attributes', 'asset_context']
+/** The field classes `update_model` writes: all of them, a data item's attributes included. */
+export const MODEL_PUSH_FIELDS: readonly FieldClass[] = ['properties', 'structure', 'layout', 'controls', 'data_items', 'attributes', 'asset_context', 'item_attributes']
 /** The field classes `update_attributes` writes. */
 export const ATTRIBUTE_PUSH_FIELDS: readonly FieldClass[] = ['attributes', 'item_attributes']
 
@@ -109,10 +107,16 @@ const orNull = <T>(v: T | null | undefined): T | null => (v === undefined ? null
 
 type AttributeBag = Record<string, { classData?: { id?: string } | null; attributes?: unknown } | undefined> | undefined
 
-/** An element's attribute entry as the push writes it: its class and values (not its display name or timestamp). */
+/**
+ * An element's attribute entry as the push writes it: its class and values (not its display name or timestamp). One
+ * with no answer prints as none: the platform holds no entry for an element without answers (it stores no null), and
+ * the element's class is printed with its properties.
+ */
 function attributesOf(bag: AttributeBag, id: string): unknown {
   const entry = bag?.[id]
-  return entry ? { classId: orNull(entry.classData?.id), attributes: entry.attributes ?? {} } : null
+  const a = entry?.attributes
+  const none = a === undefined || a === null || (typeof a === 'object' && !Array.isArray(a) && Object.values(a).every((v) => v === null || v === undefined))
+  return entry && !none ? { classId: orNull(entry.classData?.id), attributes: a } : null
 }
 
 /** The field class each attribute group's values are printed under. */
@@ -235,7 +239,7 @@ export function fingerprintSplitModel(split: SplitModel): PlatformPrints {
     }
   }
 
-  // A data item's attributes have their own class: update_attributes writes them, update_model does not.
+  // A data item's attributes have their own class: both pushes write them.
   for (const item of split.dataItems ?? []) {
     prints[item.id] = {
       k: 'data_item',

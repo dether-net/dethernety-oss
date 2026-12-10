@@ -20,8 +20,12 @@ import type { Harness } from '../types.js'
 
 vi.setConfig({ testTimeout: 60_000 })
 
-/** The prompted review tools, each with its actions. */
-const PROMPTED_REVIEW_TOOLS: ReadonlyArray<readonly [string, string[]]> = [['manage_dispositions', ['prepare', 'commit', 'prepare_publish', 'publish']], ['manage_hidden_edges', ['prepare', 'record', 'commit', 'prepare_publish', 'publish']]]
+/** The prompted tools checked on every harness, each with its actions (none: a tool without actions). */
+const PROMPTED_REVIEW_TOOLS: ReadonlyArray<readonly [string, string[] | undefined]> = [
+  ['manage_dispositions', ['prepare', 'commit', 'prepare_publish', 'publish']],
+  ['manage_hidden_edges', ['prepare', 'record', 'commit', 'prepare_publish', 'publish']],
+  ['interview_save', undefined],
+]
 const pkg = { name: '@dether.net/dethereal', version: '1.2.3' }
 
 /** The bundles under test: the package's own workflow and the fixture, settlement off and on. */
@@ -58,7 +62,7 @@ const allowsFor = (permission: unknown, tool: string) => rulesOf(permission).fil
 
 describe('the main session’s own tools', () => {
   it('are auto-approved manifest tools, left out of what `mcp:*` means', () => {
-    expect(MAIN_SESSION_ONLY).toEqual(['triage_review', 'hidden_edges'])
+    expect(MAIN_SESSION_ONLY).toEqual(['triage_review', 'hidden_edges', 'interview_turn', 'interview_read', 'list_folders', 'interview_plan', 'interview_save_wait'])
     for (const t of MAIN_SESSION_ONLY) {
       expect(manifestTool(t)?.approval, t).toBe('auto')
       expect(leafMcpTools(['mcp:*'])).not.toContain(t)
@@ -111,6 +115,34 @@ describe('the main session’s own tools', () => {
     }
   })
   }
+})
+
+describe('Claude: a package agent granted the server’s wildcard has every tool that asks disallowed', () => {
+  // The package's own rule (the fixture's enricher holds the wildcard bare): a specialist that holds `mcp:*` must
+  // never be one allow rule away from a tool that writes to the platform.
+  it('holds for every agent of the package, settlement off and on', () => {
+    const asking = TOOL_MANIFEST.filter((t) => t.approval === 'prompt').map((t) => `mcp__plugin_dethereal_dethereal__${t.name}`)
+    for (const [label, files] of bundles('claude').filter(([l]) => l.startsWith('package'))) {
+      for (const [p, text] of agentFiles(files, 'bundles/claude/agents', '.md')) {
+        const fm = frontmatter(text)
+        const tools = (fm.tools as string[] | undefined) ?? []
+        if (!tools.some((t) => claudeMatches(t, 'mcp__plugin_dethereal_dethereal__any_tool'))) continue
+        const denied = (fm.disallowedTools as string[] | undefined) ?? []
+        for (const tool of asking) expect(denied, `${label} ${p} ${tool}`).toContain(tool)
+      }
+    }
+  })
+
+  it('names no tool that asks in any agent\'s tools', () => {
+    const asking = TOOL_MANIFEST.filter((t) => t.approval === 'prompt' && t.name.startsWith('interview_')).map((t) => `mcp__plugin_dethereal_dethereal__${t.name}`)
+    expect(asking).toContain('mcp__plugin_dethereal_dethereal__interview_save')
+    for (const [label, files] of bundles('claude')) {
+      for (const [p, text] of agentFiles(files, 'bundles/claude/agents', '.md')) {
+        const tools = (frontmatter(text).tools as string[] | undefined) ?? []
+        for (const tool of asking) expect(tools, `${label} ${p}`).not.toContain(tool)
+      }
+    }
+  })
 })
 
 describe('OpenCode: no allow rule reaches a tool that asks', () => {
@@ -181,9 +213,9 @@ describe(`${DISPOSITIONS} asks the operator on every harness, at every action`, 
     }
     expect(Object.keys(AUTO_ACTIONS)).not.toContain(DISPOSITIONS)
     for (const on of [true, false]) expect(Object.keys(autoActions(on))).not.toContain(DISPOSITIONS)
-    for (const action of tool.actions!) {
+    for (const action of tool.actions ?? [undefined]) {
       for (const mode of ['on', 'off'] as const) {
-        expect(approveOutput(JSON.stringify({ tool_name: name, tool_input: { action } }), mode), `${action} ${mode}`).toBe('')
+        expect(approveOutput(JSON.stringify({ tool_name: name, tool_input: action ? { action } : {} }), mode), `${action} ${mode}`).toBe('')
       }
     }
   })
@@ -193,7 +225,7 @@ describe(`${DISPOSITIONS} asks the operator on every harness, at every action`, 
       const fragment = files.get('bundles/codex/config.fragment.toml')!
       expect(fragment, label).toMatch(/^default_tools_approval_mode = "prompt"$/m)
       expect(fragment, label).not.toContain(`[mcp_servers.dethereal.tools.${DISPOSITIONS}]`)
-      expect(fragment, label).not.toMatch(new RegExp(`${DISPOSITIONS}[\\s\\S]*?approval_mode = "approve"`))
+      expect(fragment, label).not.toMatch(new RegExp(`\\.${DISPOSITIONS}\\][\\s\\S]*?approval_mode = "approve"`))
       const approved = [...fragment.matchAll(/^\[mcp_servers\.dethereal\.tools\.([a-z_]+)\]\napproval_mode = "approve"$/gm)].map((m) => m[1])
       expect(approved, label).not.toContain(DISPOSITIONS)
     }

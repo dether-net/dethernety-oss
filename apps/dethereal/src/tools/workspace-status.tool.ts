@@ -30,6 +30,7 @@ import { settlementBlocks, type SettlementState } from '../utils/settlement-stat
 import { settlementEnvProblem, settlementOn, type SettlementMode } from '../utils/settlement-switch.js'
 import { BASELINE_FILE, SETTLEMENTS_FILE } from '../utils/settlement.js'
 import { runtimeProblem } from '../utils/runtime-trust.js'
+import { SIDECAR_MAX_BYTES, SIDECAR_REL } from '../interview/record/sidecar.js'
 
 export { MODEL_STATES }
 
@@ -63,6 +64,8 @@ export interface WorkspaceModel {
    * it was worked on with the settlement on. Off is otherwise silent; this says it changed.
    */
   settledWithSettlementOn?: true
+  /** The model's interview sidecar is there and not signed off: an interview is under way on it */
+  interviewOpen?: true
 }
 
 /**
@@ -197,7 +200,14 @@ async function readModel(entry: unknown, root: string, options: CollectOptions):
   } catch (error) {
     model.problem = problemOf(error)
   }
+  if (await interviewOpen(dir)) model.interviewOpen = true
   return model
+}
+
+/** Whether the model has an interview sidecar that is not signed off. Only `signed_off` is read; an unreadable one is none. */
+async function interviewOpen(dir: string): Promise<boolean> {
+  const sidecar = await readRepoJson(dir, SIDECAR_REL, { baseDir: dir, maxBytes: SIDECAR_MAX_BYTES }).catch(() => null)
+  return !!sidecar && !(typeof sidecar.signed_off === 'string' && sidecar.signed_off !== '')
 }
 
 /**

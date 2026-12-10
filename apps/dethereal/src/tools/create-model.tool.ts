@@ -28,12 +28,17 @@ import {
   isModelDirectory,
 } from '../utils/directory-utils.js'
 import { settlementOn } from '../utils/settlement-switch.js'
+import { rememberFolder } from '../utils/platform-settings.js'
+import { appliedFolderId, checkFolderChoice, folderChoiceFromInputs, folderRefused, materialiseFolder, type FolderRow, type FolderUse } from './list-folders.tool.js'
 
 const ExampleTypeEnum = z.enum(['simple', 'web_app', 'api_service', 'database', 'microservices'])
 
 const InputSchema = z.object({
   model: z.union([z.record(z.string(), z.any()), z.string()]).describe('Complete threat model in SplitModel JSON structure or JSON string'),
-  folder_id: z.string().optional().describe('Optional folder ID to organize the imported model'),
+  folder_id: z.string().max(256).optional().describe('An existing folder to put the model in, by its id from list_folders; give folder_name with it'),
+  folder_name: z.string().max(1000).optional().describe('The name of the folder folder_id names, as list_folders gives it'),
+  new_folder_name: z.string().max(1000).optional().describe('A folder to put the model in, by name: used if one of exactly that name exists there, otherwise created'),
+  parent_folder_id: z.string().max(256).optional().describe('With new_folder_name: the folder it goes in (default: the top level)'),
   directory_path: z.string().optional().describe('Optional directory path to write the created model with server-generated IDs'),
   include_schema: z.boolean().optional().describe('Include the current schema in the response to help with model composition (default: true)'),
   include_example: z.boolean().optional().describe('Include a relevant example model in the response (default: true)'),
@@ -59,6 +64,10 @@ interface CreateOutput {
   resolved_controls?: Record<string, ResolvedControl[]>
   /** With an existing model directory: the controls the push linked by name, registered with their ids */
   settlement_registration?: Registration
+  /** The folder the model went into (or was meant for, on a failure after it was made), and whether this call made it */
+  folder?: FolderUse
+  /** With a new folder created: folders of a close name there, in case one was meant */
+  folder_nearest?: FolderRow[]
 }
 
 /** At most this many control errors are returned; the total is given when there are more. */
@@ -96,6 +105,9 @@ export class CreateModelTool extends ClientDependentTool<CreateInput, CreateOutp
 
   async execute(input: CreateInput, context: ToolContext): Promise<ToolResult<CreateOutput>> {
     const config = getConfig()
+    // The folder this call put the model in, or made for it: named on every exit after it exists.
+    let folder: FolderUse | undefined
+    const withFolder = <T extends object>(data: T | undefined): T => ({ ...(data ?? ({} as T)), ...(folder ? { folder } : {}) })
 
     try {
       if (!context.apolloClient) {
@@ -104,6 +116,10 @@ export class CreateModelTool extends ClientDependentTool<CreateInput, CreateOutp
           error: 'Apollo client not available. Please ensure you are authenticated.'
         }
       }
+
+      // The folder inputs, checked locally before anything else.
+      const folderInput = folderChoiceFromInputs(input)
+      if ('refusal' in folderInput) return folderRefused(folderInput.refusal)
 
       // Parse model data if it's a string
       let modelData: SplitModel
@@ -164,11 +180,22 @@ export class CreateModelTool extends ClientDependentTool<CreateInput, CreateOutp
       const pushGate = await payloadPushRefusal(target, modelData, { settlement: context.settlement })
       if (pushGate) return { success: false, error: pushGate }
 
+      // The folder: checked against the platform's list, then made if it is new, last before the import.
+      let folderNearest: CreateOutput['folder_nearest']
+      if (folderInput.choice) {
+        const checked = await checkFolderChoice(context.apolloClient, folderInput.choice)
+        if ('refusal' in checked) return folderRefused(checked.refusal)
+        if ('create' in checked && checked.nearest.length > 0) folderNearest = checked.nearest
+        const made = await materialiseFolder(context.apolloClient, checked, modelData)
+        if ('refusal' in made) return folderRefused(made.refusal)
+        folder = made.use
+      }
+
       // Use DtImportSplit from dt-core
       const dtImportSplit = new DtImportSplit(context.apolloClient)
 
       const result = await dtImportSplit.importSplitModel(modelData, {
-        folderId: input.folder_id,
+        folderId: folder?.id,
         // Every push is settled: a control reference links only the control it names beyond doubt.
         controlResolution: 'strict',
         onProgress: (progress: ImportProgress) => {
@@ -179,15 +206,27 @@ export class CreateModelTool extends ClientDependentTool<CreateInput, CreateOutp
       if (!result.success || !result.model) {
         // Refused before the model existed: say so, with what to fix. A failure after it exists keeps the usual wording.
         const refusal = result.model ? null : controlResolutionRefusal(result.errors)
-        if (refusal) return { success: false, error: refusal.error, data: refusal.data as never }
+        if (refusal) return { success: false, error: refusal.error, data: withFolder(refusal.data) as never }
         return {
           success: false,
           error: `Model creation failed: ${result.errors.map((e: { error: string }) => e.error).join(', ')}`,
-          data: {
+          data: withFolder({
             schema: includeSchema ? schema : undefined,
             example: includeExample ? example : undefined,
             warnings: result.warnings
-          }
+          })
+        }
+      }
+
+      // The model is where it was meant to go (a folder deleted since the check leaves it at the top level), and only
+      // then is the folder remembered for this platform.
+      if (folder) {
+        if (appliedFolderId(result.model) !== folder.id) {
+          result.warnings.push('folder_not_applied: the platform did not put the model in the chosen folder (was it deleted?); move it in the platform if needed.')
+        } else {
+          const remembered = await rememberFolder(config.baseUrl, folder.id)
+          if (!remembered.written) result.warnings.push(`The folder was not remembered for the next model (${remembered.problem}).`)
+          else if (remembered.replaced) result.warnings.push('The remembered-folder settings were unreadable, so they were started afresh.')
         }
       }
 
@@ -265,13 +304,16 @@ export class CreateModelTool extends ClientDependentTool<CreateInput, CreateOutp
           ...(registered !== undefined ? { registered } : {}),
           ...(result.resolvedControls ? { resolved_controls: result.resolvedControls } : {}),
           ...(settled && settled.status !== 'nothing' ? { settlement_registration: settled } : {}),
+          ...(folder ? { folder } : {}),
+          ...(folderNearest ? { folder_nearest: folderNearest } : {}),
         }
       }
 
     } catch (error) {
       return {
         success: false,
-        error: error instanceof Error ? error.message : 'Model creation failed'
+        error: error instanceof Error ? error.message : 'Model creation failed',
+        ...(folder ? { data: withFolder({}) as never } : {}),
       }
     }
   }

@@ -70,6 +70,11 @@ import { TRANSIT_ALIASES, transitAliasesOnly,
 import { sha256Hex } from './hash.js'
 import { canonicalJson } from './canonical-json.js'
 import { deriveManifestModules, moduleRef, type DerivedModules, type ModuleGap, type ModuleRef } from './manifest-modules.js'
+import { classKey, generalClass, type ClassRefLike } from './class-key.js'
+import { creditedControlIds } from './control-credit.js'
+import { planState, type KeyPart, type PartState } from '../interview/plan/state.js'
+import { isInterviewBuilt } from '../interview/record/built.js'
+import { RECORD_MAX_BYTES, RECORD_REL, validateRecord, type InterviewRecord } from '../interview/record/schema.js'
 import { settlementOn, type SettlementMode } from './settlement-switch.js'
 
 export {
@@ -96,11 +101,22 @@ const own = (o: unknown, k: string): boolean =>
   !!o && typeof o === 'object' && Object.prototype.hasOwnProperty.call(o, k)
 const present = (o: Record<string, unknown>, k: string): boolean => own(o, k) && o[k] !== null && o[k] !== undefined
 
-/** Sensitivity floors of the stock data classes, by class id. */
-export const CLASS_FLOOR_IDS: Readonly<Record<string, number>> = {
-  'a6406f69-a0ec-48c9-a9dd-27b3c03bbda8': 3, // User Credentials
-  '2bc04479-7e0c-43f2-88b5-9fe788860642': 3, // Authentication Tokens
-  '7d6f45d4-3b84-49f3-8085-7105b0448706': 2, // Customer & Personal Data
+/** Sensitivity floors of the stock data classes, by module and class name (`classKey`). */
+export const CLASS_FLOORS: Readonly<Record<string, number>> = {
+  [generalClass('User Credentials')]: 3,
+  [generalClass('Authentication Tokens')]: 3,
+  [generalClass('Customer & Personal Data')]: 2,
+}
+
+/**
+ * A class's key for the floors' table: from what the class cache says of its id, or its reference. A stock class's name
+ * whose module can't be told (no cache, no module written) is taken as the stock class: its floor stays fixed.
+ */
+const floorKey = (classData: ClassRefLike | null | undefined, templates: ReadonlyMap<string, ClassTemplate>, modules?: ReadonlyMap<string, ModuleRef>): string | null => {
+  const key = classKey(classData, { name: (id) => templates.get(id)?.name, module: (id) => modules?.get(id)?.name })
+  if (key !== null) return key
+  const name = (classData?.id ? templates.get(classData.id)?.name : undefined) ?? classData?.name ?? ''
+  return name && Object.hasOwn(CLASS_FLOORS, generalClass(name)) ? generalClass(name) : null
 }
 
 /** Whole-word class-name rules for classes outside the fixed table. */
@@ -225,12 +241,16 @@ export interface ClassTemplate {
   /** Field schemas, by field name. */
   schema: Record<string, unknown>
   componentType?: string
+  /** The class's guide as the cache holds it (its security_impact already left out) */
+  guide?: unknown
 }
 
 export interface ClassTemplates {
   templates: Map<string, ClassTemplate>
   /** Each cached class's module, by class id: every well-formed entry, with or without fields. */
   modules?: Map<string, ModuleRef>
+  /** Each cached class's category, by class id, as the platform gave it: every well-formed entry that holds one. */
+  categories?: Map<string, string>
   /** Cache entries that were not used, and why. */
   refused: Array<{ file: string; reason: string }>
   /** Why the cache directory itself could not be listed (a missing one is simply empty). */
@@ -257,7 +277,7 @@ const CLASS_CACHE = path.join('.dethereal', 'class-cache')
  * template-based measure counts.
  */
 export async function readClassTemplates(dirPath: string): Promise<ClassTemplates> {
-  const out: ClassTemplates = { templates: new Map(), refused: [], modules: new Map() }
+  const out: ClassTemplates = { templates: new Map(), refused: [], modules: new Map(), categories: new Map() }
   const cacheDir = path.join(dirPath, CLASS_CACHE)
   let entries: string[]
   try {
@@ -295,6 +315,7 @@ export async function readClassTemplates(dirPath: string): Promise<ClassTemplate
     }
     const module = moduleRef(raw.module)
     if (module) out.modules!.set(classId, module)
+    if (typeof raw.category === 'string' && raw.category) out.categories!.set(classId, raw.category)
     const props = (raw.template as { schema?: { properties?: unknown } } | undefined)?.schema?.properties
     if (!props || typeof props !== 'object' || Array.isArray(props) || Object.keys(props).length === 0) {
       out.refused.push({ file, reason: 'no_fields' })
@@ -305,6 +326,7 @@ export async function readClassTemplates(dirPath: string): Promise<ClassTemplate
       fields: Object.keys(props),
       schema: props as Record<string, unknown>,
       componentType: typeof raw.componentType === 'string' ? raw.componentType : undefined,
+      ...(raw.guide !== undefined ? { guide: raw.guide } : {}),
     })
   }
   return out
@@ -651,6 +673,11 @@ export interface ScopeRead {
 }
 
 export interface GateInput {
+  /**
+   * The controls the engines would credit, as the offline proxy counts them (`control-credit.ts`), read with the
+   * directory. Absent where there is no directory to read: then any recorded control counts, as before.
+   */
+  creditedControls?: ReadonlySet<string>
   manifest: ModelManifest
   structure: ModelStructure
   dataFlows: DataFlow[]
@@ -676,6 +703,35 @@ export interface GateInput {
    * directory). They stay in `dataFlows`, but the checks that read flows leave them out: see {@link ordinaryFlows}.
    */
   hiddenEdgeFlows?: ReadonlyMap<string, ReadonlySet<string>>
+  /**
+   * For a model the interview built (its record exists): the record and each key part's state, which its exit, counts
+   * and C8 read; or the record refused, which they report rather than falling back to the floor keys. Absent for any
+   * other model.
+   */
+  interview?: InterviewReading
+}
+
+export type InterviewReading = { record: InterviewRecord; parts: PartState[] } | { unavailable: 'record_unavailable' }
+
+/**
+ * The interview's reading of a model it built, or null for any other model. Read through the guarded reader, without
+ * the record's transaction module, which reaches the platform: the gates run in a worker bundle.
+ */
+export async function readInterview(dirPath: string, input: GateInput): Promise<InterviewReading | null> {
+  const read = await readInterviewRecord(dirPath)
+  if (!read || 'unavailable' in read) return read
+  return { record: read.record, parts: planState({ keyParts: keyParts(input) }, read.record) }
+}
+
+/** The record of a model the interview built, or why it is refused; null for any other model. */
+export async function readInterviewRecord(dirPath: string): Promise<{ record: InterviewRecord } | { unavailable: 'record_unavailable' } | null> {
+  if (!(await isInterviewBuilt(dirPath))) return null
+  try {
+    const raw = await readRepoJson(dirPath, RECORD_REL, { maxBytes: RECORD_MAX_BYTES })
+    return raw === null ? { unavailable: 'record_unavailable' } : { record: validateRecord(raw) }
+  } catch {
+    return { unavailable: 'record_unavailable' }
+  }
 }
 
 /**
@@ -940,15 +996,26 @@ export function pendingEnrichment(input: GateInput): PendingEnrichment {
 
 /** The push refusal pending enrichment causes, or null. */
 export function pendingPushRefusal(input: GateInput): string | null {
+  return pendingPushRefusalDetail(input)?.text ?? null
+}
+
+/** The pending-enrichment push refusal with its code. */
+function pendingPushRefusalDetail(input: GateInput): PushRefusalDetail | null {
   const p = pendingEnrichment(input)
   if (!p.blocks) return null
   if (p.state === 'unreadable') {
-    return `Push refused: the pending-enrichment file cannot be read (pending_enrichment_unreadable: ${p.code}). ` +
-      'Repair or remove it only after the operator has confirmed or reverted every value it lists.'
+    return {
+      codes: ['pending_enrichment_unreadable'],
+      text: `Push refused: the pending-enrichment file cannot be read (pending_enrichment_unreadable: ${p.code}). ` +
+        'Repair or remove it only after the operator has confirmed or reverted every value it lists.',
+    }
   }
-  return `Push refused: ${p.blocking} enrichment value${p.blocking === 1 ? '' : 's'} await${p.blocking === 1 ? 's' : ''} the operator's ` +
-    'confirmation (pending_enrichment). Show the operator each pending row; only their reply to a row clears it. ' +
-    "model_state get with include ['pending_rows'] lists the rows."
+  return {
+    codes: ['pending_enrichment'],
+    text: `Push refused: ${p.blocking} enrichment value${p.blocking === 1 ? '' : 's'} await${p.blocking === 1 ? 's' : ''} the operator's ` +
+      'confirmation (pending_enrichment). Show the operator each pending row; only their reply to a row clears it. ' +
+      "model_state get with include ['pending_rows'] lists the rows.",
+  }
 }
 
 async function readScopeFile(dirPath: string): Promise<ScopeRead> {
@@ -1036,6 +1103,12 @@ async function unsafeAttributeFiles(dirPath: string): Promise<string[]> {
   return out
 }
 
+/** Attribute files as a directory read returned them, with the files it could not use. */
+export interface AttributesRead {
+  attributes: ConsolidatedAttributesFile
+  issues: readonly AttributeReadIssue[]
+}
+
 /**
  * Read everything the gates look at from a model directory. The caller
  * confines the path first.
@@ -1044,8 +1117,13 @@ async function unsafeAttributeFiles(dirPath: string): Promise<string[]> {
  * failure is a {@link GateInputError} naming the file and a code. When any
  * attribute file is a symlink or special file, no attribute is read at all —
  * the gates then fail closed and Gate 2 names the files.
+ *
+ * `attributes`: the attribute files as the caller has just read them from this
+ * directory (`readModelDirectory`, with its issues), so a push does not read
+ * every file a second time. A file that read refused is in its issues, so the
+ * gates still fail closed on it.
  */
-export async function loadGateInput(dirPath: string, options: { settlement?: SettlementMode } = {}): Promise<GateInput> {
+export async function loadGateInput(dirPath: string, options: { settlement?: SettlementMode; attributes?: AttributesRead } = {}): Promise<GateInput> {
   const manifest = await readModelJson(dirPath, 'manifest.json', true) as ModelManifest
   const structure = await readModelJson(dirPath, 'structure.json', true) as ModelStructure
   if (!structure || typeof structure !== 'object' || !(structure as { defaultBoundary?: unknown }).defaultBoundary) {
@@ -1058,9 +1136,12 @@ export async function loadGateInput(dirPath: string, options: { settlement?: Set
   // A key or decisions file that cannot be read leaves every flow ordinary.
   const hiddenEdgeFlows: ReadonlyMap<string, ReadonlySet<string>> = await readHidden(dirPath, dataFlows).catch(() => new Map<string, Set<string>>())
   const attributeIssues: AttributeReadIssue[] = []
-  const unsafe = await unsafeAttributeFiles(dirPath)
+  const unsafe = options.attributes ? [] : await unsafeAttributeFiles(dirPath)
   let attributes: ConsolidatedAttributesFile
-  if (unsafe.length > 0) {
+  if (options.attributes) {
+    attributes = options.attributes.attributes
+    attributeIssues.push(...options.attributes.issues)
+  } else if (unsafe.length > 0) {
     attributes = { boundaries: {}, components: {}, dataFlows: {}, dataItems: {} }
     for (const file of unsafe) attributeIssues.push({ file, reason: 'symlink or special file', preserve: true })
   } else {
@@ -1093,8 +1174,12 @@ export async function loadGateInput(dirPath: string, options: { settlement?: Set
   const manifestModulesOnDisk = manifest?.modules
   const derived = deriveManifestModules({ manifestModules: manifestModulesOnDisk, scope, structure, dataFlows, dataItems, classModules: classTemplates.modules ?? new Map(), hiddenEdgeFlows })
   const withModules = manifest && typeof manifest === 'object' ? { ...manifest, modules: derived.modules } : manifest
-  return { manifest: withModules, structure, dataFlows, dataItems, attributes, attributeIssues, classTemplates, scope, templateFieldManifests, pending,
+  // The controls the engines would credit, by the offline proxy; a directory with none read credits none.
+  const creditedControls = await creditedControlIds(dirPath).catch(() => new Set<string>())
+  const input: GateInput = { creditedControls, manifest: withModules, structure, dataFlows, dataItems, attributes, attributeIssues, classTemplates, scope, templateFieldManifests, pending,
     moduleGaps: derived.gaps, manifestModulesOnDisk, templateFieldsRefused, settlement: settlementOn(options.settlement) ? 'on' : 'off', hiddenEdgeFlows }
+  const interview = await readInterview(dirPath, input)
+  return interview ? { ...input, interview } : input
 }
 
 /**
@@ -1280,6 +1365,18 @@ export function floorPopulation(input: GateInput): FloorPopulation {
   return { components, flows, fields, unzoned: m.tiers.unzoned.map((id) => ({ id, tier: m.tiers.tierOf.get(id) ?? 3 })) }
 }
 
+/**
+ * The interview's key parts: C8's population (the Tier 1–2 components, crown jewels among them, and the flows touching
+ * them), each with its current class. One population for asking, counting and the exit.
+ */
+export function keyParts(input: GateInput): KeyPart[] {
+  const { components, flows } = floorPopulation(input)
+  return [
+    ...components.map((c): KeyPart => ({ id: c.id, kind: 'component', ...(c.classData?.id ? { classId: c.classData.id } : {}) })),
+    ...flows.map((f): KeyPart => ({ id: f.id, kind: 'flow', ...(f.classData?.id ? { classId: f.classData.id } : {}) })),
+  ]
+}
+
 function buildModel(input: GateInput): Model {
   const mappedIds = crownJewelIds(input.scope.scope)
   const flows = ordinaryFlows(input)
@@ -1318,9 +1415,10 @@ const failure = (m: Model, id: string, detail?: string, gaps?: { missing?: strin
 }
 
 /** Sensitivity floor of a data item's class: the fixed table, then the class-name rule. */
-export function classFloor(classData: { id?: string; name?: string } | null | undefined, templates: ReadonlyMap<string, ClassTemplate>): number {
+export function classFloor(classData: ClassRefLike | null | undefined, templates: ReadonlyMap<string, ClassTemplate>, modules?: ReadonlyMap<string, ModuleRef>): number {
   if (!classData?.id) return -1
-  const fixed = CLASS_FLOOR_IDS[classData.id]
+  const key = floorKey(classData, templates, modules)
+  const fixed = key !== null && Object.hasOwn(CLASS_FLOORS, key) ? CLASS_FLOORS[key] : undefined
   if (fixed !== undefined) return fixed
   const name = templates.get(classData.id)?.name ?? classData.name ?? ''
   if (RESTRICTED_CLASS_WORDS.test(name)) return 3
@@ -1328,11 +1426,22 @@ export function classFloor(classData: { id?: string; name?: string } | null | un
   return -1
 }
 
+/**
+ * Whether a data item's floor is fixed, so no waiver lowers it: its class is a stock class with a fixed floor, or one
+ * of its regulatory flags reaches the floor. A floor from the class-name rule alone is not.
+ */
+export function floorIsFixed(item: DataItem, templates: ReadonlyMap<string, ClassTemplate>, modules?: ReadonlyMap<string, ModuleRef>): boolean {
+  const flags = Array.isArray(item.regulatory_flags) ? item.regulatory_flags : []
+  const flagFloor = Math.max(-1, ...flags.map((f) => regulatoryFlagFloor(f)))
+  const key = floorKey(item.classData, templates, modules)
+  return (key !== null && Object.hasOwn(CLASS_FLOORS, key)) || flagFloor >= dataItemFloor(item, templates, modules)
+}
+
 /** Sensitivity floor of a data item: the maximum of its class floor and its canonical flags' floors. */
-export function dataItemFloor(item: DataItem, templates: ReadonlyMap<string, ClassTemplate>): number {
+export function dataItemFloor(item: DataItem, templates: ReadonlyMap<string, ClassTemplate>, modules?: ReadonlyMap<string, ModuleRef>): number {
   const flags = Array.isArray(item.regulatory_flags) ? item.regulatory_flags : []
   // Case and common aliases resolve to the canonical flag's floor; the lints still ask for the exact spelling.
-  return Math.max(classFloor(item.classData, templates), ...flags.map((f) => regulatoryFlagFloor(f)))
+  return Math.max(classFloor(item.classData, templates, modules), ...flags.map((f) => regulatoryFlagFloor(f)))
 }
 
 type Waived = ReadonlyMap<Criterion, ReadonlySet<string>>
@@ -1549,7 +1658,7 @@ function gate3(m: Model, waived: Waived = new Map()): {
     const bad: GateFailure[] = []
     let floored = 0
     for (const item of m.input.dataItems) {
-      const floor = dataItemFloor(item, templates)
+      const floor = dataItemFloor(item, templates, m.input.classTemplates.modules)
       if (floor < 0) continue
       floored++
       const rank = sensitivityRank(item.sensitivity)
@@ -1564,8 +1673,24 @@ function gate3(m: Model, waived: Waived = new Map()): {
       'questions (Step 9).')
   }
 
-  // C8 — the literal six-attribute floor on Tier 1–2.
-  {
+  // C8, for a model the interview built: every key part done, none of its class checks open, read from the record.
+  // Nothing assessed is done too: the fields stay not assessed and earn no credit, but the stop is not held.
+  const interview = m.input.interview
+  if (interview && 'unavailable' in interview) {
+    population.C8 = 0
+    finish('C8', false, 'the interview record could not be read, so no key part is counted done', [],
+      'Restore .dethereal/interview-record.json (from git, or by the interview\'s next read). A model the interview built ' +
+      'is never judged by the floor keys.')
+  } else if (interview) {
+    // The key parts' state as the record was read: one per key part, in their order.
+    const parts = interview.parts
+    const nothing = parts.filter((p) => !Object.values(p.facts).some((f) => f !== 'not_assessed') && !p.answered).length
+    const open = parts.flatMap((p) => (p.open.length ? [failure(m, p.elementId, `class checks still open: ${p.open.join(', ')}`, { missing: p.open })] : []))
+    population.C8 = parts.length
+    finish('C8', open.length === 0, `${parts.length - open.length}/${parts.length} key parts done, ${nothing} not assessed`, open,
+      'Ask the open class checks (or hand them to a role): the stop waits on them.')
+  } else {
+    // C8 — the literal six-attribute floor on Tier 1–2.
     const { flows, byElement } = floorFields(m)
     const of = (kind: FloorFieldState['kind'], id: string, st: FloorFieldState['state']) =>
       (byElement.get(`${kind}\u0000${id}`) ?? []).filter((f) => f.state === st).map((f) => f.key)
@@ -1707,7 +1832,7 @@ function report(m: Model, minRate: number | null): Gate3Report {
     if (zone !== proposed) zone_disagreements.push({ boundary: b.id, name: b.name, zone, proposed })
   }
 
-  const floored = new Set(m.input.dataItems.filter((i) => dataItemFloor(i, templates) >= 0).map((i) => i.id))
+  const floored = new Set(m.input.dataItems.filter((i) => dataItemFloor(i, templates, m.input.classTemplates.modules) >= 0).map((i) => i.id))
   const floored_data_outside_tier12 = m.internal
     .filter((c) => m.tiers.tierOf.get(c.id) === 3 && (c.dataItemIds ?? []).some((id) => floored.has(id)))
     .map((c) => ({ id: c.id, name: c.name }))
@@ -1732,7 +1857,7 @@ function report(m: Model, minRate: number | null): Gate3Report {
   let atFloor = 0
   for (const i of m.input.dataItems) {
     const rank = sensitivityRank(i.sensitivity)
-    if (rank === 0 || (rank >= 0 && rank === dataItemFloor(i, templates))) atFloor++
+    if (rank === 0 || (rank >= 0 && rank === dataItemFloor(i, templates, m.input.classTemplates.modules))) atFloor++
   }
 
   const fields_per_class: Record<string, number> = {}
@@ -1786,10 +1911,17 @@ function gate1(m: Model): Record<string, GateCheck> {
   const vendorHolding = m.boundaries.filter((b) =>
     m.tiers.boundaryZone(b.id) === 'VENDOR' && ((b.boundaries ?? []).length > 0 || (b.components ?? []).some((c) => !m.tiers.externals.has(c.id))))
   const securityKeys = ['encryption_in_transit', 'auth_failure_mode', 'required_credentials', ...TRANSIT_ALIASES]
+  // A control counts only once the engines would credit it; with no credit read, any recorded control does.
+  const credited = m.input.creditedControls
+  const counts = (ref: unknown) => credited === undefined || (!!ref && typeof (ref as { id?: unknown }).id === 'string' && credited.has((ref as { id: string }).id))
+  const notCredited = new Set<string>()
   const unprotected = m.cross.filter((f) => {
-    if (Array.isArray(f.controls) && f.controls.length > 0) return false
+    const controls: unknown[] = Array.isArray(f.controls) ? f.controls : []
+    if (controls.some(counts)) return false
     const a = m.attrs('dataFlows', f.id)
-    return !securityKeys.some((k) => present(a, k) && !isStandIn(a[k]) && !isTypeDefault(a[k]))
+    if (securityKeys.some((k) => present(a, k) && !isStandIn(a[k]) && !isTypeDefault(a[k]))) return false
+    if (controls.length) notCredited.add(f.id)
+    return true
   })
   return {
     unclassified_components: warn(unclassified.length === 0, `${unclassified.length} non-external components without a class`,
@@ -1803,7 +1935,8 @@ function gate1(m: Model): Record<string, GateCheck> {
     vendor_boundaries_holding_internal: warn(vendorHolding.length === 0, `${vendorHolding.length} Trusted external (VENDOR) boundaries holding a non-external component or a nested boundary`,
       vendorHolding.map((b) => failure(m, b.id)), "Move the team's own parts and any nested boundary out: Trusted external holds only the outside parties a vetted provider runs."),
     unprotected_cross_boundary_flows: warn(unprotected.length === 0, `${unprotected.length} cross-boundary flows without a recorded security control`,
-      unprotected.map((f) => failure(m, f.id)), 'Record the controls or security attributes the listed flows have, as observed.'),
+      unprotected.map((f) => failure(m, f.id, notCredited.has(f.id) ? 'control not yet credited (push and sync it)' : undefined)),
+      'Record the controls or security attributes the listed flows have, as observed. A control not yet credited counts once it is pushed and synced: write nothing else for it.'),
     unzoned_components: warn(m.tiers.unzoned.length === 0, `${m.tiers.unzoned.length} non-external components in no declared or inherited zone`,
       m.tiers.unzoned.map((id) => failure(m, id)), 'Confirm a trust zone for the boundaries holding the listed components.'),
   }
@@ -2618,10 +2751,7 @@ export function unwaivableReason(m: Model, criterion: Criterion, id: string, fai
   if (criterion === 'C7') {
     const item = m.itemById.get(id)
     if (item) {
-      const flags = Array.isArray(item.regulatory_flags) ? item.regulatory_flags : []
-      const flagFloor = Math.max(-1, ...flags.map((f) => regulatoryFlagFloor(f)))
-      const fixed = item.classData?.id ? CLASS_FLOOR_IDS[item.classData.id] !== undefined : false
-      if (fixed || flagFloor >= dataItemFloor(item, m.input.classTemplates.templates)) {
+      if (floorIsFixed(item, m.input.classTemplates.templates, m.input.classTemplates.modules)) {
         return 'the floor is fixed by the data item\'s class or reached by one of its regulatory flags'
       }
     }
@@ -2856,11 +2986,28 @@ export function gateInputFromModel(model: {
  * checks and counts, never a path or file content.
  */
 export function pushRefusal(input: GateInput): string | null {
+  return gate2PushRefusalDetail(input)?.text ?? null
+}
+
+/** A push refusal as text and as codes: Gate 2's failing check names, or one code for any other refusal. */
+export interface PushRefusalDetail {
+  text: string
+  /**
+   * Gate 2's failing check names; else one of `pending_enrichment_unreadable`, `pending_enrichment`,
+   * `pointer_unavailable`, `baseline_key_unavailable`, `unregistered_changes`, `model_unreadable`, `no_model`.
+   */
+  codes: string[]
+}
+
+function gate2PushRefusalDetail(input: GateInput): PushRefusalDetail | null {
   const gate2 = computeGates(input).gate2
   if (gate2.verdict === 'PASS') return null
   const failing = Object.entries(gate2.checks).filter(([, c]) => c.verdict !== 'PASS')
-  return `Push refused: Gate 2 fails (${failing.map(([name, c]) => `${name}: ${c.failing_total || 1}`).join('; ')}). ` +
-    'Run validate_model_json with action "gates" for the failing elements, fix them, and push again.'
+  return {
+    codes: failing.map(([name]) => name),
+    text: `Push refused: Gate 2 fails (${failing.map(([name, c]) => `${name}: ${c.failing_total || 1}`).join('; ')}). ` +
+      'Run validate_model_json with action "gates" for the failing elements, fix them, and push again.',
+  }
 }
 
 /**
@@ -2877,31 +3024,44 @@ export async function payloadPushRefusal(
   payload?: Parameters<typeof gateInputFromModel>[0],
   options: { modelId?: string; carryModuleGaps?: boolean; settlement?: SettlementMode } = {},
 ): Promise<string | null> {
+  return (await payloadPushRefusalDetail(dirPath, payload, options))?.text ?? null
+}
+
+/** `payloadPushRefusal` as text and codes, in the same order. */
+export async function payloadPushRefusalDetail(
+  dirPath: string | null,
+  payload?: Parameters<typeof gateInputFromModel>[0],
+  options: { modelId?: string; carryModuleGaps?: boolean; settlement?: SettlementMode; readIssues?: readonly AttributeReadIssue[] } = {},
+): Promise<PushRefusalDetail | null> {
   let onDisk: GateInput | null = null
   if (dirPath) {
     try {
-      onDisk = await loadGateInput(dirPath, { settlement: options.settlement })
+      // A payload read from this directory just now (its issues given): its attribute files stand for the directory's.
+      const attributes = payload?.attributes && options.readIssues ? { attributes: payload.attributes, issues: options.readIssues } : undefined
+      onDisk = await loadGateInput(dirPath, { settlement: options.settlement, ...(attributes ? { attributes } : {}) })
     } catch (err) {
-      return `Push refused: the model could not be read (${safeErrorMessage(err)}).`
+      return { codes: ['model_unreadable'], text: `Push refused: the model could not be read (${safeErrorMessage(err)}).` }
     }
   }
   const fromPayload = payload ? gateInputFromModel(payload, options.settlement) : null
   const input: GateInput | null = fromPayload && onDisk
     ? { ...fromPayload, classTemplates: onDisk.classTemplates, scope: fromPayload.scope.scope ? fromPayload.scope : onDisk.scope, attributeIssues: onDisk.attributeIssues, pending: onDisk.pending,
       hiddenEdgeFlows: onDisk.hiddenEdgeFlows,
+      ...(onDisk.creditedControls ? { creditedControls: onDisk.creditedControls } : {}),
       // A push of its own directory: the module list it sends was derived there, and what could not be derived blocks it.
       ...(options.carryModuleGaps ? { moduleGaps: onDisk.moduleGaps } : {}) }
     : fromPayload ?? onDisk
-  if (!input) return 'Push refused: there is no model to push.'
-  const gate2 = pushRefusal(input)
+  if (!input) return { codes: ['no_model'], text: 'Push refused: there is no model to push.' }
+  const gate2 = gate2PushRefusalDetail(input)
   if (gate2) return gate2
   if (!settlementOn(options.settlement)) return null
   if (onDisk) {
-    const pending = pendingPushRefusal(onDisk)
+    const pending = pendingPushRefusalDetail(onDisk)
     if (pending) return pending
   }
-  const { settlementPushRefusal } = await import('./settlement-state.js')
-  return settlementPushRefusal(dirPath, input, options.modelId ?? null)
+  const { settlementPushRefusalDetail } = await import('./settlement-state.js')
+  const settlement = await settlementPushRefusalDetail(dirPath, input, options.modelId ?? null)
+  return settlement ? { codes: [settlement.code], text: settlement.text } : null
 }
 
 /**
@@ -2910,6 +3070,13 @@ export async function payloadPushRefusal(
  */
 export const directoryPushRefusal = (dirPath: string, payload?: Parameters<typeof gateInputFromModel>[0], options: { modelId?: string; settlement?: SettlementMode } = {}): Promise<string | null> =>
   payloadPushRefusal(dirPath, payload, { ...options, carryModuleGaps: true })
+
+/**
+ * `directoryPushRefusal` as text and codes: the same refusal, the same order, its codes typed. `readIssues`: the payload
+ * was read from `dirPath` just now, with these issues, so its attribute files are not read again.
+ */
+export const pushRefusalDetail = (dirPath: string, payload?: Parameters<typeof gateInputFromModel>[0], options: { modelId?: string; settlement?: SettlementMode; readIssues?: readonly AttributeReadIssue[] } = {}): Promise<PushRefusalDetail | null> =>
+  payloadPushRefusalDetail(dirPath, payload, { ...options, carryModuleGaps: true })
 
 /**
  * The part of a waiver record its MAC covers: everything but the element ids,
@@ -3053,6 +3220,8 @@ const POINTER_MAX = 50000
 export type BaselinePointers = { usable: true; revisions: Record<string, number> } | { usable: false }
 
 const pointerDir = () => path.join(os.homedir(), KEY_DIR)
+/** This machine's state folder (its key, its pointers, the interview's journals): outside every project. */
+export const machineStateDir = (): string => pointerDir()
 
 /** Read this machine's pointer file. With no key directory or no file yet, it is usable and empty. */
 export async function readBaselinePointers(modelDir?: string): Promise<BaselinePointers> {

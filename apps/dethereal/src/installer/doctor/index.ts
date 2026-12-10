@@ -14,7 +14,7 @@ import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { parse as parseJsonc } from 'jsonc-parser'
 import { isDeepStrictEqual } from 'node:util'
-import { TOOL_MANIFEST, manifestToolNames } from '../../tools/manifest.js'
+import { TOOL_MANIFEST, servedToolNames } from '../../tools/manifest.js'
 import { SETTLEMENT_ONLY_TOOLS } from '../../utils/settlement-switch.js'
 import { harnessPath, resolveHarnessCli, runHarnessCli, type HarnessCliOptions } from '../core/harness-cli.js'
 import { NEUTRAL_DIR } from '../../utils/git.js'
@@ -182,7 +182,7 @@ const CODEX_NOT_FOUND = 'the codex CLI was not found on PATH (PATH folders insid
 const CODEX_NOT_FOUND_FIX = 'install Codex, or put the folder holding codex on PATH'
 
 /** Every prompt-class tool must still ask in OpenCode's effective rules, as the installer and the plugin set them. */
-export const LIVE_ASK_TOOLS: readonly string[] = TOOL_MANIFEST.filter((t) => t.approval === 'prompt').map((t) => `dethereal_${t.name}`)
+export const LIVE_ASK_TOOLS: readonly string[] = TOOL_MANIFEST.filter((t) => t.approval === 'prompt' && !t.unserved).map((t) => `dethereal_${t.name}`)
 
 /** A path as one shell word: as is when plain, else single-quoted. */
 export const shellArg = (p: string) => (/^[\w@%+=:,./-]+$/.test(p) ? p : `'${clean(p).replaceAll("'", "'\\''")}'`)
@@ -323,7 +323,7 @@ export async function runDoctor(input: DoctorInput): Promise<DoctorCheck[]> {
       const node = await pathNode(env, pathRoot)
       if (!node) { checks.push({ subject, label: 'server starts', status: 'fail', detail: 'no usable node on PATH', fix: 'install Node.js' }); continue }
       const launch: ProbeLaunch = { node, entry: path.join(install, 'dist', 'index.js'), cwd: cwd!, env: probeEnv(env, 'DETHERNETY_PLATFORM_URL', normal, pathRoot, true) }
-      checks.push(...probeChecks(subject, await probe(launch, env, { clientVersion: mine }), manifestToolNames(), !project, { ...URL_SOURCE_WORDS(false), user_config: 'Claude\'s plugin setting' }))
+      checks.push(...probeChecks(subject, await probe(launch, env, { clientVersion: mine }), servedToolNames(), !project, { ...URL_SOURCE_WORDS(false), user_config: 'Claude\'s plugin setting' }))
       checks.push({ subject, label: 'node', status: 'ok', detail: `${clean(node)} (Claude Code runs the first node on its own PATH)` })
       continue
     }
@@ -400,7 +400,7 @@ export async function runDoctor(input: DoctorInput): Promise<DoctorCheck[]> {
               || !isDeepStrictEqual(ours.transport.env ?? {}, server?.env ?? {}) || !isDeepStrictEqual(ours.transport.env_vars ?? [], server?.env_vars ?? []) || !!ours.transport.cwd
             ? { subject, label: 'Codex MCP list', status: 'fail', detail: 'a configuration layer redefines the dethereal server', fix: layerFix }
           : { subject, label: 'Codex MCP list', status: 'ok', detail: 'enabled, as installed' })
-        if (matches) checks.push(...probeChecks(subject, await probe({ node: current.execPath, entry: entryFile, cwd: cwd!, env: probeEnv(env, fixed ? 'DETHERNETY_URL' : 'DETHERNETY_PLATFORM_URL', normal, pathRoot, shellPasses) }, env, { clientVersion: mine }), current.version === mine ? manifestToolNames() : null, !project, URL_SOURCE_WORDS(fixed)))
+        if (matches) checks.push(...probeChecks(subject, await probe({ node: current.execPath, entry: entryFile, cwd: cwd!, env: probeEnv(env, fixed ? 'DETHERNETY_URL' : 'DETHERNETY_PLATFORM_URL', normal, pathRoot, shellPasses) }, env, { clientVersion: mine }), current.version === mine ? servedToolNames() : null, !project, URL_SOURCE_WORDS(fixed)))
       }
       continue
     }
@@ -432,7 +432,7 @@ export async function runDoctor(input: DoctorInput): Promise<DoctorCheck[]> {
       : { subject, label: 'server entry', status: 'ok' })
     // OpenCode hands a local server its own environment, with the entry's laid over it.
     if (matches) checks.push(urlCheck(subject, clean(normal!), fixed, env, true))
-    if (live && matches) checks.push(...probeChecks(subject, await probe({ node: current.execPath, entry: entryFile, cwd: cwd!, env: probeEnv(env, fixed ? 'DETHERNETY_URL' : 'DETHERNETY_PLATFORM_URL', normal, pathRoot, true) }, env, { clientVersion: mine }), current.version === mine ? manifestToolNames() : null, !project, URL_SOURCE_WORDS(fixed)))
+    if (live && matches) checks.push(...probeChecks(subject, await probe({ node: current.execPath, entry: entryFile, cwd: cwd!, env: probeEnv(env, fixed ? 'DETHERNETY_URL' : 'DETHERNETY_PLATFORM_URL', normal, pathRoot, true) }, env, { clientVersion: mine }), current.version === mine ? servedToolNames() : null, !project, URL_SOURCE_WORDS(fixed)))
     // OpenCode's own list, every layer applied: a layer that disables or redefines the server shows here. Listing starts
     // every configured MCP server, so in a project (whose own servers would start) it runs only with --live-opencode.
     if (live && matches && (!project || input.liveOpenCode)) {

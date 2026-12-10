@@ -20,6 +20,7 @@
  * directory fsync), keep every key they do not change, and are skipped when the
  * content is unchanged.
  */
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomBytes } from 'node:crypto'
 import { type BigIntStats, constants as fsConstants } from 'node:fs'
 import fs from 'node:fs/promises'
@@ -59,6 +60,7 @@ export type StateFileErrorCode =
   | 'not_object'
   | 'io'
   | 'pointer_unavailable'
+  | 'nested'
 
 export class StateFileError extends Error {
   constructor(readonly code: StateFileErrorCode, readonly file: string) {
@@ -84,6 +86,66 @@ async function confine(modelDir: string, baseDir?: string): Promise<string> {
     return await validatePathConfinement(modelDir, base)
   } catch {
     throw new StateFileError('outside_root', '.')
+  }
+}
+
+/**
+ * The model locks the current async chain holds. The lock is not reentrant: a call that takes it again for the same
+ * model from inside its own holder would wait on itself until the wait runs out, so it is refused at once instead. A
+ * chain started inside the holder (a background push) keeps this store after the holder returns, so each entry says
+ * whether it is still held.
+ */
+const lockHolders = new AsyncLocalStorage<ReadonlyArray<{ readonly root: string; held: boolean }>>()
+const LOCK_REL = `${DETHEREAL_DIR}/${LOCK_FILE}`
+
+function refuseNested(root: string): void {
+  if ((lockHolders.getStore() ?? []).some((h) => h.held && h.root === root)) throw new StateFileError('nested', LOCK_REL)
+}
+
+/**
+ * Refuse (`nested`) when the current async chain holds the model's lock: for a caller that takes another lock first
+ * (this machine's pointer lock), so it is refused before it waits on that one.
+ */
+export async function refuseNestedLock(modelDir: string, options: StoreOptions = {}): Promise<void> {
+  refuseNested(await confine(modelDir, options.baseDir))
+}
+
+/**
+ * Run `fn` outside every lock the current chain holds: for work started inside a holder that runs on after it (a
+ * background push), which then waits for a lock like any other caller instead of being refused as nested.
+ */
+export function detachFromLocks<T>(fn: () => T): T {
+  return lockHolders.exit(() => machineLockHolder.exit(fn))
+}
+
+/**
+ * Whether the current chain holds this machine's pointer lock (beside the key). It is not reentrant and is shared by
+ * every model, so a holder that takes it again, for any model, would wait on itself: refused at once instead.
+ */
+const machineLockHolder = new AsyncLocalStorage<{ held: boolean }>()
+
+export function refuseNestedMachineLock(): void {
+  if (machineLockHolder.getStore()?.held) throw new StateFileError('nested', 'baseline-pointers.lock')
+}
+
+/** Run `fn` as the holder of this machine's pointer lock, which the caller takes inside it. */
+export async function asMachineLockHolder<T>(fn: () => Promise<T>): Promise<T> {
+  refuseNestedMachineLock()
+  const holder = { held: true }
+  try {
+    return await machineLockHolder.run(holder, fn)
+  } finally {
+    holder.held = false
+  }
+}
+
+/** Run `fn` as the holder of `root`'s lock: nested calls for the same model are refused while it runs. */
+async function asHolder<T>(root: string, fn: () => Promise<T>): Promise<T> {
+  const holder = { root, held: true }
+  try {
+    return await lockHolders.run([...(lockHolders.getStore() ?? []), holder], fn)
+  } finally {
+    holder.held = false
   }
 }
 
@@ -182,15 +244,14 @@ function parseObject(bytes: Buffer, rel: string): Record<string, unknown> {
 }
 
 /**
- * Read a JSON object from a file under the model directory with the same
- * checks as the state file. `relPath` must stay inside the model directory and
- * every directory on the way must be a real directory. Returns `null` when absent.
+ * Read a file under the model directory with the same checks as the state file. `relPath` must stay inside the model
+ * directory and every directory on the way must be a real directory. Returns `null` when absent.
  */
-export async function readRepoJson(
+export async function readRepoBytes(
   modelDir: string,
   relPath: string,
   options: StoreOptions & { maxBytes?: number } = {},
-): Promise<Record<string, unknown> | null> {
+): Promise<Buffer | null> {
   const parts = relPath.split(/[\\/]/).filter(Boolean)
   if (parts.length === 0 || parts.some((p) => p === '.' || p === '..') || path.isAbsolute(relPath)) {
     throw new StateFileError('outside_root', relPath)
@@ -202,10 +263,17 @@ export async function readRepoJson(
     if (!(await realDirectory(dir, parts.slice(0, i + 1).join('/')))) return null
   }
   const rel = parts.join('/')
-  return retryTransient(async () => {
-    const bytes = await readChecked(path.join(root, ...parts), rel, options.maxBytes ?? DEFAULT_MAX_BYTES)
-    return bytes === null ? null : parseObject(bytes, rel)
-  })
+  return retryTransient(() => readChecked(path.join(root, ...parts), rel, options.maxBytes ?? DEFAULT_MAX_BYTES))
+}
+
+/** Read a JSON object from a file under the model directory, as `readRepoBytes` reads it. Returns `null` when absent. */
+export async function readRepoJson(
+  modelDir: string,
+  relPath: string,
+  options: StoreOptions & { maxBytes?: number } = {},
+): Promise<Record<string, unknown> | null> {
+  const bytes = await readRepoBytes(modelDir, relPath, options)
+  return bytes === null ? null : parseObject(bytes, relPath.split(/[\\/]/).filter(Boolean).join('/'))
 }
 
 /**
@@ -295,10 +363,11 @@ export async function updateDetherealJson(
     })
     if (!(await realDirectory(dir, DETHEREAL_DIR))) throw new StateFileError('io', DETHEREAL_DIR)
   }
-  const lockRel = `${DETHEREAL_DIR}/${LOCK_FILE}`
+  const lockRel = LOCK_REL
+  refuseNested(root)
   return withFileLock(
     lockPath,
-    async (handle) => {
+    (handle) => asHolder(root, async () => {
       const bytes = await readChecked(target, rel, DEFAULT_MAX_BYTES)
       if (bytes === null && !options.createIfMissing) return null
       const current = bytes === null ? {} : parseObject(bytes, rel)
@@ -306,7 +375,7 @@ export async function updateDetherealJson(
       if (bytes !== null && isDeepStrictEqual(next, current)) return current
       await writeAtomic(dir, target, rel, JSON.stringify(next, null, 2), handle)
       return next
-    },
+    }),
     { ...options.lock, label: lockRel },
   ).catch((err: unknown) => {
     // A system error from taking the lock carries an absolute path; keep only the code.
@@ -315,7 +384,11 @@ export async function updateDetherealJson(
   })
 }
 
-async function writeAtomic(dir: string, target: string, rel: string, content: string, handle: FileLockHandle): Promise<void> {
+/**
+ * `deferFolder`: the folder's flush is left to the caller, which flushes each folder in the set once (a batch of
+ * writes); the file's own data is still flushed before its rename.
+ */
+async function writeAtomic(dir: string, target: string, rel: string, content: string, handle: FileLockHandle, deferFolder?: Set<string>): Promise<void> {
   const tmp = `${target}.tmp.${randomBytes(8).toString('hex')}`
   // Keep the permissions of the file being replaced; a new file gets the usual 0644.
   const mode = await fs.lstat(target).then((st) => st.mode & 0o777, () => 0o644)
@@ -334,7 +407,15 @@ async function writeAtomic(dir: string, target: string, rel: string, content: st
     await fs.unlink(tmp).catch(() => {})
     throw err instanceof LockLostError ? err : new StateFileError('io', rel)
   }
-  // The file is replaced: syncing its folder is best effort, and never reports the write as failed.
+  if (deferFolder) {
+    deferFolder.add(dir)
+    return
+  }
+  await syncFolder(dir)
+}
+
+/** Flush a folder's entries: best effort, never reported as the write failing. */
+async function syncFolder(dir: string): Promise<void> {
   const dfh = await fs.open(dir, fsConstants.O_RDONLY).catch(() => undefined)
   if (dfh) {
     await dfh.sync().catch(() => {})
@@ -360,10 +441,11 @@ export async function deleteDetherealFile(modelDir: string, file: string, option
   const dir = path.join(root, DETHEREAL_DIR)
   if (!(await realDirectory(dir, DETHEREAL_DIR))) return false
   const target = path.join(dir, file)
-  const lockRel = `${DETHEREAL_DIR}/${LOCK_FILE}`
+  const lockRel = LOCK_REL
+  refuseNested(root)
   return withFileLock(
     path.join(dir, LOCK_FILE),
-    async () => {
+    () => asHolder(root, async () => {
       let st
       try {
         st = await fs.lstat(target)
@@ -379,7 +461,7 @@ export async function deleteDetherealFile(modelDir: string, file: string, option
         throw new StateFileError('io', rel)
       }
       return true
-    },
+    }),
     { ...options.lock, label: lockRel },
   ).catch((err: unknown) => {
     if ((err as NodeJS.ErrnoException).syscall) throw new StateFileError('io', lockRel)
@@ -398,21 +480,46 @@ export async function deleteDetherealFile(modelDir: string, file: string, option
 const SETTLEMENT_TARGET = /^(attributes\/(components|dataFlows|dataItems|boundaries)\/[A-Za-z0-9_-]{1,256}\.json|structure\.json|data-items\.json|\.dethereal\/(settlement-baseline|settlements|enrichment-pending)\.json|\.dethereal\/\.gitignore)$/
 /** Files a hidden-edge apply may replace under the same lock: one flow's attribute file, the flows file, the hidden-edge decisions. */
 export const HIDDEN_EDGE_TARGET = /^(attributes\/dataFlows\/[A-Za-z0-9_-]{1,256}\.json|dataflows\.json|\.dethereal\/hidden-edges-decisions\.json)$/
+/**
+ * Files the interview's server writes may replace under the same lock: the model files a part's changes write, one
+ * element's attribute file, one element's template-field list, the interview's three files, the scope, and
+ * `.dethereal/.gitignore`. Control files are not among them: the control library guards them with a lock of its own.
+ */
+/** The sync record: written by the interview's transaction only after its record (a re-export's new baseline). */
+export const SYNC_TARGET = /^\.dethereal\/sync\.json$/
+/** A refused save's read backup, per machine: the model files, the scope, the attribute files and the interview's two files. */
+/** A refused save's read backup: one file per save, holding the local model's files. */
+export const READ_BACKUP_TARGET = /^\.dethereal\/read-backup\/[A-Za-z0-9_-]{1,64}\.json$/
+/** A read backup holds the whole local model, so its own cap: past it the read stops before it writes anything. */
+export const READ_BACKUP_MAX_BYTES = 32 * 1024 * 1024
+export const INTERVIEW_TARGET = new RegExp(`${/^(structure\.json|dataflows\.json|data-items\.json|manifest\.json|attributes\/(components|dataFlows|dataItems|boundaries)\/[A-Za-z0-9_-]{1,256}\.json|\.dethereal\/template-fields\/[A-Za-z0-9_-]{1,256}\.json|\.dethereal\/(interview|interview-record|scope)\.json|\.dethereal\/\.gitignore)$/.source}|${READ_BACKUP_TARGET.source}|${SYNC_TARGET.source}`)
 /** Largest file a settlement reads back to check it is unchanged. */
 const SETTLEMENT_MAX_BYTES = 8 * 1024 * 1024
+/** A file's cap under the settlement lock: the store's, or a read backup's own. */
+const capFor = (rel: string): number => (READ_BACKUP_TARGET.test(rel) ? READ_BACKUP_MAX_BYTES : SETTLEMENT_MAX_BYTES)
+
+/** Files a settlement may remove: one element's attribute file or its template-field list, never anything else. */
+export const REMOVABLE_TARGET = new RegExp(`${/^(attributes\/(components|dataFlows|dataItems|boundaries)|\.dethereal\/template-fields)\/[A-Za-z0-9_-]{1,256}\.json$/.source}|${READ_BACKUP_TARGET.source}`)
 
 /** What a settlement may do while it holds the state lock. */
-/** Files a settlement may remove: one element's attribute file, never anything else. */
-const REMOVABLE_TARGET = /^attributes\/(components|dataFlows|dataItems|boundaries)\/[A-Za-z0-9_-]{1,256}\.json$/
-
 export interface SettlementIO {
-  /** The bytes of a file under the model directory, with the store's checks; `null` when absent. */
-  read(rel: string): Promise<Buffer | null>
+  /**
+   * The bytes of a file under the model directory, with the store's checks; `null` when absent. `maxBytes` lowers
+   * the cap for this read (never above the settlement's own).
+   */
+  read(rel: string, maxBytes?: number): Promise<Buffer | null>
   /**
    * Replace a file under the model directory atomically, refusing (`changed`)
    * unless its bytes still equal `expected` (`null`: it must still be absent).
    */
   replace(rel: string, content: string, expected: Buffer | null): Promise<void>
+  /**
+   * From now until `flushFolders`, writes and removals leave their folder's flush to `flushFolders`, which flushes each
+   * touched folder once (and the parent of each folder made on the way). The files' own data is flushed as always.
+   */
+  batchFolders(): void
+  /** Flush each folder touched since `batchFolders`, once, and end the batch. */
+  flushFolders(): Promise<void>
   /**
    * Remove one element's attribute file, refusing (`changed`) unless it is still
    * a regular file with a single link whose bytes equal `expected`. A link, a
@@ -428,18 +535,28 @@ export interface SettlementOptions extends StoreOptions {
   failAfterReplaces?: number
   /** The files this caller may replace, in place of a settlement's own */
   targets?: RegExp
+  /** Tests only: replaces of these files are dropped without a write, as a rename lost in a crash would be. */
+  testLoseReplaces?: ReadonlySet<string>
+  /** Tests only: told each folder a batch flushes. */
+  testOnFolderSync?: (dir: string) => void
+  /**
+   * A missing folder on the way to a target is created by a replace (one level at a time, each checked as a real
+   * directory) and read as an absent file by a read, which creates nothing.
+   */
+  createParents?: boolean
 }
 
 /**
  * Run a settlement under the state lock: `fn` reads what it needs, decides,
  * and replaces files through `io`. Every replace re-reads its target and
  * refuses when it changed since `fn` read it, so a concurrent writer is never
- * overwritten. The lock is not reentrant: never call this from inside another
- * store update, or call another store update from `fn`.
+ * overwritten. The lock is not reentrant: a store update for the same model from
+ * inside `fn` is refused (`nested`).
  */
 export async function withSettlementLock<T>(modelDir: string, fn: (io: SettlementIO) => Promise<T>, options: SettlementOptions = {}): Promise<T> {
   const root = await confine(modelDir, options.baseDir)
   if (!(await isModelDirectory(root))) throw new StateFileError('not_model_dir', '.')
+  refuseNested(root)
   const dir = path.join(root, DETHEREAL_DIR)
   if (!(await realDirectory(dir, DETHEREAL_DIR))) {
     await fs.mkdir(dir).catch((err: NodeJS.ErrnoException) => {
@@ -447,48 +564,97 @@ export async function withSettlementLock<T>(modelDir: string, fn: (io: Settlemen
     })
     if (!(await realDirectory(dir, DETHEREAL_DIR))) throw new StateFileError('io', DETHEREAL_DIR)
   }
-  const lockRel = `${DETHEREAL_DIR}/${LOCK_FILE}`
+  const lockRel = LOCK_REL
   let replaces = 0
+  let batch: Set<string> | null = null
   return withFileLock(
     path.join(dir, LOCK_FILE),
-    async (handle) => {
-      const locate = async (rel: string) => {
+    (handle) => asHolder(root, async () => {
+      /** The target's folder and path; `null` when a folder on the way is missing and may be created later. */
+      const locate = async (rel: string, create: boolean) => {
         if (!(options.targets ?? SETTLEMENT_TARGET).test(rel)) throw new StateFileError('outside_root', rel)
         const parts = rel.split('/')
         let d = root
         for (const part of parts.slice(0, -1)) {
           d = path.join(d, part)
+          if (await realDirectory(d, part)) continue
+          if (!options.createParents) throw new StateFileError('io', rel)
+          if (!create) return null
+          await fs.mkdir(d, { mode: 0o755 }).catch((err: NodeJS.ErrnoException) => {
+            if (err.code !== 'EEXIST') throw new StateFileError('io', rel)
+          })
           if (!(await realDirectory(d, part))) throw new StateFileError('io', rel)
+          // A folder made here is an entry in its parent: in a batch, the parent is flushed with the rest.
+          batch?.add(path.dirname(d))
         }
         return { parent: d, abs: path.join(root, ...parts) }
       }
+      /** The folder's identity: the same folder before and after a write, whatever case the filesystem spells it in. */
+      const folderId = async (dir: string) => {
+        const st = await fs.lstat(dir, { bigint: true }).catch(() => null)
+        return st && st.isDirectory() ? `${st.dev}:${st.ino}` : ''
+      }
       const io: SettlementIO = {
-        async read(rel) {
-          const { abs } = await locate(rel)
-          return readChecked(abs, rel, SETTLEMENT_MAX_BYTES)
+        async read(rel, maxBytes) {
+          const at = await locate(rel, false)
+          if (!at) return null
+          return readChecked(at.abs, rel, Math.min(maxBytes ?? capFor(rel), capFor(rel)))
         },
         async replace(rel, content, expected) {
           if (options.failAfterReplaces !== undefined && replaces >= options.failAfterReplaces) throw new StateFileError('io', rel)
-          const { parent, abs } = await locate(rel)
-          const current = await readChecked(abs, rel, SETTLEMENT_MAX_BYTES)
+          const at = await locate(rel, true)
+          if (!at) throw new StateFileError('io', rel)
+          const current = await readChecked(at.abs, rel, capFor(rel))
           if (expected === null ? current !== null : current === null || !current.equals(expected)) throw new StateFileError('changed', rel)
-          await writeAtomic(parent, abs, rel, content, handle)
+          // The folder is still the one checked: no link swapped in on the way. Checked again after the rename, which
+          // leaves only a race between the two; a write that went elsewhere is said so.
+          const before = options.createParents ? await folderId(at.parent) : ''
+          if (options.createParents) {
+            // The folder is where it was built to be: the same path, or only spelt in another case by the filesystem
+            // and then the very same folder.
+            const real = await fs.realpath(at.parent).catch(() => '')
+            const same = real === at.parent || (real !== '' && real.toLowerCase() === at.parent.toLowerCase() && (await folderId(real)) === before)
+            if (before === '' || !same) throw new StateFileError('symlink', rel)
+          }
+          if (options.testLoseReplaces?.has(rel)) {
+            replaces++
+            return
+          }
+          await writeAtomic(at.parent, at.abs, rel, content, handle, batch ?? undefined)
+          if (options.createParents && (await folderId(at.parent)) !== before) throw new StateFileError('changed', rel)
           replaces++
         },
         async remove(rel, expected) {
           if (!REMOVABLE_TARGET.test(rel)) throw new StateFileError('outside_root', rel)
           if (options.failAfterReplaces !== undefined && replaces >= options.failAfterReplaces) throw new StateFileError('io', rel)
-          const { abs } = await locate(rel)
-          const current = await readChecked(abs, rel, SETTLEMENT_MAX_BYTES)
+          const at = await locate(rel, false)
+          if (!at) throw new StateFileError('changed', rel)
+          const before = options.createParents ? await folderId(at.parent) : ''
+          if (options.createParents && before === '') throw new StateFileError('symlink', rel)
+          const current = await readChecked(at.abs, rel, capFor(rel))
           if (current === null || !current.equals(expected)) throw new StateFileError('changed', rel)
-          await fs.unlink(abs).catch(() => {
+          await handle.assertHeld()
+          if (options.createParents && (await folderId(at.parent)) !== before) throw new StateFileError('changed', rel)
+          await fs.unlink(at.abs).catch(() => {
             throw new StateFileError('io', rel)
           })
+          batch?.add(at.parent)
           replaces++
+        },
+        batchFolders() {
+          batch = new Set()
+        },
+        async flushFolders() {
+          const folders = batch ? [...batch] : []
+          batch = null
+          for (const d of folders) {
+            options.testOnFolderSync?.(d)
+            await syncFolder(d)
+          }
         },
       }
       return fn(io)
-    },
+    }),
     { ...options.lock, label: lockRel },
   ).catch((err: unknown) => {
     if ((err as NodeJS.ErrnoException).syscall) throw new StateFileError('io', lockRel)

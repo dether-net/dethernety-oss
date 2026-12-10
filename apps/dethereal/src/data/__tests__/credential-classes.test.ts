@@ -2,8 +2,9 @@ import { describe, it, expect } from 'vitest'
 import { credentialClassHint } from '../credential-classes.js'
 
 describe('credentialClassHint', () => {
-  it('matches the general credential classes by id, and by name when the id differs', () => {
-    expect(credentialClassHint({ id: '2bc04479-7e0c-43f2-88b5-9fe788860642', name: 'Authentication Tokens' })).toBe('class-id')
+  it('matches the general credential classes by module and class name, and by name with no module', () => {
+    expect(credentialClassHint({ id: 'k-tokens', name: 'Authentication Tokens', module: { name: 'dethernety-general' } })).toBe('stock-class')
+    expect(credentialClassHint({ id: 'k-tokens', name: 'Authentication Tokens', module: { name: 'another-module' } })).toBe('class-name')
     expect(credentialClassHint({ id: 'other', name: 'User Credentials' })).toBe('class-name')
   })
 

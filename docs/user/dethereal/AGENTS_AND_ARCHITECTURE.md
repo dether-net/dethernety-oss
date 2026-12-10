@@ -1,6 +1,6 @@
 ---
 title: 'Agents, Tools, and Hooks'
-description: 'How the 9 AI agents, 36 MCP tools, and 5 lifecycle hooks work together'
+description: 'How the 9 AI agents, 42 MCP tools, and 5 lifecycle hooks work together'
 category: 'documentation'
 position: 13
 navigation: true
@@ -9,7 +9,7 @@ tags: ['dethereal', 'agents', 'mcp', 'tools', 'hooks', 'architecture']
 
 # Agents, Tools, and Hooks
 
-Under the hood, Dethereal uses 9 specialized AI agents, 36 MCP tools for platform communication, and, in the Claude Code plugin, 5 lifecycle hooks on three events (SessionStart, PreToolUse, PostToolUse) for workflow automation and guard rails. You don't need to know these details to use the plugin — this page is for users who want to understand what's happening behind the scenes.
+Under the hood, Dethereal uses 9 specialized AI agents, 42 MCP tools for platform communication, and, in the Claude Code plugin, 5 lifecycle hooks on three events (SessionStart, PreToolUse, PostToolUse) for workflow automation and guard rails. You don't need to know these details to use the plugin — this page is for users who want to understand what's happening behind the scenes.
 
 ---
 
@@ -101,10 +101,10 @@ Populates security attributes, handles classification, and identifies security c
 |----------|-------|
 | **Effort** | High |
 | **Max turns** | 40 |
-| **Tools** | Read, Write, Edit, Glob, Grep, and 6 of the 36 MCP tools (see below) — none that changes the model or the platform, or needs your approval |
+| **Tools** | Read, Write, Edit, Glob, Grep, and 6 of the 42 MCP tools (see below) — none that changes the model or the platform, or needs your approval |
 | **Constraint** | Does not annotate MITRE techniques on attribute files — tactic coverage is derived platform-side from analysis exposures |
 
-On Claude Code the agent gets every Dethereal MCP tool except the 30 its definition excludes: the tools that need your approval (they change the model or the platform, sign in or out, or record your decisions), the two review tools only your own conversation holds (`triage_review`, `hidden_edges`), and the read tools outside its work. That leaves 6. On Codex and OpenCode it is given the same 6 by name: `get_classes`, `match_classes`, `validate_model_json`, `query_controls`, `search_mitre_attack` and `get_mitre_defend`. On Codex it reads and searches files with shell commands and edits them with `apply_patch`; on OpenCode it finds files by name but does not search their content, and edits only the model files and the plugin's state files.
+On Claude Code the agent gets every Dethereal MCP tool except the 36 its definition excludes: the tools that need your approval (they change the model or the platform, sign in or out, or record your decisions), the two review tools only your own conversation holds (`triage_review`, `hidden_edges`), the interview's own tools, and the read tools outside its work. That leaves 6. On Codex and OpenCode it is given the same 6 by name: `get_classes`, `match_classes`, `validate_model_json`, `query_controls`, `search_mitre_attack` and `get_mitre_defend`. On Codex it reads and searches files with shell commands and edits them with `apply_patch`; on OpenCode it finds files by name but does not search their content, and edits only the model files and the plugin's state files.
 
 **Used by commands:** enrich (`--focus controls`, the control pass), threat-model (Steps 6 and 8, and the control pass). `/dethereal:classify` and `/dethereal:enrich` without `--focus controls` run in the main conversation.
 
@@ -275,7 +275,7 @@ Passing the directory path instead of the model content avoids sending large ser
 
 ## MCP Tools
 
-The MCP (Model Context Protocol) server exposes 36 tools for platform communication — 35 with the default settings, since `model_state_settle` is served only with the [settlement](SYNC_AND_VERSION_CONTROL.md#the-settlement-switch) switched on. These tools are used by agents internally — you interact with them through slash commands, not directly.
+The MCP (Model Context Protocol) server exposes 42 tools for platform communication — 41 with the default settings, since `model_state_settle` is served only with the [settlement](SYNC_AND_VERSION_CONTROL.md#the-settlement-switch) switched on. These tools are used by agents internally — you interact with them through slash commands, not directly.
 
 ### Authentication (3 tools)
 
@@ -316,7 +316,7 @@ The MCP server keeps your session in your home directory, keyed by platform URL,
 | `model_state_settle` | Served only with the server's settlement switched on, which is off by default; the guided workflow does not use it. Records your decisions on attribute and record values, so they count as yours. Asks for your approval — see [The Settlement Switch](SYNC_AND_VERSION_CONTROL.md#the-settlement-switch) |
 | `model_state_prune` | Deletes the attribute files of elements the model no longer has. Asks for your approval; the files are the ones listed in the chat table you confirmed, which is where you check them. Deletes only files the server finds orphaned itself, all or nothing, at most 50 a call; a file that only looks orphaned is listed as not deleted, for you to handle by hand |
 
-### Model CRUD (5 tools)
+### Model CRUD (6 tools)
 
 | Tool | Purpose |
 |------|---------|
@@ -325,6 +325,7 @@ The MCP server keeps your session in your home directory, keyed by platform URL,
 | `export_model` | Export a platform model to a local directory |
 | `update_model` | Update an existing platform model from local files |
 | `list_models` | List models available on the platform |
+| `list_folders` | List the platform's folders, so a model's first push can go into the one you choose, and report the folder you used last on that platform |
 
 ### Elements (3 tools)
 
@@ -381,6 +382,18 @@ All MITRE data comes from the platform's graph database — the plugin never gen
 |------|---------|
 | `hidden_edges` | Your review of the hidden edges the platform's hidden-edges module proposes for a model pushed with no local changes. `open` checks the module's candidates and shows them; `evidence` attaches the analyst's locators; `reply` takes each of your replies exactly as you gave it and reads it as one command, or refuses it and changes nothing; `get` pages the table. Every reply is recorded before it takes effect. Writes no model file and nothing on the platform, and no Dethereal agent is given it |
 | `manage_hidden_edges` | Writes what a closed review decided, in two steps: `prepare` (or `record`, when you remove an accepted edge's flow) writes nothing and returns the lines that say what each write does; `commit` writes only on your `yes`, and only if nothing the plan rests on changed. Asks for your approval |
+
+### Interview (5 tools)
+
+Used only by [`/dethereal:interview`](INTERVIEW.md).
+
+| Tool | Purpose |
+|------|---------|
+| `interview_turn` | One call per answer: writes the interview's notes and the part's model-file changes in one locked write, checks the model, and says back what it wrote. Local only: nothing reaches the platform but class lookups |
+| `interview_read` | Reads your edits from the platform's model: at a part's opening, on a resume, when you say you changed the picture, or after a save refused because the picture changed (keeping a [backup](INTERVIEW.md#backups) of the local model first) |
+| `interview_save` | Saves the interview's model to the platform, once per save id, in the background. Asks for your approval |
+| `interview_save_wait` | Waits for a save already running, by its id. Starts nothing and sends nothing, so it needs no approval |
+| `interview_plan` | Part 5's checks on the parts that matter most, at most 4 messages of at most 5 questions, and the count of risks left unchecked. Without the knowledge graph there are no checks |
 
 ---
 

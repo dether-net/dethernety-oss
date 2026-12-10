@@ -14,6 +14,7 @@ import {
   createModelTool,
   exportModelTool,
   importModelTool,
+  interviewSaveTool,
   manageControlsTool,
   needsDataControls,
   queryControlsTool,
@@ -41,7 +42,7 @@ describe('needsDataControls', () => {
   })
 
   it('checks no other tool', () => {
-    const gated = new Set<BaseTool>([importModelTool, exportModelTool, updateModelTool, createModelTool, updateAttributesTool, manageControlsTool, queryControlsTool])
+    const gated = new Set<BaseTool>([importModelTool, exportModelTool, updateModelTool, createModelTool, updateAttributesTool, manageControlsTool, queryControlsTool, interviewSaveTool])
     for (const tool of allTools.filter((t) => !gated.has(t))) expect(needsDataControls(tool, { action: 'list' })).toBe(false)
   })
 })

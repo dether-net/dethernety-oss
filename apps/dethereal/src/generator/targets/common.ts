@@ -50,9 +50,10 @@ export { SETTLEMENT_ENV, SETTLEMENT_FLAG, SETTLEMENT_ON } from '../../utils/sett
 /**
  * Auto-approved tools only the main session holds: no specialist agent is granted one, on any harness.
  * `mcp:*` leaves them out, and an explicit grant is refused at generation. `triage_review` and `hidden_edges`
- * open and answer the operator's reviews, so they belong to the conversation the operator talks to.
+ * open and answer the operator's reviews, and the interview's tools record and read the person's own interview, so
+ * they belong to the conversation the operator talks to.
  */
-export const MAIN_SESSION_ONLY: readonly string[] = ['triage_review', 'hidden_edges']
+export const MAIN_SESSION_ONLY: readonly string[] = ['triage_review', 'hidden_edges', 'interview_turn', 'interview_read', 'list_folders', 'interview_plan', 'interview_save_wait']
 
 /** Dethereal tools a specialist agent holds, by manifest name: `mcp:*` means the auto-approved ones, less the main session's own. */
 export function leafMcpTools(entries: readonly string[]): string[] {

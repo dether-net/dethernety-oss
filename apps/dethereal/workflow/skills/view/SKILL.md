@@ -17,7 +17,7 @@ Show a threat model, read-only. Arguments: {{args}}
 3. **Read** `manifest.json` (name, description, modules), `structure.json` (boundaries and components), `dataflows.json` and `data-items.json` from disk.
 4. **State, quality and sync** come from the tools, never from the files under `.dethereal/`:
    - {{tool:workspace_status}} with `directory_path`: `model.displayState` (or `state`), `model.qualityScore`, and `sync` (`platformModelId`, `lastPushAt`, `lastPullAt`, `status`);
-   - for the tree's quality lines, {{tool:validate_model_json}} with `action: 'quality'`, `detail: 'summary'` and the directory: `quality_score`, `label` and each factor's value and weight.
+   - for the tree's quality lines, {{tool:validate_model_json}} with `action: 'quality'`, `detail: 'summary'` and the directory: `quality_score`, `label` and each factor's value and weight, and "(approximate: controls counted offline)" after the score when the result has `approximate`.
 
    What a tool cannot tell, the view leaves out; nothing is guessed.
 

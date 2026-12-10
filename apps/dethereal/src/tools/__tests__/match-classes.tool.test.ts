@@ -3,7 +3,7 @@ import type { ToolContext } from '../base-tool.js'
 
 // Stub @dethernety/dt-core's DtClass so we can drive matchClasses' return
 // shape — including the new `vectorAvailable` flag — without spinning up Apollo.
-const { mockMatchClasses } = vi.hoisted(() => ({ mockMatchClasses: vi.fn() }))
+const { mockMatchClasses, mockGetModules } = vi.hoisted(() => ({ mockMatchClasses: vi.fn(), mockGetModules: vi.fn() }))
 
 vi.mock('@dethernety/dt-core', async (importOriginal) => {
   const actual = await importOriginal() as Record<string, unknown>
@@ -14,10 +14,14 @@ vi.mock('@dethernety/dt-core', async (importOriginal) => {
       constructor(_apolloClient: any) {}
       matchClasses = mockMatchClasses
     },
+    DtModule: class MockDtModule {
+      constructor(_apolloClient: unknown) {}
+      getModules = mockGetModules
+    },
   }
 })
 
-import { matchClassesTool } from '../match-classes.tool.js'
+import { matchClassesTool, TYPE_CLASSES_HINT, TYPE_CLASSES_MAX, TYPE_ONLY_HINT } from '../match-classes.tool.js'
 
 describe('MatchClassesTool', () => {
   it('should have the correct tool name', () => {
@@ -228,7 +232,10 @@ describe('MatchClassesTool: elements matched by type only', () => {
   const context: ToolContext = { debug: false, apolloClient: {} as any }
   const typed = (classId: string) => ({ classId, className: `Class ${classId}`, matchType: 'type_match', confidence: 'low' })
   const named = { classId: 'cls-web', className: 'Web Server', matchType: 'exact_name', confidence: 'high' }
-  beforeEach(() => mockMatchClasses.mockReset())
+  beforeEach(() => {
+    mockMatchClasses.mockReset()
+    mockGetModules.mockReset()
+  })
 
   it('moves an element whose candidates are all type matches to unmatched, with the class_type to list and a hint', async () => {
     mockMatchClasses.mockResolvedValueOnce({
@@ -285,6 +292,73 @@ describe('MatchClassesTool: elements matched by type only', () => {
     const data = (await matchClassesTool.execute({ elements: [{ name: 'web' }], classLabel: 'COMPONENT', topN: 3 }, context)).data!
     expect(data).not.toHaveProperty('unmatched_type_only')
     expect(data).not.toHaveProperty('hint')
+    expect(data).not.toHaveProperty('type_classes')
+    expect(mockGetModules).not.toHaveBeenCalled()
+  })
+})
+
+describe('MatchClassesTool: the classes to choose from', () => {
+  const context: ToolContext = { debug: false, apolloClient: {} as never }
+  const typed = (classId: string) => ({ classId, className: `Class ${classId}`, matchType: 'type_match', confidence: 'low' })
+  const cls = (id: string, name: string, type?: string) => ({ id, name, ...(type ? { type } : {}), description: 'a long description the list leaves out' })
+  const modules = [
+    { id: 'mod-general', name: 'dethernety-general',
+      componentClasses: [cls('k-queue', 'Message Queue', 'PROCESS'), cls('k-db', 'Relational Database', 'STORE'), cls('k-any', 'Generic Part')],
+      dataFlowClasses: [cls('k-https', 'HTTP/S Request'), cls('k-amqp', 'AMQP Message')] },
+    { id: 'mod-cloud', name: 'cloud-pack', componentClasses: [cls('k-lambda', 'Function', 'PROCESS')], dataFlowClasses: [cls('k-sqs', 'SQS Message')] },
+    { id: 'mod-he', name: 'dethernety-hidden-edges', dataFlowClasses: [cls('he-1', 'Hidden Edge')] },
+  ]
+  beforeEach(() => {
+    mockMatchClasses.mockReset()
+    mockGetModules.mockReset()
+  })
+  const run = async (elements: Array<{ name: string; type?: string }>, input: Record<string, unknown>) => {
+    mockMatchClasses.mockResolvedValueOnce({ matches: elements.map((e) => ({ elementName: e.name, candidates: [typed('k-x')] })), unmatched: [], vectorAvailable: true })
+    return (await matchClassesTool.execute({ elements, topN: 3, ...input } as never, context)).data!
+  }
+
+  it('lists every class of each type an element matched only by type has, by id and name, in name order', async () => {
+    mockGetModules.mockResolvedValueOnce(modules)
+    const flows = await run([{ name: 'orders feed' }], { classLabel: 'DATA_FLOW' })
+    expect(flows.type_classes).toEqual({
+      DATA_FLOW: [{ id: 'k-amqp', name: 'AMQP Message' }, { id: 'k-https', name: 'HTTP/S Request' }, { id: 'k-sqs', name: 'SQS Message' }],
+    })
+    expect(flows.hint).toBe(TYPE_CLASSES_HINT)
+    // A component type: its own classes and those with no type; another type's never. An element with no type lists nothing.
+    mockGetModules.mockResolvedValueOnce(modules)
+    const parts = await run([{ name: 'worker', type: 'PROCESS' }, { name: 'thing' }], { classLabel: 'COMPONENT' })
+    expect(parts.type_classes).toEqual({
+      PROCESS: [{ id: 'k-lambda', name: 'Function' }, { id: 'k-any', name: 'Generic Part' }, { id: 'k-queue', name: 'Message Queue' }],
+    })
+  })
+
+  it('keeps to the modules asked for, and leaves a type with too many classes out whole, never cut', async () => {
+    mockGetModules.mockResolvedValueOnce(modules)
+    expect((await run([{ name: 'feed' }], { classLabel: 'DATA_FLOW', moduleIds: ['mod-cloud'] })).type_classes).toEqual({ DATA_FLOW: [{ id: 'k-sqs', name: 'SQS Message' }] })
+    const many = (n: number, type: string) => Array.from({ length: n }, (_, i) => cls(`k-${type}-${String(i).padStart(3, '0')}`, `${type} ${String(i).padStart(3, '0')}`, type))
+    // At the most, a type is listed whole; one past it is left out, and the other type still listed.
+    const big = [{ id: 'mod-big', name: 'big', componentClasses: [...many(TYPE_CLASSES_MAX, 'PROCESS'), ...many(TYPE_CLASSES_MAX + 1, 'STORE')] }]
+    mockGetModules.mockResolvedValueOnce(big)
+    const both = await run([{ name: 'worker', type: 'PROCESS' }, { name: 'cache', type: 'STORE' }], { classLabel: 'COMPONENT' })
+    expect(Object.keys(both.type_classes!)).toEqual(['PROCESS'])
+    expect(both.type_classes!.PROCESS).toHaveLength(TYPE_CLASSES_MAX)
+    expect(both.hint).toBe(TYPE_CLASSES_HINT)
+    // Only the type past the most: no list at all, and the hint as before.
+    mockGetModules.mockResolvedValueOnce(big)
+    const over = await run([{ name: 'cache', type: 'STORE' }], { classLabel: 'COMPONENT' })
+    expect(over).not.toHaveProperty('type_classes')
+    expect(over.hint).toBe(TYPE_ONLY_HINT)
+  })
+
+  it('falls back to get_classes when the listing fails or no element has a type', async () => {
+    mockGetModules.mockRejectedValueOnce(new Error('down'))
+    const failed = await run([{ name: 'feed' }], { classLabel: 'DATA_FLOW' })
+    expect(failed).not.toHaveProperty('type_classes')
+    expect(failed.hint).toBe(TYPE_ONLY_HINT)
+    const untyped = await run([{ name: 'thing' }], { classLabel: 'COMPONENT' })
+    expect(untyped).not.toHaveProperty('type_classes')
+    expect(untyped.hint).toBe(TYPE_ONLY_HINT)
+    expect(mockGetModules).toHaveBeenCalledTimes(1)
   })
 })
 

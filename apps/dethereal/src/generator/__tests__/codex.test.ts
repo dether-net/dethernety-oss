@@ -7,6 +7,7 @@ import { generate, generateFromSource, GeneratorError } from '../index.js'
 import { claudeLiteralsInOutput } from '../lint.js'
 import { readWorkflow } from '../source.js'
 import { agentPreamble, autoApproved, codexRenderer, codexTarget, codexTaskRenderer, codexTools } from '../targets/codex/index.js'
+import { MAIN_SESSION_ONLY } from '../targets/common.js'
 import { tomlLines, tomlString, tomlUnescape } from '../../installer/writers/codex/toml-text.js'
 import { renderText } from '../tokens.js'
 import { manifestToolNames, TOOL_MANIFEST } from '../../tools/manifest.js'
@@ -77,9 +78,8 @@ describe('Codex tools for an agent', () => {
     expect(codexTools(['fs-read', 'mcp:get_classes'])).toEqual({ mcp: ['mcp__dethereal__get_classes'], useShell: true, write: false, literal: [] })
     expect(codexTools(['fs-write'])).toMatchObject({ useShell: true, write: true })
     // A leaf cannot ask for approval: every Dethereal tool means every tool that needs none, but the main session's own.
-    expect(codexTools(['mcp:*']).mcp).toEqual(TOOL_MANIFEST.filter((t) => t.approval === 'auto' && t.name !== 'triage_review' && t.name !== 'hidden_edges').map((t) => `mcp__dethereal__${t.name}`).sort())
-    expect(codexTools(['mcp:*']).mcp).not.toContain('mcp__dethereal__triage_review')
-    expect(codexTools(['mcp:*']).mcp).not.toContain('mcp__dethereal__hidden_edges')
+    expect(codexTools(['mcp:*']).mcp).toEqual(TOOL_MANIFEST.filter((t) => t.approval === 'auto' && !MAIN_SESSION_ONLY.includes(t.name)).map((t) => `mcp__dethereal__${t.name}`).sort())
+    for (const t of MAIN_SESSION_ONLY) expect(codexTools(['mcp:*']).mcp).not.toContain(`mcp__dethereal__${t}`)
     expect(codexTools(['mcp:*']).mcp).not.toContain('mcp__dethereal__update_attributes')
     expect(codexTools(['mcp:model_state'])).toMatchObject({ useShell: false, write: false })
   })
@@ -161,6 +161,7 @@ describe('the fixture workflow for Codex', () => {
         'auth_status', 'workspace_status', 'detect_drift', 'validate_model_json', 'get_model_schema', 'get_example_models',
         'list_models', 'get_classes', 'match_classes', 'search_mitre_attack', 'get_mitre_defend', 'get_control_gaps', 'model_state',
         'query_controls', 'query_exposures', 'query_countermeasures', 'triage_review', 'get_kg_chain', 'get_class_guide', 'hidden_edges',
+        'list_folders', 'interview_turn', 'interview_read', 'interview_plan', 'interview_save_wait',
       ].sort(),
     )
     expect(approved.every((t) => manifestToolNames().includes(t!))).toBe(true)

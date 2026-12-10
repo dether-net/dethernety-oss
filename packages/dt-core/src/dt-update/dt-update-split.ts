@@ -124,6 +124,7 @@ export class DtUpdateSplit {
         deleteOrphaned: options.deleteOrphaned,
         controlResolution: options.controlResolution,
         beforeFirstWrite: options.beforeFirstWrite,
+        unchangedAnswers: options.unchangedAnswers,
       })
 
       // Extract ID mapping from DtUpdate

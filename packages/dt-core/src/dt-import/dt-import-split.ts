@@ -212,7 +212,8 @@ export class DtImportSplit {
   ): Promise<Map<string, string>> {
     const idMapping = new Map<string, string>()
 
-    if (!importResult.success || !importResult.model) {
+    // A model, even one imported with errors, has its elements under the ids the snapshot names: only no model is none.
+    if (!importResult.model) {
       return idMapping
     }
 

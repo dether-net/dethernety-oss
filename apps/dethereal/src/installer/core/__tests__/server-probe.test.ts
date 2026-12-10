@@ -115,6 +115,32 @@ describe('the server probe', () => {
     for (const c of calls) expect(c).toEqual({ name: 'auth_status', arguments: { verify: false } })
   }, 30_000)
 
+  it('reads a tool list longer than 64 KiB on one line, however the pipe splits it', async () => {
+    // A stand-in server listing 400 tools in one ~100 KB line, written in four pieces with pauses between them.
+    const srv = path.join(tmp, 'long-srv', 'dist', 'index.js')
+    await fs.mkdir(path.dirname(srv), { recursive: true })
+    await fs.writeFile(srv, `
+      const pause = () => new Promise((r) => setTimeout(r, 50))
+      require('node:readline').createInterface({ input: process.stdin }).on('line', async (l) => {
+        const m = JSON.parse(l); if (m.id === undefined) return
+        const reply = (result) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: m.id, result }) + '\\n')
+        if (m.method === 'initialize') return reply({ protocolVersion: '2025-06-18', capabilities: {}, serverInfo: { name: 'f', version: '0' } })
+        if (m.method === 'tools/list') {
+          const tools = Array.from({ length: 400 }, (_, i) => ({ name: 'tool_' + i, description: 'x'.repeat(200) }))
+          const line = JSON.stringify({ jsonrpc: '2.0', id: m.id, result: { tools } }) + '\\n'
+          const q = Math.ceil(line.length / 4)
+          for (let i = 0; i < line.length; i += q) { process.stdout.write(line.slice(i, i + q)); await pause() }
+          return
+        }
+        reply({ content: [{ type: 'text', text: JSON.stringify({ platformUrl: 'http://p', urlSource: 'env', authDisabled: false, authenticated: false }) }] })
+      })`)
+    await fs.writeFile(path.join(tmp, 'long-srv', 'package.json'), '{"type":"commonjs"}')
+    const r = await probeServer({ node, entry: srv, cwd: tmp, env: {} }, env)
+    expect(r.failure).toBeUndefined()
+    expect(r.tools).toHaveLength(400)
+    expect(r.auth).toMatchObject({ reachable: true })
+  }, 30_000)
+
   it('reads a node\'s own version, or nothing when it cannot run', async () => {
     expect(await nodeVersion(await fakeNode('v22', 'echo v22.11.0'), env, tmp)).toBe('22.11.0')
     expect(await nodeVersion(await fakeNode('garbage', 'echo hello'), env, tmp)).toBeNull()

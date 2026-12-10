@@ -15,6 +15,7 @@ lists `src/acceptance/`, and the build fails if any file under it is an input of
 | `score/run-dir.ts` | The run-directory contract the scorer consumes, and its validation |
 | `score/` | The scorer: hard gates H1–H7, the scored items, the verdict, and a CLI (`score/cli.ts`) |
 | `score/bar.ts`, `score/bar-cli.ts` | [The quick-mode bar](#the-quick-mode-bar): quick runs against baseline runs over one campaign, and its CLI |
+| `score/timing.ts`, `score/timing-sources.ts`, `score/timing-cli.ts` | [Timing measures](#timing-measures): the interview's load measures from a run's transcripts, a pane capture, an OpenCode export or a Codex rollout |
 | `platform-export.ts` | The platform export of a model (its files and each element's exposures), for scoring |
 | `fixtures/transcripts/` | Scrubbed transcript excerpts, one per harness, with reviewed goldens |
 
@@ -1517,6 +1518,79 @@ for a run without a tail, else PASS; INVALID with the run.
 - H6 tells the enricher's runs apart by when they ran, not by the mode their task names: a classification
   pass run again after Step 7 (a return to an earlier step, or a resume that reopens Step 6) fills the
   enrichment slot when the enrichment run itself is missing.
+
+## Timing measures
+
+`score/timing.ts` measures how an interview run loads the person: how long they wait for each answer, how long the
+part boundaries take, the share of active time spent waiting at them, the Dethereal calls each turn makes, the
+person's turns per part, the words per question and read-back, and the pace prompts.
+
+```sh
+tsx src/acceptance/score/timing-cli.ts --run-dir <run> --harness <claude|codex|opencode>
+tsx src/acceptance/score/timing-cli.ts --pane <transcript.md> [--pane <next session> …]
+tsx src/acceptance/score/timing-cli.ts --opencode-export <session.json> [--opencode-export …]
+tsx src/acceptance/score/timing-cli.ts --codex-rollout <rollout.jsonl> [--codex-rollout …]
+```
+
+The options are:
+- `--gap-cap <seconds>`: the most of a person gap counted as active time. The default is 600, and the report states
+  the value used.
+- `--pace-tag <tag>`: repeatable. The default is `interview-stop`.
+- `--gate-from <turn>`: the first turn the call gate reads (0-based). Use it when Part 1's opening is not in English, or
+  the agent did not say it.
+- `--whole-pane`: read a Claude Code pane capture in full. By default it ends at the first command other than the
+  interview's own (`/dethereal:interview`, `/dethereal:login`, `/compact`), such as a `--full` run after the sign-off.
+
+
+Several files of one form are one run's sessions, in the order given. No person gap is counted across two of them.
+
+Every source is read as a list of turns. An assistant turn runs from a person's reply to the next question.
+
+| Source | Turn time | Person gap | Calls | Dialog wait |
+|---|---|---|---|---|
+| run directory | ms | ms | named | taken out (`approvals.jsonl`, `operator-waits.jsonl`, as `score/cost.ts` reads them); `after-compact` replies are not the person's |
+| Claude Code pane capture | seconds (`✻ … for 1m 24s`) | minutes (`· done 8:44 PM`) | counted, not named; a save is the sidecar edit that empties `unpushed` | not recorded |
+| OpenCode export | ms | ms | named | not recorded |
+| Codex rollout | ms | ms | named, with their `action` | not recorded |
+
+**Kinds of turn:**
+- **Boundary:** a turn that holds a counted save (`interview_save`, or before 0.8.1 `import_model` or `update_model`). A
+  recovery save marks no boundary.
+- **Opening:** a turn that holds a read (`interview_read`, or before 0.8.1 `export_model` or `model_state` with
+  `merge_pulled`).
+- **Answer:** every other turn.
+
+**Parts:** parts close at boundaries. Boundary turns with no answer turn between them close one part. The person's
+turns after the last boundary are reported as `trailing`, not as a part.
+
+**Calls:** they are counted by the build plan's rules:
+- an answer turn makes at most one;
+- a boundary turn, with the next part's opening when that lands in a turn of its own, makes at most four;
+- not counted: `match_classes` and `get_classes`, `auth_status` before a save, the recovery calls after
+  `save_unfinished`, `still_saving` or a save's `busy` reply, and an `interview_plan` call in an answer turn (the plan
+  built again after a compaction or a changed part, and the final count: `plan_again`).
+
+**Where the call gate starts:** at Part 1's first question.
+- The set-up's turns, up to the one that asks it, are reported apart (`calls.setupTurns`, `calls.setupCalls`) and
+  never gated.
+- Part 1's opening is a title at the start of a line, "Part 1 of 6: …" or "Part 1: …".
+- When no question has that title, `calls.gateFrom` is `null` and every turn is gated. `--gate-from` sets the start by
+  hand.
+
+**Not person turns:** a `/compact`, a kit reply, and a failed, rejected or dismissed dialog.
+
+**Pane captures:** a pane turn that a declined dialog cut short has no timing line. It is kept as a person turn, with
+its wait unknown (`turns.unknownWait`).
+
+**OpenCode:** a compaction's summary message is not a question.
+
+**Waiting:** `waiting.boundaryShare` is the boundary turns' waits over active time (every wait plus each capped gap);
+this is the share the acceptance gate reads. `assistantShare`, every wait over active time, is reported beside it.
+
+**Thresholds:** each measure is reported with its threshold and a pass, or `null` where the source cannot give it. A
+pane capture names no tool, so it has no call gate. The turn limits (p50 ≤ 30 s, p90 ≤ 90 s, none over 150 s) and the
+part-end turn's limit (none over 150 s) are set from measured runs. The gates are read with the operator's dialog time taken out (`approvals.jsonl`,
+`operator-waits.jsonl`) where the run has them, the raw times beside.
 
 ## The transcript fixtures
 

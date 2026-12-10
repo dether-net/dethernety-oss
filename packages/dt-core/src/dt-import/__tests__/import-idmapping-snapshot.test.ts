@@ -78,4 +78,33 @@ describe('DtImportSplit.buildIdMapping — consumes the result snapshot, not the
     expect(result.idMapping.get('ref-c1')).toBe('srv-c1') // from the snapshot
     expect(result.idMapping.get('ref-model')).toBe('M-server') // model id still appended
   })
+
+  const split = (modelId: string | null) => ({
+    manifest: { schemaVersion: '1.0', format: 'split', model: { id: modelId, name: 'M', defaultBoundaryId: 'b0' }, modules: [], exportedAt: 'x' },
+    structure: { defaultBoundary: { id: 'b0', name: 'root' } },
+    attributes: { components: {}, boundaries: {}, dataFlows: {} },
+    dataFlows: [],
+    dataItems: [],
+  }) as any
+  const result = (over: Record<string, unknown>) => ({
+    errors: [{ step: 'attributes', error: 'one element\'s attributes failed' }],
+    warnings: [],
+    progress: { currentStep: 8, totalSteps: 8, stepName: 'done', percentage: 100 },
+    idMapping: new Map([['b0', 'srv-b0'], ['ref-c1', 'srv-c1']]),
+    ...over,
+  })
+
+  it('a model imported with errors keeps its mapping: its elements exist under those ids', async () => {
+    const s = new DtImportSplit({} as any) as any
+    s.dtImport.importModel = vi.fn().mockResolvedValue(result({ success: false, model: { id: 'M-server' } }))
+    const r = await s.importSplitModel(split(null))
+    expect(r.success).toBe(false)
+    expect([...r.idMapping]).toEqual([['b0', 'srv-b0'], ['ref-c1', 'srv-c1'], ['__model__', 'M-server']])
+  })
+
+  it('no model, no mapping', async () => {
+    const s = new DtImportSplit({} as any) as any
+    s.dtImport.importModel = vi.fn().mockResolvedValue(result({ success: false }))
+    expect((await s.importSplitModel(split('ref-model'))).idMapping.size).toBe(0)
+  })
 })

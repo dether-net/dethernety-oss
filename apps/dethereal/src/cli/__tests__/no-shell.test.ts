@@ -32,6 +32,9 @@ const HARNESS_CLI = 'installer/core/harness-cli.ts'
 /** Doctor's server probe, which starts only a checked node, with `--version` or the server's entry file. */
 const SERVER_PROBE = 'installer/core/server-probe.ts'
 
+/** The lab timing script (dev-only, never bundled), which starts only node again on itself, for a cold run. */
+const DEV_TIMING = 'acceptance/timing/plan-timing.ts'
+
 /** Build-time checks that name child_process to police the bundle; they are never bundled and start nothing. */
 const BUILD_TIME: string[] = ['packaging/metafile-checks.ts']
 
@@ -77,8 +80,21 @@ describe('shipped source', () => {
   })
 
   it('starts processes only from allowlisted files', () => {
-    const offenders = files.filter((f) => CHILD_PROCESS.test(f.source) && !PROCESS_ALLOWLIST.includes(f.rel) && f.rel !== LAUNCHER && !BUILD_TIME.includes(f.rel) && !OPENCODE_PLUGIN.includes(f.rel) && !CODEX_SHIM.includes(f.rel) && f.rel !== HARNESS_CLI && f.rel !== SERVER_PROBE)
+    const offenders = files.filter((f) => CHILD_PROCESS.test(f.source) && !PROCESS_ALLOWLIST.includes(f.rel) && f.rel !== LAUNCHER && !BUILD_TIME.includes(f.rel) && !OPENCODE_PLUGIN.includes(f.rel) && !CODEX_SHIM.includes(f.rel) && f.rel !== HARNESS_CLI && f.rel !== SERVER_PROBE && f.rel !== DEV_TIMING)
     expect(offenders.map((f) => f.rel)).toEqual([])
+  })
+
+  it('starts only node again on itself, with a deadline, never through a shell, in the lab timing script', () => {
+    const f = files.find((x) => x.rel === DEV_TIMING)!
+    expect(f, DEV_TIMING).toBeDefined()
+    expect([...f.source.matchAll(/^import\s[^'"]*['"]([^'"]*child_process)['"]/gm)].map((m) => m[1])).toEqual(['node:child_process'])
+    expect(f.source).not.toMatch(/\bshell\s*:/)
+    expect(f.source).not.toMatch(/['"`](\/bin\/)?(sh|bash|zsh|dash|cmd(\.exe)?|powershell(\.exe)?|pwsh)['"`]/)
+    expect(f.source).not.toMatch(/(?<![.\w$])exec(Sync)?\(/)
+    expect(f.source).not.toMatch(/\b(?:spawn|execFile|execFileSync|fork)\(/)
+    expect([...f.source.matchAll(/\bspawnSync\(\s*([^,)]+),\s*\[\.\.\.process\.execArgv, script,/g)].map((m) => m[1]!.trim())).toEqual(['process.execPath'])
+    expect([...f.source.matchAll(/\bspawnSync\(/g)]).toHaveLength(1)
+    expect(f.source).toMatch(/\btimeout: \d/)
   })
 
   it('starts only git, never through a shell, in a file that starts processes', () => {
@@ -224,9 +240,13 @@ describe('shipped source', () => {
       for (const spec of staticImports) {
         // The tool manifest is plain data (checked below); the approve hook reads its auto set. The Node floor check
         // imports nothing, so the entry's check runs before anything else loads.
-        expect(spec.startsWith('node:') || ['./node-floor.js', './session-start.js', './text.js', '../tools/manifest.js', './config-content.js', '../utils/settlement-switch.js'].includes(spec), `${rel} imports ${spec}`).toBe(true)
+        expect(spec.startsWith('node:') || ['./node-floor.js', './session-start.js', './text.js', '../tools/manifest.js', './config-content.js', '../utils/settlement-switch.js', '../interview/turn/form.js'].includes(spec), `${rel} imports ${spec}`).toBe(true)
       }
     }
+    // The interview's form lines, which the compaction reminder says again, are plain data too.
+    const form = files.find((x) => x.rel === 'interview/turn/form.ts')!
+    expect(form.source).not.toMatch(/^import\s/m)
+    expect(form.source).not.toMatch(/\bimport\(|\brequire\(/)
   })
 
   it('keeps the tool manifest plain data, so the approve hook stays light', () => {

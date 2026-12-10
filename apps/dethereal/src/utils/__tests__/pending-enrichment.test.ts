@@ -14,6 +14,7 @@ import {
   PENDING_ENRICHMENT_FILE,
   PENDING_LIMITS,
   pendingEnrichment,
+  pushRefusalDetail,
   readPendingEnrichment,
   reviewContentHash,
 } from '../gates.js'
@@ -163,8 +164,17 @@ describe('where it shows', () => {
     await writeGateModel(dir, m)
     await write({ version: 1, entries: [entry()] })
     expect(await directoryPushRefusal(dir)).toMatch(/Gate 2 fails/)
+    const gate2 = await pushRefusalDetail(dir)
+    expect(gate2?.text).toBe(await directoryPushRefusal(dir))
+    expect(gate2?.codes.length).toBeGreaterThan(0)
+    for (const code of gate2!.codes) expect(gate2!.text).toContain(`${code}: `)
     await writeGateModel(dir, gateModel())
     expect(await directoryPushRefusal(dir)).toMatch(/\(pending_enrichment\)/)
+    expect(await pushRefusalDetail(dir)).toEqual({ codes: ['pending_enrichment'], text: await directoryPushRefusal(dir) })
+    await write('{ not json')
+    expect(await pushRefusalDetail(dir)).toEqual({ codes: ['pending_enrichment_unreadable'], text: await directoryPushRefusal(dir) })
+    await fs.rm(path.join(dir, PENDING_ENRICHMENT_FILE))
+    expect((await pushRefusalDetail(dir))?.text ?? null).toBe(await directoryPushRefusal(dir))
   })
 
   it('is not part of the review hash: adding or clearing entries never stales a review', async () => {

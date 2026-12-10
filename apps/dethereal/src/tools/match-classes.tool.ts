@@ -9,7 +9,7 @@
  */
 
 import { z } from 'zod'
-import { DtClass } from '@dethernety/dt-core'
+import { DtClass, DtModule, type Module } from '@dethernety/dt-core'
 import { HIDDEN_EDGES_MODULE, KINDS } from '../hidden-edges/contract.js'
 import { ClientDependentTool, ToolContext, ToolResult } from './base-tool.js'
 
@@ -58,6 +58,8 @@ interface MatchClassesOutput {
    * order): each with the get_classes class_type to list its candidates with, when it is known. Absent when there are none.
    */
   unmatched_type_only?: Array<{ elementName: string; class_type?: string }>
+  /** With unmatched_type_only: every class of each class_type it names, by id and name, to choose from */
+  type_classes?: Record<string, Array<{ id: string; name: string }>>
   /** With unmatched_type_only: how to choose a class for those elements */
   hint?: string
   total_elements: number
@@ -146,7 +148,54 @@ export function trimMatches<M extends { candidates: Array<Record<string, unknown
 export const TYPE_ONLY_HINT =
   'No class matched these elements by name or meaning: list the active modules\' classes with get_classes (module_id or module_name, and class_type when given) and choose there, or leave the element unclassified.'
 
+/** The same, when type_classes lists every class of each element's type. */
+export const TYPE_CLASSES_HINT =
+  'No class matched these elements by name or meaning: choose from type_classes, every class of the element\'s class_type by id and name (get_classes with class_id gives one class\'s full text), or leave the element unclassified. An element with no class_type, or whose class_type has no list in type_classes, is listed with get_classes.'
+
+/** The most classes type_classes lists for one class_type; a type with more has no list, never a cut one. */
+export const TYPE_CLASSES_MAX = 200
+
 const COMPONENT_TYPES = new Set(['PROCESS', 'STORE', 'EXTERNAL_ENTITY'])
+
+/** Where a module lists its classes of a class_type. */
+const CLASS_LISTS: Record<string, 'componentClasses' | 'securityBoundaryClasses' | 'dataFlowClasses' | 'dataClasses' | 'controlClasses'> = {
+  PROCESS: 'componentClasses', STORE: 'componentClasses', EXTERNAL_ENTITY: 'componentClasses',
+  SECURITY_BOUNDARY: 'securityBoundaryClasses', DATA_FLOW: 'dataFlowClasses', DATA: 'dataClasses', CONTROL: 'controlClasses',
+}
+
+/**
+ * Every class of each class_type, by id and name, from the modules as get_classes lists them (the hidden-edges module
+ * left out; within `moduleIds` when given). A component class of another type is left out; one with no type is kept,
+ * as get_classes keeps it. Sorted by name. A type with more than TYPE_CLASSES_MAX classes has no list; null when the
+ * listing fails or no type has one.
+ */
+async function classesOfTypes(client: NonNullable<ToolContext['apolloClient']>, types: string[], moduleIds?: string[]): Promise<Record<string, Array<{ id: string; name: string }>> | null> {
+  let modules: Module[]
+  try {
+    modules = await new DtModule(client).getModules()
+  } catch {
+    return null
+  }
+  if (!Array.isArray(modules)) return null
+  const out: Record<string, Array<{ id: string; name: string }>> = {}
+  for (const type of types) {
+    const list = CLASS_LISTS[type]
+    if (!list) continue
+    const seen = new Map<string, { id: string; name: string }>()
+    for (const m of modules) {
+      if (m.name === HIDDEN_EDGES_MODULE || (moduleIds && !moduleIds.includes(m.id))) continue
+      for (const c of m[list] ?? []) {
+        if (typeof c?.id !== 'string' || typeof c.name !== 'string') continue
+        if (COMPONENT_TYPES.has(type) && typeof c.type === 'string' && c.type && c.type !== type) continue
+        seen.set(c.id, { id: c.id, name: c.name })
+      }
+    }
+    // A list past the most is left out whole, never cut: a cut list would hide classes and read as complete.
+    if (seen.size > TYPE_CLASSES_MAX) continue
+    out[type] = [...seen.values()].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
+  }
+  return Object.keys(out).length ? out : null
+}
 
 /**
  * The get_classes class_type to list an element's candidates with: the label's own, the componentType, or the element's
@@ -162,7 +211,7 @@ function classTypeFor(input: MatchClassesInput, elementName: string): string | u
 
 export class MatchClassesTool extends ClientDependentTool<MatchClassesInput, MatchClassesOutput> {
   readonly name = 'match_classes'
-  readonly description = 'Match elements against the class catalog. Per element, an exact name match and, when the element has a description, vector similarity run together, exact-name hits first; only when neither finds a class, whole-word name containment, then the classes of componentType. Each candidate says which matched it. Returns ranked candidates for each element, each description its first sentence (get_classes has the whole text) and the module once at the top when all candidates share it. An element whose only candidates are classes of its type is listed in unmatched and unmatched_type_only, with a hint. Use this instead of multiple get_classes calls when classifying model elements.'
+  readonly description = 'Match elements against the class catalog. Per element, an exact name match and, when the element has a description, vector similarity run together, exact-name hits first; only when neither finds a class, whole-word name containment, then the classes of componentType. Each candidate says which matched it. Returns ranked candidates for each element, each description its first sentence (get_classes has the whole text) and the module once at the top when all candidates share it. An element whose only candidates are classes of its type is listed in unmatched and unmatched_type_only, with every class of its type by id and name in type_classes, and a hint. Use this instead of multiple get_classes calls when classifying model elements.'
   readonly inputSchema = InputSchema
 
   async execute(input: MatchClassesInput, context: ToolContext): Promise<ToolResult<MatchClassesOutput>> {
@@ -200,6 +249,13 @@ export class MatchClassesTool extends ClientDependentTool<MatchClassesInput, Mat
       const matches = found.filter((m) => !typeOnly.includes(m) && !empty.includes(m))
       const unmatched = [...none, ...empty.map((m) => m.elementName), ...typeOnly.map((m) => m.elementName)]
       const trimmed = trimMatches(oncePerClass(matches) as unknown as Array<{ candidates: Array<Record<string, unknown>> }>)
+      const typeOnlyOut = typeOnly.map((m) => {
+        const classType = classTypeFor(input, m.elementName)
+        return { elementName: m.elementName, ...(classType ? { class_type: classType } : {}) }
+      })
+      // The classes to choose from, listed once per type: a few hundred characters, where paging get_classes is many pages.
+      const types = [...new Set(typeOnlyOut.flatMap((e) => (e.class_type ? [e.class_type] : [])))].sort()
+      const typeClasses = types.length ? await classesOfTypes(context.apolloClient, types, input.moduleIds) : null
       return {
         success: true,
         data: {
@@ -208,11 +264,8 @@ export class MatchClassesTool extends ClientDependentTool<MatchClassesInput, Mat
           unmatched,
           ...(typeOnly.length
             ? {
-                unmatched_type_only: typeOnly.map((m) => {
-                  const classType = classTypeFor(input, m.elementName)
-                  return { elementName: m.elementName, ...(classType ? { class_type: classType } : {}) }
-                }),
-                hint: TYPE_ONLY_HINT,
+                unmatched_type_only: typeOnlyOut,
+                ...(typeClasses ? { type_classes: typeClasses, hint: TYPE_CLASSES_HINT } : { hint: TYPE_ONLY_HINT }),
               }
             : {}),
           total_elements: input.elements.length,

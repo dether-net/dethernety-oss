@@ -65,7 +65,7 @@ import {
 } from './settlement.js'
 import { countedRegistrations, payloadValues } from './settlement-state.js'
 import { settlementOn, type SettlementMode } from './settlement-switch.js'
-import { StateFileError, withSettlementLock, type SettlementIO } from './state-store.js'
+import { asMachineLockHolder, StateFileError, withSettlementLock, type SettlementIO } from './state-store.js'
 
 /**
  * What a writer did. `failed` registers nothing: the values stay rows until the operator settles them. A failure
@@ -90,7 +90,7 @@ export interface Registration {
  * The files the server keeps out of git: this machine's attestations and records, never shared, and the class cache
  * and template-field lists generate_attribute_stubs fetches again, whose guide text is not the user's data.
  */
-export const PER_MACHINE_FILES = ['settlement-baseline.json', 'settlements.json', 'sync.json', 'control-audit.log', 'relay/', 'triage-log.json', 'triage-run/', 'hidden-edges-log.json', 'class-cache/', 'template-fields/'] as const
+export const PER_MACHINE_FILES = ['settlement-baseline.json', 'settlements.json', 'sync.json', 'control-audit.log', 'relay/', 'triage-log.json', 'triage-run/', 'hidden-edges-log.json', 'class-cache/', 'template-fields/', 'read-backup/'] as const
 const GITIGNORE_REL = '.dethereal/.gitignore'
 
 interface Context {
@@ -110,7 +110,7 @@ async function guarded(dir: string, write: (ctx: Context) => Promise<Registratio
     const keyState = await waiverKeyState(true, dir)
     if (!keyState.key) return { status: 'failed', code: 'baseline_key_unavailable' }
     const key = keyState.key
-    return await withPointerLock((lock) => withSettlementLock(dir, async (io) => {
+    return await asMachineLockHolder(() => withPointerLock((lock) => withSettlementLock(dir, async (io) => {
       // The directory the caller named is still the one it was: nothing is signed for a path swapped in between.
       if ((await fs.realpath(dir)) !== modelPath) return { status: 'failed', code: 'moved' }
       const pointers = await readBaselinePointers(dir)
@@ -118,7 +118,7 @@ async function guarded(dir: string, write: (ctx: Context) => Promise<Registratio
       const read = await readBaseline(dir, modelPath, key, undefined, pointers)
       if (read.status === 'unavailable') return { status: 'failed', code: read.code ?? 'baseline_key_unavailable' }
       return write({ io, lock, key, modelPath, modelHash: modelHashOf(key, modelPath), pointers: pointers.revisions, read })
-    }))
+    })))
   } catch (err) {
     if (err instanceof LockBusyError) return { status: 'failed', code: 'busy' }
     if (err instanceof StateFileError) return { status: 'failed', code: err.code }
@@ -156,18 +156,27 @@ async function sign(ctx: Context, content: BaselineContent, entry: LogEntry): Pr
 
 /**
  * Keep this machine's settlement files out of git: create `.dethereal/.gitignore`
- * when there is none, else append only the lines it lacks. A line the user wrote
- * is never rewritten, reordered or removed; a link or anything but a file there
- * is refused and left alone.
+ * when there is none, else append only the lines it lacks, or whose last mention
+ * is a `!` line taking them back in (in a gitignore the last match wins). A line
+ * the user wrote is never rewritten, reordered or removed; a link or anything
+ * but a file there is refused and left alone.
  */
 export async function ensureGitignore(io: SettlementIO): Promise<'written' | 'present' | 'refused'> {
   try {
     const bytes = await io.read(GITIGNORE_REL)
     const text = bytes ? bytes.toString('utf8') : ''
-    const have = new Set(text.split(/\r?\n/).map((l) => l.trim()))
-    const missing = PER_MACHINE_FILES.filter((f) => !have.has(f) && !have.has(`/${f}`))
+    // Where each name was last listed, and where the last `!` line is: any `!` line after a file's own line, a
+    // pattern included, may take it back in.
+    const lastListed = new Map<string, number>()
+    let lastNegation = -1
+    text.split(/\r?\n/).forEach((raw, i) => {
+      const line = raw.trim()
+      if (line.startsWith('!')) lastNegation = i
+      else lastListed.set(line.replace(/^\//, ''), i)
+    })
+    const missing = PER_MACHINE_FILES.filter((f) => (lastListed.get(f) ?? -1) <= lastNegation)
     if (!missing.length) return 'present'
-    const prefix = text === '' ? '# Written by Dethereal: the settlement, sync, control audit, triage and hidden-edge records of this machine, the relay files of its specialists and its triage runs, never shared; and the class cache and template-field lists, fetched again by generate_attribute_stubs.\n' : text.endsWith('\n') ? '' : '\n'
+    const prefix = text === '' ? '# Written by Dethereal: the settlement, sync, control audit, triage and hidden-edge records of this machine, the relay files of its specialists, its triage runs and the read backup of a refused save, never shared; and the class cache and template-field lists, fetched again by generate_attribute_stubs.\n' : text.endsWith('\n') ? '' : '\n'
     await io.replace(GITIGNORE_REL, `${text}${prefix}${missing.join('\n')}\n`, bytes)
     return 'written'
   } catch {

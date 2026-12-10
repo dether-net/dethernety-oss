@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "harness": "codex",
   "version": "<VERSION>",
-  "generatedFrom": "accea0790ed613271c4c70323a13dfb524ca22630525765c7d889b2bfcd96a7e",
-  "contentHash": "95e992b713f808d528d623098af4e86a456709dc467fce8e0627f02750b5670e",
+  "generatedFrom": "c85e1f9a0e100939eabef5193a6ff7c39a98d7c0ca8fcf54ab8c14f7f0c52816",
+  "contentHash": "5a98f362e2f728342bf3fea3261e16416838b800c31274de74d0494f3d2f316f",
   "files": [
     {
       "path": "bundles/codex/.agents/plugins/marketplace.json",
@@ -31,11 +31,11 @@
     },
     {
       "path": "bundles/codex/agents/dethereal-model-reviewer.toml",
-      "sha256": "01bc2ffa1e69a9ffb7dc4a9a0a3babf4f39ebd68803577cfe6478940eb3abeb1"
+      "sha256": "c62b29a17ce4e4797265aaac09768d632151f64262632649dea30634ed0123b3"
     },
     {
       "path": "bundles/codex/agents/dethereal-security-enricher.toml",
-      "sha256": "33c1dac0f6755f4745964f4ad28754afdf6d26b22f9c47c3abebd796c60ce848"
+      "sha256": "bf517a10b2a11e31a37e668df05c6096bb01cc6a674951ef7cea5db538890064"
     },
     {
       "path": "bundles/codex/agents/dethereal-threat-modeler.toml",
@@ -47,7 +47,7 @@
     },
     {
       "path": "bundles/codex/config.fragment.toml",
-      "sha256": "ad3610905bca6dab7bc62633c3399a403ec0f8a0e5482abcd3af23cd23c670be"
+      "sha256": "c384b81be8302e9fd2084d701c70df8018f0eff2a07203980cad30f88b0c9c54"
     },
     {
       "path": "bundles/codex/plugins/dethereal/.codex-plugin/plugin.json",
@@ -115,7 +115,7 @@
     },
     {
       "path": "bundles/codex/plugins/dethereal/skills/classify/classification-protocol.md",
-      "sha256": "6f2a9ff6343fe2299d3d70ef807cdbf1843ead14f25a316217e9941ee13229bb"
+      "sha256": "b17e7d23a0c54afece70e94e0c7110782cda9b4e1725ab6152bff43c4f543696"
     },
     {
       "path": "bundles/codex/plugins/dethereal/skills/classify/secret-files.md",
@@ -187,7 +187,7 @@
     },
     {
       "path": "bundles/codex/plugins/dethereal/skills/enrich-controls/controls-enrichment.md",
-      "sha256": "f8d32038f78b6ec90f569c75c8f6a0b9c0578eab805c1a040a46654b5aa68fe0"
+      "sha256": "eb1b970801c45a76116fd9a12cc85591d9c7cc6b1c11eb80b7bc41a5955eb84d"
     },
     {
       "path": "bundles/codex/plugins/dethereal/skills/enrich-controls/enrichment-invariants.md",
@@ -215,7 +215,7 @@
     },
     {
       "path": "bundles/codex/plugins/dethereal/skills/enrich/enrichment-protocol.md",
-      "sha256": "6a6d873481408dee7a1b76244b76b304c4ec64126f746a099e49c21ac7758232"
+      "sha256": "35d4af473e5c1401e9f7e0e2f16a600f92a7dd7a46a647cdc7390f394fdae4c9"
     },
     {
       "path": "bundles/codex/plugins/dethereal/skills/enrich/relay.md",
@@ -239,27 +239,27 @@
     },
     {
       "path": "bundles/codex/plugins/dethereal/skills/interview/SKILL.md",
-      "sha256": "9a5401cd2ec3cbfa6e5c595498340ed96ccac3bd568cb2c7bc40b4c54b11810f"
+      "sha256": "b0bdd053aab12a22274ce112302d561b86893538c1dccd31982f17b3b69ce1d2"
     },
     {
       "path": "bundles/codex/plugins/dethereal/skills/interview/guidelines-core.md",
       "sha256": "1c3246779bd508969f51e1a8b171ebae9dc70cf125e630ddf364534cf77c6095"
     },
     {
-      "path": "bundles/codex/plugins/dethereal/skills/interview/guidelines-layout.md",
-      "sha256": "65ae95d70c692124d99a7edc042e91689e6f16f69e86f47f705b7d6def600a60"
-    },
-    {
       "path": "bundles/codex/plugins/dethereal/skills/interview/guidelines-schema.md",
       "sha256": "101303882758adf4ab2226274373f9e878a8e3176e7319cf7cff48983a92fb68"
     },
     {
+      "path": "bundles/codex/plugins/dethereal/skills/interview/interview-facts.md",
+      "sha256": "fa25c48d1294137f0975f1b85a6e00a4247bbbe937379f3917a65a87a46c88f7"
+    },
+    {
       "path": "bundles/codex/plugins/dethereal/skills/interview/interview-sync.md",
-      "sha256": "cfe3e511593304ce9cb37eb5c4b1efbd854a0ea90e1f624851b3662886783342"
+      "sha256": "2cb6fa0ba6c8a907ad852d399e37c69f06b792e162d928b4c44e9a8e2127ef32"
     },
     {
       "path": "bundles/codex/plugins/dethereal/skills/interview/interview.md",
-      "sha256": "027f04706b532418eb2f338edfd99d1ce50254fa77c51387ccf2b118f087aa2b"
+      "sha256": "ee639bf25c8abbcd35433fc6a56f6cf6486ba619c154b62d0421c02981492461"
     },
     {
       "path": "bundles/codex/plugins/dethereal/skills/interview/secret-files.md",
@@ -271,7 +271,7 @@
     },
     {
       "path": "bundles/codex/plugins/dethereal/skills/login/SKILL.md",
-      "sha256": "3dda654dd13bf756c66eddcd2fc6178cc988911b2a07ffb3b8f2044e664dac3d"
+      "sha256": "70871b859ad4698c7c28bf538d8b125e01e4c8cd5c1ec1bcd15cb93fdf2f3b1e"
     },
     {
       "path": "bundles/codex/plugins/dethereal/skills/remove/SKILL.md",
@@ -291,7 +291,7 @@
     },
     {
       "path": "bundles/codex/plugins/dethereal/skills/review/task.md",
-      "sha256": "1c97cbef27dca6334adc8511428324397f453a2898b0b81875c29446edba504d"
+      "sha256": "e266d3b70a7fb3cbd13babd50f6be843f6595312d3f620373edcd7ae7bd4b5cc"
     },
     {
       "path": "bundles/codex/plugins/dethereal/skills/status/SKILL.md",
@@ -303,7 +303,7 @@
     },
     {
       "path": "bundles/codex/plugins/dethereal/skills/surface/task.md",
-      "sha256": "cb952476bfeb5c3298ed3492318c58ed22d0dd74735415e97fa1263bab569bf0"
+      "sha256": "e38569ba1a90d7fcacd97e14d80e06b918f25d1a470e8210951ccccee90aaadb"
     },
     {
       "path": "bundles/codex/plugins/dethereal/skills/sync-controls/SKILL.md",
@@ -323,7 +323,7 @@
     },
     {
       "path": "bundles/codex/plugins/dethereal/skills/sync/SKILL.md",
-      "sha256": "8a08352be8379287d7074e10fc7e770a6eff61037ad0a0371bf9905c6084812f"
+      "sha256": "6d41290f52084850331ed281d3f21bba90261b04f7636592deab178d03533b5d"
     },
     {
       "path": "bundles/codex/plugins/dethereal/skills/sync/control-resolution.md",
@@ -331,7 +331,7 @@
     },
     {
       "path": "bundles/codex/plugins/dethereal/skills/sync/push-flow-reference.md",
-      "sha256": "61660b3d578cf88b97ed2e8084e6ad6984527c5e40800fbc5ebf0a2573758f28"
+      "sha256": "033cbd006336f3fa63addbfe471ee1537b7712613c12218fe1bd6433e55730ba"
     },
     {
       "path": "bundles/codex/plugins/dethereal/skills/threat-model/SKILL.md",
@@ -347,7 +347,7 @@
     },
     {
       "path": "bundles/codex/plugins/dethereal/skills/threat-model/guided-build.md",
-      "sha256": "262724edf209cd09eca8343dd8bde1eb4c03dc5441de1dad820afa0b93af4e94"
+      "sha256": "8c3dc6087ac54fa6e351360866cceeb55b43695dcbe3b4fcdefe32f95463bef0"
     },
     {
       "path": "bundles/codex/plugins/dethereal/skills/threat-model/guided-classify.md",
@@ -355,11 +355,11 @@
     },
     {
       "path": "bundles/codex/plugins/dethereal/skills/threat-model/guided-enrich.md",
-      "sha256": "0cd9a4b12e26b0d09ca51cc2be5d802357228b51f3c1005f7a91fa78e5f5e6e1"
+      "sha256": "55cb25f48708fb1bca0bc9c6b92b038319421da7a2085cf9f20b3c4439e0a32c"
     },
     {
       "path": "bundles/codex/plugins/dethereal/skills/threat-model/guided-publish.md",
-      "sha256": "986e2e9588d8a6c020f6056249cfb8db2ed57fb4fb4d4f2d1c1f1515fdcc6c6c"
+      "sha256": "950feb096c5ba4bd3cf7ee52f7e7a6609f759bc620937a602ac6054d91d13287"
     },
     {
       "path": "bundles/codex/plugins/dethereal/skills/threat-model/guided-review-quick.md",
@@ -415,7 +415,7 @@
     },
     {
       "path": "bundles/codex/plugins/dethereal/skills/view/SKILL.md",
-      "sha256": "1a0fe4a4f5b8d7396f5850c0958e0403ed48689aa0eedce85af28f43b98d01ec"
+      "sha256": "73c7e41ae7769d3279fc6f990f0d0d6e8ed1b9995a8ae298d4ce548c300f8be0"
     }
   ],
   "placeholders": [

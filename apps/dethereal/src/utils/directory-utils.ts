@@ -752,6 +752,37 @@ export async function writeModelDirectory(
   await cleanupStaleAttributeFiles(dirPath, model.attributes, options?.protectedAttributeFiles)
 }
 
+/**
+ * The model files `writeModelDirectory` would write for `model`, as text by relative path, without writing anything:
+ * for a write staged in a transaction. The stale attribute files a write removes are those of `listAttributeFiles`
+ * not in this map.
+ */
+export function renderModelFiles(model: SplitModel): Map<string, string> {
+  const out = new Map<string, string>()
+  out.set(DEFAULT_FILE_NAMES.manifest, JSON.stringify(model.manifest, null, 2))
+  out.set(DEFAULT_FILE_NAMES.structure, JSON.stringify(model.structure, null, 2))
+  out.set(DEFAULT_FILE_NAMES.dataFlows, JSON.stringify({ dataFlows: model.dataFlows }, null, 2))
+  out.set(DEFAULT_FILE_NAMES.dataItems, JSON.stringify({ dataItems: model.dataItems }, null, 2))
+  for (const subdir of ATTRIBUTES_SUBDIRS) {
+    const bag = (model.attributes as unknown as Record<string, Record<string, unknown> | undefined> | undefined)?.[subdir]
+    for (const [elementId, attrs] of Object.entries(bag ?? {})) {
+      validateElementId(elementId)
+      out.set(`${DEFAULT_FILE_NAMES.attributes}/${subdir}/${elementId}.json`, JSON.stringify(attrs, null, 2))
+    }
+  }
+  return out
+}
+
+/** The attribute files a model folder holds now, by relative path (`attributes/<kind>/<name>.json`). */
+export async function listAttributeFiles(dirPath: string): Promise<string[]> {
+  const out: string[] = []
+  for (const subdir of ATTRIBUTES_SUBDIRS) {
+    const names = await fs.readdir(path.join(dirPath, DEFAULT_FILE_NAMES.attributes, subdir)).catch(() => [] as string[])
+    for (const name of names) if (name.endsWith('.json')) out.push(`${DEFAULT_FILE_NAMES.attributes}/${subdir}/${name}`)
+  }
+  return out.sort()
+}
+
 // =============================================================================
 // Scope I/O (.dethereal/scope.json)
 // =============================================================================

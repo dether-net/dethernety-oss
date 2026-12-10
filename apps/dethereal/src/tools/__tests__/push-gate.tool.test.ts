@@ -33,8 +33,8 @@ vi.mock('../../utils/settlement-state.js', async (importOriginal) => {
   const actual = await importOriginal() as typeof import('../../utils/settlement-state.js')
   return {
     ...actual,
-    settlementPushRefusal: async (...args: Parameters<typeof actual.settlementPushRefusal>) => {
-      const refusal = await actual.settlementPushRefusal(...args)
+    settlementPushRefusalDetail: async (...args: Parameters<typeof actual.settlementPushRefusalDetail>) => {
+      const refusal = await actual.settlementPushRefusalDetail(...args)
       await afterSettlementGate.run?.()
       return refusal
     },

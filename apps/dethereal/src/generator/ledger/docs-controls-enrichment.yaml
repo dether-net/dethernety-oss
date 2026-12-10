@@ -197,7 +197,7 @@ rules:
     destination: shared/controls-enrichment.md
   - id: 97d2206c48
     line: 67
-    anchor: A control with zero countermeasures still counts.
+    anchor: Offline, a control counts only when its library file is there, it is on the platform, and at least one of its class entries holds a stated value
     destination: shared/controls-enrichment.md
   - id: d3bfc56c40
     line: 67

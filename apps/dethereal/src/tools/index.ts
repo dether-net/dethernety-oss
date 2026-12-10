@@ -54,6 +54,13 @@ export { GetClassGuideTool, getClassGuideTool } from './get-class-guide.tool.js'
 // Hidden edges
 export { HiddenEdgesTool, hiddenEdgesTool } from './hidden-edges.tool.js'
 export { ManageHiddenEdgesTool, manageHiddenEdgesTool } from './manage-hidden-edges.tool.js'
+// Folders
+export { ListFoldersTool, listFoldersTool } from './list-folders.tool.js'
+export { InterviewTurnTool, interviewTurnTool } from './interview-turn.tool.js'
+export { InterviewReadTool, interviewReadTool } from './interview-read.tool.js'
+export { InterviewSaveTool, interviewSaveTool } from './interview-save.tool.js'
+export { InterviewSaveWaitTool, interviewSaveWaitTool } from './interview-save-wait.tool.js'
+export { InterviewPlanTool, interviewPlanTool } from './interview-plan.tool.js'
 
 import { BaseTool } from './base-tool.js'
 // Auth tools
@@ -99,6 +106,13 @@ import { getClassGuideTool } from './get-class-guide.tool.js'
 // Hidden edges
 import { hiddenEdgesTool } from './hidden-edges.tool.js'
 import { manageHiddenEdgesTool } from './manage-hidden-edges.tool.js'
+// Folders
+import { listFoldersTool } from './list-folders.tool.js'
+import { interviewTurnTool } from './interview-turn.tool.js'
+import { interviewReadTool } from './interview-read.tool.js'
+import { interviewSaveTool } from './interview-save.tool.js'
+import { interviewSaveWaitTool } from './interview-save-wait.tool.js'
+import { interviewPlanTool } from './interview-plan.tool.js'
 import { TOOL_MANIFEST } from './manifest.js'
 import { StubTool } from './stub-tool.js'
 import { SETTLEMENT_ONLY_TOOLS, settlementOn } from '../utils/settlement-switch.js'
@@ -151,6 +165,14 @@ const implementedTools: BaseTool[] = [
   getClassGuideTool,
   hiddenEdgesTool,
   manageHiddenEdgesTool,
+  // Folders
+  listFoldersTool,
+  // Interview
+  interviewTurnTool,
+  interviewReadTool,
+  interviewSaveTool,
+  interviewSaveWaitTool,
+  interviewPlanTool,
 ]
 
 /**
@@ -196,6 +218,9 @@ export const clientFreeTools: BaseTool[] = [
   triageReviewTool,
   hiddenEdgesTool,
   manageHiddenEdgesTool,
+  interviewTurnTool,
+  interviewReadTool,
+  interviewSaveWaitTool,
 ]
 
 /**
@@ -214,6 +239,8 @@ const dataControlsCalls = new Map<BaseTool, (args: Record<string, unknown>) => b
   [manageControlsTool, (args) => typeof args.action === 'string' && DATA_CONTROLS_ACTIONS.has(args.action)],
   // query_controls forwards to manage_controls in-process, past this check, so its list is checked here.
   [queryControlsTool, (args) => args.action === 'list'],
+  // The save imports or updates the model and exports it back.
+  [interviewSaveTool, () => true],
 ])
 
 /** Whether this call of `tool` sends a document that selects a data item's controls. */
@@ -248,6 +275,10 @@ export const clientDependentTools: BaseTool[] = [
   manageDispositionsTool,
   getKgChainTool,
   getClassGuideTool,
+  // Folders
+  listFoldersTool,
+  // Interview
+  interviewSaveTool,
 ]
 
 export { WorkspaceStatusTool, workspaceStatusTool } from './workspace-status.tool.js'

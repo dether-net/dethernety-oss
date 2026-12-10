@@ -86,8 +86,8 @@ describe('doctor', () => {
   })
 
   it('checks every prompt-class tool in OpenCode\'s live rules', () => {
-    expect([...LIVE_ASK_TOOLS].sort()).toEqual(TOOL_MANIFEST.filter((t) => t.approval === 'prompt').map((t) => `dethereal_${t.name}`).sort())
-    expect(LIVE_ASK_TOOLS).toHaveLength(16)
+    expect([...LIVE_ASK_TOOLS].sort()).toEqual(TOOL_MANIFEST.filter((t) => t.approval === 'prompt' && !t.unserved).map((t) => `dethereal_${t.name}`).sort())
+    expect(LIVE_ASK_TOOLS).toHaveLength(17)
   })
 
   it('names the version of another plugin copy only when it is a version', async () => {
@@ -133,9 +133,10 @@ describe('doctor', () => {
   it('lists the tools by approval in --json only', async () => {
     const { checks } = await doctor()
     const listed = find(checks, 'tools', 'tool approvals')!
-    const auto = TOOL_MANIFEST.filter((t) => t.approval === 'auto').map((t) => t.name).sort()
-    const ask = TOOL_MANIFEST.filter((t) => t.approval === 'prompt').map((t) => t.name).sort()
-    expect(auto.length + ask.length).toBe(TOOL_MANIFEST.length)
+    // The served tools only: a tool the manifest marks unserved is not listed until the server registers it.
+    const auto = TOOL_MANIFEST.filter((t) => t.approval === 'auto' && !t.unserved).map((t) => t.name).sort()
+    const ask = TOOL_MANIFEST.filter((t) => t.approval === 'prompt' && !t.unserved).map((t) => t.name).sort()
+    expect(auto.length + ask.length).toBe(TOOL_MANIFEST.filter((t) => !t.unserved).length)
     expect(listed).toEqual({ subject: 'tools', label: 'tool approvals', status: 'ok', detail: `${auto.length} run without asking: ${auto.join(', ')}; ${ask.length} ask first: ${ask.join(', ')}` })
     const r = io()
     await runInstaller('doctor', [], r.io, deps() as never)

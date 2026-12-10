@@ -8,7 +8,7 @@
  * A tool call may name the mode itself (`ToolContext.settlement`): the acceptance scorer replays a run with the mode
  * the run's server had.
  */
-import { manifestToolNames } from '../tools/manifest.js'
+import { servedToolNames } from '../tools/manifest.js'
 
 export const SETTLEMENT_ENV = 'DETHEREAL_SETTLEMENT'
 export const SETTLEMENT_ON = 'on'
@@ -21,7 +21,7 @@ export type SettlementMode = 'on' | 'off'
 export const SETTLEMENT_ONLY_TOOLS: readonly string[] = ['model_state_settle']
 
 /** The tools a server lists with the settlement off, as it ships. */
-export const shippedToolNames = (): string[] => manifestToolNames().filter((t) => !SETTLEMENT_ONLY_TOOLS.includes(t))
+export const shippedToolNames = (): string[] => servedToolNames().filter((t) => !SETTLEMENT_ONLY_TOOLS.includes(t))
 
 /** The caller's mode when it names one; otherwise the environment's, read now. */
 export function settlementOn(mode?: SettlementMode, env: NodeJS.ProcessEnv = process.env): boolean {

@@ -7,6 +7,60 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+**Dethereal users:** `@dether.net/dethereal` 0.9.0 is published to npm on its own, with no
+platform release. Its interview runs on the plugin's MCP server: the server writes the model files,
+saves them to the platform after each part you agree to save, and reads your edits on the platform
+back in. Use it with platform 0.19.0 or later, as 0.8.0. It also carries the class-cache fix listed
+under 0.19.1's *Security*: after the update, the next `generate_attribute_stubs` run rewrites the
+cached entries, and a model that committed them untracks them once with that bullet's
+`git rm -r --cached`. The interview's known limits are listed under *Known issues*.
+
+### Added
+
+- **`@dether.net/dethereal` 0.9.0: the interview runs on the server.** Five MCP tools carry
+  `/dethereal:interview`: `interview_turn` writes each answer's changes to the model files in one
+  locked write and says back what it wrote; `interview_save` saves the model to the platform, with
+  your approval, once per save even across a retry or a restart, deleting only what you approved
+  and leaving unchanged answers unwritten; `interview_save_wait` waits for a save that is still
+  running without asking again; `interview_read` brings your edits on the platform back into the
+  files and keeps a backup of the local model when a save was refused because the picture changed;
+  `interview_plan` picks Part 5's checks on the parts that matter most. A save runs in the
+  background, so the next part starts while it lands, and the interview tells you when each save
+  is on the platform. See the Dethereal guide, *Building a Model by Interview*.
+- **Dethereal: `list_folders`, and a folder for a model's first push.** A model's first push can
+  go into a platform folder you choose; Dethereal remembers the folder you used last on that
+  platform.
+- **Dethereal: a model the interview built is counted from its record.** Gate C8, the quality score
+  and the surface coverage read the interview's record, so the model is credited only for the
+  protections it still holds.
+- **dt-core: `UpdateOptions.unchangedAnswers`.** An update can skip the attribute write of existing
+  elements whose class and answers the caller knows the platform already holds. Without the option
+  nothing changes.
+
+### Fixed
+
+- **Dethereal: `search_mitre_attack` matches a technique name in any case.**
+- **Dethereal: `match_classes` lists the classes to choose from for a type-only match**, and leaves
+  out a type with too many classes rather than cutting the list.
+- **Dethereal: the MCP server ends on SIGTERM and SIGINT** as it does when its input closes.
+- **dt-core: a split import with errors keeps its id mapping** whenever the model was created.
+
+### Known issues
+
+Known limits of `/dethereal:interview` in `@dether.net/dethereal` 0.9.0:
+
+- **A fact about one person can spread to a group**, in a part's description; it never sets a
+  protection value this way. **Workaround:** check the descriptions in the read-backs or on the
+  platform.
+- **A stated protection can be left open** when it comes in reply to a question about something
+  else. **Workaround:** answer it again, or set it in the editor.
+- **Codex and OpenCode:** resuming a paused interview in a new session may skip the short recap;
+  after a context compaction the interview may carry on from the summary. **Workaround:** run the
+  interview command with the model's path to pick it up cleanly.
+- **Editing the picture during a save:** an edit made in the seconds while a save writes can be
+  overwritten. Wait until the interview says the part is on the platform.
+- **Long say-backs:** a say-back or read-back can name more than the three things it aims for.
+
 ## [0.19.2] - 2026-12-02
 
 This patch release brings 0.19.1's changes with their platform image. 0.19.1's build of the

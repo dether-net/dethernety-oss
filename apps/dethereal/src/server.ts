@@ -26,6 +26,11 @@ import { installJournalAuthenticator } from './tools/manage-controls.tool.js'
 import { listedTool } from './tool-listing.js'
 import { resultText } from './tools/base-tool.js'
 import { settlementEnvProblem } from './utils/settlement-switch.js'
+import { stopSaves } from './interview/save/steps.js'
+import { installShutdown } from './shutdown.js'
+
+/** How long a shutdown waits for a save's current step to commit. */
+const SAVE_STOP_MS = 5_000
 
 // Before anything can log: the bundled GraphQL layer writes platform error text
 // to stderr on its own, and that text can echo the session's bearer.
@@ -224,18 +229,18 @@ async function main() {
 
   debug('MCP server started successfully')
 
-  // The stdio transport does not end the process when the harness closes stdin.
-  // A pending sign-in would keep its listener (and the callback port) alive, and
-  // could still write the session store; cancel it and exit instead.
-  let shuttingDown = false
-  const shutdown = () => {
-    if (shuttingDown) return
-    shuttingDown = true
-    debug('stdin closed; shutting down')
-    cancelPendingLogin().finally(() => process.exit(0))
-  }
-  process.stdin.once('end', shutdown)
-  process.stdin.once('close', shutdown)
+  // The stdio transport does not end the process when the harness closes stdin: closing it, SIGTERM or SIGINT ends it,
+  // once, after cancelling a pending sign-in and giving a save's current step a few seconds (shutdown.ts).
+  installShutdown({
+    stop: [() => cancelPendingLogin(), () => stopSaves(SAVE_STOP_MS)],
+    // A sign-in started during the wait (stdin stays open after a signal) is cancelled too, briefly, before the exit.
+    exit: (code) => {
+      void Promise.race([cancelPendingLogin(), new Promise((resolve) => setTimeout(resolve, 1_000))]).finally(() => process.exit(code))
+    },
+    stdin: process.stdin,
+    signals: process,
+    log: debug,
+  })
 
   if (!problem) {
     fetchPlatformConfig().then(

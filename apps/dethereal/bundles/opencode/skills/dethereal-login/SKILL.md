@@ -36,7 +36,7 @@ Sign in to the Dethernety platform. This skill is the operator asking to sign in
 
 ## Sign in
 
-1. Call `dethereal_login`. With `--new` in the arguments, pass `force_new: true` (a fresh sign-in even when a session exists); otherwise no arguments.
+1. Call `dethereal_login`. With `--new` in the arguments, pass `force_new: true` (a fresh sign-in even when a session exists), first saying: "`--new` starts a new sign-in here, but doesn't sign the browser out of the platform's sign-in page, which may sign in the account it remembers; to change accounts, sign out of the platform in the browser first."; otherwise no arguments.
 2. Show the result. `<platform>` is `platformUrl`, `<account>` is `email` (leave the line out when absent), `<minutes>` is `expiresIn` ÷ 60. Session credentials never appear in the result and stay in the server.
 
 - **Signed in** (`status: "authenticated"`, `tokenType` not `none`) — `fromCache: true` means the session was already valid, `refreshed: true` that it was renewed, neither that the sign-in just finished:

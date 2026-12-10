@@ -17,7 +17,9 @@ Publish the model as the Push Flow below says, guided-workflow consent included.
 
 Then ask:
 
-{{#ask id=push-consent}}Model passed Gate 2 and is ready to publish to <platformUrl>. Push to platform now? (push / skip){{/ask}}
+{{#ask id=push-consent}}Model passed Gate 2 and is ready to publish to <platformUrl>. <first push only: It goes in the folder "<remembered path>" — or type another folder's name; a folder only sorts it, it doesn't limit who can see it.> Push to platform now? (push / skip){{/ask}}
+
+On a first push (the manifest's `model.id` is null), read the folder before asking, and say it, as the Push Flow Reference's Execute the push says.
 
 On `skip`, go on to README generation and the final footer, with `{{cmd:sync}} push` as the next step.
 

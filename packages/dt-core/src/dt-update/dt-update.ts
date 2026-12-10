@@ -89,6 +89,12 @@ export interface UpdateOptions {
    * returned refuses the update with nothing written (one error, step `before_first_write`).
    */
   beforeFirstWrite?: () => Promise<string | undefined>
+  /**
+   * Elements that exist on the platform, by their id in the update data, whose class and answers the caller knows the
+   * platform already holds: their answers are not written again (each such write re-evaluates the element and changes
+   * nothing). Their node update and class binding are sent as usual. An element the update creates is always written.
+   */
+  unchangedAnswers?: ReadonlySet<string>
 }
 
 // Attribute writes run this many at a time once every element is written (see attributeWrites).
@@ -127,6 +133,8 @@ export class DtUpdate {
   // platform holds every write for a short debounce, so they run a few at a time once all elements are written
   // rather than one by one.
   private attributeWrites: Array<() => Promise<void>> = []
+  // The existing elements whose answers are not written again (UpdateOptions.unchangedAnswers).
+  private unchangedAnswers: ReadonlySet<string> = new Set()
   private currentModelId: string = ''
   private defaultBoundaryId: string = ''
   private assignedModuleIds: string[] = []
@@ -189,6 +197,7 @@ export class DtUpdate {
     this.warnings = []
     this.unresolvedClasses = []
     this.attributeWrites = []
+    this.unchangedAnswers = new Set()
     this.currentModelId = ''
     this.defaultBoundaryId = ''
     this.assignedModuleIds = []
@@ -276,6 +285,7 @@ export class DtUpdate {
       // Reset state
       this.resetState()
       this.onProgress = options.onProgress
+      this.unchangedAnswers = options.unchangedAnswers ?? new Set()
       this.currentModelId = modelId
       const deleteOrphaned = options.deleteOrphaned !== false // Default to true
 
@@ -846,7 +856,7 @@ export class DtUpdate {
           // updateDataItem bound the class; queue its attributes, even none, as for every other element kind: the
           // write is what persists edited answers and evaluates a class bound with no answers yet. A refused binding
           // writes no answers against a class the item is not bound to.
-          if (itemData.classData?.id && result.residualOk) {
+          if (itemData.classData?.id && result.residualOk && !this.unchangedAnswers.has(itemId)) {
             await this.setElementAttributes(itemId, itemData.classData.id, itemData.attributes ?? {}, itemData.name)
           }
           // updateDataItem never throws — it encodes failure as residualOk:false.
@@ -1046,7 +1056,7 @@ export class DtUpdate {
 
         // Set instantiation attributes, even none: re-binding the same class changes nothing, so this write is
         // what evaluates an element that has no answers yet
-        if (bound) await this.setElementAttributes(
+        if (bound && !this.unchangedAnswers.has(boundaryId)) await this.setElementAttributes(
           boundaryId,
           boundaryData.classData.id,
           boundaryData.attributes ?? {},
@@ -1349,7 +1359,7 @@ export class DtUpdate {
 
         // Set instantiation attributes, even none: re-binding the same class changes nothing, so this write is
         // what evaluates an element that has no answers yet
-        if (bound) await this.setElementAttributes(
+        if (bound && !this.unchangedAnswers.has(componentId)) await this.setElementAttributes(
           componentId,
           componentData.classData.id,
           componentData.attributes ?? {},
@@ -1561,7 +1571,7 @@ export class DtUpdate {
 
         // Set instantiation attributes, even none: re-binding the same class changes nothing, so this write is
         // what evaluates an element that has no answers yet
-        if (bound) await this.setElementAttributes(
+        if (bound && !this.unchangedAnswers.has(flowId)) await this.setElementAttributes(
           flowId,
           flowData.classData.id,
           flowData.attributes ?? {},
