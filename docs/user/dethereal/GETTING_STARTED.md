@@ -11,7 +11,7 @@ tags: ['dethereal', 'getting-started', 'installation', 'tutorial']
 
 This guide walks you through installing the Dethereal plugin, connecting to the Dethernety platform, and creating your first threat model.
 
-> **In a hurry?** The [Quick Start](QUICK_START.md) gets you to a first threat model in about 15 minutes. This guide is the complete reference.
+> **In a hurry?** The [Quick Start](QUICK_START.md) gets you to a first threat model, from a repository in about 15 minutes or by interview. This guide is the complete reference.
 
 ---
 
@@ -322,7 +322,7 @@ Open the URL, sign in, and run the command again (or tell the assistant you have
 
 ## Creating Your First Model
 
-There are four ways to create a model. A model you describe, start from a template or import is a **quick model** unless you add `--full`; a model pulled from the platform is a full model (see [What to Do Next](#what-to-do-next)). For your first time, describing your system in natural language is the easiest:
+There are five ways to create a model. A model you describe, start from a template or import is a **quick model** unless you add `--full`; a model built by interview is a quick model too; a model pulled from the platform is a full model (see [What to Do Next](#what-to-do-next)). For your first time, describing your system in natural language is the easiest. If you would rather answer questions than write a description, or have no repository at hand, use the interview ([Option 5](#option-5-build-it-by-interview)):
 
 ### Option 1: Describe Your System (Recommended)
 
@@ -362,6 +362,14 @@ Point it at a directory containing Terraform, Kubernetes manifests, Dockerfiles,
 ```
 
 Lists models on the platform and exports one to local files for enrichment.
+
+### Option 5: Build It by Interview
+
+```
+> /dethereal:interview
+```
+
+Run it in your project folder. The interview asks about your system one question at a time, in plain words and in your language, with no repository needed; it works for running, half-built or planned systems. It writes the model to `./threat-models/<name>/`, saves it to the platform after each part if you agree, and ends with a first draft for you to sign off. See [Building a Model by Interview](INTERVIEW.md).
 
 ---
 
@@ -463,7 +471,7 @@ After creating your model, you have two paths:
 
 ### The Guided Workflow (Recommended)
 
-Run `/dethereal:threat-model` on your model to continue through the 11 steps — from discovery and classification through enrichment, validation, and platform sync. A model you created is a quick model unless you created it with `--full`, and the run keeps that mode: a quick model gets a shorter first pass, which enriches only the priority set and is not reviewed (no Gate 3 review) until you deepen it with `--full`. Add `--full` for the full run, the most thorough approach. A model pulled from the platform is a full model and continues as a full run. See [The 11-Step Guided Workflow](GUIDED_WORKFLOW.md).
+Run `/dethereal:threat-model` on your model to continue through the 11 steps — from discovery and classification through enrichment, validation, and platform sync. A model you created is a quick model unless you created it with `--full`, and the run keeps that mode: a quick model gets a shorter first pass, which enriches only the priority set and is not reviewed (no Gate 3 review) until you deepen it with `--full`. Add `--full` for the full run, the most thorough approach. A model pulled from the platform is a full model and continues as a full run. A model built by interview is a quick model: once you have signed it off, take it further with `/dethereal:threat-model --full <model-path>` (see [After the Sign-Off](INTERVIEW.md#after-the-sign-off)). See [The 11-Step Guided Workflow](GUIDED_WORKFLOW.md).
 
 ### Individual Commands
 
