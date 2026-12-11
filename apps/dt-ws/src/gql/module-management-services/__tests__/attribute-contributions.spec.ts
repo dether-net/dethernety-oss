@@ -660,8 +660,7 @@ describe('validateContributions: link contributions', () => {
     it.each(keywords)('the keyword %s on %s', (keyword, key, value) => {
       const c = link();
       c.properties[key][keyword] = value;
-      const escaped = keyword.replace(/\$/g, '\\$');
-      expect(linkReason(c)).toMatch(new RegExp(`property "${key}" holds "${escaped}"`));
+      expect(linkReason(c)).toContain(`property "${key}" holds "${keyword}"`);
     });
 
     it('a value named constructor with no short label of its own, refused by the same-set check over own keys', () => {
