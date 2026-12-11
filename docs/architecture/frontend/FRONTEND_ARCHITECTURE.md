@@ -701,7 +701,7 @@ Routes auto-generated from `pages/` directory:
 
 `/dataflow?id=<model>&element=<id>` selects that component, boundary or data flow once the model has loaded, and centres it on the canvas. A data flow is framed on its two endpoints. The model's default (root) boundary is selected as a click on the empty canvas selects it.
 
-`&tab=<name>` also opens the element's settings window on that tab. The names are the settings window's own: `general`, `zoning`, `attributes`, `data`, `controls`, `exposures`. Zoning shows only for a boundary other than the default one.
+`&tab=<name>` also opens the element's settings window on that tab. The names are the settings window's own: `general`, `zoning`, `attributes`, `data`, `controls`, `exposures`. Zoning shows only for a boundary other than the default one. The window itself is described in [Element Settings Window](./LLD/SETTINGS_WINDOW.md).
 
 - An unknown tab, or a tab the element does not show, only selects, without a message.
 - An id that is not one of the loaded model's components, boundaries or data flows (another model's element, a data item, a deleted one) selects nothing and shows a short warning: "The linked element is not in this model."

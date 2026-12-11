@@ -1,0 +1,9 @@
+{
+  "id": "1f6a87bb-66ad-4c5d-99ca-7b7ad07c852f",
+  "name": "Business Records",
+  "classType": "data",
+  "type": "data",
+  "description": "Business records — also called corporate records, company documents, contracts, financial records, intellectual property or trade secrets — long-lived business information that is not personal data: signed contracts and their negotiation history, ledgers, invoices and financial statements, board minutes, M&A and strategy papers, product designs, formulas and other trade secrets, patent filings before publication, privileged legal correspondence, and audit working papers and evidence. Disclosure harms competitive position, negotiations or legal privilege; tampering corrupts financial reporting, contractual obligations and the evidential value of the record; loss breaks legal record-keeping duties. Not here: records that identify or describe people go in Customer & Personal Data; passwords, keys, tokens and other secrets that authenticate principals go in User Credentials; settings, infrastructure-as-code and the secrets that govern how systems run go in System Configuration.",
+  "category": "Sensitive Information",
+  "status": "draft"
+}

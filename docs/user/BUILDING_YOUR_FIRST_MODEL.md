@@ -81,7 +81,7 @@ You'll do most of your work in the **data flow editor**. Here are its parts, so 
 5. **Zoning overview**: lists every boundary and its trust zone.
 6. **Analyses** (sparkle icon): creates and runs analyses on the model.
 7. **Palette**: the four element types, **Process**, **Store**, **External Entity**, and **Boundary**. Click its header to collapse or expand it.
-8. **Properties panel**: shows the settings of whatever you select. It reads *Select an item* until you select something. Use the chevron at its right end to expand or collapse it.
+8. **Properties panel**: shows the settings of whatever you select. It reads *Select an item* until you select something. Use the chevron at its right end to expand or collapse it. Once you select an element, this panel is its settings window: see [The Element Settings Window](ELEMENT_SETTINGS.md).
 9. **Canvas controls**: zoom in, zoom out, and fit view.
 
 The canvas is a boundary too. It is the model's **Default Boundary**, the outermost container that holds everything else. Click an empty spot on the canvas and the panel reads *Boundary: Default Boundary*. It has no **Zoning** tab, so you give trust zones to the boundaries you draw inside it.

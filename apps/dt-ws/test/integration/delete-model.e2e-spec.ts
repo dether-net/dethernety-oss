@@ -267,6 +267,30 @@ describe('ModelResolverService.deleteModel — structural delete + hook dispatch
     expect(await countByLabel(mg.driver, 'Folder')).toBe(1);
   });
 
+  it('leaves no value of a holder link behind', async () => {
+    await seedFullModel(mg.driver, 'model-5');
+    await runWrite(
+      mg.driver,
+      `MATCH (:Component {id: 'model-5-comp'})-[r:HANDLES]->(:Data {id: 'model-5-cd'})
+       SET r.dtx_example_level = 'low', r.dethernety_recorded__dtx_example_level = '2026-12-01T10:00:00.000Z'`,
+    );
+
+    const valued = async () => {
+      const r = await runWrite(
+        mg.driver,
+        `MATCH ()-[r]->() WHERE r.dtx_example_level IS NOT NULL OR r.dethernety_recorded__dtx_example_level IS NOT NULL
+         RETURN count(r) AS cnt`,
+      );
+      const v = r.records[0].get('cnt');
+      return typeof v?.toNumber === 'function' ? v.toNumber() : Number(v);
+    };
+    expect(await valued()).toBe(1);
+
+    await service.deleteModel('model-5', authCtx);
+
+    expect(await valued()).toBe(0);
+  });
+
   it('removes model-level Data (CONTAINS) and boundary-data exposures', async () => {
     await seedFullModel(mg.driver, 'model-4');
 

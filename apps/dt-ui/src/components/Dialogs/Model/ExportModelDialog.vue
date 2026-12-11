@@ -15,6 +15,9 @@
   const modelId = ref(props.modelId)
   const isExporting = ref(false)
   const errorMessage = ref('')
+  // Set when the platform could not give the holding details: the file is written without them, and the dialog stays
+  // open to say so instead of closing as if the export were whole.
+  const linkValuesOmitted = ref(false)
 
   const { client } = useApolloClient()
   const dtExportSplit = new DtExportSplit(client!)
@@ -27,6 +30,7 @@
     try {
       isExporting.value = true
       errorMessage.value = ''
+      linkValuesOmitted.value = false
 
       const splitModel = await dtExportSplit.exportModelToSplit(modelId.value)
       const zipData = splitModelToZip(splitModel)
@@ -42,7 +46,8 @@
       document.body.removeChild(link)
       URL.revokeObjectURL(url)
 
-      handleClose()
+      if (splitModel.linkValuesOmitted) linkValuesOmitted.value = true
+      else handleClose()
     } catch (error) {
       console.error('Error exporting model:', error)
       errorMessage.value = error instanceof Error ? error.message : 'An error occurred during export'
@@ -78,6 +83,13 @@
       </v-card-title>
       <v-card-text>
         <p>This will export the current model layout (boundaries, components, data flows) as a ZIP archive.</p>
+
+        <v-alert
+          v-if="linkValuesOmitted"
+          class="mt-4 export-omitted"
+          type="warning"
+          variant="tonal"
+        >The export has no holding details: they could not be read. Everything else is in the file.</v-alert>
 
         <v-alert
           v-if="errorMessage"

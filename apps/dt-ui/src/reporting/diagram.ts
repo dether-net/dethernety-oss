@@ -40,6 +40,16 @@ export interface ModelGraph {
   flows?: ModelGraphFlow[]
 }
 
+/**
+ * A flow's mark: a line pattern, and a short label at the line's middle, both from the caller. The pattern carries the
+ * meaning, never a colour, so a mark reads in print and in a view that restyles the drawing.
+ */
+export interface FlowMark {
+  style: 'solid' | 'dashed' | 'dotted' | 'double'
+  /** Cut to 24 characters. */
+  label?: string
+}
+
 export interface DiagramOptions {
   /** The caption, from the caller's own strings (for example "Layout as of <generatedAt>"); the renderer has no text. */
   caption?: string
@@ -50,6 +60,12 @@ export interface DiagramOptions {
   crownJewelIds?: string[]
   /** Components marked with an arrow. */
   entryPointIds?: string[]
+  /**
+   * Marks by flow id. A flow without an id, or with a mark that is not one of the four styles, is drawn unmarked. When
+   * no flow is marked, the drawing is exactly the one drawn without this option. Flows between the same two components
+   * are drawn apart, each on its own line, once any flow is marked.
+   */
+  flowMarks?: Record<string, FlowMark>
 }
 
 export interface DiagramResult {
@@ -92,6 +108,33 @@ const BOUNDARY_STROKE = '#666666'
 const NODE_FILL = '#f4f4f4'
 const FLOW_STROKE = '#555555'
 const ACCENT = '#1565c0'
+/** The page under the drawing: the double line's gap and a flow label's halo. */
+const PAPER = '#ffffff'
+
+const FLOW_LABEL_MAX = 24
+/** How far apart flows between the same two components are drawn; wider when one carries a label or a double line. */
+const PARALLEL_STEP = 8
+const PARALLEL_STEP_WIDE = 14
+/** How far apart, along their lines, the labels of such flows sit (a share of the line's length). */
+const LABEL_STAGGER = 0.15
+/**
+ * A marked line's arrowhead, in drawing units: the size an unmarked line's arrowhead has at its width of 1.5, so a
+ * marked line, which may be wider, keeps the same arrowhead.
+ */
+const ARROW_LENGTH = 12
+const MARK_STYLES = new Set(['solid', 'dashed', 'dotted', 'double'])
+
+type Mark = { style: FlowMark['style']; label: string | null }
+
+/** The flow's mark, or null when it has none the renderer can draw. Own keys only, as NODE_SIZES is read. */
+function markOf(marks: unknown, id: unknown): Mark | null {
+  if (typeof marks !== 'object' || marks === null || typeof id !== 'string' || !Object.hasOwn(marks, id)) return null
+  const mark: unknown = (marks as Record<string, unknown>)[id]
+  if (typeof mark !== 'object' || mark === null) return null
+  const { style, label } = mark as Record<string, unknown>
+  if (typeof style !== 'string' || !MARK_STYLES.has(style)) return null
+  return { style: style as Mark['style'], label: typeof label === 'string' && label !== '' ? label : null }
+}
 
 let drawings = 0
 
@@ -112,6 +155,9 @@ function label(name: unknown, max: number): string {
 }
 
 const f = (n: number) => String(Math.round(n * 10) / 10)
+
+/** A label's width, estimated: about 0.6 of the font size per character (wide glyphs included). */
+const labelWidthOf = (name: unknown, max: number) => Math.min([...String(name ?? '')].length, max) * FONT * 0.6
 
 /** Where a line from a shape's centre in direction (dx, dy) leaves the shape. */
 function edgePoint(box: Box, round: boolean, dx: number, dy: number): { x: number; y: number } {
@@ -264,6 +310,71 @@ export function renderModelDiagram(graph: ModelGraph | null | undefined, opts: D
   })
   if (boundaryBoxes.length === 0 && nodeBoxes.length === 0) return null
 
+  const nodeById = new Map(nodeBoxes.map((node) => [node.c.id, node]))
+  type NodeBox = (typeof nodeBoxes)[number]
+  const centre = (node: NodeBox) => ({ x: node.box.x + node.box.w / 2, y: node.box.y + node.box.h / 2 })
+  const lines: { src: NodeBox; dst: NodeBox; a: { x: number; y: number }; z: { x: number; y: number }; mark: Mark | null; t: number }[] = []
+  for (const flow of flows) {
+    const src = flow.sourceId ? nodeById.get(flow.sourceId) : undefined
+    const dst = flow.targetId ? nodeById.get(flow.targetId) : undefined
+    if (!src || !dst || src === dst) continue
+    const dx = dst.box.x + dst.box.w / 2 - (src.box.x + src.box.w / 2)
+    const dy = dst.box.y + dst.box.h / 2 - (src.box.y + src.box.h / 2)
+    if (dx === 0 && dy === 0) continue
+    const a = edgePoint(src.box, src.type === 'process', dx, dy)
+    const z = edgePoint(dst.box, dst.type === 'process', -dx, -dy)
+    lines.push({ src, dst, a, z, mark: markOf(opts.flowMarks, flow.id), t: 0.5 })
+  }
+  // Only a marked flow adds classes, markers, offsets or labels: a drawing with no marked flow is byte-identical to
+  // one drawn without the option.
+  const marking = lines.some((line) => line.mark)
+
+  if (marking) {
+    // Flows between the same two components, either way round, each on its own line: shifted along the normal of the
+    // pair taken in id order, so A→B and B→A separate rather than coincide.
+    const pairs = new Map<string, typeof lines>()
+    for (const line of lines) {
+      const key = JSON.stringify([line.src.c.id, line.dst.c.id].sort())
+      const group = pairs.get(key) ?? []
+      group.push(line)
+      pairs.set(key, group)
+    }
+    for (const group of pairs.values()) {
+      if (group.length < 2) continue
+      const wide = group.some((line) => line.mark && (line.mark.label !== null || line.mark.style === 'double'))
+      const step = wide ? PARALLEL_STEP_WIDE : PARALLEL_STEP
+      const first = group[0]
+      const [lo, hi] = first.src.c.id < first.dst.c.id ? [first.src, first.dst] : [first.dst, first.src]
+      const vx = centre(hi).x - centre(lo).x
+      const vy = centre(hi).y - centre(lo).y
+      const len = Math.hypot(vx, vy) || 1
+      const nx = -vy / len
+      const ny = vx / len
+      group.forEach((line, k) => {
+        const rank = k - (group.length - 1) / 2
+        line.a = { x: line.a.x + nx * rank * step, y: line.a.y + ny * rank * step }
+        line.z = { x: line.z.x + nx * rank * step, y: line.z.y + ny * rank * step }
+        line.t = Math.min(0.85, Math.max(0.15, 0.5 + rank * LABEL_STAGGER))
+      })
+    }
+  }
+
+  // A label sits centred on its own line and runs along it, upright, so it never lies over a neighbouring line.
+  const flowLabels = lines.flatMap(({ a, z, mark, t }) => {
+    if (!mark?.label) return []
+    const x = a.x + (z.x - a.x) * t
+    const y = a.y + (z.y - a.y) * t
+    let deg = (Math.atan2(z.y - a.y, z.x - a.x) * 180) / Math.PI
+    if (deg > 90) deg -= 180
+    else if (deg <= -90) deg += 180
+    const rad = (deg * Math.PI) / 180
+    const halfW = labelWidthOf(mark.label, FLOW_LABEL_MAX) / 2
+    const halfH = FONT / 2 + 2
+    const spanX = Math.abs(Math.cos(rad)) * halfW + Math.abs(Math.sin(rad)) * halfH
+    const spanY = Math.abs(Math.sin(rad)) * halfW + Math.abs(Math.cos(rad)) * halfH
+    return [{ x, y, deg, text: label(mark.label, FLOW_LABEL_MAX), spanX, spanY }]
+  })
+
   let minX = Infinity
   let minY = Infinity
   let maxX = -Infinity
@@ -274,18 +385,17 @@ export function renderModelDiagram(graph: ModelGraph | null | undefined, opts: D
     maxX = Math.max(maxX, x + w)
     maxY = Math.max(maxY, y + h)
   }
-  // A label's width, estimated: about 0.6 of the font size per character (wide glyphs included).
-  const labelWidth = (name: unknown, max: number) => Math.min([...String(name ?? '')].length, max) * FONT * 0.6
   for (const { b, box } of boundaryBoxes) {
     extend(box.x, box.y, box.w, box.h)
-    extend(box.x + 8, box.y, labelWidth(b.name, BOUNDARY_LABEL_MAX), FONT + 6)
+    extend(box.x + 8, box.y, labelWidthOf(b.name, BOUNDARY_LABEL_MAX), FONT + 6)
   }
   for (const { c, box } of nodeBoxes) {
     extend(box.x, box.y, box.w, box.h + NODE_LABEL_GAP + FONT)
     // A label wider than its node.
-    const width = labelWidth(c.name, NODE_LABEL_MAX)
+    const width = labelWidthOf(c.name, NODE_LABEL_MAX)
     extend(box.x + box.w / 2 - width / 2, box.y, width, box.h)
   }
+  for (const l of flowLabels) extend(l.x - l.spanX, l.y - l.spanY, 2 * l.spanX, 2 * l.spanY)
   minX -= VIEW_PAD
   minY -= VIEW_PAD
   maxX += VIEW_PAD
@@ -316,11 +426,18 @@ export function renderModelDiagram(graph: ModelGraph | null | undefined, opts: D
       `.${root} .f{fill:none;stroke:${FLOW_STROKE};stroke-width:1.5}` +
       `.${root} .ah{fill:${FLOW_STROKE}}` +
       `.${root} .mk{fill:${ACCENT};font:bold 16px sans-serif;text-anchor:middle}` +
+      (marking ? markCss(root) : '') +
       `</style>`,
   )
   parts.push(
     `<defs><marker id="${MARKER_ID}" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" ` +
-      `orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker></defs>`,
+      `orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker>` +
+      (marking
+        ? `<marker id="${MARKED_MARKER_ID}" viewBox="0 0 10 10" refX="10" refY="5" markerUnits="userSpaceOnUse" ` +
+          `markerWidth="${ARROW_LENGTH}" markerHeight="${ARROW_LENGTH}" orient="auto-start-reverse">` +
+          `<path class="ah" d="M0,0 L10,5 L0,10 z"/></marker>`
+        : '') +
+      `</defs>`,
   )
 
   for (const { b, box } of boundaryBoxes) {
@@ -329,17 +446,20 @@ export function renderModelDiagram(graph: ModelGraph | null | undefined, opts: D
     parts.push(`<text class="bl" x="${f(box.x + 8)}" y="${f(box.y + FONT + 6)}">${label(b.name, BOUNDARY_LABEL_MAX)}</text>`)
   }
 
-  const nodeById = new Map(nodeBoxes.map((node) => [node.c.id, node]))
-  for (const flow of flows) {
-    const src = flow.sourceId ? nodeById.get(flow.sourceId) : undefined
-    const dst = flow.targetId ? nodeById.get(flow.targetId) : undefined
-    if (!src || !dst || src === dst) continue
-    const dx = dst.box.x + dst.box.w / 2 - (src.box.x + src.box.w / 2)
-    const dy = dst.box.y + dst.box.h / 2 - (src.box.y + src.box.h / 2)
-    if (dx === 0 && dy === 0) continue
-    const a = edgePoint(src.box, src.type === 'process', dx, dy)
-    const z = edgePoint(dst.box, dst.type === 'process', -dx, -dy)
-    parts.push(`<line class="f" x1="${f(a.x)}" y1="${f(a.y)}" x2="${f(z.x)}" y2="${f(z.y)}" marker-end="url(#${MARKER_ID})"/>`)
+  for (const { a, z, mark } of lines) {
+    const ends = `x1="${f(a.x)}" y1="${f(a.y)}" x2="${f(z.x)}" y2="${f(z.y)}"`
+    if (!mark) {
+      parts.push(`<line class="f" ${ends} marker-end="url(#${MARKER_ID})"/>`)
+      continue
+    }
+    const pattern = mark.style === 'solid' ? '' : ` fm-${mark.style}`
+    parts.push(`<line class="f${pattern}" ${ends} marker-end="url(#${MARKED_MARKER_ID})"/>`)
+    const len = Math.hypot(z.x - a.x, z.y - a.y)
+    if (mark.style === 'double' && len > ARROW_LENGTH) {
+      // The gap between the two rails, ending where the arrowhead starts so it never runs through it.
+      const end = { x: z.x - ((z.x - a.x) / len) * ARROW_LENGTH, y: z.y - ((z.y - a.y) / len) * ARROW_LENGTH }
+      parts.push(`<line class="fm-paper" x1="${f(a.x)}" y1="${f(a.y)}" x2="${f(end.x)}" y2="${f(end.y)}"/>`)
+    }
   }
 
   for (const { c, type, box } of nodeBoxes) {
@@ -364,19 +484,30 @@ export function renderModelDiagram(graph: ModelGraph | null | undefined, opts: D
     parts.push(`<text class="nl" x="${f(cx)}" y="${f(box.y + box.h + NODE_LABEL_GAP)}">${label(c.name, NODE_LABEL_MAX)}</text>`)
   }
 
+  // Flow labels last, so no node covers one. The halo, a copy under the text, breaks the line beneath it.
+  for (const l of flowLabels) {
+    const at = `x="${f(l.x)}" y="${f(l.y + FONT * 0.35)}" transform="rotate(${f(l.deg)} ${f(l.x)} ${f(l.y)})"`
+    parts.push(`<text class="fmh" ${at}>${l.text}</text><text class="fml" ${at}>${l.text}</text>`)
+  }
+
   const caption = typeof opts.caption === 'string' && opts.caption !== '' ? escapeHtml(opts.caption) : ''
   const body = parts.join('')
-  const svgOf = (y: number, h: number, marker: string, size: string) =>
+  const svgOf = (y: number, h: number, suffix: string, size: string) =>
     `<svg xmlns="http://www.w3.org/2000/svg" class="rk-diagram ${root}" viewBox="${f(minX)} ${f(y)} ${f(width)} ` +
     `${f(h)}" width="${size}" preserveAspectRatio="xMidYMid meet" role="img"` +
-    `${caption ? ` aria-label="${caption}"` : ''}>${body.split(MARKER_ID).join(marker)}</svg>`
-  const svg = svgOf(minY, height, arrow, '100%')
+    `${caption ? ` aria-label="${caption}"` : ''}>` +
+    `${body.split(MARKED_MARKER_ID).join(`${arrow}m${suffix}`).split(MARKER_ID).join(`${arrow}${suffix}`)}</svg>`
+  const svg = svgOf(minY, height, '', '100%')
   const captionHtml = caption ? `<figcaption class="rk-figcaption">${caption}</figcaption>` : ''
 
   // A node spans its marks above it (a crown jewel's star) to its label below. A boundary is a gap's obstacle twice
   // over: its whole box first, and failing a gap outside every box, only its label band and its bottom edge, so a cut
   // may run between the nodes inside it, across its side lines only.
-  const nodeSpans = nodeBoxes.map(({ box }) => ({ top: box.y - FONT, bottom: box.y + box.h + NODE_LABEL_GAP + FONT }))
+  // A flow label counts as a node does, so no cut runs through one.
+  const nodeSpans = [
+    ...nodeBoxes.map(({ box }) => ({ top: box.y - FONT, bottom: box.y + box.h + NODE_LABEL_GAP + FONT })),
+    ...flowLabels.map((l) => ({ top: l.y - l.spanY, bottom: l.y + l.spanY })),
+  ]
   const solid = [...boundaryBoxes.map(({ box }) => ({ top: box.y, bottom: box.y + box.h })), ...nodeSpans]
   const inner = [
     ...boundaryBoxes.flatMap(({ box }) => [
@@ -399,7 +530,7 @@ export function renderModelDiagram(graph: ModelGraph | null | undefined, opts: D
   const figure = slices
     .map(([top, bottom], i) => {
       // Each slice is its own svg, with its own marker id.
-      const sliceSvg = svgOf(top, bottom - top, `${arrow}-${i + 1}`, size)
+      const sliceSvg = svgOf(top, bottom - top, `-${i + 1}`, size)
       return `<figure class="rk-figure">${sliceSvg}${i === slices.length - 1 ? captionHtml : ''}</figure>`
     })
     .join('')
@@ -408,6 +539,24 @@ export function renderModelDiagram(graph: ModelGraph | null | undefined, opts: D
 
 /** The arrow marker's id in the markup, filled per svg; it holds '<', which no escaped label can. */
 const MARKER_ID = '<marker-id>'
+/** The same for marked lines' arrow, sized in drawing units so it does not grow with a wider line. */
+const MARKED_MARKER_ID = '<marked-marker-id>'
+
+/**
+ * The marks' styles. A view may restyle the drawing by these classes, as it restyles the others (`.f`, `.n`, `.nl`, …):
+ * every rule here that sets a colour has two classes, so a view's `.view .rk-diagram .x` outranks it, and the pattern
+ * rules set no colour, so restyling `.f` recolours every flow and keeps its pattern.
+ */
+function markCss(root: string): string {
+  return (
+    `.${root} .f.fm-dashed{stroke-width:2;stroke-dasharray:12 4}` +
+    `.${root} .f.fm-dotted{stroke-width:2.5;stroke-dasharray:0 6;stroke-linecap:round}` +
+    `.${root} .f.fm-double{stroke-width:6}` +
+    `.${root} .fm-paper{fill:none;stroke:${PAPER};stroke-width:2.5}` +
+    `.${root} .fmh{fill:${PAPER};stroke:${PAPER};stroke-width:4;stroke-linejoin:round;font:${FONT}px sans-serif;text-anchor:middle}` +
+    `.${root} .fml{fill:${INK};font:${FONT}px sans-serif;text-anchor:middle}`
+  )
+}
 /** The printed page's content width, in CSS pixels: 178 mm, A4 less the side margins (Letter is wider). */
 const PRINT_CONTENT_PX = 673
 /**

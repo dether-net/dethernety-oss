@@ -22,6 +22,14 @@ import { ClassResolver, ResolvableClassKind } from '../dt-class/class-resolver.j
 import { ControlOwner, ControlResolver, UnresolvedControl, describeControlOwner, describeUnresolvedControl } from '../dt-control/control-resolver.js'
 import { DtControl } from '../dt-control/dt-control.js'
 import { StrictControlResolver, type ControlErrorFields, type ControlResolution, type ResolvedControl } from '../dt-control-resolution/dt-control-resolution.js'
+import type { LinkBaselines } from '../dt-utils/link-delta.js'
+import { DtLinkValues } from '../dt-link-values/dt-link-values.js'
+import {
+  recordWrittenLinks,
+  writeLinkValuesFromFile,
+  writtenLinkIds,
+  type LinkValuesCounts,
+} from '../dt-link-values/link-values-from-file.js'
 
 export interface UpdateProgress {
   currentStep: number
@@ -71,6 +79,11 @@ export interface UpdateResult {
   unresolvedClasses?: UnresolvedClass[]
   /** Control references that were not attached: no control or several controls matched; a warning names each. */
   unresolvedControls?: UnresolvedControl[]
+  /**
+   * What became of the values on holder links the file carried; present whenever it carried any. Unsent links are
+   * also an error, so `success` is false; refused links, and dropped or skipped values, are warnings.
+   */
+  linkValues?: LinkValuesCounts
 }
 
 export interface UpdateOptions {
@@ -100,12 +113,6 @@ export interface UpdateOptions {
 // Attribute writes run this many at a time once every element is written (see attributeWrites).
 const ATTRIBUTE_WRITE_CONCURRENCY = 4
 
-/** The ids in a fetched controls list, whose entries are ids or controls. */
-const controlIdsOf = (controls: unknown): string[] =>
-  Array.isArray(controls)
-    ? controls.map((c: any) => (typeof c === 'string' ? c : c?.id)).filter((id): id is string => typeof id === 'string' && id !== '')
-    : []
-
 /** An update error's element name: the element's name, or its id when it has none; none when it has neither. */
 const labelOf = (name: string | undefined | null, id: string | undefined | null): string | undefined => name || id || undefined
 /** How a message names an element: its name or id, quoted; with neither, plainly, since that is not a name. */
@@ -123,9 +130,14 @@ export class DtUpdate {
   private dtDataitem: DtDataItem
   private dtModule: DtModule
   private dtControl: DtControl
+  private dtLinkValues: DtLinkValues
 
   // Internal state for update process
   private idMapping: Map<string, string> = new Map()
+  // Holder server id to the data item server ids its write in this run linked, as the platform returned them: the
+  // links whose values the file may set.
+  private writtenLinks: Map<string, Set<string>> = new Map()
+  private linkValues: LinkValuesCounts | undefined
   private errors: UpdateError[] = []
   private warnings: string[] = []
   private unresolvedClasses: UnresolvedClass[] = []
@@ -140,14 +152,21 @@ export class DtUpdate {
   private assignedModuleIds: string[] = []
   // Control references resolve through ControlResolver, whose catalog is fetched once per update batch. When the
   // catalog is incomplete or unavailable (not genuinely empty), resolveControls preserves the element's controls
-  // rather than REPLACE-wiping them, and one error is surfaced so success reflects it.
+  // rather than clearing them, and one error is surfaced so success reflects it.
   private controlResolver = new ControlResolver((folderId) => this.dtControl.getControls({ folderId }))
   private controlCatalogChecked = false
   private controlCatalogUnavailable = false
   private unresolvedControls: UnresolvedControl[] = []
-  // The controls each existing boundary, component and data flow has on the platform, by element id. An ambiguous
-  // control reference keeps the candidates an element already has rather than removing them (see resolveControls).
+  // The links each existing element has on the platform, by element id: read once at the start of the run, and
+  // replaced by the list written each time this run writes one. They are the baselines every link write of an
+  // existing element is a delta against (see linkBaseline). `connect` compiles to a bare relationship CREATE, so
+  // the delta is what lets a push leave an unchanged link, and whatever its edge carries, alone.
+  //
+  // The controls of each existing boundary, component, data flow and data item. An ambiguous control reference
+  // also keeps the candidates an element already has rather than removing them (see resolveControls).
   private attachedControlIds: Map<string, string[]> = new Map()
+  // The data items each existing boundary, component and data flow handles.
+  private attachedDataItemIds: Map<string, string[]> = new Map()
   private stats: UpdateStats = { created: 0, updated: 0, deleted: 0 }
 
   // Track existing elements to detect deletions
@@ -189,10 +208,13 @@ export class DtUpdate {
     this.dtDataitem = new DtDataItem(apolloClient)
     this.dtModule = new DtModule(apolloClient)
     this.dtControl = new DtControl(apolloClient)
+    this.dtLinkValues = new DtLinkValues(apolloClient)
   }
 
   private resetState(): void {
     this.idMapping = new Map()
+    this.writtenLinks = new Map()
+    this.linkValues = undefined
     this.errors = []
     this.warnings = []
     this.unresolvedClasses = []
@@ -220,6 +242,7 @@ export class DtUpdate {
     this.strict = null
     this.unresolvedControls = []
     this.attachedControlIds = new Map()
+    this.attachedDataItemIds = new Map()
 
     this.progress = {
       currentStep: 0,
@@ -423,6 +446,9 @@ export class DtUpdate {
       await DtUtils.runWithConcurrency(this.attributeWrites, ATTRIBUTE_WRITE_CONCURRENCY)
       this.attributeWrites = []
 
+      // The values on holder links, once every link they sit on is written, and before an orphan's links go.
+      await this.writeLinkValues(jsonData)
+
       this.updateProgress(8, 'Cleaning up orphaned elements')
 
       // Step 10: Delete orphaned elements if enabled
@@ -451,6 +477,7 @@ export class DtUpdate {
         unresolvedControls: this.unresolvedControls,
         progress: this.progress,
         stats: this.stats,
+        ...(this.linkValues ? { linkValues: this.linkValues } : {}),
         ...(this.strict && this.errors.length === 0 ? { resolvedControls: this.strict.resolved() } : {})
       }
 
@@ -487,7 +514,8 @@ export class DtUpdate {
         const allBoundaries = defaultBoundary.allDescendantBoundaries || []
         const allDataFlows = defaultBoundary.allDescendantDataFlows || []
         for (const element of [defaultBoundary, ...allComponents, ...allBoundaries, ...allDataFlows]) {
-          this.attachedControlIds.set(element.id, controlIdsOf(element.controls))
+          this.attachedControlIds.set(element.id, writtenLinkIds(element.controls))
+          this.attachedDataItemIds.set(element.id, writtenLinkIds(element.dataItems))
         }
 
         for (const component of allComponents) {
@@ -515,7 +543,7 @@ export class DtUpdate {
           for (const dataitem of modelData.dataItems) {
             this.existingDataitemIds.add(dataitem.id)
             this.idMapping.set(dataitem.id, dataitem.id)
-            this.attachedControlIds.set(dataitem.id, controlIdsOf(dataitem.controls))
+            this.attachedControlIds.set(dataitem.id, writtenLinkIds(dataitem.controls))
           }
         }
       }
@@ -554,7 +582,7 @@ export class DtUpdate {
     if (!this.controlCatalogChecked) {
       this.controlCatalogChecked = true
       // The 'all' fetch is the superset, so the catalog is complete exactly when it succeeded. A half-outage where
-      // only the no-folder fetch worked would leave folder-scoped controls unresolvable and REPLACE-strip them as
+      // only the no-folder fetch worked would leave folder-scoped controls unresolvable and disconnect them as
       // silently as a full outage, so either case preserves, with ONE error so the run reports success:false.
       const status = await this.controlResolver.catalogStatus()
       if (status !== 'complete') {
@@ -603,11 +631,55 @@ export class DtUpdate {
   }
 
   /**
+   * What an existing element's links were before this write: both keys, always. A baseline without `controls`
+   * would make the controls write connect-only (see linkInput), so a removed control would stay.
+   */
+  private linkBaseline = (elementId: string): LinkBaselines => ({
+    controls: this.attachedControlIds.get(elementId) ?? [],
+    dataItems: this.attachedDataItemIds.get(elementId) ?? [],
+  })
+
+  /**
+   * After a write the platform accepted, the lists it carried are the element's links, so a second write of the
+   * same element in this run deltas against them rather than connecting the same ids again. A key the write did
+   * not carry was not changed, and keeps its baseline.
+   */
+  private rememberWritten = (elementId: string, written: { controls?: unknown, dataItems?: unknown }): void => {
+    if (written.controls !== undefined) this.attachedControlIds.set(elementId, writtenLinkIds(written.controls))
+    if (written.dataItems !== undefined) this.attachedDataItemIds.set(elementId, writtenLinkIds(written.dataItems))
+  }
+
+  /**
+   * Sends the values on holder links the file carries, against what the platform shows in a read made now, after
+   * this run's link writes: per key the file's entry carries, only a value that differs from the shown one.
+   */
+  private writeLinkValues = async (jsonData: any): Promise<void> => {
+    const report = await writeLinkValuesFromFile(
+      this.dtLinkValues,
+      this.currentModelId,
+      {
+        root: jsonData.defaultBoundary,
+        // The file's id for the default boundary may not be the platform's.
+        rootServerId: this.defaultBoundaryId || undefined,
+        holderServerId: (fileId) => this.idMapping.get(fileId),
+        itemServerId: (fileId) => this.idMapping.get(fileId),
+        writtenLinks: this.writtenLinks,
+      },
+      { readShown: true }
+    )
+    if (!report) return
+    this.warnings.push(...report.warnings)
+    if (report.error) this.errors.push({ step: 'link_values', error: report.error })
+    this.linkValues = report.counts
+  }
+
+  /**
    * Resolve data-item reference ids through the id-mapping so newly-created
    * items carry their server ids; ids already on the platform fall through
    * unchanged. Returns [] when no ids are given. Used to populate
-   * `node.data.dataItems` / `edge.data.dataItems`, which the per-element
-   * mutations REPLACE-sync (connect the listed items, disconnect the rest).
+   * `node.data.dataItems` / `edge.data.dataItems`: the whole list the file
+   * holds, which each write of an existing element sends as the change from
+   * that element's baseline (see linkBaseline).
    */
   private mapDataItemIds = (ids?: string[]): string[] =>
     (ids ?? []).map(id => this.idMapping.get(id) || id)
@@ -630,8 +702,10 @@ export class DtUpdate {
 
       // Resolve controls from input, falling back to existing model controls. A catalog
       // outage makes resolveControls return undefined — preserve existing rather than
-      // wipe (the `?? existing` fallback), matching the element paths.
-      const existingControlIds = existingModel.controls?.map((c: any) => typeof c === 'string' ? c : c.id) || []
+      // wipe (the `?? existing` fallback), matching the element paths. The list is written as
+      // the change from the controls the model had, so the fallback, an absent key and an
+      // unchanged list all send nothing.
+      const existingControlIds = writtenLinkIds(existingModel.controls)
       let controlIds: string[]
       if (data.controls !== undefined) {
         const resolved = await this.resolveControls(data.controls, data, { kind: 'MODEL', name: data.name }, existingControlIds)
@@ -646,6 +720,7 @@ export class DtUpdate {
         description: data.description || existingModel.description || '',
         modules: moduleIds,
         controls: controlIds,
+        baselineLinks: { controls: existingControlIds },
         // No folder is sent at all. A push is not a move, and the writer now leaves a relationship
         // it was not given alone — so saying nothing preserves the model's folder without writing the
         // relationship, where this previously had to name the current folder to avoid a disconnect-all.
@@ -752,10 +827,10 @@ export class DtUpdate {
         height: boundaryData.dimensionsHeight
       }
 
-      // Controls REPLACE on full sync: a genuinely-absent JSON key clears (send []);
-      // a present key uses the resolved list (incl []). If a present input can't be
-      // resolved (resolveControls → undefined), leave the key unset so the builder
-      // omits it (preserve) rather than wiping.
+      // Controls are the whole list on a full sync: a genuinely-absent JSON key is the
+      // empty list, and a present key is the resolved list (incl []). If a present input
+      // can't be resolved (resolveControls → undefined), leave the key unset so the
+      // builder omits it and the controls stay as they are.
       const resolvedControls = await this.resolveControls(
         boundaryData.controls,
         boundaryData,
@@ -768,15 +843,20 @@ export class DtUpdate {
         boundaryNode.data.controls = resolvedControls
       }
 
-      // Data items REPLACE on full sync: always send the mapped list (incl []) so
-      // removed items are cleared via an explicit disconnect-all; the conduit pass
-      // omits this key (builds its own node) to preserve.
+      // Data items are the whole list on a full sync too (incl []). Both lists are written
+      // as the change from the element's links (linkBaseline): an unchanged link is not
+      // written, and a removed one is disconnected. The conduit pass omits this key (it
+      // builds its own node), which leaves the links alone.
       boundaryNode.data.dataItems = this.mapDataItemIds(boundaryData.dataItemIds)
 
-      this.recordControls(boundaryData, await this.dtBoundary.updateBoundaryNode({
+      const written = await this.dtBoundary.updateBoundaryNode({
         updatedNode: boundaryNode,
-        defaultBoundaryId: this.defaultBoundaryId
-      }))
+        defaultBoundaryId: this.defaultBoundaryId,
+        baselineLinks: this.linkBaseline(this.defaultBoundaryId)
+      })
+      this.recordControls(boundaryData, written)
+      if (written) this.rememberWritten(this.defaultBoundaryId, boundaryNode.data)
+      recordWrittenLinks(this.writtenLinks, this.defaultBoundaryId, written)
       this.stats.updated++
 
     } catch (e) {
@@ -820,10 +900,11 @@ export class DtUpdate {
 
         // Check if data item exists
         if (itemId && this.existingDataitemIds.has(itemId)) {
-          // Controls REPLACE when the file lists them (including []), and are left as they are when the key is
-          // absent. Unlike an element's, an absent key is not a clear: files written before data items carried
-          // controls have no key, and pushing one must not strip the controls set on the platform since. A list
-          // that cannot be resolved (the catalogue is unavailable) is left unset as well, which preserves.
+          // When the file lists controls (including []), the item's controls become that list, written as the
+          // change from the controls it had. When the key is absent they are left as they are. Unlike an
+          // element's, an absent key is not a clear: files written before data items carried controls have no
+          // key, and pushing one must not strip the controls set on the platform since. A list that cannot be
+          // resolved (the catalogue is unavailable) is left unset as well, which preserves.
           const resolvedControls = await this.resolveControls(
             itemData.controls,
             itemData,
@@ -845,14 +926,18 @@ export class DtUpdate {
             regulatoryFlags: itemData.regulatory_flags ?? [],
             origin: itemData.origin ?? null,
             isCredential: itemData.is_credential ?? null,
-            controls: resolvedControls
+            controls: resolvedControls,
+            baselineLinks: { controls: this.attachedControlIds.get(itemId) ?? [] }
           })
           // Map + mark processed regardless of outcome: the item EXISTS, so it must
           // not become an orphan-delete target even if the update itself failed.
           this.idMapping.set(itemId, itemId)
           this.processedDataitemIds.add(itemId)
           // A refused update wrote nothing, its controls included; its error is reported below.
-          if (result.residualOk) this.recordControls(itemData, result)
+          if (result.residualOk) {
+            this.rememberWritten(itemId, { controls: resolvedControls })
+            this.recordControls(itemData, result)
+          }
           // updateDataItem bound the class; queue its attributes, even none, as for every other element kind: the
           // write is what persists edited answers and evaluates a class bound with no answers yet. A refused binding
           // writes no answers against a class the item is not bound to.
@@ -884,7 +969,9 @@ export class DtUpdate {
           const createdItem = await this.dtDataitem.createDataItem({
             name: itemData.name,
             description: itemData.description || '',
-            elementId: this.defaultBoundaryId,
+            // No holder: the create links the item to nothing, and the holders that list it connect it when
+            // they are written. Linked to the root here, the item would keep a root link the root's write
+            // cannot see (it was not there when the run read the links), or gain a second one.
             classId: itemData.classData?.id,
             modelId: this.currentModelId,
             sensitivity: itemData.sensitivity,
@@ -1020,10 +1107,10 @@ export class DtUpdate {
         height: boundaryData.dimensionsHeight || 0
       }
 
-      // Controls REPLACE on full sync: a genuinely-absent JSON key clears (send []);
-      // a present key uses the resolved list (incl []). If a present input can't be
-      // resolved (resolveControls → undefined), leave the key unset so the builder
-      // omits it (preserve) rather than wiping.
+      // Controls are the whole list on a full sync: a genuinely-absent JSON key is the
+      // empty list, and a present key is the resolved list (incl []). If a present input
+      // can't be resolved (resolveControls → undefined), leave the key unset so the
+      // builder omits it and the controls stay as they are.
       const resolvedControls = await this.resolveControls(
         boundaryData.controls,
         boundaryData,
@@ -1036,15 +1123,20 @@ export class DtUpdate {
         boundaryNode.data.controls = resolvedControls
       }
 
-      // Data items REPLACE on full sync: always send the mapped list (incl []) so
-      // removed items are cleared via an explicit disconnect-all; the conduit pass
-      // omits this key (builds its own node) to preserve.
+      // Data items are the whole list on a full sync too (incl []). Both lists are written
+      // as the change from the element's links (linkBaseline): an unchanged link is not
+      // written, and a removed one is disconnected. The conduit pass omits this key (it
+      // builds its own node), which leaves the links alone.
       boundaryNode.data.dataItems = this.mapDataItemIds(boundaryData.dataItemIds)
 
-      this.recordControls(boundaryData, await this.dtBoundary.updateBoundaryNode({
+      const written = await this.dtBoundary.updateBoundaryNode({
         updatedNode: boundaryNode,
-        defaultBoundaryId: this.defaultBoundaryId
-      }))
+        defaultBoundaryId: this.defaultBoundaryId,
+        baselineLinks: this.linkBaseline(boundaryId)
+      })
+      this.recordControls(boundaryData, written)
+      if (written) this.rememberWritten(boundaryId, boundaryNode.data)
+      recordWrittenLinks(this.writtenLinks, boundaryId, written)
 
       // Update class if provided. Explicit null unassigns (NONE rebind, idempotent);
       // absent classData leaves the binding untouched.
@@ -1156,6 +1248,7 @@ export class DtUpdate {
             defaultBoundaryId: this.defaultBoundaryId
           })
           if (followUpControls) this.recordControls(boundaryData, written)
+          recordWrittenLinks(this.writtenLinks, createdBoundary.id, written)
         }
         if (!followUpControls) this.recordControls(boundaryData, createdBoundary)
       }
@@ -1323,10 +1416,10 @@ export class DtUpdate {
         parentNode: parentBoundaryId
       }
 
-      // Controls REPLACE on full sync: a genuinely-absent JSON key clears (send []);
-      // a present key uses the resolved list (incl []). If a present input can't be
-      // resolved (resolveControls → undefined), leave the key unset so the builder
-      // omits it (preserve) rather than wiping.
+      // Controls are the whole list on a full sync: a genuinely-absent JSON key is the
+      // empty list, and a present key is the resolved list (incl []). If a present input
+      // can't be resolved (resolveControls → undefined), leave the key unset so the
+      // builder omits it and the controls stay as they are.
       const resolvedControls = await this.resolveControls(
         componentData.controls,
         componentData,
@@ -1339,15 +1432,20 @@ export class DtUpdate {
         componentNode.data.controls = resolvedControls
       }
 
-      // Data items REPLACE on full sync: always send the mapped list (incl []) so
-      // removed items are cleared via an explicit disconnect-all; the conduit pass
-      // omits this key (builds its own node) to preserve.
+      // Data items are the whole list on a full sync too (incl []). Both lists are written
+      // as the change from the element's links (linkBaseline): an unchanged link is not
+      // written, and a removed one is disconnected. The conduit pass omits this key (it
+      // builds its own node), which leaves the links alone.
       componentNode.data.dataItems = this.mapDataItemIds(componentData.dataItemIds)
 
-      this.recordControls(componentData, await this.dtComponent.updateComponent({
+      const written = await this.dtComponent.updateComponent({
         updatedNode: componentNode,
-        defaultBoundaryId: this.defaultBoundaryId
-      }))
+        defaultBoundaryId: this.defaultBoundaryId,
+        baselineLinks: this.linkBaseline(componentId)
+      })
+      this.recordControls(componentData, written)
+      if (written) this.rememberWritten(componentId, componentNode.data)
+      recordWrittenLinks(this.writtenLinks, componentId, written)
 
       // Update class if provided. Explicit null unassigns (NONE rebind, idempotent);
       // absent classData leaves the binding untouched.
@@ -1448,6 +1546,7 @@ export class DtUpdate {
             defaultBoundaryId: this.defaultBoundaryId
           })
           if (followUpControls) this.recordControls(componentData, written)
+          recordWrittenLinks(this.writtenLinks, createdComponent.id, written)
         }
         if (!followUpControls) this.recordControls(componentData, createdComponent)
       }
@@ -1532,10 +1631,10 @@ export class DtUpdate {
         }
       }
 
-      // Controls REPLACE on full sync: a genuinely-absent JSON key clears (send []);
-      // a present key uses the resolved list (incl []). If a present input can't be
-      // resolved (resolveControls → undefined), leave the key unset so the builder
-      // omits it (preserve) rather than wiping.
+      // Controls are the whole list on a full sync: a genuinely-absent JSON key is the
+      // empty list, and a present key is the resolved list (incl []). If a present input
+      // can't be resolved (resolveControls → undefined), leave the key unset so the
+      // builder omits it and the controls stay as they are.
       const resolvedControls = await this.resolveControls(
         flowData.controls,
         flowData,
@@ -1548,18 +1647,21 @@ export class DtUpdate {
         edge.data.controls = resolvedControls
       }
 
-      // Data items REPLACE on full sync: always send the mapped list (incl []) so
-      // removed items are cleared via an explicit disconnect-all; the conduit pass
-      // omits this key (builds its own node) to preserve.
+      // Data items are the whole list on a full sync too (incl []). Both lists are written
+      // as the change from the flow's links (linkBaseline): an unchanged link is not
+      // written, and a removed one is disconnected.
       edge.data.dataItems = this.mapDataItemIds(flowData.dataItemIds)
 
-      this.recordControls(flowData, await this.dtDataflow.updateDataFlow({
+      const written = await this.dtDataflow.updateDataFlow({
         edge,
         updates: {
           name: flowData.name,
           description: flowData.description || ''
-        }
-      }))
+        },
+        baselineLinks: this.linkBaseline(flowId)
+      })
+      this.recordControls(flowData, written)
+      if (written) this.rememberWritten(flowId, edge.data)
 
       // Update class if provided. Explicit null unassigns (NONE rebind, idempotent);
       // absent classData leaves the binding untouched.

@@ -15,6 +15,9 @@ export default defineConfig({
     // Stylesheets load as empty strings in tests, ?raw included, unless they match here: a test that
     // reads a stylesheet's source imports it with ?raw.
     css: { include: [/\.s?css\?raw$/] },
+    // Vuetify's components import their stylesheets. Transformed here, those load empty as above; left to Node, a spec
+    // that mounts a real Vuetify component fails on the first .css import.
+    server: { deps: { inline: ['vuetify'] } },
     // Drops the harness's "Failed to resolve component" warnings and nothing else — see the file.
     setupFiles: ['./src/test-setup.ts'],
   },

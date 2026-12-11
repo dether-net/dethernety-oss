@@ -51,8 +51,15 @@ import {
 import { AuthorizationContext } from '../interfaces/authorization.interface';
 import { GqlConfig } from '../gql.config';
 import type { Countermeasure, DTModule } from '@dethernety/dt-module';
-import { unflattenFlatKeys } from '@dethernety/dt-module';
-import { STAMP_POLICY_CYPHER, UNSTAMP_POLICY_CYPHER, stampPolicyParams, unstampPolicyParams } from './shared/policy-stamp';
+import { CONTRIBUTED_ATTRIBUTE_PREFIX, unflattenFlatKeys } from '@dethernety/dt-module';
+import {
+  STAMP_POLICY_CYPHER,
+  UNSTAMP_POLICY_CYPHER,
+  stampCurrentCypher,
+  stampCurrentParams,
+  stampPolicyParams,
+  unstampPolicyParams,
+} from './shared/policy-stamp';
 import { lockElementInTx } from './shared/element-db-lock';
 import {
   capErrorLines,
@@ -1278,7 +1285,12 @@ export class SetInstantiationAttributesService implements OnModuleInit, OnModule
       //               wrong element type; the returned `staleFlippedCount` sums
       //               both. Gated at the TS level on `valueChanged` (see the note
       //               at the gate below for why we don't rely on the WHERE
-      //               returning zero rows).
+      //               returning zero rows), and skipped when only contributed
+      //               fields changed. The same change removes the element's
+      //               policy stamp for the class in this transaction, so an
+      //               evaluation that then fails leaves the binding unstamped
+      //               for the re-evaluation sweep (the stamp's known limits are
+      //               in SET_INSTANTIATION_ATTRIBUTES.md, "The policy stamp").
       // Use label-free matching on the seed node to support all element types
       // (Component, SecurityBoundary, DataFlow, Data, Control).
       const txResult = await session.executeWrite(async (tx: DatabaseTransaction) => {
@@ -1295,7 +1307,8 @@ export class SetInstantiationAttributesService implements OnModuleInit, OnModule
         if (requestWrites(request.attributes)) {
           await lockElementInTx(tx, request.componentId);
           const r0 = await tx.run(STORED_ATTRIBUTES_CYPHER, { componentId: request.componentId, classId: request.classId });
-          // Duplicate bindings to one class (an old fault) are written together by statement 1, so are read together.
+          // An element bound to one class more than once has one row per binding; statement 1 writes them all, so all
+          // are read and merged here.
           const rows: Record<string, unknown>[] = r0.records.map((rec: any) => rec.get('storedAttrs') ?? {});
           const stored: Record<string, unknown> = Object.assign({}, ...rows);
           attributes = withRequestShapes(stored, request.attributes);
@@ -1330,6 +1343,11 @@ export class SetInstantiationAttributesService implements OnModuleInit, OnModule
           // Direct Cypher equality is element-wise on lists and exact on scalars.
           // toString() coercion was rejected: it throws at runtime on list-valued
           // properties.
+          // classKeysSame: every key the request writes is a contributed one or
+          // keeps its value. A comparison that gives null (a list holding null)
+          // counts as a change here, where changedKeys' <> leaves the key out.
+          // stampCurrent: the element's findings for the class follow its current
+          // policy (shared with the re-evaluation sweep).
           WITH c, t, m, r, newAttrs,
                [k IN keys(newAttrs)
                   WHERE (NOT k IN keys(priorAttrs))
@@ -1337,20 +1355,30 @@ export class SetInstantiationAttributesService implements OnModuleInit, OnModule
                      OR (priorAttrs[k] IS NOT NULL AND newAttrs[k] IS NULL)
                      OR (priorAttrs[k] IS NOT NULL AND newAttrs[k] IS NOT NULL
                          AND priorAttrs[k] <> newAttrs[k])
-               ] AS changedKeys
+               ] AS changedKeys,
+               all(k IN keys(newAttrs)
+                  WHERE k STARTS WITH $contributedPrefix
+                     OR (priorAttrs[k] IS NULL AND newAttrs[k] IS NULL)
+                     OR coalesce(priorAttrs[k] = newAttrs[k], false)
+               ) AS classKeysSame,
+               ${stampCurrentCypher('c', 't')} AS stampCurrent
           // Third WITH: pin valueChanged as a scalar so the planner can't
           // re-read properties(r) after the SET below.
-          WITH c, t, m, r, newAttrs, size(changedKeys) > 0 AS valueChanged, changedKeys
+          WITH c, t, m, r, newAttrs, size(changedKeys) > 0 AS valueChanged, changedKeys, classKeysSame, stampCurrent
           SET r += newAttrs
           RETURN m.name AS moduleName, labels(c)[0] AS type,
                  valueChanged AS valueChanged,
                  changedKeys AS changedKeys,
+                 classKeysSame AS classKeysSame,
+                 stampCurrent AS stampCurrent,
                  t.policyHash AS policyHash
           `,
           {
             componentId: request.componentId,
             classId: request.classId,
             attributes,
+            contributedPrefix: CONTRIBUTED_ATTRIBUTE_PREFIX,
+            ...stampCurrentParams(),
           },
         );
 
@@ -1370,9 +1398,21 @@ export class SetInstantiationAttributesService implements OnModuleInit, OnModule
           );
         }
 
+        // Statement 1 returns one row per binding, so an element bound twice to one class gives two rows; every row
+        // counts.
+        const rows: Array<{ get: (key: string) => unknown }> = r1.records;
         // A key changed, and the answers did: moving an answer to the other shape alone flips nothing stale.
-        const valueChanged = (r1.records[0].get('valueChanged') as boolean) && answersChange;
-        const changedKeys = r1.records[0].get('changedKeys') as string[];
+        const valueChanged = rows.some((row) => row.get('valueChanged') === true) && answersChange;
+        const changedKeys = [...new Set(rows.flatMap((row) => (row.get('changedKeys') as string[] | null) ?? []))];
+        // Only contributed fields changed: the class's findings do not read them (their evaluation input leaves them
+        // out), so they flip nothing stale, and need no evaluation while the findings follow the class's current
+        // answers under its current policy (stampCurrent on every row).
+        const contributedOnly =
+          valueChanged &&
+          changedKeys.length > 0 &&
+          changedKeys.every((key) => key.startsWith(CONTRIBUTED_ATTRIBUTE_PREFIX)) &&
+          rows.every((row) => row.get('classKeysSame') === true);
+        const stampCurrent = rows.every((row) => row.get('stampCurrent') === true);
 
         // ----- Statement 2 -----
         // Flip dispositionStale on every dispositioned exposure of the element
@@ -1386,7 +1426,7 @@ export class SetInstantiationAttributesService implements OnModuleInit, OnModule
         // post-state (`staleFlippedCount = 0` when valueChanged is false) is
         // identical to running the Cypher; the invariant is preserved.
         let staleFlippedCount = 0;
-        if (valueChanged) {
+        if (valueChanged && !contributedOnly) {
           // Coerce a Memgraph count() (Neo4j Integer) to a JS number defensively.
           const coerceCount = (raw: any): number =>
             typeof raw === 'number'
@@ -1430,6 +1470,14 @@ export class SetInstantiationAttributesService implements OnModuleInit, OnModule
           staleFlippedCount =
             coerceCount(r2.records[0]?.get('staleFlippedCount')) +
             coerceCount(r2cm.records[0]?.get('staleFlippedCount'));
+
+          // The class answers changed, so the findings no longer follow them until the evaluation below succeeds and
+          // stamps again. Removed in this write, so an evaluation that fails leaves the binding unstamped, for the
+          // re-evaluation sweep, rather than stamped over findings a contributed-only save would then leave alone.
+          // An issue derives nothing, so it is neither stamped nor unstamped.
+          if (r1.records[0].get('type') !== 'Issue') {
+            await this.unstampPolicyInTx(tx, request.componentId, request.classId);
+          }
         }
 
         // Read before the module evaluates, so the stamp written after it never names a newer policy than the one
@@ -1440,6 +1488,7 @@ export class SetInstantiationAttributesService implements OnModuleInit, OnModule
           componentType: r1.records[0].get('type') as ComponentType,
           valueChanged,
           changedKeys,
+          leavesFindings: contributedOnly && stampCurrent,
           staleFlippedCount,
           policyHash: typeof policyHash === 'string' ? policyHash : null,
         };
@@ -1490,7 +1539,16 @@ export class SetInstantiationAttributesService implements OnModuleInit, OnModule
       // findings and returned alongside success.
       let unresolvedReferences: string[] | undefined;
       let linkStaleFlipped = 0;
-      if (metadata.componentType === 'Issue') {
+      if (txResult.leavesFindings) {
+        // Only contributed fields changed, and the findings already follow the class's current answers under its
+        // current policy: an evaluation would derive them again unchanged.
+        this.logger.debug('Only contributed fields changed and the findings are current; not re-evaluated', {
+          componentId: request.componentId,
+          classId: request.classId,
+          changedAttributeKeys: changedKeys,
+          operationId,
+        });
+      } else if (metadata.componentType === 'Issue') {
         // Issues don't require additional processing
         this.logger.debug('Issue component processed', {
           componentId: request.componentId,
@@ -1517,8 +1575,8 @@ export class SetInstantiationAttributesService implements OnModuleInit, OnModule
           context?.token
         ));
       }
-      // An issue derives nothing, so it is neither stamped nor unstamped.
-      if (metadata.componentType !== 'Issue') {
+      // An issue derives nothing, so it is neither stamped nor unstamped; findings left alone keep their stamp.
+      if (!txResult.leavesFindings && metadata.componentType !== 'Issue') {
         const stampHash = await this.policyHashToStamp(moduleInstance, request.classId, txResult.policyHash);
         await this.stampPolicy(session, request.componentId, request.classId, stampHash, operationId);
       }

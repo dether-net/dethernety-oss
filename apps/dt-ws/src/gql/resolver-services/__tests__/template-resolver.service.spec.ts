@@ -1,6 +1,6 @@
 import { TemplateResolverService } from '../template-resolver.service';
 import { ConfigService } from '@nestjs/config';
-import { REMOTE_MODULE_CALL_TIMEOUT_MS } from '@dethernety/dt-module';
+import { AttributeContributions, REMOTE_MODULE_CALL_TIMEOUT_MS } from '@dethernety/dt-module';
 import { ModuleRegistryService } from '../../module-management-services/module-registry.service';
 import { AuthorizationService } from '../../services/authorization.service';
 import { MonitoringService } from '../../services/monitoring.service';
@@ -25,7 +25,11 @@ type ModuleFixture = {
   isContentCallerVariant?: () => boolean;
 };
 
-function makeService(moduleFixture?: ModuleFixture, gqlConfig: Record<string, unknown> = {}) {
+function makeService(
+  moduleFixture?: ModuleFixture,
+  gqlConfig: Record<string, unknown> = {},
+  cache?: TemplateCacheService,
+) {
   const fixture: ModuleFixture =
     moduleFixture ?? {
       getClassTemplate: jest.fn(async () => 'TPL'),
@@ -33,7 +37,9 @@ function makeService(moduleFixture?: ModuleFixture, gqlConfig: Record<string, un
     };
 
   const getModuleByName = jest.fn(() => fixture);
-  const moduleRegistry: any = { getModuleByName };
+  // The accepted attribute contributions; none unless a test sets them.
+  const getAttributeContributions = jest.fn((): readonly AttributeContributions[] => []);
+  const moduleRegistry: any = { getModuleByName, getAttributeContributions };
   const configService: any = { get: jest.fn(() => gqlConfig) }; // GqlConfig — truthy
   const authorizationService: any = {
     // Mirror the real extractAuthContext: copy the raw bearer + user off the context.
@@ -41,7 +47,7 @@ function makeService(moduleFixture?: ModuleFixture, gqlConfig: Record<string, un
     checkAuthorization: jest.fn(async () => ({ allowed: true })),
   };
   const monitoringService: any = { recordOperation: jest.fn() };
-  const templateCache: any = { get: jest.fn(() => null), set: jest.fn() };
+  const templateCache: any = cache ?? { get: jest.fn(() => null), set: jest.fn() };
   const neo4jDriver: any = {};
 
   const service = new TemplateResolverService(
@@ -52,7 +58,7 @@ function makeService(moduleFixture?: ModuleFixture, gqlConfig: Record<string, un
     monitoringService as MonitoringService,
     templateCache as TemplateCacheService,
   );
-  return { service, fixture, getModuleByName, templateCache, monitoringService };
+  return { service, fixture, getModuleByName, getAttributeContributions, templateCache, monitoringService };
 }
 
 const MODULE = [{ name: 'mod-1' }];
@@ -288,5 +294,213 @@ describe('TemplateResolverService — operation timeout', () => {
     expect(done()).toBe(false);
     await jest.advanceTimersByTimeAsync(1);
     expect(done()).toBe(true);
+  });
+});
+
+describe('TemplateResolverService — contributed attribute fields', () => {
+  /** A class template and guide as a module serves them: one own field, in one own category. */
+  const TEMPLATE = JSON.stringify({
+    schema: { type: 'object', properties: { own: { type: 'string' } } },
+    uischema: {
+      type: 'Categorization',
+      elements: [{ type: 'Category', label: 'Own', elements: [{ type: 'Control', scope: '#/properties/own' }] }],
+    },
+  });
+  const GUIDE = JSON.stringify([{ option_name: 'own', option_description: 'Own field.' }]);
+
+  /** One module's contributions: the field `dtx_<prefix>_a`, its category and guide entry, for the given types. */
+  const contribution = (prefix: string, classTypes: string[]): AttributeContributions =>
+    ({
+      prefix,
+      contributions: [
+        {
+          classTypes,
+          properties: { [`dtx_${prefix}_a`]: { type: 'string', title: 'A' } },
+          category: { type: 'Category', label: prefix, elements: [{ type: 'Control', scope: `#/properties/dtx_${prefix}_a` }] },
+          guide: [{ option_name: `dtx_${prefix}_a`, option_description: 'A.', how_to_obtain: [] }],
+        },
+      ],
+    }) as AttributeContributions;
+
+  const module = (template = TEMPLATE, guide = GUIDE, callerVariant = false): ModuleFixture => ({
+    getClassTemplate: jest.fn(async () => template),
+    getClassGuide: jest.fn(async () => guide),
+    ...(callerVariant ? { isContentCallerVariant: () => true } : {}),
+  });
+
+  const fields = (template: string) => Object.keys(JSON.parse(template).schema.properties);
+  const categories = (template: string) => JSON.parse(template).uischema.elements.map((c: any) => c.label);
+  const guideNames = (guide: string) => JSON.parse(guide).map((e: any) => e.option_name);
+
+  const PARENT = { id: 'c1', module: MODULE };
+  const CONTEXT = { user: { sub: 'u' }, token: 'tok' };
+  const TYPES = [
+    ['ComponentClass', 'component'],
+    ['DataFlowClass', 'dataFlow'],
+    ['SecurityBoundaryClass', 'securityBoundary'],
+    ['ControlClass', 'control'],
+    ['DataClass', 'data'],
+  ] as const;
+
+  describe.each(TYPES)('through the GraphQL field path of %s', (typeName, classType) => {
+    it(`serves the fields contributed for ${classType}, and not those for another type`, async () => {
+      const other = classType === 'component' ? 'control' : 'component';
+      const { service, getAttributeContributions } = makeService(module());
+      getAttributeContributions.mockReturnValue([contribution('example', [classType]), contribution('other', [other])]);
+      const resolvers: any = service.getResolvers();
+
+      const template = await resolvers[typeName].template(PARENT, {}, CONTEXT);
+      expect(fields(template)).toEqual(['own', 'dtx_example_a']);
+      expect(categories(template)).toEqual(['example', 'Own']);
+
+      const guide = await resolvers[typeName].guide(PARENT, {}, CONTEXT);
+      expect(guideNames(guide)).toEqual(['own', 'dtx_example_a']);
+      const added = JSON.parse(guide)[1].option_description as string;
+      expect(added.startsWith('A. ')).toBe(true);
+    });
+  });
+
+  it('serves an issue class exactly as its module answers, even when every type has a contribution', async () => {
+    const { service, getAttributeContributions } = makeService(module());
+    getAttributeContributions.mockReturnValue([
+      contribution('example', ['component', 'securityBoundary', 'dataFlow', 'data', 'control']),
+    ]);
+    const resolvers: any = service.getResolvers();
+
+    expect(await resolvers.IssueClass.template(PARENT, {}, CONTEXT)).toBe(TEMPLATE);
+  });
+
+  it('adds contributions in prefix order: categories before the class\'s own, fields and guide entries after', async () => {
+    const { service, getAttributeContributions } = makeService(module());
+    getAttributeContributions.mockReturnValue([contribution('other', ['dataFlow']), contribution('example', ['dataFlow'])]);
+
+    const template = (await service.getClassTemplate('c1', MODULE, undefined, 't', 'dataFlow')).content;
+    expect(fields(template)).toEqual(['own', 'dtx_example_a', 'dtx_other_a']);
+    expect(categories(template)).toEqual(['example', 'other', 'Own']);
+    const guide = (await service.getClassGuide('c1', MODULE, undefined, 't', 'dataFlow')).content;
+    expect(guideNames(guide)).toEqual(['own', 'dtx_example_a', 'dtx_other_a']);
+  });
+
+  describe('serves the module\'s exact bytes when nothing applies', () => {
+    it('with no contributions', async () => {
+      const { service } = makeService(module());
+      expect((await service.getClassTemplate('c1', MODULE, undefined, 't', 'dataFlow')).content).toBe(TEMPLATE);
+      expect((await service.getClassGuide('c1', MODULE, undefined, 't', 'dataFlow')).content).toBe(GUIDE);
+    });
+
+    it('for a template whose root is not a Categorization (a remote module\'s read-only fallback)', async () => {
+      const fallback = JSON.stringify({ schema: { type: 'object', properties: {} }, uischema: { type: 'VerticalLayout', elements: [] } });
+      const { service, getAttributeContributions } = makeService(module(fallback));
+      getAttributeContributions.mockReturnValue([contribution('example', ['dataFlow'])]);
+      expect((await service.getClassTemplate('c1', MODULE, undefined, 't', 'dataFlow')).content).toBe(fallback);
+    });
+
+    it('for text that does not parse', async () => {
+      const { service, getAttributeContributions } = makeService(module('TPL', 'GUIDE'));
+      getAttributeContributions.mockReturnValue([contribution('example', ['dataFlow'])]);
+      expect((await service.getClassTemplate('c1', MODULE, undefined, 't', 'dataFlow')).content).toBe('TPL');
+      expect((await service.getClassGuide('c1', MODULE, undefined, 't', 'dataFlow')).content).toBe('GUIDE');
+    });
+
+    it('for the legacy wrappers called without a class type', async () => {
+      const { service, getAttributeContributions } = makeService(module());
+      getAttributeContributions.mockReturnValue([contribution('example', ['dataFlow'])]);
+      expect(await service.getClassTemplateLegacy('c1', MODULE, 't')).toBe(TEMPLATE);
+      expect(await service.getClassGuideLegacy('c1', MODULE, 't')).toBe(GUIDE);
+    });
+  });
+
+  it('merges through the legacy wrappers given a class type, and still passes the token to the module', async () => {
+    const fixture = module();
+    const { service, getAttributeContributions } = makeService(fixture);
+    getAttributeContributions.mockReturnValue([contribution('example', ['data'])]);
+
+    expect(fields(await service.getClassTemplateLegacy('c1', MODULE, 'tok', 'data'))).toEqual(['own', 'dtx_example_a']);
+    expect(guideNames(await service.getClassGuideLegacy('c1', MODULE, 'tok', 'data'))).toEqual(['own', 'dtx_example_a']);
+    expect(fixture.getClassTemplate).toHaveBeenCalledWith('c1', 'tok');
+    expect(fixture.getClassGuide).toHaveBeenCalledWith('c1', 'tok');
+  });
+
+  it('caches the merged content, before any later call', async () => {
+    const { service, getAttributeContributions, templateCache } = makeService(module());
+    getAttributeContributions.mockReturnValue([contribution('example', ['dataFlow'])]);
+
+    const served = (await service.getClassTemplate('c1', MODULE, undefined, 't', 'dataFlow')).content;
+    expect(fields(served)).toEqual(['own', 'dtx_example_a']);
+    expect(templateCache.set).toHaveBeenCalledWith('template', 'mod-1', served, 'c1');
+  });
+
+  describe('with the real template cache', () => {
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+
+    it('serves from the cache, and serves the new contributions once the cache is cleared (as a module reload does)', async () => {
+      const cache = new TemplateCacheService({ get: jest.fn(() => ({})) } as unknown as ConfigService);
+      const fixture = module();
+      const { service, getAttributeContributions } = makeService(fixture, {}, cache);
+      getAttributeContributions.mockReturnValue([contribution('example', ['dataFlow'])]);
+
+      const first = await service.getClassTemplate('c1', MODULE, undefined, 't', 'dataFlow');
+      getAttributeContributions.mockReturnValue([contribution('other', ['dataFlow'])]);
+      const second = await service.getClassTemplate('c1', MODULE, undefined, 't', 'dataFlow');
+      expect(second).toMatchObject({ source: 'cache', content: first.content });
+      expect(fixture.getClassTemplate).toHaveBeenCalledTimes(1);
+
+      cache.clear();
+      const third = await service.getClassTemplate('c1', MODULE, undefined, 't', 'dataFlow');
+      expect(third.source).toBe('module');
+      expect(fields(third.content)).toEqual(['own', 'dtx_other_a']);
+    });
+  });
+
+  it('merges a caller-variant module\'s content on every call, and never caches it', async () => {
+    const { service, getAttributeContributions, templateCache } = makeService(module(TEMPLATE, GUIDE, true));
+    getAttributeContributions.mockReturnValue([contribution('example', ['dataFlow'])]);
+    expect(fields((await service.getClassTemplate('c1', MODULE, undefined, 'A', 'dataFlow')).content)).toEqual(['own', 'dtx_example_a']);
+
+    getAttributeContributions.mockReturnValue([contribution('other', ['dataFlow'])]);
+    expect(fields((await service.getClassTemplate('c1', MODULE, undefined, 'B', 'dataFlow')).content)).toEqual(['own', 'dtx_other_a']);
+    expect(templateCache.set).not.toHaveBeenCalled();
+  });
+
+  describe('a merge that throws', () => {
+    /** A contribution whose field cannot be read: the merge throws when it copies it. */
+    const throwing = (): AttributeContributions => {
+      const broken = contribution('example', ['dataFlow']) as any;
+      const properties = broken.contributions[0].properties;
+      Object.defineProperty(properties, 'dtx_example_a', {
+        enumerable: true,
+        get: () => {
+          throw new Error('unreadable');
+        },
+      });
+      broken.contributions[0].guide = [
+        Object.defineProperty({ option_name: 'dtx_example_a' }, 'option_description', {
+          enumerable: true,
+          get: () => {
+            throw new Error('unreadable');
+          },
+        }),
+      ];
+      return broken;
+    };
+
+    it.each(['template', 'guide'] as const)('serves the %s unmerged, logs the error, and does not cache it', async (kind) => {
+      const { service, getAttributeContributions, templateCache } = makeService(module());
+      getAttributeContributions.mockReturnValue([throwing()]);
+      const error = jest.spyOn((service as any).logger, 'error').mockImplementation(() => undefined);
+
+      const result =
+        kind === 'template'
+          ? await service.getClassTemplate('c1', MODULE, undefined, 't', 'dataFlow')
+          : await service.getClassGuide('c1', MODULE, undefined, 't', 'dataFlow');
+
+      expect(result).toMatchObject({ success: true, source: 'module', content: kind === 'template' ? TEMPLATE : GUIDE });
+      expect(error).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({ moduleName: 'mod-1', id: 'c1', classType: 'dataFlow', kind }),
+      );
+      expect(templateCache.set).not.toHaveBeenCalled();
+    });
   });
 });

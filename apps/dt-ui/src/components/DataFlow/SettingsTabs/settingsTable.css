@@ -1,0 +1,60 @@
+/*
+ * The settings tabs' table layout, shared by the Data, Controls and Exposures tabs, each including it as a scoped
+ * style. The tab is 300px high and a row: its main column (a toolbar over the table) and, when it has an expanded
+ * view, a column of its own for that view's button, so the button never covers the table. Only the table's rows
+ * scroll: the toolbar, the column headers and the pager stay in view. 46 (toolbar) + 40 (header) + 4 × 40 (rows)
+ * + 38 (pager) fits.
+ *
+ * The table lays out at fixed widths, so one item is one row and nothing scrolls sideways.
+ */
+.st-tab {
+  display: flex;
+  height: 300px;
+  min-width: 0;
+}
+.st-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.st-aside {
+  flex: none;
+  padding: 4px 0 0 4px;
+}
+.st-toolbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-height: 46px;
+  padding: 4px 0;
+}
+.st-table {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.st-table :deep(.v-table__wrapper) {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+.st-table :deep(table) {
+  table-layout: fixed;
+}
+.st-table :deep(th),
+.st-table :deep(td) {
+  padding: 0 8px !important;
+  white-space: nowrap;
+}
+/* Cells are border-box: at 8px a side, the 36px select cell would leave 20px for its 24px checkbox. */
+.st-table :deep(.st-cell-select) {
+  padding: 0 4px !important;
+}
+.st-table :deep(tbody tr) {
+  height: 40px;
+}

@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Edge, Node } from '@vue-flow/core'
 import { DtModel } from '@dethernety/dt-core'
 import canvasCss from '@/components/DataFlow/Style/main.css?raw'
-import { NODE_SIZES, renderModelDiagram, sliceBounds, type ModelGraph } from '../diagram'
+import { NODE_SIZES, renderModelDiagram, sliceBounds, type FlowMark, type ModelGraph } from '../diagram'
+import { escapeHtml } from '../escape'
 import exportFixture from './fixtures/platform-export-structure.json'
 
 /** The per-call id normalised, so a golden does not depend on how many diagrams ran before it. */
@@ -554,5 +555,288 @@ describe('the slices of one drawing', () => {
     expect(widths.length).toBeGreaterThan(1)
     expect(new Set(widths).size).toBe(1)
     expect(figure).toContain('rk-dg-1-arrow &lt;marker-id&gt;</text>')
+  })
+})
+
+// --- flow marks -------------------------------------------------------------------------------------------------------
+
+type Pt = { x: number; y: number }
+type DrawnLine = { cls: string; a: Pt; z: Pt; marker: string | null }
+type DrawnLabel = Pt & { deg: number; text: string }
+
+const linesOf = (svg: string): DrawnLine[] =>
+  [...svg.matchAll(/<line class="([^"]+)" x1="([-\d.]+)" y1="([-\d.]+)" x2="([-\d.]+)" y2="([-\d.]+)"(?: marker-end="url\(#([^)]+)\)")?\/>/g)].map(
+    (m) => ({ cls: m[1], a: { x: +m[2], y: +m[3] }, z: { x: +m[4], y: +m[5] }, marker: m[6] ?? null }),
+  )
+/** The flow lines: every line whose first class is `f`, marked or not. */
+const flowLinesOf = (svg: string) => linesOf(svg).filter((l) => l.cls.split(' ')[0] === 'f')
+const labelsOf = (svg: string): DrawnLabel[] =>
+  [...svg.matchAll(/<text class="fml" x="[-\d.]+" y="[-\d.]+" transform="rotate\(([-\d.]+) ([-\d.]+) ([-\d.]+)\)">([^<]*)<\/text>/g)].map(
+    (m) => ({ deg: +m[1], x: +m[2], y: +m[3], text: m[4] }),
+  )
+const styleOf = (svg: string) => svg.match(/<style>([\s\S]*?)<\/style>/)![1]
+
+/** Two components 80 x 80, A at the origin and B where given, in the default boundary. */
+const pairGraph = (b: Pt, flows: ModelGraph['flows']): ModelGraph => ({
+  boundaries: [ROOT],
+  components: [
+    { id: 'a', name: 'A', type: 'external_entity', positionX: 0, positionY: 0, boundaryId: 'root' },
+    { id: 'b', name: 'B', type: 'external_entity', positionX: b.x, positionY: b.y, boundaryId: 'root' },
+  ],
+  flows,
+})
+const BOTH_WAYS = [
+  { id: 'ab', sourceId: 'a', targetId: 'b' },
+  { id: 'ba', sourceId: 'b', targetId: 'a' },
+]
+const LABELLED = { ab: { style: 'dashed', label: 'Overdue 2025' }, ba: { style: 'dotted', label: 'Protect by 2031' } } as const
+
+/** Where a line's middle lies across the pair's centre line, along its normal taken from A to B. */
+function across(line: DrawnLine, b: Pt): number {
+  const ca = { x: 40, y: 40 }
+  const cb = { x: b.x + 40, y: b.y + 40 }
+  const len = Math.hypot(cb.x - ca.x, cb.y - ca.y)
+  const n = { x: -(cb.y - ca.y) / len, y: (cb.x - ca.x) / len }
+  const mid = { x: (line.a.x + line.z.x) / 2, y: (line.a.y + line.z.y) / 2 }
+  return (mid.x - ca.x) * n.x + (mid.y - ca.y) * n.y
+}
+
+/** Whether the line crosses the label's box, taken in the label's own turned frame. */
+function crossesLabel(label: DrawnLabel, line: DrawnLine): boolean {
+  const halfW = (Math.min([...label.text].length, 24) * 12 * 0.6) / 2
+  const halfH = 6
+  const r = (-label.deg * Math.PI) / 180
+  for (let i = 0; i <= 400; i++) {
+    const t = i / 400
+    const dx = line.a.x + (line.z.x - line.a.x) * t - label.x
+    const dy = line.a.y + (line.z.y - line.a.y) * t - label.y
+    const u = dx * Math.cos(r) - dy * Math.sin(r)
+    const v = dx * Math.sin(r) + dy * Math.cos(r)
+    if (Math.abs(u) <= halfW && Math.abs(v) <= halfH) return true
+  }
+  return false
+}
+
+describe('flow marks', () => {
+  it('draw nothing different when no flow is marked', () => {
+    const noId: ModelGraph = { ...oneBoundary, flows: [{ sourceId: 'c1', targetId: 'c2' }] }
+    const constructorId: ModelGraph = { ...oneBoundary, flows: [{ id: 'constructor', sourceId: 'c1', targetId: 'c2' }] }
+    const cases: [ModelGraph, unknown][] = [
+      [oneBoundary, {}],
+      [oneBoundary, { nope: { style: 'dashed' } }],
+      [oneBoundary, { f1: { style: 'wavy' } }],
+      [oneBoundary, { f1: null }],
+      [oneBoundary, { f1: 'dashed' }],
+      [oneBoundary, { f1: { label: 'No style' } }],
+      [nested, { f1: { style: 'dashed' } }],
+      [noId, { undefined: { style: 'dashed' } }],
+      [constructorId, {}],
+    ]
+    for (const [graph, flowMarks] of cases) {
+      const plain = renderModelDiagram(graph)!
+      const marked = renderModelDiagram(graph, { flowMarks: flowMarks as Record<string, FlowMark> })!
+      expect(golden(marked.svg)).toBe(golden(plain.svg))
+      expect(golden(marked.figure)).toBe(golden(plain.figure))
+    }
+    const plain = renderModelDiagram(oneBoundary)!.svg
+    expect(plain).not.toContain('fm-')
+    expect(plain).not.toContain('arrowm')
+  })
+
+  it('draw each style as its own pattern class on the flow line, with no colour of its own', () => {
+    const classes = { solid: 'f', dashed: 'f fm-dashed', dotted: 'f fm-dotted', double: 'f fm-double' } as const
+    for (const [style, cls] of Object.entries(classes)) {
+      const svg = renderModelDiagram(oneBoundary, { flowMarks: { f1: { style: style as FlowMark['style'] } } })!.svg
+      const lines = flowLinesOf(svg)
+      expect(lines).toHaveLength(1)
+      expect(lines[0].cls).toBe(cls)
+      expect(lines[0].marker).toMatch(/^rk-dg-\d+-arrowm$/)
+      expect(svg).not.toMatch(/<line[^>]*\s(stroke|style|fill)=/)
+    }
+  })
+
+  it('pin each style\'s width and dashes', () => {
+    const svg = renderModelDiagram(oneBoundary, { flowMarks: { f1: { style: 'double', label: 'x' } } })!.svg
+    const css = golden(styleOf(svg))
+    expect(css).toContain('.rk-dg-N .f{fill:none;stroke:#555555;stroke-width:1.5}')
+    expect(css).toContain('.rk-dg-N .f.fm-dashed{stroke-width:2;stroke-dasharray:12 4}')
+    expect(css).toContain('.rk-dg-N .f.fm-dotted{stroke-width:2.5;stroke-dasharray:0 6;stroke-linecap:round}')
+    expect(css).toContain('.rk-dg-N .f.fm-double{stroke-width:6}')
+    expect(css).toContain('.rk-dg-N .fm-paper{fill:none;stroke:#ffffff;stroke-width:2.5}')
+  })
+
+  it('give marked lines an arrowhead sized in drawing units, and keep the plain arrowhead as it was', () => {
+    const svg = renderModelDiagram(oneBoundary, { flowMarks: { f1: { style: 'dotted' } } })!.svg
+    expect(svg).toMatch(
+      /<marker id="rk-dg-\d+-arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">/,
+    )
+    expect(svg).toMatch(
+      /<marker id="rk-dg-\d+-arrowm" viewBox="0 0 10 10" refX="10" refY="5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto-start-reverse">/,
+    )
+  })
+
+  it('end the double line\'s gap where the arrowhead starts', () => {
+    const svg = renderModelDiagram(oneBoundary, { flowMarks: { f1: { style: 'double' } } })!.svg
+    const [outer] = flowLinesOf(svg)
+    const papers = linesOf(svg).filter((l) => l.cls === 'fm-paper')
+    expect(papers).toHaveLength(1)
+    const [paper] = papers
+    expect(paper.marker).toBeNull()
+    expect(paper.a).toEqual(outer.a)
+    expect(Math.hypot(outer.z.x - paper.z.x, outer.z.y - paper.z.y)).toBeCloseTo(12, 0)
+    // On the line, short of its tip.
+    const along = (paper.z.x - outer.a.x) * (outer.z.x - outer.a.x) + (paper.z.y - outer.a.y) * (outer.z.y - outer.a.y)
+    expect(along).toBeGreaterThan(0)
+  })
+
+  it('keep every colour of a mark restylable: two classes on a colour rule, no colour on a pattern rule', () => {
+    const graph: ModelGraph = {
+      boundaries: [ROOT],
+      components: ['a', 'b', 'c', 'd'].map((id, i) => ({
+        id, name: id.toUpperCase(), type: 'external_entity', positionX: (i % 2) * 300, positionY: Math.floor(i / 2) * 300, boundaryId: 'root',
+      })),
+      flows: [
+        { id: 'f1', sourceId: 'a', targetId: 'b' },
+        { id: 'f2', sourceId: 'b', targetId: 'd' },
+        { id: 'f3', sourceId: 'd', targetId: 'c' },
+        { id: 'f4', sourceId: 'c', targetId: 'a' },
+      ],
+    }
+    const svg = renderModelDiagram(graph, {
+      flowMarks: { f1: { style: 'solid' }, f2: { style: 'dashed' }, f3: { style: 'dotted' }, f4: { style: 'double', label: 'Late' } },
+    })!.svg
+    for (const cls of ['fm-dashed', 'fm-dotted', 'fm-double', 'fm-paper', 'fml', 'fmh']) expect(svg).toContain(cls)
+    const rules = styleOf(svg)
+      .split('}')
+      .filter(Boolean)
+      .map((rule) => {
+        const [selector, body] = rule.split('{')
+        return { selector, body }
+      })
+    const markRules = rules.filter((r) => /fm-|\.fml|\.fmh/.test(r.selector))
+    expect(markRules).toHaveLength(6)
+    for (const { selector, body } of markRules) {
+      const setsColour = /(^|;)(fill|stroke):/.test(body)
+      if (/fm-(dashed|dotted|double)/.test(selector)) {
+        expect(setsColour).toBe(false)
+      } else {
+        expect(setsColour).toBe(true)
+        expect(selector.match(/\./g)).toHaveLength(2)
+      }
+    }
+    expect(svg).not.toContain('var(')
+  })
+
+  it('print a label escaped, cut on a character, as the caller\'s text only', () => {
+    const graph = pairGraph({ x: 400, y: 0 }, [BOTH_WAYS[0]])
+    const text = `<b>"x"</b> & ${'y'.repeat(30)}`
+    const svg = renderModelDiagram(graph, { flowMarks: { ab: { style: 'dashed', label: text } } })!.svg
+    const expected = escapeHtml(`${[...text].slice(0, 23).join('')}…`)
+    expect(labelsOf(svg).map((l) => l.text)).toEqual([expected])
+    expect(svg).toContain(`<text class="fmh" `)
+    expect(svg.match(new RegExp(expected.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'))).toHaveLength(2)
+
+    const emoji = renderModelDiagram(graph, { flowMarks: { ab: { style: 'dashed', label: '😀'.repeat(30) } } })!.svg
+    expect(labelsOf(emoji)[0].text).toBe(`${'😀'.repeat(23)}…`)
+
+    for (const label of [42, '', null]) {
+      const none = renderModelDiagram(graph, { flowMarks: { ab: { style: 'dashed', label } as unknown as FlowMark } })!.svg
+      expect(none).not.toContain('class="fml"')
+      expect(none).not.toContain('class="fmh"')
+    }
+  })
+
+  it('draw flows between the same two components apart, either way round', () => {
+    const b = { x: 400, y: 0 }
+    const three = [...BOTH_WAYS, { id: 'ab2', sourceId: 'a', targetId: 'b' }]
+    const spacing = (flowMarks: Record<string, FlowMark>) => {
+      const lines = flowLinesOf(renderModelDiagram(pairGraph(b, three), { flowMarks })!.svg)
+      expect(lines).toHaveLength(3)
+      const offsets = lines.map((l) => across(l, b)).sort((p, q) => p - q)
+      return [offsets[1] - offsets[0], offsets[2] - offsets[1]].map((d) => Math.round(d))
+    }
+    expect(spacing({ ab: { style: 'dashed' }, ba: { style: 'dotted' } })).toEqual([8, 8])
+    expect(spacing({ ab: { style: 'dashed', label: 'Late' } })).toEqual([14, 14])
+    expect(spacing({ ab: { style: 'double' } })).toEqual([14, 14])
+    // Unmarked, the same flows coincide, as they always have.
+    const plain = flowLinesOf(renderModelDiagram(pairGraph(b, BOTH_WAYS))!.svg).map((l) => Math.round(across(l, b)))
+    expect(plain).toEqual([0, 0])
+  })
+
+  it.each([
+    ['side by side', { x: 400, y: 0 }],
+    ['one above the other', { x: 0, y: 400 }],
+    ['on a diagonal', { x: 400, y: 400 }],
+  ])('keep each label on its own line when the components are %s', (_name, b) => {
+    const svg = renderModelDiagram(pairGraph(b, BOTH_WAYS), { flowMarks: LABELLED })!.svg
+    const lines = flowLinesOf(svg)
+    const labels = labelsOf(svg)
+    expect(labels).toHaveLength(2)
+    for (const [i, label] of labels.entries()) {
+      expect(crossesLabel(label, lines[i])).toBe(true)
+      expect(crossesLabel(label, lines[1 - i])).toBe(false)
+    }
+  })
+
+  it('keep every label upright, whichever way its line points', () => {
+    const directions = [
+      [400, 0], [400, 400], [0, 400], [-400, 400], [-400, 0], [-400, -400], [0, -400], [400, -400],
+    ]
+    for (const [x, y] of directions) {
+      const svg = renderModelDiagram(pairGraph({ x, y }, BOTH_WAYS), { flowMarks: LABELLED })!.svg
+      for (const label of labelsOf(svg)) {
+        expect(label.deg).toBeGreaterThan(-90)
+        expect(label.deg).toBeLessThanOrEqual(90)
+      }
+    }
+  })
+
+  it('keep every label inside the drawing, and draw labels over the nodes', () => {
+    const graph = pairGraph({ x: 120, y: 0 }, BOTH_WAYS)
+    const svg = renderModelDiagram(graph, {
+      flowMarks: { ab: { style: 'dashed', label: 'A label far wider than its line' }, ba: { style: 'solid', label: 'Another' } },
+    })!.svg
+    const [minX, minY, width, height] = svg.match(/viewBox="([-\d. ]+)"/)![1].split(' ').map(Number)
+    for (const label of labelsOf(svg)) {
+      const halfW = (Math.min([...label.text].length, 24) * 12 * 0.6) / 2
+      expect(label.x - halfW).toBeGreaterThanOrEqual(minX)
+      expect(label.x + halfW).toBeLessThanOrEqual(minX + width)
+      expect(label.y).toBeGreaterThanOrEqual(minY)
+      expect(label.y).toBeLessThanOrEqual(minY + height)
+    }
+    expect(svg.lastIndexOf('class="nl"')).toBeLessThan(svg.indexOf('class="fmh"'))
+  })
+
+  it('never cut a printed drawing through a label, and give each printed part its own arrowheads', () => {
+    const TIERS = 7
+    const tall: ModelGraph = {
+      boundaries: [
+        ROOT,
+        ...Array.from({ length: TIERS }, (_, i) => ({
+          id: `t${i}`, name: `Tier ${i + 1}`, positionX: 0, positionY: i * 520, width: 480, height: 440, parentBoundaryId: 'root',
+        })),
+      ],
+      components: Array.from({ length: TIERS }, (_, i) => ({
+        id: `n${i}`, name: `Node ${i + 1}`, type: 'process', positionX: 180, positionY: 160, boundaryId: `t${i}`,
+      })),
+      flows: Array.from({ length: TIERS - 1 }, (_, i) => ({ id: `f${i}`, sourceId: `n${i}`, targetId: `n${i + 1}` })),
+    }
+    const flowMarks = Object.fromEntries(Array.from({ length: TIERS - 1 }, (_, i) => [`f${i}`, { style: 'dashed', label: 'Overdue 2025' }]))
+    const result = renderModelDiagram(tall, { flowMarks: flowMarks as Record<string, FlowMark> })!
+    const figures = result.figure.match(/<figure class="rk-figure">[\s\S]*?<\/figure>/g)!
+    expect(figures.length).toBeGreaterThan(1)
+    const spans = labelsOf(result.svg).map((l) => {
+      const halfW = (Math.min([...l.text].length, 24) * 12 * 0.6) / 2
+      const r = (l.deg * Math.PI) / 180
+      const halfY = Math.abs(Math.sin(r)) * halfW + Math.abs(Math.cos(r)) * 6
+      return { top: l.y - halfY, bottom: l.y + halfY }
+    })
+    for (const [i, fig] of figures.entries()) {
+      const [, y] = fig.match(/viewBox="([-\d. ]+)"/)![1].split(' ').map(Number)
+      if (i > 0) expect(spans.some((s) => y > s.top && y < s.bottom)).toBe(false)
+      // Each part defines both arrowheads, and its lines point at its own.
+      expect(fig).toMatch(new RegExp(`<marker id="rk-dg-\\d+-arrowm-${i + 1}"`))
+      for (const line of flowLinesOf(fig)) expect(line.marker).toMatch(new RegExp(`-arrowm-${i + 1}$`))
+    }
   })
 })

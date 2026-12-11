@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { REMOTE_MODULE_CALL_TIMEOUT_MS } from '@dethernety/dt-module';
+import { ContributableClassType, REMOTE_MODULE_CALL_TIMEOUT_MS, withContributedContent } from '@dethernety/dt-module';
 import { ModuleRegistryService } from '../module-management-services/module-registry.service';
 import { AuthorizationService } from '../services/authorization.service';
 import { MonitoringService } from '../services/monitoring.service';
@@ -107,6 +107,34 @@ export class TemplateResolverService {
       ]);
     } finally {
       clearTimeout(timer);
+    }
+  }
+
+  /**
+   * The module's template or guide text with the accepted contributed fields for its class type, merged after the
+   * module answers and before caching. The text comes back with its exact bytes when nothing applies. A merge that
+   * throws is logged and returns null: the caller serves the module's own text and does not cache it, so the failure
+   * shows in the log on every request until it is fixed.
+   */
+  private withContributions(
+    kind: 'template' | 'guide',
+    content: string,
+    moduleName: string,
+    id: string,
+    classType: ContributableClassType | undefined,
+  ): string | null {
+    if (!content) return content;
+    try {
+      return withContributedContent(kind, content, classType, this.moduleRegistry.getAttributeContributions());
+    } catch (error) {
+      this.logger.error('Failed to merge contributed attribute fields; serving the class unmerged', {
+        moduleName,
+        id,
+        classType,
+        kind,
+        error: safeErrorMessage(error),
+      });
+      return null;
     }
   }
 
@@ -317,7 +345,8 @@ export class TemplateResolverService {
     id: string,
     module: any,
     context?: AuthorizationContext,
-    token?: string
+    token?: string,
+    classType?: ContributableClassType,
   ): Promise<TemplateOperationResult> {
     const startTime = Date.now();
     const operationName = 'getClassTemplate';
@@ -414,10 +443,12 @@ export class TemplateResolverService {
       // Fetch template with timeout
       const template = await this.withTimeout(moduleInstance.getClassTemplate(id, token), 'Class template fetch timeout');
 
-      const content = template || '';
+      const own = template || '';
+      const merged = this.withContributions('template', own, moduleName, id, classType);
+      const content = merged ?? own;
 
-      // Cache the result (never for a caller-variant module)
-      if (content && !callerVariant) {
+      // Cache the result (never for a caller-variant module, nor after a failed merge)
+      if (content && !callerVariant && merged !== null) {
         this.templateCache.set('template', moduleName, content, id);
       }
 
@@ -479,12 +510,17 @@ export class TemplateResolverService {
   /**
    * Legacy method for backward compatibility
    */
-  async getClassTemplateLegacy(id: string, module: any, token?: string): Promise<string> {
+  async getClassTemplateLegacy(
+    id: string,
+    module: any,
+    token?: string,
+    classType?: ContributableClassType,
+  ): Promise<string> {
     if (!id || !module) {
       return '';
     }
 
-    const result = await this.getClassTemplate(id, module, undefined, token);
+    const result = await this.getClassTemplate(id, module, undefined, token, classType);
     return result.content;
   }
 
@@ -495,7 +531,8 @@ export class TemplateResolverService {
     id: string,
     module: any,
     context?: AuthorizationContext,
-    token?: string
+    token?: string,
+    classType?: ContributableClassType,
   ): Promise<TemplateOperationResult> {
     const startTime = Date.now();
     const operationName = 'getClassGuide';
@@ -603,10 +640,12 @@ export class TemplateResolverService {
       // Fetch guide with timeout
       const guide = await this.withTimeout(moduleInstance.getClassGuide(id, token), 'Class guide fetch timeout');
 
-      const content = guide || '';
+      const own = guide || '';
+      const merged = this.withContributions('guide', own, moduleName, id, classType);
+      const content = merged ?? own;
 
-      // Cache the result (never for a caller-variant module)
-      if (content && !callerVariant) {
+      // Cache the result (never for a caller-variant module, nor after a failed merge)
+      if (content && !callerVariant && merged !== null) {
         this.templateCache.set('guide', moduleName, content, id);
       }
 
@@ -668,12 +707,17 @@ export class TemplateResolverService {
   /**
    * Legacy method for backward compatibility
    */
-  async getClassGuideLegacy(id: string, module: any, token?: string): Promise<string> {
+  async getClassGuideLegacy(
+    id: string,
+    module: any,
+    token?: string,
+    classType?: ContributableClassType,
+  ): Promise<string> {
     if (!id || !module) {
       return '';
     }
 
-    const result = await this.getClassGuide(id, module, undefined, token);
+    const result = await this.getClassGuide(id, module, undefined, token, classType);
     return result.content;
   }
 
@@ -741,7 +785,7 @@ export class TemplateResolverService {
             userId: authContext.user?.id 
           });
 
-          return await this.getClassTemplateLegacy(id, module, authContext.token);
+          return await this.getClassTemplateLegacy(id, module, authContext.token, 'component');
         },
         guide: async ({ id, module }: { id: string; module: any[] }, _args: unknown, context?: any) => {
           const authContext = this.authorizationService.extractAuthContext(context);
@@ -752,49 +796,51 @@ export class TemplateResolverService {
             userId: authContext.user?.id 
           });
 
-          return await this.getClassGuideLegacy(id, module, authContext.token);
+          return await this.getClassGuideLegacy(id, module, authContext.token, 'component');
         },
       },
       DataFlowClass: {
         template: async ({ id, module }: { id: string; module: any[] }, _args: unknown, context?: any) => {
           const authContext = this.authorizationService.extractAuthContext(context);
-          return await this.getClassTemplateLegacy(id, module, authContext.token);
+          return await this.getClassTemplateLegacy(id, module, authContext.token, 'dataFlow');
         },
         guide: async ({ id, module }: { id: string; module: any[] }, _args: unknown, context?: any) => {
           const authContext = this.authorizationService.extractAuthContext(context);
-          return await this.getClassGuideLegacy(id, module, authContext.token);
+          return await this.getClassGuideLegacy(id, module, authContext.token, 'dataFlow');
         },
       },
       SecurityBoundaryClass: {
         template: async ({ id, module }: { id: string; module: any[] }, _args: unknown, context?: any) => {
           const authContext = this.authorizationService.extractAuthContext(context);
-          return await this.getClassTemplateLegacy(id, module, authContext.token);
+          return await this.getClassTemplateLegacy(id, module, authContext.token, 'securityBoundary');
         },
         guide: async ({ id, module }: { id: string; module: any[] }, _args: unknown, context?: any) => {
           const authContext = this.authorizationService.extractAuthContext(context);
-          return await this.getClassGuideLegacy(id, module, authContext.token);
+          return await this.getClassGuideLegacy(id, module, authContext.token, 'securityBoundary');
         },
       },
       ControlClass: {
         template: async ({ id, module }: { id: string; module: any[] }, _args: unknown, context?: any) => {
           const authContext = this.authorizationService.extractAuthContext(context);
-          return await this.getClassTemplateLegacy(id, module, authContext.token);
+          return await this.getClassTemplateLegacy(id, module, authContext.token, 'control');
         },
         guide: async ({ id, module }: { id: string; module: any[] }, _args: unknown, context?: any) => {
           const authContext = this.authorizationService.extractAuthContext(context);
-          return await this.getClassGuideLegacy(id, module, authContext.token);
+          return await this.getClassGuideLegacy(id, module, authContext.token, 'control');
         },
       },
       DataClass: {
         template: async ({ id, module }: { id: string; module: any[] }, _args: unknown, context?: any) => {
           const authContext = this.authorizationService.extractAuthContext(context);
-          return await this.getClassTemplateLegacy(id, module, authContext.token);
+          return await this.getClassTemplateLegacy(id, module, authContext.token, 'data');
         },
         guide: async ({ id, module }: { id: string; module: any[] }, _args: unknown, context?: any) => {
           const authContext = this.authorizationService.extractAuthContext(context);
-          return await this.getClassGuideLegacy(id, module, authContext.token);
+          return await this.getClassGuideLegacy(id, module, authContext.token, 'data');
         },
       },
+      // Issue classes are not offered contributed fields: no class type, so the merge adds none and only removes what
+      // the class itself declares or binds under the contributed prefix.
       IssueClass: {
         template: async ({ id, module }: { id: string; module: any[] }, _args: unknown, context?: any) => {
           const authContext = this.authorizationService.extractAuthContext(context);

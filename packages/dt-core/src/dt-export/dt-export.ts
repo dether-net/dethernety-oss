@@ -7,6 +7,9 @@ import { DtClass } from '../dt-class/dt-class.js'
 import { DtComponent } from '../dt-component/dt-component.js'
 import { DtBoundary } from '../dt-boundary/dt-boundary.js'
 import { DtDataflow } from '../dt-dataflow/dt-dataflow.js'
+import { DtLinkValues } from '../dt-link-values/dt-link-values.js'
+import { shownLinkValues, type ShownLinkValuesMap as ShownLinkValues } from '../dt-link-values/link-values-from-file.js'
+import type { DataItemLinkValues, LinkScalar } from '../schemas/common.schema.js'
 
 // Captures the originating module so import can disambiguate when class
 // ids have been re-keyed (e.g. via `migrateClassId` or a strict-mode
@@ -31,6 +34,8 @@ export interface ExportedDataFlow extends Omit<DataFlowData, '__typename'> {
 
 export interface ExportedComponent extends Omit<ComponentData, '__typename' | 'representedModel'> {
   dataItemIds?: string[]
+  /** The values shown on this component's links to data items; values only. */
+  dataItemLinkValues?: DataItemLinkValues
   classData?: ExportedClassData
   attributes?: any
   representedModel?: Omit<Model, '__typename'> | null
@@ -38,6 +43,8 @@ export interface ExportedComponent extends Omit<ComponentData, '__typename' | 'r
 
 export interface ExportedBoundary extends Omit<BoundaryData, '__typename' | 'representedModel'> {
   dataItemIds?: string[]
+  /** The values shown on this boundary's links to data items; values only. */
+  dataItemLinkValues?: DataItemLinkValues
   components?: ExportedComponent[]
   boundaries?: ExportedBoundary[]
   classData?: ExportedClassData
@@ -50,6 +57,11 @@ export interface ExportedModel extends Omit<Model, '__typename'> {
   dataFlows?: ExportedDataFlow[]
   dataItems?: ExportedDataItem[]
   modules?: Module[]
+  /**
+   * Set when the platform could not give the values on holder links: the holders carry none, which is not the
+   * platform's state.
+   */
+  linkValuesOmitted?: true
 }
 
 export class DtExport {
@@ -60,6 +72,7 @@ export class DtExport {
   private dtComponent: DtComponent
   private dtBoundary: DtBoundary
   private dtDataflow: DtDataflow
+  private dtLinkValues: DtLinkValues
 
   constructor(apolloClient: Apollo.ApolloClient) {
     this.apolloClient = apolloClient
@@ -69,6 +82,7 @@ export class DtExport {
     this.dtComponent = new DtComponent(apolloClient)
     this.dtBoundary = new DtBoundary(apolloClient)
     this.dtDataflow = new DtDataflow(apolloClient)
+    this.dtLinkValues = new DtLinkValues(apolloClient)
   }
 
   /**
@@ -113,6 +127,16 @@ export class DtExport {
           trustAssumptions: modelData.trustAssumptions,
         }
 
+        // The values on holder links, as the platform shows them. A platform that cannot give them still exports
+        // the rest: an absent value never changes anything on a later push, and the signal tells the caller.
+        let linkValues: ShownLinkValues = new Map()
+        try {
+          linkValues = await this.readLinkValues(modelId)
+        } catch (error) {
+          console.warn('Exporting without the values on holder links: they could not be read:', error)
+          exportedModel.linkValuesOmitted = true
+        }
+
         // Process data items first (needed for references)
         const dataItemsMap = new Map<string, ExportedDataItem>()
         if (modelData.dataItems) {
@@ -133,7 +157,8 @@ export class DtExport {
             modelData.defaultBoundary,
             allBoundaries,
             allComponents,
-            Array.from(dataItemsMap.values())
+            Array.from(dataItemsMap.values()),
+            linkValues
           )
 
           // Remove computed properties from default boundary
@@ -265,9 +290,25 @@ export class DtExport {
     return enrichedItem
   }
 
+  /** Every holder link of the model that shows a value. */
+  private readLinkValues = async (modelId: string): Promise<ShownLinkValues> =>
+    shownLinkValues(await this.dtLinkValues.getLinkValues(modelId))
+
+  /** The values shown on a holder's links to the given items, or undefined when none has a value. */
+  private linkValuesOf = (holderId: string, itemIds: string[], shown: ShownLinkValues): DataItemLinkValues | undefined => {
+    const byItem = shown.get(holderId)
+    if (!byItem) return undefined
+    const entries = itemIds.flatMap((itemId) => {
+      const values = byItem.get(itemId)
+      return values ? [[itemId, Object.fromEntries(Object.entries(values)) as Record<string, LinkScalar>] as const] : []
+    })
+    return entries.length > 0 ? Object.fromEntries(entries) : undefined
+  }
+
   private enrichComponent = async (
     component: ComponentData,
-    allDataItems: ExportedDataItem[]
+    allDataItems: ExportedDataItem[],
+    linkValues: ShownLinkValues = new Map()
   ): Promise<ExportedComponent> => {
     const enrichedComponent = { ...component } as ExportedComponent
 
@@ -306,6 +347,8 @@ export class DtExport {
 
         if (componentDataItemIds.length > 0) {
           enrichedComponent.dataItemIds = componentDataItemIds
+          const values = this.linkValuesOf(component.id, componentDataItemIds, linkValues)
+          if (values) enrichedComponent.dataItemLinkValues = values
         }
       }
     } catch (error) {
@@ -368,7 +411,8 @@ export class DtExport {
     boundary: BoundaryData,
     allBoundaries: BoundaryData[],
     allComponents: ComponentData[],
-    allDataItems: ExportedDataItem[]
+    allDataItems: ExportedDataItem[],
+    linkValues: ShownLinkValues = new Map()
   ): Promise<ExportedBoundary> => {
     const enrichedBoundary = { ...boundary } as ExportedBoundary
 
@@ -410,6 +454,8 @@ export class DtExport {
 
         if (boundaryDataItemIds.length > 0) {
           enrichedBoundary.dataItemIds = boundaryDataItemIds
+          const values = this.linkValuesOf(boundary.id, boundaryDataItemIds, linkValues)
+          if (values) enrichedBoundary.dataItemLinkValues = values
         }
       }
 
@@ -420,7 +466,7 @@ export class DtExport {
       if (childBoundaries.length > 0) {
         const enrichedChildBoundaries: ExportedBoundary[] = []
         for (const childBoundary of childBoundaries) {
-          const enrichedChild = await this.enrichBoundary(childBoundary, allBoundaries, allComponents, allDataItems)
+          const enrichedChild = await this.enrichBoundary(childBoundary, allBoundaries, allComponents, allDataItems, linkValues)
           enrichedChildBoundaries.push(enrichedChild)
         }
         enrichedBoundary.boundaries = enrichedChildBoundaries
@@ -433,7 +479,7 @@ export class DtExport {
       if (childComponents.length > 0) {
         const enrichedChildComponents: ExportedComponent[] = []
         for (const component of childComponents) {
-          const enrichedComponent = await this.enrichComponent(component, allDataItems)
+          const enrichedComponent = await this.enrichComponent(component, allDataItems, linkValues)
           enrichedChildComponents.push(enrichedComponent)
         }
         enrichedBoundary.components = enrichedChildComponents

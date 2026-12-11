@@ -209,7 +209,7 @@
   <Teleport to="body">
     <v-navigation-drawer
       :model-value="modelValue"
-      class="technique-picker-sheet"
+      class="technique-picker-sheet nokey"
       location="end"
       temporary
       :width="computedWidth"

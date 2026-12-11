@@ -8,6 +8,8 @@ import { nextTick, reactive } from 'vue'
 // dims the rest) and a stylesheet of its own names what stays lit. A selection with no neighbourhood, and leaving the
 // editor, take both away. The neighbourhood itself is tested in utils/__tests__/flowNeighbourhood.test.ts.
 
+// The holdings views hold the item's Data dialog, whose forms these cases never render.
+vi.mock('@jsonforms/vue-vuetify', () => ({ extendedVuetifyRenderers: [], ControlWrapper: {}, useVuetifyControl: () => ({}) }))
 vi.mock('@vue-flow/core', async () => {
   const { ref: vref } = await import('vue')
   const noop = () => {}
@@ -32,8 +34,9 @@ vi.mock('@vue-flow/core', async () => {
 vi.mock('@vue-flow/controls', () => ({ Controls: { name: 'Controls', template: '<div />' } }))
 vi.mock('vue-router', () => ({
   useRoute: () => ({ query: {} }),
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => ({ push: vi.fn(), afterEach: vi.fn(() => () => {}), onError: vi.fn(() => () => {}) }),
   onBeforeRouteLeave: vi.fn(),
+  onBeforeRouteUpdate: vi.fn(),
 }))
 vi.mock('@/utils/dataFlowUtils', async () => {
   const { ref: vref } = await import('vue')

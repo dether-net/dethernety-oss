@@ -9,22 +9,12 @@
 // see every edge its write makes. Its two documents are read from dt-core's source rather than copied (dt-core is
 // ESM-only, and this Jest config cannot import it): an edge the four-path assign writes, the find reads back.
 
-import * as fs from 'fs';
-import * as path from 'path';
 import { graphql, GraphQLSchema } from 'graphql';
 import { startMemgraph, clearGraph, MemgraphHandle } from './memgraph-container';
 import { buildProductionSchema, MEMGRAPH_CONTEXT } from './production-schema';
+import { dtCoreOperation } from './dt-core-source';
 
 jest.setTimeout(120_000);
-
-/** The text of `export const <name> = gql`…`` in a dt-core source file. */
-function dtCoreOperation(file: string, name: string): string {
-  const source = fs.readFileSync(path.join(__dirname, '../../../../packages/dt-core/src', file), 'utf8');
-  const match = new RegExp(`export const ${name} = gql\`([\\s\\S]*?)\``).exec(source);
-  if (!match) throw new Error(`${name} not found in dt-core ${file}`);
-  if (match[1].includes('${')) throw new Error(`${name} in dt-core ${file} interpolates; read it some other way`);
-  return match[1];
-}
 
 const ASSIGN_CONTROL_TO_ELEMENTS = dtCoreOperation('dt-control/dt-control-gql.ts', 'ASSIGN_CONTROL_TO_ELEMENTS');
 const FIND_CONTROLS = dtCoreOperation('dt-control/dt-control-gql.ts', 'FIND_CONTROLS');

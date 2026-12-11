@@ -34,7 +34,7 @@ import { JsonSchema, stripToSchema } from './remote/strip';
 import { deploymentTeamId } from './remote/team-id';
 import { parsePolicyHashes, policyHashesBody, servedClassIds } from './remote/policy-hashes';
 import { deriveClassId } from './identity';
-import { OperatedClassType, withOperationContent, withoutReservedAttributes } from './operation-fields';
+import { OperatedClassType, withOperationContent, withoutPlatformAttributes } from './operation-fields';
 
 /** The class arrays whose classes carry operation fields, and their class type. */
 const OPERATED_ARRAYS = { componentClasses: 'component', securityBoundaryClasses: 'securityBoundary' } as const;
@@ -282,7 +282,7 @@ export class DtRemoteModule implements DTModule {
       const schema = await this.schemaFor(classId, token); // hard precondition — throws if unobtainable
       // The schema is the allowlist; the platform-served operation fields never leave, even if a
       // served schema declared them.
-      const attributes = stripToSchema(withoutReservedAttributes(raw), schema);
+      const attributes = stripToSchema(withoutPlatformAttributes(raw), schema);
       const hash = attributesHash(attributes);
 
       const cached = this.responseCache.getEval(classId, this.pin, hash);

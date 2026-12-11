@@ -36,6 +36,8 @@ const mockFlowStore = reactive<Record<string, unknown>>({
 })
 
 vi.mock('@/stores/flowStore', () => ({ useFlowStore: () => mockFlowStore }))
+// The link values store follows the flow store's actions, which a plain-object flow store has none of; inert here.
+vi.mock('@/stores/linkValuesStore', async () => (await import('./linkValuesHarness')).inertLinkValuesStore())
 vi.mock('@/stores/issueStore', () => ({
   useIssueStore: () => reactive({ issueClasses: [], setIssueDataClipboard: vi.fn() }),
 }))

@@ -191,6 +191,17 @@ describe('geometry', () => {
     expect(of(lints, 'unknown_element_key')).toEqual(['d-card', 'f-checkout', undefined].sort())
   })
 
+  it('takes holding details on a component and a boundary as a known key, not on a flow', async () => {
+    const values = { 'd-card': { dtx_ex_at_rest: 'encrypted' } }
+    const held = await lintsOf((m) => {
+      ;(component(m, 'c-web') as any).dataItemLinkValues = values
+      ;([...walk(m)][1] as any).dataItemLinkValues = values
+    })
+    expect(of(held, 'unknown_element_key')).toEqual([])
+    const onFlow = await lintsOf((m) => { (m.dataFlows[0] as any).dataItemLinkValues = values })
+    expect(of(onFlow, 'unknown_element_key')).toEqual(['f-checkout'])
+  })
+
   it('takes a data item\'s controls as a known key', async () => {
     const lints = await lintsOf((m) => { (m.dataItems[0] as any).controls = [{ id: 'ctl-1', name: 'Tokenisation' }] })
     expect(of(lints, 'unknown_element_key')).toEqual([])

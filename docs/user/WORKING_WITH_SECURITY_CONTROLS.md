@@ -69,26 +69,26 @@ Control classes are supplied by **modules** — you do not author them in the co
 A control can be assigned to any element type, including a data item, from that element's own settings surface. In every case the pattern is the same: a **Controls** tab listing controls, with a checkbox per row.
 
 **From a component, data flow, or security boundary**:
-- Double-click the node or the flow arrow on the canvas to open its **settings panel**
+- Double-click the node or the flow arrow on the canvas to open its **settings window**
 - Open the **Controls** tab
 - Tick a control's checkbox to assign it — assignment saves immediately, with no separate Save step
-- Untick to unassign. This asks first: *Remove control '…' from this element?*
+- Untick to unassign. This asks first: *Remove control '…' from this element?*, or *Remove N controls from this element?* when you untick several at once with the box in the table's header
 - Click the **shield-plus** button to pull in controls that aren't listed yet; the dialog that opens lists the controls in your Browser folders, and its **+** button creates a new control on the spot
-- Click the **pencil** button on a row to open the full **Control** dialog for that control
+- Click a control's **name** to open its full **Control** dialog
 
 **From a data item**:
-- In an element's **Data** tab, click the pencil icon on the data item's row to open its **Data** dialog — see [The Data Tab](COMPONENT_CONFIGURATION_GUIDE.md#the-data-tab)
+- In an element's **Data** tab, click the data item's **name** to open its **Data** dialog — see [Edit, classify and delete a data item](data-items/EDITING_DATA_ITEMS.md)
 - Open the **Controls** tab. It appears once the data item exists: while you are still creating it (**Create New Data Entity**), save it first, and the dialog switches to edit mode with the tab in place
 - The table lists the controls assigned to this data item. Click the **shield-plus** button to add one — the same picker as on an element; a control you pick is saved at once
 - Untick to unassign. This asks first: *Remove control '…' from this data entity?* (or *Remove N controls…* when you untick several). Confirm, and the removal is saved; cancel, and the control stays assigned
-- Click the **pencil** button on a row to open the full **Control** dialog for that control
+- Click a control's **name** to open its full **Control** dialog
 
 **From the Model dialog**:
 - Right-click a model card in the Browser, or click the **Model settings** icon on the card or on the editor's canvas toolbar
 - Open the **Controls** tab and tick the controls that apply model-wide, adding more with the **shield-plus** button
-- Unlike the element panel, the model dialog needs an explicit **Save**
+- Unlike an element's settings window, the model dialog needs an explicit **Save**
 
-The **Classes** column on each row shows which control classes a control carries, so you can tell at a glance whether it will contribute countermeasures.
+The **Classes** column on each row shows which control classes a control carries, so you can tell at a glance whether it will contribute countermeasures. One class shows by its name, several as a count such as *2 classes*, with every name in its tooltip, and none as *No class*. The table pages like the element's other tables: see [The element settings window](ELEMENT_SETTINGS.md#controls).
 
 ### What assignment means for coverage
 
@@ -182,14 +182,14 @@ That lifecycle is shared with exposures and is documented once, in [Managing Fin
 
 ### On the element
 
-Open any component, data flow, or boundary's **settings panel**:
+Open any component, data flow, or boundary's **settings window**:
 
 - **Controls tab**: the controls assigned to this element, with the classes each one carries
 - **Exposures tab**: the security weaknesses detected on this element, with the ATT&CK techniques that exploit them
 
 For a data item, the **Data** dialog has the same **Controls** and **Exposures** tabs.
 
-Countermeasures are not listed on the element — they belong to the control. Open a control from the **Controls** tab (the pencil button) to see what protection it actually provides.
+Countermeasures are not listed on the element — they belong to the control. Open a control from the **Controls** tab (click its name) to see what protection it actually provides.
 
 ### Across the model
 

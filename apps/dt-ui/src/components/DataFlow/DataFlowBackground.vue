@@ -4,9 +4,10 @@
   import { Background } from '@vue-flow/background'
   import { useFlowStore } from '@/stores/flowStore'
   import { useAnalysisStore } from '@/stores/analysisStore'
+  import { useLinkValuesStore } from '@/stores/linkValuesStore'
   import { badgePhaseForElement, PHASE_COLOR } from '@/utils/analysisPhase'
   import { nodeTypes } from '@/utils/dataFlowUtils'
-  import type { SettingsTab } from '@/utils/editorLink'
+  import { BACK_FOCUS, type DataLinkRequest, type SettingsTab } from '@/utils/editorLink'
   import PaletteWindow from '@/components/DataFlow/PaletteWindow.vue'
   import SettingsWindow from '@/components/DataFlow/SettingsWindow.vue'
   import BoundaryZoningOverview from '@/components/DataFlow/BoundaryZoning/BoundaryZoningOverview.vue'
@@ -19,6 +20,10 @@
     freshlyCreatedId?: string | null
     // The settings tab an editor link asks for; passed through to the settings window.
     requestedTab?: SettingsTab | null
+    // What an editor link asks of a holder's Data tab; passed through the same way.
+    requestedData?: DataLinkRequest | null
+    // The way back was dismissed; passed through to the settings window.
+    backDismissed?: boolean
   }
 
   const itemName = ref('Select an item')
@@ -26,7 +31,7 @@
   const showZoningOverview = ref(false)
   const showAnalyses = ref(false)
   const props = defineProps<Props>()
-  const emits = defineEmits(['update:openSettings', 'update:snackBar', 'update:analysisResults', 'openModel', 'editModel', 'delete:node', 'delete:edge', 'redirect:issue', 'clear-freshly-created', 'requested-tab-applied', 'open-search'])
+  const emits = defineEmits(['update:openSettings', 'update:snackBar', 'update:analysisResults', 'openModel', 'editModel', 'delete:node', 'delete:edge', 'redirect:issue', 'clear-freshly-created', 'requested-tab-applied', 'requested-data-applied', 'back-carried', 'link-leave', 'link-message', 'open-search', 'open-holdings'])
   // The shortcut is DataFlow.vue's (it owns the search); the tooltip names the one this platform uses.
   const searchTooltip = `Search the canvas (${typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+'}F)`
   const openSettings = ref(props.openSettings)
@@ -121,6 +126,17 @@
     analysisStore.fetchAnalyses({ elementId: modelId.value })
   }
 
+  // DATA HOLDINGS, on the rail once a loaded module contributes a column. The rail reads the contributions alone, never
+  // the values; on each model switch while they are not read (a read that failed is tried again), and no more once
+  // they are. The view itself opens in the editor, which holds the way back and the hop to a holder.
+  const linkValuesStore = useLinkValuesStore()
+  const holdingsShown = computed(() =>
+    !!props.modelId && linkValuesStore.contributionsStatus === 'ready' && linkValuesStore.columns.length > 0)
+  watch(() => props.modelId, id => {
+    if (id) void linkValuesStore.ensureContributions()
+  }, { immediate: true })
+  const openHoldings = () => emits('open-holdings')
+
   // The rail's model-scoped buttons follow the canvas when it switches models.
   // Only modelName was tracked before; the id stayed pinned to whatever model
   // mounted first, which the analysis badge reads as its scope.
@@ -199,7 +215,9 @@
       </v-expansion-panels>
     </v-container>
 
-    <v-container class="settings-container">
+    <!-- nokey: a key pressed in the settings, on a button or a list as in a field, never reaches the canvas's delete
+         key (Vue Flow skips a target under .nokey). The palette above is the canvas's own and keeps it. -->
+    <v-container class="settings-container nokey">
       <v-expansion-panels v-model="open">
         <v-expansion-panel
           class="opacity-90 border-thin rounded-lg elevation-3"
@@ -228,12 +246,18 @@
             <v-expansion-panel-text class="settings-panel-content">
               <SettingsWindow
                 :freshly-created-id="props.freshlyCreatedId ?? null"
+                :back-dismissed="props.backDismissed ?? false"
+                :requested-data="props.requestedData ?? null"
                 :requested-tab="props.requestedTab ?? null"
                 @clear-freshly-created="emits('clear-freshly-created')"
                 @delete:edge="emits('delete:edge')"
                 @delete:node="emits('delete:node')"
+                @back-carried="emits('back-carried', $event)"
+                @link-leave="emits('link-leave')"
+                @link-message="emits('link-message', $event)"
                 @open-model="openModel"
                 @redirect:issue="emits('redirect:issue')"
+                @requested-data-applied="emits('requested-data-applied')"
                 @requested-tab-applied="emits('requested-tab-applied')"
                 @update:open-settings="emits('update:openSettings', $event)"
                 @update:snackBar="emits('update:snackBar', $event)"
@@ -364,6 +388,28 @@
         </template>
       </v-tooltip>
 
+      <v-tooltip v-if="holdingsShown" location="right" text="Data holdings">
+        <template #activator="{ props: tip }">
+          <div
+            v-bind="tip"
+            :aria-label="BACK_FOCUS.holdingsLabel"
+            class="rail-btn pa-1 px-2 border-md rounded-lg border-opacity-25 elevation-2"
+            role="button"
+            tabindex="0"
+            @click="openHoldings"
+            @keydown.enter.prevent="openHoldings"
+            @keydown.space.prevent="openHoldings"
+          >
+            <v-icon
+              color="tertiary"
+              icon="mdi-database-outline"
+              size="large"
+              variant="outlined"
+            />
+          </div>
+        </template>
+      </v-tooltip>
+
       <v-tooltip v-if="props.modelId" location="right" :text="analysesTooltip">
         <template #activator="{ props: tip }">
           <div
@@ -419,10 +465,10 @@
 
 .sidebar-container {
   position: fixed;
-  top: 43px;
-  right: 10px;
+  top: var(--dt-sidebar-top);
+  right: var(--dt-sidebar-right);
   z-index: 1000;
-  width: 110pt;
+  width: var(--dt-sidebar-width);
 }
 .settings-container {
   position: fixed;

@@ -331,6 +331,7 @@ export class ModuleManagementResolverService {
       
       Query: {
         getFrontendModuleManifest: () => this.moduleRegistryService.getFrontendManifests(),
+        linkFieldContributions: () => this.moduleRegistryService.getLinkFieldContributions(),
       },
       
       // Future query resolvers (commented out until schema is updated)

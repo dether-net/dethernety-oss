@@ -123,18 +123,18 @@ Every element in a model — component, data flow, security boundary, and data i
 
 | Element | Where the picker appears |
 |---------|--------------------------|
-| Component (Process, Store, External Entity) | **General** tab of the settings panel, right-hand column |
-| Security boundary | **General** tab of the settings panel, right-hand column |
-| Data flow | **General** tab of the settings panel, right-hand column |
+| Component (Process, Store, External Entity) | **General** tab of the settings window, right-hand column |
+| Security boundary | **General** tab of the settings window, right-hand column |
+| Data flow | **General** tab of the settings window, right-hand column |
 | Data item | **General** tab of the **Data** dialog, right-hand column |
 
-Open a component, boundary, or data flow's settings panel by double-clicking the node or the flow arrow on the canvas. For components and boundaries the picker is shown only while the inheritance switch reads **"Inherited from a Class"**; flipping it to **"Represents a Model"** replaces the picker with the **Represented Model** field.
+Open a component, boundary, or data flow's settings window by double-clicking the node or the flow arrow on the canvas. For components and boundaries the picker is shown only while the inheritance switch reads **"Inherited from a Class"**; flipping it to **"Represents a Model"** replaces the picker with the **Represented Model** field.
 
 A node with no class carries a warning marker on the canvas — hover it for *No class assigned. Open Settings to assign one.*
 
 ### Picking a class
 
-1. **Click the class field.** It is labelled **Component Class**, **Boundary Class**, or **Data Flow Class** on the settings panel, and **Class** on the Data dialog. A dropdown opens.
+1. **Click the class field.** It is labelled **Component Class**, **Boundary Class**, or **Data Flow Class** on the settings window, and **Class** on the Data dialog. A dropdown opens.
 2. **Take a suggestion, or search.** With the field empty the dropdown offers **Recently used in this model** and **Suggested for this element**. Type into the field to search the catalogue by name — results update as you type.
 3. **Or browse the whole catalogue.** Click **Browse all classes →** at the foot of the dropdown to open the **Browse classes** drawer. Narrow the list with the **Category** and **Module** facet chips, click a row to read its full description in the preview pane, then click **Select** — or double-click the row.
 4. **Confirm the change.** If the element already has a class (or represents a model), a confirmation appears first: *Changing the class will clear this element's attributes. Threats and exposures will be recomputed on the next analysis run.* When you also have unsaved name or description edits, it offers **Commit & change** and **Discard & change** alongside **Cancel**. An element with no class yet is bound immediately, with no confirmation.
@@ -262,7 +262,7 @@ Web applications are the most common entry points into systems and require caref
 Components can be configured in two ways:
 
 **Option 1: Class Assignment**
-1. In the component's settings panel, leave the switch on **"Inherited from a Class"**
+1. In the component's settings window, leave the switch on **"Inherited from a Class"**
 2. Pick a component class from the catalogue your installed modules provide (e.g., "Web Server", "Relational Database") — the full workflow is in [How an Element Gets Its Class](#how-an-element-gets-its-class)
 
 **Note**: The classes offered for a component are narrowed by the component's own type. Every component class is written for exactly one type, so a class written for a **Store** is never offered to a **Process** component: not in the suggestions, not in the search results, not in the browse drawer, and not in the recently used list. If you don't see a class you expect, check whether it was written for this component's type (**Process**, **Store**, or **External Entity**), then whether the module that provides it is installed on your instance. A class written for a different type cannot be used on this component — choose one that matches its type instead.
@@ -769,20 +769,20 @@ A data item belongs to the model, and you attach it to any element that handles 
 
 Because a data item is one object in the model, the same item can be attached to many elements, and an edit to it shows everywhere it is attached.
 
-### Creating a Data Item
+### Working with Data Items
 
-1. **Open the element's settings**: Double-click a component, boundary, or data flow on the canvas
-2. **Open the Data tab**: Click the **Data** tab in the settings panel
-3. **Add a data item**: Click the **+** button to the right of the search bar
-4. **Fill in the Data dialog**: It opens with three tabs — **General**, **Attributes**, and **Exposures**. A fourth, **Controls**, appears once the data item is saved — see [Editing and Deleting Data Items](#editing-and-deleting-data-items)
+Adding, attaching, editing and deleting data items, and the holding details a module can ask for, have a guide of their own: [Data Items](data-items/README.md).
 
-**General tab:**
-- **Name**: Descriptive name for the data type (e.g., "Customer Payment Information", "User Authentication Tokens")
-- **Description**: What the data is and what it is used for
-- **Sensitivity, Regulatory flags, Origin, Credential**: Classification context — see [Classifying Data Items](#classifying-data-items)
-- **Class**: The data class this item is an instance of, picked with the class picker in the right-hand column
+| Task | Page |
+|------|------|
+| Create a data item, attach it to an element, or detach it | [Add and attach data items](data-items/ATTACHING_DATA_ITEMS.md) |
+| Open a data item, change its details or class, assign controls, delete it | [Edit, classify and delete a data item](data-items/EDITING_DATA_ITEMS.md) |
+| Record how an element holds each item, when a module asks | [Record holding details for an element](data-items/HOLDING_DETAILS.md) |
+| Review and set holding details across the whole model | [Review and set holdings across the model](data-items/DATA_HOLDINGS.md) |
 
-**Choosing the class:**
+The rest of this section covers what a data item's class means for it.
+
+### Data Classes
 
 A data item takes a single **data class**, picked from the catalogue your installed modules provide. The shipped **Dethernety General** module provides these:
 
@@ -856,43 +856,6 @@ exposures contains _indefinite_retention_and_unsafe_deletion_def if {
 ```
 
 A policy reads only the attributes of the data item it belongs to. Attaching the item to an element does not change that element's exposures, and the element's policies do not read the data item's attributes.
-
-### The Data Tab
-
-The **Data** tab lists the model's data items in a table:
-
-| Column | What it shows |
-|--------|---------------|
-| **Checkbox** | Whether the data item is attached to the current element |
-| **Name** | The data item's name |
-| **Description** | The data item's description |
-| **Class** | The assigned data class, as a chip |
-| *(actions)* | An issue button, **Edit** (pencil), and **Delete** (trash can) |
-
-**Searching:** Type in the **Search** field to filter the table. It matches the data item's name, description, and class name, ignoring case, and updates as you type.
-
-**Choosing which data items to list:** The toggle next to the search field switches between three views:
-
-| View | Shows |
-|------|-------|
-| **All** | Every data item in the model |
-| **Related** (default) | Data items attached to this element, plus those on the elements directly connected to it — for a component, the data flows that arrive at or leave it; for a data flow, its source and target |
-| **Own** | Only the data items attached to this element |
-
-### Attaching and Detaching Data Items
-
-- **Attach**: Check a data item's box. The attachment is saved immediately.
-- **Detach**: Clear the box. A confirmation asks *Remove data item '…' from this element?* — confirm, and the data item stays in the model but is no longer attached to this element.
-
-Switch the view to **All** to attach a data item that is not yet on this element or its neighbours.
-
-### Editing and Deleting Data Items
-
-- **Edit**: Click the pencil icon in the data item's row to reopen the Data dialog. Changes to name, description, class, or attributes apply everywhere the data item is attached.
-- **Controls**: The reopened Data dialog has a **Controls** tab listing the controls assigned to the data item. Click the **shield-plus** button to add one with the same picker as on an element; a control you pick is saved at once. Untick a control to remove it — a confirmation asks *Remove control '…' from this data entity?* first. While a save of the data item is still running, a pick or an untick is refused with a warning, and so is the dialog's own save (the **content-save** button at the bottom), including the save that runs on its own after you pick a class on the **General** tab. A refused save keeps your edits in the form, so you can press the button again. Try again when the save is done; the warning suggests reloading the page if it does not finish. A control on a data item covers that data item's own exposures, not the elements it is attached to — see [Working with Security Controls](WORKING_WITH_SECURITY_CONTROLS.md#universal-control-assignment).
-- **Delete**: Click the trash-can icon. A confirmation asks *Are you sure you want to delete this Data Item: …?* — confirm, and the data item is removed from the model and from every element it was attached to.
-
-**Important**: Deleting a data item affects every element that uses it. If you only want it off the current element, detach it instead.
 
 ### Where Data Items Show Up in Analysis
 

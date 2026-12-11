@@ -21,7 +21,13 @@ import {
   moduleDocument,
   templateResponse,
 } from '../testing/fixtures';
-import { OPERATION_OPERATOR_KEY, RESERVED_ATTRIBUTE_PREFIX, OPERATION_PRODUCT_KEY, OPERATION_VERSION_KEY } from '../operation-fields';
+import {
+  CONTRIBUTED_ATTRIBUTE_PREFIX,
+  OPERATION_OPERATOR_KEY,
+  RESERVED_ATTRIBUTE_PREFIX,
+  OPERATION_PRODUCT_KEY,
+  OPERATION_VERSION_KEY,
+} from '../operation-fields';
 
 const MODULE_NAME = 'general';
 
@@ -154,6 +160,30 @@ describe('DtFileOpaModule', () => {
     expect(evaluate).toHaveBeenCalledTimes(1);
     expect(evaluate.mock.calls[0][2]).toEqual({ tls_min_version: '1.0' });
   });
+
+  it('never hands a contributed field to the policy engine, whatever flat form it was stored in', async () => {
+    const dataDir = fs.mkdtempSync(path.join(root, 'mod-'));
+    const classDir = path.join(dataDir, MODULE_NAME, 'dataFlow', 'tls');
+    fs.mkdirSync(classDir, { recursive: true });
+    fs.writeFileSync(path.join(classDir, 'policies.rego'), 'package x\n');
+    // The stored edge, as the graph holds it: the module rebuilds these flat keys before it evaluates.
+    const stored = {
+      tls_min_version: '1.2',
+      dtx_example_w: 'value-a',
+      '.dtx_example_x': 'a',
+      '[dtx_example_y]': 'b',
+      'dtx_example_z[0]': 'c',
+      dtxish: 'kept',
+    };
+    const mod = new DtFileOpaModule(dataDir, MODULE_NAME, fakeDriver(stored), stubLogger as any);
+    vi.spyOn((mod as any).dbOps, 'getAttribute').mockResolvedValue(path.relative(dataDir, classDir));
+    const engine = (mod as any).regoEngine;
+    vi.spyOn(engine, 'has').mockReturnValue(true);
+    const evaluate = vi.spyOn(engine, 'evaluate').mockReturnValue([]);
+    await mod.getExposures('el-1', 'c');
+    expect(evaluate).toHaveBeenCalledTimes(1);
+    expect(evaluate.mock.calls[0][2]).toEqual({ tls_min_version: '1.2', dtxish: 'kept' });
+  });
 });
 
 // ── Remote module ────────────────────────────────────────────────────────────────────────────
@@ -279,5 +309,26 @@ describe('remote evaluation', () => {
     await mod.getMetadata();
     await mod.getExposures('el-1', CLASS_ID, ENTITLED_TOKEN);
     expect(evalBodies()[0]).not.toContain(RESERVED_ATTRIBUTE_PREFIX);
+  });
+
+  it('never sends a contributed field, in any stored flat form, even when the served schema declares it', async () => {
+    const declaring = JSON.parse(JSON.stringify(templateResponse.template));
+    for (const key of ['dtx_example_w', 'dtx_example_x', 'dtx_example_y', 'dtx_example_z']) declaring.schema.properties[key] = { type: 'string' };
+    mock.setTemplate(declaring);
+    const stored = {
+      authentication_enabled: false,
+      tls_version: '1.2',
+      dtx_example_w: 'value-a',
+      '.dtx_example_x': 'a',
+      '[dtx_example_y]': 'b',
+      'dtx_example_z[0]': 'c',
+    };
+    const mod = remote(PIN, fakeDriver(stored));
+    await mod.getMetadata();
+    await mod.getExposures('el-1', CLASS_ID, ENTITLED_TOKEN);
+    const bodies = evalBodies();
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0]).not.toContain(CONTRIBUTED_ATTRIBUTE_PREFIX);
+    expect(JSON.parse(bodies[0]).attributes).toEqual({ authentication_enabled: false, tls_version: '1.2' });
   });
 });

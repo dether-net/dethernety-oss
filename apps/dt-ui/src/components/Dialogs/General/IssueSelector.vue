@@ -7,6 +7,8 @@
     name: string
     description: string
     size?: string
+    /** The button's density; Vuetify's default when not given. */
+    density?: 'default' | 'comfortable' | 'compact'
     variant?: 'flat' | 'text' | 'elevated' | 'tonal' | 'outlined' | 'plain'
   }
 
@@ -51,6 +53,7 @@
         elevation="4"
         icon="mdi-alert-plus-outline"
         :variant="variant ?? 'plain'"
+        :density="density"
         :size="size"
       />
     </template>

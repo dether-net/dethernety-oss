@@ -1,0 +1,89 @@
+// @vitest-environment happy-dom
+
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { mount, flushPromises } from '@vue/test-utils'
+import { reactive } from 'vue'
+
+/**
+ * The model dialog holds the model's settings only: the data holdings have a view of their own, so the dialog reads
+ * none, offers General and Controls only, has one Save, and every way out runs at once.
+ */
+
+const models = reactive<Record<string, any>>({
+  error: '',
+  getModel: vi.fn(),
+  updateModel: vi.fn(),
+  deleteModel: vi.fn(),
+})
+const linkStore = vi.hoisted(() => ({ used: vi.fn() }))
+
+vi.mock('@/stores/modelsStore', () => ({ useModelsStore: () => models }))
+vi.mock('@/stores/issueStore', () => ({
+  useIssueStore: () => reactive({ issueClasses: [], setIssueDataClipboard: vi.fn() }),
+}))
+vi.mock('@/stores/linkValuesStore', () => ({ useLinkValuesStore: () => { linkStore.used(); return {} } }))
+vi.mock('vue-router', () => ({
+  useRouter: () => ({ push: vi.fn(), currentRoute: { value: { path: '/dataflow', query: {} } } }),
+}))
+
+import ModelDialog from '../ModelDialog.vue'
+
+const mountDialog = async (props: Record<string, unknown> = {}) => {
+  const w = mount(ModelDialog, {
+    props: { show: true, id: 'm1', showFileActions: true, ...props } as any,
+    shallow: true,
+    global: { stubs: { teleport: true } },
+  })
+  await flushPromises()
+  return w
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  models.getModel.mockResolvedValue({ id: 'm1', name: 'Shop', description: '', controls: [], complianceDrivers: [] })
+  models.updateModel.mockImplementation(async (edit: any) => ({ id: 'm1', name: 'Shop', description: '', controls: [], complianceDrivers: [], ...edit }))
+})
+
+describe('the model dialog, settings only', () => {
+  it('reads no holding details and offers General and Controls only, whatever it is given', async () => {
+    const w = await mountDialog({ linkValues: true, initialTab: 'links' })
+    expect(linkStore.used).not.toHaveBeenCalled()
+    expect(w.findAll('v-tab').map(tab => tab.text())).toEqual(['General', 'Controls'])
+    expect(w.text()).not.toContain('Link values')
+    expect(w.text()).not.toContain('Data holdings')
+  })
+
+  it('has one Save, the settings’ own', async () => {
+    const w = await mountDialog()
+    expect(w.findAll('[aria-label="Save"]')).toHaveLength(1)
+    ;(w.vm as any).newName = 'Renamed'
+    await w.find('v-form').trigger('submit')
+    await flushPromises()
+    expect(models.updateModel).toHaveBeenCalledWith({ id: 'm1', name: 'Renamed' })
+    expect(w.emitted('model:saved')).toEqual([[true, undefined]])
+  })
+
+  it('closes at once on Close, and lets the browser’s Back close it as any dialog', async () => {
+    const w = await mountDialog()
+    expect(w.find('v-dialog').attributes('close-on-back')).toBeUndefined()
+    expect(w.find('v-dialog').attributes('persistent')).toBeUndefined()
+    await w.find('[aria-label="Close"]').trigger('click')
+    expect(w.emitted('model:closed')).toHaveLength(1)
+  })
+
+  it('runs its other ways out at once', async () => {
+    const w = await mountDialog()
+    await w.find('[aria-label="Move"]').trigger('click')
+    await w.find('[aria-label="Delete"]').trigger('click')
+    await w.find('[aria-label="Export"]').trigger('click')
+    await flushPromises()
+    expect(w.find('folderselectdialog').exists()).toBe(true)
+    expect(w.find('confirmdeletemodeldialog').exists()).toBe(true)
+    expect(w.find('exportmodeldialog').exists()).toBe(true)
+  })
+
+  it('offers no way back in its header', async () => {
+    const w = await mountDialog({ back: { to: { name: 'analysisresults', query: {} }, path: '/analysisresults', title: 'Analysis Results' } })
+    expect(w.text()).not.toContain('Back to')
+  })
+})

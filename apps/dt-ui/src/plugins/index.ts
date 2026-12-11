@@ -12,8 +12,11 @@ import router from '../router'
 // Types
 import type { App } from 'vue'
 import { registerSharedComponents } from './sharedComponents'
+import { ensureOverlayContainer } from './overlayContainer'
 
 export function registerPlugins (app: App) {
+  // Before any overlay can open: Vuetify reuses this container, so every overlay sits under its `nokey`.
+  ensureOverlayContainer()
   app
     .use(vuetify)
     .use(router)

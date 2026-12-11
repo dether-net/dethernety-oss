@@ -5,13 +5,17 @@ import { SetInstantiationAttributesService } from '../set-instantiation-attribut
 import { ModuleRegistryService } from '../../module-management-services/module-registry.service';
 import { AuthorizationService } from '../../services/authorization.service';
 import { MonitoringService } from '../../services/monitoring.service';
-import { NO_POLICY_HASH } from '@dethernety/dt-module';
+import { CONTRIBUTED_ATTRIBUTE_PREFIX, NO_POLICY_HASH } from '@dethernety/dt-module';
+import { STALE_BINDINGS_CYPHER } from '../finding-reevaluation.service';
 import {
   POLICY_STAMPS_PROPERTY,
   POLICY_STAMP_SEPARATOR,
   STAMP_POLICY_CYPHER,
   UNSTAMP_POLICY_CYPHER,
+  isStampCurrent,
   policyStamp,
+  stampCurrentCypher,
+  stampCurrentParams,
   stampPolicyParams,
   unstampPolicyParams,
 } from '../shared/policy-stamp';
@@ -355,5 +359,317 @@ describe('the stamp stays internal', () => {
     const schema = fs.readFileSync(path.join(__dirname, '../../../../schema/schema.graphql'), 'utf8');
     expect(schema).not.toContain(POLICY_STAMPS_PROPERTY);
     expect(schema).not.toContain('policyHash');
+  });
+});
+
+// A save whose only changed answers are contributed fields (`dtx_` keys) leaves the class's findings alone when they
+// were evaluated against the current class answers under the current policy: the element's stamp for the class is
+// current. Any save that changes a class answer removes the stamp in its own write, so the stamp keeps that meaning
+// even when the evaluation after it fails.
+
+/** Statement 1's answer for one binding of the element to the class, apart from what the harness derives. */
+interface BindingRow {
+  valueChanged: boolean;
+  changedKeys: string[];
+  classKeysSame: boolean;
+  stampCurrent?: boolean;
+}
+
+/**
+ * The stamp harness, with statement 1 answering one record per binding in `rows`. Unless a row gives `stampCurrent`,
+ * it is derived from the element as statement 1's Cypher derives it: the class has a hash and the element holds the
+ * stamp of that hash for the class.
+ */
+function makeSaveHarness(
+  state: { type: string; policyHash: string | null; rows: BindingRow[] },
+  element: ElementState = { properties: {}, writes: 0 },
+) {
+  const h = makeService({}, element);
+  const answer = h.run.getMockImplementation()!;
+  h.run.mockImplementation(async (query: string, params: any) => {
+    if (query.includes('SET r += newAttrs')) {
+      h.statements.push({ query, params });
+      const current = isStampCurrent(element.properties[POLICY_STAMPS_PROPERTY], params.classId, state.policyHash);
+      return {
+        records: state.rows.map(row =>
+          toRecord({ moduleName: 'mod-1', type: state.type, policyHash: state.policyHash, stampCurrent: current, ...row }),
+        ),
+      };
+    }
+    return answer(query, params);
+  });
+  const exposures = h.service.processComponentExposures as jest.Mock;
+  return { ...h, exposures, countermeasures: h.evaluate, state };
+}
+
+const DTX_ONLY: BindingRow = { valueChanged: true, changedKeys: ['dtx_example_level'], classKeysSame: true };
+const CLASS_CHANGE: BindingRow = { valueChanged: true, changedKeys: ['name'], classKeysSame: false };
+const MIXED: BindingRow = { valueChanged: true, changedKeys: ['dtx_example_level', 'name'], classKeysSame: false };
+const NO_CHANGE: BindingRow = { valueChanged: false, changedKeys: [], classKeysSame: true };
+const COMPONENT = (rows: BindingRow[], policyHash: string | null = 'h1') => ({ type: 'Component', policyHash, rows });
+const flips = (statements: Array<{ query: string; params: any }>) => statements.filter(s => s.query.includes('dispositionStale = true'));
+const saveTo = (service: any, attributes: Record<string, unknown>, componentId = 'comp-1') =>
+  service.setAttributes({ componentId, classId: 'cc-1', attributes });
+
+/** The element's state is untouched, no statement after statement 1 ran, and nothing was evaluated. */
+function expectLeftAlone(h: ReturnType<typeof makeSaveHarness>, element: ElementState, before: Record<string, unknown>) {
+  expect(flips(h.statements)).toHaveLength(0);
+  expect(unstamps(h.statements)).toHaveLength(0);
+  expect(stamps(h.statements)).toHaveLength(0);
+  expect(h.exposures).not.toHaveBeenCalled();
+  expect(h.countermeasures).not.toHaveBeenCalled();
+  expect(element.properties).toEqual(before);
+  expect(element.writes).toBe(0);
+}
+
+describe('a save that changes only contributed fields', () => {
+  it('the re-evaluation sweep ({}) evaluates and stamps, even over a current stamp', async () => {
+    const element = elementWith(policyStamp('cc-1', 'h1'));
+    const h = makeSaveHarness(COMPONENT([NO_CHANGE]), element);
+    const result = await saveTo(h.service, {});
+    expect(result.success).toBe(true);
+    expect(h.exposures).toHaveBeenCalledTimes(1);
+    expect(stamps(h.statements)).toHaveLength(1);
+    expect(flips(h.statements)).toHaveLength(0);
+    expect(unstamps(h.statements)).toHaveLength(0);
+  });
+
+  it('a full-bag save that changes nothing evaluates and stamps', async () => {
+    const element = elementWith(policyStamp('cc-1', 'h1'));
+    const h = makeSaveHarness(COMPONENT([NO_CHANGE]), element);
+    await saveTo(h.service, { name: 'web', dtx_example_level: 'high' });
+    expect(h.exposures).toHaveBeenCalledTimes(1);
+    expect(stamps(h.statements)).toHaveLength(1);
+    expect(unstamps(h.statements)).toHaveLength(0);
+  });
+
+  it('over a current stamp: stores the value, flips nothing, evaluates nothing, and leaves the stamp', async () => {
+    const element = elementWith(policyStamp('cc-1', 'h1'));
+    const before = structuredClone(element.properties);
+    const h = makeSaveHarness(COMPONENT([DTX_ONLY]), element);
+
+    const result = await saveTo(h.service, { dtx_example_level: 'high' });
+
+    expect(result).toMatchObject({ success: true, staleFlippedCount: 0 });
+    expect(result.unresolvedReferences).toBeUndefined();
+    expect(h.statements.filter(s => s.query.includes('SET r += newAttrs'))).toHaveLength(1);
+    expectLeftAlone(h, element, before);
+    expect(h.logs.debug).toHaveBeenCalledWith(
+      'Only contributed fields changed and the findings are current; not re-evaluated',
+      expect.objectContaining({ componentId: 'comp-1', classId: 'cc-1', changedAttributeKeys: ['dtx_example_level'] }),
+    );
+  });
+
+  it('over a stale stamp, or none: flips nothing and removes no stamp, but evaluates and stamps', async () => {
+    for (const element of [elementWith(policyStamp('cc-1', 'h0')), elementWith(), elementWith(policyStamp('cc-2', 'h1'))]) {
+      const h = makeSaveHarness(COMPONENT([DTX_ONLY]), element);
+      const result = await saveTo(h.service, { dtx_example_level: 'high' });
+      expect(result.success).toBe(true);
+      expect(flips(h.statements)).toHaveLength(0);
+      expect(unstamps(h.statements)).toHaveLength(0);
+      expect(h.exposures).toHaveBeenCalledTimes(1);
+      expect(stamps(h.statements).map(s => s.params)).toEqual([stampPolicyParams('comp-1', 'cc-1', 'h1')]);
+    }
+  });
+
+  it('evaluates when the class has no policy hash', async () => {
+    const h = makeSaveHarness(COMPONENT([DTX_ONLY], null), elementWith(policyStamp('cc-1', 'h1')));
+    await saveTo(h.service, { dtx_example_level: 'high' });
+    expect(h.exposures).toHaveBeenCalledTimes(1);
+  });
+
+  it('a change of a contributed field and a class answer is a class change: flips, removes the stamp in the write, evaluates, stamps', async () => {
+    const element = elementWith(policyStamp('cc-1', 'h1'));
+    const h = makeSaveHarness(COMPONENT([MIXED]), element);
+
+    const result = await saveTo(h.service, { dtx_example_level: 'high', name: 'api' });
+
+    expect(result.success).toBe(true);
+    expect(flips(h.statements)).toHaveLength(2);
+    expect(unstamps(h.statements).map(s => s.params)).toEqual([unstampPolicyParams('comp-1', 'cc-1')]);
+    expect(h.exposures).toHaveBeenCalledTimes(1);
+    expect(stamps(h.statements)).toHaveLength(1);
+    // The stamp goes in the write, before the evaluation; the new one after it.
+    const order = (query: string) => h.run.mock.calls.findIndex(([q]) => q === query);
+    expect(h.run.mock.invocationCallOrder[order(UNSTAMP_POLICY_CYPHER)]).toBeLessThan(h.exposures.mock.invocationCallOrder[0]);
+    expect(h.run.mock.invocationCallOrder[order(STAMP_POLICY_CYPHER)]).toBeGreaterThan(h.exposures.mock.invocationCallOrder[0]);
+    expect(element.properties[POLICY_STAMPS_PROPERTY]).toEqual([policyStamp('cc-1', 'h1')]);
+  });
+
+  it('clearing a contributed field over a current stamp leaves the findings alone', async () => {
+    const element = elementWith(policyStamp('cc-1', 'h1'));
+    const before = structuredClone(element.properties);
+    const h = makeSaveHarness(COMPONENT([DTX_ONLY]), element);
+    expect((await saveTo(h.service, { dtx_example_level: null })).success).toBe(true);
+    expectLeftAlone(h, element, before);
+  });
+
+  it('a contributed list entry over a current stamp leaves the findings alone', async () => {
+    const element = elementWith(policyStamp('cc-1', 'h1'));
+    const before = structuredClone(element.properties);
+    const row = { valueChanged: true, changedKeys: ['dtx_example_algorithms[0]'], classKeysSame: true };
+    const h = makeSaveHarness(COMPONENT([row]), element);
+    expect((await saveTo(h.service, { 'dtx_example_algorithms[0]': 'rsa-2048' })).success).toBe(true);
+    expectLeftAlone(h, element, before);
+  });
+
+  it('on a control, over a current stamp, leaves its countermeasures alone', async () => {
+    const element = elementWith(policyStamp('cc-1', 'h1'));
+    const before = structuredClone(element.properties);
+    const h = makeSaveHarness({ type: 'Control', policyHash: 'h1', rows: [DTX_ONLY] }, element);
+    expect((await saveTo(h.service, { dtx_example_level: 'high' }, 'ctl-1')).success).toBe(true);
+    expectLeftAlone(h, element, before);
+  });
+
+  describe('with duplicate bindings to the class, every binding must qualify', () => {
+    it('evaluates when only the second binding changes a class answer', async () => {
+      const h = makeSaveHarness(COMPONENT([DTX_ONLY, MIXED]), elementWith(policyStamp('cc-1', 'h1')));
+      await saveTo(h.service, { dtx_example_level: 'high', name: 'api' });
+      expect(flips(h.statements)).toHaveLength(2);
+      expect(unstamps(h.statements)).toHaveLength(1);
+      expect(h.exposures).toHaveBeenCalledTimes(1);
+    });
+
+    it('evaluates when only the second binding differs on a class answer its comparison could not decide', async () => {
+      const h = makeSaveHarness(COMPONENT([DTX_ONLY, { ...DTX_ONLY, classKeysSame: false }]), elementWith(policyStamp('cc-1', 'h1')));
+      await saveTo(h.service, { dtx_example_level: 'high', tags: ['a'] });
+      expect(unstamps(h.statements)).toHaveLength(1);
+      expect(h.exposures).toHaveBeenCalledTimes(1);
+    });
+
+    it('evaluates when only the second binding sees a stale stamp', async () => {
+      const h = makeSaveHarness(COMPONENT([{ ...DTX_ONLY, stampCurrent: true }, { ...DTX_ONLY, stampCurrent: false }]), elementWith());
+      await saveTo(h.service, { dtx_example_level: 'high' });
+      expect(unstamps(h.statements)).toHaveLength(0);
+      expect(h.exposures).toHaveBeenCalledTimes(1);
+    });
+
+    it('evaluates when only the second binding reports a change', async () => {
+      const h = makeSaveHarness(COMPONENT([NO_CHANGE, CLASS_CHANGE]), elementWith(policyStamp('cc-1', 'h1')));
+      await saveTo(h.service, { name: 'api' });
+      expect(flips(h.statements)).toHaveLength(2);
+      expect(h.exposures).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('a class answer whose comparison gives null (a stored list holding null) is a class change', async () => {
+    // Statement 1's `<>` leaves such a key out of changedKeys; classKeysSame counts it as changed.
+    const h = makeSaveHarness(COMPONENT([{ ...DTX_ONLY, classKeysSame: false }]), elementWith(policyStamp('cc-1', 'h1')));
+    await saveTo(h.service, { dtx_example_level: 'high', tags: ['a', 'b'] });
+    expect(flips(h.statements)).toHaveLength(2);
+    expect(unstamps(h.statements)).toHaveLength(1);
+    expect(h.exposures).toHaveBeenCalledTimes(1);
+  });
+
+  it('keys that only look contributed are class answers', async () => {
+    for (const key of ['DTX_example_x', 'Dtx_example_x', 'cfg.dtx_example_x', 'dethernety_x']) {
+      const h = makeSaveHarness(COMPONENT([{ valueChanged: true, changedKeys: [key], classKeysSame: false }]), elementWith(policyStamp('cc-1', 'h1')));
+      await saveTo(h.service, { [key]: 'v' });
+      expect(flips(h.statements)).toHaveLength(2);
+      expect(unstamps(h.statements)).toHaveLength(1);
+      expect(h.exposures).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('after a class change whose evaluation failed, a contributed-only save evaluates', async () => {
+    const element = elementWith(policyStamp('cc-1', 'h1'));
+    const h = makeSaveHarness(COMPONENT([CLASS_CHANGE]), element);
+    h.exposures.mockRejectedValueOnce(new Error('policy halted'));
+
+    expect((await saveTo(h.service, { name: 'api' })).success).toBe(false);
+    // The write removed the stamp, and the failed evaluation wrote none: the sweep sees the binding as unstamped.
+    expect(element.properties[POLICY_STAMPS_PROPERTY]).toEqual([]);
+
+    h.state.rows = [DTX_ONLY];
+    expect((await saveTo(h.service, { dtx_example_level: 'high' })).success).toBe(true);
+    expect(h.exposures).toHaveBeenCalledTimes(2);
+    expect(element.properties[POLICY_STAMPS_PROPERTY]).toEqual([policyStamp('cc-1', 'h1')]);
+  });
+
+  it('fails as before when the module is not loaded', async () => {
+    const h = makeSaveHarness(COMPONENT([DTX_ONLY]), elementWith(policyStamp('cc-1', 'h1')));
+    h.service.moduleRegistry.getModuleByName = jest.fn(() => undefined);
+    const result = await saveTo(h.service, { dtx_example_level: 'high' });
+    expect(result).toMatchObject({ success: false, errorCode: 'MODULE_ERROR' });
+  });
+
+  it('the editor sends the whole bag: unchanged class answers and one contributed change leave the findings alone', async () => {
+    // dt-ui sends every stored answer with its value, plus the edit; statement 1 finds only the contributed key changed.
+    const element = elementWith(policyStamp('cc-1', 'h1'));
+    const before = structuredClone(element.properties);
+    const h = makeSaveHarness(COMPONENT([DTX_ONLY]), element);
+    await saveTo(h.service, { name: 'web', port: '443', 'tags[0]': 'a', dtx_example_level: 'high' });
+    expectLeftAlone(h, element, before);
+  });
+
+  it('the whole bag with null for a class answer that has no stored value evaluates', async () => {
+    // Statement 1 counts a key absent from the stored answers as changed, even sent as null; classKeysSame holds,
+    // both sides being null. The changed keys then hold a class answer, so the save evaluates.
+    const row = { valueChanged: true, changedKeys: ['dtx_example_level', 'owner'], classKeysSame: true };
+    const h = makeSaveHarness(COMPONENT([row]), elementWith(policyStamp('cc-1', 'h1')));
+    await saveTo(h.service, { name: 'web', owner: null, dtx_example_level: 'high' });
+    expect(flips(h.statements)).toHaveLength(2);
+    expect(unstamps(h.statements)).toHaveLength(1);
+    expect(h.exposures).toHaveBeenCalledTimes(1);
+  });
+
+  it('an issue is never unstamped, even when a class answer changes', async () => {
+    const h = makeSaveHarness({ type: 'Issue', policyHash: 'h1', rows: [CLASS_CHANGE] }, elementWith());
+    await saveTo(h.service, { name: 'api' });
+    expect(unstamps(h.statements)).toHaveLength(0);
+    expect(stamps(h.statements)).toHaveLength(0);
+  });
+});
+
+describe('the save and the re-evaluation sweep share one test of a current stamp', () => {
+  const statementOne = async () => {
+    const h = makeSaveHarness(COMPONENT([DTX_ONLY]), elementWith());
+    await saveTo(h.service, { dtx_example_level: 'high' });
+    return h.statements.find(s => s.query.includes('SET r += newAttrs'))!;
+  };
+
+  it('both statements build it from the one fragment, over their own element and class', async () => {
+    const save = await statementOne();
+    expect(save.query.replace(/\s+/g, ' ')).toContain(`${stampCurrentCypher('c', 't')} AS stampCurrent`);
+    expect(save.params).toMatchObject(stampCurrentParams());
+    expect(STALE_BINDINGS_CYPHER.replace(/\s+/g, ' ')).toContain(`WHERE NOT ${stampCurrentCypher('e', 't')} AND`);
+  });
+
+  it.each([
+    { name: 'current', stamps: [policyStamp('cc-1', 'h1')], policyHash: 'h1', current: true },
+    { name: 'current among others', stamps: [policyStamp('cc-2', 'h7'), policyStamp('cc-1', 'h1')], policyHash: 'h1', current: true },
+    { name: 'stale', stamps: [policyStamp('cc-1', 'h0')], policyHash: 'h1', current: false },
+    { name: 'another class only', stamps: [policyStamp('cc-2', 'h1')], policyHash: 'h1', current: false },
+    { name: 'no stamps property', stamps: undefined, policyHash: 'h1', current: false },
+    { name: 'no class hash', stamps: [policyStamp('cc-1', 'h1')], policyHash: null, current: false },
+  ])('$name: the save leaves the findings alone exactly when the stamp is current', async ({ stamps: held, policyHash, current }) => {
+    expect(isStampCurrent(held, 'cc-1', policyHash)).toBe(current);
+    const element: ElementState = { properties: held === undefined ? {} : { [POLICY_STAMPS_PROPERTY]: held }, writes: 0 };
+    const h = makeSaveHarness(COMPONENT([DTX_ONLY], policyHash), element);
+    await saveTo(h.service, { dtx_example_level: 'high' });
+    expect(h.exposures).toHaveBeenCalledTimes(current ? 0 : 1);
+  });
+});
+
+describe('statement 1 decides before it writes', () => {
+  it('computes classKeysSame and stampCurrent before SET r += newAttrs, and returns them', async () => {
+    const h = makeSaveHarness(COMPONENT([DTX_ONLY]), elementWith());
+    await saveTo(h.service, { dtx_example_level: 'high' });
+    const statement = h.statements.find(s => s.query.includes('SET r += newAttrs'))!;
+    const query = statement.query.replace(/\s+/g, ' ');
+    const set = query.indexOf('SET r += newAttrs');
+    expect(query.indexOf('AS classKeysSame')).toBeGreaterThan(-1);
+    expect(query.indexOf('AS classKeysSame')).toBeLessThan(set);
+    expect(query.indexOf(`${stampCurrentCypher('c', 't')} AS stampCurrent`)).toBeLessThan(set);
+    expect(query).toContain(
+      'all(k IN keys(newAttrs) WHERE k STARTS WITH $contributedPrefix OR (priorAttrs[k] IS NULL AND newAttrs[k] IS NULL) ' +
+        'OR coalesce(priorAttrs[k] = newAttrs[k], false) ) AS classKeysSame',
+    );
+    expect(query).toContain('classKeysSame AS classKeysSame, stampCurrent AS stampCurrent');
+    expect(statement.params.contributedPrefix).toBe(CONTRIBUTED_ATTRIBUTE_PREFIX);
+  });
+
+  it('the stamp test is false, never null, for a class with no hash or an element with no stamps', () => {
+    expect(stampCurrentCypher('c', 't')).toMatch(/^coalesce\(t\.policyHash IS NOT NULL AND .* IN coalesce\(c\.classPolicyStamps, \[\]\), false\)$/);
   });
 });

@@ -21,6 +21,7 @@ import type {
   ControlReference,
   ModelReference,
   Identifiable,
+  DataItemLinkValues,
 } from './common.schema.js';
 import type { Zone, Plane, Conduit } from '../interfaces/core-types-interface.js';
 
@@ -52,6 +53,9 @@ export interface StructureComponent extends Identifiable {
 
   /** Data items this component processes */
   dataItemIds?: UUID[];
+
+  /** The values on this component's links to data items: data item id to contributed key to value; values only */
+  dataItemLinkValues?: DataItemLinkValues;
 
   /** If this component represents another model */
   representedModel?: ModelReference;
@@ -91,6 +95,9 @@ export interface StructureBoundary extends Identifiable {
 
   /** Data items scoped to this boundary */
   dataItemIds?: UUID[];
+
+  /** The values on this boundary's links to data items: data item id to contributed key to value; values only */
+  dataItemLinkValues?: DataItemLinkValues;
 
   /** If this boundary represents another model */
   representedModel?: ModelReference;

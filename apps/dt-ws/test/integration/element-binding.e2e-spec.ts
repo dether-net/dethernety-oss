@@ -398,6 +398,32 @@ describe('ElementBindingService — atomic class-change invariants', () => {
       expect(findings[0].classIds).toEqual(['cc-B']);
     });
 
+    it('class → class: keeps the values on the element\'s links to data items', async () => {
+      await seedComponent(mg.driver, 'comp-1');
+      await bindClassEdge(mg.driver, 'comp-1', 'cc-A');
+      await runWrite(
+        mg.driver,
+        `MATCH (c:Component {id: 'comp-1'})
+         CREATE (c)-[:HANDLES {dtx_example_level: 'low', dethernety_recorded__dtx_example_level: '2026-12-01T10:00:00.000Z'}]
+           ->(:Data {id: 'd-1', name: 'd-1'})`,
+      );
+
+      const result = await service.changeElementBinding(
+        { elementId: 'comp-1', target: { kind: 'CLASS', classIds: ['cc-B'] } },
+        ctx(),
+      );
+      expect(result.success).toBe(true);
+
+      const read = await runWrite(
+        mg.driver,
+        `MATCH (:Component {id: 'comp-1'})-[r:HANDLES]->(:Data {id: 'd-1'})
+         RETURN r.dtx_example_level AS level, r.dethernety_recorded__dtx_example_level AS recorded`,
+      );
+      expect(read.records.map((r: any) => [r.get('level'), r.get('recorded')])).toEqual([
+        ['low', '2026-12-01T10:00:00.000Z'],
+      ]);
+    });
+
     it('class → representedModel: sweeps all derived findings, sets REPRESENTS_MODEL', async () => {
       await seedComponent(mg.driver, 'comp-1');
       await bindClassEdge(mg.driver, 'comp-1', 'cc-A');

@@ -57,11 +57,24 @@ Dispositions carry no severity colour-coding — the kind and the reason carry t
 
 Exposures live on the element they were detected on — a component, a security boundary, a data flow, or a data item.
 
-1. Select the element and open its **settings panel**, then the **Exposures** tab. For a data item, open the **Data** dialog instead; it hosts the same panel.
-2. On a system-generated exposure, click the **dispose** action (the shield icon) in the row.
-3. Choose a kind, enter a reason explaining the decision, and **Save**.
+1. Select the element and open its **settings window**, then the **Exposures** tab. For a data item, open the **Data** dialog instead; it hosts the same tab.
+2. Click the exposure's **name**. The expanded view, titled **Exposures of** and the element's name, opens on it. The tab's table has no buttons on its rows: every action on an exposure is in the expanded view.
+3. On a pending system-generated exposure, click **Dispose**.
+4. Choose a kind, enter a reason explaining the decision, and **Save**.
 
-The row now shows a disposition chip under the exposure name and sorts to the bottom of the list. To change the decision, open the dispose dialog again; to remove it, use **Remove disposition** in the dialog.
+The buttons follow the exposure's state:
+
+| State | Button |
+|-------|--------|
+| Pending | **Affirm** and **Dispose** |
+| Affirmed (Confirmed risk) | **Add note**, which edits the reason only |
+| Stale | **Review** (see [When a disposition goes stale](#when-a-disposition-goes-stale)) |
+| Disposed | **Edit disposition** |
+| Your own (user-authored) | **Delete** and **Edit** |
+
+A live system-generated exposure also offers **Customize**.
+
+The exposure now shows a disposition badge beside its name and sorts to the bottom of the list. To change the decision, select it in the expanded view and click **Edit disposition**; to remove it, use **Remove disposition** in the dialog. See [The element settings window → Exposures](ELEMENT_SETTINGS.md#exposures).
 
 ## Disposing a countermeasure
 
@@ -77,7 +90,7 @@ The countermeasure shows a disposition chip under its name. The **Countermeasure
 
 Sometimes the right answer isn't to mute a finding — it's to confirm it. You've looked at the exposure, agree it's a real risk for this element, and want that decision on the record without making the finding disappear. **Affirm** is the one-click action for exactly that.
 
-Affirm appears alongside the other finding actions (in the **Exposures** tab, the Data panel, and the **Control** dialog). Click it on a system-generated finding to record it as:
+Affirm appears alongside the other finding actions: for an exposure, in the expanded Exposures view, opened from the exposure's name on an element's or a data item's **Exposures** tab; for a countermeasure, on its row in the **Control** dialog. Click it on a system-generated finding to record it as:
 
 - **Confirmed live risk** — for an exposure you've reviewed and accept as a genuine, unmitigated risk, or
 - **Confirmed in place** — for a countermeasure you've verified is actually implemented.
@@ -128,7 +141,7 @@ Disposed rows keep the quiet outlined chip whatever kind they carry — that is 
 
 ## When a disposition goes stale
 
-A disposition reflects the model as it was when you set it. The platform flags it as **stale** when the model changes underneath it: the row gets a yellow marker and the dispose action becomes a **Review** button. Two changes do this:
+A disposition reflects the model as it was when you set it. The platform flags it as **stale** when the model changes underneath it: the row gets a yellow marker and the dispose action becomes a **Review** button (for an exposure, in the expanded Exposures view). Two changes do this:
 
 - You change an **instantiation attribute** of the element — the kind of change that drives what findings the module derives.
 - A save of the element changes the MITRE techniques or other references linked to a system-generated finding: the class's policy now emits different ones, or the save removes a link someone added to the finding by hand. The platform's own re-evaluation after a module update counts as a save here.
@@ -158,7 +171,7 @@ The first start after an upgrade to a release with this behaviour re-evaluates e
 
 When you want your own editable version of a system-generated finding — to adjust its content, references, or techniques — **Customize** it. Change techniques and references on the copy: the next save of the element resets a system-generated finding's techniques and references to what the class's policy emits.
 
-1. On any **live** system-generated finding, click the **Customize as an editable copy** action (the duplicate icon).
+1. On any **live** system-generated finding, click **Customize**: for an exposure, in the expanded Exposures view; for a countermeasure, the **Customize as an editable copy** action on its row in the **Control** dialog (the duplicate icon).
 2. The platform creates a user-authored copy (named `… (custom)`) attached to the same element, and marks the original as **Superseded** with a reason that references your copy.
 3. Edit the copy freely. The original stays visible, marked Superseded, as a record of where the copy came from.
 

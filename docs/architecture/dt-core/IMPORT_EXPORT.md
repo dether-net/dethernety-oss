@@ -9,6 +9,7 @@
 - [ID Mapping](#id-mapping)
 - [Boundary Zoning and Conduits](#boundary-zoning-and-conduits)
 - [Data Item Controls](#data-item-controls)
+- [Link Values](#link-values)
 - [Resolution Strategies](#resolution-strategies)
 - [Progress Tracking](#progress-tracking)
 - [Error Handling](#error-handling)
@@ -479,6 +480,90 @@ A data item the push creates gets its resolved `controls` connected at create, a
 
 ---
 
+## Link Values
+
+Modules can declare fields on the link between a holder (a component or a boundary) and a data item. The values sit on the `HANDLES` edge, and the platform reads and writes them through `linkValues` and `setLinkValues` (see [Link Values](../backend/LLD/LINK_VALUES.md)). A model file carries them as `dataItemLinkValues` on each holder entry, and export, import and update round-trip them.
+
+**Source files:** `schemas/common.schema.ts` (`DataItemLinkValues`), `dt-export/dt-export.ts`, `dt-export/dt-export-split.ts`, `dt-import/dt-import.ts`, `dt-update/dt-update.ts`, `dt-link-values/link-values-from-file.ts`, `dt-link-values/dt-link-values.ts`.
+
+### In the file
+
+`dataItemLinkValues` maps a data item id to that link's values: contributed key to a string, a number, a boolean or `null`. It sits on a component entry and on a boundary entry, the default boundary included. In the split format that is in `structure.json`; in the monolithic format it is in the same place in the one file.
+
+```json
+{
+  "id": "store-orders",
+  "name": "Orders DB",
+  "dataItemIds": ["data-orders"],
+  "dataItemLinkValues": {
+    "data-orders": { "dtx_example_state": "ENCRYPTED" }
+  }
+}
+```
+
+The file carries **values only**. When a value was recorded, and any disagreement between a link's parallel edges, stay on the platform. A data flow carries no link values.
+
+### Export
+
+The export reads `linkValues` for the whole model and writes, for each holder, the values shown on its holdings:
+
+- A holding with no value shown is left out, and a holder with none has no `dataItemLinkValues` key.
+- A key whose edges disagree exports its shown value: the weakest recorded one, or for a key with no weakest-to-strongest order, the latest. So a re-imported model holds one value for the holding, not the conflict.
+- Values of a module that is no longer loaded are exported like any other.
+
+If the values cannot be read, the export still writes the rest of the model with no link values, and sets `linkValuesOmitted: true` on the result. In the split format the flag is a member of the returned `SplitModel` and is written to none of its files. An absent value never changes anything on a later push, so the caller decides whether a file without them is good enough.
+
+### Import
+
+The import writes the links first, then the values last, once every link they sit on exists. Values are not a numbered progress step. For each holder entry:
+
+- The holder and the data item must map to elements on the platform, and the item must be among the holder's data items as this run's write of the holder returned them. Otherwise the entry is skipped, with a warning.
+- A key that is not of the contributed shape, or a value that is not a scalar, is dropped and counted, and never named.
+- A text is normalised as the platform stores it, and a text left empty is `null`. On a new model nothing is shown, so no `null` is sent.
+- A value for a key no loaded module declares is dropped, with one warning per prefix.
+
+The values go through `DtLinkValues.setLinkValues` (see [Sending](#sending)). Before planning, the import reads which keys the loaded modules declare. If that read fails, nothing is sent, every holding the file's values call for is counted as unsent, and the import reports `success: false` (see [The result](#the-result)), although the model and its links are written.
+
+### Update (push)
+
+A push must keep the holdings it does not change, because a value lives on its edge. Two rules make sure it does:
+
+1. **Data item links go as a delta.** Each existing component and boundary is written with its current links as the baseline. So an unchanged holding is neither disconnected nor connected again, and keeps its edge and its values (see [GraphQL Operations — Link deltas](./GRAPHQL_OPERATIONS.md#link-deltas--controls-and-dataitems)). A replace, a disconnect-all then connect, would create fresh edges with no values.
+2. **The values go in a step of their own,** after every element, flow and attribute write, and before orphaned elements are deleted. That step:
+   - reads the values the platform shows now, after this run's link writes;
+   - sends a key only when the file's value differs from the shown one, with "not recorded" counting as `null`. A `null` the file gives for a key that has a value clears it.
+   - drops a value for a key no loaded module declares, while a `null` for such a key is still sent, so the platform can clear it where it is stored;
+   - applies to an entry only when the item is among the holder's data items as this run's write of the holder returned them, an unchanged link included, as on import.
+
+**An older dt-core loses them.** A client from before the delta rule sends an element's whole data item list, a disconnect-all then connect, so each push recreates the element's `HANDLES` edges without their values. Update every dt-core consumer before holding details are recorded (see [Link Values → Known limits](../backend/LLD/LINK_VALUES.md#known-limits)).
+
+**A file without `dataItemLinkValues` leaves every value as it is:** the step reads and sends nothing. A holder entry without the key leaves that holder's values alone. Within an item entry, a key left out stays as it is.
+
+**Conflicts.** A key whose edges disagree shows its weakest value, and an export writes that value. Pushing the same file again finds no difference and sends nothing, so the conflict stays. A file can settle a conflict only with a value that differs from the one shown: the platform then writes that value to every edge of the holding. To keep the value that is shown, choose it in the editor's holding views (**Make them all** followed by the value), which write it to every edge.
+
+If the shown values cannot be read, nothing is sent, and every holding the file's values call for is counted as unsent.
+
+### Sending
+
+The values go through `DtLinkValues.setLinkValues`, which splits them into requests the platform takes and resends around partial refusals. Its rules are in [GraphQL Operations → DtLinkValues](./GRAPHQL_OPERATIONS.md#dtlinkvalues). Every link it does not write ends up counted below as refused or unsent.
+
+### The result
+
+`ImportResult` and `UpdateResult` carry `linkValues` when the file had any:
+
+| Count | Meaning |
+|-------|---------|
+| `planned` | Holdings the file's values called for |
+| `written` | Holdings the platform wrote |
+| `refused` | Holdings refused, by the platform or before sending; each refusal is also a warning naming the holder and item ids (when safe to show), the code and the keys, never a value |
+| `dropped` | Values left out: a key of the wrong shape, a value that is not a scalar, or a value for a key no module declares |
+| `skipped` | Item entries left out: their holder or item is not on the platform, the entry is not an object, or the item is not among the holder's data items as this run's write returned them |
+| `unsent` | Holdings neither written nor refused: their request failed or was refused as a whole, the run stopped, or they were left after the second resend |
+
+Any unsent holding adds one error, step `link_values`, naming up to five holder and item pairs. The run then reports `success: false`, although everything else it wrote stays.
+
+---
+
 ## Resolution Strategies
 
 ### Module Resolution (3-level priority)
@@ -725,8 +810,10 @@ return {
 | Type | When Used | Impact |
 |------|-----------|--------|
 | **Warning** | Non-critical issue (e.g., using default module) | Import continues, result.success = true |
-| **Error** | Element creation failed | Import continues, result.success = false |
+| **Error** | Element creation failed; or link values left unsent (step `link_values`, see [Link Values → The result](#the-result)) | Import continues, result.success = false; everything else the run wrote stays |
 | **Exception** | Critical failure (e.g., invalid JSON) | Import stops immediately |
+
+Refused link values, and values or entries dropped or skipped, are warnings: they leave `success` as it is.
 
 ---
 

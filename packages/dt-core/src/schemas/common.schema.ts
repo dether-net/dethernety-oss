@@ -139,6 +139,15 @@ export interface Dimensions {
  */
 export type Attributes = Record<string, unknown>;
 
+/** A value on a holder link to a data item: a scalar, or null to clear it. */
+export type LinkScalar = string | number | boolean | null;
+
+/**
+ * The values on a holder's links to data items: data item id to contributed key to value. Values only: when a value
+ * was recorded, and any disagreement between the links, stay on the platform.
+ */
+export type DataItemLinkValues = Record<UUID, Record<string, LinkScalar>>;
+
 /**
  * Base interface for all identifiable elements.
  */

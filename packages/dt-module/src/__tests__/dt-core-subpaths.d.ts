@@ -12,6 +12,31 @@ declare module '@dethernety/dt-core/operation-determination' {
   } from '@dethernety/dt-core';
 }
 
+declare module '@dethernety/dt-core/link-fields' {
+  export {
+    LINK_HOLDER_TYPES,
+    CONTRIBUTED_KEY_PATTERN,
+    RECORDED_AT_PREFIX,
+    recordedAtKey,
+    FORBIDDEN_DISPLAY_CHARS,
+    FORBIDDEN_CONTRIBUTED_TEXT_CHARS,
+    codePoints,
+    normalizeLinkText,
+    aggregateLinkEdges,
+    linkValueAbsent,
+    linkValueGap,
+    linkValueIncomplete,
+    linkHolderTypeOf,
+  } from '@dethernety/dt-core';
+  export type {
+    LinkHolderType,
+    LinkAttributeContribution,
+    LinkConflict,
+    AggregatedLink,
+    LinkValue,
+  } from '@dethernety/dt-core';
+}
+
 declare module '@dethernety/dt-core/flat-keys' {
   export {
     FLAT_KEY_MAX_INDEX,

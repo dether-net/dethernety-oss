@@ -16,6 +16,7 @@ import type {
   ControlReference,
   ModelReference,
   ElementReference,
+  DataItemLinkValues,
 } from './common.schema.js';
 import { SCHEMA_VERSION } from './common.schema.js';
 import type { ModelManifest, ModelMetadata, ModelScopeLocal } from './manifest.schema.js';
@@ -53,6 +54,8 @@ export interface MonolithicComponent {
   attributes?: Attributes;
   controls?: ControlReference[];
   dataItemIds?: UUID[];
+  /** The values on this component's links to data items; values only. */
+  dataItemLinkValues?: DataItemLinkValues;
   representedModel?: ModelReference;
   crownJewel?: boolean;
 }
@@ -76,6 +79,8 @@ export interface MonolithicBoundary {
   attributes?: Attributes;
   controls?: ControlReference[];
   dataItemIds?: UUID[];
+  /** The values on this boundary's links to data items; values only. */
+  dataItemLinkValues?: DataItemLinkValues;
   representedModel?: ModelReference;
   zone?: Zone | null;
   domains?: string[];
@@ -163,6 +168,11 @@ export interface SplitModel {
   dataItems: DataItem[];
   /** All attributes by element */
   attributes: ConsolidatedAttributesFile;
+  /**
+   * Set by an export whose read of the link values failed: the holders carry none, which is not the platform's
+   * state. Kept beside the files, in none of them.
+   */
+  linkValuesOmitted?: true;
 }
 
 // ============================================================================
@@ -320,6 +330,7 @@ function extractStructureBoundary(boundary: MonolithicBoundary): StructureBounda
     classData: boundary.classData,
     controls: boundary.controls,
     dataItemIds: boundary.dataItemIds,
+    dataItemLinkValues: boundary.dataItemLinkValues,
     representedModel: boundary.representedModel,
     zone: boundary.zone,
     domains: boundary.domains,
@@ -345,6 +356,7 @@ function extractStructureComponent(component: MonolithicComponent): StructureCom
     classData: component.classData,
     controls: component.controls,
     dataItemIds: component.dataItemIds,
+    dataItemLinkValues: component.dataItemLinkValues,
     representedModel: component.representedModel,
     // First-class asset-context flag — must ride the forward conversion or the
     // round-trip flips true→false (splitToMonolithic emits a definite boolean),
@@ -453,6 +465,7 @@ function injectAttributesBoundary(
     attributes: boundaryAttrs?.attributes,
     controls: boundary.controls,
     dataItemIds: boundary.dataItemIds,
+    dataItemLinkValues: boundary.dataItemLinkValues,
     representedModel: boundary.representedModel,
     zone: boundary.zone,
     domains: boundary.domains,
@@ -474,6 +487,7 @@ function injectAttributesBoundary(
         attributes: componentAttrs?.attributes,
         controls: c.controls,
         dataItemIds: c.dataItemIds,
+        dataItemLinkValues: c.dataItemLinkValues,
         representedModel: c.representedModel,
         // crownJewel is a first-class structure field (structure.json), mirroring
         // the platform Component.crownJewel. A definite boolean lets the push apply

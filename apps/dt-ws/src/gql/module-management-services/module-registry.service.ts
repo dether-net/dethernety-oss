@@ -3,11 +3,28 @@ import { ConfigService } from '@nestjs/config';
 import * as fs from 'fs/promises';
 import * as fsSync from 'fs';
 import * as path from 'path';
-import { DTModule, DTMetadata, ModuleResolverContext, ResolverMap, deriveClassId, ClassKind } from '@dethernety/dt-module';
+import {
+  AttributeContributions,
+  DTModule,
+  DTMetadata,
+  ModuleResolverContext,
+  ResolverMap,
+  deriveClassId,
+  ClassKind,
+} from '@dethernety/dt-module';
 import { parse, Kind, type DocumentNode, type DirectiveDefinitionNode, type ObjectTypeDefinitionNode } from 'graphql';
 import { safeErrorMessage } from '../../common/utils/safe-error-message';
 import { DatabaseService } from '../../database/database.service';
 import { ModuleManagementService } from './module-management.service';
+import {
+  LinkItemField,
+  linkItemFieldContributions,
+  LinkFieldContribution,
+  linkFieldContributions,
+  snapshotAnswer,
+  validateContributions,
+} from './attribute-contributions';
+import { TemplateCacheService } from '../services/template-cache.service';
 import { GqlConfig } from '../gql.config';
 import { extractDeclaredFields } from '../utils/sdl-parser';
 import {
@@ -42,12 +59,20 @@ export class ModuleRegistryService implements OnModuleInit {
   private customModules = new Map<string, ModuleEntry>();
   private readonly config: GqlConfig;
   private readonly allowedModules: Set<string>;
+  /** Each module's last answer to `getAttributeContributions`, as a copy, before validation. */
+  private readonly contributionAnswers = new Map<string, unknown>();
+  /** The answers that passed validation together, in prefix order. */
+  private acceptedContributions: readonly AttributeContributions[] = Object.freeze([]);
+  /** The accepted link contributions as they are served, recomputed with the accepted answers. */
+  private linkFields: readonly LinkFieldContribution[] = Object.freeze([]);
+  private linkItemFields: readonly LinkItemField[] = Object.freeze([]);
 
   constructor(
     @Inject('NEO4J_DRIVER') private readonly neo4jDriver: any,
     private readonly moduleManagementService: ModuleManagementService,
     private readonly configService: ConfigService,
     private readonly databaseService: DatabaseService,
+    private readonly templateCache: TemplateCacheService,
   ) {
     this.config = this.configService.get<GqlConfig>('gql')!;
     this.allowedModules = new Set(this.config.allowedModules.map(m => m.toLowerCase()));
@@ -779,6 +804,11 @@ export class ModuleRegistryService implements OnModuleInit {
         }
       }
 
+      await Promise.all(
+        Array.from(this.customModules, ([name, entry]) => this.collectContributions(name, entry.instance)),
+      );
+      this.applyContributions();
+
       this.logger.log('Module loading completed', {
         totalAttempted: loadedCount + failedCount,
         successfullyLoaded: loadedCount,
@@ -881,6 +911,13 @@ export class ModuleRegistryService implements OnModuleInit {
 
               this.customModules.set(moduleName, moduleEntry);
 
+              // A reloaded module can change its fields, or start or stop sharing a prefix, and its
+              // fields appear in other modules' classes: validate the whole set again and clear the
+              // whole template cache.
+              await this.collectContributions(moduleName, loadResult.module!);
+              this.applyContributions();
+              this.templateCache.clear();
+
               this.logger.log('Module reloaded successfully', {
                 moduleName,
                 version: loadResult.metadata.version,
@@ -961,6 +998,75 @@ export class ModuleRegistryService implements OnModuleInit {
       });
       return false;
     }
+  }
+
+  /**
+   * The attribute contributions accepted from the loaded modules, in prefix order and deeply frozen. A module whose
+   * answer failed validation, or that shares its prefix with another, contributes nothing.
+   */
+  getAttributeContributions(): readonly AttributeContributions[] {
+    return this.acceptedContributions;
+  }
+
+  /**
+   * The link-field contributions of the accepted answers, in prefix order, each with the platform's guide sentence
+   * appended, deeply frozen. Served as they are by `linkFieldContributions`.
+   */
+  getLinkFieldContributions(): readonly LinkFieldContribution[] {
+    return this.linkFields;
+  }
+
+  /**
+   * The data item fields the holding views show, from the accepted answers' `holdingFields` contributions: each with
+   * its schema and its contribution's category label, in prefix and declaration order, deeply frozen.
+   */
+  getLinkItemFields(): readonly LinkItemField[] {
+    return this.linkItemFields;
+  }
+
+  /**
+   * Asks one module for its attribute contributions and keeps a copy of the answer, or none. A throw, a rejection, a
+   * value that is not plain data, or no answer within the module load timeout is logged and leaves the module without
+   * contributions; the module itself stays loaded and healthy. An answer that arrives after the timeout is ignored.
+   */
+  private async collectContributions(moduleName: string, instance: DTModule): Promise<void> {
+    this.contributionAnswers.delete(moduleName);
+    if (typeof instance?.getAttributeContributions !== 'function') return;
+
+    const timeoutMs = this.config.moduleLoadTimeout;
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      const answer = await Promise.race([
+        Promise.resolve().then(() => instance.getAttributeContributions!()),
+        new Promise<never>((_resolve, reject) => {
+          timer = setTimeout(() => reject(new Error(`no answer within ${timeoutMs} ms`)), timeoutMs);
+        }),
+      ]);
+      const snapshot = snapshotAnswer(answer);
+      if ('reason' in snapshot) {
+        this.logger.warn('Attribute contributions rejected', { moduleName, reason: snapshot.reason });
+        return;
+      }
+      this.contributionAnswers.set(moduleName, snapshot.answer);
+    } catch (error) {
+      this.logger.warn('Attribute contributions rejected', {
+        moduleName,
+        reason: `the hook failed: ${safeErrorMessage(error)}`,
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /** Validates every collected answer together and installs what passes; logs each module that does not. */
+  private applyContributions(): void {
+    const { accepted, rejected } = validateContributions(this.contributionAnswers);
+    for (const rejection of rejected) {
+      this.logger.warn('Attribute contributions rejected', rejection);
+    }
+    this.acceptedContributions = accepted;
+    this.linkFields = linkFieldContributions(accepted);
+    this.linkItemFields = linkItemFieldContributions(accepted);
   }
 
   /**

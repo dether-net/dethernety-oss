@@ -6,6 +6,7 @@
   import { getPageDisplayName } from '@/utils/dataFlowUtils'
   import { useFlowStore } from '@/stores/flowStore'
   import type { UISchemaElement } from '@jsonforms/core'
+  import UnsavedChangesPrompt from '@/components/Dialogs/General/UnsavedChangesPrompt.vue'
 
   interface Props {
     itemId: string | null;
@@ -84,6 +85,16 @@
     } else {
       filteredGuide.value = null
     }
+  }
+
+  /** The schema's title for a guide entry's field, when it has one: a field's own name may be a prefixed key. */
+  const guideTitle = (optionName: string): string | null => {
+    const properties = (props.attributesSchema as { properties?: unknown } | null)?.properties
+    if (typeof properties !== 'object' || properties === null || !Object.hasOwn(properties, optionName)) return null
+    const property: unknown = (properties as Record<string, unknown>)[optionName]
+    if (typeof property !== 'object' || property === null) return null
+    const title: unknown = (property as { title?: unknown }).title
+    return typeof title === 'string' && title.trim() !== '' ? title : null
   }
 
   // Panel opened handler
@@ -313,7 +324,8 @@
                               @add:issue="onAddIssue"
                               @copy:issue="onCopyToIssue"
                             />
-                            <span class="ml-2 text-body-large text-capitalize text-wrap">{{ item.option_name.replaceAll('_', ' ') }}</span>
+                            <span v-if="guideTitle(item.option_name)" class="ml-2 text-body-large text-wrap">{{ guideTitle(item.option_name) }}</span>
+                            <span v-else class="ml-2 text-body-large text-capitalize text-wrap">{{ item.option_name.replaceAll('_', ' ') }}</span>
                           </div>
                         </v-sheet>
                       </v-card-title>
@@ -400,59 +412,13 @@
     @cancel:issue="onIssueDialogClosed"
     @issue:added="onIssueAdded"
   />
-  <v-dialog
-    v-model="showDiscardAttributesDialog"
-    max-width="500"
-    persistent
-  >
-    <v-card class="pa-0 ma-0 rounded-lg">
-      <v-card-title class="pa-0">
-        <v-sheet class="pa-2 ma-0 text-body-large d-flex flex-row justify-space-between" color="primary" density="compact" variant="plain">
-          <div>
-            <v-icon color="foreground" icon="mdi-pencil-off-outline" size="small" />
-            <span class="ml-2 text-body-large">Unsaved attribute changes</span>
-          </div>
-          <v-btn
-            color="foreground"
-            icon="mdi-close"
-            size="medium"
-            variant="text"
-            @click="onDiscardAttributesCanceled"
-          />
-        </v-sheet>
-      </v-card-title>
-      <v-card-text class="pa-0 px-5 pt-5 ma-2">
-        <span class="text-body-large">You have unsaved attribute changes. Save them, discard them, or keep editing?</span>
-      </v-card-text>
-      <v-card-actions class="py-6 px-6 d-flex justify-end flex-wrap">
-        <v-btn
-          class="mr-2"
-          color="grey"
-          variant="text"
-          @click="onDiscardAttributesCanceled"
-        >
-          Keep Editing
-        </v-btn>
-        <v-btn
-          class="mr-2"
-          color="warning"
-          prepend-icon="mdi-close-circle-outline"
-          variant="text"
-          @click="onDiscardAttributesConfirmed"
-        >
-          Discard
-        </v-btn>
-        <v-btn
-          color="success"
-          prepend-icon="mdi-content-save-outline"
-          variant="outlined"
-          @click="onSaveAndClose"
-        >
-          Save &amp; Close
-        </v-btn>
-      </v-card-actions>
-    </v-card>
-  </v-dialog>
+  <UnsavedChangesPrompt
+    :show="showDiscardAttributesDialog"
+    changes="attribute changes"
+    @discard="onDiscardAttributesConfirmed"
+    @keep-editing="onDiscardAttributesCanceled"
+    @save-and-close="onSaveAndClose"
+  />
 </template>
 
 <style scoped>

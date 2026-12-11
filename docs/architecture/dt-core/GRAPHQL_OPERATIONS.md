@@ -9,6 +9,7 @@
 - [DtBoundary](#dtboundary)
 - [DtDataflow](#dtdataflow)
 - [DtDataItem](#dtdataitem)
+- [DtLinkValues](#dtlinkvalues)
 - [DtClass](#dtclass)
 - [DtModule](#dtmodule)
 - [DtClassIdentity](#dtclassidentity)
@@ -123,6 +124,8 @@ as the `{ id, name }` objects the platform returns, and map objects to their ids
 sees them: the builder drops every entry that is not a string with something other than whitespace
 in it, so a whole-list replace left with nothing usable would disconnect every control the item has.
 
+**A `dataItems` link can carry values.** Modules can record values on the `HANDLES` edge from a component or a boundary to a data item (see [Link Values](../backend/LLD/LINK_VALUES.md)). A delta leaves an unchanged link's edge, and so its values, in place. A replace disconnects every edge and connects fresh ones that carry no values. That is why the editor and `DtUpdate` send an existing element's `dataItems` with its baseline.
+
 The replace shape's `disconnect` stays **unconditional** on purpose: `connect` compiles to a bare
 relationship `CREATE`, so a disconnect that spared the incoming ids would re-create every
 already-attached pair — one extra parallel edge per element per save. It is safe because the translator
@@ -193,9 +196,9 @@ one operand per id, since each carries its own edge properties.
 │  │  │DtCounter.│  │DtClassId.│  │ DtMitre  │  │DtCtrlLib.│         │   │
 │  │  └──────────┘  └──────────┘  └──────────┘  └──────────┘         │   │
 │  │                                                                 │   │
-│  │  ┌──────────┐                                                   │   │
-│  │  │DtMitreAtl│                                                   │   │
-│  │  └──────────┘                                                   │   │
+│  │  ┌──────────┐  ┌──────────┐                                     │   │
+│  │  │DtMitreAtl│  │DtLinkVal.│                                     │   │
+│  │  └──────────┘  └──────────┘                                     │   │
 │  │                                                                 │   │
 │  └─────────────────────────────────────────────────────────────────┘   │
 │                                                                        │
@@ -205,7 +208,7 @@ one operand per id, since each carries its own edge properties.
 `DtExport` and `DtImport` appear above to place them in the hierarchy, but they — together with
 `DtUpdate` and the `*Split` siblings of all three — are the model file round-trip and are documented in
 [Import & Export](./IMPORT_EXPORT.md) rather than here. `DtControlLibrary` (`DtCtrlLib.` above) has no
-section in this document yet. `DtMitreAt.` is `DtMitreAttack` and `DtMitreAtl` is `DtMitreAtlas`.
+section in this document yet. `DtMitreAt.` is `DtMitreAttack`, `DtMitreAtl` is `DtMitreAtlas`, and `DtLinkVal.` is `DtLinkValues`.
 
 ---
 
@@ -544,6 +547,43 @@ Manages data classification entities.
 > `Control[]`. A client cache that replaces a data item wholesale with whatever a response returned
 > would otherwise strip the item's controls whenever the response came from a selection that left the
 > field out — an element save returns its data items too.
+
+---
+
+## DtLinkValues
+
+**Source:** `packages/dt-core/src/dt-link-values/`
+
+Reads and writes **link values**: the values of the link fields modules declare on a **holding**, one link between a holder (a component or a boundary) and a data item. The platform side, the rules and the refusal codes are in [Link Values](../backend/LLD/LINK_VALUES.md). The contract a module declares the fields with is in [DTModule Interface → Link fields](../modules/DT_MODULE_INTERFACE.md#link-fields).
+
+### Methods
+
+| Method | Description | Parameters | Returns |
+|--------|-------------|------------|---------|
+| `getLinkFieldContributions` | The link fields of the loaded modules, as served (`linkFieldContributions`) | — | `Promise<LinkFieldContributionEntry[]>` |
+| `getLinkValues` | Every holding of the model, or of one holder, each read as one value per key, with its recorded times, conflicts and edge count (`linkValues`) | `modelId, holderId?` | `Promise<LinkValue[]>` |
+| `getLinkItemFieldValues` | The data item fields the holding views show, and each classified item's values of them (`linkItemFieldValues`) | `modelId` | `Promise<LinkItemFieldValues>` |
+| `setLinkValues` | Sets or clears values on many links, in requests of at most 500 links and 900,000 bytes, sent one after another (`setLinkValues`) | `modelId, links: LinkValuesEntry[]` | `Promise<LinkValuesRunResult>` |
+
+The three reads use `fetchPolicy: 'network-only'`. `setLinkValues` sends each request with no deduplication and without its variables in a failure's log line, so no value is logged.
+
+`LinkValuesRunResult` is `{ written, refused, unsent, stopCode? }`:
+- **`refused`:** each refused link by its index in the caller's list, with its ids, its code and its keys. A link refused for several reasons appears once per reason.
+- **`unsent`:** the indexes of links neither written nor refused (see rules 3–5 below).
+
+**Sending rules.**
+
+1. **Before sending,** a holding given twice is refused (`DUPLICATE_PAIR`), and so is a link too large for any request (`TOO_LARGE`).
+2. **Requests.** The rest go in requests of at most 500 links and 900,000 bytes, sent one after another.
+3. **Partial refusals.** The platform writes each request all or nothing. So when it refuses some links of a request, those are recorded as refused, and the rest of the request is sent again without them, at most twice. If the second resend is refused in part too, the links left after taking out the refused ones are unsent.
+4. **A request refused as a whole** (a refusal at index `-1`, or at an index outside the request) leaves its links unsent, and the run goes on with the next request.
+5. **A request that fails,** or answers with an error and no refusals, stops the run. Its links and every later request's links are unsent, and `stopCode` holds the platform's error code when it answered with one.
+
+The model file's values go through the same method; see [Import/Export → Link Values](./IMPORT_EXPORT.md#link-values).
+
+### GraphQL Definitions
+
+`GET_LINK_FIELD_CONTRIBUTIONS`, `GET_LINK_VALUES`, `GET_LINK_ITEM_FIELD_VALUES` and `SET_LINK_VALUES`, in `dt-link-values-gql.ts`.
 
 ---
 

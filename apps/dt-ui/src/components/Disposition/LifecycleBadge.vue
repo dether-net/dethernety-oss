@@ -14,8 +14,10 @@
   interface Props {
     item: DispositionableFinding
     findingType: FindingType
+    /** On a one-line row, beside the name: no top margin, which sets it apart only when stacked under the name. */
+    inline?: boolean
   }
-  const props = defineProps<Props>()
+  const props = withDefaults(defineProps<Props>(), { inline: false })
   const badge = computed(() => lifecycleBadgeFor(props.item, props.findingType))
 </script>
 
@@ -24,7 +26,7 @@
     v-if="badge"
     role="img"
     :aria-label="`Lifecycle: ${badge.text}`"
-    class="mt-1"
+    :class="{ 'mt-1': !inline }"
   >
     <v-chip size="x-small" :color="badge.color || undefined" :variant="badge.variant">
       {{ badge.text }}

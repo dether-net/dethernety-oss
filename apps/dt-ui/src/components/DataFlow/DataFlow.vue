@@ -11,11 +11,12 @@
     VueFlow,
   } from '@vue-flow/core'
   import { getId, getNewName, nodeTypes, useDragAndDrop } from '@/utils/dataFlowUtils'
-  import { resolveEditorLink, type EditorLinkTarget, type SettingsTab } from '@/utils/editorLink'
+  import { BACK_FOCUS, resolveBackLink, resolveDataLink, resolveEditorLink, resolveHoldingsLink } from '@/utils/editorLink'
+  import type { BackLink, DataLinkRequest, EditorLinkTarget, HoldingsView, SettingsTab } from '@/utils/editorLink'
   import { FLOW_ARROW_IN, FLOW_ARROW_OUT, neighbourhood, neighbourhoodCss, searchCss } from '@/utils/flowNeighbourhood'
   import type { CanvasSearchResult } from '@/utils/flowSearch'
   import CanvasSearch from '@/components/DataFlow/CanvasSearch.vue'
-  import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
+  import { useRoute, useRouter } from 'vue-router'
 
   import { useFlowStore, crownJewelClass } from '@/stores/flowStore'
   import DataFlowBackground from '@/components/DataFlow/DataFlowBackground.vue'
@@ -26,7 +27,10 @@
   import ConfirmDeleteDialog from '@/components/Dialogs/General/ConfirmDeleteDialog.vue'
   import ConfirmEdgeRerouteDialog from '@/components/Dialogs/DataFlow/ConfirmEdgeRerouteDialog.vue'
   import ModelDialog from '@/components/Dialogs/Model/ModelDialog.vue'
+  import LinkValuesOverviewDialog from '@/components/DataFlow/LinkValuesOverviewDialog.vue'
+  import LinkBackButton from '@/components/Dialogs/General/LinkBackButton.vue'
   import { useRecentModels } from '@/composables/useRecentModels'
+  import { leaveTo, useLinkLeaveGuard } from '@/composables/useLinkLeaveGuard'
 
   interface SnackBar {
     show: boolean;
@@ -81,13 +85,77 @@
   const route = useRoute()
   const modelId = ref<string | null>(route.query.id as string | null)
   // An editor link: `&element=<id>` selects and centres that element once the model has loaded, `&tab=<name>` also opens
-  // its settings on that tab. Read once, like the model id, and applied to the first load of that model only.
-  const pendingLink = { element: route.query.element, tab: route.query.tab }
+  // its settings on that tab, and the link value parameters land on a holder's Data tab (and the expanded view on it).
+  // Read once, like the model id, and applied to the first load of that model only: a later change of the query that
+  // keeps the model applies nothing.
+  const pendingLink = {
+    element: route.query.element,
+    tab: route.query.tab,
+    dataFilter: route.query.dataFilter,
+    dataItem: route.query.dataItem,
+    linkItem: route.query.linkItem,
+    linkFilter: route.query.linkFilter,
+    view: route.query.view,
+    group: route.query.group,
+  }
   const linkedModelId = modelId.value
   let linkApplied = false
   const requestedTab = ref<SettingsTab | null>(null)
+  // What the link asks of a holder's Data tab: a new object for every link; cleared once the settings window took it.
+  const requestedData = ref<DataLinkRequest | null>(null)
   const showModelDialog = ref(false)
+  const showHoldings = ref(false)
+  // What a link or a return asks of the Data holdings dialog it opens: set by openHoldingsLink, and cleared when the
+  // rail opens it and by openModel, so the rail opens it with the default view.
+  const holdingsLink = ref<{ initialView: HoldingsView, back?: BackLink, landing: boolean } | null>(null)
+  // The Data holdings view as it was when a holder's name was followed: "Back to Data holdings" opens it so again.
+  const returnView = ref<HoldingsView | null>(null)
   const router = useRouter()
+
+  // THE WAY BACK to the module view the link came from. Resolved now, whatever the model does. It shows in one place:
+  // in a view that carries it while one is open with it (`backCarried`), else in its own snackbar, once the link has
+  // settled (the latest load ended, or there is no model to load). Only the snackbar's dismiss ends it. While a leave a
+  // view started is under way it shows nowhere, so it does not flash up between the view's close and the leave; a
+  // leave that fails or is cancelled gives it back.
+  const backLink = resolveBackLink(route.query.back, to => router.resolve(to))
+  // The expanded view says when it carries Back (through the settings window); the Data holdings dialog carries it
+  // whenever it is open with it, which this component knows itself.
+  const backCarriedByExpanded = ref(false)
+  const backCarriedByHoldings = computed(() => showHoldings.value && !!holdingsLink.value?.back)
+  const backCarried = computed(() => backCarriedByExpanded.value || backCarriedByHoldings.value)
+  const backDismissed = ref(false)
+  const backSettled = ref(false)
+  const backLeaving = ref(false)
+  // What the landing could not do, said beside Back while Back is there to show, so two snackbars never meet at the top.
+  const backNote = ref('')
+  // The way back to the module page, while it is offered; the snackbar also holds the way back to Data holdings.
+  const routeBackOffered = computed(() => !!backLink && !backDismissed.value)
+  const backShown = computed(() => (routeBackOffered.value || !!returnView.value) &&
+    backSettled.value && !backCarried.value && !backLeaving.value)
+  // True when it started the leave: the way-back button takes no second press until the leave has ended.
+  const goBack = (): boolean => {
+    if (!backLink) return false
+    leaveTo(router, backLink)
+    return true
+  }
+  // The leave is over once it failed, or once it ended in the editor still (browser Back or Forward to another model,
+  // which keeps this component): only a leave out of the editor ends the visit, and with it the way back.
+  const removeLeaveFailure = router.afterEach((to, _from, failure) => {
+    if (failure || to.path === '/dataflow') backLeaving.value = false
+  })
+  const removeLeaveError = router.onError(() => { backLeaving.value = false })
+  onBeforeUnmount(() => {
+    removeLeaveFailure()
+    removeLeaveError()
+  })
+  // Each load counts; only the settle of the latest one shows Back, so an overtaken load never shows it over the next.
+  let loadSeq = 0
+  // What a link opened, said once to a screen reader, from the names the model gives. For a link that asks for the
+  // expanded view, it is said once where Back is known: in that view's header once it carries it, at the top right
+  // once the landing says the view will not open.
+  const linkLive = ref('')
+  let liveAwaiting: { opened: string, inView: string } | null = null
+  const flowRoot = ref<HTMLElement | null>(null)
   const flowStore = useFlowStore()
   const attrs = useAttrs()
 
@@ -172,12 +240,7 @@
   }
 
   const onSearchPick = (result: CanvasSearchResult) => {
-    const target = resolveEditorLink({ element: result.id }, {
-      nodes: flowStore.nodes,
-      edges: flowStore.edges,
-      defaultBoundary: flowStore.defaultBoundary,
-      defaultBoundaryId: flowStore.defaultBoundaryId,
-    })
+    const target = resolveEditorLink({ element: result.id }, loadedModel())
     if (target) selectAndFrame(target)
   }
   const snackBar = ref<SnackBar>({ show: false, message: '', color: '' })
@@ -191,6 +254,7 @@
   // fitView centers on real dimensions rather than zero-sized placeholders.
   const loadAndFrame = async (model: string) => {
     isCanvasLoading.value = true
+    const seq = ++loadSeq
     let loaded = false
     try {
       // null when a newer load overtook this one
@@ -204,34 +268,167 @@
           linkApplied = true
           if (loaded) applyEditorLink()
         }
+        if (seq === loadSeq) backSettled.value = true
         isCanvasLoading.value = false
       }, 100)
     }
   }
 
+  /** The loaded model, as the link resolvers read it. */
+  const loadedModel = () => ({
+    nodes: flowStore.nodes,
+    edges: flowStore.edges,
+    defaultBoundary: flowStore.defaultBoundary,
+    defaultBoundaryId: flowStore.defaultBoundaryId,
+  })
   // Runs in loadAndFrame's settle timer, after the whole-model frame and before the overlay lifts, so the frame never
   // visibly jumps. Only against what that load of the linked model put in the store.
   const applyEditorLink = () => {
     if (flowStore.modelId !== linkedModelId) return
-    const link = resolveEditorLink(pendingLink, {
-      nodes: flowStore.nodes,
-      edges: flowStore.edges,
-      defaultBoundary: flowStore.defaultBoundary,
-      defaultBoundaryId: flowStore.defaultBoundaryId,
-    })
+    const link = resolveEditorLink(pendingLink, loadedModel())
     if (!link) {
+      // No element: Data holdings, when the link asks for it; said once the dialog knows what became of the ask.
+      const holdings = resolveHoldingsLink(pendingLink)
+      if (holdings) {
+        openHoldingsLink({ notRecorded: holdings.filter === 'not-recorded', group: holdings.group }, true)
+        return
+      }
       // A link to an element the model no longer has (deleted, or re-created under a new id) says so, rather than
       // looking like a link that did nothing.
-      if (typeof pendingLink.element === 'string' && pendingLink.element) {
-        snackBar.value = { show: true, message: 'The linked element is not in this model.', color: 'warning' }
-      }
+      if (typeof pendingLink.element === 'string' && pendingLink.element) sayLanding('The linked element is not in this model.')
       return
     }
     selectAndFrame(link)
+    const data = resolveDataLink(pendingLink, link)
+    if (data) {
+      // Named as the model names the holder: the element found, never the link's own text.
+      const label = (link.item as Node).data?.label
+      const holder = typeof label === 'string' && label !== '' ? label : 'this element'
+      if (data.missingItem) sayLanding(`The linked data item is no longer on ${holder}.`)
+      const opensView = !!data.linkItem || !!data.linkFilter
+      // The request carries the Data tab itself: no loose tab request beside it, which would land on whatever element
+      // is selected if the settings window snapped the selection back.
+      requestedData.value = { ...data, back: opensView && backLink ? backLink : undefined }
+      if (!backLink) linkLive.value = `Opened ${holder}’s Data tab.`
+      else if (opensView) liveAwaiting = { opened: `Opened ${holder}’s Data tab from ${backLink.title}`, inView: 'Back is in the expanded view’s header.' }
+      else linkLive.value = `Opened ${holder}’s Data tab from ${backLink.title}. Back is at the top right.`
+      openSettings.value = true
+      return
+    }
     if (link.tab) {
       requestedTab.value = link.tab
       openSettings.value = true
     }
+  }
+  // The asked-for view has opened with Back, or will not open: the landing line says where Back is.
+  const sayWhereBackIs = (inView: boolean) => {
+    const awaiting = liveAwaiting
+    if (!awaiting) return
+    liveAwaiting = null
+    linkLive.value = `${awaiting.opened}. ${inView ? awaiting.inView : 'Back is at the top right.'}`
+  }
+  const onBackCarried = (carried: boolean) => {
+    backCarriedByExpanded.value = carried
+    if (carried) sayWhereBackIs(true)
+  }
+  const onLinkMessage = (message: string) => {
+    sayWhereBackIs(false)
+    sayLanding(message)
+  }
+
+  // DATA HOLDINGS, as a link or a return opens it, and its way to a holder.
+  const openHoldingsLink = (view: HoldingsView, landing = false) => {
+    holdingsLink.value = { initialView: view, back: routeBackOffered.value ? backLink! : undefined, landing }
+    holdingsLanding = landing
+    showHoldings.value = true
+  }
+  // From the rail: with the default view and no way back; a way back to Data holdings that was held goes.
+  const openHoldings = () => {
+    returnView.value = null
+    holdingsLink.value = null
+    showHoldings.value = true
+  }
+  // What became of a link's ask, said once it is known. The dialog says what it could not show, and carries Back
+  // while it is open with it. A dialog that closes first, or another model, ends the wait; a hop's return sets it anew.
+  let holdingsLanding = false
+  const onHoldingsLanding = (outcome: 'shown' | 'unavailable' | 'unreadable') => {
+    if (!holdingsLanding) return
+    holdingsLanding = false
+    const back = holdingsLink.value?.back
+    const from = back ? ` from ${back.title}` : ''
+    const where = back ? ' Back is in its header.' : ''
+    const said = outcome === 'unavailable'
+      ? ' Data holdings are not available here.'
+      : outcome === 'unreadable' ? ' Holding details could not be read.' : ''
+    linkLive.value = `Opened Data holdings${from}.${said}${where}`
+  }
+  /** Focus on the first of these that is shown: the rail button named, the model settings button, the editor. */
+  const focusRail = async (label: string) => {
+    await nextTick()
+    const target = [label, BACK_FOCUS.modelSettingsLabel]
+      .map(name => document.querySelector<HTMLElement>(`[aria-label="${name}"]`))
+      .find((button): button is HTMLElement => !!button && shown(button))
+    ;(target ?? flowRoot.value)?.focus()
+  }
+  // The model settings are gone; focus goes to the button that opens them again.
+  const onModelDialogGone = async () => {
+    if (!showModelDialog.value) return
+    showModelDialog.value = false
+    await focusRail(BACK_FOCUS.modelSettingsLabel)
+  }
+  // Data holdings are gone; focus goes to the rail button that opens them again. A hop closes the dialog itself
+  // before the dialog says so: that close is passed by, and focus is the hop's.
+  const onHoldingsGone = async () => {
+    if (!showHoldings.value) return
+    showHoldings.value = false
+    holdingsLanding = false
+    await focusRail(BACK_FOCUS.holdingsLabel)
+  }
+  // A holder's name in the dialog: its Data tab, own items, on the item, in place. No navigation: the URL stays as it
+  // was, and no route guard runs. The view as it was is kept for "Back to Data holdings", also when the holder is gone.
+  const onOpenHolder = (target: { holderId: string, itemId?: string, view: HoldingsView }) => {
+    showHoldings.value = false
+    returnView.value = target.view
+    const link = resolveEditorLink({ element: target.holderId }, loadedModel())
+    if (!link) {
+      sayLanding('The linked element is not in this model.')
+      void focusRail(BACK_FOCUS.holdingsLabel)
+      return
+    }
+    selectAndFrame(link)
+    const data = resolveDataLink({ dataFilter: 'own', dataItem: target.itemId }, link)
+    if (data) {
+      requestedData.value = { ...data, missingItem: false }
+      openSettings.value = true
+    }
+    const label = (link.item as Node).data?.label
+    linkLive.value = `Opened ${typeof label === 'string' && label !== '' ? label : 'this element'}’s Data tab. Back to Data holdings is at the top right.`
+  }
+  // "Back to Data holdings": the dialog again, its view as it was; no route change.
+  const backToHoldings = () => {
+    const view = returnView.value
+    if (!view) return
+    returnView.value = null
+    openHoldingsLink(view)
+  }
+  // What a landing could not do: beside Back while Back is there to show, else in the shared snackbar.
+  const sayLanding = (message: string) => {
+    if (routeBackOffered.value && !backCarried.value) backNote.value = message
+    else snackBar.value = { show: true, message, color: 'warning' }
+  }
+  // Dismissed, Back is gone for this visit; focus goes where the person was working, never to the page: the first of
+  // BACK_FOCUS's elements that is shown (a window item keeps a tab it showed mounted, hidden), else the editor itself.
+  const shown = (element: HTMLElement): boolean =>
+    typeof element.checkVisibility === 'function' ? element.checkVisibility() : element.offsetParent !== null
+  const dismissBack = async () => {
+    backDismissed.value = true
+    backNote.value = ''
+    returnView.value = null
+    await nextTick()
+    const target = [`.${BACK_FOCUS.dataTabClass}`, `.${BACK_FOCUS.settingsClass}`, `[aria-label="${BACK_FOCUS.modelSettingsLabel}"]`]
+      .flatMap(selector => [...document.querySelectorAll<HTMLElement>(selector)])
+      .find(shown)
+    ;(target ?? flowRoot.value)?.focus()
   }
 
   const modelName = ref<string | null>(null)
@@ -400,6 +597,7 @@
     } else {
       // Empty editor (no model in the route) — nothing to load, reveal the canvas.
       isCanvasLoading.value = false
+      backSettled.value = true
     }
   })
 
@@ -428,7 +626,9 @@
 
   onNodeDoubleClick(() => { openSettings.value = true })
   onEdgeDoubleClick(() => { openSettings.value = true })
-  onBeforeRouteLeave(() => { flowStore.resetStore() })
+  // The one leave guard: an open link view with unsaved values is asked first, and the model is cleared only once the
+  // leave goes ahead.
+  useLinkLeaveGuard(() => { flowStore.resetStore() })
 
   onNodesChange(async changes => {
     const nextChanges = []
@@ -663,6 +863,11 @@
     freshlyCreatedId.value = null
     // A search typed against the previous model would light the new one's matches for a query no one typed there.
     searchOpen.value = false
+    // The way back to Data holdings was the previous model's, and so was what a link asked of its dialog.
+    returnView.value = null
+    holdingsLink.value = null
+    holdingsLanding = false
+    showHoldings.value = false
     flowStore.resetStore()
     loadAndFrame(updatedModelId)
     flowStore.fetchControls()
@@ -681,7 +886,10 @@
     })
   }
 
-  const editModel = () => { showModelDialog.value = true }
+  // The model's settings; a way back to Data holdings that is held stays.
+  const editModel = () => {
+    showModelDialog.value = true
+  }
 
   const onSaveModel = (success: boolean, error: string | undefined) => {
     snackBar.value = {
@@ -690,7 +898,7 @@
       message: success ? 'Model saved' : error ? error : 'Failed to save model',
       color: success ? 'success' : 'error',
     }
-    showModelDialog.value = false
+    void onModelDialogGone()
     if (modelId.value) {
       const currentId = modelId.value
       flowStore.fetchData({ model: currentId })
@@ -780,7 +988,7 @@
   <!-- eslint-disable vue/attribute-hyphenation -->
   <!-- eslint-disable vue/no-lone-template -->
   <!-- eslint-disable vue/v-on-event-hyphenation -->
-  <div class="data-flow-root dnd-flow" v-bind="attrs" @drop="onCanvasDrop">
+  <div ref="flowRoot" class="data-flow-root dnd-flow" tabindex="-1" v-bind="attrs" @drop="onCanvasDrop">
     <VueFlow
       :apply-default="false"
       class="vue-flow"
@@ -807,6 +1015,8 @@
       <DataFlowBackground
         :freshlyCreatedId="freshlyCreatedId"
         :modelId="modelId"
+        :backDismissed="backDismissed"
+        :requestedData="requestedData"
         :requestedTab="requestedTab"
         :modelName="modelName"
         :openSettings="openSettings"
@@ -819,9 +1029,14 @@
         @delete:edge="onEdgeDelete"
         @delete:node="onNodeDelete"
         @edit-model="editModel"
+        @open-holdings="openHoldings"
         @open-model="openModel"
         @open-search="openSearch"
         @redirect:issue="redirectToIssue"
+        @back-carried="onBackCarried"
+        @link-leave="backLeaving = true"
+        @link-message="onLinkMessage"
+        @requested-data-applied="requestedData = null"
         @requested-tab-applied="requestedTab = null"
         @update:open-settings="openSettings = $event"
         @update:snackBar="snackBar = $event"
@@ -931,27 +1146,83 @@
       :id="modelId ?? ''"
       :show="showModelDialog"
       :show-file-actions="false"
-      @model:closed="showModelDialog = false"
+      @model:closed="onModelDialogGone"
       @model:saved="onSaveModel"
       @redirect:issue="redirectToIssue"
+    />
+    <!-- Mounted while open, under the editor, so the editor's route guard reaches its leave check. -->
+    <LinkValuesOverviewDialog
+      v-if="showHoldings && modelId !== null"
+      :back="holdingsLink?.back"
+      :initial-view="holdingsLink?.initialView"
+      :landing="holdingsLink?.landing ?? false"
+      :model-id="modelId ?? ''"
+      :model-name="modelName ?? ''"
+      @close="onHoldingsGone"
+      @landing="onHoldingsLanding"
+      @open-holder="onOpenHolder"
+      @redirect:issue="redirectToIssue"
+      @update:snack-bar="snackBar = $event"
     />
   </Teleport>
 
   <v-snackbar
     v-model="snackBar.show"
+    class="dt-shared-snackbar"
     :color="snackBar.color"
+    location="top"
     :timeout="5000"
-    top
   >
     {{ snackBar.message }}
   </v-snackbar>
+
+  <!-- The way back to the module view a link came from: its own state, never written by the messages above, with no
+       timeout. At the top end, left of the canvas sidebar, clear of the settings window and of the Undo snackbars at
+       the bottom. What the landing could not do is its second line. -->
+  <v-snackbar
+    class="dt-back-snackbar"
+    content-class="dt-back-snackbar-content"
+    location="top end"
+    :model-value="backShown"
+    :timeout="-1"
+  >
+    <span class="dt-back-text">Opened from {{ routeBackOffered ? backLink?.title : 'Data holdings' }}</span>
+    <span v-if="backNote && routeBackOffered" class="dt-back-note d-block">{{ backNote }}</span>
+    <template #actions>
+      <v-btn v-if="returnView" class="dt-back-links" prepend-icon="mdi-table-arrow-left" variant="text" @click="backToHoldings">Back to Data holdings</v-btn>
+      <LinkBackButton v-if="routeBackOffered && backLink" :back="backLink" class="dt-back-action" :go="goBack" />
+      <v-btn aria-label="Dismiss way back" class="dt-back-dismiss" icon="mdi-close" size="small" variant="text" @click="dismissBack" />
+    </template>
+  </v-snackbar>
+  <!-- Always there, so a screen reader hears each landing as it is written. -->
+  <span aria-live="polite" class="dt-link-live dt-sr">{{ linkLive }}</span>
 </template>
 
 <style>
   @import '@/components/DataFlow/Style/main.css';
+
+  /* The Back snackbar keeps to the left of the canvas sidebar: its top offset is the sidebar's, and its end margin
+     clears the sidebar's width and offset. Unscoped: the snackbar's content is teleported out of this component. */
+  .v-snackbar .dt-back-snackbar-content {
+    margin-top: var(--dt-sidebar-top);
+    margin-inline-end: calc(var(--dt-sidebar-right) + var(--dt-sidebar-width) + 12px);
+  }
+  /* Read by a screen reader, not shown. */
+  .dt-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
 </style>
 
 <style scoped>
+/* The editor takes focus only as the last fallback after the way back is dismissed: a ring for the keyboard only. */
+.data-flow-root:focus:not(:focus-visible) {
+  outline: none;
+}
 .data-flow-root {
   width: 100%;
   height: 100%;

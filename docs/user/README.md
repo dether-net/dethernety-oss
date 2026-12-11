@@ -20,9 +20,23 @@ For platform overview, installation, and architecture, see the [main README](../
 | [Quick Start](QUICK_START.md) | Install the platform, draw a four-element model and read its first threat finding |
 | [Building Your First Model](BUILDING_YOUR_FIRST_MODEL.md) | Step-by-step tutorial for creating a threat model |
 | [Boundary Trust Zones](BOUNDARY_TRUST_ZONES.md) | Record each boundary's trust zone, domains, role, and approved channels — the declared design intent for segmentation |
-| [Component Configuration Guide](COMPONENT_CONFIGURATION_GUIDE.md) | Component setup, class assignment, and attribute configuration |
+| [Component Configuration Guide](COMPONENT_CONFIGURATION_GUIDE.md) | Component setup, class assignment, and attribute configuration; data classes, attributes and exposures |
+| [The Element Settings Window](ELEMENT_SETTINGS.md) | A tour of an element's settings: its tabs, and the Data, Controls and Exposures tables |
 | [Security Analysis Workflow](SECURITY_ANALYSIS_WORKFLOW.md) | Running analysis and interpreting results |
 | [Managing Findings](MANAGING_FINDINGS.md) | Affirming findings as confirmed live risk or muting them (not applicable, false positive, waived, superseded); the pending/confirmed/disposed lifecycle |
+
+## Data Items
+
+The data your system handles, which elements hold it, and how. See the [Data Items guide](data-items/README.md):
+
+| Guide | Description |
+|-------|-------------|
+| [Data Items](data-items/README.md) | Data items, holdings and holding details, and where to start |
+| [Add and Attach Data Items](data-items/ATTACHING_DATA_ITEMS.md) | Create a data item from an element, and attach or detach it |
+| [Edit, Classify and Delete a Data Item](data-items/EDITING_DATA_ITEMS.md) | Open a data item, change its details and class, assign controls, delete it |
+| [Record Holding Details for an Element](data-items/HOLDING_DETAILS.md) | Fill in the holding details an installed module asks for, element by element |
+| [Review and Set Holdings Across the Model](data-items/DATA_HOLDINGS.md) | Every holding of the model in one view; one value set on many at once (when an installed module adds holding details) |
+| [When a Holding Shows Two Values](data-items/CONFLICTING_VALUES.md) | Why a holding detail can disagree with itself, and how to settle it (when an installed module adds holding details) |
 
 ## Security Controls and Modules
 

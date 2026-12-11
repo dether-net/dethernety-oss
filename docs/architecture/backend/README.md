@@ -47,6 +47,7 @@ Documentation for the NestJS backend, GraphQL API, module system, and graph data
 | [Template Resolver](./LLD/TEMPLATE_RESOLVER.md) | Content management service |
 | [Issue Resolver](./LLD/ISSUE_RESOLVER.md) | External system synchronization |
 | [Set Instantiation Attributes](./LLD/SET_INSTANTIATION_ATTRIBUTES.md) | Component configuration service |
+| [Link Values](./LLD/LINK_VALUES.md) | Module-declared values on the link between a holder and a data item |
 
 ### Additional Resources
 
@@ -85,7 +86,8 @@ docs/architecture/backend/
     ├── ANALYSIS_RESOLVER.md            ← AI analysis service
     ├── TEMPLATE_RESOLVER.md            ← Template service
     ├── ISSUE_RESOLVER.md               ← Issue sync service
-    └── SET_INSTANTIATION_ATTRIBUTES.md ← Attributes service
+    ├── SET_INSTANTIATION_ATTRIBUTES.md ← Attributes service
+    └── LINK_VALUES.md                  ← Holder link values service
 ```
 
 ---

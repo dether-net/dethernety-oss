@@ -15,6 +15,7 @@ import { FindingReevaluationService } from './resolver-services/finding-reevalua
 import { DispositionResolverService } from './resolver-services/disposition-resolver.service';
 import { AnalysisResolverService } from './resolver-services/analysis-resolver.service';
 import { ReportDetailsResolverService } from './resolver-services/report-details-resolver.service';
+import { LinkValuesService } from './resolver-services/link-values.service';
 import { ModelResolverService } from './resolver-services/model-resolver.service';
 import { IssueResolverService } from './resolver-services/issue-resolver.service';
 import { MatchClassesResolverService } from './resolver-services/match-classes-resolver.service';
@@ -39,6 +40,7 @@ const resolverServiceClasses = [
   DispositionResolverService,
   AnalysisResolverService,
   ReportDetailsResolverService,
+  LinkValuesService,
   ModelResolverService,
   IssueResolverService,
   MatchClassesResolverService,

@@ -23,6 +23,14 @@ export const OPERATION_VERSION_KEY = 'dethernety_product_version';
 /** Every attribute key starting with this prefix (exact case) is reserved for platform-served fields. */
 export const RESERVED_ATTRIBUTE_PREFIX = 'dethernety_';
 
+/**
+ * Every attribute key starting with this prefix (exact case) is a field a module contributes to other modules'
+ * classes (`DTModule.getAttributeContributions`): `dtx_<prefix>_<name>`. Like the reserved prefix, the platform owns
+ * it, and no class policy is evaluated with such a key. Kept apart from {@link RESERVED_ATTRIBUTE_PREFIX}, which
+ * other packages hold copies of.
+ */
+export const CONTRIBUTED_ATTRIBUTE_PREFIX = 'dtx_';
+
 export const OPERATOR_VALUES = Object.freeze(['CUSTOMER', 'VENDOR'] as const);
 
 /** The class types that carry operation fields, and which fields each carries. */
@@ -117,33 +125,39 @@ function category(classType: OperatedClassType): Record<string, unknown> {
   return { type: 'Category', label: OPERATION_CATEGORY_LABEL[classType], elements };
 }
 
+/** Whether a uischema element is dropped, whatever it holds: the binding rule a merge walks a uischema with. */
+export type UnboundElement = (element: Record<string, unknown>) => boolean;
+
+/** The operation merge's rule: an element whose scope is not a plain chain free of reserved keys. */
+const operationUnbound: UnboundElement = (element) => 'scope' in element && !scopeMayBind(element.scope);
+
 /** A uischema element without what its options hold that may not bind. A renderer takes nested uischema from an
  * option: `detail`, or a key it builds per schema type. An element with nothing to drop is returned as it is. */
-function withoutUnboundOptions(element: Record<string, unknown>): Record<string, unknown> {
+export function withoutUnboundOptions(element: Record<string, unknown>, unbound: UnboundElement): Record<string, unknown> {
   if (!isRecord(element.options)) return element;
   const walked = Object.entries(element.options).map(
-    ([key, value]) => [key, value, isRecord(value) ? withoutUnboundElements(value) : value] as const,
+    ([key, value]) => [key, value, isRecord(value) ? withoutUnboundElements(value, unbound) : value] as const,
   );
   if (!walked.some(([, value, kept]) => kept !== value)) return element;
   const kept = walked.filter(([, value, walkedValue]) => walkedValue !== null || value === null);
   return { ...element, options: Object.fromEntries(kept.map(([key, , walkedValue]) => [key, walkedValue])) };
 }
 
-/** A uischema element without the elements whose scope may not bind, at any depth, and without the layouts that
- * held only those. `null` when nothing of it is left. Elements that hold none are returned as they are. */
-function withoutUnboundElements(element: unknown): unknown {
+/** A uischema element without the elements the rule drops, at any depth, and without the layouts that held only
+ * those. `null` when nothing of it is left. Elements that hold none are returned as they are. */
+export function withoutUnboundElements(element: unknown, unbound: UnboundElement): unknown {
   if (!isRecord(element)) return element;
-  if ('scope' in element && !scopeMayBind(element.scope)) return null;
+  if (unbound(element)) return null;
   let next = element;
   if ('elements' in element) {
     const children = element.elements;
     if (!Array.isArray(children)) return null;
-    const kept = children.map(withoutUnboundElements).filter((e) => e !== null);
+    const kept = children.map((child) => withoutUnboundElements(child, unbound)).filter((e) => e !== null);
     const changed = kept.length !== children.length || kept.some((e, i) => e !== children[i]);
     if (changed && kept.length === 0) return null;
     if (changed) next = { ...next, elements: kept };
   }
-  return withoutUnboundOptions(next);
+  return withoutUnboundOptions(next, unbound);
 }
 
 /**
@@ -164,7 +178,7 @@ export function withOperationFields(template: unknown, classType: string | undef
   const uischema = template.uischema;
   if (!isRecord(uischema)) return template;
   if (!isRecord(schema) || !isRecord(schema.properties) || uischema.type !== 'Categorization' || !Array.isArray(uischema.elements)) {
-    const kept = withoutUnboundElements(uischema) ?? { type: 'VerticalLayout', elements: [] };
+    const kept = withoutUnboundElements(uischema, operationUnbound) ?? { type: 'VerticalLayout', elements: [] };
     return kept === uischema ? template : { ...template, uischema: kept };
   }
 
@@ -173,8 +187,8 @@ export function withOperationFields(template: unknown, classType: string | undef
   if (Array.isArray(schema.required) && schema.required.some(isReserved)) {
     nextSchema.required = schema.required.filter((key) => !isReserved(key));
   }
-  const categories = uischema.elements.map(withoutUnboundElements).filter((e) => e !== null);
-  const held = withoutUnboundOptions(uischema);
+  const categories = uischema.elements.map((e) => withoutUnboundElements(e, operationUnbound)).filter((e) => e !== null);
+  const held = withoutUnboundOptions(uischema, operationUnbound);
   const { scope, ...unscoped } = held;
   const root = scopeMayBind(scope) ? held : unscoped;
   return { ...template, schema: nextSchema, uischema: { ...root, elements: [category(classType), ...categories] } };
@@ -193,10 +207,11 @@ const step = (type: string, instruction: string) => ({
 });
 
 /**
- * Appended to every operation-field guide entry: a tool that fills each empty field would otherwise write "unknown"
- * or a guess, which reads as an answer.
+ * Appended to every operation-field and contributed guide entry: a tool that fills each empty field would otherwise
+ * write a guess, which reads as an answer. A field that offers its own "unknown" value keeps it as a real answer, once
+ * someone has looked.
  */
-export const LEAVE_EMPTY_UNLESS_KNOWN = 'Leave this field empty unless you know the answer: never enter "unknown" or a guess.';
+export const LEAVE_EMPTY_UNLESS_KNOWN = 'Leave this field empty until you know the answer; never enter a guess.';
 
 function guideEntries(classType: OperatedClassType): Record<string, unknown>[] {
   const operator =
@@ -280,8 +295,20 @@ export function withOperationContent(kind: 'template' | 'guide', content: string
 
 // ── Evaluation input ─────────────────────────────────────────────────────────────────────────
 
-/** The attributes without any reserved key (including the flattened list forms of one). */
-export function withoutReservedAttributes(attributes: Record<string, unknown>): Record<string, unknown> {
-  if (!Object.keys(attributes).some(isReserved)) return attributes;
-  return Object.fromEntries(Object.entries(attributes).filter(([key]) => !isReserved(key)));
+const isPlatformOwned = (key: string): boolean =>
+  key.startsWith(RESERVED_ATTRIBUTE_PREFIX) || key.startsWith(CONTRIBUTED_ATTRIBUTE_PREFIX);
+
+/**
+ * The attributes without any key the platform owns, reserved `dethernety_` or contributed `dtx_` (including the
+ * flattened list forms of one).
+ */
+export function withoutPlatformAttributes(attributes: Record<string, unknown>): Record<string, unknown> {
+  if (!Object.keys(attributes).some(isPlatformOwned)) return attributes;
+  return Object.fromEntries(Object.entries(attributes).filter(([key]) => !isPlatformOwned(key)));
 }
+
+/**
+ * @deprecated Use `withoutPlatformAttributes`, the same function: it removes contributed keys as well as reserved
+ * ones, which this name does not say.
+ */
+export const withoutReservedAttributes = withoutPlatformAttributes;

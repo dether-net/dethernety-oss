@@ -8,18 +8,19 @@ import { currentUser } from './user'
 
 // The types a module author codes against.
 export type { Brand } from './brand'
-export type { DiagramOptions, DiagramResult, ModelGraph } from './diagram'
+export type { DiagramOptions, DiagramResult, FlowMark, ModelGraph } from './diagram'
 export type { ReportFileName } from './download'
 export type { FrameStrings, ReportFacts, ReportInput, ReportSection } from './frame'
 export type { ReportDetails } from './reportDetails'
 
 /**
  * The report kit modules use to build an export: `window.__HOST_DEPENDENCIES__.reporting`, and the same object from
- * `useHostContext().reporting`. `version` is raised only when a member is added, never to change one, so a module checks
- * `kit.version >= n` for the members it needs and falls back to its own export when the kit is missing or older.
+ * `useHostContext().reporting`. `version` is raised when a member, or an option of one, is added, never to change one,
+ * so a module checks `kit.version >= n` for what it needs and falls back to its own export when the kit is missing or
+ * older. Version 2 added `renderModelDiagram`'s `flowMarks`; an older kit ignores the option and draws no marks.
  */
 export interface ReportingKit {
-  version: 1
+  version: 2
   /** Text for HTML content or a quoted attribute; use it for every value a module puts in its section markup. */
   escapeHtml(text: unknown): string
   /** The signed-in user's display name; null when unknown or when only an opaque id is known. */
@@ -48,7 +49,7 @@ export interface ReportingKit {
 export function createReportingKit(brandDeps: BrandDeps = defaultBrandDeps): ReportingKit {
   const brand = createBrandSource(brandDeps)
   return Object.freeze({
-    version: 1 as const,
+    version: 2 as const,
     escapeHtml,
     currentUser,
     brand,

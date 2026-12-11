@@ -1,0 +1,691 @@
+{
+  "schema": {
+    "type": "object",
+    "properties": {
+      "object_store_holds_records": {
+        "type": "boolean",
+        "title": "Records Kept in a Cloud Object Store",
+        "description": "The business records, or an archive of them, are kept in a cloud object store such as an S3 bucket, Azure Blob container or GCS bucket. Presence discriminator: it never fires on its own; it brings the object-store public-access check into scope."
+      },
+      "block_public_access_enabled": {
+        "type": "boolean",
+        "title": "Object-Store Public Access Blocked",
+        "description": "Only relevant when the records are kept in a cloud object store. True when public access is blocked at both bucket and account level, so no public ACL or bucket policy can expose the records. False if any block setting is off or no configuration exists."
+      },
+      "external_sharing_level": {
+        "type": "string",
+        "enum": [
+          "anyone",
+          "new_and_existing_guests",
+          "existing_guests_only",
+          "internal_only"
+        ],
+        "title": "External Sharing Level of the Record Store",
+        "description": "Effective external-sharing level of the collaboration store (SharePoint/OneDrive or equivalent) holding the records, taking the more restrictive of the organisation and site settings. 'anyone' allows unauthenticated links that can be forwarded and whose access cannot be tracked; 'new_and_existing_guests' allows authenticated guests including new ones; 'existing_guests_only' allows only guests already in the directory; 'internal_only' disables external sharing."
+      },
+      "external_guests_present": {
+        "type": "boolean",
+        "title": "External Guests Have Had Access",
+        "description": "External guests (counterparties, advisers, data-room participants) have been granted access to the record store, now or in the past. This includes the case where external sharing is currently turned off, because turning it back on restores earlier guests' access. Presence discriminator: it never fires on its own; it brings the guest-expiry check into scope."
+      },
+      "guest_access_expiration_enforced": {
+        "type": "boolean",
+        "title": "Guest Access Expires Automatically",
+        "description": "Only relevant when external guests have, or have had, access to the record store. True when guest access expires automatically after a set number of days, so former counterparties do not keep access to contracts or deal rooms indefinitely. False when guests keep access until someone removes them manually."
+      },
+      "insider_exfiltration_monitoring": {
+        "type": "boolean",
+        "title": "Insider Exfiltration Monitoring Active",
+        "description": "Insider-risk monitoring covers the holders of these records and correlates exfiltration indicators (bulk repository download, printing, copy to USB or removable media, upload to personal cloud storage) with departure or HR triggers. True when such a policy is active and users are scored; false when there is no policy, or no trigger is configured so users are never scored."
+      },
+      "dlp_enforcement_mode": {
+        "type": "string",
+        "enum": [
+          "block",
+          "monitor",
+          "off"
+        ],
+        "title": "DLP Enforcement Mode",
+        "description": "Enforcement mode of the data-loss-prevention policy that targets the business records (by sensitivity label or sensitive-information type) across their egress channels (email, collaboration stores, endpoints including USB and print, personal cloud apps). 'block' = policy turned on and blocking matching egress (whether users may override a block is assessed separately); 'monitor' = policy on but only logs matches or shows policy tips or warnings, so the user can still proceed (audit-only, notify-only); 'off' = no DLP policy covers the records, or the policy is in simulation/test mode and applies no actions."
+      },
+      "label_encryption_mode": {
+        "type": "string",
+        "enum": [
+          "admin_defined_permissions",
+          "user_defined_permissions",
+          "no_encryption"
+        ],
+        "title": "Rights-Management Encryption Mode",
+        "description": "How rights-management encryption protects the records, so that protection travels with a file after it is copied off the store, inside or outside the organisation. It covers encryption applied by the records' sensitivity label and protection applied directly with rights-management templates without a label; answer for whichever protection covers the records. 'admin_defined_permissions' = an administrator assigns the permissions, scoped to named users or groups (for example 'Assign permissions now' in Microsoft Purview); 'user_defined_permissions' = the person applying the protection chooses who gets access (for example 'Let users assign permissions'); 'no_encryption' = neither a label nor a template applies access control, so a copied file is readable in clear."
+      },
+      "dlp_user_override_allowed": {
+        "type": "boolean",
+        "title": "DLP Block-With-Override Allowed",
+        "description": "True when a DLP rule protecting the business records uses 'block with override', so a user can type a business justification and send, share or copy the record anyway. For trade secrets and board material this is self-service exfiltration. Secure value: false (block without override)."
+      },
+      "dlp_locations_cover_egress_channels": {
+        "type": "boolean",
+        "title": "DLP Covers Every Egress Channel",
+        "description": "True when the DLP policy protecting the business records lists every egress channel the records can leave by as an enforced location: email, SharePoint/OneDrive/Teams sharing, endpoint devices (USB and removable media, printing, clipboard, browser upload to personal cloud storage), cloud apps, and generative-AI apps or sites. False when any channel is outside the policy's locations."
+      },
+      "sensitivity_label_applied": {
+        "type": "boolean",
+        "title": "Sensitivity Label Applied to Records",
+        "description": "The business records carry a classification / sensitivity label (ISO 27001 A.5.12/A.5.13) that is published or auto-applied to the stores holding them. False when no label exists or it is not published to those locations, leaving the records invisible to label-driven DLP, sharing and insider-risk controls."
+      },
+      "encrypted_at_rest": {
+        "type": "boolean",
+        "title": "Records Encrypted at Rest",
+        "description": "Every store holding the records (object store, file share, repository, backup target) encrypts them at rest (NIST SP 800-53 SC-28 / SC-28(1)). False when any store holding the records has no at-rest encryption. Key custody is assessed separately."
+      },
+      "least_privilege_access_reviewed": {
+        "type": "boolean",
+        "title": "Need-to-Know Access, Periodically Re-certified",
+        "description": "Access to every repository holding the records is need-to-know (no 'everyone' or other broad groups), admin accounts are separate from user accounts, third-party and guest access is scoped to role, and access is periodically re-certified with leaver and stale guest entries removed (ISO 27001 A.5.33; CISA least-privilege guidance). False when broad groups hold access, stale leaver or guest entries remain, or access has never been reviewed."
+      },
+      "rights_management_super_user_restricted": {
+        "type": "boolean",
+        "title": "Rights-Management Super-User Restricted",
+        "description": "Only relevant when rights-management encryption protects the records (label_encryption_mode is admin_defined_permissions or user_defined_permissions). True when the rights-management super-user feature, which can read, remove or change protection on all content protected for the organisation, is disabled or limited to a named discovery or recovery service account whose use is audited and which the records owner controls. False when super-user membership is broad, unreviewed or held outside the records owner's control."
+      },
+      "encryption_key_custody": {
+        "type": "string",
+        "enum": [
+          "customer_managed_key_pinned",
+          "customer_managed_key_by_reference",
+          "provider_managed_key"
+        ],
+        "title": "At-Rest Encryption Key Custody",
+        "description": "Who controls the key that encrypts the records at rest, and how the store references it (NIST SP 800-53 SC-28(3)). When several encrypted stores hold the records, answer for the one with the weakest custody; a store with no at-rest encryption is assessed by encrypted_at_rest instead. 'customer_managed_key_pinned' = a customer-managed key under the records owner's control, referenced by its immutable identifier (for example an AWS KMS key ARN, an Azure Key Vault key version identifier or a Google Cloud CMEK resource name); 'customer_managed_key_by_reference' = a customer-managed key resolved through a name or alias that can resolve outside the owner's control (for example an AWS KMS alias, which is resolved in the requester's account), so records can be encrypted under a key the owner does not hold; 'provider_managed_key' = the provider's default key (for example SSE-S3), so custody sits with the provider."
+      },
+      "record_handler_accounts_mfa_enforced": {
+        "type": "boolean",
+        "title": "MFA Enforced on Record-Handling Accounts",
+        "description": "Every account that can read, share or change these records requires multi-factor authentication, including finance and legal mailboxes, the record repositories and the finance systems. A sign-in through a legacy authentication protocol (for example IMAP, POP or basic-authentication SMTP) counts as a password-alone sign-in, so legacy authentication must be blocked for these accounts. False if any of these accounts can sign in with a password alone; a password-only finance or legal mailbox is the usual takeover route for business email compromise."
+      },
+      "records_carry_payment_details": {
+        "type": "boolean",
+        "title": "Records Carry Payment Details",
+        "description": "The records include payee, bank-account or payment details that can be changed on request, such as vendor master data, invoices or payment instructions. False for record sets with no payment data, such as board minutes, IP or legal files. Presence discriminator for the out-of-band verification check."
+      },
+      "payment_change_out_of_band_verified": {
+        "type": "boolean",
+        "title": "Payment-Detail Changes Verified Out of Band",
+        "description": "Only relevant when the records carry payment details. Every request to change bank, payee or account details in these records is checked through a second channel before it is acted on, for example a call-back to a known number. False if a change can be made on an email instruction alone."
+      },
+      "records_handled_in_email": {
+        "type": "boolean",
+        "title": "Records Handled in Email",
+        "description": "These records, or correspondence about them, pass through organisational mailboxes, such as invoices, contract negotiations and privileged legal correspondence. False for records held only in repositories or object stores and never exchanged by email. Presence discriminator for the external auto-forwarding check."
+      },
+      "external_auto_forward_blocked": {
+        "type": "boolean",
+        "title": "External Auto-Forwarding Blocked",
+        "description": "Only relevant when the records are handled in email. Mail in the mailboxes handling these records is blocked from being forwarded automatically to external recipients, through inbox rules or SMTP forwarding."
+      },
+      "worm_retention_mode": {
+        "type": "string",
+        "enum": [
+          "locked_irreversible",
+          "locked_overridable",
+          "unlocked_policy",
+          "none"
+        ],
+        "title": "Store-Level WORM Retention Mode",
+        "description": "Write-once-read-many immutability applied by the store holding the records (SEC 17a-4(f); NIST AU-9(1)/SC-28). 'locked_irreversible' = nobody, including the root or account owner, can overwrite or delete a record or shorten its retention (for example S3 Object Lock compliance mode, a locked Azure Blob time-based retention policy or a locked Google Cloud Storage bucket retention policy); 'locked_overridable' = retention holds by default, but principals holding an override permission can bypass it (for example S3 Object Lock governance mode); 'unlocked_policy' = a retention policy still in its unlocked state, which can be shortened or deleted (for example an unlocked Azure Blob immutability policy); 'none' = no store-level immutability."
+      },
+      "governance_bypass_restricted": {
+        "type": "boolean",
+        "title": "Retention Override Permission Restricted",
+        "description": "Only relevant when the store's retention can be overridden (worm_retention_mode = locked_overridable). True when no human or workload principal holds the permission to override overridable retention on the record store, so retention cannot be shortened and locked versions cannot be deleted. For example, under S3 Object Lock governance mode that permission is s3:BypassGovernanceRetention, used by sending the x-amz-bypass-governance-retention:true header, which the S3 console sends by default. False when administrators or broad roles hold the override permission."
+      },
+      "record_declaration_level": {
+        "type": "string",
+        "enum": [
+          "regulatory_record",
+          "locked_record",
+          "unlocked_record",
+          "retention_only",
+          "none"
+        ],
+        "title": "Record Declaration Level",
+        "description": "How the records are declared in the content or records-management platform (ISO 27001 A.5.33). 'regulatory_record' = the record status cannot be removed by anyone, including a global administrator, and the content cannot be edited or deleted; 'locked_record' = declared as a record and locked, so editing and deletion are blocked; 'unlocked_record' = declared as a record but unlocked, so content edits are allowed; 'retention_only' = a plain retention setting that still allows deletion and removal of the label; 'none' = not declared as records (also the answer when the records live only in an object store with no records-management layer). The Microsoft Purview records-management states (regulatory record, record locked or unlocked, retention label) are one example of these levels."
+      },
+      "integrity_verification_enabled": {
+        "type": "boolean",
+        "title": "Record Integrity Verified on Schedule",
+        "description": "The records carry tamper evidence that is checked on a defined schedule: cryptographic hashes or signatures verified against a trusted copy (NIST SP 800-53 SI-7, SI-7(6)), or an audit-trail system that can re-create the original after any change or deletion (SEC 17a-4(f) audit-trail alternative). False when records are edited or deleted in place with no integrity check or history, so a silent alteration of ledgers, contracts or audit evidence goes undetected."
+      },
+      "backup_immutability_state": {
+        "type": "string",
+        "enum": [
+          "compliance_locked",
+          "compliance_lock_in_grace_period",
+          "governance_locked",
+          "unlocked"
+        ],
+        "title": "Backup Vault Immutability State",
+        "description": "WORM state of the backup vault or backup store holding copies of the records (CISA: delete protection / object lock on backups; NIST CP-9). 'compliance_locked' = compliance-mode lock whose grace period has expired: nobody, including root, can delete recovery points or shorten retention. 'compliance_lock_in_grace_period' = compliance lock still inside its grace time, removable. 'governance_locked' = governance-mode lock that sufficiently privileged users can remove. 'unlocked' = no backup immutability. Only 'compliance_locked' is secure."
+      },
+      "backup_snapshot_sharing_restricted": {
+        "type": "boolean",
+        "title": "Backup Snapshot Sharing Restricted",
+        "description": "Recovery points / snapshots of the records cannot be shared or copied to another account outside the backup plan. False when snapshot recovery points can still be shared out, a bypass of vault-lock immutability."
+      },
+      "backup_offline_encrypted_separate": {
+        "type": "boolean",
+        "title": "Offline, Separate, Encrypted Backup Copy",
+        "description": "At least one backup copy of the records is kept offline or in a separate account/facility not reachable with production or day-to-day admin credentials, and is encrypted (NIST CP-9(3), CP-9(8); CISA 'maintain offline, encrypted backups'). False when backups live only on the same system or in the same admin domain that ransomware operators can reach."
+      },
+      "backup_restore_tested": {
+        "type": "boolean",
+        "title": "Backup Restore Tested",
+        "description": "Restoration of the records from backup is tested on a defined frequency, with dated evidence that restored items were checked for integrity (NIST CP-9(1); CISA). False when restores have never been tested or the evidence is out of date."
+      },
+      "records_exchanged_via_file_transfer_platform": {
+        "type": "boolean",
+        "title": "Records Exchanged via Internet-Facing Transfer Platform",
+        "description": "These records are sent to or received from counterparties (auditors, advisers, banks, deal parties) through an internet-facing managed file transfer platform or virtual data room, for example MOVEit Transfer. Presence discriminator: it never fires on its own; it brings the transfer-platform patching and retention checks into scope."
+      },
+      "file_transfer_platform_patched": {
+        "type": "boolean",
+        "title": "File-Transfer Platform Inventoried and Patched",
+        "description": "Only relevant when the records are exchanged through a managed file transfer platform or data room. Every internet-facing transfer platform holding the records is listed in the asset inventory, runs a vendor-supported version, and has known exploited vulnerabilities patched promptly. False if any instance is unknown, unsupported or unpatched."
+      },
+      "file_transfer_retention_minimized": {
+        "type": "boolean",
+        "title": "File-Transfer Staging Retention Minimised",
+        "description": "Only relevant when the records are exchanged through a managed file transfer platform or data room. Files staged on the transfer platform are removed automatically once delivered or after a short set period, so the platform never holds a standing archive of records; this limits what a zero-day exploit can take before a patch exists. False if transferred files stay on the platform indefinitely."
+      },
+      "access_audit_trail_enabled": {
+        "type": "boolean",
+        "title": "Record Access Audit Trail Enabled",
+        "description": "Reads, shares, downloads and permission changes on the stores holding the business records are audit-logged into a searchable trail (NIST AU-2/AU-12). Unified auditing is off by default on some SMB and trial tenants."
+      },
+      "audit_management_restricted_to_privileged_subset": {
+        "type": "boolean",
+        "title": "Audit Settings Change Restricted",
+        "description": "The audit trail for the record stores is protected from the administrators it records (NIST AU-9): only a small, named set of privileged roles can turn auditing off, shorten audit retention or delete audit records, and every such change raises an alert that someone reviews. False when any global or storage administrator can silently disable or purge the trail."
+      },
+      "retention_schedule_enforced": {
+        "type": "boolean",
+        "title": "Retention Schedule Enforced on Every Store",
+        "description": "A documented retention schedule (ISO 27001 A.5.33) is mapped onto enforced retention settings (retention labels, Object Lock defaults, immutability policies) on every store holding the records, so records cannot be destroyed before their legal keep-period. False when the schedule exists only on paper or some stores are unmapped."
+      },
+      "legal_hold_obligation_present": {
+        "type": "boolean",
+        "title": "Legal Hold Obligation Present",
+        "description": "A litigation, investigation, regulatory or audit hold duty currently applies to any of these records (a pending or reasonably anticipated matter). Presence discriminator for the legal-hold check; it never fires on its own."
+      },
+      "legal_hold_applied_when_required": {
+        "type": "boolean",
+        "title": "Legal Hold Applied and Protected",
+        "description": "Only relevant when a legal hold obligation is present. The in-scope records carry a legal hold AND the permission to place or remove holds is limited to legal/records roles. False when the hold is missing or removable by broadly permitted principals."
+      },
+      "disposition_review_with_proof": {
+        "type": "boolean",
+        "title": "Disposition Review With Proof of Disposal",
+        "description": "End-of-retention deletion goes through a disposition review (checking for holds and disputes) and leaves exportable proof of disposal. False when records are deleted automatically and silently with no review or evidence of destruction."
+      },
+      "media_sanitized_before_disposal": {
+        "type": "boolean",
+        "title": "Media Sanitised Before Disposal",
+        "description": "Media and storage that held the records are sanitised (clear, purge, cryptographic erase or destroy) to a strength matching their classification before disposal, release or reuse, and the action is recorded and verified (NIST SP 800-53 MP-6, MP-6(1); NIST SP 800-88 Rev. 2; ISO 27001 A.8.10). False when there are no sanitisation records or media is reused or resold without verified sanitisation."
+      }
+    },
+    "required": [
+      "object_store_holds_records",
+      "external_sharing_level",
+      "external_guests_present",
+      "insider_exfiltration_monitoring",
+      "dlp_enforcement_mode",
+      "label_encryption_mode",
+      "dlp_user_override_allowed",
+      "dlp_locations_cover_egress_channels",
+      "sensitivity_label_applied",
+      "encrypted_at_rest",
+      "least_privilege_access_reviewed",
+      "encryption_key_custody",
+      "record_handler_accounts_mfa_enforced",
+      "records_carry_payment_details",
+      "records_handled_in_email",
+      "worm_retention_mode",
+      "record_declaration_level",
+      "integrity_verification_enabled",
+      "backup_immutability_state",
+      "backup_snapshot_sharing_restricted",
+      "backup_offline_encrypted_separate",
+      "backup_restore_tested",
+      "records_exchanged_via_file_transfer_platform",
+      "access_audit_trail_enabled",
+      "audit_management_restricted_to_privileged_subset",
+      "retention_schedule_enforced",
+      "legal_hold_obligation_present",
+      "disposition_review_with_proof",
+      "media_sanitized_before_disposal"
+    ]
+  },
+  "uiSchema": {
+    "type": "Categorization",
+    "elements": [
+      {
+        "type": "Category",
+        "label": "Authorization & RBAC",
+        "elements": [
+          {
+            "type": "HorizontalLayout",
+            "elements": [
+              {
+                "type": "Control",
+                "scope": "#/properties/external_guests_present"
+              },
+              {
+                "type": "Control",
+                "scope": "#/properties/guest_access_expiration_enforced",
+                "rule": {
+                  "effect": "SHOW",
+                  "condition": {
+                    "scope": "#/properties/external_guests_present",
+                    "schema": {
+                      "const": true
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "type": "HorizontalLayout",
+            "elements": [
+              {
+                "type": "Control",
+                "scope": "#/properties/least_privilege_access_reviewed"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "Category",
+        "label": "Encryption & Data Protection",
+        "elements": [
+          {
+            "type": "HorizontalLayout",
+            "elements": [
+              {
+                "type": "Control",
+                "scope": "#/properties/encrypted_at_rest"
+              },
+              {
+                "type": "Control",
+                "scope": "#/properties/rights_management_super_user_restricted",
+                "rule": {
+                  "effect": "SHOW",
+                  "condition": {
+                    "scope": "#/properties/label_encryption_mode",
+                    "schema": {
+                      "enum": [
+                        "admin_defined_permissions",
+                        "user_defined_permissions"
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "type": "HorizontalLayout",
+            "elements": [
+              {
+                "type": "Control",
+                "scope": "#/properties/encryption_key_custody"
+              },
+              {
+                "type": "Control",
+                "scope": "#/properties/label_encryption_mode"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "Category",
+        "label": "Data Handling & Residency",
+        "elements": [
+          {
+            "type": "HorizontalLayout",
+            "elements": [
+              {
+                "type": "Control",
+                "scope": "#/properties/legal_hold_applied_when_required",
+                "rule": {
+                  "effect": "SHOW",
+                  "condition": {
+                    "scope": "#/properties/legal_hold_obligation_present",
+                    "schema": {
+                      "const": true
+                    }
+                  }
+                }
+              },
+              {
+                "type": "Control",
+                "scope": "#/properties/legal_hold_obligation_present"
+              }
+            ]
+          },
+          {
+            "type": "HorizontalLayout",
+            "elements": [
+              {
+                "type": "Control",
+                "scope": "#/properties/retention_schedule_enforced"
+              },
+              {
+                "type": "Control",
+                "scope": "#/properties/disposition_review_with_proof"
+              }
+            ]
+          },
+          {
+            "type": "HorizontalLayout",
+            "elements": [
+              {
+                "type": "Control",
+                "scope": "#/properties/media_sanitized_before_disposal"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "Category",
+        "label": "Supply Chain Integrity",
+        "elements": [
+          {
+            "type": "HorizontalLayout",
+            "elements": [
+              {
+                "type": "Control",
+                "scope": "#/properties/file_transfer_platform_patched",
+                "rule": {
+                  "effect": "SHOW",
+                  "condition": {
+                    "scope": "#/properties/records_exchanged_via_file_transfer_platform",
+                    "schema": {
+                      "const": true
+                    }
+                  }
+                }
+              },
+              {
+                "type": "Control",
+                "scope": "#/properties/records_exchanged_via_file_transfer_platform"
+              }
+            ]
+          },
+          {
+            "type": "HorizontalLayout",
+            "elements": [
+              {
+                "type": "Control",
+                "scope": "#/properties/file_transfer_retention_minimized",
+                "rule": {
+                  "effect": "SHOW",
+                  "condition": {
+                    "scope": "#/properties/records_exchanged_via_file_transfer_platform",
+                    "schema": {
+                      "const": true
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "Category",
+        "label": "Storage & Backup",
+        "elements": [
+          {
+            "type": "HorizontalLayout",
+            "elements": [
+              {
+                "type": "Control",
+                "scope": "#/properties/backup_immutability_state"
+              },
+              {
+                "type": "Control",
+                "scope": "#/properties/backup_offline_encrypted_separate"
+              }
+            ]
+          },
+          {
+            "type": "HorizontalLayout",
+            "elements": [
+              {
+                "type": "Control",
+                "scope": "#/properties/block_public_access_enabled",
+                "rule": {
+                  "effect": "SHOW",
+                  "condition": {
+                    "scope": "#/properties/object_store_holds_records",
+                    "schema": {
+                      "const": true
+                    }
+                  }
+                }
+              },
+              {
+                "type": "Control",
+                "scope": "#/properties/object_store_holds_records"
+              }
+            ]
+          },
+          {
+            "type": "HorizontalLayout",
+            "elements": [
+              {
+                "type": "Control",
+                "scope": "#/properties/backup_restore_tested"
+              },
+              {
+                "type": "Control",
+                "scope": "#/properties/backup_snapshot_sharing_restricted"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "Category",
+        "label": "Fraud",
+        "elements": [
+          {
+            "type": "HorizontalLayout",
+            "elements": [
+              {
+                "type": "Control",
+                "scope": "#/properties/external_auto_forward_blocked",
+                "rule": {
+                  "effect": "SHOW",
+                  "condition": {
+                    "scope": "#/properties/records_handled_in_email",
+                    "schema": {
+                      "const": true
+                    }
+                  }
+                }
+              },
+              {
+                "type": "Control",
+                "scope": "#/properties/payment_change_out_of_band_verified",
+                "rule": {
+                  "effect": "SHOW",
+                  "condition": {
+                    "scope": "#/properties/records_carry_payment_details",
+                    "schema": {
+                      "const": true
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "type": "HorizontalLayout",
+            "elements": [
+              {
+                "type": "Control",
+                "scope": "#/properties/records_carry_payment_details"
+              },
+              {
+                "type": "Control",
+                "scope": "#/properties/records_handled_in_email"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "Category",
+        "label": "Integrity",
+        "elements": [
+          {
+            "type": "HorizontalLayout",
+            "elements": [
+              {
+                "type": "Control",
+                "scope": "#/properties/governance_bypass_restricted",
+                "rule": {
+                  "effect": "SHOW",
+                  "condition": {
+                    "scope": "#/properties/worm_retention_mode",
+                    "schema": {
+                      "const": "locked_overridable"
+                    }
+                  }
+                }
+              },
+              {
+                "type": "Control",
+                "scope": "#/properties/integrity_verification_enabled"
+              }
+            ]
+          },
+          {
+            "type": "HorizontalLayout",
+            "elements": [
+              {
+                "type": "Control",
+                "scope": "#/properties/worm_retention_mode"
+              },
+              {
+                "type": "Control",
+                "scope": "#/properties/record_declaration_level"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "Category",
+        "label": "Authentication & Access",
+        "elements": [
+          {
+            "type": "HorizontalLayout",
+            "elements": [
+              {
+                "type": "Control",
+                "scope": "#/properties/record_handler_accounts_mfa_enforced"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "Category",
+        "label": "Network & Connectivity",
+        "elements": [
+          {
+            "type": "HorizontalLayout",
+            "elements": [
+              {
+                "type": "Control",
+                "scope": "#/properties/external_sharing_level"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "Category",
+        "label": "Logging & Monitoring",
+        "elements": [
+          {
+            "type": "HorizontalLayout",
+            "elements": [
+              {
+                "type": "Control",
+                "scope": "#/properties/access_audit_trail_enabled"
+              },
+              {
+                "type": "Control",
+                "scope": "#/properties/audit_management_restricted_to_privileged_subset"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "Category",
+        "label": "Classification",
+        "elements": [
+          {
+            "type": "HorizontalLayout",
+            "elements": [
+              {
+                "type": "Control",
+                "scope": "#/properties/sensitivity_label_applied"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "Category",
+        "label": "Data Loss Prevention",
+        "elements": [
+          {
+            "type": "HorizontalLayout",
+            "elements": [
+              {
+                "type": "Control",
+                "scope": "#/properties/dlp_enforcement_mode"
+              },
+              {
+                "type": "Control",
+                "scope": "#/properties/dlp_user_override_allowed"
+              }
+            ]
+          },
+          {
+            "type": "HorizontalLayout",
+            "elements": [
+              {
+                "type": "Control",
+                "scope": "#/properties/insider_exfiltration_monitoring"
+              },
+              {
+                "type": "Control",
+                "scope": "#/properties/dlp_locations_cover_egress_channels"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

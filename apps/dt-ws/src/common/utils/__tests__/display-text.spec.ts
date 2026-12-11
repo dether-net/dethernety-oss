@@ -1,4 +1,4 @@
-import { FORBIDDEN_DISPLAY_CHARS, codePoints, printableKeys } from '../display-text';
+import { FORBIDDEN_DISPLAY_CHARS, codePoints, maskedKey, printableKeys } from '../display-text';
 
 describe('FORBIDDEN_DISPLAY_CHARS', () => {
   it.each([
@@ -46,5 +46,17 @@ describe('printableKeys', () => {
     const keys = Array.from({ length: 12 }, (_, i) => `k${i}`);
     expect(printableKeys(keys)).toBe(`${keys.slice(0, 10).map((k) => `"${k}"`).join(', ')} and 2 more`);
     expect(printableKeys(['a'.repeat(100)])).toBe(`"${'a'.repeat(64)}"`);
+  });
+
+  it('also replaces the invisible characters module text may not hold, such as a soft hyphen', () => {
+    expect(printableKeys([`a${String.fromCodePoint(0xad)}b`, `c${String.fromCodePoint(0x3164)}d`])).toBe('"a?b", "c?d"');
+  });
+});
+
+describe('maskedKey', () => {
+  it('replaces what printableKeys replaces, and cuts to 64 code points without splitting a character', () => {
+    expect(maskedKey(`x\ny${String.fromCodePoint(0xad)}`)).toBe('x?y?');
+    const emoji = String.fromCodePoint(0x1f600);
+    expect(maskedKey(emoji.repeat(70))).toBe(emoji.repeat(64));
   });
 });

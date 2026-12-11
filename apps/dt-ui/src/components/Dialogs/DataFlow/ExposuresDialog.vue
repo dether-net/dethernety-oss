@@ -15,9 +15,17 @@
     show: boolean;
     selectedItem: Node | Edge | { id: string; data?: { label?: string | null } } | null;
     exposures: Exposure[];
+    /** The exposure to open on, with focus on it; the first when it is not in the list. */
+    initialExposureId?: string | null;
   }
 
-  const props = defineProps<Props>()
+  const props = withDefaults(defineProps<Props>(), { initialExposureId: null })
+
+  // Once the dialog has entered, after its own focus capture, focus goes to the exposure it was opened on.
+  const panel = ref<InstanceType<typeof ExposuresPanel> | null>(null)
+  const onAfterEnter = () => {
+    if (props.initialExposureId) panel.value?.focusSelected()
+  }
 
   const emit = defineEmits<{
     'close': [];
@@ -40,6 +48,7 @@
     class="rounded-lg"
     height="85vh"
     width="90vw"
+    @after-enter="onAfterEnter"
     @click:outside="onClose"
     @keydown.esc="onClose"
     @update:model-value="(val) => { if (!val) onClose() }"
@@ -76,7 +85,9 @@
       <v-card-text class="exposures-dialog-body">
         <v-card class="exposures-dialog-sheet border-thin elevation-3">
           <ExposuresPanel
+            ref="panel"
             variant="expanded"
+            :initial-exposure-id="initialExposureId"
             :selected-item="selectedItem"
             :exposures="exposures"
             @update-form="emit('updateForm')"
