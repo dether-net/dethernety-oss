@@ -60,6 +60,8 @@ export {
   type Position,
   type Dimensions,
   type Attributes,
+  type LinkScalar,
+  type DataItemLinkValues,
   type Identifiable,
 } from './common.schema.js';
 

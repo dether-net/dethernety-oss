@@ -60,7 +60,7 @@ const stubs = {
 
 const mountDialog = (props: { action: string; id: string | null } = { action: 'edit', id: 'd1' }) =>
   shallowMount(DataDialog, {
-    props: { show: true, class: 'classA', ...props },
+    props: { show: true, ...props },
     global: { stubs, renderStubDefaultSlot: true },
   })
 
@@ -154,6 +154,24 @@ describe('DataDialog — the Controls tab', () => {
     vm(wrapper).onSelectedControlIds([])
 
     expect(vm(wrapper).removeControlMessage).toBe('Remove 2 controls from this data entity?')
+  })
+
+  it('titles the confirmation Remove control for one, and Remove controls for several', async () => {
+    cache.item = { ...cache.item, controls: [{ id: 'ctl-1', name: 'Field encryption' }, { id: 'ctl-2', name: 'Tokenisation' }] }
+    const wrapper = mountDialog()
+    await flushPromises()
+    // The remove-control confirmation, by its icon: the test build renders it as an element with its props as attributes.
+    const titleShown = () => wrapper.find('[icon="mdi-shield-remove-outline"]').attributes('title')
+
+    vm(wrapper).onSelectedControlIds(['ctl-2'])
+    await flushPromises()
+    expect(titleShown()).toBe('Remove control')
+    vm(wrapper).onRemoveControlCanceled()
+    await flushPromises()
+
+    vm(wrapper).onSelectedControlIds([])
+    await flushPromises()
+    expect(titleShown()).toBe('Remove controls')
   })
 
   it('writes nothing for a pick of a control the item already has', async () => {

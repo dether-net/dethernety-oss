@@ -5,9 +5,15 @@ import { useIssueStore } from '@/stores/issueStore'
 import { useFlowStore } from '@/stores/flowStore'
 import { useDispositionDialogStore, type OpenDispositionArgs } from '@/stores/dispositionDialogStore'
 import { useIssueDialogStore, type FindingIssueResult } from '@/stores/issueDialogStore'
+import {
+  useClassifyDataItemStore,
+  type ClassifyDataItemArgs,
+  type ClassifyDataItemResult,
+} from '@/stores/classifyDataItemStore'
 import { affirmReasonFor } from '@/composables/useFindingDisposition'
 import { componentRegistry } from '@/services/ComponentRegistry'
 import { getPageDisplayName } from '@/utils/dataFlowUtils'
+import { linkValuesLocation, type LinkValuesLinkOptions } from '@/utils/editorLink'
 import { DtUtils, DtModel, DtClass, DtMitreAttack, type DispositionMutationResult } from '@dethernety/dt-core'
 import apolloClient from '@/plugins/apolloClient'
 import { getReportingKit } from '@/reporting'
@@ -47,6 +53,7 @@ export function useHostContext() {
   const flowStore = useFlowStore()
   const dispositionDialogStore = useDispositionDialogStore()
   const issueDialogStore = useIssueDialogStore()
+  const classifyDataItemStore = useClassifyDataItemStore()
 
   const safeResolveComponent = (name: string) => {
     try {
@@ -62,6 +69,13 @@ export function useHostContext() {
     route,
     // The same report kit as window.__HOST_DEPENDENCIES__.reporting.
     reporting: getReportingKit(),
+    // Links into the editor, as route locations a module resolves or pushes: it builds no editor URL of its own. A
+    // module checks `editorLinks?.linkValues` first, as for `reporting`.
+    editorLinks: {
+      // A holder's link values (its Data tab, Own; with an item, its page and the expanded view on it), or with no
+      // holder the model's Data holdings; with a way back to the module's view. Null without a model.
+      linkValues: (options: LinkValuesLinkOptions) => linkValuesLocation(options, to => router.resolve(to)),
+    },
     stores: {
       analysisStore,
       issueStore
@@ -129,7 +143,14 @@ export function useHostContext() {
           try { await issueStore.fetchIssueClasses({}) } catch { /* picker still offers board copy */ }
         }
         return issueDialogStore.open({ finding, elementId, modelId, elementLabel })
-      }
+      },
+
+      // Open the platform's classification dialog for a data item (its class picker, with similarity search) from
+      // anywhere, incl. module bundles. The host binds the class, asking first when the item may have one. Resolves
+      // with { dataItemId, classId, className } once bound, or null when closed without a bind; rejects only for an
+      // empty dataItemId. Optional for modules: check for it before use.
+      classifyDataItem: (args: ClassifyDataItemArgs): Promise<ClassifyDataItemResult | null> =>
+        classifyDataItemStore.open(args),
     },
     vue: {
       ref,

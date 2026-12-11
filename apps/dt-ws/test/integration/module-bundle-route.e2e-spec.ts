@@ -25,6 +25,7 @@ import { ModuleBundleController } from '../../src/modules/module-bundle.controll
 import { ModuleRegistryService } from '../../src/gql/module-management-services/module-registry.service';
 import { ModuleManagementService } from '../../src/gql/module-management-services/module-management.service';
 import { DatabaseService } from '../../src/database/database.service';
+import { TemplateCacheService } from '../../src/gql/services/template-cache.service';
 
 jest.setTimeout(60_000);
 
@@ -92,6 +93,7 @@ async function startApp(
         useValue: { updateAllModules: jest.fn(), enableCatchUp: jest.fn() },
       },
       { provide: DatabaseService, useValue: {} },
+      { provide: TemplateCacheService, useValue: { clear: jest.fn() } },
     ],
   }).compile();
   await moduleRef.get(ModuleRegistryService).loadModules();

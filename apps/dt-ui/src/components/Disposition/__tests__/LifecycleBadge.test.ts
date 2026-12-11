@@ -34,6 +34,13 @@ describe('LifecycleBadge', () => {
     expect(w.find('.v-chip').attributes('variant')).toBe('outlined')
   })
 
+  it('keeps its top margin stacked, and drops it inline on a one-line row', () => {
+    const item = { id: 'x', dispositionKind: 'AFFIRMED', dispositionedBy: 'auth0|x' } as DispositionableFinding
+    expect(mountBadge(item, 'EXPOSURE').find('[role="img"]').classes()).toContain('mt-1')
+    const inline = mount(LifecycleBadge, { props: { item, findingType: 'EXPOSURE', inline: true }, global: { stubs } })
+    expect(inline.find('[role="img"]').classes()).not.toContain('mt-1')
+  })
+
   it('pending → renders no chip', () => {
     const w = mountBadge({ id: 'x', createdBy: 'SYSTEM', dispositionKind: null }, 'EXPOSURE')
     expect(w.find('.v-chip').exists()).toBe(false)

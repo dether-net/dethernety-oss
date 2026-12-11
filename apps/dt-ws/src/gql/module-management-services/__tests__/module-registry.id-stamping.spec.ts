@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { DatabaseService } from '../../../database/database.service';
+import { TemplateCacheService } from '../../services/template-cache.service';
 import { ModuleRegistryService } from '../module-registry.service';
 import { ModuleManagementService } from '../module-management.service';
 import { DTMetadata, DTModule, deriveClassId } from '@dethernety/dt-module';
@@ -54,6 +55,7 @@ describe('ModuleRegistryService — id stamping', () => {
         { provide: ConfigService, useValue: mockConfigService },
         { provide: ModuleManagementService, useValue: mockModuleManagementService },
         { provide: DatabaseService, useValue: {} },
+        { provide: TemplateCacheService, useValue: { clear: jest.fn() } },
       ],
     }).compile();
 

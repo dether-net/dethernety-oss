@@ -5,6 +5,7 @@ import {
   OPERATION_PRODUCT_KEY,
   OPERATION_VERSION_KEY,
   RESERVED_ATTRIBUTE_PREFIX,
+  CONTRIBUTED_ATTRIBUTE_PREFIX,
   OPERATOR_VALUES,
   OPERATION_FIELD_KEYS,
   OPERATION_CATEGORY_LABEL,
@@ -13,8 +14,10 @@ import {
   withOperationFields,
   withOperationContent,
   withOperationGuide,
-  withoutReservedAttributes,
+  withoutPlatformAttributes,
 } from '../operation-fields';
+import { OPERATION_GOLDEN } from './operation-fields.golden';
+import * as index from '../index';
 
 /** A class template as modules serve it: a root Categorization of categories. */
 function template() {
@@ -72,6 +75,27 @@ describe('the constants', () => {
     for (const keys of Object.values(OPERATION_FIELD_KEYS)) {
       for (const key of keys) expect(key.startsWith(RESERVED_ATTRIBUTE_PREFIX)).toBe(true);
     }
+  });
+
+  it('keep the contributed prefix apart from the reserved one, which is not widened', () => {
+    expect(CONTRIBUTED_ATTRIBUTE_PREFIX).toBe('dtx_');
+    expect(RESERVED_ATTRIBUTE_PREFIX).toBe('dethernety_');
+  });
+});
+
+describe('the operation merge', () => {
+  it('serves exactly what it served before its walker took a binding rule', () => {
+    expect(JSON.stringify(withOperationFields(template(), 'component'))).toBe(OPERATION_GOLDEN.componentTemplate);
+    expect(JSON.stringify(withOperationGuide(guide(), 'component'))).toBe(OPERATION_GOLDEN.componentGuide);
+    expect(JSON.stringify(withOperationFields(template(), 'securityBoundary'))).toBe(OPERATION_GOLDEN.securityBoundaryTemplate);
+    expect(JSON.stringify(withOperationGuide(guide(), 'securityBoundary'))).toBe(OPERATION_GOLDEN.securityBoundaryGuide);
+  });
+
+  it('leaves a contributed key\'s element alone: it only drops what it always dropped', () => {
+    const input = template();
+    input.uischema.elements[0].elements.push({ type: 'Control', scope: '#/properties/dtx_example_a' } as never);
+    const out = withOperationFields(input, 'component');
+    expect(JSON.stringify(out)).toContain('#/properties/dtx_example_a');
   });
 });
 
@@ -374,7 +398,7 @@ describe('withOperationGuide', () => {
       expect(added.length).toBeGreaterThan(0);
       for (const entry of added) {
         expect(entry.option_description.split(LEAVE_EMPTY_UNLESS_KNOWN)).toHaveLength(2);
-        expect(entry.option_description).toMatch(/Leave this field empty unless you know the answer: never enter "unknown" or a guess\.$/);
+        expect(entry.option_description).toMatch(/Leave this field empty until you know the answer; never enter a guess\.$/);
       }
     }
   });
@@ -428,8 +452,15 @@ describe('withOperationContent', () => {
 });
 
 describe('withoutReservedAttributes', () => {
+  it('stays exported from the package, as the same function as withoutPlatformAttributes', () => {
+    expect(index.withoutReservedAttributes).toBe(withoutPlatformAttributes);
+    expect(index.withoutPlatformAttributes).toBe(withoutPlatformAttributes);
+  });
+});
+
+describe('withoutPlatformAttributes', () => {
   it('removes every reserved key, flattened list forms included, and keeps the rest', () => {
-    const out = withoutReservedAttributes({
+    const out = withoutPlatformAttributes({
       [OPERATION_OPERATOR_KEY]: 'VENDOR',
       [OPERATION_PRODUCT_KEY]: 'p',
       [OPERATION_VERSION_KEY]: '1.0',
@@ -442,8 +473,21 @@ describe('withoutReservedAttributes', () => {
   });
 
   it('returns the input when there is nothing to remove', () => {
-    const input = { a: 1 };
-    expect(withoutReservedAttributes(input)).toBe(input);
+    const input = { a: 1, dtxish: true };
+    expect(withoutPlatformAttributes(input)).toBe(input);
+  });
+
+  it('removes every contributed key, flattened list forms included, and keeps a key that only looks like one', () => {
+    const out = withoutPlatformAttributes({
+      dtx_example_a: 'value-a',
+      'dtx_example_a[0]': 'x',
+      'dtx_example_b.c': 1,
+      dtx_other_d: true,
+      dtxish: 'kept',
+      Dtx_example_e: 'kept',
+      tls_min_version: '1.2',
+    });
+    expect(out).toEqual({ dtxish: 'kept', Dtx_example_e: 'kept', tls_min_version: '1.2' });
   });
 });
 

@@ -19,7 +19,6 @@
 
   interface Props {
     show: boolean
-    class: string
     action: string
     id: string | null
   }
@@ -87,7 +86,8 @@
   const attributesTemplateWarning = ref(false)
 
   const tab = ref('general')
-  const emit = defineEmits(['update:show', 'data-added', 'cancel-data', 'redirect:issue', 'update:snackBar'])
+  // `delete-data`: the item's Delete; the host confirms, deletes the item from the model, and closes the dialog.
+  const emit = defineEmits(['update:show', 'data-added', 'cancel-data', 'redirect:issue', 'update:snackBar', 'delete-data'])
 
   const props = defineProps<Props>()
   const showDialog = ref(props.show)
@@ -417,6 +417,8 @@
   // (a pick still saving lands, an element save returns the item), and the removal must apply to the list as it is
   // when it is confirmed.
   const pendingRemovedIds = ref<string[]>([])
+  // The confirmation's title: one control is named in the message, several are counted.
+  const removeControlTitle = computed(() => (pendingRemovedIds.value.length > 1 ? 'Remove controls' : 'Remove control'))
 
   // One save of this item at a time. Two in flight can answer out of order, and the older answer, landing last, would
   // put the older list back in the cache, so a re-pick would connect a control already attached: a parallel edge. A
@@ -560,7 +562,13 @@
     }
   }
 
+  // A close is said to the owner once: a click outside or Esc runs onAttemptClose beside Vuetify's own close, which runs it
+  // again through update:model-value. Shown again, the dialog can be closed again.
+  let closeSaid = false
+  watch(showDialog, open => { if (open) closeSaid = false })
   const onCancel = () => {
+    if (closeSaid) return
+    closeSaid = true
     // If we switched to edit mode (meaning we created something), notify parent on close
     if (action.value === 'edit' && dataId.value) {
       // eslint-disable-next-line vue/custom-event-name-casing
@@ -681,10 +689,18 @@
     issueExposureId.value = ''
   }
 
-  // Test seam — expose the internals DataDialog.test.ts drives: the discard/revert path (which must
-  // revert every edited field, not just name/description) and the save itself, since what a save
-  // CARRIES is the thing under test and there is no other way to reach it from outside.
+  // Delete's own focus, for its host: back on it when the delete's confirm is cancelled or the delete fails.
+  const deleteButton = ref<HTMLElement | { $el?: HTMLElement } | null>(null)
+  const focusDelete = () => {
+    const target = deleteButton.value
+    ;(target instanceof HTMLElement ? target : target?.$el)?.focus()
+  }
+
+  // `focusDelete` is for the host. The rest is a test seam, the internals the dialog's specs drive: the discard and
+  // revert path (which must revert every edited field, not just name and description) and the save itself, since what
+  // a save carries is the thing under test and there is no other way to reach it from outside.
   defineExpose({
+    focusDelete,
     onClassChangeDiscard, onSubmit, name, description, dataClass,
     sensitivity, regulatoryFlags, origin, isCredential, attributesDirty, pendingClassId, initialState,
     lastLoadedAttributes, storedAttributeKeys, pendingAttributes, saveAttributes, onAttributesChanged,
@@ -696,12 +712,16 @@
 
 <template>
   <!-- eslint-disable vue/no-lone-template -->
+  <!-- On Back, Vuetify stops the navigation while the dialog is on top, and closes it only when clean (it is persistent
+       while dirty, so its edits stay). A close of Vuetify's own, by Back as by a click outside or Esc, goes through
+       onAttemptClose, so the owner always hears of it. -->
   <v-dialog
     v-model="showDialog"
     max-width="1300px"
     :persistent="isDirty"
     @click:outside="onAttemptClose"
     @keydown.esc="onAttemptClose"
+    @update:model-value="(open: boolean) => { if (!open) onAttemptClose() }"
   >
     <v-form @submit.prevent="onSubmit">
       <v-card class="overflow-hidden pa-0 ma-0 rounded-lg">
@@ -911,7 +931,23 @@
             </v-row>
           </v-container>
         </v-card-text>
-        <v-card-actions class="pb-5 mx-6 d-flex justify-end">
+        <v-card-actions class="data-dialog-foot pb-5 mx-6 d-flex justify-end">
+          <!-- Delete, at the foot's start and apart from Save, for an item that exists: it deletes the item from the
+               model, after the host's confirm. -->
+          <v-btn
+            v-if="action === 'edit' && dataId"
+            ref="deleteButton"
+            :aria-label="`Delete ${initialState.name || 'Untitled data item'} from the model`"
+            class="data-dialog-delete"
+            color="error"
+            icon
+            size="x-large"
+            variant="outlined"
+            @click="emit('delete-data', dataId)"
+          >
+            <v-icon icon="mdi-trash-can" />
+            <v-tooltip activator="parent" location="top" text="Delete this data item from the model" />
+          </v-btn>
           <v-spacer />
           <div>
             <IssueSelector
@@ -955,7 +991,7 @@
     icon="mdi-shield-remove-outline"
     :message="removeControlMessage"
     :show="showRemoveControlDialog"
-    title="Remove control"
+    :title="removeControlTitle"
     @delete:canceled="onRemoveControlCanceled"
     @delete:confirmed="onRemoveControlConfirmed"
   />
@@ -1008,11 +1044,6 @@
 <style scoped>
   .data-window {
     height: 260pt;
-    overflow-y: auto;
-  }
-
-  .controls-table {
-    max-height: 300px;
     overflow-y: auto;
   }
 

@@ -3,7 +3,8 @@
  *
  * An element's absent `controls` key is a clear. A data item's is not: files written before data items carried
  * controls have no key, and pushing one of them must not strip the controls set on the platform since. A present list,
- * including `[]`, replaces the item's controls, so removing a control means writing the list without it.
+ * including `[]`, becomes the item's controls, sent as the change from the controls it had, so removing a control
+ * means writing the list without it.
  */
 import { describe, it, expect, vi } from 'vitest'
 import { DtUpdate } from '../dt-update.js'
@@ -45,12 +46,13 @@ describe('DtUpdate — data item controls', () => {
     expect(dtUpdate.dtControl.getControls).not.toHaveBeenCalled()
   })
 
-  it('replaces them with the resolved list when the file lists them', async () => {
+  it('writes the resolved list as the change from the item\'s controls when the file lists them', async () => {
     const dtUpdate = await withExistingItem([{ id: 'c-enc', name: 'Field encryption' }])
 
     await dtUpdate.updateDataItems([{ id: 'd1', name: 'Cards', controls: [{ id: 'c-tok' }, { name: 'field encryption' }] }])
 
     expect(sentControls(dtUpdate)).toEqual(['c-tok', 'c-enc'])
+    expect(dtUpdate.dtDataitem.updateDataItem.mock.calls[0][0].baselineLinks).toEqual({ controls: ['c-enc'] })
   })
 
   it('clears them on an explicit empty list', async () => {

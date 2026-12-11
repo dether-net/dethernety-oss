@@ -31,6 +31,15 @@ import {
 export const crownJewelClass = (data: any): string | undefined =>
   data?.crownJewel === true ? 'crown-jewel' : undefined
 
+// A holder can be joined to one data item by more than one link, and the platform then lists the item once per link.
+// An element's data items enter the store here, as the model loads and as a save answers, each id once, so no view
+// lists, counts or names an item twice.
+const uniqueIds = (ids: string[] | undefined): string[] | undefined => (ids ? [...new Set(ids)] : ids)
+const withUniqueDataItems = <T extends { data?: any }>(element: T): T =>
+  Array.isArray(element.data?.dataItems)
+    ? { ...element, data: { ...element.data, dataItems: uniqueIds(element.data.dataItems) } }
+    : element
+
 export const useFlowStore = defineStore('flow', () => {
   // === DEPENDENCIES ===
   const dtUtils = new DtUtils(apolloClient)
@@ -782,7 +791,7 @@ export const useFlowStore = defineStore('flow', () => {
             label: updatedComponent.name,
             description: updatedComponent.description,
             controls: updatedComponent.controls?.map((control: Control) => control.id),
-            dataItems: updatedComponent.dataItems?.map((dataItem: DataItem) => dataItem.id),
+            dataItems: uniqueIds(updatedComponent.dataItems?.map((dataItem: DataItem) => dataItem.id)),
           },
           position: {
             x: updatedComponent.positionX,
@@ -907,7 +916,7 @@ export const useFlowStore = defineStore('flow', () => {
               minWidth: updatedBoundary.dimensionsMinWidth,
               minHeight: updatedBoundary.dimensionsMinHeight,
               controls: updatedBoundary.controls?.map((control: Control) => control.id),
-              dataItems: updatedBoundary.dataItems?.map((dataItem: DataItem) => dataItem.id),
+              dataItems: uniqueIds(updatedBoundary.dataItems?.map((dataItem: DataItem) => dataItem.id)),
               // Re-pin zoning to server truth so the next save's baseline snapshot is correct.
               zone: updatedBoundary.zone,
               domains: updatedBoundary.domains,
@@ -1078,7 +1087,7 @@ export const useFlowStore = defineStore('flow', () => {
               data: {
                 description: updatedDataFlow.description,
                 controls: updatedDataFlow.controls?.map((control: Control) => control.id),
-                dataItems: updatedDataFlow.dataItems?.map((dataItem: DataItem) => dataItem.id),
+                dataItems: uniqueIds(updatedDataFlow.dataItems?.map((dataItem: DataItem) => dataItem.id)),
               },
               source: updatedDataFlow.source.id,
               target: updatedDataFlow.target.id,
@@ -1452,10 +1461,11 @@ export const useFlowStore = defineStore('flow', () => {
 
     if (results) {
       defaultBoundaryId.value = results.defaultBoundary?.id || ''
-      defaultBoundary.value = results.defaultBoundary || null
+      // The root is a holder too: an item it holds through parallel edges is listed once, as on any other element.
+      defaultBoundary.value = results.defaultBoundary ? withUniqueDataItems(results.defaultBoundary) : null
       nodes.value = [
-        ...results.components.map((n: Node) => ({ ...n, class: crownJewelClass(n.data) })),
-        ...results.boundaries,
+        ...results.components.map((n: Node) => withUniqueDataItems({ ...n, class: crownJewelClass(n.data) })),
+        ...results.boundaries.map((n: Node) => withUniqueDataItems(n)),
       ]
       // `components`/`boundaries` are descendants of the root boundary, so a
       // pristine model is genuinely length 0 — the default boundary is carried
@@ -1466,7 +1476,7 @@ export const useFlowStore = defineStore('flow', () => {
       // lock first. Every caller resets editMode to false beforehand (resetStore).
       if (openedEmpty.value) editMode.value = true
       await nextTick()
-      edges.value = results.dataFlows
+      edges.value = results.dataFlows.map((e: Edge) => withUniqueDataItems(e))
       await nextTick()
       dataItems.value = results.dataItems
       modules.value = results.modules

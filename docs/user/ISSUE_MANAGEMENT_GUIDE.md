@@ -54,12 +54,14 @@ An issue raised this way starts with **no associated elements**. Add them from t
 
 ### From an element
 
-Open a component, security boundary, or data flow's **settings panel** (double-click the node or the flow arrow on the canvas). At the bottom of the panel, next to the delete button, is a round **alert-plus** button. Click it and a sheet opens with:
+Open a component, security boundary, or data flow's **settings window** (double-click the node or the flow arrow on the canvas). On the window's right edge, below the delete button, is the round **alert-plus** button (a warning triangle with a plus). Click it and a sheet opens with:
 
 - **Add to Issue** — copies this element to the clipboard for adding to an *existing* issue. See [Adding elements to an existing issue](#adding-elements-to-an-existing-issue).
 - **One button per issue class** — creates a new issue of that class, already linked to this element.
 
-The same sheet appears on each exposure row of an element's **Exposures** tab, and in the maximized Exposures dialog at the right end of the selected exposure's action buttons. An issue raised from an exposure is pre-named *`<Exposure> Issue on <element>`* with the description *`Exposure: <exposure description>`* — the only creation path that pre-fills a name.
+The same sheet is in the expanded Exposures view, at the right end of the selected exposure's action buttons: on an element's **Exposures** tab, click the exposure's name to open that view on it. An issue raised from an exposure is pre-named `<Exposure> Issue on <element>` with the description `Exposure: <exposure description>`.
+
+A data item's **Data** dialog has the alert-plus button too, at its bottom right, for an issue on the data item. An issue raised there is pre-named `New Data Entity Issue on <data item>`, with the description `New Data Entity`; rename it as you create it. These two are the creation paths that pre-fill a name.
 
 ### From the Model dialog
 
@@ -79,8 +81,9 @@ Raising an issue from context links a **small, specific** set of elements — no
 | Raised from | Elements linked |
 |-------------|-----------------|
 | The Issues page **+** button | Nothing |
-| An element's settings panel | The element, the model it lives in, and — if the element represents a model — that represented model |
-| An exposure row | The exposure, its host element, and the model |
+| An element's settings window | The element, the model it lives in, and — if the element represents a model — that represented model |
+| An exposure, in the expanded Exposures view | The exposure, its host element, and the model |
+| A data item's Data dialog | The data item, the element selected on the canvas, and the model |
 | A finding in a module's results view | The finding, the element it was raised on, and the model |
 | The Model dialog | The model, and nothing else |
 
@@ -93,7 +96,7 @@ Two consequences are easy to get wrong:
 
 The **Add to Issue** button copies the current element to an internal clipboard and sends you to the Issues page, where you paste it into an existing issue.
 
-1. **Copy.** From an element's settings panel, an exposure row, the Model dialog, or a finding's dialog, click **Add to Issue** (**Add to Issue board** on the finding dialog). Dethernety navigates you to the Issues page.
+1. **Copy.** From an element's settings window, an exposure in the expanded Exposures view, a data item's Data dialog, the Model dialog, or a finding's dialog, click **Add to Issue** (**Add to Issue board** on the finding dialog). Dethernety navigates you to the Issues page.
 2. **Find the target issue.** Filter or search for it, then click its row to expand the card.
 3. **Paste.** Click **Add from clipboard** (paste icon) in the left column of the card. The elements are linked, and a **timestamped comment** recording what was added is prepended to the comment thread.
 4. **Go back.** A **Return to `<page>`** button appears on the card, taking you to where the copy started.

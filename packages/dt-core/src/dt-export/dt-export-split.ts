@@ -118,6 +118,8 @@ export class DtExportSplit {
       dataFlows,
       dataItems,
       attributes,
+      // Beside the files, in none of them: the holders carry no link values because they could not be read.
+      ...(model.linkValuesOmitted ? { linkValuesOmitted: true as const } : {}),
     }
   }
 
@@ -178,6 +180,11 @@ export class DtExportSplit {
     // Add data item IDs if present
     if (boundary.dataItemIds && boundary.dataItemIds.length > 0) {
       result.dataItemIds = boundary.dataItemIds
+    }
+
+    // The values on its links to data items (values only), present when any link has one
+    if (boundary.dataItemLinkValues) {
+      result.dataItemLinkValues = boundary.dataItemLinkValues
     }
 
     // Add represented model reference if present
@@ -265,6 +272,11 @@ export class DtExportSplit {
     // Add data item IDs if present
     if (component.dataItemIds && component.dataItemIds.length > 0) {
       result.dataItemIds = component.dataItemIds
+    }
+
+    // The values on its links to data items (values only), present when any link has one
+    if (component.dataItemLinkValues) {
+      result.dataItemLinkValues = component.dataItemLinkValues
     }
 
     // Add represented model reference if present

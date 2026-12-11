@@ -15,6 +15,8 @@ import { DtControl } from '../dt-control/dt-control.js'
 import { ControlOwner, ControlResolver, UnresolvedControl, describeControlOwner, describeUnresolvedControl } from '../dt-control/control-resolver.js'
 import { validateMonolithicModel } from '../schemas/model.schema.js'
 import { StrictControlResolver, type ControlErrorFields, type ControlResolution, type ResolvedControl } from '../dt-control-resolution/dt-control-resolution.js'
+import { DtLinkValues } from '../dt-link-values/dt-link-values.js'
+import { recordWrittenLinks, writeLinkValuesFromFile, type LinkValuesCounts } from '../dt-link-values/link-values-from-file.js'
 
 // Attribute writes run this many at a time once every element exists (see attributeWrites).
 const ATTRIBUTE_WRITE_CONCURRENCY = 4
@@ -56,6 +58,11 @@ export interface ImportResult {
   resolvedControls?: Record<string, ResolvedControl[]>
   /** Control references that were not attached: no control or several matched, or the catalog could not be fetched; a warning names each. */
   unresolvedControls?: UnresolvedControl[]
+  /**
+   * What became of the values on holder links the file carried; present whenever it carried any. Unsent links are
+   * also an error, so `success` is false; refused links, and dropped or skipped values, are warnings.
+   */
+  linkValues?: LinkValuesCounts
 }
 
 export interface ImportOptions {
@@ -87,9 +94,14 @@ export class DtImport {
   private dtDataitem: DtDataItem
   private dtModule: DtModule
   private dtControl: DtControl
+  private dtLinkValues: DtLinkValues
 
   // Internal state for import process
   private idMapping: Map<string, string> = new Map()
+  // Holder server id to the data item server ids its association write linked, as the platform returned them: the
+  // links whose values the file may set.
+  private writtenLinks: Map<string, Set<string>> = new Map()
+  private linkValues: LinkValuesCounts | undefined
   // Create-time parent (originalElementId -> parent server id): the boundary a node was
   // actually created under, so later update passes derive parentNode from the creation
   // structure instead of trusting the file's per-element `parentBoundary.id` (which a
@@ -133,6 +145,7 @@ export class DtImport {
     this.dtDataitem = new DtDataItem(apolloClient)
     this.dtModule = new DtModule(apolloClient)
     this.dtControl = new DtControl(apolloClient)
+    this.dtLinkValues = new DtLinkValues(apolloClient)
   }
 
   /**
@@ -151,6 +164,8 @@ export class DtImport {
         // Reset state
         this.idMapping.clear()
         this.elementParent.clear()
+        this.writtenLinks = new Map()
+        this.linkValues = undefined
         this.classResolver = new ClassResolver(() => this.dtModule.getModules())
         this.strict = null
         this.controlResolver = new ControlResolver((folderId) => this.dtControl.getControls({ folderId }))
@@ -297,6 +312,9 @@ export class DtImport {
         // must not run before them). Not a distinct progress step to avoid renumbering totalSteps.
         await this.associateConduitsWithBoundaries(jsonData)
 
+        // The values on holder links last, once every link they sit on has been written. Not a numbered step either.
+        await this.writeLinkValues(jsonData)
+
         this.updateProgress(8, 'Import completed')
 
         return {
@@ -311,6 +329,7 @@ export class DtImport {
           // (as DtImportSplit.buildIdMapping used to do) races it. The copy is immutable
           // once returned.
           idMapping: new Map(this.idMapping),
+          ...(this.linkValues ? { linkValues: this.linkValues } : {}),
           ...(this.strict && this.errors.length === 0 ? { resolvedControls: this.strict.resolved() } : {})
         }
 
@@ -958,7 +977,7 @@ export class DtImport {
         const newDataItem = await this.dtDataitem.createDataItem({
           name: dataItemData.name,
           description: dataItemData.description || '',
-          elementId: modelId, // Always use model as primary element initially
+          // No holder at create: the holders are linked in the association pass.
           classId: classId || null,
           modelId: modelId,
           // Asset-context (set present fields on create). Local snake `regulatory_flags`.
@@ -1106,10 +1125,11 @@ export class DtImport {
                 parentNode: this.elementParent.get(element.id),
               }
 
-              await this.dtBoundary.updateBoundaryNode({
+              const written = await this.dtBoundary.updateBoundaryNode({
                 updatedNode,
                 defaultBoundaryId: this.findDefaultBoundaryId()
               })
+              recordWrittenLinks(this.writtenLinks, newElementId, written)
             } else {
               // Update component with data items
               const updatedNode = {
@@ -1129,10 +1149,11 @@ export class DtImport {
                 parentNode: this.elementParent.get(element.id) || this.findDefaultBoundaryId(),
               }
 
-              await this.dtComponent.updateComponent({
+              const written = await this.dtComponent.updateComponent({
                 updatedNode,
                 defaultBoundaryId: this.findDefaultBoundaryId()
               })
+              recordWrittenLinks(this.writtenLinks, newElementId, written)
             }
           } catch (error) {
             this.warnings.push(`Could not associate data items with element ${element.name}: ${error}`)
@@ -1221,6 +1242,26 @@ export class DtImport {
         await this.processElementForConduitAssociation(boundary)
       }
     }
+  }
+
+  /** Writes the values on holder links the file carries, for the links this import wrote, as the last step. */
+  private writeLinkValues = async (jsonData: any): Promise<void> => {
+    const report = await writeLinkValuesFromFile(
+      this.dtLinkValues,
+      this.currentModelId,
+      {
+        root: jsonData.defaultBoundary,
+        rootServerId: typeof jsonData.defaultBoundary?.id === 'string' ? this.idMapping.get(jsonData.defaultBoundary.id) : undefined,
+        holderServerId: (fileId) => this.idMapping.get(fileId),
+        itemServerId: (fileId) => this.idMapping.get(fileId),
+        writtenLinks: this.writtenLinks,
+      },
+      { readShown: false }
+    )
+    if (!report) return
+    this.warnings.push(...report.warnings)
+    if (report.error) this.errors.push({ step: 'link_values', error: report.error })
+    this.linkValues = report.counts
   }
 
   private findDefaultBoundaryId = (): string => {

@@ -378,6 +378,160 @@ Returned by `getClassTemplate(id)`. Defines per-instance configuration for a cla
 
 When users configure component instances in the UI, attribute values are stored on the `IS_INSTANCE_OF` relationship between the element and its class. These attributes are what Rego policies evaluate.
 
+### Contributing fields to other modules' classes
+
+A module can add attribute fields to the classes of every loaded module, for the class types it names, by implementing `getAttributeContributions()`. The platform serves the fields with each class's own template and guide, and stores their values with the class attributes. No class policy reads them. The full contract is in [DTModule interface → Contributed attribute fields](./DT_MODULE_INTERFACE.md#contributed-attribute-fields).
+
+A contributing module with the prefix `example`, adding two fields to component and data flow classes:
+
+```typescript
+import { AttributeContributions, DtFileOpaModule } from '@dethernety/dt-module';
+
+class ExampleModule extends DtFileOpaModule {
+  // constructor as usual
+
+  getAttributeContributions(): AttributeContributions {
+    return {
+      prefix: 'example',
+      contributions: [
+        {
+          classTypes: ['component', 'dataFlow'],
+          properties: {
+            dtx_example_level: {
+              type: 'string',
+              title: 'Example level',
+              description: 'The level recorded for this element.',
+              oneOf: [
+                { const: 'LOW', title: 'Low' },
+                { const: 'HIGH', title: 'High' },
+              ],
+            },
+            dtx_example_note: {
+              type: 'string',
+              title: 'Example note',
+              maxLength: 200,
+            },
+          },
+          category: {
+            type: 'Category',
+            label: 'Example',
+            elements: [
+              { type: 'Control', scope: '#/properties/dtx_example_level' },
+              {
+                type: 'Control',
+                scope: '#/properties/dtx_example_note',
+                rule: { effect: 'HIDE', condition: { scope: '#/properties/dtx_example_level', schema: { const: 'LOW' } } },
+              },
+            ],
+          },
+          guide: [
+            {
+              option_name: 'dtx_example_level',
+              option_description: 'The level recorded for this element.',
+              security_impact: 'Read by the contributing module only; it does not change findings.',
+              how_to_obtain: [
+                { type: 'note', instruction: 'Ask the team that owns the element.', command: null, file_path: null, navigation: null, expected_output: null },
+              ],
+              typical_values: ['LOW', 'HIGH'],
+              value_type: 'enum',
+            },
+          ],
+        },
+      ],
+    };
+  }
+}
+```
+
+**Rules.** The registry accepts a module's answer whole or rejects it whole:
+
+- **Prefix.** 2 to 16 characters: a lowercase letter, then lowercase letters or digits (`CONTRIBUTION_PREFIX_PATTERN`). It must be unique: a prefix two modules claim is rejected for both.
+- **Keys.** Every key is `dtx_<prefix>_<name>`, the name being 1 to 64 lowercase letters, digits or underscores. One key is given to a class type once.
+- **Class types.** `component`, `securityBoundary`, `dataFlow`, `data` and `control` (`CONTRIBUTABLE_CLASS_TYPES`). Issue classes are not offered.
+- **Properties.** JSON Schema objects. Use `oneOf` with titles for an enumeration. At no depth a key named `default`, `$ref`, `$dynamicRef`, `$recursiveRef`, `$id`, `$anchor`, `$dynamicAnchor`, `$schema`, `$defs` or `definitions`: the registry matches the name at any position, so a nested property named `default` is refused too.
+- **Well-formed schema keywords.** At every schema position: `type` one or more of JSON Schema's seven types; the length, item and property counts (`minLength`, `maxItems`, …) non-negative integers; `required` a list of strings; `enum` a list; `items` a schema object or a boolean, not a list; every subschema an object or a boolean; `pattern` and each `patternProperties` key a string that compiles as a JavaScript `RegExp` with the `u` flag. The full list is in [Validation](./DT_MODULE_INTERFACE.md#what-the-registry-accepts).
+- **Size.** At most 10000 values (objects, lists and primitives, a shared subobject counted each time it is reached) and 262144 characters in the whole answer.
+- **Category.** One `Category` with a non-empty `label` and `elements`, and no other key. Every scope is a plain `#/properties/<key>` chain starting at one of the contribution's own keys, and every rule condition reads only such scopes. No `Label` elements, no empty layouts, no `Control` without a scope.
+- **Guide.** Entries only for the contribution's own keys. Do not write the closing "Leave this field empty until you know the answer…" sentence: the platform appends it to every contributed entry.
+- **Plain, static data.** Only JSON values, and the same answer for every caller while the module version is loaded. The platform reads it once, after loading the module.
+- **Local modules only.** A remote module's answer is not forwarded.
+
+A class gets the fields only when its template has `schema.properties` and a root `Categorization`, so the `VerticalLayout` example above would get none. The contributed properties appear after the class's own, and each contribution adds one category before the class's own categories (on a component or boundary class, before the operation category too), so the form lists it first.
+
+**Compile your contributions with JSONForms' `createAjv` in your own tests.** The registry checks the keywords above, not JSON Schema's meta-schema in full, so a schema mistake outside them can pass the registry and still break the form in dt-ui. Add `@jsonforms/core` as a dev dependency; compiling each contribution's properties as one object schema must not throw:
+
+```typescript
+import { createAjv } from '@jsonforms/core';
+
+// exampleModule: an instance of your module, constructed as in your other tests
+it('compiles every contribution as JSONForms does', async () => {
+  const { contributions } = await exampleModule.getAttributeContributions();
+  for (const { properties } of contributions) {
+    expect(() => createAjv().compile({ type: 'object', properties })).not.toThrow();
+  }
+});
+```
+
+**Checking it.**
+
+1. Start dt-ws and read its log. A rejected answer is logged as a warning, `Attribute contributions rejected`, with the module name, the prefix and the reason. A hook that throws or does not answer within the module load timeout is logged the same way. Fix the reason and reload the module or restart.
+2. Read a class template of one of the class types, for example the `template` and `guide` fields of a `ComponentClass` in the GraphQL API. The template holds the contributed properties after the class's own and the contributed category first; the guide holds the contributed entries, each ending with the platform's sentence.
+
+### Contributing link fields
+
+A class field records a fact about one element. Some facts belong to neither element alone but to the **holding**: one holder–data-item link, such as how one store keeps one data item. For those, a module declares **link fields** on the holding, whose values the UI calls holding details. A holder is a component of type `STORE`, `PROCESS` or `EXTERNAL_ENTITY`, or a security boundary. Link fields go in the same `getAttributeContributions()` answer, as `linkContributions`. The full contract and every registry rule are in [DTModule interface → Link fields](./DT_MODULE_INTERFACE.md#link-fields).
+
+**Which one to use:**
+
+| The fact is about | Declare | Where the value lives |
+|-------------------|---------|-----------------------|
+| One element (a component, boundary, flow, data item or control) | A class field (`contributions`) | The element's class binding |
+| How one holder holds one data item | A link field (`linkContributions`) | The holder's `HANDLES` edge to the item |
+| One data item, but people should see it beside its holdings | A data class field with `holdingFields: true` | The item's class binding; the holding views show it (see [A data item's own fields in the holding views](./DT_MODULE_INTERFACE.md#a-data-items-own-fields-in-the-holding-views)) |
+
+**A minimal link contribution** is the `handling` example in [DTModule interface → Example](./DT_MODULE_INTERFACE.md#example). It has the prefix `example`, one enumeration shown as a column titled **Kept as**, a gap on stores, and a note that shows only for one value. The code below uses the same `handling`.
+
+Once the module loads, dt-ui adds a **Kept as** column to the Data tab of every holder (see [Element Settings Window → Link columns](../frontend/LLD/SETTINGS_WINDOW.md#link-columns)). A ticked item on a store with no value reads *Not recorded*, and the editor's holding views offer the form. Nothing else is needed in the module's frontend.
+
+**Things to get right:**
+
+- **`weakestFirst` decides conflicts.** One holder and one item can be joined by more than one edge, and the edges can disagree. A read then shows the weakest recorded value, so list each enumeration's values from the weakest, least safe reading to the strongest.
+- **Short labels are cell text,** at most 24 code points. The field's `title` is the column heading and the form label.
+- **`gapHolderTypes` is where a missing value matters.** On other holders the cell shows a dash, with your `optionalHint` as its tooltip, or *Nothing recorded* without one.
+- **Every text is checked as display text:** no control or invisible characters, within its code-point limit. The limits are in [What the registry accepts on a link](./DT_MODULE_INTERFACE.md#what-the-registry-accepts-on-a-link).
+
+**Reading values in your own Cypher.** A value is a property of the `HANDLES` edge, named by its key, with `dethernety_recorded__<key>` beside it (`recordedAtKey(key)`). Read every edge of the holding and aggregate them with the same helpers the platform uses, all exported by `@dethernety/dt-module`:
+
+```typescript
+import { aggregateLinkEdges, linkHolderTypeOf, linkValueGap, linkValueIncomplete } from '@dethernety/dt-module';
+
+// One row per holding: the holder, its type, and the properties of every HANDLES edge from it to the item
+const rows = await tx.run(`
+  MATCH (:Model {id: $modelId})-[:CONTAINS]->(d:Data)
+  MATCH (h)-[r:HANDLES]->(d)
+  WHERE h:Component OR h:SecurityBoundary
+  RETURN h.id AS holderId, h:SecurityBoundary AS isBoundary, h.type AS componentType,
+         d.id AS dataItemId, collect(properties(r)) AS edges`, { modelId });
+
+for (const row of rows.records) {
+  const link = aggregateLinkEdges(row.get('edges'), [handling]);     // { values, recordedAt, conflicts, edgeCount }
+  const holderType = linkHolderTypeOf({ isBoundaryNode: row.get('isBoundary'), componentType: row.get('componentType') });
+  const gaps = linkValueGap(link.values, holderType, handling);       // column keys missing where they count as a gap
+  const incomplete = linkValueIncomplete(link.values, handling);      // incompleteWhen entries the link meets
+}
+```
+
+- **`aggregateLinkEdges`** reads the edges as one value per key, and lists the keys whose edges disagree in `conflicts`.
+- **`linkHolderTypeOf`** answers `null` for a holder that is none of the four types: leave it out and count it.
+- **`linkValueAbsent`** is the one test for "not recorded": absent, `null`, or text that is blank once normalised.
+- **Match from the model's data items.** A data flow's `HANDLES` edge carries no link values, so match holders as components or boundaries only.
+
+**Writing values.** Write through `setLinkValues` (from a frontend or a script, `DtLinkValues` in `@dethernety/dt-core`), not with your own Cypher. It checks the key, the value and the holding, writes every edge of the holding at once, and keeps the recorded times. See [Link Values](../backend/LLD/LINK_VALUES.md).
+
+**Linking to the editor.** A module page that lists holdings can open the editor on a holder's holdings, or on the model-wide **Data holdings** view, through `editorLinks.linkValues` (see [Module System → Editor links](../frontend/LLD/MODULE_SYSTEM.md#editor-links)). If a data item has no class yet, `classifyDataItem` opens the platform's classification dialog for it (see [Module System → Exposed Services](../frontend/LLD/MODULE_SYSTEM.md#exposed-services)).
+
+**Checking it.** A rejected answer is logged as for class fields, `Attribute contributions rejected`, with the reason, and one problem in a link contribution rejects the whole answer. Once accepted, the `linkFieldContributions` query serves your contribution.
+
 ---
 
 ## Analysis Modules
@@ -485,6 +639,10 @@ class MyAnalysisModule implements DTModule {
 
 export default MyAnalysisModule;
 ```
+
+### Reading attribute bags
+
+An element's attributes for a class (its attribute bag, on the `IS_INSTANCE_OF` binding) can hold fields other modules contributed, keyed `dtx_<prefix>_<name>`. Contributed keys belong to the module that contributed them. When an analysis, a report or any other code reads attribute bags for its own purpose, skip every key that starts with `dtx_` (`CONTRIBUTED_ATTRIBUTE_PREFIX`), unless your module contributed it and is reading its own `dtx_<prefix>_` keys. The platform's model export is the exception: it round-trips the whole bag (see [DTModule interface → Reading attribute bags](./DT_MODULE_INTERFACE.md#reading-attribute-bags)). A module that evaluates its class attributes itself, rather than through `DtFileOpaModule` or `DtRemoteModule`, skips every `dtx_` key in its evaluation input (`withoutPlatformAttributes` does it): a save that changes only contributed fields may not evaluate again, so findings that read one would stay derived from its earlier value (see [DTModule interface → Evaluation input](./DT_MODULE_INTERFACE.md#evaluation-input)). See [DTModule interface → Reading attribute bags](./DT_MODULE_INTERFACE.md#reading-attribute-bags) and [Contributing fields to other modules' classes](#contributing-fields-to-other-modules-classes).
 
 ---
 

@@ -79,7 +79,7 @@ const stubs = {
 
 const mountDialog = () =>
   shallowMount(DataDialog, {
-    props: { show: true, class: 'classA', action: 'edit', id: 'd1' },
+    props: { show: true, action: 'edit', id: 'd1' },
     global: { stubs },
   })
 

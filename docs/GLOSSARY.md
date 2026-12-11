@@ -16,11 +16,21 @@ Domain terminology used throughout the Dethernety platform and documentation.
 
 **Data Flow** -- A directed connection between two components representing data movement. Data flows are edges in the graph. They carry data items and can have security attributes (encryption, authentication).
 
-**Data Item** -- A piece of data carried by a data flow. Used to classify what information moves between components (e.g., credentials, PII, session tokens).
+**Data Holdings** -- The view of every holding of a model, with its holding details, opened from the **Data holdings** button on the editor's left rail. It is there only when a loaded module declares a link field shown as a column. See [Review and set holdings across the model](user/data-items/DATA_HOLDINGS.md), and for how it is built, [Element Settings Window → Data holdings](architecture/frontend/LLD/SETTINGS_WINDOW.md#data-holdings).
+
+**Data Item** -- A kind of information the system handles (e.g., credentials, PII, session tokens). It belongs to the model, and is attached to every element that handles it: the components and boundaries that hold it, and the data flows that carry it.
 
 **Data Origin** -- A data item's author-asserted answer to who can write its content, on a seven-level scale from most to least trusted: Authenticated first party, Curated internal, Agent relayed, Model generated, Third party, Arbitrary public, Not assessed. The last three are untrusted. An item's origin is the least-trusted origin of what it holds — one public source makes the whole item Arbitrary public. Set with the **Origin** select on the General tab of the Data dialog or during AI enrichment. Left unset, the origin is unclassified, which is not the same as Not assessed. Not to be confused with the element where data enters the system. See the [canonical vocabulary](architecture/dethereal/THREAT_MODELING_WORKFLOW.md#canonical-data-origin-and-credential-vocabulary).
 
 **Folder** -- An organizational container for models. Folders can be nested.
+
+**Holder** -- An element that can hold a data item: a component of type store, process or external entity, or a security boundary. A data flow carries data items but is not a holder. See [Data Items](user/data-items/README.md#key-terms).
+
+**Holding** -- One holder–data-item link: a data item attached to a holder (the `HANDLES` relationship). A module can ask for facts about a holding through link fields; the UI calls their values *holding details*. See [Data Items](user/data-items/README.md), and for the platform side, [Link Values](architecture/backend/LLD/LINK_VALUES.md).
+
+**Holding Details** -- The values a module asks for about a holding, shown as columns on a holder's **Data** tab and edited in its expanded view and in Data holdings. They appear only when an installed module adds them. See [Record holding details for an element](user/data-items/HOLDING_DETAILS.md).
+
+**Link Field / Link Value** -- A field a module declares on a holding rather than on an element, through `linkContributions` in its attribute contributions; a link value is its value on one holding. See [DTModule Interface → Link fields](architecture/modules/DT_MODULE_INTERFACE.md#link-fields).
 
 **Model** -- A threat model containing components, data flows, security boundaries, and controls. The top-level unit of work.
 

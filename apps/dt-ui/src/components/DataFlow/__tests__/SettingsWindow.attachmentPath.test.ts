@@ -40,7 +40,10 @@ const { updateComponentMock, updateDataFlowMock, deepMerge } = vi.hoisted(() => 
   return { updateComponentMock: vi.fn(), updateDataFlowMock: vi.fn(), deepMerge }
 })
 
-vi.mock('@dethernety/dt-core', () => ({
+vi.mock('@dethernety/dt-core', async () => {
+  // The pure link-field rules, unmocked: they come from their own subpath, which this mock does not replace.
+  const actualLinkFields = await vi.importActual<typeof import('@dethernety/dt-core')>('@dethernety/dt-core/link-fields')
+  return {
   DtBoundary: class { updateBoundaryNode = vi.fn() },
   DtClass: class {
     getComponentClass = vi.fn().mockResolvedValue(null)
@@ -56,6 +59,16 @@ vi.mock('@dethernety/dt-core', () => ({
   DtDataflow: class { updateDataFlow = updateDataFlowMock },
   DtDataItem: class {},
   DtExposure: class { getExposures = vi.fn().mockResolvedValue([]) },
+  // The link values store reads nothing here: no module contributes link fields, and no link holds a value.
+  DtLinkValues: class {
+    getLinkFieldContributions = vi.fn().mockResolvedValue([])
+    getLinkValues = vi.fn().mockResolvedValue([])
+    setLinkValues = vi.fn()
+  },
+  linkHolderTypeOf: actualLinkFields.linkHolderTypeOf,
+  linkValueAbsent: actualLinkFields.linkValueAbsent,
+  linkValueGap: actualLinkFields.linkValueGap,
+  linkValueIncomplete: actualLinkFields.linkValueIncomplete,
   DtMitreAttack: class {},
   DtModel: class {},
   DtModule: class {},
@@ -66,7 +79,8 @@ vi.mock('@dethernety/dt-core', () => ({
     performMutation = vi.fn().mockResolvedValue(null)
   },
   executeSupersedeFlow: vi.fn(),
-}))
+  }
+})
 
 vi.mock('@/plugins/apolloClient', () => ({ default: {} }))
 vi.mock('@/stores/issueStore', () => ({
@@ -231,6 +245,61 @@ describe('an attachment made in the panel reaches the writer', () => {
 
     expect(updateComponentMock).toHaveBeenCalledTimes(1)
     expect(writtenNode().data.controls).toEqual(['ctl-1', 'ctl-2'])
+  })
+})
+
+// The header box of the Controls table unticks a whole page at once: the confirmation says how many it removes, not
+// the first one's name, so nobody confirms one removal and loses three.
+describe('the confirmation names what an untick removes', () => {
+  const confirmation = (w: any) =>
+    w.findAllComponents({ name: 'ConfirmDeleteDialog' }).find((d: any) => d.props('icon') === 'mdi-shield-remove-outline')
+
+  const threeControls = () => {
+    store.$patch({ controls: [{ id: 'ctl-1', name: 'C1' }, { id: 'ctl-2', name: 'C2' }, { id: 'ctl-3', name: 'C3' }] as any })
+    ;(store.nodes[0] as any).data.controls = ['ctl-1', 'ctl-2', 'ctl-3']
+  }
+
+  it('names the one control an untick removes, and confirming saves the list without it', async () => {
+    threeControls()
+    store.setSelectedItem({ item: store.nodes[0] })
+    const w = await mountPanel()
+
+    ;(w.vm as any).updateSelectedControlIds(['ctl-1', 'ctl-3'])
+    await flushPromises()
+    expect(confirmation(w)!.props()).toMatchObject({ title: 'Remove control', message: "Remove control 'C2' from this element?" })
+
+    ;(w.vm as any).onRemoveControlConfirmed()
+    await flushPromises()
+    expect(writtenNode().data.controls).toEqual(['ctl-1', 'ctl-3'])
+  })
+
+  it('counts several controls an untick removes, and confirming saves the list without all of them', async () => {
+    threeControls()
+    store.setSelectedItem({ item: store.nodes[0] })
+    const w = await mountPanel()
+
+    ;(w.vm as any).updateSelectedControlIds([])
+    await flushPromises()
+    expect(confirmation(w)!.props()).toMatchObject({ title: 'Remove controls', message: 'Remove 3 controls from this element?' })
+
+    ;(w.vm as any).onRemoveControlConfirmed()
+    await flushPromises()
+    expect(writtenNode().data.controls).toEqual([])
+  })
+
+  it('keeps every control when a removal of several is cancelled', async () => {
+    threeControls()
+    store.setSelectedItem({ item: store.nodes[0] })
+    const w = await mountPanel()
+
+    ;(w.vm as any).updateSelectedControlIds([])
+    await flushPromises()
+    ;(w.vm as any).onRemoveControlCanceled()
+    await flushPromises()
+
+    expect(updateComponentMock).not.toHaveBeenCalled()
+    expect((store.nodes[0] as any).data.controls).toEqual(['ctl-1', 'ctl-2', 'ctl-3'])
+    expect(confirmation(w)).toBeUndefined()
   })
 })
 

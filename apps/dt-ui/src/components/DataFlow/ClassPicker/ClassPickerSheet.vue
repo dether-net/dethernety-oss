@@ -351,7 +351,7 @@
   <Teleport to="body">
   <v-navigation-drawer
     :model-value="modelValue"
-    class="class-picker-sheet"
+    class="class-picker-sheet nokey"
     location="end"
     temporary
     :width="computedWidth"

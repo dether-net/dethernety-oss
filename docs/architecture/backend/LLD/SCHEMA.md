@@ -334,6 +334,8 @@ Represents data elements within the system.
 - `(Data)-[:ANALYZED_BY]->(Analysis)` — Analyses of this data
 - `(Data)-[:HAS_ISSUE]->(Issue)` — Issues associated with this data
 
+A `HANDLES` edge from a component or a boundary can carry values that modules declare for the link (keys `dtx_<prefix>_<name>`, each with a `dethernety_recorded__<key>` time). The schema declares no edge properties, so the generated operations never reach them. They are read and written only through `linkValues` and `setLinkValues`; see [Link Values](./LINK_VALUES.md).
+
 ---
 
 ## Security Elements
@@ -717,12 +719,16 @@ enum VectorDisabledReason { EMBEDDING_DISABLED, NO_VECTORS, MODEL_MISMATCH, EMBE
 | `getFrontendModuleManifest` | — | `[FrontendModuleManifest!]!` | The module frontends the UI can load: one entry per module on the module allow-list with a frontend, sorted by name — `name`, `version`, `available`, `hash`, `size`, `url`, `components`, `hostApi { min, max }`. No bundle text; the bundle is served at `GET /module-bundles/:name/:hash/bundle.js` (REST, see [Dynamic Module System](../../frontend/LLD/MODULE_SYSTEM.md#the-bundle-route)). |
 | `matchMitreTechniques` | `input: MatchMitreTechniquesInput` | `MatchMitreTechniquesResult!` | Resolve user text to MITRE technique / mitigation candidates via a five-tier cascade. See [Technique matching](#technique-matching). |
 | `classIdentityEvents` | `kind?`, `moduleName?`, `since?` | `[ClassIdentityEvent!]!` | Admin: read the in-memory class-identity event ring buffer (max 1000 events, process-local) |
+| `linkFieldContributions` | — | `[LinkFieldContribution!]!` | The accepted link-field contributions of the loaded modules, in prefix order. See [Link Values](./LINK_VALUES.md) |
+| `linkValues` | `modelId`, `holderId?` | `[LinkValue!]!` | Every holder–data-item link of the model, or of one holder, with its values read as one value per key. See [Link Values](./LINK_VALUES.md#reading-linkvalues) |
+| `linkItemFieldValues` | `modelId` | `LinkItemFieldValues!` | The data item fields the holding views show, and each classified item's values of them. See [Link Values](./LINK_VALUES.md#a-data-items-own-fields) |
 
 ### Mutations
 
 | Mutation | Parameters | Returns | Description |
 |----------|-----------|---------|-------------|
 | `setInstantiationAttributes` | `componentId`, `classId`, `attributes` | `Boolean!` | Set attributes on an IS_INSTANCE_OF relationship |
+| `setLinkValues` | `modelId`, `links: [LinkValuesInput!]!` | `SetLinkValuesResult!` | Set or clear module-declared values on holder–data-item links, all or nothing. See [Link Values](./LINK_VALUES.md#writing-setlinkvalues) |
 | `changeElementBinding` | `elementId`, `target: ElementBindingInput` | `ChangeElementBindingResult!` | Atomically change an element's `IS_INSTANCE_OF` / `REPRESENTS_MODEL` binding. Single sanctioned write path: destructive sweep of stale SYSTEM-derived findings → rewire → constructive upsert, all in one `executeWrite`. See [Atomic binding mutation](#atomic-binding-mutation-changeelementbinding) below. |
 | `deleteModel` | `modelId` | `DeletionStats!` | Delete a model and all contained elements |
 | `runAnalysis` | `analysisId`, `additionalParams?` | `Session!` | Start an analysis run |

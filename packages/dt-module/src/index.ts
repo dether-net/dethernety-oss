@@ -15,6 +15,7 @@ export * from './interfaces/kg-client-interface';
 
 export * from './db-ops';
 export * from './flat-keys';
+export * from './link-fields';
 export { EngineProbeError, probeEngine, resolveEngine } from './engine';
 export type { Dialect, EngineInfo } from './engine';
 export * from './ddl';
@@ -53,14 +54,25 @@ export {
   OPERATION_PRODUCT_KEY,
   OPERATION_VERSION_KEY,
   RESERVED_ATTRIBUTE_PREFIX,
+  CONTRIBUTED_ATTRIBUTE_PREFIX,
   OPERATOR_VALUES,
   OPERATION_FIELD_KEYS,
   OPERATION_CATEGORY_LABEL,
   withOperationFields,
   withOperationGuide,
+  withoutPlatformAttributes,
   withoutReservedAttributes,
 } from './operation-fields';
 export type { OperatedClassType } from './operation-fields';
+export {
+  CONTRIBUTABLE_CLASS_TYPES,
+  CONTRIBUTION_PREFIX_PATTERN,
+  uniquelyClaimed,
+  withContributedFields,
+  withContributedContent,
+  withGuideSentence,
+} from './contributed-fields';
+export type { ContributableClassType } from './contributed-fields';
 // The runtime half; the contract-test helper is on the `./frontend-manifest` subpath only.
 export {
   FRONTEND_MANIFEST_FILE,

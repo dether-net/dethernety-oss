@@ -30,6 +30,7 @@ import { ConfigService } from '@nestjs/config';
 import { startMemgraph, clearGraph, MemgraphHandle } from './memgraph-container';
 import { SetInstantiationAttributesService } from '../../src/gql/resolver-services/set-instantiation-attributes.service';
 import { DispositionResolverService } from '../../src/gql/resolver-services/disposition-resolver.service';
+import { POLICY_STAMPS_PROPERTY, policyStamp } from '../../src/gql/resolver-services/shared/policy-stamp';
 
 jest.setTimeout(120_000);
 
@@ -66,14 +67,17 @@ function makeStubMonitoringService(): any {
 
 // Fake registry returns a module instance whose getExposures/getCountermeasures
 // return empty arrays — so the post-Cypher upsert path is a no-op and we
-// isolate the two-statement Cypher behaviour.
+// isolate the two-statement Cypher behaviour. They are mocks, so a test can see
+// whether the save evaluated at all.
 class FakeModuleRegistry {
+  readonly module = {
+    getExposures: jest.fn(async (): Promise<any[]> => []),
+    getCountermeasures: jest.fn(async (): Promise<any[]> => []),
+  };
+
   getModuleByName(name: string): any | undefined {
     if (name !== 'mod-1') return undefined;
-    return {
-      getExposures: async () => [],
-      getCountermeasures: async () => [],
-    };
+    return this.module;
   }
 }
 
@@ -239,14 +243,15 @@ describe('SetInstantiationAttributesService — staleness extension (e2e)', () =
   let mg: MemgraphHandle;
   let svc: SetInstantiationAttributesService;
   let dispositionSvc: DispositionResolverService;
+  let registry: FakeModuleRegistry;
 
   beforeAll(async () => {
     mg = await startMemgraph();
-    const registry = new FakeModuleRegistry() as any;
+    registry = new FakeModuleRegistry();
     svc = new SetInstantiationAttributesService(
       mg.driver,
       makeStubConfigService(),
-      registry,
+      registry as any,
       makeStubAuthService(),
       makeStubMonitoringService(),
     );
@@ -264,6 +269,8 @@ describe('SetInstantiationAttributesService — staleness extension (e2e)', () =
 
   beforeEach(async () => {
     await clearGraph(mg.driver);
+    registry.module.getExposures.mockReset().mockImplementation(async () => []);
+    registry.module.getCountermeasures.mockReset().mockImplementation(async () => []);
   });
 
   it('Case A — no-op save (identical attrs): valueChanged=false, no flip, count=0', async () => {
@@ -538,6 +545,114 @@ describe('SetInstantiationAttributesService — staleness extension (e2e)', () =
       expect(result.staleFlippedCount).toBe(2);
       expect((await readCountermeasureStale(mg.driver, 'cm-1')).stale).toBe(true);
       expect((await readCountermeasureStale(mg.driver, 'cm-2')).stale).toBe(true);
+    });
+  });
+
+  // ===========================================================================
+  // Contributed fields (`dtx_` keys): a save that changes only those leaves the
+  // findings alone while the element's policy stamp for the class is current,
+  // and a save that changes a class answer removes the stamp in its write.
+  // ===========================================================================
+  describe('contributed-only saves', () => {
+    const CURRENT = policyStamp('cls-1', 'h1');
+    const ANSWERS = { tls_enabled: 'true', unencrypted_remnant_partitions: ['/boot', '/recovery'], dtx_example_level: 'low' };
+
+    /** The base fixture with a dispositioned exposure, the class's hash (none when null) and the element's stamps. */
+    async function seedStamped(opts: { policyHash: string | null; stamps?: string[] }): Promise<void> {
+      await seedFixture(mg.driver, { initialAttrs: ANSWERS, dispositionedExposureIds: ['exp-1'] });
+      if (opts.policyHash !== null) {
+        await runWrite(mg.driver, `MATCH (k:ComponentClass {id: 'cls-1'}) SET k.policyHash = $hash`, { hash: opts.policyHash });
+      }
+      if (opts.stamps !== undefined) {
+        await runWrite(mg.driver, `MATCH (c:Component {id: 'cmp-1'}) SET c.${POLICY_STAMPS_PROPERTY} = $stamps`, { stamps: opts.stamps });
+      }
+    }
+
+    async function readStamps(): Promise<string[] | null> {
+      const session = mg.driver.session();
+      try {
+        const r = await session.run(`MATCH (c:Component {id: 'cmp-1'}) RETURN c.${POLICY_STAMPS_PROPERTY} AS s`);
+        return r.records[0].get('s') ?? null;
+      } finally {
+        await session.close();
+      }
+    }
+
+    const save = (attributes: Record<string, unknown>) => svc.setAttributes({ componentId: 'cmp-1', classId: 'cls-1', attributes });
+
+    it('over a current stamp: stores the value, flips nothing, evaluates nothing, keeps the stamp', async () => {
+      await seedStamped({ policyHash: 'h1', stamps: [CURRENT] });
+      const result = await save({ dtx_example_level: 'high' });
+      expect(result.success).toBe(true);
+      expect(result.staleFlippedCount).toBe(0);
+      expect(registry.module.getExposures).not.toHaveBeenCalled();
+      expect((await readExposureStale(mg.driver, 'exp-1')).stale).toBe(false);
+      expect(await readStamps()).toEqual([CURRENT]);
+      expect(await readProps(mg.driver)).toEqual({ ...ANSWERS, dtx_example_level: 'high' });
+    });
+
+    it('over a stale stamp: flips nothing, but evaluates and stamps the current policy', async () => {
+      await seedStamped({ policyHash: 'h1', stamps: [policyStamp('cls-1', 'h0')] });
+      const result = await save({ dtx_example_level: 'high' });
+      expect(result.success).toBe(true);
+      expect(result.staleFlippedCount).toBe(0);
+      expect(registry.module.getExposures).toHaveBeenCalledTimes(1);
+      expect((await readExposureStale(mg.driver, 'exp-1')).stale).toBe(false);
+      expect(await readStamps()).toEqual([CURRENT]);
+    });
+
+    it('a class with no policy hash evaluates', async () => {
+      await seedStamped({ policyHash: null, stamps: [CURRENT] });
+      const result = await save({ dtx_example_level: 'high' });
+      expect(result.success).toBe(true);
+      expect(registry.module.getExposures).toHaveBeenCalledTimes(1);
+    });
+
+    it('an element with no stamps property evaluates, and is stamped', async () => {
+      await seedStamped({ policyHash: 'h1' });
+      expect(await readStamps()).toBeNull();
+      const result = await save({ dtx_example_level: 'high' });
+      expect(result.success).toBe(true);
+      expect(registry.module.getExposures).toHaveBeenCalledTimes(1);
+      expect(await readStamps()).toEqual([CURRENT]);
+    });
+
+    it('a contributed field and a class answer together: flips, evaluates, stamps', async () => {
+      await seedStamped({ policyHash: 'h1', stamps: [CURRENT] });
+      const result = await save({ dtx_example_level: 'high', tls_enabled: 'false' });
+      expect(result.success).toBe(true);
+      expect(result.staleFlippedCount).toBe(1);
+      expect(registry.module.getExposures).toHaveBeenCalledTimes(1);
+      expect(await readStamps()).toEqual([CURRENT]);
+    });
+
+    it('a class answer change removes the stamp in its write, and the evaluation stamps it again', async () => {
+      await seedStamped({ policyHash: 'h1', stamps: [CURRENT, policyStamp('cls-2', 'h7')] });
+      let duringEvaluation: string[] | null = null;
+      registry.module.getExposures.mockImplementationOnce(async () => {
+        duringEvaluation = await readStamps();
+        return [];
+      });
+      const result = await save({ tls_enabled: 'false' });
+      expect(result.success).toBe(true);
+      expect(result.staleFlippedCount).toBe(1);
+      // Committed with the answers, before the module evaluated; another class's stamp stays.
+      expect(duringEvaluation).toEqual([policyStamp('cls-2', 'h7')]);
+      expect(await readStamps()).toEqual([policyStamp('cls-2', 'h7'), CURRENT]);
+    });
+
+    it('the whole bag the editor sends: a cleared contributed field is left alone, a null for an unanswered class key evaluates', async () => {
+      await seedStamped({ policyHash: 'h1', stamps: [CURRENT] });
+      const cleared = await save({ ...ANSWERS, dtx_example_level: null });
+      expect(cleared.success).toBe(true);
+      expect(registry.module.getExposures).not.toHaveBeenCalled();
+      expect(await readProps(mg.driver)).toEqual({ tls_enabled: 'true', unencrypted_remnant_partitions: ['/boot', '/recovery'] });
+
+      // A key with no stored answer, sent as null, counts as changed: the save evaluates rather than guess.
+      const withNull = await save({ tls_enabled: 'true', unencrypted_remnant_partitions: ['/boot', '/recovery'], dtx_example_level: 'high', owner: null });
+      expect(withNull.success).toBe(true);
+      expect(registry.module.getExposures).toHaveBeenCalledTimes(1);
+      expect(await readStamps()).toEqual([CURRENT]);
     });
   });
 });

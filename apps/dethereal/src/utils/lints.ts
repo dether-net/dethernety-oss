@@ -348,10 +348,10 @@ export interface LintFinding {
 const MAX_QUOTED = 10
 
 const KNOWN_KEYS = {
-  component: new Set(['id', 'name', 'description', 'type', 'positionX', 'positionY', 'parentBoundary', 'classData', 'controls', 'dataItemIds', 'representedModel', 'crownJewel']),
+  component: new Set(['id', 'name', 'description', 'type', 'positionX', 'positionY', 'parentBoundary', 'classData', 'controls', 'dataItemIds', 'dataItemLinkValues', 'representedModel', 'crownJewel']),
   boundary: new Set([
     'id', 'name', 'description', 'positionX', 'positionY', 'dimensionsWidth', 'dimensionsHeight', 'dimensionsMinWidth',
-    'dimensionsMinHeight', 'parentBoundary', 'classData', 'controls', 'dataItemIds', 'representedModel', 'zone', 'domains',
+    'dimensionsMinHeight', 'parentBoundary', 'classData', 'controls', 'dataItemIds', 'dataItemLinkValues', 'representedModel', 'zone', 'domains',
     'planes', 'conduits', 'boundaries', 'components',
   ]),
   flow: new Set(['id', 'name', 'description', 'source', 'target', 'sourceHandle', 'targetHandle', 'classData', 'controls', 'dataItemIds', 'attributes']),

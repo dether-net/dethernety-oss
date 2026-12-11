@@ -5,10 +5,11 @@
  * on whether the caller knows what the list held BEFORE this edit.
  *
  * WITHOUT that knowledge the only safe shape is replace — disconnect everything, connect the list — and
- * that is what an import or a bulk update does, because it is asserting the whole list rather than
- * changing part of one. Replace is also destructive in exactly one situation: two people editing the
- * same element. The second save carries a list assembled from a view of the element taken before the
- * first save landed, so it disconnects what the other person just attached and reports success.
+ * that is what an import does to the elements it creates, because it is asserting the whole list rather
+ * than changing part of one. A push of an existing model reads the links first, so it sends the delta.
+ * Replace is also destructive in exactly one situation: two people editing the same element. The second
+ * save carries a list assembled from a view of the element taken before the first save landed, so it
+ * disconnects what the other person just attached and reports success.
  *
  * WITH a baseline the edit can be expressed as what actually changed, and then the two saves compose:
  * each connects its own addition and disconnects nothing it never knew about.

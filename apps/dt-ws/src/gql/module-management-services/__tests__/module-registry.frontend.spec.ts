@@ -7,6 +7,7 @@ import { createHash } from 'crypto';
 import { ModuleRegistryService } from '../module-registry.service';
 import { ModuleManagementService } from '../module-management.service';
 import { DatabaseService } from '../../../database/database.service';
+import { TemplateCacheService } from '../../services/template-cache.service';
 
 /**
  * The registry reads each module's frontend once, at load and at reload, and serves only what it
@@ -88,6 +89,7 @@ async function registry(
         useValue: { updateAllModules: jest.fn() },
       },
       { provide: DatabaseService, useValue: {} },
+      { provide: TemplateCacheService, useValue: { clear: jest.fn() } },
     ],
   }).compile();
   const service = moduleRef.get(ModuleRegistryService);

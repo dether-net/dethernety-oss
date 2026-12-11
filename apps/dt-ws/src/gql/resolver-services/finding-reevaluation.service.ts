@@ -5,7 +5,7 @@ import { ModuleManagementService } from '../module-management-services/module-ma
 import { ModuleRegistryService } from '../module-management-services/module-registry.service';
 import { DatabaseSession, DatabaseTransaction } from '../interfaces/set-instantiation-attributes.interface';
 import { SetInstantiationAttributesService } from './set-instantiation-attributes.service';
-import { POLICY_STAMPS_PROPERTY, POLICY_STAMP_SEPARATOR, policyStamp } from './shared/policy-stamp';
+import { POLICY_STAMPS_PROPERTY, isStampCurrent, stampCurrentCypher, stampCurrentParams } from './shared/policy-stamp';
 
 /** The class kinds whose instances carry findings derived from a policy. Issue and analysis classes have none. */
 export const REEVALUATED_CLASS_LABELS: readonly string[] = [
@@ -34,7 +34,7 @@ export const STALE_BINDINGS_CYPHER = `
     AND any(l IN labels(t) WHERE l IN $classLabels)
   MATCH (e)-[:IS_INSTANCE_OF]->(t)
   WITH e, t, m
-  WHERE NOT (t.id + $separator + t.policyHash) IN coalesce(e.${POLICY_STAMPS_PROPERTY}, [])
+  WHERE NOT ${stampCurrentCypher('e', 't')}
     AND (e.id > $afterElementId OR (e.id = $afterElementId AND t.id > $afterClassId))
   RETURN e.id AS elementId, t.id AS classId, m.name AS moduleName
   ORDER BY elementId, classId
@@ -186,7 +186,7 @@ export class FindingReevaluationService implements OnApplicationBootstrap, OnMod
           tx.run(STALE_BINDINGS_CYPHER, {
             classLabels: REEVALUATED_CLASS_LABELS,
             excludedModules,
-            separator: POLICY_STAMP_SEPARATOR,
+            ...stampCurrentParams(),
             afterElementId,
             afterClassId,
           }),
@@ -239,7 +239,7 @@ export class FindingReevaluationService implements OnApplicationBootstrap, OnMod
         if (!record) return 'unbound';
         const policyHash = record.get('policyHash');
         if (typeof policyHash !== 'string') return 'unbound';
-        if ((record.get('stamps') as string[]).includes(policyStamp(classId, policyHash))) return 'current';
+        if (isStampCurrent(record.get('stamps'), classId, policyHash)) return 'current';
       } catch (error) {
         this.logger.debug('Could not read a binding to re-evaluate', { elementId, classId, error: safeErrorMessage(error) });
         return 'failed';

@@ -24,6 +24,10 @@
     "./operation-determination": {
       "types": "./dist/dt-operation/operation-determination.d.ts",
       "import": "./dist/dt-operation/operation-determination.js"
+    },
+    "./link-fields": {
+      "types": "./dist/dt-link-values/link-fields.d.ts",
+      "import": "./dist/dt-link-values/link-fields.js"
     }
   },
   "scripts": {

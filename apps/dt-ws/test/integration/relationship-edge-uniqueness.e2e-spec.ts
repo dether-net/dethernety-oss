@@ -15,8 +15,8 @@
 //      so the regression is a measurement, not an inference.
 //   2. THE REPLACE SHAPE — an unconditional disconnect-all paired with the same connect
 //      is idempotent: repeat saves leave exactly one edge per pair. This is the shape a
-//      caller asserting a WHOLE list emits, which today means the import and bulk-update
-//      passes. It was the interactive path's shape too until the delta below.
+//      caller asserting a WHOLE list with no baseline emits: the import passes and the
+//      follow-up writes to elements created in the same run.
 //   3. ORDERING — disconnect-all and connect-all in ONE mutation do not annihilate
 //      each other. The translator emits disconnect before connect for the same
 //      field; if that ever inverts, replace-semantics would silently clear every

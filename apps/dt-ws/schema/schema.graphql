@@ -1648,6 +1648,54 @@ input ReportDetailFieldInput {
   value: String!
 }
 
+"""
+The values on the link between a holder (a component or a boundary) and a data item, as one value per key. A link may
+be more than one edge; where its edges disagree, the weakest recorded value is shown and the key is listed in conflicts.
+Read and written only through linkValues and setLinkValues.
+"""
+type LinkValue {
+  holderId: ID!
+  dataItemId: ID!
+  "Contributed key to the value shown, keys of modules no longer loaded included"
+  values: JSON!
+  "Contributed key to when the shown value was recorded on this platform (ISO 8601), where that is known"
+  recordedAt: JSON!
+  "Contributed key to { recorded: the distinct values recorded, shown first; missingOnSome }, for every key whose edges disagree"
+  conflicts: JSON!
+  "How many edges the link has"
+  edgeCount: Int!
+}
+
+"The values to set on one link. A key given a value is set; null, or a text that is empty once normalised and trimmed, clears it; a key left out stays as it is."
+input LinkValuesInput {
+  "At most 128 characters"
+  holderId: ID!
+  "At most 128 characters"
+  dataItemId: ID!
+  "Contributed key to its value: at most 32 keys. A value is set only on a key a loaded module declares."
+  values: JSON!
+}
+
+"One problem with a setLinkValues request. Nothing is written when there is any."
+type LinkValueRefusal {
+  "The link's place in the request, or -1 for the request as a whole"
+  index: Int!
+  "TOO_MANY, INVALID_INPUT, DUPLICATE_PAIR, BAD_KEY, UNREGISTERED_KEY, INVALID_VALUE, NOT_IN_MODEL, NO_LINK or NOT_A_HOLDER"
+  code: String!
+  "The keys concerned, with control and invisible characters replaced; never a value"
+  keys: [String!]!
+}
+
+type SetLinkValuesResult {
+  success: Boolean!
+  "How many links were written"
+  written: Int!
+  refusals: [LinkValueRefusal!]!
+  "Set when the request failed without refusals: INVALID_INPUT or WRITE_MISMATCH"
+  errorCode: String
+  errorMessage: String
+}
+
 type Mutation {
   "Link one or more elements to an issue"
   addElementsToIssue(
@@ -1878,6 +1926,13 @@ type Mutation {
   element. Returns the details as stored.
   """
   setReportDetails(analysisId: ID!, details: ReportDetailsInput!): ReportDetails
+    @authentication
+
+  """
+  Set or clear values on the model's holder links, on every edge of each link. All or nothing: any refusal writes
+  nothing. At most 500 links, each named once.
+  """
+  setLinkValues(modelId: ID!, links: [LinkValuesInput!]!): SetLinkValuesResult!
     @authentication
 
   "Re-embed all class nodes when the embedding model changes"
@@ -2320,6 +2375,45 @@ type ControlInstantiationAttribute {
   attributes: JSON
 }
 
+"""
+Fields a module adds to the link between a holder and a data item, as the registry accepted them. The contribution
+is the module's declaration: its label, scalar and enum properties, columns, short labels, gap holder types, the
+weakest-first order of each enum, and its optional hints, conditions, templates and guide.
+"""
+type LinkFieldContribution {
+  "The contributing module's prefix: every key is dtx_<prefix>_<name>"
+  prefix: String!
+  "The contribution, as declared and checked"
+  contribution: JSON!
+}
+
+"""A data item field the holding views show beside the link fields, from a module's holding fields."""
+type LinkItemField {
+  "The field's key, dtx_<prefix>_<name>"
+  key: String!
+  "Its schema: an enumeration with titled values, or a number with both bounds"
+  schema: JSON!
+  "The category label of the contribution that declares it"
+  label: String!
+}
+
+"""A classified data item's holding fields."""
+type LinkItemValues {
+  dataItemId: ID!
+  "The class the item is bound to"
+  classId: ID!
+  "The declared fields' values the item holds; a field with no value is absent"
+  values: JSON!
+  "False for an item bound to two classes, or to a class no loaded module holds: shown, not edited"
+  writable: Boolean!
+}
+
+"""The holding views' item fields, and each classified item's values of them."""
+type LinkItemFieldValues {
+  fields: [LinkItemField!]!
+  items: [LinkItemValues!]!
+}
+
 """A module frontend the UI can load."""
 type FrontendModuleManifest {
   "Module name"
@@ -2434,8 +2528,20 @@ type Query {
   suggestReportDetails(analysisId: ID!): ReportDetails
     @authentication
 
+  "Every holder–data-item link of the model, with its values. holderId narrows to one holder."
+  linkValues(modelId: ID!, holderId: ID): [LinkValue!]!
+    @authentication
+
+  "The data item fields the holding views show, and each classified item's values of them; empty when no loaded module declares any."
+  linkItemFieldValues(modelId: ID!): LinkItemFieldValues!
+    @authentication
+
   "List the module frontends the UI can load: allowed modules with a frontend, sorted by name"
   getFrontendModuleManifest: [FrontendModuleManifest!]!
+    @authentication
+
+  "The accepted link-field contributions, prefix order, each with the platform's guide sentence appended."
+  linkFieldContributions: [LinkFieldContribution!]!
     @authentication
 
   "Match elements against class catalog nodes: exact-name hits first, merged with vector-similarity hits; name containment, then a type heuristic, only when neither answers"

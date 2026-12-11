@@ -234,7 +234,7 @@
   <Teleport to="body">
     <v-navigation-drawer
       :model-value="modelValue"
-      class="boundary-picker-sheet"
+      class="boundary-picker-sheet nokey"
       location="end"
       temporary
       :width="computedWidth"

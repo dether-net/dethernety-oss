@@ -6,6 +6,7 @@ import { ADD_DATA_ITEM, UPDATE_DATA_ITEM, DELETE_DATA_ITEM } from './dt-dataitem
 import { DtClass, ChangeElementBindingResult } from '../dt-class/dt-class.js'
 import { localEnumToPlatform, ORIGIN_LEVELS, SENSITIVITY_LEVELS } from '../schemas/index.js'
 import { linkInput, LinkBaselines } from '../dt-utils/link-delta.js'
+import { assertConnectId } from '../dt-utils/connect-id.js'
 
 /** A data item's controls as a caller may hold them: ids, or the `{ id, name }` objects the platform returns. */
 export type DataItemControlRefs = readonly (string | { id?: string | null } | null | undefined)[]
@@ -47,14 +48,15 @@ export class DtDataItem {
    * @param name - The name of the data item
    * @param description - The description of the data item
    * @param classId - The ID of the class of the data item
-   * @param elementId - The ID of the element of the data item
+   * @param elementId - The component, data flow or boundary that handles the new item. Absent, the item is
+   *   created in its model and linked to no holder; the holders that list it connect it when they are written.
    * @param modelId - The ID of the model of the data item
    * @param controls - Controls to apply to the new item (ids, or `{ id }` objects)
    * @returns The created data item
    */
   createDataItem = async (
     { name, description, classId, elementId, modelId, sensitivity, regulatoryFlags, origin, isCredential, controls }:
-    { name: string, description: string, elementId: string, classId: string | null, modelId: string, sensitivity?: string, regulatoryFlags?: string[], origin?: string, isCredential?: boolean | null, controls?: DataItemControlRefs }
+    { name: string, description: string, elementId?: string, classId: string | null, modelId: string, sensitivity?: string, regulatoryFlags?: string[], origin?: string, isCredential?: boolean | null, controls?: DataItemControlRefs }
   ): Promise<DataItem | null> => {
     try {
       // Asset-context on create: set present fields only (fresh node, nothing to
@@ -71,47 +73,22 @@ export class DtDataItem {
       // A fresh node has no controls, so the list is a delta against an empty baseline: connect only, the one
       // operation the create input offers.
       const controlsInput = linkInput(toControlIdList(controls), { controls: [] }, 'controls')
+      // The model connect is checked, because a connect on an id that names nothing usable has no condition and
+      // would attach the item to every model. The holder is optional: one connect per holder type, each matching
+      // only its own label, so whichever kind the id names is the one linked.
+      const holder = (id: string) => ({ connect: { where: { node: { id: { eq: id } } } } })
       const variables = {
         input: [{
           name,
           description,
           ...assetContext,
           ...(controlsInput !== undefined && { controls: controlsInput }),
-          model: {
-            connect: {
-              where: {
-                node: { id: { eq: modelId } },
-              },
-            },
-          },
-          component: {
-            connect: {
-              where: {
-                node: { id: { eq: elementId } },
-              },
-            },
-          },
-          dataFlow: {
-            connect: {
-              where: {
-                node: { id: { eq: elementId } },
-              },
-            },
-          },
-          securityBoundary: {
-            connect: {
-              where: {
-                node: { id: { eq: elementId } },
-              },
-            },
-          },
-          // elements: {
-          //   connect: {
-          //     where: {
-          //       node: { id: { eq: elementId } }
-          //     }
-          //   }
-          // },
+          model: holder(assertConnectId(modelId, 'model')),
+          ...(elementId !== undefined && {
+            component: holder(elementId),
+            dataFlow: holder(elementId),
+            securityBoundary: holder(elementId),
+          }),
           dataClass: classId ? {
             connect: {
               where: {

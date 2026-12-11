@@ -18,6 +18,35 @@ export function policyStamp(classId: string, policyHash: string): string {
 }
 
 /**
+ * Whether the element's findings for a class follow the class's current policy: the class has a `policyHash` and the
+ * element holds the stamp of that hash for the class. `isStampCurrent` and `stampCurrentCypher` are the one definition
+ * of that test, in TypeScript and in Cypher, for the re-evaluation sweep and for a save that may leave the findings
+ * alone; the two must agree.
+ */
+export function isStampCurrent(stamps: unknown, classId: string, policyHash: unknown): boolean {
+  return typeof policyHash === 'string' && Array.isArray(stamps) && stamps.includes(policyStamp(classId, policyHash));
+}
+
+/** The parameter `stampCurrentCypher` reads the separator from. */
+export const STAMP_SEPARATOR_PARAM = 'stampSeparator';
+
+/** The parameters `stampCurrentCypher` needs, to spread into a statement's own. */
+export function stampCurrentParams(): Record<typeof STAMP_SEPARATOR_PARAM, string> {
+  return { [STAMP_SEPARATOR_PARAM]: POLICY_STAMP_SEPARATOR };
+}
+
+/**
+ * `isStampCurrent` as a Cypher boolean over the element bound as `element` and the class bound as `cls`; never null.
+ * A class with no hash, and an element with no stamps, give false.
+ */
+export function stampCurrentCypher(element: string, cls: string): string {
+  return (
+    `coalesce(${cls}.policyHash IS NOT NULL AND ` +
+    `(${cls}.id + $${STAMP_SEPARATOR_PARAM} + ${cls}.policyHash) IN coalesce(${element}.${POLICY_STAMPS_PROPERTY}, []), false)`
+  );
+}
+
+/**
  * Replace the element's stamp for one class. Anchored at the element and gated on the element
  * still being bound to the class, so a binding removed meanwhile is not stamped.
  */

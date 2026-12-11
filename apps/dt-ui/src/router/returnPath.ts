@@ -25,7 +25,11 @@ export function setRouteResolver(resolve: ((to: string) => Resolved) | null): vo
   resolveRoute = resolve
 }
 
-const plainPath = (p: unknown): p is string =>
+/**
+ * A router-relative path on this origin: one string within the length cap, starting with one slash, with no
+ * backslash and no control character.
+ */
+export const plainPath = (p: unknown): p is string =>
   typeof p === 'string' && p.startsWith('/') && !p.startsWith('//') && p.length <= RETURN_PATH_MAX && !UNSAFE.test(p)
 
 /** A router-relative address the router resolves to one of the app's pages: not a sign-in route, not a catch-all. */

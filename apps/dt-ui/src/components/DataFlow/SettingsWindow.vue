@@ -8,6 +8,8 @@
   import { getPageDisplayName, flattenProperties, unflattenProperties, withClearedAttributes } from '@/utils/dataFlowUtils'
   import { emitBindingChangeFeedback } from '@/utils/bindingChangeFeedback'
   import { isSettingsTabShown, type SettingsTab } from '@/utils/editorLink'
+  import type { BackLink, DataLink, DataLinkRequest } from '@/utils/editorLink'
+  import type { DataTabRequest } from '@/components/DataFlow/SettingsTabs/SettingsDataTab.vue'
   import type { UISchemaElement } from '@jsonforms/core'
   import SettingsGeneralTab from '@/components/DataFlow/SettingsTabs/SettingsGeneralTab.vue'
   import SettingsZoningTab from '@/components/DataFlow/SettingsTabs/SettingsZoningTab.vue'
@@ -18,7 +20,11 @@
   import StaleBadge from '@/components/Disposition/StaleBadge.vue'
   import PendingBadge from '@/components/Disposition/PendingBadge.vue'
   import ConfirmDeleteDialog from '@/components/Dialogs/General/ConfirmDeleteDialog.vue'
+  import ConfirmUnlinkDataDialog from '@/components/Dialogs/DataFlow/ConfirmUnlinkDataDialog.vue'
+  import LinkGapCount from '@/components/DataFlow/SettingsTabs/LinkGapCount.vue'
   import { useIssueStore } from '@/stores/issueStore'
+  import { holderTypeOf, useLinkValuesStore, type LinkValuesRequest } from '@/stores/linkValuesStore'
+  import LinkValuesDialog from '@/components/Dialogs/DataFlow/LinkValuesDialog.vue'
 
   // Interfaces
   interface FormData {
@@ -34,6 +40,43 @@
   const flowStore = useFlowStore()
   const selectedItem = computed(() => flowStore.selectedItem)
   const issueStore = useIssueStore()
+  // Link values: read when the window opens and when the model changes, so the Data tab's count shows before the tab
+  // is opened.
+  const linkValuesStore = useLinkValuesStore()
+  watch(() => flowStore.modelId, id => { void linkValuesStore.ensure(id) }, { immediate: true })
+  const dataGapCount = computed(() => {
+    const item = selectedItem.value
+    const ids = Array.isArray(item?.data?.dataItems) ? item.data.dataItems as string[] : []
+    return linkValuesStore.gapItemIds(item, ids).length
+  })
+  // A request to open the expanded view of link fields, from the Data tab; the expanded view mounts on it, with the
+  // holder selected at that moment, which it keeps whatever the selection does.
+  const linkValuesRequest = ref<LinkValuesRequest | null>(null)
+  const linkValuesHolder = ref<Node | null>(null)
+  const windowCard = ref<HTMLElement | { $el?: HTMLElement } | null>(null)
+  const onOpenLinkValues = (request: LinkValuesRequest) => {
+    const item = selectedItem.value
+    if (holderTypeOf(item) === null) return
+    linkValuesHolder.value = item as Node
+    linkValuesRequest.value = request
+  }
+  // Focus goes back to the control that opened the expanded view, found again by what it is (a re-render may have
+  // replaced the element); else to the maximise; else to the Data tab.
+  const onLinkValuesClosed = async () => {
+    const opener = linkValuesRequest.value?.opener
+    const itemId = linkValuesRequest.value?.itemId
+    linkValuesRequest.value = null
+    linkValuesHolder.value = null
+    await nextTick()
+    const card = windowCard.value
+    const root = card instanceof HTMLElement ? card : card?.$el
+    if (!(root instanceof HTMLElement)) return
+    const openers = [...root.querySelectorAll<HTMLElement>('[data-link-opener]')]
+    const match = opener && openers.find(el => el.dataset.linkOpener === opener.kind &&
+      (opener.kind !== 'cell' || (el.dataset.itemId === itemId && el.dataset.key === opener.key)))
+    const target = match || openers.find(el => el.dataset.linkOpener === 'expand') || root.querySelector<HTMLElement>('.data-tab')
+    target?.focus()
+  }
   const router = useRouter()
   const issueClass = ref<Class | null>(null)
   const showIssueDialog = ref(false)
@@ -91,8 +134,16 @@
   // from the node on selection; persisted immediately on toggle via saveItem.
   const crownJewel = ref(false)
   // requestedTab: the tab an editor link asks for (DataFlow passes it once; it is cleared on requested-tab-applied).
-  const props = defineProps<{ freshlyCreatedId?: string | null, requestedTab?: SettingsTab | null }>()
-  const emit = defineEmits(['openModel', 'update:open-settings', 'delete:node', 'delete:edge', 'redirect:issue', 'clear-freshly-created', 'update:snackBar', 'requested-tab-applied'])
+  // requestedData: what a link asks of a holder's Data tab (and of the expanded view on it); consumed the same way, on
+  // requested-data-applied.
+  const props = defineProps<{
+    freshlyCreatedId?: string | null,
+    requestedTab?: SettingsTab | null,
+    requestedData?: DataLinkRequest | null,
+    // The way back was dismissed: a view opened later shows none.
+    backDismissed?: boolean,
+  }>()
+  const emit = defineEmits(['openModel', 'update:open-settings', 'delete:node', 'delete:edge', 'redirect:issue', 'clear-freshly-created', 'update:snackBar', 'requested-tab-applied', 'requested-data-applied', 'back-carried', 'link-leave', 'link-message'])
 
   // Snackbar messages flow up to the canvas-level v-snackbar via update:snackBar — no local snackbar in this component.
   const showSnackbar = (message: string, color: 'success' | 'error' | 'warning' | 'info') => {
@@ -472,8 +523,16 @@
   // Confirm-on-remove state for Controls/Data unlinking. Adds bypass the dialog.
   const showRemoveControlDialog = ref(false)
   const showRemoveDataItemDialog = ref(false)
-  const pendingRemoveControlName = ref<string>('')
-  const pendingRemoveDataItemName = ref<string>('')
+  // The controls an untick removes: one is named, several are counted (the header box unticks a whole page).
+  const pendingRemoveControlIds = ref<string[]>([])
+  const removeControlTitle = computed(() => (pendingRemoveControlIds.value.length > 1 ? 'Remove controls' : 'Remove control'))
+  const removeControlMessage = computed(() => {
+    const ids = pendingRemoveControlIds.value
+    if (ids.length > 1) return `Remove ${ids.length} controls from this element?`
+    const name = flowStore.controls.find(c => c.id === ids[0])?.name ?? ids[0] ?? ''
+    return `Remove control '${name}' from this element?`
+  })
+  const pendingRemoveDataItemIds = ref<string[]>([])
   const pendingRemovalProposedValue = ref<string[]>([])
 
   const updateSelectedDataItemIds = (value: string[]) => {
@@ -491,9 +550,8 @@
       saveItem({ dataItems: value })
       return
     }
-    const removedId = removed[0]
-    const dataItem = flowStore.dataItems.find(d => d.id === removedId)
-    pendingRemoveDataItemName.value = dataItem?.name ?? removedId
+    // Every removed item is named: a page's header checkbox removes many at once.
+    pendingRemoveDataItemIds.value = removed
     pendingRemovalProposedValue.value = value
     showRemoveDataItemDialog.value = true
   }
@@ -524,9 +582,7 @@
         saveItem({ controls: value })
         return
       }
-      const removedId = removed[0]
-      const control = flowStore.controls.find(c => c.id === removedId)
-      pendingRemoveControlName.value = control?.name ?? removedId
+      pendingRemoveControlIds.value = removed
       pendingRemovalProposedValue.value = value
       showRemoveControlDialog.value = true
     } catch (error) {
@@ -542,13 +598,13 @@
       saveItem({ controls: pendingRemovalProposedValue.value })
     }
     showRemoveControlDialog.value = false
-    pendingRemoveControlName.value = ''
+    pendingRemoveControlIds.value = []
     pendingRemovalProposedValue.value = []
   }
 
   const onRemoveControlCanceled = () => {
     showRemoveControlDialog.value = false
-    pendingRemoveControlName.value = ''
+    pendingRemoveControlIds.value = []
     pendingRemovalProposedValue.value = []
     // Force the data-table to re-bind from props so the unchecked row's checkbox restores.
     if (selectedItem.value?.data) {
@@ -561,13 +617,13 @@
       saveItem({ dataItems: pendingRemovalProposedValue.value })
     }
     showRemoveDataItemDialog.value = false
-    pendingRemoveDataItemName.value = ''
+    pendingRemoveDataItemIds.value = []
     pendingRemovalProposedValue.value = []
   }
 
   const onRemoveDataItemCanceled = () => {
     showRemoveDataItemDialog.value = false
-    pendingRemoveDataItemName.value = ''
+    pendingRemoveDataItemIds.value = []
     pendingRemovalProposedValue.value = []
     if (selectedItem.value?.data) {
       selectedItem.value.data.dataItems = [...(selectedItem.value.data.dataItems || [])]
@@ -1030,6 +1086,71 @@
     // Selection is already snapped back to the prior element; nothing else to do.
   }
 
+  // A LINK ONTO A HOLDER'S DATA TAB. Declared after the selection guard above, and at the default (pre) flush, not
+  // sync: on a selection change both run, and this one must see what the guard made of it (the snap-back, and the
+  // target it keeps while it asks), never the selection for the moment before the snap-back.
+  // - The selection is the holder: the Data tab takes the request, as a new object every time.
+  // - The guard is asking about a move to the holder: the request waits; Discard selects the holder, Cancel drops it.
+  // - Otherwise the request is dropped: nothing lands on another element.
+  const dataRequest = ref<DataTabRequest | null>(null)
+  let dataRequestHolder: string | null = null
+  let dataRequestSeq = 0
+  let takenRequest: typeof props.requestedData = null
+  // The expanded view a taken request asks for, until the link fields are read.
+  const pendingExpand = ref<{ holderId: string, itemId?: string, filter?: 'not-recorded', back?: BackLink } | null>(null)
+  const asksExpand = (request: DataLink) => !!request.linkItem || !!request.linkFilter
+  watch(() => [props.requestedData, selectedItem.value?.id, pendingSelectionTarget.value?.id] as const, ([request, selectedId, pendingId]) => {
+    if (!request || request === takenRequest) return
+    if (selectedId === request.holderId) {
+      takenRequest = request
+      dataRequest.value = { filter: request.filter, itemId: request.itemId, seq: ++dataRequestSeq }
+      dataRequestHolder = request.holderId
+      pendingExpand.value = asksExpand(request)
+        ? { holderId: request.holderId, itemId: request.linkItem, filter: request.linkFilter, back: request.back }
+        : null
+      // A read of the link fields that failed earlier is tried again for the view the link asks for.
+      if (pendingExpand.value) void linkValuesStore.ensure(flowStore.modelId)
+      tab.value = 'data'
+      emit('requested-data-applied')
+      return
+    }
+    if (pendingId === request.holderId) return
+    takenRequest = request
+    emit('requested-data-applied')
+  }, { immediate: true })
+  // The Data tab has landed: the expanded view, when asked for, opens over it once the link fields are read. What the
+  // landing could not do goes up on its own (`link-message`), so the editor says it beside its way back.
+  const onDataRequestApplied = () => { dataRequest.value = null }
+  watch(() => [pendingExpand.value, dataRequest.value, linkValuesStore.contributionsStatus] as const, ([expand, landing, status]) => {
+    if (!expand || landing) return
+    if (status === 'error') {
+      pendingExpand.value = null
+      emit('link-message', 'Holding details could not be read.')
+      return
+    }
+    if (status !== 'ready') return
+    pendingExpand.value = null
+    const holder = selectedItem.value
+    const columns = holder?.id === expand.holderId ? linkValuesStore.columnsFor(holder) : []
+    if (columns.length === 0) {
+      emit('link-message', 'Data holdings are not available here: no module that records them is loaded.')
+      return
+    }
+    onOpenLinkValues({
+      itemId: expand.itemId,
+      filter: expand.filter,
+      opener: expand.itemId ? { kind: 'cell', key: columns[0].key } : { kind: 'expand' },
+      back: props.backDismissed ? undefined : expand.back,
+    })
+  })
+  // Another element selected: what the link asked of the holder no longer applies.
+  watch(() => selectedItem.value?.id, id => {
+    if (dataRequest.value && id !== dataRequestHolder) dataRequest.value = null
+    if (pendingExpand.value && id !== pendingExpand.value.holderId) pendingExpand.value = null
+  })
+  // The way back is carried by the expanded view while one is mounted with it: the editor shows it nowhere else then.
+  watch(() => !!(linkValuesRequest.value?.back && linkValuesHolder.value), carried => emit('back-carried', carried))
+
   const discardFreshlyCreated = async () => {
     if (!selectedItem.value || !isFreshlyCreated.value) return
     const item = selectedItem.value
@@ -1085,7 +1206,10 @@
   <!-- eslint-disable vue/attribute-hyphenation -->
   <!-- eslint-disable vue/v-on-event-hyphenation -->
   <v-card
+    ref="windowCard"
+    class="settings-window-card"
     flat
+    tabindex="-1"
     @keydown.esc="emit('update:open-settings', false)"
   >
     <v-form ref="form" v-model="valid" @submit.prevent="onSubmit">
@@ -1102,8 +1226,8 @@
             <v-tab prepend-icon="mdi-tune-vertical" value="attributes">
               Attributes<span v-if="dirtyTabs.has('attributes')" class="dirty-dot" aria-label="Unsaved changes">●</span>
             </v-tab>
-            <v-tab prepend-icon="mdi-database-outline" value="data">
-              Data<span v-if="dirtyTabs.has('data')" class="dirty-dot" aria-label="Unsaved changes">●</span>
+            <v-tab class="data-tab" prepend-icon="mdi-database-outline" value="data">
+              Data<LinkGapCount :count="dataGapCount" /><span v-if="dirtyTabs.has('data')" class="dirty-dot" aria-label="Unsaved changes">●</span>
             </v-tab>
             <v-tab prepend-icon="mdi-shield-sword-outline" value="controls">
               Controls<span v-if="dirtyTabs.has('controls')" class="dirty-dot" aria-label="Unsaved changes">●</span>
@@ -1180,11 +1304,14 @@
 
             <v-tabs-window-item value="data">
               <SettingsDataTab
+                :request="dataRequest"
                 :selectedDataItemIds="selectedItem?.data?.dataItems || []"
                 :selectedItem="selectedItem"
+                @request-applied="onDataRequestApplied"
                 @update:selectedDataItemIds="updateSelectedDataItemIds"
                 @update:snackBar="emit('update:snackBar', $event)"
                 @redirect:issue="emit('redirect:issue')"
+                @open-link-values="onOpenLinkValues"
               />
             </v-tabs-window-item>
 
@@ -1325,22 +1452,20 @@
     confirm-color="warning"
     confirm-icon="mdi-link-variant-off"
     icon="mdi-shield-remove-outline"
-    :message="`Remove control '${pendingRemoveControlName}' from this element?`"
+    :message="removeControlMessage"
     :show="showRemoveControlDialog"
-    title="Remove control"
+    :title="removeControlTitle"
     @delete:canceled="onRemoveControlCanceled"
     @delete:confirmed="onRemoveControlConfirmed"
   />
-  <ConfirmDeleteDialog
+  <ConfirmUnlinkDataDialog
     v-if="showRemoveDataItemDialog"
-    confirm-color="warning"
-    confirm-icon="mdi-link-variant-off"
-    icon="mdi-database-remove-outline"
-    :message="`Remove data item '${pendingRemoveDataItemName}' from this element?`"
+    :holder="selectedItem"
+    :item-ids="pendingRemoveDataItemIds"
+    mode="untick"
     :show="showRemoveDataItemDialog"
-    title="Remove data item"
-    @delete:canceled="onRemoveDataItemCanceled"
-    @delete:confirmed="onRemoveDataItemConfirmed"
+    @canceled="onRemoveDataItemCanceled"
+    @confirmed="onRemoveDataItemConfirmed"
   />
   <ConfirmDeleteDialog
     v-if="showEdgeDeleteDialog"
@@ -1380,6 +1505,19 @@
     @redirect:issue="emit('redirect:issue')"
     @attributes:changed="onAttributesChanged"
   />
+  <LinkValuesDialog
+    v-if="linkValuesRequest && linkValuesHolder"
+    :back="linkValuesRequest.back"
+    :holder="linkValuesHolder"
+    :initial-filter="linkValuesRequest.filter"
+    @leave="emit('link-leave')"
+    :initial-item-id="linkValuesRequest.itemId"
+    :initial-key="linkValuesRequest.opener?.kind === 'cell' ? linkValuesRequest.opener.key : undefined"
+    :opener="linkValuesRequest.opener?.kind ?? 'expand'"
+    @close="onLinkValuesClosed"
+    @redirect:issue="emit('redirect:issue')"
+    @update:snack-bar="emit('update:snackBar', $event)"
+  />
 </template>
 
 <style>
@@ -1387,11 +1525,6 @@
 </style>
 
 <style scoped>
-  .controls-table {
-    max-height: 300px;
-    overflow-y: auto;
-  }
-
   .settings-window {
     height: 300px;
     overflow-y: hidden;

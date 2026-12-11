@@ -74,7 +74,18 @@ if (cached) {
 }
 ```
 
-The resolver caches class templates and guides as the module returns them. For component and security-boundary classes, the module base implementations (`DtFileOpaModule`, `DtRemoteModule`) have already added the [platform-served operation fields](../../modules/DT_MODULE_INTERFACE.md#platform-served-operation-fields) at that point. The resolver does not add, remove or inspect them, and its cache is unchanged: the extended content is a deterministic function of the class's own content, so a cached entry stays the same for as long as the class content does.
+The resolver caches class templates and guides after it has merged the [contributed attribute fields](#contributed-attribute-fields) into what the module returned. For component and security-boundary classes, the module base implementations (`DtFileOpaModule`, `DtRemoteModule`) have already added the [platform-served operation fields](../../modules/DT_MODULE_INTERFACE.md#platform-served-operation-fields) at that point; the resolver does not touch them. A cached entry is a deterministic function of the class's own content and the accepted contributions. The contributions change only when a module is reloaded, and a reload clears the whole cache.
+
+### Contributed attribute fields
+
+Modules may add attribute fields to other modules' classes (see [DTModule interface → Contributed attribute fields](../../modules/DT_MODULE_INTERFACE.md#contributed-attribute-fields)). The resolver merges the fields the module registry accepted (`ModuleRegistryService.getAttributeContributions()`) into every class template and guide it serves, with dt-module's `withContributedContent`.
+
+- **Class type.** `getClassTemplate` and `getClassGuide` take an optional `classType` as their last parameter, a `ContributableClassType` from `@dethernety/dt-module` (one of `CONTRIBUTABLE_CLASS_TYPES`). The field resolvers of `ComponentClass`, `DataFlowClass`, `SecurityBoundaryClass`, `ControlClass` and `DataClass` pass `component`, `dataFlow`, `securityBoundary`, `control` and `data`. `IssueClass.template` passes none, so an issue class gets no contributed fields; its own `dtx_` declarations are still removed. The module template (`Module.template`) is not merged.
+- **Order.** The merge runs after the owning module answers and before the cache write, so a cache hit serves merged content. Contributed properties follow the class's own, and each contribution's category comes before the class's own categories (on a component or boundary class, before the operation category too), in prefix order.
+- **Unchanged content.** Text the merge leaves unchanged, or that does not parse, is served and cached with its exact bytes.
+- **A merge that throws** is logged as an error (`Failed to merge contributed attribute fields; serving the class unmerged`, with the module, class id, class type and kind). The resolver serves the module's own content and does not cache it, so the error is logged on every request until it is fixed.
+- **Caller-variant modules.** A module whose `isContentCallerVariant()` returns `true` bypasses the cache, so its classes are merged on every call and never cached.
+- **Reload.** When a module is reloaded, the registry collects its contributions again, validates the whole set again, and clears the whole template cache, because one module's fields appear in other modules' classes.
 
 ### Error Handling
 ```typescript
@@ -215,6 +226,23 @@ async getModuleTemplate(
 
 // Legacy compatibility maintained
 async getModuleTemplateLegacy(moduleName: string): Promise<string>
+
+// Class templates and guides; classType selects the contributed fields merged in
+async getClassTemplate(
+  id: string,
+  module: any,
+  context?: AuthorizationContext,
+  token?: string,
+  classType?: ContributableClassType // 'component' | 'securityBoundary' | 'dataFlow' | 'data' | 'control'
+): Promise<TemplateOperationResult>
+
+async getClassGuide(
+  id: string,
+  module: any,
+  context?: AuthorizationContext,
+  token?: string,
+  classType?: ContributableClassType
+): Promise<TemplateOperationResult>
 ```
 
 ### Response Objects
@@ -257,6 +285,8 @@ getResolvers() {
 - **LRU eviction** when cache reaches 1000 entries
 - **Automatic cleanup** every 5 minutes
 - **Per-module invalidation** when modules are updated
+- **Full clear on a module reload**, as contributed fields cross modules (see [Contributed attribute fields](#contributed-attribute-fields))
+- **No caching** for a caller-variant module, or after a contribution merge that threw
 
 ### Module Health Caching
 - **5-minute TTL** for module health checks

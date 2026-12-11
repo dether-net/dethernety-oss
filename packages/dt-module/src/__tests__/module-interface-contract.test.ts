@@ -14,7 +14,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { DTModule } from '../interfaces/module-interface';
+import { AttributeContributions, DTModule } from '../interfaces/module-interface';
 
 /** Old shape: no `token` parameter, no `isContentCallerVariant`. Must still satisfy DTModule. */
 const noTokenModule: DTModule = {
@@ -35,6 +35,29 @@ const tokenAwareModule: DTModule = {
   isContentCallerVariant: () => true,
   evaluatesWithCallerTokenOnly: () => true,
 };
+
+/** Attribute contributions are optional and may be answered at once or later. Both must satisfy DTModule. */
+const contributions: AttributeContributions = {
+  prefix: 'example',
+  contributions: [
+    {
+      classTypes: ['dataFlow', 'data'],
+      properties: { dtx_example_a: { type: 'string' } },
+      category: { type: 'Category', label: 'Example', elements: [{ type: 'Control', scope: '#/properties/dtx_example_a' }] },
+      guide: [{ option_name: 'dtx_example_a' }],
+    },
+  ],
+};
+const syncContributor: DTModule = { getMetadata: () => ({ name: 'sync-contributor' }), getAttributeContributions: () => contributions };
+const asyncContributor: DTModule = { getMetadata: () => ({ name: 'async-contributor' }), getAttributeContributions: async () => contributions };
+
+describe('DTModule attribute contributions', () => {
+  it('are optional, and answered at once or later', async () => {
+    expect(noTokenModule.getAttributeContributions).toBeUndefined();
+    expect(await syncContributor.getAttributeContributions!()).toBe(contributions);
+    expect(await asyncContributor.getAttributeContributions!()).toBe(contributions);
+  });
+});
 
 describe('DTModule content-method contract', () => {
   it('a token-ignoring module tolerates an extra positional argument', async () => {

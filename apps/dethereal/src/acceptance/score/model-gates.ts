@@ -30,6 +30,7 @@ import fs from 'node:fs'
 import fsp from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import { CONTRIBUTED_ATTRIBUTE_PREFIX, withContributedFields } from '@dethernety/dt-module'
 import { modelStateTool } from '../../tools/model-state.tool.js'
 import { validateModelTool } from '../../tools/validate-model.tool.js'
 import type { ToolContext } from '../../tools/base-tool.js'
@@ -184,8 +185,79 @@ export function withoutReserved(template: unknown, classType: unknown): unknown 
   return out
 }
 
-/** A template as compared with a module class's: module-named, without the platform's reserved fields if it serves them on that class. */
+/**
+ * Whether a cached template was served with contributed fields: a property under the contributed prefix, which only a
+ * contribution puts there, since the platform removes a class's own.
+ */
+const servedContributed = (template: unknown): boolean =>
+  isObject(template) && isObject(template.schema) && isObject(template.schema.properties) &&
+  Object.keys(template.schema.properties).some((key) => key.startsWith(CONTRIBUTED_ATTRIBUTE_PREFIX))
+
+/** A module-named template under the platform's name for its UI schema, as the platform's merge reads it. */
+function platformNamed(template: unknown): unknown {
+  if (!isObject(template) || !('uiSchema' in template) || 'uischema' in template) return template
+  const { uiSchema, ...rest } = template
+  return { ...rest, uischema: uiSchema }
+}
+
+/**
+ * A module class's template as the platform serves it before any contribution is added. The platform runs every class
+ * template it serves through dt-module's `withContributedFields`; run with no contributions, it removes what the class
+ * itself declares or binds under the contributed prefix, or binds at the root, as the platform does. Where the cache
+ * entry was served with contributed fields (`contributed`), the platform also removed the root's rule and read-only
+ * options, so they are removed here too; elsewhere they are compared.
+ */
+function asServed(template: unknown, contributed: boolean): unknown {
+  const named = platformNamed(template)
+  let served = withContributedFields(named, undefined, [])
+  if (contributed && isObject(served) && isObject(served.uischema)) {
+    const { rule: _rule, ...root } = served.uischema
+    if (isObject(root.options)) {
+      const { readonly: _readonly, readOnly: _readOnly, ...options } = root.options
+      root.options = options
+    }
+    served = { ...served, uischema: root }
+  }
+  return served === named ? template : served
+}
+
+/** A uischema element the contribution merge builds: scoped to a contributed key, or a layout of only such elements. */
+function contributedShaped(element: unknown): boolean {
+  if (!isObject(element) || !('scope' in element || 'elements' in element)) return false
+  if ('scope' in element && !(typeof element.scope === 'string' && element.scope.startsWith(`#/properties/${CONTRIBUTED_ATTRIBUTE_PREFIX}`))) return false
+  if (!('elements' in element)) return true
+  return Array.isArray(element.elements) && element.elements.length > 0 && element.elements.every(contributedShaped)
+}
+
+/**
+ * A cached template without the contributed fields the platform added: the properties under the contributed prefix,
+ * and the categories before the class's own whose every element binds a contributed key. Nothing else is removed, so
+ * anything the platform would not have served is still compared.
+ */
+function withoutContributions(template: unknown): unknown {
+  const named = platformNamed(template)
+  if (!isObject(named)) return template
+  let out: Record<string, unknown> = named
+  const schema = named.schema
+  if (isObject(schema) && isObject(schema.properties) && Object.keys(schema.properties).some((key) => key.startsWith(CONTRIBUTED_ATTRIBUTE_PREFIX))) {
+    const properties = Object.fromEntries(Object.entries(schema.properties).filter(([key]) => !key.startsWith(CONTRIBUTED_ATTRIBUTE_PREFIX)))
+    out = { ...out, schema: { ...schema, properties } }
+  }
+  const ui = named.uischema
+  if (isObject(ui) && ui.type === 'Categorization' && Array.isArray(ui.elements)) {
+    let start = 0
+    while (start < ui.elements.length && isObject(ui.elements[start]) && (ui.elements[start] as Record<string, unknown>).type === 'Category' && contributedShaped(ui.elements[start])) start++
+    if (start > 0) out = { ...out, uischema: { ...ui, elements: ui.elements.slice(start) } }
+  }
+  return out === named ? template : out
+}
+
+/** A template as compared, module-named, without the platform's reserved fields if it serves them on that class. */
 const compared = (template: unknown, classType: unknown): string => canonicalJson(withoutReserved(moduleNamed(template), classType))
+/** A cache entry's template as compared: without the contributed fields the platform added. */
+const comparedEntry = (template: unknown, classType: unknown): string => compared(withoutContributions(template), classType)
+/** A module class's template as compared with an entry's: as the platform serves it, given whether the entry carried contributed fields. */
+const comparedClass = (template: unknown, classType: unknown, contributed: boolean): string => compared(asServed(template, contributed), classType)
 
 /** The platform's component types for the classes that are not components; component types read the same on both sides. */
 const PLATFORM_TYPES: Record<string, string> = { DATA_FLOW: 'dataFlow', DATA: 'data', SECURITY_BOUNDARY: 'securityBoundary' }
@@ -224,15 +296,17 @@ function movedClass(classId: string, entry: Record<string, unknown>, classes: Ma
   if (classes.has(classId) || typeof name !== 'string' || !name.trim()) return null
   const named = moduleRef(entry.module)
   if (named && !pinnedNames.has(looseName(named.name))) return null
+  const contributed = servedContributed(entry.template)
   const same = [...classes.values()].find((c) => nameKey(c.name, kindOf(c.classType)) === nameKey(name, kindOf(entry.classType)) &&
-    (named !== null || compared(c.template, c.classType) === compared(entry.template, c.classType)))
+    (named !== null || comparedClass(c.template, c.classType, contributed) === comparedEntry(entry.template, c.classType)))
   return same ? `the platform served ${same.name} under another id` : null
 }
 
 /**
  * Cache entries that show the platform did not serve the pinned module: a module class whose template or component
  * type differs, or a module class under another id. An entry of another module's class is not drift, nor is the module
- * an entry names.
+ * an entry names. The fields the platform adds (its reserved ones, and any other installed module's contributed ones)
+ * are read as the platform's.
  */
 export function classCacheDrift(modelDir: string, classes: Map<string, ModuleClass>, pinnedNames: Set<string> = new Set()): Array<{ classId: string; reason: string }> {
   const dir = path.join(modelDir, '.dethereal', 'class-cache')
@@ -259,7 +333,8 @@ export function classCacheDrift(modelDir: string, classes: Map<string, ModuleCla
       continue
     }
     const type = typeof entry.componentType === 'string' ? (PLATFORM_TYPES[entry.componentType] ?? entry.componentType) : entry.componentType
-    if (compared(entry.template, cls.classType) !== compared(cls.template, cls.classType)) out.push({ classId, reason: 'template differs' })
+    const contributed = servedContributed(entry.template)
+    if (comparedEntry(entry.template, cls.classType) !== comparedClass(cls.template, cls.classType, contributed)) out.push({ classId, reason: 'template differs' })
     else if (type !== undefined && type !== cls.type) out.push({ classId, reason: 'component type differs' })
   }
   return out

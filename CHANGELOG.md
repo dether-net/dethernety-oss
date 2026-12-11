@@ -15,6 +15,12 @@ under 0.19.1's *Security*: after the update, the next `generate_attribute_stubs`
 cached entries, and a model that committed them untracks them once with that bullet's
 `git rm -r --cached`. The interview's known limits are listed under *Known issues*.
 
+`@dether.net/dethereal` 0.9.1 bundles the dt-core that pushes an element's data items as the change
+from what it read, so a push keeps the holding details on every holding it leaves as it is (see
+*Changed*). Dethereal 0.9.0 and earlier recreate an element's links to its data items on every
+push, without their holding details: update to 0.9.1 before anyone records holding details on a
+model you push (see *Known issues*).
+
 ### Added
 
 - **`@dether.net/dethereal` 0.9.0: the interview runs on the server.** Five MCP tools carry
@@ -36,6 +42,100 @@ cached entries, and a model that committed them untracks them once with that bul
 - **dt-core: `UpdateOptions.unchangedAnswers`.** An update can skip the attribute write of existing
   elements whose class and answers the caller knows the platform already holds. Without the option
   nothing changes.
+- **Modules can add attribute fields to other modules' classes.** A module answers the new optional
+  `getAttributeContributions()` hook with fields under its own prefix, keyed
+  `dtx_<prefix>_<name>`, for component, boundary, data flow, data and control classes. The registry
+  validates each answer at startup and rejects a faulty one whole, with a logged reason, without
+  failing the module load. The platform merges the accepted fields into every class template and
+  guide it serves: each contribution adds one category, listed before the class's own categories
+  and before the operation category, and each contributed guide entry ends with the platform's
+  sentence asking for no guesses. A contributed value is stored with the element's class
+  attributes and carried by the model export and import. No class policy reads it, so it never
+  changes findings. The platform owns the `dtx_` prefix: a class's own attributes under it are
+  removed when the class is served. See the module interface reference, *Contributed attribute
+  fields*.
+- **A save that changes only contributed fields leaves current findings alone.** It does not mark
+  dispositioned findings stale, and when the element's findings were evaluated under its class's
+  current policy and no class answer changes, it does not evaluate them again.
+- **Holding details: values on the link between a holder and a data item.** In the same hook, a
+  module can declare `linkContributions`: fields on the link between a holder (a store, a process,
+  an external entity or a boundary) and a data item it holds. Their values, which the editor calls
+  holding details, belong to that holding, not to either element. The API adds the queries
+  `linkFieldContributions`, `linkValues` and `linkItemFieldValues`, and the mutation
+  `setLinkValues`, which checks the caller's access to the model and writes a request all or
+  nothing. dt-core wraps them in `DtLinkValues`, which splits a large write into requests the
+  platform takes. A value lives as long as its holding: detaching the item, or deleting the holder
+  or the item, deletes it. See the backend architecture's *Link Values*.
+- **dt-core carries holding details through export, import and update.** A model file holds them as
+  `dataItemLinkValues` on each holder entry, values only. The export writes the value shown for
+  each holding, the weakest one where its links disagree, and sets `linkValuesOmitted` on the
+  result when it could not read them. Import and update write them last, once the links exist, and
+  count them as `linkValues` on the result. A file without `dataItemLinkValues` leaves every value
+  as it is. The shared link-field rules are also exported on the `@dethernety/dt-core/link-fields`
+  subpath.
+- **An element's Data tab shows its holding details, and its expanded view edits them.** When an
+  installed module adds holding details, a holder's **Data** tab gains a column per detail after
+  **Class**, and a button such as **2 not recorded**, whose count also shows beside the tab's label.
+  A cell, that button or **Open expanded view of holdings** opens *Holdings of* the element: pick an
+  item, fill in each module's section with its guide beside each field, and save every change
+  together. Detaching or deleting an item lists the holding details that go with it before you
+  confirm. See the user guide's *Data Items*.
+- **Data holdings: every holding of the model in one view.** A **Data holdings** button on the
+  editor's left rail, shown when a module adds holding details, opens a table of every holding,
+  grouped by holder or by data item. It filters by name, gaps (**Not recorded**), **Values
+  disagree**, **Not saved**, the kind of holder and each column's value. **Set for ticked** sets one
+  value on many holdings, with **Undo** until your next edit, and every save goes through a review
+  of the changes. A holder's name opens its Data tab, with **Back to Data holdings**.
+- **A data item's own fields in the holding views.** A module can mark a data contribution with
+  `holdingFields`, and both holding views then show those fields of each data item beside the
+  holding details. **Edit on the item** opens the item's Data dialog over the view, and you come
+  back to the view when it closes. Grouped by data item, Data holdings edits them once per item.
+- **Module views can link into the holding views, with a way back.** A module frontend calls
+  `useHostContext().editorLinks.linkValues({ modelId, holderId?, dataItemId?, filter?, group?,
+  back? })` for a route into the data flow editor: a holder's Data tab or its expanded view, or Data
+  holdings, filtered or grouped. Given `back`, a page under Analysis Results or Modules, the editor
+  offers **Back to Analysis Results** or **Back to Modules**. `editorLinks` is optional and needs no
+  new host API version: a frontend that uses it declares host API 2, as any frontend does for
+  today's host, and feature-detects it.
+- **Host service `classifyDataItem`.** `useHostContext().services.classifyDataItem({ dataItemId,
+  name?, description?, modelId? })` opens the platform's classification dialog for one data item,
+  with the class picker the Data dialog uses, and resolves with the bound class, or `null` when the
+  dialog closes without a bind. It is optional: feature-detect it.
+- **Report kit version 2: flow marks in the model diagram.** `renderModelDiagram` takes
+  `flowMarks`, keyed by flow id: a line pattern (solid, dashed, dotted or double) and an optional
+  label along the line. Flows between the same two components are drawn apart once any flow is
+  marked; without marks the diagram is unchanged. Check `kit.version >= 2` before passing it.
+- **dt-module: `withoutPlatformAttributes`.** It removes every `dethernety_` key and every
+  contributed `dtx_` key, flattened list forms included, from an element's attributes; both base
+  implementations apply it before a class policy is evaluated. `withoutReservedAttributes` stays as
+  a deprecated alias of the same function, so it now removes contributed keys too. dt-module also
+  exports the contribution types and helpers, among them `CONTRIBUTED_ATTRIBUTE_PREFIX`,
+  `CONTRIBUTABLE_CLASS_TYPES`, `withContributedFields` and `withContributedContent`, and the
+  link-field rules.
+
+### Changed
+
+- **dt-core writes an element's data items and controls as the change from what it read.** A push
+  of an existing model replaced each element's lists: it disconnected every link, then connected
+  the list again, which recreated every link and dropped what the old one carried. It now connects
+  and disconnects only the difference from what the run read at its start, so an unchanged link
+  keeps its holding details. `createDataItem` takes its holder as optional: a new data item is
+  created in the model and linked only where the file lists it.
+- **All loaded modules together declare at most 32 link keys**, the most one entry of a
+  `setLinkValues` request takes, so a save or an import of every field fits one entry. The registry
+  takes the answers in prefix order and rejects whole the one that would pass 32.
+- **The settings window's Controls and Exposures tabs work like the Data tab.** One row is one line,
+  with the whole description in a tooltip, and the three tabs share one pager (**Items per page**
+  5, 10, 25, 50 or All). The rows carry no action buttons: a data item's or a control's name opens
+  it, and an exposure's name opens the expanded Exposures view on it, which now holds every action
+  on an exposure. **Technique** shows the first technique and **+N** for the rest, for example
+  *T1190 +1*; **+N** lists them all. **Classes** reads *No class*, the one class's name, or *2
+  classes*, with every name in its tooltip. See the user guide's *The Element Settings Window*.
+- **Delete a data item from its Data dialog.** The Data tab's rows no longer carry Delete: it is
+  the trash-can button at the bottom left of the item's Data dialog, and its confirmation lists the
+  holding details that go with the item.
+- **The attribute guide heads an entry with the field's title**, where its schema gives one, in
+  place of the field's key.
 
 ### Fixed
 
@@ -44,6 +144,18 @@ cached entries, and a model that committed them untracks them once with that bul
   out a type with too many classes rather than cutting the list.
 - **Dethereal: the MCP server ends on SIGTERM and SIGINT** as it does when its input closes.
 - **dt-core: a split import with errors keeps its id mapping** whenever the model was created.
+- **Backspace in the editor's dialogs, menus and settings window no longer deletes the selected
+  element.** The canvas's delete key reacted to Backspace on a dialog's button, a list item or a
+  menu over the editor, and opened the delete confirmation for the element selected on the canvas.
+- **An element joined to a data item by more than one link lists the item once**, in its counts of
+  details not recorded, its expanded view and its detach confirmation; the model's default
+  boundary included.
+- **Unticking several controls at once asks about all of them.** The confirmation named only the
+  first control, yet removed them all; on an element's Controls tab it now reads, for example,
+  *Remove 3 controls from this element?*, under the title *Remove controls*. The Data dialog's
+  confirmation, which already counted them, is now titled *Remove controls* too.
+- **A data item with no class reads *No class*** in the Data tab's Class column, in place of an
+  empty chip.
 
 ### Known issues
 
@@ -60,6 +172,23 @@ Known limits of `/dethereal:interview` in `@dether.net/dethereal` 0.9.0:
 - **Editing the picture during a save:** an edit made in the seconds while a save writes can be
   overwritten. Wait until the interview says the part is on the platform.
 - **Long say-backs:** a say-back or read-back can name more than the three things it aims for.
+
+Known limits of holding details and contributed fields:
+
+- **A client with an older dt-core drops holding details on every push.** A dt-core from before
+  the change under *Changed*, including the one in `@dether.net/dethereal` 0.9.0 and earlier, sends
+  an element's whole data item list, so each push recreates the element's links to its data items
+  without their holding details. A client that replaces the list through the generated GraphQL
+  mutations, disconnecting every link and connecting the list, does the same. **Workaround:**
+  update Dethereal to 0.9.1, and every other dt-core consumer such as your scripts, before anyone
+  records holding details.
+- **Removing a module deletes the contributed values held on its classes.** It deletes the
+  module's classes and every element's binding to them, with the contributed values stored on
+  those bindings, other modules' included. Reclassifying an element drops its contributed values
+  with its other class attributes. Holding details stay in both cases: they are on the holding,
+  not on the class binding.
+- **Contributed component fields lower Dethereal's Gate 3 C2** until they are answered, as C2
+  counts every field of the class template.
 
 ## [0.19.2] - 2026-12-02
 

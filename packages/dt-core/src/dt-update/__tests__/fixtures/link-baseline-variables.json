@@ -1,0 +1,44 @@
+{
+  "unchanged": {
+    "c1": {
+      "name": { "set": "API" },
+      "description": { "set": "" },
+      "positionX": { "set": 1 },
+      "positionY": { "set": 2 },
+      "type": { "set": "PROCESS" },
+      "crownJewel": { "set": false },
+      "parentBoundary": { "disconnect": {}, "connect": { "where": { "node": { "id": { "eq": "SB0" } } } } }
+    },
+    "b1": {
+      "name": { "set": "DMZ" },
+      "description": { "set": "" },
+      "positionX": { "set": 0 },
+      "positionY": { "set": 0 },
+      "dimensionsWidth": { "set": 10 },
+      "dimensionsHeight": { "set": 10 },
+      "parentBoundary": { "disconnect": {}, "connect": { "where": { "node": { "id": { "eq": "SB0" } } } } }
+    }
+  },
+  "changed": {
+    "c1": {
+      "name": { "set": "API" },
+      "description": { "set": "" },
+      "positionX": { "set": 1 },
+      "positionY": { "set": 2 },
+      "type": { "set": "PROCESS" },
+      "crownJewel": { "set": false },
+      "parentBoundary": { "disconnect": {}, "connect": { "where": { "node": { "id": { "eq": "SB0" } } } } },
+      "dataItems": { "connect": [{ "where": { "node": { "id": { "in": ["d2"] } } } }] }
+    },
+    "b1": {
+      "name": { "set": "DMZ" },
+      "description": { "set": "" },
+      "positionX": { "set": 0 },
+      "positionY": { "set": 0 },
+      "dimensionsWidth": { "set": 10 },
+      "dimensionsHeight": { "set": 10 },
+      "parentBoundary": { "disconnect": {}, "connect": { "where": { "node": { "id": { "eq": "SB0" } } } } },
+      "dataItems": { "disconnect": [{ "where": { "node": { "id": { "in": ["d1"] } } } }] }
+    }
+  }
+}

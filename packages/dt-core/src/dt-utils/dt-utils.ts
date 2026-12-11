@@ -309,6 +309,8 @@ export class DtUtils {
    * @param action - The action to perform
    * @param retryConfig - Accepted for signature compatibility; deliberately unused (no mutation retry)
    * @param deduplicationKey - Optional deduplication key (false = disable deduplication)
+   * @param logVariables - Whether a failure's log line holds the variables (default true); false for a mutation
+   *   whose variables carry values that must stay out of logs
    * @returns The data returned from the mutation
    */
   async performMutation<T> (
@@ -317,14 +319,15 @@ export class DtUtils {
     // callers keep compiling. The seam is reserved for future backend work
     // that adds MERGE-by-client-id to the remaining creates, which would make
     // them safe to retry — it is deliberately unused in dt-core today.
-    { mutation, variables, dataPath, action, deduplicationKey }:
+    { mutation, variables, dataPath, action, deduplicationKey, logVariables = true }:
     {
       mutation: any,
       variables: object,
       dataPath: string,
       action: string,
       retryConfig?: RetryConfig,
-      deduplicationKey?: string | false
+      deduplicationKey?: string | false,
+      logVariables?: boolean
     }
   ): Promise<T> {
     const mutexKey = `${action}-${JSON.stringify(variables)}`
@@ -349,7 +352,7 @@ export class DtUtils {
 
       return await exec()
     } catch (error) {
-      this.handleError({ action, error, context: { variables, dataPath } })
+      this.handleError({ action, error, context: logVariables ? { variables, dataPath } : { dataPath } })
       throw error
     }
   }

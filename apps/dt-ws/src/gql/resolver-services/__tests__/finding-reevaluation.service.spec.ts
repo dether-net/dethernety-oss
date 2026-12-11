@@ -6,7 +6,7 @@ import {
   STALE_BINDINGS_CYPHER,
   UNHASHED_BINDINGS_CYPHER,
 } from '../finding-reevaluation.service';
-import { POLICY_STAMP_SEPARATOR, policyStamp } from '../shared/policy-stamp';
+import { POLICY_STAMP_SEPARATOR, isStampCurrent, policyStamp, stampCurrentCypher } from '../shared/policy-stamp';
 
 // A small in-memory graph of bindings behind the three statements the service runs. The Cypher's own semantics are
 // pinned below and proven by the e2e suite; this spec proves the service's loop around them.
@@ -400,7 +400,10 @@ describe('FindingReevaluationService — the statements', () => {
     expect(cypher).toContain('m.name AS moduleName');
     expect(cypher).toContain('any(l IN labels(t) WHERE l IN $classLabels)');
     expect(cypher).toContain('MATCH (e)-[:IS_INSTANCE_OF]->(t)');
-    expect(cypher).toContain('NOT (t.id + $separator + t.policyHash) IN coalesce(e.classPolicyStamps, [])');
+    expect(cypher).toContain(`WHERE NOT ${stampCurrentCypher('e', 't')} AND`);
+    expect(stampCurrentCypher('e', 't')).toBe(
+      'coalesce(t.policyHash IS NOT NULL AND (t.id + $stampSeparator + t.policyHash) IN coalesce(e.classPolicyStamps, []), false)',
+    );
     expect(cypher).toContain('(e.id > $afterElementId OR (e.id = $afterElementId AND t.id > $afterClassId))');
     expect(cypher).toContain('ORDER BY elementId, classId');
     expect(cypher).toContain(`LIMIT ${REEVALUATION_PAGE_SIZE}`);
@@ -422,7 +425,30 @@ describe('FindingReevaluationService — the statements', () => {
     const h = makeHarness([binding('e1')]);
     await h.service.request();
     const pageCall = h.run.mock.calls.find(([cypher]) => cypher === STALE_BINDINGS_CYPHER)!;
-    expect(pageCall[1].separator).toBe(POLICY_STAMP_SEPARATOR);
+    expect(pageCall[1].stampSeparator).toBe(POLICY_STAMP_SEPARATOR);
     expect(policyStamp('c', 'h')).toBe(`c${POLICY_STAMP_SEPARATOR}h`);
+  });
+});
+
+describe('FindingReevaluationService — the re-read uses the test of a current stamp a save uses', () => {
+  // The binding's state as the re-read finds it under the lock, and whether the shared test calls it current.
+  const cases: Array<{ name: string; policyHash: string; stamps: string[] | undefined; current: boolean }> = [
+    { name: 'current', policyHash: 'h2', stamps: [policyStamp('cls', 'h2')], current: true },
+    { name: 'stale', policyHash: 'h2', stamps: [policyStamp('cls', 'h1')], current: false },
+    { name: 'stamped for another class only', policyHash: 'h2', stamps: [policyStamp('other-cls', 'h2')], current: false },
+    { name: 'no stamps', policyHash: 'h2', stamps: undefined, current: false },
+  ];
+
+  it.each(cases)('$name: re-evaluated exactly when the shared test says the stamp is not current', async ({ policyHash, stamps, current }) => {
+    expect(isStampCurrent(stamps, 'cls', policyHash)).toBe(current);
+    const h = makeHarness([binding('e1')]);
+    h.runExclusive.mockImplementationOnce(async (_id: string, _t: string, op: () => Promise<any>) => {
+      h.run.mockImplementationOnce(async () => ({ records: [record({ policyHash, stamps })] }));
+      return op();
+    });
+
+    await h.service.request();
+
+    expect(h.setAttributes).toHaveBeenCalledTimes(current ? 0 : 1);
   });
 });

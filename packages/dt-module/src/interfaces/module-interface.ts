@@ -4,6 +4,8 @@ import { Countermeasure } from './countermeasure-interface';
 import { ModuleResolverContext, ResolverMap } from './module-resolver-interface';
 import { AnalysisSession, AnalysisStatus } from '@dethernety/dt-core';
 import { PubSubEngine } from 'graphql-subscriptions';
+import type { ContributableClassType } from '../contributed-fields';
+import type { LinkAttributeContribution } from '../link-fields';
 
 export interface ExtendedPubSubEngine extends PubSubEngine {
   asyncIterator<T>(triggers: string | string[]): AsyncIterator<T>;
@@ -35,8 +37,43 @@ export interface ModuleInstallContext {
   databaseName: string | undefined;
 }
 
+/** Fields a module adds to other modules' classes of the given types. */
+export interface AttributeContribution {
+  /** The class types that get the fields, from `CONTRIBUTABLE_CLASS_TYPES`. Issue classes are not offered. */
+  classTypes: ContributableClassType[];
+  /** JSON Schema properties. Every key is `dtx_<prefix>_<name>`. Enumerations use `oneOf` with titles. */
+  properties: Record<string, object>;
+  /** One JSONForms Category. Its scopes bind only to the keys above. */
+  category: { type: 'Category'; label: string; elements: object[] };
+  /** Guide entries for the same keys, in the class guide shape (`option_name`, `how_to_obtain`, …). */
+  guide?: object[];
+  /**
+   * The data item holding views show these fields beside the link fields: every property, in the order declared. Only
+   * on a contribution whose `classTypes` include `'data'`, in an answer that has link contributions; each property an
+   * enumeration (`oneOf` with titles) or a number with both `minimum` and `maximum`; at most 4 such fields per answer.
+   * A platform that predates it ignores it.
+   */
+  holdingFields?: true;
+}
+
+export interface AttributeContributions {
+  /** A short lowercase identifier, unique among loaded modules: the `<prefix>` of every contributed key. */
+  prefix: string;
+  /** Fields on classes. May be empty when `linkContributions` is not. */
+  contributions: AttributeContribution[];
+  /** Fields on the link between a holder and a data item, under the same prefix. */
+  linkContributions?: LinkAttributeContribution[];
+}
+
 export interface DTModule {
   getMetadata(): DTMetadata | Promise<DTMetadata>;
+
+  /**
+   * Optional. Attribute fields this module adds to the classes of every module, served with each class's own
+   * template and guide. Static per loaded module version and independent of the caller: the platform reads it once
+   * after loading the module. Local modules only; a remote module's answer is not forwarded.
+   */
+  getAttributeContributions?(): AttributeContributions | Promise<AttributeContributions>;
 
   /**
    * Release resources this instance owns, immediately before the platform

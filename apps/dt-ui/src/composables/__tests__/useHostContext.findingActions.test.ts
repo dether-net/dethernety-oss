@@ -20,10 +20,18 @@ const issueOpen = vi.fn()
 const routerPush = vi.fn()
 const currentRoute = { value: { path: '/analysisresults', query: { id: 'm1' } } }
 
-vi.mock('vue-router', () => ({
-  useRouter: () => ({ currentRoute, push: routerPush }),
-  useRoute: () => currentRoute.value,
-}))
+vi.mock('vue-router', async () => {
+  // A real router resolves a module's way back.
+  const actual = await vi.importActual<typeof import('vue-router')>('vue-router')
+  const real = actual.createRouter({
+    history: actual.createMemoryHistory(),
+    routes: ['/', '/dataflow', '/analysisresults'].map(path => ({ path, name: path.slice(1) || 'home', component: {} })),
+  })
+  return {
+    useRouter: () => ({ currentRoute, push: routerPush, resolve: (to: any) => real.resolve(to) }),
+    useRoute: () => currentRoute.value,
+  }
+})
 vi.mock('@/stores/flowStore', () => ({
   useFlowStore: () => ({ disposeExposure, clearDisposition, supersedeExposure, deleteExposure, getExposure }),
 }))
@@ -33,6 +41,8 @@ vi.mock('@/stores/issueStore', () => ({
 vi.mock('@/stores/analysisStore', () => ({ useAnalysisStore: () => ({}) }))
 vi.mock('@/stores/dispositionDialogStore', () => ({ useDispositionDialogStore: () => ({ open: vi.fn() }) }))
 vi.mock('@/stores/issueDialogStore', () => ({ useIssueDialogStore: () => ({ open: issueOpen }) }))
+const classifyOpen = vi.fn()
+vi.mock('@/stores/classifyDataItemStore', () => ({ useClassifyDataItemStore: () => ({ open: classifyOpen }) }))
 vi.mock('@/services/ComponentRegistry', () => ({ componentRegistry: {} }))
 vi.mock('@/utils/dataFlowUtils', () => ({ getPageDisplayName: () => 'Analysis Results' }))
 vi.mock('@/plugins/apolloClient', () => ({ default: {} }))
@@ -104,5 +114,31 @@ describe('useHostContext finding-action services', () => {
       elementLabel: 'Payments API',
     })
     expect(r).toEqual({ created: true })
+  })
+})
+
+describe('useHostContext classifyDataItem', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('opens the host classification dialog with the module\'s arguments, and returns its promise', async () => {
+    const outcome = { dataItemId: 'd1', classId: 'c2', className: 'Card data' }
+    classifyOpen.mockResolvedValue(outcome)
+    const args = { dataItemId: 'd1', name: 'Card', description: 'Card numbers', modelId: 'm1' }
+    expect(await useHostContext().services.classifyDataItem(args)).toEqual(outcome)
+    expect(classifyOpen).toHaveBeenCalledWith(args)
+  })
+})
+
+describe('useHostContext editor links', () => {
+  it('builds a link onto a holder’s link values, with a way back the editor takes', () => {
+    const { editorLinks } = useHostContext()
+    expect(editorLinks.linkValues({ modelId: 'm1', holderId: 'db', dataItemId: 'card', back: '/analysisresults?id=a1' })).toEqual({
+      path: '/dataflow',
+      query: { id: 'm1', element: 'db', tab: 'data', dataFilter: 'own', dataItem: 'card', linkItem: 'card', back: '/analysisresults?id=a1' },
+    })
+  })
+
+  it('builds no link without a model', () => {
+    expect(useHostContext().editorLinks.linkValues({ modelId: '' })).toBeNull()
   })
 })

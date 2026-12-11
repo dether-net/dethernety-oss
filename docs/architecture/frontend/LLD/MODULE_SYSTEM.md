@@ -360,6 +360,11 @@ export function useHostContext() {
     // The same report kit as window.__HOST_DEPENDENCIES__.reporting (see "Report Kit")
     reporting: getReportingKit(),
 
+    // Links into the editor, as route locations (see "Editor links")
+    editorLinks: {
+      linkValues: (options) => linkValuesLocation(options, to => router.resolve(to))
+    },
+
     // Pinia stores: analysisStore + issueStore only. This is an API-surface / coupling
     // choice (modules shouldn't reach into flowStore internals), NOT a data boundary —
     // modules already hold full token-scoped GraphQL via `utils` below. See "Module
@@ -377,7 +382,8 @@ export function useHostContext() {
       clearFindingDisposition,
       supersedeFinding,
       deleteFinding,
-      openFindingIssueSelector
+      openFindingIssueSelector,
+      classifyDataItem
     },
 
     // Vue Composition API primitives
@@ -424,6 +430,7 @@ The `services` object gives a module bundle controlled access to host capabiliti
 | `supersedeFinding` | `({ finding, elementId }) => Promise<…>` | Clone a SYSTEM finding into a USER-editable copy and dispose the original as `SUPERSEDED`. |
 | `deleteFinding` | `({ finding }) => Promise<boolean>` | Delete a USER-authored finding. |
 | `openFindingIssueSelector` | `({ finding, elementId, modelId, elementLabel? }) => Promise<FindingIssueResult \| null>` | Open the platform's finding → issue workflow (the same picker as the exposures tab: "Add to Issue board", or create a real issue of a chosen class attached to the element). |
+| `classifyDataItem` | `({ dataItemId, name?, description?, modelId? }) => Promise<{ dataItemId, classId, className } \| null>` | Open the platform's classification dialog for one data item (the same class picker as the Data dialog) and bind the class the person picks. Optional: feature-detect it. |
 
 **Finding-action services — narrow action functions, never the store.** The five
 services above (`affirmFinding`, `clearFindingDisposition`, `supersedeFinding`,
@@ -463,7 +470,70 @@ passed without one is described as `Exposure: <name>`. The finding's id, the ele
 and the model are linked to the issue, each only when it names a node, and an id the
 caller leaves out is never sent.
 
-> Note: the window-level `HostDependencies.services` (exposed via `ModuleLoader.exposeHostDependencies`) carries only `componentRegistry`; the finding-action services (`openDispositionDialog`, `affirmFinding`, `clearFindingDisposition`, `supersedeFinding`, `deleteFinding`, `openFindingIssueSelector`) are provided through the `useHostContext()` composable, which is the surface modules call.
+**`classifyDataItem` — classify a data item from a module.** The same
+singleton-dialog pattern backs data item classification.
+`stores/classifyDataItemStore.ts` drives a single global
+`<ClassifyDataItemDialog>` (`components/Dialogs/DataFlow/ClassifyDataItemDialog.vue`)
+mounted once in `layouts/default.vue`. The dialog is the platform's own: the same
+class picker the Data dialog uses, with similarity suggestions from the item's name
+and description and a **Browse all classes** sheet. It binds the class the person
+picks.
+
+```typescript
+classifyDataItem({ dataItemId, name?, description?, modelId? }):
+  Promise<{ dataItemId, classId, className } | null>
+```
+
+- **Arguments.** `dataItemId` is required. `name` and `description` are shown and searched on. When the data flow editor holds the item (its model is open there), the editor's copy of the name, description and current class is used instead. `modelId` only keys the picker's recent-classes list: the editor's model is used when the editor holds the item, otherwise the caller's value, or none.
+- **Resolves** with `{ dataItemId, classId, className }` once the bind succeeds; `className` is `''` when the class's name could not be read afterwards. **Resolves `null`** when the dialog closes without a bind: Cancel, Esc, an outside click, a route change, or a newer call superseding it.
+- **Rejects** only for an empty or missing `dataItemId`.
+- **Confirmation.** Before a bind the dialog asks for confirmation, the same **Change the class** confirmation as the Data dialog, because a new class clears the item's attributes. It skips it only when the editor holds the item and the item has no class.
+- **A failed bind** shows a message in the dialog and keeps it open for another try; closing it then resolves `null`.
+- **A bind in flight** cannot be dismissed. A close, a route change or a newer call waits for the bind, and the call then resolves with the bind's real result. Each call settles only its own promise.
+- **Two writes.** The bind is the class binding, then the item's row read back. The binding can land and the second write fail, so when a call resolves `null` after the dialog showed an error, re-read the item before relying on its class.
+- **No new permission.** The bind is the same authenticated class-binding write the Data dialog runs.
+- **Feature-detect it.** `classifyDataItem` is an optional member of `services`: it only adds to the shape, so it needs no new `HOST_API_VERSION`. Check `services.classifyDataItem` before calling it, and keep your own path when it is missing.
+
+```javascript
+const { services } = useHostContext()
+if (services.classifyDataItem) {
+  const bound = await services.classifyDataItem({ dataItemId: item.id, name: item.name, description: item.description })
+  if (bound) { /* refresh the row with bound.classId, bound.className */ }
+}
+```
+
+> Note: the window-level `HostDependencies.services` (exposed via `ModuleLoader.exposeHostDependencies`) carries only `componentRegistry`; the finding-action services (`openDispositionDialog`, `affirmFinding`, `clearFindingDisposition`, `supersedeFinding`, `deleteFinding`, `openFindingIssueSelector`) and `classifyDataItem` are provided through the `useHostContext()` composable, which is the surface modules call.
+
+### Editor links
+
+**Source:** `useHostContext.ts` (`editorLinks`), `utils/editorLink.ts` (`linkValuesLocation`)
+
+`editorLinks.linkValues(options)` returns a route location into the data flow editor, `{ path: '/dataflow', query }`, or `null` without a `modelId`. A module resolves it with `router.resolve(location).href` or navigates with `router.push(location)`; it builds no editor URL of its own.
+
+```typescript
+linkValues({ modelId, holderId?, dataItemId?, filter?, group?, back? })
+// filter: 'not-recorded'    group: 'holder' | 'item'    back: a router-relative path
+```
+
+| Form | What the editor opens |
+|------|-----------------------|
+| With `holderId` | The holder's settings on its **Data** tab, showing its own data items. With `dataItemId` too, the tab lands on that item's page and opens the expanded view on it, titled `Holdings of <holder>`; `filter` is then left out, so the item is never hidden. With `filter` and no item, the expanded view opens filtered |
+| Without `holderId` | **Data holdings**: a dialog of its own, opened from a button on the editor's left rail, that shows every holding of the model (every data item a holder holds, with its holding details). The location carries `view=links`, with `linkFilter` and `group` when given |
+
+- **A data item's own fields.** When a module declares `holdingFields`, both views also show each data item's own fields beside the link fields. Grouped by data item, they are edited once per item under the item's group head; elsewhere they are read-only, with **Edit on the item**. See [DTModule Interface → A data item's own fields in the holding views](../../modules/DT_MODULE_INTERFACE.md#a-data-items-own-fields-in-the-holding-views).
+- **The way back.** `back` is the path of the page the module view is on; pass your own route's full path. It is kept only when the router resolves it to the analysis results or modules route; anything else is left out. The editor shows it as a **Back to Analysis Results** or **Back to Modules** control.
+- **Checked twice.** `modelId`, `holderId` and `dataItemId` must each be one non-empty string. `filter` and `group` come from fixed sets. `group` is ignored in the holder form, and `dataItemId` in the no-holder form. An invalid optional field is left out. The editor checks the link again when it is opened, because a URL can be typed: it then checks the ids against the loaded model.
+- **Navigate with `router.push(location)` on a plain click,** so the editor's Back returns through history to the module view with its state. Keep the `href` for a middle-click or a new tab.
+- **Feature-detect it.** `editorLinks` is an optional member of the host context: it only adds to the shape, so it needs no new `HOST_API_VERSION`, and a module that uses it declares `hostApi` `{ "min": 2, "max": 2 }` like any other frontend for today's host. Because it is optional, check `editorLinks?.linkValues` before using it. Keep your own links when it is missing, as for `reporting`.
+
+```javascript
+const { router, route, editorLinks } = useHostContext()
+const location = editorLinks?.linkValues
+  ? editorLinks.linkValues({ modelId, holderId, back: route.fullPath })
+  : null                                                 // an older host: keep your own link
+const href = location && router.resolve(location).href   // a middle-click or a new tab
+const open = () => location && router.push(location)     // a plain click
+```
 
 ### Exposed Vue Primitives
 
@@ -525,21 +595,34 @@ if (kit && kit.version >= 1) {
 ```
 
 - Never throw when the kit is missing. An older host has no `reporting`.
-- `version` is raised only when a member is added. A member is never changed or removed, so `version >= n` is the whole check.
+- `version` is raised only when a member, or an option of one, is added. A member is never changed or removed, so `version >= n` is the whole check. Check the version that added what you use; a kit older than that ignores a newer option.
 - The kit needs no new `HOST_API_VERSION`: it is an optional addition to the host dependencies.
 
-### Members (version 1)
+A module that marks flows in the model diagram checks for version 2, and draws the diagram unmarked on an older kit:
 
-| Member | What it does |
-|--------|--------------|
-| `version` | `1` |
-| `escapeHtml(text)` | Escapes text for HTML content or a quoted attribute. `null` and `undefined` give an empty string |
-| `currentUser()` | `{ displayName }` for the signed-in user, or `null` |
-| `brand()` | The installation's brand, or the Dethernety brand when it has none, `Promise<Brand \| null>`. Read once per page load; `null` only when the brand cannot be read. A module handles both: pass the result to `buildReport` as it is |
-| `reportDetails.get(analysisId)` | The analysis's report details, `Promise<{ client?, author?, project?, customFields?, updated? } \| null>` |
-| `renderModelDiagram(graph, opts?)` | The model diagram as SVG: `{ svg, figure, width, height }`, or `null` |
-| `buildReport(input)` | A complete, self-contained HTML document: cover, the module's sections, and an "about this report" footer |
-| `download(report, name)` | Saves the report as `<kind>[-<variant>]-<stamp>.html` |
+```javascript
+const kit = window.__HOST_DEPENDENCIES__?.reporting
+const opts = { caption: strings.diagramCaption }
+if (kit && kit.version >= 2) opts.flowMarks = marksByFlowId   // see The model diagram
+const diagram = kit && kit.version >= 1 ? kit.renderModelDiagram(snapshot.graph, opts) : null
+```
+
+### Members
+
+The kit's `version` is **2**. Every member came with version 1; version 2 added the `flowMarks` option of `renderModelDiagram` and the `FlowMark` type.
+
+| Member | Since | What it does |
+|--------|-------|--------------|
+| `version` | 1 | `2` today; `1` on an older host |
+| `escapeHtml(text)` | 1 | Escapes text for HTML content or a quoted attribute. `null` and `undefined` give an empty string |
+| `currentUser()` | 1 | `{ displayName }` for the signed-in user, or `null` |
+| `brand()` | 1 | The installation's brand, or the Dethernety brand when it has none, `Promise<Brand \| null>`. Read once per page load; `null` only when the brand cannot be read. A module handles both: pass the result to `buildReport` as it is |
+| `reportDetails.get(analysisId)` | 1 | The analysis's report details, `Promise<{ client?, author?, project?, customFields?, updated? } \| null>` |
+| `renderModelDiagram(graph, opts?)` | 1 | The model diagram as SVG: `{ svg, figure, width, height }`, or `null`. The `flowMarks` option came with version 2 (see [The model diagram](#the-model-diagram)) |
+| `buildReport(input)` | 1 | A complete, self-contained HTML document: cover, the module's sections, and an "about this report" footer |
+| `download(report, name)` | 1 | Saves the report as `<kind>[-<variant>]-<stamp>.html` |
+
+The types a module codes against are exported with the kit: `Brand`, `DiagramOptions`, `DiagramResult`, `FlowMark` (version 2), `ModelGraph`, `ReportFileName`, `FrameStrings`, `ReportFacts`, `ReportInput`, `ReportSection` and `ReportDetails`.
 
 ### An export, step by step
 
@@ -624,7 +707,7 @@ if (kit && kit.version >= 1) {
   - **In the closing block** ("About this report"), Project after Client, and Author after Exported.
   - **The client** is `meta.clientName` when it is given, and the details' `client` otherwise, on the cover and in the closing block.
 
-  The kit's `version` stays 1, and a host whose kit predates `meta.reportDetails` ignores it; pass `clientName` too, and the client still prints there.
+  `meta.reportDetails` came within version 1, without a version change, so a version check cannot tell whether a host reads it. A host whose kit predates it ignores it; pass `clientName` too, and the client still prints there.
 - **The brand is applied at export.** It is not part of the report's content, so it does not go into the report's fingerprint. A branded report says so in its footer (`brandAppliedAtExport`), the default Dethernety brand included. Pass the result of `await kit.brand()` as `brand`, which keeps `buildReport` synchronous.
 - **No `<details>` in a report.** Disclosure prints unpredictably, so the frame turns every `<details>` and `<summary>` into a plain block that is always open.
 - **`pageMark` prints on every page,** the cover included, through one fixed-position element. Use it for a mark such as a draft notice.
@@ -680,6 +763,7 @@ It draws the **model graph a report stored when it was generated**, never the li
 | `highlightBoundaryIds` | Boundaries outlined in the accent colour |
 | `crownJewelIds` | Components marked with a star |
 | `entryPointIds` | Components marked with an arrow |
+| `flowMarks` | Version 2. Marks by flow id, `Record<string, FlowMark>`, keyed by `ModelGraphFlow.id` (see **Flow marks** below) |
 
 The result is `{ svg, figure, width, height }`: a standalone `<svg>` of the whole drawing with a `viewBox` and `width="100%"`, the print-ready markup in `figure`, and the drawing's size. When the drawing fits on a printed page, `figure` is that SVG in one `<figure>`, with the caption when one is given. It returns `null` when there is no graph, nothing to draw, or a position or size that is present but not a finite number. The palette is neutral and print-safe: outlines and light fills, with no meaning carried by colour alone.
 
@@ -689,6 +773,38 @@ The result is `{ svg, figure, width, height }`: a standalone `<svg>` of the whol
 - **How each figure is sized.** All of them print at one scale, so a boundary cut across two pages lines up. Each prints whole on one page. It is never enlarged, and never shrunk below three quarters of its print size, so its labels stay readable.
 - **The caption** goes under the last figure.
 - **More than 20 figures**, and the drawing prints as one figure shrunk to the page instead.
+
+**Flow marks** (version 2). `flowMarks` gives chosen flows a line pattern and a short label, both from the caller:
+
+```typescript
+interface FlowMark {
+  style: 'solid' | 'dashed' | 'dotted' | 'double'
+  label?: string
+}
+
+kit.renderModelDiagram(snapshot.graph, {
+  caption: strings.diagramCaption,
+  flowMarks: { [flowId]: { style: 'dashed', label: strings.flowLabel } },
+})
+```
+
+- **The pattern carries the meaning.** Each style draws its own dash pattern; `double` draws two rails with a gap between them, ending where the arrowhead starts. Never mark a status with colour alone: keep the patterns, so a mark reads in print and in a view that restyles the drawing.
+- **The label** sits on its own line and runs along it, upright. It is cut to 24 code points (an ellipsis included) and escaped. A label is drawn above the nodes, on a halo that breaks the line under it, and a cut between printed figures never runs through one.
+- **Parallel flows.** Once any flow is marked, flows between the same two components, in either direction, are drawn apart, each on its own line, and their labels are staggered along it.
+- **Unmarked.** A flow without an id, or with a mark whose `style` is not one of the four, is drawn unmarked. When no flow is marked, the drawing is exactly the one drawn without the option.
+
+**Restyling a drawing.** A view may restyle the drawing by its classes. The kit's rules that set a colour use two classes (`.rk-dg-N .x`), so a view's three-class rule (`.view .rk-diagram .x`) wins. The pattern rules set no colour, so restyling `.f` recolours every flow and keeps its pattern.
+
+| Class | Part | Colour properties |
+|-------|------|-------------------|
+| `f` | Every flow line | `stroke` |
+| `fm-dashed`, `fm-dotted`, `fm-double` | The pattern of a marked line | None |
+| `fm-paper` | The gap of a `double` line | `stroke` |
+| `fml` | Label text | `fill` |
+| `fmh` | Label halo | `fill`, `stroke` |
+| `ah` | Arrowheads | `fill` |
+
+A view that restyles the drawing for a dark theme sets `fm-paper` and `fmh` to its own background, as both are drawn in the page colour.
 
 ### Report details
 
@@ -1010,7 +1126,9 @@ watch(() => props.content, (newContent) => {
 | GraphQL (full CRUD) | From `useHostContext().utils` | `utils.dtUtils.performMutation(...)` — authenticated, governed server-side |
 | Router | From `useHostContext().router` | `router.push('/path')` |
 | Utilities | From `useHostContext().utils` | `utils.getPageDisplayName()` |
-| Report kit | From `useHostContext().reporting` or `window.__HOST_DEPENDENCIES__.reporting` (same object) | `if (kit && kit.version >= 1) kit.buildReport(...)`; see [Report Kit](#report-kit) |
+| Report kit | From `useHostContext().reporting` or `window.__HOST_DEPENDENCIES__.reporting` (same object) | `if (kit && kit.version >= 1) kit.buildReport(...)`; pass `renderModelDiagram`'s `flowMarks` only when `kit.version >= 2`; see [Report Kit](#report-kit) |
+| Editor links | From `useHostContext().editorLinks` | `editorLinks?.linkValues?.({ modelId, holderId, back: route.fullPath })`; see [Editor links](#editor-links) |
+| Data item classification | From `useHostContext().services` | `if (services.classifyDataItem) await services.classifyDataItem({ dataItemId })`; see [Exposed Services](#exposed-services) |
 | Other module components | Direct import | `import MyDialog from './MyDialog.vue'` |
 | Host components (Vuetify) | Use in template directly | `<v-card>`, `<v-btn>`; see [Host Vuetify](#host-vuetify) |
 

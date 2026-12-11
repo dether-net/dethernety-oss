@@ -9,6 +9,9 @@
   // create path), openable from module-loaded report surfaces via
   // useHostContext().services.openFindingIssueSelector. Self-subscribes to its store.
   import FindingIssueDialog from '@/components/Dialogs/Issues/FindingIssueDialog.vue'
+  // App-level home for classifying a data item, openable from module views via
+  // useHostContext().services.classifyDataItem. Self-subscribes to its store.
+  import ClassifyDataItemDialog from '@/components/Dialogs/DataFlow/ClassifyDataItemDialog.vue'
   import { getConfig, getConfigSync, FrontendConfig } from '@/config/environment'
 
   const drawer = ref(true)
@@ -175,6 +178,10 @@
          path), openable from anywhere incl. module-loaded report surfaces — see
          issueDialogStore. Self-driven from the store; no props. -->
     <FindingIssueDialog />
+
+    <!-- App-level classification of a data item, openable from anywhere incl. module views — see
+         classifyDataItemStore. Self-driven from the store; no props. -->
+    <ClassifyDataItemDialog />
   </v-app>
 </template>
 

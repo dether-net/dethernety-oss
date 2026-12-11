@@ -6,6 +6,7 @@
   import { useIssueStore } from '@/stores/issueStore'
   import { getPageDisplayName } from '@/utils/dataFlowUtils'
 
+  // The model's settings: General and Controls. Its data holdings have a view of their own, off the editor's rail.
   interface Props {
     show: boolean
     id: string
@@ -301,18 +302,29 @@
       showModelDialog.value = newVal
     }
   )
+
+  // The ways out, each at once: the parent closes the dialog on `model:saved` whether or not the save worked.
+  let closing = false
+  const close = () => {
+    if (closing) return
+    closing = true
+    emits('model:closed')
+  }
+  const onModelValue = (open: boolean) => {
+    if (!open) close()
+  }
 </script>
 
 <template>
-  <!-- eslint-disable vue/no-lone-template -->
   <!-- eslint-disable vue/attribute-hyphenation -->
   <v-dialog
-    v-model="showModelDialog"
     attach="body"
     class="pa-0 ma-0"
     max-width="75vw"
-    @click:outside="emits('model:closed')"
-    @keydown.esc="emits('model:closed')"
+    :model-value="showModelDialog"
+    @click:outside="close"
+    @keydown.esc="close"
+    @update:model-value="onModelValue"
   >
     <v-card
       class="pa-0 ma-0 rounded-lg"
@@ -324,11 +336,13 @@
             <span class="ml-2 text-body-large">Model: {{ modelName }}</span>
           </div>
           <v-btn
+            aria-label="Close"
+            class="model-close"
             color="foreground"
             icon="mdi-close"
             size="medium"
             variant="text"
-            @click="emits('model:closed')"
+            @click="close"
           />
         </v-sheet>
       </v-card-title>
@@ -348,7 +362,7 @@
               <v-row>
                 <v-tabs-window v-model="tab" class="model-tab w-100">
                   <!-- General Tab -->
-                  <v-tabs-window-item value="general">
+                  <v-tabs-window-item class="model-general-item" value="general">
                     <v-container>
                       <v-row>
                         <v-col cols="12">
@@ -467,7 +481,8 @@
                          overlapping saves from this dialog neither serialise nor join, and each would
                          emit the same control connect — leaving a parallel edge nothing surfaces. -->
                     <v-btn
-                      class="ma-3"
+                      aria-label="Save"
+                      class="ma-3 model-save"
                       color="success"
                       :disabled="saving"
                       icon="mdi-content-save-outline"
@@ -478,16 +493,18 @@
                     />
                     <template v-if="showFileActions">
                       <v-btn
-                        class="ma-3"
+                        aria-label="Export"
+                        class="ma-3 model-export"
                         color="secondary"
                         :disabled="saving"
                         icon="mdi-download-outline"
                         size="x-large"
                         variant="outlined"
-                        @click="exportModel()"
+                        @click="exportModel"
                       />
                       <v-btn
-                        class="ma-3"
+                        aria-label="Move"
+                        class="ma-3 model-move"
                         color="secondary"
                         :disabled="saving"
                         icon="mdi-file-move-outline"
@@ -496,7 +513,8 @@
                         @click="showFolderSelectDialog = true"
                       />
                       <v-btn
-                        class="ma-3"
+                        aria-label="Delete"
+                        class="ma-3 model-delete"
                         color="error"
                         :disabled="saving"
                         icon="mdi-trash-can-outline"
@@ -515,7 +533,8 @@
                 <v-card-text>
                   <v-btn
                     v-if="showFileActions"
-                    class="ma-3"
+                    aria-label="Open model"
+                    class="ma-3 model-open"
                     color="secondary"
                     :disabled="saving"
                     icon="mdi-vector-polyline-edit"
@@ -544,14 +563,12 @@
           @update:show="exportModelDialog = false"
         />
 
-        <template>
-          <FolderSelectDialog
-            v-if="showFolderSelectDialog"
-            :show="showFolderSelectDialog"
-            @close="showFolderSelectDialog = false"
-            @move="moveToFolder"
-          />
-        </template>
+        <FolderSelectDialog
+          v-if="showFolderSelectDialog"
+          :show="showFolderSelectDialog"
+          @close="showFolderSelectDialog = false"
+          @move="moveToFolder"
+        />
 
         <ControlDialog
           v-if="showControlDialog && selectedControlId !== null"
@@ -582,6 +599,7 @@
         <v-snackbar v-model="snackBar.show" :color="snackBar.color" timeout="5000" top>
           {{ snackBar.message }}
         </v-snackbar>
+
       </v-card-text>
     </v-card>
   </v-dialog>

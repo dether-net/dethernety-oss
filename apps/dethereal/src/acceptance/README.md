@@ -536,7 +536,11 @@ scorer cannot compute, also exits `2`, with no report. In code: `scoreRun(runDir
    name or display name, case and punctuation ignored), or that names no module and holds the pinned template.
    The platform's own naming reads as the module's: a template's `uischema` as `uiSchema` (only when it holds
    no `uiSchema`), and the component types `DATA_FLOW`, `DATA` and `SECURITY_BOUNDARY` as `dataFlow`, `data`
-   and `securityBoundary`. A real difference in a template or a type is still drift. A class of another module,
+   and `securityBoundary`. Fields the platform adds read as the platform's too: contributed `dtx_` properties and
+   the leading categories that bind only them, and, on a template served with contributed fields, the class's own
+   root rule and read-only options, which the platform removes then; the pinned template is compared as the
+   platform serves it, without what it declares or binds under `dtx_` or at the root. A real difference in a
+   template or a type, and anything else in a cache entry, is still drift. A class of another module,
    whatever its name, cached or not, is not drift: if the model uses it, H5 reports it (`unknown_class`); unused,
    nothing does. The module an entry names is not drift either.
    Any problem in 1 or 2 makes the run INVALID; nothing is scored.

@@ -29,6 +29,8 @@ const { nodes, edges, SearchStub, BackgroundStub } = vi.hoisted(() => {
   return { nodes, edges, SearchStub, BackgroundStub }
 })
 
+// The holdings views hold the item's Data dialog, whose forms these cases never render.
+vi.mock('@jsonforms/vue-vuetify', () => ({ extendedVuetifyRenderers: [], ControlWrapper: {}, useVuetifyControl: () => ({}) }))
 vi.mock('@vue-flow/core', async () => {
   const { ref: vref } = await import('vue')
   const noop = () => {}
@@ -53,8 +55,9 @@ vi.mock('@vue-flow/core', async () => {
 vi.mock('@vue-flow/controls', () => ({ Controls: { name: 'Controls', template: '<div />' } }))
 vi.mock('vue-router', () => ({
   useRoute: () => ({ query: {} }),
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => ({ push: vi.fn(), afterEach: vi.fn(() => () => {}), onError: vi.fn(() => () => {}) }),
   onBeforeRouteLeave: vi.fn(),
+  onBeforeRouteUpdate: vi.fn(),
 }))
 vi.mock('@/utils/dataFlowUtils', async () => {
   const { ref: vref } = await import('vue')

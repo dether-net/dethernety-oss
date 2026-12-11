@@ -1,3 +1,10 @@
+/* The canvas sidebar's place (DataFlowBackground), which the way-back snackbar keeps clear of (DataFlow). */
+:root {
+  --dt-sidebar-top: 43px;
+  --dt-sidebar-right: 10px;
+  --dt-sidebar-width: 110pt;
+}
+
 /* Vue Flow styles */
 .vue-flow {
   width: 100%;

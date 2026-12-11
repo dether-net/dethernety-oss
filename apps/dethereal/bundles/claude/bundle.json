@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "harness": "claude",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "generatedFrom": "c85e1f9a0e100939eabef5193a6ff7c39a98d7c0ca8fcf54ab8c14f7f0c52816",
   "contentHash": "af9ec55a90cd4e3237ebad7c2b9de7890d3e8aef7a198e18692d4277ff99df7c",
   "files": [
     {
       "path": ".claude-plugin/plugin.json",
-      "sha256": "82398e672a01d9fdc8f7cca2fed8d7ba8f2fec46cb8318e6eaee7d4dff71779e"
+      "sha256": "37cb8d69f302f2c6e5678f4de83bea38d2836045da7df32eaa6fc2761aa545bd"
     },
     {
       "path": "bundles/claude/.mcp.json",

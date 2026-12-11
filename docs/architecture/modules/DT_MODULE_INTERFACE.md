@@ -12,6 +12,8 @@
 - [Method Details](#method-details)
 - [Lifecycle Hooks (Optional)](#lifecycle-hooks-optional)
 - [Platform-served operation fields](#platform-served-operation-fields)
+- [Contributed attribute fields](#contributed-attribute-fields)
+- [Link fields](#link-fields)
 - [Module frontend](#module-frontend)
 
 ## Overview
@@ -37,6 +39,8 @@ The `DTModule` interface is the core contract that all Dethernety modules must i
 │  │  • getClassGuide(id, token): string                             │    │
 │  │  • isContentCallerVariant(): boolean                            │    │
 │  │      └ declares template/guide content may vary by caller       │    │
+│  │  • getAttributeContributions()                                  │    │
+│  │      └ adds attribute fields to other modules' classes          │    │
 │  └─────────────────────────────────────────────────────────────────┘    │
 │                                                                         │
 │  ┌─────────────────────────────────────────────────────────────────┐    │
@@ -104,6 +108,20 @@ export interface ModuleInstallContext {
   databaseName: string; // The database installed into — for `driver.session({ database })`
 }
 
+// Fields a module adds to other modules' classes of the given types
+// (see Contributed attribute fields below)
+export interface AttributeContribution {
+  classTypes: ContributableClassType[]; // from CONTRIBUTABLE_CLASS_TYPES
+  properties: Record<string, object>;   // JSON Schema properties; every key is dtx_<prefix>_<name>
+  category: { type: 'Category'; label: string; elements: object[] }; // one JSONForms Category
+  guide?: object[];                      // guide entries for the same keys
+}
+
+export interface AttributeContributions {
+  prefix: string;                        // the <prefix> of every contributed key
+  contributions: AttributeContribution[];
+}
+
 export interface DTModule {
   // Required - Module metadata
   getMetadata(): DTMetadata | Promise<DTMetadata>;
@@ -122,6 +140,10 @@ export interface DTModule {
 
   // Optional - Declares whether template/guide content varies by caller (default false)
   isContentCallerVariant?(): boolean;
+
+  // Optional - Attribute fields this module adds to other modules' classes.
+  // Static per loaded module version; local modules only.
+  getAttributeContributions?(): AttributeContributions | Promise<AttributeContributions>;
 
   // Optional - Security evaluation
   getExposures?(id: string, classId: string, token?: string): Promise<Exposure[]>;
@@ -819,7 +841,7 @@ async getClassTemplate(id: string, token?: string): Promise<string>
 
 **Returns:** JSON string with `schema` and `uischema` for class configuration
 
-For a component or security-boundary class, the base implementations append the [platform-served operation fields](#platform-served-operation-fields) to the class's own template.
+For a component or security-boundary class, the base implementations append the [platform-served operation fields](#platform-served-operation-fields) to the class's own template. The platform's template resolver then adds the fields other modules contribute to the class type, after the module answers (see [Contributed attribute fields](#contributed-attribute-fields)).
 
 ---
 
@@ -837,7 +859,7 @@ async getClassGuide(id: string, token?: string): Promise<string>
 
 **Returns:** YAML or JSON string with configuration guidance
 
-For a component or security-boundary class, the base implementations append one entry per [platform-served operation field](#platform-served-operation-fields) to a JSON guide array.
+For a component or security-boundary class, the base implementations append one entry per [platform-served operation field](#platform-served-operation-fields) to a JSON guide array. The template resolver then appends the guide entries of the [contributed attribute fields](#contributed-attribute-fields).
 
 ---
 
@@ -931,6 +953,28 @@ vary by caller regardless of this predicate: their results are persisted to the 
 model graph and read back by every caller of that element, so a per-caller value would
 leak across callers (a durable leak the cache bypass cannot prevent). Returning `true`
 licenses per-caller *template/guide* content and nothing else.
+
+---
+
+### getAttributeContributions()
+
+Optional. Returns the attribute fields this module adds to the classes of every loaded module, its own included, for the class types it names.
+
+```typescript
+getAttributeContributions?(): AttributeContributions | Promise<AttributeContributions>
+```
+
+**Called by:** Module Registry Service, once for each loaded module after the module load loop, and again for a module when it is reloaded
+
+**Returns:** `{ prefix, contributions, linkContributions? }`, where each contribution names its class types, its JSON Schema properties, one JSONForms `Category`, optional guide entries and an optional `holdingFields` flag, and each link contribution declares fields on the link between a holder and a data item (see [Link fields](#link-fields))
+
+**Contract rules:**
+- The answer may be synchronous or a Promise.
+- It must be static for the loaded module version and the same for every caller: the platform reads it once and serves it to everyone.
+- Local modules only. `DtRemoteModule` does not implement it, so a remote module contributes no fields.
+- An answer the registry rejects is logged and leaves the module without contributions; the module itself still loads.
+
+The keys, the validation and the merge are in [Contributed attribute fields](#contributed-attribute-fields).
 
 ---
 
@@ -1360,7 +1404,7 @@ The two module base implementations, `DtFileOpaModule` and `DtRemoteModule`, add
 The platform owns the reserved prefix (see below): it drops what a class's own content declares under it in `schema.properties`, `required`, uischema elements and guide entries, and serves its own. The exception is a template without `schema.properties` or without a root `Categorization`, which keeps its schema and gets no fields (see **Template** below). Other schema keywords that mention a reserved key, such as combinators, `patternProperties` or `if`/`then`, are not rewritten, so module authors must not use the prefix anywhere in a class.
 
 - **Template.** `withOperationFields` first drops every property whose key starts with `dethernety_` and every such `required` entry. A uischema element that has a `scope`, of any type, stays only when the scope is a plain chain of `#/properties/<key>`, with no key under the prefix and no path syntax in a key (`/ ~ . [ ] " ' \`). Any other element with a scope is dropped: one with a combinator, brackets, a root scope or a scope that is not a string. An element whose `elements` is present but is not a list is dropped as well. The rule applies at any depth under `elements` and in every option whose value is an object, which it reads as a uischema element; `options.detail` is the usual one. A layout or category this leaves empty goes too. An option left with nothing is removed from `options`, and its element stays. It then appends the platform's properties after the class's own, and puts one `Category` before the root `Categorization`'s own categories: **Operation & version** on a component, **Operation** on a boundary. `required` keeps its other entries; every platform field is optional. Applying it twice gives the same result as applying it once. A template without `schema.properties` or without a root `Categorization` gets no fields and keeps its schema, but its uischema is held to the same scope rule; a uischema with nothing left becomes an empty `VerticalLayout`.
-- **Guide.** `withOperationGuide` drops the guide's own entries whose `option_name` starts with `dethernety_`, then appends one entry per platform field, in the same shape as a class's own entries (`option_name`, `option_description`, `security_impact`, `how_to_obtain`, `typical_values`, `value_type`). Each appended entry's `option_description` ends with the sentence *Leave this field empty unless you know the answer: never enter "unknown" or a guess.* A tool that fills every empty field would otherwise write "unknown" or a guess, and that reads as an answer.
+- **Guide.** `withOperationGuide` drops the guide's own entries whose `option_name` starts with `dethernety_`, then appends one entry per platform field, in the same shape as a class's own entries (`option_name`, `option_description`, `security_impact`, `how_to_obtain`, `typical_values`, `value_type`). Each appended entry's `option_description` ends with the sentence *Leave this field empty until you know the answer; never enter a guess.* A tool that fills every empty field would otherwise write a guess, and that reads as an answer.
 - **Left as served.** Content comes back unchanged for a class type without fields, a template without a `uischema`, a guide that is not a list, and text that does not parse. A template that parses but cannot be extended fails the read rather than being served unread. For guides and for remote-served content, text the fields leave unchanged keeps its exact bytes; a file module re-serializes its templates, as before. Fallback content carries no fields: a file-backed class without `schema.json` or `guide.json`, and a remote module's read-only fallback.
 - **Class type.** `DtFileOpaModule` reads it from the class's `path` attribute (`<module>/<typeDir>/<class>`). `DtRemoteModule` builds a class-id-to-type map when it adopts a module document, keyed by the served class id, or by the id the platform stamps on an entry without one. Its response cache keeps the text as the content service served it, and the fields are added on each serve, from a fetch and from the cache alike. The served guide (`GuideResponse.guide`) is passed on as the published list of entries, typed `unknown`.
 
@@ -1370,7 +1414,7 @@ The extended content is a deterministic function of the class's own content, so 
 
 Every attribute key that starts with **`dethernety_`** (exact case) is reserved for platform-served fields. A class must not define attributes under the prefix; on a component or boundary class the platform drops any it finds and serves its own, except in a template without `schema.properties` or without a root `Categorization`, which keeps its schema and gets no fields.
 
-No class policy reads the reserved attributes. Before a class policy is evaluated, both implementations remove every `dethernety_` key from the element's attributes (`withoutReservedAttributes`, which also drops a key's flattened list forms). `DtRemoteModule` removes them before it applies the class-schema allowlist, so they are never sent to the content service, even if a served schema declared one.
+No class policy reads the reserved attributes. Before a class policy is evaluated, both implementations remove every `dethernety_` key, and every [contributed](#contributed-attribute-fields) `dtx_` key, from the element's attributes (`withoutPlatformAttributes`, which also drops a key's flattened list forms). `DtRemoteModule` removes them before it applies the class-schema allowlist, so they are never sent to the content service, even if a served schema declared one.
 
 ### Exports
 
@@ -1386,7 +1430,8 @@ No class policy reads the reserved attributes. Before a class policy is evaluate
 | `OperatedClassType` (type) | `'component' \| 'securityBoundary'` |
 | `withOperationFields(template, classType)` | The parsed template without its own reserved entries and without uischema elements whose scope is not a plain chain, with the class type's fields and category added. A template without `schema.properties` or a root `Categorization` only loses those elements. The input unchanged for a class type without fields or a template without a `uischema` |
 | `withOperationGuide(guide, classType)` | The parsed guide without its own reserved entries, with the class type's entries appended, or the input unchanged |
-| `withoutReservedAttributes(attributes)` | The attributes without any `dethernety_` key |
+| `withoutPlatformAttributes(attributes)` | The attributes without any `dethernety_` key or contributed `dtx_` key, flattened list forms included; the input itself when it holds none |
+| `withoutReservedAttributes(attributes)` | Deprecated: the same function under its earlier name, which does not say it removes contributed keys too. Use `withoutPlatformAttributes` |
 
 `@dethernety/dt-core` holds the same frozen constants in a pure module with no I/O, on the subpath `@dethernety/dt-core/operation-determination` and in the package barrel. It adds the types `OperatorValue`, `OperationParty` and `OperationAttributeBag`, and helpers for a consumer that resolves who runs an element. An attribute bag is the attribute map of one of an element's class edges; an absent, `null` or empty-string value is unanswered.
 
@@ -1399,6 +1444,401 @@ No class policy reads the reserved attributes. Before a class policy is evaluate
 | `sideHolder({ kind, operator, hosting?, side }): OperationParty` | Who holds one side (`configuration`, `build`, `runtime`) of an element; `kind` is an `AttributeElementType` (`'component' \| 'boundary' \| 'dataFlow' \| 'dataItem'`). Configuration, and every side of a `dataItem`, is `customer`. A `dataFlow`'s build and runtime, and a component's or boundary's build, follow its operator; a component's or boundary's runtime follows a `declared` hosting boundary, else its operator. |
 
 For effective zones, see [Zone Determination](../dt-core/ZONE_DETERMINATION.md).
+
+---
+
+## Contributed attribute fields
+
+A module can add attribute fields to the classes of every loaded module through the optional [`getAttributeContributions()`](#getattributecontributions) hook. The registry reads and validates each module's answer at startup. The template resolver then merges the accepted fields into every class template and guide it serves for the class types a contribution names. dt-ui renders a contributed field like any other class attribute, and its value is stored with the class attributes. No class policy reads it, so a contributed field never changes findings.
+
+**Source files:** `packages/dt-module/src/contributed-fields.ts` (the merge), `apps/dt-ws/src/gql/module-management-services/attribute-contributions.ts` (validation), `apps/dt-ws/src/gql/module-management-services/module-registry.service.ts` (collection), `apps/dt-ws/src/gql/resolver-services/template-resolver.service.ts` (serving)
+
+```mermaid
+graph LR
+  H["Contributing module<br/>getAttributeContributions()"] --> R["Module registry<br/>collect, validate"]
+  R --> A["Accepted contributions<br/>prefix order, frozen"]
+  C["Owning module<br/>getClassTemplate / getClassGuide"] --> T["Template resolver<br/>merge, then cache"]
+  A --> T
+  T --> U["Served template and guide"]
+```
+
+### The hook
+
+```typescript
+// ['component', 'securityBoundary', 'dataFlow', 'data', 'control'], frozen
+export const CONTRIBUTABLE_CLASS_TYPES: readonly ContributableClassType[];
+export type ContributableClassType = 'component' | 'securityBoundary' | 'dataFlow' | 'data' | 'control';
+
+export interface AttributeContribution {
+  classTypes: ContributableClassType[];
+  properties: Record<string, object>;
+  category: { type: 'Category'; label: string; elements: object[] };
+  guide?: object[];
+  holdingFields?: true;
+}
+
+export interface AttributeContributions {
+  prefix: string;
+  contributions: AttributeContribution[];
+  linkContributions?: LinkAttributeContribution[];
+}
+```
+
+| Field | Rule |
+|-------|------|
+| `prefix` | The `<prefix>` of every key the module contributes, link fields included; unique among loaded modules |
+| `contributions` | One or more contributions, or an empty list beside a non-empty `linkContributions` |
+| `linkContributions` | Optional fields on the link between a holder and a data item, under the same prefix (see [Link fields](#link-fields)) |
+| `classTypes` | One or more `ContributableClassType` values, the types listed in `CONTRIBUTABLE_CLASS_TYPES`: `component`, `securityBoundary`, `dataFlow`, `data` and `control`. Issue classes are not offered |
+| `properties` | JSON Schema properties, keyed `dtx_<prefix>_<name>`. An enumeration uses `oneOf` with titles. At no depth a `default`, a reference (`$ref`, `$dynamicRef`, `$recursiveRef`) or an identity keyword (`$id`, `$anchor`, `$dynamicAnchor`, `$schema`, `$defs`, `definitions`). The schema keywords the registry checks must be well formed (see [Schema keywords](#what-the-registry-accepts) in the validation table) |
+| `category` | One JSONForms `Category` whose scopes and rules bind only this contribution's keys |
+| `guide` | Optional entries for this contribution's keys, in the class guide shape (`option_name`, `option_description`, `security_impact`, `how_to_obtain`, `typical_values`, `value_type`) |
+| `holdingFields` | Optional, only `true`, only on a contribution whose `classTypes` include `'data'`: the data holding views show its fields beside the link fields (see [A data item's own fields in the holding views](#a-data-items-own-fields-in-the-holding-views)) |
+
+The hook may answer synchronously or with a Promise. Its answer must be static for the loaded module version and the same for every caller. Only local modules contribute: `DtRemoteModule` does not implement the hook.
+
+### Keys and the prefix
+
+- **Every contributed key is `dtx_<prefix>_<name>`.** A contributing module with the prefix `example` adds keys such as `dtx_example_level`.
+- **The prefix** matches `CONTRIBUTION_PREFIX_PATTERN`, `/^[a-z][a-z0-9]{1,15}$/`: 2 to 16 characters, a lowercase letter followed by lowercase letters or digits.
+- **The name** after `dtx_<prefix>_` matches `[a-z0-9_]{1,64}`.
+- **The platform owns `dtx_`** (`CONTRIBUTED_ATTRIBUTE_PREFIX`, exact case), as it owns the reserved `dethernety_` prefix. Whatever a class itself declares or binds under `dtx_` is removed when the class is served, and each module's fields appear only under its own prefix. A class must not define attributes under `dtx_`. `RESERVED_ATTRIBUTE_PREFIX` is still `'dethernety_'`; the two prefixes are separate constants.
+
+### What the registry accepts
+
+**Collection.** After the module load loop, the registry calls the hook on every loaded module at once, each call raced against the module load timeout. It keeps a JSON copy of each answer, taken when the hook returns (`snapshotAnswer`), so a module cannot change its answer afterwards. A throw, a rejected Promise, an answer that is not plain JSON data, an answer over the size limits, or no answer within the timeout is logged and leaves that module without contributions. An answer that arrives after the timeout is ignored. The module itself stays loaded and healthy.
+
+**Size limits.** An answer is refused when it holds more than 10000 values (objects, lists and primitives; a shared subobject counts each time it is reached) or more than 262144 characters (its strings and keys as the walk reaches them, then its JSON text). The walk stops as soon as it passes either limit, so its cost is bounded whatever the answer's shape. The reasons are `not plain JSON data: more than 10000 values` and `not plain JSON data: larger than 262144 characters`. The same limits apply at collection and again in validation.
+
+**Validation.** Each module's answer is accepted whole or rejected whole, with the first reason found:
+
+| Check | Rejected when |
+|-------|---------------|
+| Plain data | The answer holds anything but `null`, booleans, strings, finite numbers, arrays and plain objects, holds a cycle, nests deeper than 32 levels, holds more than 10000 values, or takes more than 262144 characters (see [Size limits](#what-the-registry-accepts)) |
+| Shape | The answer is not an object; `linkContributions` is present and not a list; or `contributions` is not a list, or is empty while `linkContributions` is absent or empty |
+| Prefix | `prefix` is not a string matching `CONTRIBUTION_PREFIX_PATTERN` |
+| Class types | `classTypes` is empty, or names a type outside `CONTRIBUTABLE_CLASS_TYPES` |
+| Keys | `properties` is empty; a key is not `dtx_<prefix>_` followed by `[a-z0-9_]{1,64}`; a property is not an object; or a property holds, at any depth, a key named `default`, `$ref`, `$dynamicRef`, `$recursiveRef`, `$id`, `$anchor`, `$dynamicAnchor`, `$schema`, `$defs` or `definitions` (`REFUSED_KEYS`). The check matches the key's name at any position, schema keyword or not, so a nested property *named* `default` or `definitions` is rejected too. The reason says which: `has a default value`, `has a schema reference (<key>)` or `has a schema identity keyword (<key>)` |
+| Schema keywords | Read at the property itself and at every subschema position under `properties`, `patternProperties`, `dependentSchemas`, `items`, `prefixItems`, `additionalItems`, `additionalProperties`, `contains`, `propertyNames`, `not`, `if`, `then`, `else`, `allOf`, `anyOf`, `oneOf`, `unevaluatedItems` and `unevaluatedProperties` (`schemaMistake`). Rejected there: a subschema that is neither an object nor a boolean; a `type` outside JSON Schema's seven (`string`, `number`, `integer`, `boolean`, `object`, `array`, `null`), an empty `type` list, or a list holding one outside the seven; a `minLength`, `maxLength`, `minItems`, `maxItems`, `minProperties` or `maxProperties` that is not a non-negative integer; a `required` that is not a list of strings; an `enum` that is not a list; an `items` that is neither a schema object nor a boolean, so a list-valued `items` too; a `pattern` that is not a string compiling as a JavaScript `RegExp` with the `u` flag; a `patternProperties` key that does not compile so. Only schema positions are read, so a property named `type` or `required` is not taken for the keyword. The checks target the mistakes the schema compiler JSONForms uses (AJV, through JSONForms' `createAjv`) throws on, which would break the form. The reason names the keyword and its position from the property's root, for example `contribution 0: property "dtx_example_level" has a schema the form cannot compile (pattern at #/properties/sub)` |
+| Duplicate keys | Two contributions of the module give one key to the same class type |
+| Category | `type` is not `Category`, `label` is missing or empty, or `elements` is missing or empty |
+| Guide | `guide` is present and not a list, or holds an entry that is not an object whose `option_name` is one of the contribution's own keys |
+| Served as declared | The registry runs the merge on a minimal template for each of the contribution's class types. It rejects the contribution unless the result holds exactly its properties and exactly its category. In practice: every scope in the category is a plain `#/properties/<key>` chain whose first key is one of the contribution's keys, and every rule condition binds such a chain. There is no `Label` element, no empty layout and no `Control` without a scope, and the category carries only `type`, `label` and `elements` |
+| Holding fields | A contribution sets `holdingFields` and breaks one of the [holding field rules](#holding-field-rules) |
+| Link contributions | A link contribution breaks one of the rules in [What the registry accepts on a link](#what-the-registry-accepts-on-a-link) |
+
+Then the answers are checked together:
+
+- **A prefix two modules claim is rejected for both**, when both answers pass on their own, so the outcome does not depend on the order the modules loaded in. The reason is `prefix "<prefix>" is claimed by another module too`. The rule is `uniquelyClaimed`, the function the merge uses to decide which modules count, so the registry rejects exactly the prefixes the merge would leave out.
+- **Accepted contributions are ordered by prefix** and deeply frozen.
+- **Every rejection is logged** as a warning, `Attribute contributions rejected`, with the module name, the prefix when the module named one, and a reason that names keys and positions but never values. A rejection never fails the module load.
+
+**Reload.** Reloading a module collects that module's answer again, validates the whole set again (a reload can start or end a prefix clash), and clears the whole template cache, because one module's fields appear in other modules' classes. A failed reload, or hot reload being off, changes nothing.
+
+**Scope.** The accepted set is held in memory by each platform instance, built at startup.
+
+### How a template and a guide are merged
+
+The template resolver passes the class type to the merge: the `ComponentClass`, `DataFlowClass`, `SecurityBoundaryClass`, `ControlClass` and `DataClass` field resolvers pass `component`, `dataFlow`, `securityBoundary`, `control` and `data`. `IssueClass` passes none, so an issue class gets no fields. The merge runs after the owning module answers (on a component or boundary class, after the base implementation added the [operation fields](#platform-served-operation-fields)) and before the resolver caches the result. See [TemplateResolverService → Contributed attribute fields](../backend/LLD/TEMPLATE_RESOLVER.md#contributed-attribute-fields).
+
+**Template** (`withContributedFields`):
+
+- **Served as it is**: text that does not parse, and a template that is not an object or has no `uischema` object.
+- **Always removed from the class's own part:**
+  - its properties whose key starts with `dtx_`, and such `required` entries;
+  - every uischema element whose scope, or whose rule's condition, could bind a `dtx_` key or the root, at any depth under `elements` and in every option whose value is an object. A `Control` without a scope counts as bound to the root. A layout or category this leaves empty goes too;
+  - the root's own `scope` when it could bind either, and the root's `rule` when its condition could.
+
+  A scope could bind a `dtx_` key or the root (`scopeCouldBind`) in four cases:
+
+  - **(A) The root.** The data path JSONForms derives from the scope is empty. At the root JSONForms generates a control for every property, contributed ones included.
+  - **(B) A plain chain.** After JSONForms' own single pass of splice removal (combinator `anyOf`/`allOf`/`oneOf` `/<n>/` and `then/`, `else/`), the scope is a plain `#/properties/<key>` chain, and its **first** key starts with `dtx_`. Contributed keys are top-level, so a chain whose first key does not start with `dtx_` reaches none: `#/properties/sdtx_count` and `#/properties/a/properties/dtx_b` are kept.
+  - **(C) Anything else.** The scope is not a plain chain after that pass, and its text, with splices and backslashes removed repeatedly until none are left, contains `dtx_`. This is checked conservatively: the text covers every path JSONForms and lodash could read from the scope.
+  - **(D) Not a string.** JSONForms reads such a scope, in a rule condition, as the element's own path.
+
+  Matching is exact case: `Dtx_x` does not start with the prefix. Unlike the operation merge, a class scope that is not a plain chain is kept when it could reach neither.
+- **Fields are added** only to a template with `schema.properties`, a root `Categorization` with an `elements` list, and no root schema keyword that reaches other properties: `$ref`, `$dynamicRef`, `$recursiveRef`, `patternProperties`, `propertyNames`, `unevaluatedProperties`, `dependencies`, `dependentRequired`, `dependentSchemas`, `if`, `then`, `else`, `allOf`, `anyOf`, `oneOf`, `not`, `maxProperties`, `minProperties`, or an `additionalProperties` other than `true`. Any other template is only cleaned and keeps its own schema keywords; a uischema with nothing left becomes an empty `VerticalLayout`.
+- **Placement.** Contributed properties go after the class's own. Each contribution that applies adds one `Category` before the class's own categories, at the top of the list, in prefix order, then in the order the module lists its contributions. On a component or boundary class, the contributed categories come before the operation category too: they are listed first, then the operation category, then the class's own categories. A template that already holds contributed categories after its own is reordered in the same pass; applying the merge twice gives the same result.
+- **When fields are added,** the root's `rule` and its `readonly` and `readOnly` options are removed too, as they would reach the contributed categories.
+
+**Guide** (`withContributedContent('guide', …)`):
+
+- A guide that is not a list is served as it is.
+- The class's own entries whose `option_name` starts with `dtx_` are dropped.
+- Each applying contribution's entries for its own keys are appended, in the same order as the categories. Each appended entry's `option_description` ends with this sentence, which the platform appends exactly once:
+
+  > Leave this field empty until you know the answer; never enter a guess.
+
+  An entry with no description gets the sentence alone. The sentence is not exported, and a contributor never writes it. A contributed field that offers its own "unknown" value keeps it as a real answer, once someone has looked: the sentence asks only that no guess is entered.
+
+**Stability.**
+
+- Content the merge leaves unchanged is served with its exact bytes, and applying the merge twice gives the same result as applying it once.
+- A merge that throws is logged as an error (`Failed to merge contributed attribute fields; serving the class unmerged`). The resolver serves the module's own content and does not cache it, so the error shows on every request until it is fixed.
+- The classes of a [caller-variant](#iscontentcallervariant) module are merged on every call and never cached.
+
+**Where values live.** A contributed value is stored with the class attributes on the element's class binding (`IS_INSTANCE_OF`). The merge adds no core schema property and no GraphQL type.
+
+### Saving a contributed value
+
+A save goes through `setInstantiationAttributes` as any other.
+
+- **No stale flip.** When every changed key is a `dtx_` key and every class key keeps its value on every binding row, the save stores the values and does not flip dispositioned findings stale.
+- **No evaluation while current.** If the element's policy stamp for the class is also current, the save also skips evaluation, link reconciliation and the stamp. Every other save evaluates and stamps as before.
+
+See [SetInstantiationAttributes → Saves that change only contributed fields](../backend/LLD/SET_INSTANTIATION_ATTRIBUTES.md#saves-that-change-only-contributed-fields).
+
+### Evaluation input
+
+`withoutPlatformAttributes` removes every `dtx_` key, flattened list forms included, together with the reserved `dethernety_` keys (see [Reserved prefix and evaluation input](#reserved-prefix-and-evaluation-input)). No class policy sees a contributed value, and `DtRemoteModule` never sends one to the content service. A contributed field cannot change findings.
+
+A module that evaluates attributes itself, rather than through `DtFileOpaModule` or `DtRemoteModule`, must skip every `dtx_` key in its evaluation input, for example with `withoutPlatformAttributes`. Otherwise its findings can depend on a contributed value, and a save that changes only contributed fields while the element's policy stamp for the class is current does not evaluate again (see [Saving a contributed value](#saving-a-contributed-value)), so those findings stay derived from the earlier value.
+
+### Reading attribute bags
+
+Contributed keys belong to the module that contributed them. Code that reads an element's attribute bags for its own purpose, such as an analysis, a report or a consumer of the operation fields, skips every key that starts with `dtx_`, unless it is the contributing module reading its own `dtx_<prefix>_` keys. A module's own evaluation of its class attributes is such a reader: it skips every `dtx_` key, its own included (see [Evaluation input](#evaluation-input)).
+
+The model export is not such a reader: it carries an element's whole attribute bag, `dtx_` keys included, so a contributed value survives an export and an import, as the link values on holdings do (see [Import/Export → Link Values](../dt-core/IMPORT_EXPORT.md#link-values)).
+
+### Effect on Dethereal's Gate 3
+
+Dethereal's Gate 3 criterion C2 rates the share of class template fields answered on Tier 1–2 components, and it counts every field of the cached template. A module that contributes component fields therefore lowers C2 until those fields are answered.
+
+### Known limits
+
+- **An unclassified element has no template,** so it holds no contributed field. A consumer reads a missing value as "not recorded", never as a default.
+- **Reclassifying an element drops its contributed values** together with its other class attributes, as they live on the class binding.
+- **Removing a module deletes its classes,** and with them every element's `IS_INSTANCE_OF` binding to those classes and the contributed `dtx_` values held on those bindings, other modules' included. The holding details on `HANDLES` edges stay, as they are not on a class binding.
+- **A contribution only adds.** It cannot change another module's own properties, `required` list or categories.
+- **Some classes get no fields:** a template without `schema.properties`, without a root `Categorization`, or with a root keyword that reaches other properties is only cleaned (see [How a template and a guide are merged](#how-a-template-and-a-guide-are-merged)).
+- **The registry does not check JSON Schema's meta-schema in full,** only the schema keywords in the [validation table](#what-the-registry-accepts). A schema mistake outside them can pass the registry and still fail JSONForms' schema compile in dt-ui. A contributing module compiles its contributions with JSONForms' `createAjv` in its own tests (see [Development Guide → Contributing fields to other modules' classes](./DEVELOPMENT_GUIDE.md#contributing-fields-to-other-modules-classes)).
+
+### Exports
+
+`@dethernety/dt-module` exports these from its package barrel.
+
+| Export | Meaning |
+|--------|---------|
+| `AttributeContribution`, `AttributeContributions` (types) | The hook's answer |
+| `CONTRIBUTED_ATTRIBUTE_PREFIX` | `'dtx_'`, matched in exact case |
+| `CONTRIBUTION_PREFIX_PATTERN` | `/^[a-z][a-z0-9]{1,15}$/`, the rule for a prefix; the registry validates with the same pattern |
+| `CONTRIBUTABLE_CLASS_TYPES` | The frozen list `['component', 'securityBoundary', 'dataFlow', 'data', 'control']`, the class types a contribution may name; the registry validates against it |
+| `ContributableClassType` (type) | One of `CONTRIBUTABLE_CLASS_TYPES`; the type of `AttributeContribution.classTypes` entries and of the template resolver's `classType` |
+| `uniquelyClaimed(items, prefixOf)` | The items whose prefix (`prefixOf(item)`) is a string matching `CONTRIBUTION_PREFIX_PATTERN` and claimed by exactly one item, sorted by prefix. A prefix two or more items claim is left out for all of them, so the result does not depend on their order. The merge and the registry both use it |
+| `withContributedFields(template, classType, contributions)` | The parsed template cleaned of the class's own `dtx_` entries and bindings, with the fields of the contributions that apply to `classType` added. The input itself when nothing changes |
+| `withContributedContent(kind, content, classType, contributions)` | Served text merged: with `kind` `'template'`, as `withContributedFields` does; with `'guide'`, the guide without its own `dtx_` entries and with the applying contributions' entries appended (see **Guide** above). Text that does not parse, or that the merge leaves unchanged, keeps its exact bytes |
+
+Both merges leave out a module whose prefix is invalid or is claimed twice in the list (`uniquelyClaimed`), skip a contribution that does not name the class type or has no `properties` object, and drop each property whose key is not under `dtx_<prefix>_` (or is `dtx_<prefix>_` alone), skipping a contribution left with no key, so an unvalidated list cannot add fields outside its own prefix.
+
+---
+
+## Link fields
+
+A module can also declare fields on the **link between a holder and a data item**, through `linkContributions` in the same [`getAttributeContributions()`](#getattributecontributions) answer. A holder is a component of type `STORE`, `PROCESS` or `EXTERNAL_ENTITY`, or a security boundary. One holder–data-item link is a **holding**. A link field records something about how one holder holds one data item, so its value, a **link value** (the UI calls them *holding details*), belongs to the holding, not to either element. The registry validates link contributions with the rest of the answer. dt-ui shows the values as columns on a holder's Data tab and edits them in the holding views (see [Element Settings Window → Link columns](../frontend/LLD/SETTINGS_WINDOW.md#link-columns)), and a module page can link into those views (see [Module System → Editor links](../frontend/LLD/MODULE_SYSTEM.md#editor-links)).
+
+**Source files:** `packages/dt-module/src/link-fields.ts` (the contract and the shared read rules), `apps/dt-ws/src/gql/module-management-services/attribute-contributions.ts` (validation), `apps/dt-ws/src/gql/resolver-services/link-values.service.ts` (read and write), `packages/dt-core/src/dt-link-values/dt-link-values.ts` (client)
+
+### The contract
+
+```typescript
+export type LinkHolderType = 'STORE' | 'PROCESS' | 'EXTERNAL_ENTITY' | 'BOUNDARY'
+
+export interface LinkAttributeContribution {
+  target: 'dataItemHolder'
+  label: string
+  properties: Record<string, object>
+  columns: string[]
+  shortLabels: Record<string, Record<string, string>>
+  gapHolderTypes: LinkHolderType[]
+  optionalHint?: string
+  weakestFirst: Record<string, string[]>
+  incompleteWhen?: { key: string; equals: string[]; missing: string; note: string }[]
+  showWhen?: Record<string, { key: string; equals: string[] }>
+  suggestions?: Record<string, { codeKey: string; otherCode: string; items: { text: string; code: string }[] }>
+  guide?: object[]
+}
+```
+
+| Member | Required | Meaning |
+|--------|----------|---------|
+| `target` | Yes | The link the fields are on; `'dataItemHolder'`, the only one today |
+| `label` | Yes | The section heading, and the prefix of a cell's tooltip |
+| `properties` | Yes | Scalar and enumeration JSON Schema properties, keyed `dtx_<prefix>_<name>` |
+| `columns` | Yes | Enumeration keys shown as read-only columns |
+| `shortLabels` | Yes | For each column key, a short label for each of its values |
+| `gapHolderTypes` | Yes | The holder types on which a missing column value counts as a gap |
+| `optionalHint` | No | Shown where a value is optional: the dash's tooltip, and the form's note on other holders |
+| `weakestFirst` | Yes | For every enumeration key, its values from weakest to strongest; decides which value is shown when a link's edges disagree |
+| `incompleteWhen` | No | A value of `key` that counts as incomplete until `missing` is filled, with the note shown for it |
+| `showWhen` | No | A field shown only while another key holds one of the given values |
+| `suggestions` | No | Text templates for a string key, each with the code it sets on an enumeration key; `otherCode` marks typed text |
+| `guide` | No | Guide entries for the same keys, in the class guide shape |
+
+### Keys and where values live
+
+- **Keys follow the class contribution rules.** Every key is `dtx_<prefix>_<name>`, under the module's one prefix (see [Keys and the prefix](#keys-and-the-prefix)). `CONTRIBUTED_KEY_PATTERN`, `/^dtx_[a-z][a-z0-9]{1,15}_[a-z0-9_]{1,64}$/`, is the shape every reader checks before it looks a key up.
+- **Values live on the holder's `HANDLES` edge to the data item.** Each key is an edge property, and beside it the platform keeps when the value was recorded, under `dethernety_recorded__<key>` (`recordedAtKey`). One holder and one item may be joined by more than one edge: a write sets the same value on every edge, and a read treats the edges as one link.
+- **Reading a link.** Where every edge agrees, that is the value. Where they disagree, the key is a conflict and the weakest recorded value is shown: an enumeration key by its `weakestFirst` order, any other key the latest recorded. A value outside `weakestFirst` counts as weaker than every listed one, so an unknown value never reads safer than a known one. A missing value never wins while another edge holds one (`aggregateLinkEdges`).
+- **Not in the generated API.** The `HANDLES` edge has no properties in the GraphQL schema, so no generated query, filter or connect reaches the values. They are read and written only through the operations below.
+
+### What the registry accepts on a link
+
+A link contribution is part of its module's answer, so one problem in it rejects the **whole answer**, class contributions included, with the first reason found. Its rules:
+
+| Check | Rejected when |
+|-------|---------------|
+| Members | A member outside the closed list in [The contract](#the-contract) (`LINK_MEMBERS`), or a required member missing. `target` is not `'dataItemHolder'` |
+| Keys | `properties` is empty; a key is not the module's `dtx_<prefix>_<name>`; or another link contribution of the module already declares the key |
+| Field kind | Each property is one of four kinds, and holds only that kind's keywords (`FIELD_KEYWORDS`). **Enumeration**: `type: 'string'` with a non-empty `oneOf` of exactly `{ const, title }` entries; keywords `type`, `title`, `description`, `oneOf`. **String**: `maxLength` an integer from 1 to 2000; keywords `type`, `title`, `description`, `maxLength`. **Number**: `type` `number` or `integer`, with optional finite `minimum` and `maximum`, `minimum` not above `maximum`; keywords `type`, `title`, `description`, `minimum`, `maximum`. **Boolean**: keywords `type`, `title`, `description`. `oneOf` on any type but `string` is rejected |
+| Enumeration values | A `const` is blank, longer than 64 code points, changed by text normalisation, or given twice |
+| Display text | Text is empty, holds a character that cannot be shown (`FORBIDDEN_CONTRIBUTED_TEXT_CHARS`), or is longer than its limit in code points: `label` 48, short label 24, field `title` 120, option `title` 200, `description`, `optionalHint` and `incompleteWhen` note 200, each guide string 2000 |
+| Columns | A column is given twice or is not an enumeration key of this contribution |
+| Short labels | `shortLabels` does not have exactly the columns' keys, or a column's labels do not cover exactly its values |
+| Weakest first | `weakestFirst` does not have exactly the contribution's enumeration keys, or a key's list does not order exactly its values |
+| Gap holder types | An entry is not a `LinkHolderType`, or is given twice |
+| `incompleteWhen` | An entry is not exactly `{ key, equals, missing, note }`; `key` is not an enumeration key with `equals` a non-empty list of its values; `missing` is not a key of this contribution, or is `key` itself |
+| `showWhen` | An entry is not exactly `{ key, equals }`; the field it hides is not a key of this contribution; `key` is not an enumeration key with `equals` a non-empty list of its values; or the field depends on itself |
+| `suggestions` | An entry is not exactly `{ codeKey, otherCode, items }` with items exactly `{ text, code }`; the target is not a string key of this contribution; `codeKey` is not an enumeration key; `otherCode` or an item's `code` is not one of its values; or an item's text fails the display-text check within the target's `maxLength` |
+| Guide | `guide` is not a list, or an entry is not an object whose `option_name` is one of this contribution's keys |
+
+**All loaded modules together** declare at most 32 link keys (`MAX_KEYS_PER_LINK`), the most one link of a `setLinkValues` request may name, so a save or an import of every field always fits one request entry. The answers that pass the checks above are taken in prefix order, and an answer whose link keys would take the total past 32 is rejected whole, with the reason `its link fields would take the loaded modules past 32 link keys`. Because the order is by prefix, which answer is left out does not depend on the order the modules load in.
+
+The accepted link contributions are served in prefix order by the `linkFieldContributions` query, each guide entry ending with the platform's sentence, as a class guide's contributed entries do.
+
+### Reading and writing values
+
+| Operation | Kind | What it does |
+|-----------|------|--------------|
+| `linkFieldContributions` | Query | The accepted link contributions: `[LinkFieldContribution!]!`, each `{ prefix, contribution }` |
+| `linkValues(modelId, holderId?)` | Query | Every holding of the model, or of one holder, as `[LinkValue!]!`: `holderId`, `dataItemId`, `values`, `recordedAt`, `conflicts` and `edgeCount`. Keys of modules no longer loaded are included |
+| `linkItemFieldValues(modelId)` | Query | A data item's own fields for the holding views (see [A data item's own fields in the holding views](#a-data-items-own-fields-in-the-holding-views)) |
+| `setLinkValues(modelId, links)` | Mutation | Sets or clears link values on the model's holdings, all or nothing |
+
+`setLinkValues` takes at most 500 links, each with a `holderId`, a `dataItemId` (at most 128 characters each) and at most 32 keys. A value is set only on a key a loaded module declares, and must fit its field after text normalisation. `null`, or text that is empty once normalised and trimmed, clears the key; a key left out stays as it is. Any problem refuses the whole request, with one refusal per link and code (`TOO_MANY`, `INVALID_INPUT`, `DUPLICATE_PAIR`, `BAD_KEY`, `UNREGISTERED_KEY`, `INVALID_VALUE`, `NOT_IN_MODEL`, `NO_LINK`, `NOT_A_HOLDER`), naming keys but never values. `linkValues`, `linkItemFieldValues` and `setLinkValues` check the caller's access to the model.
+
+How the platform checks and writes them is in [Link Values](../backend/LLD/LINK_VALUES.md). From TypeScript, `DtLinkValues` in `@dethernety/dt-core` wraps the four operations and splits a large write into requests the platform takes; see [GraphQL Operations → DtLinkValues](../dt-core/GRAPHQL_OPERATIONS.md#dtlinkvalues).
+
+### Example
+
+A module with the prefix `example` that records, per holding, how the item is kept, with a note shown only for one of the values:
+
+```typescript
+const handling: LinkAttributeContribution = {
+  target: 'dataItemHolder',
+  label: 'Example handling',
+  properties: {
+    dtx_example_state: {
+      type: 'string',
+      title: 'Kept as',
+      oneOf: [
+        { const: 'PLAIN', title: 'Plain' },
+        { const: 'ENCRYPTED', title: 'Encrypted' },
+      ],
+    },
+    dtx_example_note: { type: 'string', title: 'Why plain', maxLength: 200 },
+  },
+  columns: ['dtx_example_state'],
+  shortLabels: { dtx_example_state: { PLAIN: 'Plain', ENCRYPTED: 'Enc.' } },
+  gapHolderTypes: ['STORE'],
+  weakestFirst: { dtx_example_state: ['PLAIN', 'ENCRYPTED'] },
+  showWhen: { dtx_example_note: { key: 'dtx_example_state', equals: ['PLAIN'] } },
+}
+
+getAttributeContributions(): AttributeContributions {
+  return { prefix: 'example', contributions: [], linkContributions: [handling] }
+}
+```
+
+A store with no `dtx_example_state` on one of its links shows a gap; on any other holder a missing value is not a gap.
+
+### A data item's own fields in the holding views
+
+Some values belong to the data item itself, whichever holder handles it. A module shows them in the holding views by setting `holdingFields: true` on a data contribution: an `AttributeContribution` whose `classTypes` include `'data'`. The views then show every property of that contribution beside the link fields, in declaration order. The same fields stay in the data item's class form, as any contributed field does.
+
+#### Holding field rules
+
+The registry checks a contribution that has the member, and rejects the whole answer when one rule fails:
+
+- `holdingFields` is `true`; no other value is accepted.
+- The contribution's `classTypes` include `'data'`.
+- The same answer has at least one link contribution.
+- The answer shows at most 4 fields, summed over all its `holdingFields` contributions.
+- The category label passes the display-text checks: not empty, at most 48 code points, no character that cannot be shown.
+- Each property is either a string enumeration (`oneOf` of `{ const, title }`) or an `integer` or `number` with both `minimum` and `maximum`. It passes the same field checks as a link field: keywords, titles, option titles and values (see [What the registry accepts on a link](#what-the-registry-accepts-on-a-link)).
+
+The contribution is otherwise checked as any class contribution (see [What the registry accepts](#what-the-registry-accepts)).
+
+#### Where the values live
+
+- **Per item, not per holding.** The values are the data item's own attributes, on the item's `IS_INSTANCE_OF` edge to its class, with its other class attributes. Every holder of the item shows the same value.
+- **Written through the attribute write.** The views save through `setInstantiationAttributes`, as the item's class form does. A write that changes only contributed keys flips no finding stale (see [Saving a contributed value](#saving-a-contributed-value)).
+- **Checked in the view.** The attribute write checks value shapes only, so the view checks each value against its field before saving: a whole number for an `integer`, a number within the bounds, a choice from the enumeration.
+
+#### Reading them: `linkItemFieldValues`
+
+`linkItemFieldValues(modelId)` answers `LinkItemFieldValues`:
+
+```graphql
+type LinkItemFieldValues {
+  fields: [LinkItemField!]!   # { key, schema, label }
+  items: [LinkItemValues!]!   # { dataItemId, classId, values, writable }
+}
+```
+
+- **`fields`** are the declared fields, in prefix order and then declaration order, each with its schema and its contribution's category label.
+- **`items`** hold, for each classified data item of the model, its class and the declared values it holds; a field with no value is absent. An item with no class is absent.
+- **`writable`** is `false` for an item bound to two classes, or to a class no loaded module holds: the views show its values but do not edit them.
+- **With nothing declared,** the answer is empty: `{ fields: [], items: [] }`.
+
+The `linkFieldContributions` query is unchanged: it serves link contributions only.
+
+#### In the holding views
+
+- **Grouped by data item,** the item's fields are edited once per item, under its group head.
+- **Elsewhere** (grouped by holder, the detail pane, a holder's expanded view) they are read-only, with **Edit on the item**.
+- **An item with no class** asks to be classified first: its fields come with its class.
+
+#### Older platforms
+
+The registry does not check a data contribution's members against a closed list, so a platform that predates `holdingFields` ignores it and serves the contribution as an ordinary class contribution. A module can declare it without a platform version floor.
+
+#### Example
+
+The `handling` link contribution from [Example](#example), with a data contribution that shows two of the item's own fields in the holding views:
+
+```typescript
+getAttributeContributions(): AttributeContributions {
+  return {
+    prefix: 'example',
+    contributions: [
+      {
+        classTypes: ['data'],
+        holdingFields: true,
+        properties: {
+          dtx_example_level: {
+            type: 'string',
+            title: 'Level',
+            oneOf: [
+              { const: 'LOW', title: 'Low' },
+              { const: 'HIGH', title: 'High' },
+            ],
+          },
+          dtx_example_until: { type: 'integer', title: 'Keep until (year)', minimum: 2000, maximum: 2100 },
+        },
+        category: {
+          type: 'Category',
+          label: 'Example',
+          elements: [
+            { type: 'Control', scope: '#/properties/dtx_example_level' },
+            { type: 'Control', scope: '#/properties/dtx_example_until' },
+          ],
+        },
+      },
+    ],
+    linkContributions: [handling],
+  }
+}
+```
 
 ---
 
@@ -1522,6 +1962,8 @@ The scoping prevents accidental collisions. It is not isolation: a module fronte
 A module that exports a report can use the host's report kit, at `window.__HOST_DEPENDENCIES__.reporting` or `useHostContext().reporting` (the same object). It brands the export, frames the module's sections for printing, draws the model diagram, reads the analysis's report details, and saves the file. The kit is optional: check `kit && kit.version >= 1`, and keep your own export when it is missing. Adding it did not change `HOST_API_VERSION`.
 
 `renderModelDiagram` returns the drawing as `svg` and, ready for a section, as `figure`. A drawing taller than a printed page is cut into several figures, so `figure` may hold several `<figure>` elements; `svg` is always the whole drawing.
+
+Kit version 2 adds the `flowMarks` option to `renderModelDiagram`: a line pattern (`solid`, `dashed`, `dotted` or `double`) and an optional short label for chosen flows, keyed by flow id. Check `kit.version >= 2` before passing it; a version-1 kit ignores the option and draws the flows unmarked. See [Dynamic Module System → The model diagram](../frontend/LLD/MODULE_SYSTEM.md#the-model-diagram).
 
 Report details (the client a report is prepared for, its author, its project and the user's custom fields) reach a report only through the kit at export. **Never put them, or anything else that identifies a client, in the object `getDocument()` returns**: agents read that payload.
 
