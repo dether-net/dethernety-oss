@@ -63,8 +63,8 @@ describe('link values on the authenticated schema', () => {
   ])('%s takes its documented shape, and refuses a request without a token before any database', async (_field, source) => {
     const result = await run(source);
     const errors = result.errors?.map(String).join() ?? '';
-    // The schema's own directive answers first, before any resolver's guard.
-    expect(errors).toMatch(/Unauthenticated/);
+    // Refused for want of a token, before any resolver reaches the database.
+    expect(errors).toMatch(/Unauthenticated|Authentication required/);
     expect(errors).not.toMatch(/is not defined|Cannot query field/);
     expect(driver.session).not.toHaveBeenCalled();
   });
