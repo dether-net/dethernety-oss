@@ -425,6 +425,16 @@ dethernety-general/data/authentication-tokens/policies.rego:177 T1550.001 -> cre
 dethernety-general/data/authentication-tokens/policies.rego:213 T1539,T1550.001 -> credential-reuse/cr-1
 dethernety-general/data/authentication-tokens/policies.rego:252 T1552 -> credential-reuse/cr-1
 dethernety-general/data/authentication-tokens/policies.rego:288 T1550.004 -> credential-reuse/cr-1
+dethernety-general/data/business-records/policies.rego:5 T1530,T1213.002,T1078.004 -> credential-reuse/cr-1
+dethernety-general/data/business-records/policies.rego:78 T1052.001,T1567.002 -> -
+dethernety-general/data/business-records/policies.rego:122 T1567.002 -> -
+dethernety-general/data/business-records/policies.rego:173 T1078.004,T1213 -> credential-reuse/cr-1
+dethernety-general/data/business-records/policies.rego:218 T1114.003,T1657,T1078,T1684.001 -> credential-reuse/cr-1
+dethernety-general/data/business-records/policies.rego:280 T1565.001,T1485 -> -
+dethernety-general/data/business-records/policies.rego:324 T1486,T1490,T1537 -> -
+dethernety-general/data/business-records/policies.rego:395 T1190,T1505.003 -> -
+dethernety-general/data/business-records/policies.rego:471 T1685.002 -> -
+dethernety-general/data/business-records/policies.rego:499 T1485 -> -
 dethernety-general/data/customer-personal-data/policies.rego:5 T1005 -> -
 dethernety-general/data/customer-personal-data/policies.rego:43 T1557 -> credential-capture/cc-2c
 dethernety-general/data/customer-personal-data/policies.rego:103 T1552 -> credential-reuse/cr-1
