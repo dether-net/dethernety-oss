@@ -789,6 +789,7 @@ A data item takes a single **data class**, picked from the catalogue your instal
 ```
 Available Classes:
 ├── Authentication Tokens
+├── Business Records
 ├── Customer & Personal Data
 ├── Security Logs
 ├── System Configuration
