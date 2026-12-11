@@ -676,6 +676,25 @@ A lock whose process has ended is normally taken over without this message.
 
 **Fix.** Upgrade with the new release's installer and `--upgrade`; see [Operations → Upgrading from 0.13.0](./OPERATIONS.md#upgrading-from-0130) or [Operations → Upgrading from 0.12.x](./OPERATIONS.md#upgrading-from-012x). From 0.12.x, use 0.15.0's installer or a later one, not 0.14.0's. If that upgrade stopped before the first file moved in, the deployment still has the old release's `byodt`: run the installer again, which takes the upgrade over.
 
+### `This analysis view needs a different version of the app`
+
+> `This analysis view needs a different version of the app. Reload the page; if that doesn't help, ask an administrator to update the module.`
+
+The page shows it, with a **Retry** button, where an analysis result's view should be. The browser's developer console names the module and both versions:
+
+> `Failed to load module …: ModuleFrontendError: Module … needs host API 1-1, this is 2`
+
+**Cause.** A module that brings a view of its own, such as the threat report's, ships that view built for one version of the platform's interface, its host API, and names the versions it works with. Release 0.20.0 moved the interface to Vuetify 4, which is host API 2; 0.19.x and earlier are host API 1. The platform does not load a view built for another host API: it shows this message instead. The analysis itself is not affected, only its view. The end of the console message tells the two cases apart:
+
+- **`this is 1`**: the browser tab still runs the app as it was before the upgrade, while the deployment already serves the modules' new views.
+- **`this is 2`**: the deployment runs a version of the module built for 0.19.x or earlier (`needs host API 1-1`).
+
+**Fix.**
+
+1. Reload the page. That ends the first case.
+2. In the second case, install the module's version built for platform 0.20.0 in place of the one you have. The modules that come with the release itself, such as the threat report, are fetched for the release `PLATFORM_VERSION` names, so they move with the upgrade. For any other module, get its version for 0.20.0 from whoever publishes it.
+3. If the module has no version for 0.20.0 yet, stay on 0.19.x until it ships: do not upgrade yet, or roll back with the steps the upgrade printed (see [Operations → Rolling back an upgrade](./OPERATIONS.md#rolling-back-an-upgrade)). A rollback loses everything created since the upgrade's backup.
+
 ---
 
 ## The first run

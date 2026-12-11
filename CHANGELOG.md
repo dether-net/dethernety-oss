@@ -7,13 +7,72 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-**Dethereal users:** `@dether.net/dethereal` 0.9.0 is published to npm on its own, with no
-platform release. Its interview runs on the plugin's MCP server: the server writes the model files,
-saves them to the platform after each part you agree to save, and reads your edits on the platform
-back in. Use it with platform 0.19.0 or later, as 0.8.0. It also carries the class-cache fix listed
-under 0.19.1's *Security*: after the update, the next `generate_attribute_stubs` run rewrites the
-cached entries, and a model that committed them untracks them once with that bullet's
-`git rm -r --cached`. The interview's known limits are listed under *Known issues*.
+## [0.20.0] - 2026-12-11
+
+Modules can now add attribute fields to other modules' classes, and values to the link between an
+element and each data item it holds, which the editor calls holding details. An element's **Data**
+tab and the new **Data holdings** view show and edit them, and dt-core keeps them through a push,
+an export and an import. The settings window's Controls and Exposures tabs now work like its Data
+tab. The platform's interface moves to Vuetify 4 and JSON Forms 3.9 and keeps its look, so module
+frontends now build for host API 2. `dethernety-general` 1.3.0 adds the Business Records data class
+and revises five identity and supply-chain classes after review. See *Added*, *Changed* and
+*Fixed*.
+
+**Upgrading:** from 0.14.0, 0.15.0, 0.16.0, 0.17.0, 0.18.0, 0.19.0 or 0.19.2, `./byodt upgrade` does
+it (see the operator guide's Operations, *Upgrade with `./byodt upgrade`*). A deployment whose
+upgrade to 0.19.1 stopped drops that upgrade first, as 0.19.2's *Operators* note says. A 0.13.0 or
+0.12.x deployment upgrades once with this release's installer, naming the deployment's folder (see
+Operations, *Upgrading from 0.13.0* and *Upgrading from 0.12.x*):
+
+```sh
+curl --proto '=https' --tlsv1.2 -fsSL https://github.com/dether-net/dethernety-oss/releases/download/v0.20.0/get-byodt.sh \
+  | sh -s -- --upgrade --dir /path/to/your/deployment
+```
+
+A deployment that skips releases reads the notes at the head of each skipped release in this
+changelog, so 0.19.0 to 0.20.0 also reads 0.19.1's and 0.19.2's, and 0.12.x to 0.20.0 those of
+every release from 0.13.0 to 0.19.2. The deployment's compose files and settings do not change in
+this release, and the upgrade brings no new module: `dethernety-general` moves to 1.3.0,
+`dethernety-hidden-edges` to 0.2.1 and `dethernety-threat-report` to 2.5.0 with it. An Identity
+Provider or CI/CD Pipeline element can raise an exposure it did not raise before until its new
+questions are answered (see *Changed*). A browser tab left open across the upgrade still runs the
+app from before it: an analysis result there reads *This analysis view needs a different version
+of the app* until you reload the page. A module with a view of its own that was built for 0.19.x
+reads the same after a reload, until you install its version for 0.20.0. See the BYODt
+troubleshooting guide,
+[*`This analysis view needs a different version of the app`*](docs/user/byodt/TROUBLESHOOTING.md#this-analysis-view-needs-a-different-version-of-the-app).
+
+**Module authors:** `@dethernety/dt-module` is 0.20.0. A module whose manifest declares
+`compatibility.dtModule` must move it to `^0.20.0` to be packaged against it: a caret on a 0.x
+version pins the minor, so `scripts/package-module.js` refuses `^0.19.0`. A module frontend must
+declare host API 2. The platform's interface now runs on Vuetify 4, so the host API version it
+gives module frontends is 2, and it does not load a frontend whose `frontend-manifest.json`
+`hostApi` range leaves 2 out: the view reads *This analysis view needs a different version of the
+app*, and the browser console logs `Failed to load module <name>:` with `Module <name> needs host
+API 1-1, this is 2`. Build the frontend to Vuetify 4's rules (select slots, Material 3 type
+classes, elevations 0 to 5, and utility classes that are no longer `!important`; see the frontend
+architecture's module system reference, *Host Vuetify*) and declare `"hostApi": { "min": 2, "max":
+2 }`, as `dethernety-threat-report` does. 0.19.x is host API 1, so a frontend that declares host API
+2 only does not load there: release it with the module's version for 0.20.0. dt-module and dt-core
+add the exports listed under *Added*, dt-core's `createDataItem` takes its holder as optional, and
+the report kit is version 2 (see *Added* and *Changed*). dt-module depends on `@nestjs/common`
+`^12.6.3`, and the workspace builds with TypeScript 6 (see *Changed*).
+
+**Operators:** a release now stays a draft, which installers do not see, until its platform and
+console images are in the registry, so `./byodt upgrade` with no version no longer goes to a
+release whose images are missing (see *Changed*).
+
+**API callers:** the GraphQL schema only adds: the queries `linkFieldContributions`, `linkValues`
+and `linkItemFieldValues`, and the mutation `setLinkValues` (see *Added*).
+
+**Dethereal users:** `@dether.net/dethereal` 0.9.0 was published to npm on its own on 2026-12-10,
+before this release. Its interview runs on the plugin's MCP server: the server writes the model
+files, saves them to the platform after each part you agree to save, and reads your edits on the
+platform back in. It also carried the class-cache fix listed under 0.19.1's *Security*: after the
+update, the next `generate_attribute_stubs` run rewrites the cached entries, and a model that
+committed them untracks them once with that bullet's `git rm -r --cached`. 0.9.1, below, carries
+all of 0.9.0, so from 0.8.0 you update straight to 0.9.1 and take the same step. Both work with
+platform 0.19.0 or later. The interview's known limits are listed under *Known issues*.
 
 `@dether.net/dethereal` 0.9.1 bundles the dt-core that pushes an element's data items as the change
 from what it read, so a push keeps the holding details on every holding it leaves as it is (see
@@ -112,9 +171,91 @@ model you push (see *Known issues*).
   exports the contribution types and helpers, among them `CONTRIBUTED_ATTRIBUTE_PREFIX`,
   `CONTRIBUTABLE_CLASS_TYPES`, `withContributedFields` and `withContributedContent`, and the
   link-field rules.
+- **The Business Records data class, in `dethernety-general` 1.3.0.** It covers long-lived business
+  information that is not personal data: signed contracts and their negotiation history, ledgers,
+  invoices and financial statements, board minutes, trade secrets, patent filings before
+  publication, privileged legal correspondence, and audit working papers and evidence. Its 38
+  questions cover public access and external sharing, sensitivity labels, DLP enforcement and label
+  encryption, access reviews and key custody, mail auto-forwarding, WORM retention and legal hold,
+  backups and restore tests, file-transfer platforms, audit trails and disposal. Its 16 exposures
+  run from *External exposure of record stores* and *DLP enforcement bypass* to *Business email
+  compromise altering financial records*, *Ransomware and backup destruction* and *Records
+  deletable before their retention or legal hold ends*. Records that identify people stay in
+  Customer & Personal Data, secrets that authenticate in User Credentials, and settings in System
+  Configuration. The module now has 84 classes (78 classes and 6 issue classes).
 
 ### Changed
 
+- **The platform's interface runs on Vuetify 4 and JSON Forms 3.9; module frontends declare host
+  API 2.** dt-ui moves from Vuetify 3.13 to 4.4, and from `@jsonforms/*` 3.8.0 to 3.9.0, whose
+  Vuetify renderers need Vuetify 4. It keeps Vuetify 3's look: its breakpoints and type sizes, the
+  text of buttons, list item titles and alert titles, the element reset and the grid's spacing. An
+  attribute form split into categories still saves the edits made in each category. The version of
+  what the host gives a module frontend moves from 1 to 2, and the host refuses a frontend whose
+  `hostApi` range leaves 2 out; `dethernety-threat-report`'s frontend declares `{ "min": 2, "max":
+  2 }`. See *Module authors* above, and the frontend architecture's module system reference, *Host
+  Vuetify*.
+- **`dethernety-threat-report` 2.5.0: its frontend declares host API 2.** It loads on 0.20.0 and
+  later, and not on 0.19.x.
+- **The workspace builds with TypeScript 6, Nest 12 and vitest 5.** For anyone who builds modules
+  or packages against the workspace: TypeScript moves from 5.9.3 to `~6.0.3`. TypeScript 6 no longer
+  loads every `@types` package on its own, so list the ones you use in `types`, as dt-ws now lists
+  `node` and `jest`; it turns `strict` on by default and always compiles with `esModuleInterop`. dt-ws
+  moves to Nest 12, which ships ES modules only and loads through Node's `require(esm)` on the
+  platform's Node floor, 22.12. dt-module and the bundled modules depend on `@nestjs/common`
+  `^12.6.3`, whose `Logger` type crosses from dt-ws into dt-module, and the module development
+  guide's example names `^12.0.0`. The module registry now loads a module with `require()`, so a
+  module file's `exports.default` is still its class whether or not the file sets `__esModule`.
+  vitest moves to `^5.1.2`. dt-ui moves to pinia 4 (`^4.1.0`, with `@vue/devtools-api` `^8.2.1`, its
+  now-required peer) and drops the unused `unplugin-vue`. `@dether.net/dethereal` builds with tsup 9,
+  and dt-ws keeps `@graphql-tools/schema` 11 as a dev dependency only, so its production
+  dependencies do not change.
+- **A release is published only once its images exist.** The release workflow leaves a new release
+  a draft, which installers do not see, until the version's platform image
+  (`ghcr.io/dether-net/dethernety`) and console image (`ghcr.io/dether-net/byodt-console`) are in
+  the registry, and waits up to 30 minutes for them. Before, it published the release, and marked a
+  stable one latest, as soon as its own jobs passed, while the images were still building: for a
+  few minutes on every release, and until someone acted when an image build failed, as 0.19.1's
+  did, `./byodt upgrade` with no version went to an image pull that failed. The platform image's
+  linux/arm64 half is now built on a native arm64 runner instead of under emulation, and one
+  publishing job joins the two halves, signs the image and attests it. See the BYODt supply-chain
+  architecture.
+- **Five `dethernety-general` classes revised after review: Identity Provider, Secure Remote
+  Access, Source Code & Artifact Repository, CI/CD Pipeline and SaaS Tenant.** Every MITRE ATT&CK
+  technique on them was checked, each reference now carries its justification, and their
+  descriptions and guide steps are rewritten.
+  - **Identity Provider** gains *Administrator factor reset without strong identity verification*
+    (T1566.004, T1684.001), raised unless every path that resets an administrator's password or MFA
+    factors uses a strong identity check (`admin_factor_reset_requires_strong_verification`). *Weak /
+    phishable MFA and credential brute force on the IdP* is now also raised unless administrators
+    must use a phishing-resistant factor (`admin_phishing_resistant_mfa_enforced`). *Lax
+    redirect_uri / open-redirect code theft* and *Insecure OAuth flow / authorization-code
+    interception without PKCE* map to T1528 only, no longer to T1550.001.
+  - **Source Code & Artifact Repository** gains *Repository publicly readable without
+    authentication* (T1593.003), raised when `repository_visibility` is `public`.
+  - **CI/CD Pipeline** raises *Mutable third-party action / dependency substitution* also when
+    build-time downloads are not checked against a pinned checksum
+    (`build_time_downloads_checksum_verified`). It and Source Code & Artifact Repository raise
+    their dependency-confusion exposure also when `internal_names_public_resolution_permitted` is
+    true.
+  - **Secure Remote Access** maps *Split-tunnel DNS / traffic leak bridging trust zones* to T1090
+    instead of T1040, and records `ssh_agent_forwarding_enabled`, which no exposure reads.
+  - **SaaS Tenant**'s `admin_phishing_resistant_mfa_enforced` counts a push notification,
+    number-matching push included, as a phishable factor.
+
+  In Identity Provider, Source Code & Artifact Repository and CI/CD Pipeline, a yes/no question
+  whose *yes* is the risky answer no longer defaults to *no*. With the technique changes,
+  `dethernety-hidden-edges` no longer takes the two Identity Provider exposures as grounds for a
+  credential-reuse hidden edge, or the split-tunnel exposure for a credential-capture one.
+
+  **Upgrading:** an Identity Provider element raises the two exposures above until
+  `admin_factor_reset_requires_strong_verification` and `admin_phishing_resistant_mfa_enforced` are
+  answered true, and a CI/CD Pipeline element raises its mutable-dependency exposure until
+  `build_time_downloads_checksum_verified` is. Answer `repository_visibility` and
+  `third_party_actions_pinned_to_commit_sha` again on a CI/CD Pipeline, whose definitions changed:
+  the visibility of the repositories whose workflows the pipeline runs, and every action reference
+  pinned, nested ones and container images included. Answer `admin_phishing_resistant_mfa_enforced`
+  again on a SaaS Tenant.
 - **dt-core writes an element's data items and controls as the change from what it read.** A push
   of an existing model replaced each element's lists: it disconnected every link, then connected
   the list again, which recreated every link and dropped what the old one carried. It now connects
@@ -5175,6 +5316,7 @@ greenfield ID rebinding, and append-only audit log (#104).
 - GraphQL API with real-time subscriptions
 - OIDC/JWT authentication support
 
+[0.20.0]: https://github.com/dether-net/dethernety-oss/compare/v0.19.2...v0.20.0
 [0.19.2]: https://github.com/dether-net/dethernety-oss/compare/v0.19.1...v0.19.2
 [0.19.1]: https://github.com/dether-net/dethernety-oss/compare/v0.19.0...v0.19.1
 [0.19.0]: https://github.com/dether-net/dethernety-oss/compare/v0.18.0...v0.19.0
