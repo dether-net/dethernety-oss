@@ -64,44 +64,54 @@ const PLAIN_SCOPE = /^#\/properties\/[^/~.[\]"'\\]+(?:\/properties\/[^/~.[\]"'\\
 
 // ── What a class scope may reach ─────────────────────────────────────────────────────────────
 
-const SPLICE = /(anyOf|allOf|oneOf)\/[\d]+\//g;
-const BRANCH = /(then|else)\//g;
+const COMBINATORS = new Set(['anyOf', 'allOf', 'oneOf']);
+const DIGITS = /^\d+$/;
+/** A data-path segment that both of JSONForms' readers take as one key: no dot, bracket, quote or escape. */
+const PLAIN_KEY = /^[^/~.[\]"'\\]+$/;
 
 /**
- * The data path a scope binds, exactly as JSONForms (core 3.8) derives it: one pass removing the combinator and
- * `then`/`else` splices, a JSON-pointer split and decode, and every second segment after `#/`. Empty for the root.
+ * The data path segments a scope binds, exactly as JSONForms (core 3.9) derives them in `toDataPathSegments`: a
+ * JSON-pointer split and decode, then a walk that skips a combinator followed by a number, skips `then` and `else`,
+ * and otherwise takes the segment after the current one. No segments for the root.
  */
-function jsonFormsDataPath(scope: string): string {
-  const segments = scope.replace(SPLICE, '').replace(BRANCH, '').split('/').map((s) => s.replace(/~1/g, '/').replace(/~0/, '~'));
-  const start = segments[0] === '#' || segments[0] === '' ? 2 : 1;
+export function jsonFormsDataSegments(scope: string): string[] {
+  const segments = scope.split('/').map((s) => s.replace(/~1/g, '/').replace(/~0/g, '~'));
   const data: string[] = [];
-  for (let i = start; i < segments.length; i += 2) data.push(segments[i]);
-  return data.join('.');
+  let i = segments[0] === '#' || segments[0] === '' ? 1 : 0;
+  while (i < segments.length) {
+    const segment = segments[i];
+    if (COMBINATORS.has(segment) && DIGITS.test(segments[i + 1] ?? '')) {
+      i += 2;
+    } else if (segment === 'then' || segment === 'else') {
+      i += 1;
+    } else {
+      if (i + 1 < segments.length) data.push(segments[i + 1]);
+      i += 2;
+    }
+  }
+  return data;
 }
 
 /**
- * Whether a class scope could bind a contributed key or the root:
- * - (A) the data path JSONForms derives from it is empty, so it binds the root, where JSONForms generates a control for
- *   every property, contributed ones included;
- * - (B) after JSONForms' own single pass of splice removal it is a plain chain of `#/properties/<key>`, and its first
- *   key starts with the prefix. A plain chain's data path is exactly its keys, and contributed keys are top-level, so
- *   a chain whose first key does not start with the prefix (`sdtx_count`, or `dtx_b` nested under `a`) reaches none;
- * - (C) it is not a plain chain after that pass, and its text, with every splice and backslash removed until none is
- *   left, contains the prefix: a superset of every path JSONForms and lodash read from it (splices, dots, brackets,
- *   quotes and escapes alike);
+ * Whether a class scope could bind a contributed key or the root. JSONForms reads the data path two ways: its reads
+ * split it on dots, its updates parse it as a lodash path (dots, brackets, quotes and escapes). So a scope could bind
+ * when:
+ * - (A) its data path is empty: it binds the root, where JSONForms generates a control for every property,
+ *   contributed ones included;
+ * - (B) every segment is a plain key, so both readers take exactly these keys, and the first starts with the prefix.
+ *   Contributed keys are top-level, so a path whose first key does not start with the prefix (`sdtx_count`, or `dtx_b`
+ *   nested under `a`) reaches none;
+ * - (C) a segment is not a plain key, and the path's text with its backslashes removed contains the prefix: a
+ *   superset of every key the lodash reader takes from it;
  * - (D) it is not a string. JSONForms reads such a scope, in a rule condition, as the element's own path.
  */
 function scopeCouldBind(scope: unknown): boolean {
   if (typeof scope !== 'string') return true;
-  if (jsonFormsDataPath(scope) === '') return true;
-  const onePass = scope.replace(SPLICE, '').replace(BRANCH, '');
-  if (PLAIN_SCOPE.test(onePass)) return onePass.slice('#/properties/'.length).startsWith(CONTRIBUTED_ATTRIBUTE_PREFIX);
-  let text = scope;
-  for (let previous = ''; previous !== text; ) {
-    previous = text;
-    text = text.replace(SPLICE, '').replace(BRANCH, '').replace(/\\/g, '');
-  }
-  return text.includes(CONTRIBUTED_ATTRIBUTE_PREFIX);
+  const data = jsonFormsDataSegments(scope);
+  const path = data.join('.');
+  if (path === '') return true;
+  if (data.every((segment) => PLAIN_KEY.test(segment))) return data[0].startsWith(CONTRIBUTED_ATTRIBUTE_PREFIX);
+  return path.replace(/\\/g, '').includes(CONTRIBUTED_ATTRIBUTE_PREFIX);
 }
 
 /**

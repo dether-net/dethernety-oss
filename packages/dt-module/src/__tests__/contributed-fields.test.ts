@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { DtFileOpaModule } from '../dt-file-opa-module';
 import {
   CONTRIBUTION_PREFIX_PATTERN,
+  jsonFormsDataSegments,
   withContributedContent,
   withContributedFields,
   withContributedGuide,
@@ -156,6 +157,24 @@ describe('uniquelyClaimed', () => {
   });
 });
 
+describe('jsonFormsDataSegments', () => {
+  // Each pair is JSONForms core 3.9.0's own toDataPath for the scope, run on the installed package.
+  const reference: [string, string][] = [
+    ['#', ''], ['', ''], ['#/properties', ''], ['#/properties/', ''], ['#/anyOf/0', ''], ['#/oneOf/1', ''],
+    ['#/allOf/2', ''], ['#/anyOf/0/', ''], ['#/then/', ''], ['#/else', ''], ['#/properties/a', 'a'],
+    ['#/properties/a/properties/b', 'a.b'], ['#/properties/a/anyOf/0', 'a'], ['#/anyOf/0/properties/dtx_k', 'dtx_k'],
+    ['#/then/properties/dtx_k', 'dtx_k'], ['#/properties/obj/anyOf/0/properties/dtx_k', 'obj.dtx_k'],
+    ['#/properties/dtanyOf/0/x_k', 'dtanyOf.x_k'], ['#/properties/anyOf', 'anyOf'],
+    ['#/properties/anyOf/properties/x', 'anyOf.x'], ['#/anyOf/x/properties/y', 'x.y'], ['#/properties/a~1b', 'a/b'],
+    ['#/properties/a~0b~0c', 'a~b~c'], ['#/properties/a.b', 'a.b'], ['properties/a', 'a'],
+    ['#/items/properties/a', 'properties'], ['#/properties/a/items', 'a'],
+  ];
+
+  it.each(reference)('%s derives the data path JSONForms 3.9 derives', (scope, path) => {
+    expect(jsonFormsDataSegments(scope).join('.')).toBe(path);
+  });
+});
+
 describe('withContributedFields', () => {
   it('appends the properties after the class\'s own, and puts one category before the class\'s own', () => {
     const out: any = withContributedFields(template(), 'dataFlow', [example()]);
@@ -256,14 +275,9 @@ describe('withContributedFields', () => {
       ['a plain contributed key', '#/properties/dtx_example_kex'],
       ['a contributed key under a combinator of the root', '#/anyOf/0/properties/dtx_example_kex'],
       ['a contributed key under a then branch of the root', '#/then/properties/dtx_example_kex'],
-      ['a combinator splice', '#/properties/dtanyOf/0/x_example_kex'],
-      ['a nested splice', '#/properties/dtananyOf/0/yOf/1/x_example_kex'],
-      ['a then splice', '#/properties/dtthen/x_example_kex'],
-      ['an else splice', '#/properties/dtelse/x_example_kex'],
       ['a bracket', '#/properties/obj[dtx_example_kex]'],
       ['a quoted bracket', '#/properties/obj["dtx_example_kex"]'],
       ['a backslash escape', '#/properties/dt\\x_example_kex'],
-      ['a backslash in a splice', '#/properties/dt\\anyOf/0/x_example_kex'],
       ['a dotted path', '#/properties/obj.dtx_example_kex'],
       ['a dotted path from a lookalike key', '#/properties/mydtx.dtx_a'],
       ['the root', '#'],
@@ -271,7 +285,11 @@ describe('withContributedFields', () => {
       ['the root properties with a slash', '#/properties/'],
       ['the empty scope', ''],
       ['a combinator of the root', '#/anyOf/0/'],
+      ['a combinator of the root, no trailing slash', '#/anyOf/0'],
+      ['a oneOf of the root', '#/oneOf/1'],
+      ['an allOf of the root', '#/allOf/2'],
       ['a then branch of the root', '#/then/'],
+      ['an else branch of the root, no trailing slash', '#/else'],
       ['a number', 7],
       ['null', null],
     ];
@@ -321,6 +339,12 @@ describe('withContributedFields', () => {
       ['a nested key that starts with the prefix', '#/properties/obj/properties/dtx_example_kex'],
       ['a nested key after a combinator', '#/properties/obj/anyOf/0/properties/dtx_example_kex'],
       ['a key in another case', '#/properties/Dtx_example_kex'],
+      // JSONForms 3.9 walks segments, so a combinator word inside a key splices nothing: these read their keys as written.
+      ['a combinator word inside a key', '#/properties/dtanyOf/0/x_example_kex'],
+      ['two combinator words inside keys', '#/properties/dtananyOf/0/yOf/1/x_example_kex'],
+      ['a then word inside a key', '#/properties/dtthen/x_example_kex'],
+      ['an else word inside a key', '#/properties/dtelse/x_example_kex'],
+      ['a combinator of a nested key', '#/properties/a/anyOf/0'],
     ];
 
     it.each(kept)('%s, as a control', (_name, scope) => {
