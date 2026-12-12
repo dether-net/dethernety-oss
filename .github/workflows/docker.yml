@@ -318,7 +318,7 @@ jobs:
 
     steps:
       - name: Download the digests
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: image-digest-*
           merge-multiple: true
@@ -490,7 +490,7 @@ jobs:
       # Restore the embed tree the assets job built — the checkout does not carry it (gitignored,
       # produced by the build) — placing it exactly where the Dockerfile's COPY expects it.
       - name: Download the embed tree
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: console-embed
 
