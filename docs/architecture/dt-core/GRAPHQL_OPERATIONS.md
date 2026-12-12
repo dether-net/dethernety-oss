@@ -225,7 +225,7 @@ Manages threat model lifecycle and data retrieval.
 | `getModels` | Get models in a folder (no `folderId` → models with no folder) | `{ folderId?: string }` | `Promise<Model[]>` |
 | `getModel` | Get a single model by ID | `{ modelId: string }` | `Promise<Model \| null>` |
 | `getNotRepresentingModels` | Get models not linked as represented | `{ modelId: string }` | `Promise<Model[]>` |
-| `dumpModelData` | Export complete model structure, mapped to canvas nodes / edges | `{ modelId: string }` | `Promise<{ currentModel, components, boundaries, dataFlows, dataItems, modules, defaultBoundary }>` |
+| `dumpModelData` | Export complete model structure, mapped to canvas nodes / edges. A data flow missing its source or target is left out, with a warning | `{ modelId: string }` | `Promise<{ currentModel, components, boundaries, dataFlows, dataItems, modules, defaultBoundary }>` |
 | `getModelData` | Raw model payload from the same `DUMP_MODEL_DATA` query, unmapped | `{ modelId: string }` | `Promise<any>` |
 | `createModel` | Create new model | `{ name, description, modules, folderId, scope?, controls? }` | `Promise<Model>` |
 | `updateModel` | Update model properties — presence-gated; `controls` delta, `modules` replace | `{ id, name?, description?, modules?, controls?, folderId?, scope?, baselineLinks? }` | `Promise<Model>` |
@@ -285,7 +285,7 @@ Manages system components (processes, services, databases, external entities).
 
 | Method | Description | Parameters | Returns |
 |--------|-------------|------------|---------|
-| `createComponentNode` | Create new component | `{ newNode: Node, classId: string, defaultBoundaryId: string }` | `Promise<Node \| null>` |
+| `createComponentNode` | Create new component in the node's parent boundary (`parentNode`; `''` → `defaultBoundaryId`). Throws (`assertConnectId`) when neither is a usable id | `{ newNode: Node, classId: string, defaultBoundaryId: string }` | `Promise<Node \| null>` |
 | `updateComponent` | Update component properties, parent boundary, and control / data-item links | `{ updatedNode: Node, defaultBoundaryId: string, baselineLinks?: LinkBaselines }` | `Promise<ComponentData \| null>` |
 | `getComponentRepresentedModel` | Get linked model | `{ componentId }` | `Promise<Model \| null>` |
 | `deleteComponent` | Delete component | `{ componentId }` | `Promise<boolean>` |
@@ -360,7 +360,7 @@ Manages security boundaries and trust zones.
 
 | Method | Description | Parameters | Returns |
 |--------|-------------|------------|---------|
-| `createBoundaryNode` | Create new boundary | `{ newNode: Node, classId: string, defaultBoundaryId: string }` | `Promise<Node \| null>` |
+| `createBoundaryNode` | Create new boundary in the node's parent boundary (`parentNode`; `''` → `defaultBoundaryId`). Throws (`assertConnectId`) when neither is a usable id | `{ newNode: Node, classId: string, defaultBoundaryId: string }` | `Promise<Node \| null>` |
 | `updateBoundaryNode` | Update boundary properties, zoning, conduits, and control / data-item links | `{ updatedNode: Node, defaultBoundaryId: string, baselineConduits?: Conduit[], baselineLinks?: LinkBaselines }` | `Promise<BoundaryData \| null>` |
 | `getBoundaryRepresentedModel` | Get linked model | `{ boundaryId }` | `Promise<Model \| null>` |
 | `getDescendants` | Get direct children | `{ boundaryId }` | `Promise<{ components: DirectDescendant[], securityBoundaries: DirectDescendant[] } \| null>` |

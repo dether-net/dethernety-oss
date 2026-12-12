@@ -18,18 +18,6 @@ const updateDataFlowMock = vi.fn()
 
 class DtUtilsStub {
   handleError = vi.fn()
-  deepMerge(target: any, updates: any) {
-    for (const key in updates) {
-      if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue
-      if (updates[key] && typeof updates[key] === 'object' && !Array.isArray(updates[key])) {
-        target[key] = target[key] || {}
-        this.deepMerge(target[key], updates[key])
-      } else {
-        target[key] = updates[key]
-      }
-    }
-    return target
-  }
 }
 
 vi.mock('@dethernety/dt-core', () => ({
@@ -61,7 +49,7 @@ const componentNode = () => ({
   id: 'c1',
   type: 'PROCESS',
   position: { x: 1, y: 2 },
-  parentNode: 'b1',
+  parentId: 'b1',
   data: { label: 'C', description: 'd', crownJewel: false, controls: ['ctl-1'], dataItems: [] },
 })
 
@@ -71,7 +59,6 @@ const boundaryNode = () => ({
   position: { x: 0, y: 0 },
   width: 300,
   height: 200,
-  parentNode: '',
   data: { label: 'B', description: 'd', minWidth: 200, minHeight: 150, zone: 'PUBLIC', conduits: [] },
 })
 
@@ -140,10 +127,12 @@ describe('a save carries the edit and not the element', () => {
     const store = useFlowStore()
     seedComponent(store)
 
-    await store.updateNode({ nodeId: 'c1', updates: { parentNode: 'b2', position: { x: 7, y: 8 } } })
+    await store.updateNode({ nodeId: 'c1', updates: { parentId: 'b2', position: { x: 7, y: 8 } } })
 
+    // The canvas's parent goes to dt-core as its parentNode.
     const sent = sentComponent()
     expect(sent).toMatchObject({ id: 'c1', parentNode: 'b2', position: { x: 7, y: 8 } })
+    expect(sent).not.toHaveProperty('parentId')
     expect(sent).not.toHaveProperty('data')
   })
 
@@ -151,7 +140,7 @@ describe('a save carries the edit and not the element', () => {
     const store = useFlowStore()
     seedComponent(store)
 
-    await store.updateNode({ nodeId: 'c1', updates: { parentNode: '', position: { x: 7, y: 8 } } })
+    await store.updateNode({ nodeId: 'c1', updates: { parentId: '', position: { x: 7, y: 8 } } })
 
     expect(sentComponent().parentNode).toBe('')
   })
@@ -260,7 +249,7 @@ describe('a genuine edit of each field still reaches the writer', () => {
     ['a description', { data: { description: 'edited' } }, (s: any) => s.data.description, 'edited'],
     ['a crown jewel flag', { data: { crownJewel: true } }, (s: any) => s.data.crownJewel, true],
     ['a control list', { data: { controls: ['ctl-2'] } }, (s: any) => s.data.controls, ['ctl-2']],
-    ['a parent', { parentNode: 'b9' }, (s: any) => s.parentNode, 'b9'],
+    ['a parent', { parentId: 'b9' }, (s: any) => s.parentNode, 'b9'],
     ['a position', { position: { x: 4, y: 5 } }, (s: any) => s.position, { x: 4, y: 5 }],
   ])('writes %s', async (_name, updates, read, expected) => {
     const store = useFlowStore()

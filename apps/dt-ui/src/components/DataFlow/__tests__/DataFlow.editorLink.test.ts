@@ -5,7 +5,7 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { reactive } from 'vue'
 
 // `/dataflow?id=<model>&element=<id>&tab=<name>`: once the model has loaded and been framed, the editor selects the
-// element (in the store, which the settings panel reads, and in vue-flow, which draws the selection), centres it, and
+// element (in the store, which the settings panel reads, and on the canvas, which draws the selection), centres it, and
 // with a tab opens the settings panel on that tab. Anything it cannot resolve in the loaded model does nothing.
 
 const flow = vi.hoisted(() => ({
@@ -25,8 +25,8 @@ const nav = vi.hoisted(() => ({
 
 const { nodes, edges, ROOT, SnackbarStub, BtnStub } = vi.hoisted(() => {
   const nodes = [
-    { id: 'web', type: 'PROCESS', position: { x: 0, y: 0 }, data: { label: 'web' }, parentNode: 'dmz' },
-    { id: 'db', type: 'STORE', position: { x: 0, y: 0 }, data: { label: 'Ledger', dataItems: ['card'] }, parentNode: 'dmz' },
+    { id: 'web', type: 'PROCESS', position: { x: 0, y: 0 }, data: { label: 'web' }, parentId: 'dmz' },
+    { id: 'db', type: 'STORE', position: { x: 0, y: 0 }, data: { label: 'Ledger', dataItems: ['card'] }, parentId: 'dmz' },
     { id: 'dmz', type: 'BOUNDARY', position: { x: 0, y: 0 }, data: { label: 'dmz' } },
   ]
   const edges = [{ id: 'f1', source: 'web', target: 'db', data: {} }]
@@ -42,30 +42,24 @@ const { nodes, edges, ROOT, SnackbarStub, BtnStub } = vi.hoisted(() => {
   return { nodes, edges, ROOT, SnackbarStub, BtnStub }
 })
 
-vi.mock('@vue-flow/core', async () => {
+vi.mock('@xyflow/vue', async () => {
   const { ref: vref } = await import('vue')
-  const noop = () => {}
-  return {
-    VueFlow: { name: 'VueFlow', template: '<div class="vue-flow-stub"><slot /></div>' },
-    MarkerType: { ArrowClosed: 'arrowclosed' },
-    getRectOfNodes: () => ({ x: 0, y: 0, width: 0, height: 0 }),
-    useVueFlow: () => ({
+  const { xyflowModule, flowInstance } = await import('./canvasHarness')
+  return xyflowModule({
+    setupVueFlow: () => flowInstance({
       onInit: (cb: () => void) => { flow.onInit = cb },
-      onNodeDrag: noop, onNodeDragStop: noop, onConnect: noop, onNodesChange: noop, onEdgesChange: noop,
-      onNodeDoubleClick: noop, onEdgeDoubleClick: noop,
-      applyNodeChanges: noop, applyEdgeChanges: noop, updateNode: noop,
-      getIntersectingNodes: () => [],
       getNodes: vref(nodes),
       getEdges: vref(edges),
       addSelectedNodes: flow.addSelectedNodes,
       addSelectedEdges: flow.addSelectedEdges,
-      screenToFlowCoordinate: (p: unknown) => p,
       fitView: flow.fitView,
-      onDragOver: noop, onDrop: noop, onDragLeave: noop,
     }),
-  }
+  })
 })
-vi.mock('@vue-flow/controls', () => ({ Controls: { name: 'Controls', template: '<div />' } }))
+vi.mock('vuetify', async importOriginal => ({
+  ...await importOriginal<typeof import('vuetify')>(),
+  useTheme: () => ({ global: { current: { value: { dark: true } } } }),
+}))
 vi.mock('vue-router', async () => {
   // A real router resolves the way back; the navigation itself is watched.
   const actual = await vi.importActual<typeof import('vue-router')>('vue-router')
@@ -187,6 +181,11 @@ vi.mock('@/components/DataFlow/LinkValuesOverviewDialog.vue', () => ({
 
 import DataFlow from '../DataFlow.vue'
 import { BACK_FOCUS } from '@/utils/editorLink'
+import { framesAs } from './canvasHarness'
+
+// The frames the editor asks for: the whole model once it has loaded, and an element on its own (or a flow's two ends).
+const MODEL_FRAME = { padding: framesAs(0.1) }
+const elementFrame = (...ids: string[]) => ({ nodes: ids.map(id => ({ id })), padding: framesAs(0.4), maxZoom: 1.5 })
 
 const TooltipStub = { props: ['text'], template: '<span :data-tooltip="text"><slot name="activator" :props="{}" /></span>' }
 const stubs = { teleport: true, 'v-snackbar': SnackbarStub, 'v-btn': BtnStub, 'v-tooltip': TooltipStub, 'v-progress-circular': true, 'v-icon': true }
@@ -224,7 +223,7 @@ describe('DataFlow — an editor link', () => {
     const w = await open({ element: 'web' })
     expect(store.setSelectedItem).toHaveBeenCalledWith({ item: nodes[0] })
     expect(flow.addSelectedNodes).toHaveBeenCalledWith([nodes[0]])
-    expect(flow.fitView.mock.calls).toEqual([[], [{ nodes: ['web'], padding: 0.4, maxZoom: 1.5 }]])
+    expect(flow.fitView.mock.calls).toEqual([[MODEL_FRAME], [elementFrame('web')]])
     expect(background(w).props('openSettings')).toBe(false)
     expect(background(w).props('requestedTab')).toBeNull()
   })
@@ -233,14 +232,14 @@ describe('DataFlow — an editor link', () => {
     await open({ element: 'f1' })
     expect(flow.addSelectedEdges).toHaveBeenCalledWith([edges[0]])
     expect(flow.addSelectedNodes).not.toHaveBeenCalled()
-    expect(flow.fitView).toHaveBeenLastCalledWith({ nodes: ['web', 'db'], padding: 0.4, maxZoom: 1.5 })
+    expect(flow.fitView).toHaveBeenLastCalledWith(elementFrame('web', 'db'))
   })
 
   it('selects the default boundary as a pane click does: in the store only, with the whole-model frame', async () => {
     await open({ element: 'root' })
     expect(store.setSelectedItem).toHaveBeenCalledWith({ item: ROOT })
     expect(flow.addSelectedNodes).not.toHaveBeenCalled()
-    expect(flow.fitView.mock.calls).toEqual([[]])
+    expect(flow.fitView.mock.calls).toEqual([[MODEL_FRAME]])
   })
 
   it('opens the settings on the requested tab', async () => {
@@ -269,7 +268,7 @@ describe('DataFlow — an editor link', () => {
     const w = await open({ element: 'elsewhere', tab: 'general' })
     expect(store.setSelectedItem).not.toHaveBeenCalled()
     expect(flow.addSelectedNodes).not.toHaveBeenCalled()
-    expect(flow.fitView.mock.calls).toEqual([[]])
+    expect(flow.fitView.mock.calls).toEqual([[MODEL_FRAME]])
     expect(background(w).props('openSettings')).toBe(false)
     expect((w.vm as any).snackBar).toEqual({ show: true, message: 'The linked element is not in this model.', color: 'warning' })
   })
@@ -315,7 +314,7 @@ describe('DataFlow — an editor link', () => {
   it('frames the model as before when the link names no element', async () => {
     const w = await open({})
     expect(store.setSelectedItem).not.toHaveBeenCalled()
-    expect(flow.fitView.mock.calls).toEqual([[]])
+    expect(flow.fitView.mock.calls).toEqual([[MODEL_FRAME]])
     expect(background(w).props('openSettings')).toBe(false)
   })
 

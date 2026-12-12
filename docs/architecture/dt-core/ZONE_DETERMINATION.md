@@ -15,11 +15,11 @@
 
 ## Overview
 
-The zone determination engine computes a per-boundary **trust tier** and a set of **advisory coherence findings** over a threat model's boundary hierarchy, flows, and data classification. It is a **pure, no-I/O leaf module**: no Apollo, no Vue-Flow, no graph calls — it reads a plain [`ZoningContext`](#the-zoning-context) and returns plain results. Building that context from a model is a separate, explicitly-marked concern in the same file.
+The zone determination engine computes a per-boundary **trust tier** and a set of **advisory coherence findings** over a threat model's boundary hierarchy, flows, and data classification. It is a **pure, no-I/O leaf module**: no Apollo, no graph calls — it reads a plain [`ZoningContext`](#the-zoning-context) and returns plain results. Building that context from a model is a separate, explicitly-marked concern in the same file.
 
 **Source:** `packages/dt-core/src/dt-boundary/zone-determination.ts`
 
-Because it must stay free of the Vue-Flow / Apollo surface that the rest of `dt-boundary` carries, the engine is exported from the package root **directly** rather than through [`DtBoundary`](./GRAPHQL_OPERATIONS.md#dtboundary):
+Because it must stay free of the Apollo surface that the rest of `dt-boundary` carries (`DtBoundary` is constructed over an Apollo client), the engine is exported from the package root **directly** rather than through [`DtBoundary`](./GRAPHQL_OPERATIONS.md#dtboundary):
 
 ```typescript
 import { buildZoningContext, computeZoningFindings, determineZoneTier } from 'dt-core'

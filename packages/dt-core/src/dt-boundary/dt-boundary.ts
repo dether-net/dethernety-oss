@@ -5,7 +5,7 @@ import { assertConnectId } from '../dt-utils/connect-id.js'
 import { gql } from 'graphql-tag'
 import * as Apollo from '@apollo/client'
 import { BoundaryData, DataItem, DirectDescendant, Model, Conduit } from '../interfaces/core-types-interface.js'
-import { Node } from '@vue-flow/core'
+import type { ModelNode, ModelNodeEdit } from '../interfaces/model-graph-interface.js'
 import { ADD_BOUNDARY, UPDATE_BOUNDARY, GET_DIRECT_DESCENDANTS, DELETE_BOUNDARY, GET_BOUNDARY_REPRESENTED_MODEL } from './dt-boundary-gql.js'
 import { sanitizeZone, sanitizeDomains, normalizePlanes, buildConduitOps, flattenConduits } from './boundary-zoning-utils.js'
 
@@ -27,19 +27,13 @@ export class DtBoundary {
    */
   createBoundaryNode = async (
     { newNode, classId, defaultBoundaryId }:
-    { newNode: Node, classId: string, defaultBoundaryId: string }
-  ): Promise<Node | null> => {
+    { newNode: ModelNode, classId: string, defaultBoundaryId: string }
+  ): Promise<ModelNode | null> => {
     try {
-      // For boundaries, parentBoundaryId is optional in the API
-      let parentId = ''
-      if (newNode.parentNode && Array.isArray(newNode.parentNode) && newNode.parentNode.length > 0) {
-        parentId = newNode.parentNode[0].id
-      } else {
-        parentId = defaultBoundaryId
-      }
-
+      // The node's own parent, or the default boundary when it names none (''). The connect filters on this id, so an
+      // empty one is refused (see assertConnectId).
       const variables = {
-        parentBoundaryId: parentId,
+        parentBoundaryId: assertConnectId(newNode.parentNode || defaultBoundaryId, 'parentBoundary'),
         classId,
         name: newNode.data.label,
         description: newNode.data.description,
@@ -96,7 +90,7 @@ export class DtBoundary {
    */
   updateBoundaryNode = async (
     { updatedNode, defaultBoundaryId, baselineConduits = [], baselineLinks }:
-    { updatedNode: Node, defaultBoundaryId: string, baselineConduits?: Conduit[], baselineLinks?: LinkBaselines }
+    { updatedNode: ModelNodeEdit, defaultBoundaryId: string, baselineConduits?: Conduit[], baselineLinks?: LinkBaselines }
   ): Promise<BoundaryData | null> => {
     try {
       // The parent gate below is the same shape as the scalar gates in the input: a node that does not

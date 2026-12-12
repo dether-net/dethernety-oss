@@ -1,14 +1,14 @@
 import { describe, it, expect } from 'vitest'
-import type { Node } from '@vue-flow/core'
+import type { CanvasNode as Node } from '@/utils/canvasModel'
 import { buildBoundaryTree, flattenBoundaryTree, isAncestorBoundary } from '../boundaryTree'
 
-// Minimal Vue-Flow Node factory: only id, type, parentNode, data.label matter to the builder.
-const b = (id: string, parentNode = '', label?: string): Node =>
-  ({ id, type: 'BOUNDARY', parentNode, position: { x: 0, y: 0 }, data: { label: label ?? id } }) as any
+// Minimal canvas Node factory: only id, type, parentId, data.label matter to the builder.
+const b = (id: string, parentId = '', label?: string): Node =>
+  ({ id, type: 'BOUNDARY', parentId, position: { x: 0, y: 0 }, data: { label: label ?? id } }) as any
 
 describe('buildBoundaryTree', () => {
-  it('nests children under their parentNode and surfaces top-level boundaries as roots', () => {
-    // root1 ─ child ─ grandchild ; root2 (parentNode = '')
+  it('nests children under their parentId and surfaces top-level boundaries as roots', () => {
+    // root1 ─ child ─ grandchild ; root2 (parentId = '')
     const tree = buildBoundaryTree(
       [b('root1'), b('child', 'root1'), b('grand', 'child'), b('root2')],
       '',
@@ -20,7 +20,7 @@ describe('buildBoundaryTree', () => {
   })
 
   it('treats the default root id as a root sentinel (its children surface at top level)', () => {
-    // Boundaries whose parentNode is the default container id are top-level peers.
+    // Boundaries whose parentId is the default container id are top-level peers.
     const tree = buildBoundaryTree([b('a', 'default-root'), b('c', 'a')], 'default-root')
     expect(tree.map(t => t.id)).toEqual(['a'])
     expect(tree[0].children.map(c => c.id)).toEqual(['c'])
@@ -32,7 +32,7 @@ describe('buildBoundaryTree', () => {
   })
 
   it('uses the node label as the row title, falling back to the id', () => {
-    const tree = buildBoundaryTree([b('x', '', 'Datacenter'), { id: 'y', type: 'BOUNDARY', parentNode: '', position: { x: 0, y: 0 }, data: {} } as any], '')
+    const tree = buildBoundaryTree([b('x', '', 'Datacenter'), { id: 'y', type: 'BOUNDARY', position: { x: 0, y: 0 }, data: {} } as any], '')
     expect(tree.find(t => t.id === 'x')!.title).toBe('Datacenter')
     expect(tree.find(t => t.id === 'y')!.title).toBe('y')
   })

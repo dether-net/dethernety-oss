@@ -16,7 +16,6 @@ const createDataItemMock = vi.fn()
 
 class DtUtilsStub {
   handleError = vi.fn()
-  deepMerge(target: any, updates: any) { return Object.assign(target, updates) }
 }
 
 vi.mock('@dethernety/dt-core', () => ({

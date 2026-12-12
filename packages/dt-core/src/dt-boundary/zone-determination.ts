@@ -1,6 +1,6 @@
 /**
  * Pure boundary-zone determination — the inheritance resolver, the 4-tier trust cascade, and the
- * conduit-independent coherence findings. No I/O, no Apollo, no Vue-Flow: a deterministic leaf module
+ * conduit-independent coherence findings. No I/O, no Apollo: a deterministic leaf module
  * over a *given* `ZoningContext` (building that context from a model is a separate concern).
  *
  * Implements the trust-zoning determination model — the cascade, coherence findings, and

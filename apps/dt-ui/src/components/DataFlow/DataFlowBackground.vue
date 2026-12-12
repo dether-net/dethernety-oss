@@ -1,7 +1,7 @@
 <script setup lang="ts">
   import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-  import type { Edge, Node } from '@vue-flow/core'
-  import { Background } from '@vue-flow/background'
+  import { Background } from '@xyflow/vue'
+  import type { CanvasEdge as Edge, CanvasNode as Node } from '@/utils/canvasModel'
   import { useFlowStore } from '@/stores/flowStore'
   import { useAnalysisStore } from '@/stores/analysisStore'
   import { useLinkValuesStore } from '@/stores/linkValuesStore'
@@ -178,8 +178,8 @@
   <!-- eslint-disable vue/attribute-hyphenation -->
   <div class="dropzone-background">
     <Background
+      color="#7D7D7D"
       :gap="20"
-      pattern-color="#7D7D7D"
       :size="2"
       variant="dots"
     />
@@ -328,9 +328,9 @@
             class="rail-btn pa-1 px-2 border-md rounded-lg border-opacity-25 elevation-2"
             role="button"
             tabindex="0"
-            @click="flowStore.editMode = !flowStore.editMode"
-            @keydown.enter.prevent="flowStore.editMode = !flowStore.editMode"
-            @keydown.space.prevent="flowStore.editMode = !flowStore.editMode"
+            @click="flowStore.setEditMode(!flowStore.editMode)"
+            @keydown.enter.prevent="flowStore.setEditMode(!flowStore.editMode)"
+            @keydown.space.prevent="flowStore.setEditMode(!flowStore.editMode)"
           >
             <v-icon
               :color="flowStore.editMode ? 'warning' : 'tertiary'"

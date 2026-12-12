@@ -97,3 +97,39 @@ describe('DtModel.dumpModelData — root default-boundary controls + dataItems',
     expect((await dump([])).defaultBoundary.data.classId).toBeNull();
   });
 });
+
+describe('DtModel.dumpModelData — data flows', () => {
+  it('leaves out a flow that has lost its source or target', async () => {
+    const flow = (id: string, source: { id: string }[], target: { id: string }[]) =>
+      ({ id, name: id, description: '', controls: [], dataItems: [], source, target });
+    const dtModel = new DtModel({} as any) as any;
+    dtModel.dtUtils.performQuery = vi.fn().mockResolvedValue({
+      models: [{
+        id: 'm1', name: 'M', description: '', controls: [],
+        defaultBoundary: [{
+          id: 'b0', name: 'root', description: '', controls: [], dataItems: [],
+          allDescendantComponents: [],
+          allDescendantBoundaries: [],
+          allDescendantDataFlows: [
+            flow('whole', [{ id: 'a' }], [{ id: 'b' }]),
+            flow('no-source', [], [{ id: 'b' }]),
+            flow('no-target', [{ id: 'a' }], []),
+          ],
+        }],
+        dataItems: [],
+      }],
+    });
+
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const result = await dtModel.dumpModelData({ modelId: 'm1' });
+
+    expect(result.dataFlows.map((f: { id: string }) => f.id)).toEqual(['whole']);
+    expect(result.dataFlows[0]).toMatchObject({ source: 'a', target: 'b' });
+    expect(warn.mock.calls.map(call => call[0])).toEqual([
+      expect.stringContaining('no-source'),
+      expect.stringContaining('no-target'),
+    ]);
+    warn.mockRestore();
+  });
+});

@@ -1,6 +1,6 @@
 <script setup lang="ts">
   import { computed } from 'vue'
-  import { Handle, Position } from '@vue-flow/core'
+  import { Handle, Position } from '@xyflow/vue'
   import UnclassifiedPill from '@/components/DataFlow/ClassPicker/UnclassifiedPill.vue'
 
   const props = defineProps({

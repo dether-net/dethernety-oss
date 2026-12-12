@@ -1,6 +1,6 @@
 <script setup lang="ts">
   import { computed, nextTick, onMounted, ref, watch } from 'vue'
-  import type { Edge, Node } from '@vue-flow/core'
+  import type { CanvasEdge as Edge, CanvasNode as Node } from '@/utils/canvasModel'
   import { useFlowStore } from '@/stores/flowStore'
   import { Class, Model } from '@dethernety/dt-core'
 
@@ -86,7 +86,7 @@
   const classLabel = computed<'COMPONENT' | 'DATA_FLOW' | 'SECURITY_BOUNDARY'>(() => {
     const item = selectedItem.value
     if (item && isNode(item)) {
-      // @ts-ignore TS2589 — IDE-only false positive on vue-flow Node<T,U>
+      // @ts-ignore TS2589 — IDE-only false positive on the canvas Node<T,U>
       // narrowing depth; vue-tsc in the build sees the type fine.
       return item.type === 'BOUNDARY' ? 'SECURITY_BOUNDARY' : 'COMPONENT'
     }
@@ -208,11 +208,10 @@
     }
   })
 
-  // Reset lastPickedClass when the selected element changes (a different node was clicked).
-  watch(() => flowStore.selectedItem, (next, prev) => {
-    if (next !== prev) {
-      lastPickedClass.value = props.isFromClass ? (props.formData.class || '') : ''
-    }
+  // Reset lastPickedClass when the selected element changes (a different node was clicked). By id: the store replaces
+  // the selected element with a new object whenever it changes (a save, a move on the canvas).
+  watch(() => flowStore.selectedItem?.id, () => {
+    lastPickedClass.value = props.isFromClass ? (props.formData.class || '') : ''
   })
 
   // Save-on-blur suppression. While the picker has focus or the sheet

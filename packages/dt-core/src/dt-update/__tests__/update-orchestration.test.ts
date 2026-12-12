@@ -305,11 +305,8 @@ describe('DtUpdate — a new boundary with no JSON id still parents its subtree'
 });
 
 describe('DtUpdate — nested creates are parented to their ACTUAL parent, not the root', () => {
-  // createComponentNode/createBoundaryNode only honour an ARRAY-shaped parentNode;
-  // DtUpdate builds a string-shaped one, so the parent must ride in via the
-  // defaultBoundaryId argument (the DtImport pattern). Pre-fix these sites passed
-  // this.defaultBoundaryId — every nested create landed under the model ROOT and
-  // the follow-up write only healed elements that happened to carry controls/dataItems.
+  // The parent rides in both as parentNode and as the defaultBoundaryId fallback; the
+  // fallback must not be the model ROOT for a nested create.
   it('createComponent passes the nested parent boundary id into createComponentNode', async () => {
     const dtUpdate = new DtUpdate({} as any) as any;
     seed(dtUpdate);

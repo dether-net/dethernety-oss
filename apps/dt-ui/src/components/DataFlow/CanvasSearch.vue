@@ -1,6 +1,6 @@
 <script setup lang="ts">
   import { computed, nextTick, ref, watch } from 'vue'
-  import type { Edge, Node } from '@vue-flow/core'
+  import type { CanvasEdge as Edge, CanvasNode as Node } from '@/utils/canvasModel'
   import { nodeTypes } from '@/utils/dataFlowUtils'
   import { searchCanvas, type CanvasSearchResult } from '@/utils/flowSearch'
 

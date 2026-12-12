@@ -1,4 +1,4 @@
-import type { Edge, Node } from '@vue-flow/core'
+import type { CanvasEdge as Edge, CanvasNode as Node } from '@/utils/canvasModel'
 import { normalise, rankName } from './nameMatch'
 
 /** One element the canvas search found. `type` is the node type, or `FLOW` for a data flow. */
@@ -45,7 +45,7 @@ export function searchCanvas(
       kind: node.type === 'BOUNDARY' ? 'boundary' : 'component',
       type: node.type ?? '',
       name: labelOf.get(node.id) ?? '',
-      context: node.parentNode ? nameOf(node.parentNode) : rootLabel,
+      context: node.parentId ? nameOf(node.parentId) : rootLabel,
     })
   }
   for (const edge of edges) {

@@ -23,7 +23,7 @@ vi.mock('@/stores/flowStore', () => ({ useFlowStore: () => reactive({ selectedIt
 // What the rail reads of the link values: the contributions alone, never the values.
 vi.mock('@/stores/linkValuesStore', () => ({ useLinkValuesStore: () => linkStore.value }))
 vi.mock('@/stores/analysisStore', () => ({ useAnalysisStore: () => reactive({ analyses: [], fetchAnalyses: vi.fn() }) }))
-vi.mock('@vue-flow/background', () => ({ Background: { name: 'Background', template: '<div />' } }))
+vi.mock('@xyflow/vue', () => ({ Background: { name: 'Background', template: '<div />' } }))
 vi.mock('@/components/DataFlow/SettingsWindow.vue', () => ({ default: SettingsWindowStub }))
 vi.mock('@/components/DataFlow/PaletteWindow.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('@/components/DataFlow/BoundaryZoning/BoundaryZoningOverview.vue', () => ({ default: { template: '<div />' } }))

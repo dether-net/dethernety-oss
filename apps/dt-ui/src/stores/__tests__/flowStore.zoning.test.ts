@@ -8,26 +8,21 @@
  * re-connects an existing peer (CONDUIT connect is not idempotent → dup edge).
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { toRaw } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 
 const updateBoundaryNodeMock = vi.fn()
 const updateComponentMock = vi.fn()
 
-// Real recursive deepMerge (mirrors dt-utils): nested objects merge, arrays are replaced.
 class DtUtilsStub {
   handleError = vi.fn()
-  deepMerge(target: any, updates: any) {
-    for (const key in updates) {
-      if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue
-      if (updates[key] && typeof updates[key] === 'object' && !Array.isArray(updates[key])) {
-        target[key] = target[key] || {}
-        this.deepMerge(target[key], updates[key])
-      } else {
-        target[key] = updates[key]
-      }
-    }
-    return target
-  }
+}
+
+/** A save the case settles itself, so it can look at the store while the save is in flight. */
+const deferredSave = () => {
+  let reject!: (error: unknown) => void
+  const promise = new Promise((_resolve, rej) => { reject = rej })
+  return { promise, reject }
 }
 
 vi.mock('@dethernety/dt-core', () => ({
@@ -62,7 +57,6 @@ const boundaryNode = (conduits: any[]) => ({
   position: { x: 0, y: 0 },
   width: 10,
   height: 10,
-  parentNode: '',
   data: { label: 'B', conduits },
 })
 
@@ -145,7 +139,7 @@ describe('flowStore — in-flight gating', () => {
 
 describe('flowStore — failed save reverts to server truth (updateNode never rejects)', () => {
   const boundaryWithZone = (zone: string): any => ({
-    id: 'b1', type: 'BOUNDARY', position: { x: 0, y: 0 }, width: 10, height: 10, parentNode: '',
+    id: 'b1', type: 'BOUNDARY', position: { x: 0, y: 0 }, width: 10, height: 10,
     data: { label: 'B', zone, conduits: [] },
   })
 
@@ -153,12 +147,19 @@ describe('flowStore — failed save reverts to server truth (updateNode never re
     const store = useFlowStore()
     store.$patch({ nodes: [boundaryWithZone('PUBLIC')], defaultBoundaryId: 'root' })
     store.selectedItem = store.nodes.find((n: any) => n.id === 'b1') as any
+    const before = toRaw(store.nodes[0])
+    const array = toRaw(store.nodes)
     updateBoundaryNodeMock.mockRejectedValue(new Error('network down'))
 
     const ok = await store.updateNode({ nodeId: 'b1', updates: { data: { zone: 'RESTRICTED' } } })
 
     expect(ok).toBe(false)
-    expect((store.nodes.find((n: any) => n.id === 'b1') as any).data.zone).toBe('PUBLIC')
+    const reverted = store.nodes.find((n: any) => n.id === 'b1') as any
+    expect(reverted.data.zone).toBe('PUBLIC')
+    // Reverted as a new node in a new array, which the selection follows.
+    expect(toRaw(store.nodes)).not.toBe(array)
+    expect(toRaw(reverted)).not.toBe(before)
+    expect(toRaw(store.selectedItem)).toBe(toRaw(reverted))
     expect((store.selectedItem as any).data.zone).toBe('PUBLIC')
   })
 
@@ -176,20 +177,27 @@ describe('flowStore — failed save reverts to server truth (updateNode never re
   it('component save throws → node reverts to server truth, returns false', async () => {
     const store = useFlowStore()
     store.$patch({
-      nodes: [{ id: 'c1', type: 'COMPONENT', position: { x: 0, y: 0 }, parentNode: '', data: { label: 'C', description: 'old' } }] as any,
+      nodes: [{ id: 'c1', type: 'COMPONENT', position: { x: 0, y: 0 }, data: { label: 'C', description: 'old' } }] as any,
       defaultBoundaryId: 'root',
     })
-    updateComponentMock.mockRejectedValue(new Error('network down'))
+    const save = deferredSave()
+    updateComponentMock.mockReturnValue(save.promise)
 
-    const ok = await store.updateNode({ nodeId: 'c1', updates: { data: { description: 'new' } } })
+    const pending = store.updateNode({ nodeId: 'c1', updates: { data: { description: 'new' } } })
+    const optimistic = toRaw(store.nodes[0]) as any
+    expect(optimistic.data.description).toBe('new')
+    save.reject(new Error('network down'))
+    const ok = await pending
 
     expect(ok).toBe(false)
-    expect((store.nodes.find((n: any) => n.id === 'c1') as any).data.description).toBe('old')
+    const reverted = store.nodes.find((n: any) => n.id === 'c1') as any
+    expect(reverted.data.description).toBe('old')
+    expect(toRaw(reverted)).not.toBe(optimistic)
   })
 
   it('default-boundary save throws → defaultBoundary.value restored (ref reassign, no splice)', async () => {
     const store = useFlowStore()
-    const root = { id: 'root', type: 'BOUNDARY', position: { x: 0, y: 0 }, width: 10, height: 10, parentNode: '', data: { label: 'root', zone: 'PUBLIC', conduits: [] } }
+    const root = { id: 'root', type: 'BOUNDARY', position: { x: 0, y: 0 }, width: 10, height: 10, data: { label: 'root', zone: 'PUBLIC', conduits: [] } }
     store.$patch({ nodes: [], defaultBoundaryId: 'root', defaultBoundary: root as any })
     updateBoundaryNodeMock.mockRejectedValue(new Error('network down'))
 
@@ -219,8 +227,8 @@ describe('flowStore — failed save reverts to server truth (updateNode never re
     const store = useFlowStore()
     store.$patch({
       nodes: [
-        { id: 'b1', type: 'BOUNDARY', position: { x: 0, y: 0 }, width: 10, height: 10, parentNode: '', data: { label: 'B-one', conduits: [] } },
-        { id: 'p1', type: 'BOUNDARY', position: { x: 0, y: 0 }, width: 10, height: 10, parentNode: '', data: { label: 'Peer', conduits: [] } },
+        { id: 'b1', type: 'BOUNDARY', position: { x: 0, y: 0 }, width: 10, height: 10, data: { label: 'B-one', conduits: [] } },
+        { id: 'p1', type: 'BOUNDARY', position: { x: 0, y: 0 }, width: 10, height: 10, data: { label: 'Peer', conduits: [] } },
       ] as any,
       defaultBoundaryId: 'root',
     })
@@ -244,8 +252,8 @@ describe('flowStore — peer conduit mirror (no reload needed)', () => {
   const twoBoundaries = (store: any, b1Conduits: any[], p1Conduits: any[]) =>
     store.$patch({
       nodes: [
-        { id: 'b1', type: 'BOUNDARY', position: { x: 0, y: 0 }, width: 10, height: 10, parentNode: '', data: { label: 'B-one', conduits: b1Conduits } },
-        { id: 'p1', type: 'BOUNDARY', position: { x: 0, y: 0 }, width: 10, height: 10, parentNode: '', data: { label: 'Peer', conduits: p1Conduits } },
+        { id: 'b1', type: 'BOUNDARY', position: { x: 0, y: 0 }, width: 10, height: 10, data: { label: 'B-one', conduits: b1Conduits } },
+        { id: 'p1', type: 'BOUNDARY', position: { x: 0, y: 0 }, width: 10, height: 10, data: { label: 'Peer', conduits: p1Conduits } },
       ],
       defaultBoundaryId: 'root',
     })
@@ -299,7 +307,7 @@ describe('flowStore — zoning getters', () => {
     const store = useFlowStore()
     store.$patch({
       nodes: [
-        { id: 'b1', type: 'BOUNDARY', position: { x: 0, y: 0 }, parentNode: '', data: { zone: 'RESTRICTED' } },
+        { id: 'b1', type: 'BOUNDARY', position: { x: 0, y: 0 }, data: { zone: 'RESTRICTED' } },
         { id: 'c1', type: 'COMPONENT', position: { x: 0, y: 0 }, data: {} },
       ] as any,
       defaultBoundaryId: 'root',

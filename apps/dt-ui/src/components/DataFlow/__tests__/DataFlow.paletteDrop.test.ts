@@ -15,28 +15,11 @@ const dnd = vi.hoisted(() => ({
 
 // The holdings views hold the item's Data dialog, whose forms these cases never render.
 vi.mock('@jsonforms/vue-vuetify', () => ({ extendedVuetifyRenderers: [], ControlWrapper: {}, useVuetifyControl: () => ({}) }))
-vi.mock('@vue-flow/core', async () => {
-  const { ref: vref } = await import('vue')
-  const noop = () => {}
-  return {
-    VueFlow: { name: 'VueFlow', template: '<div class="vue-flow-stub"><slot /></div>' },
-    MarkerType: { ArrowClosed: 'arrowclosed' },
-    getRectOfNodes: () => ({ x: 0, y: 0, width: 0, height: 0 }),
-    useVueFlow: () => ({
-      onInit: noop, onNodeDrag: noop, onNodeDragStop: noop, onConnect: noop, onNodesChange: noop, onEdgesChange: noop,
-      onNodeDoubleClick: noop, onEdgeDoubleClick: noop,
-      applyNodeChanges: noop, applyEdgeChanges: noop, updateNode: noop,
-      getIntersectingNodes: () => [],
-      getNodes: vref([]),
-      getEdges: vref([]),
-      addSelectedNodes: noop,
-      addSelectedEdges: noop,
-      screenToFlowCoordinate: (p: unknown) => p,
-      fitView: noop,
-    }),
-  }
-})
-vi.mock('@vue-flow/controls', () => ({ Controls: { name: 'Controls', template: '<div />' } }))
+vi.mock('@xyflow/vue', async () => (await import('./canvasHarness')).xyflowModule())
+vi.mock('vuetify', async importOriginal => ({
+  ...await importOriginal<typeof import('vuetify')>(),
+  useTheme: () => ({ global: { current: { value: { dark: true } } } }),
+}))
 vi.mock('vue-router', () => ({
   useRoute: () => ({ query: {} }),
   useRouter: () => ({ push: vi.fn(), afterEach: vi.fn(() => () => {}), onError: vi.fn(() => () => {}) }),
@@ -87,6 +70,7 @@ const open = async (editMode: boolean) => {
     getModelData: vi.fn().mockResolvedValue({ name: 'Model' }),
     setSelectedItem: vi.fn(),
     resetStore: vi.fn(),
+    setEditMode: vi.fn((on: boolean) => { store.editMode = on }),
   })
   const w = mount(DataFlow, { global: { stubs: { teleport: true, 'v-snackbar': SnackbarStub, 'v-progress-circular': true } } })
   await flushPromises()
@@ -118,6 +102,8 @@ describe('DataFlow — dropping from the palette', () => {
     dnd.draggedType!.value = 'PROCESS'
     await w.find('.data-flow-root').trigger('drop')
     await nextTick()
+    // Through the store's action: a component does not write the store's state itself.
+    expect(store.setEditMode).toHaveBeenCalledWith(true)
     expect(store.editMode).toBe(true)
     expect(dnd.onDrop).toHaveBeenCalledTimes(1)
     expect(snack(w).props('modelValue')).toBe(true)

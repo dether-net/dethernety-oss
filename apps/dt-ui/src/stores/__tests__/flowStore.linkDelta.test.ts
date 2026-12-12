@@ -12,6 +12,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
+import { toRaw } from 'vue'
 
 const updateComponentMock = vi.fn()
 const updateDataFlowMock = vi.fn()
@@ -19,18 +20,6 @@ const updateBoundaryNodeMock = vi.fn()
 
 class DtUtilsStub {
   handleError = vi.fn()
-  deepMerge(target: any, updates: any) {
-    for (const key in updates) {
-      if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue
-      if (updates[key] && typeof updates[key] === 'object' && !Array.isArray(updates[key])) {
-        target[key] = target[key] || {}
-        this.deepMerge(target[key], updates[key])
-      } else {
-        target[key] = updates[key]
-      }
-    }
-    return target
-  }
 }
 
 vi.mock('@dethernety/dt-core', () => ({
@@ -58,7 +47,7 @@ beforeEach(async () => {
 })
 
 const componentNode = () => ({
-  id: 'c1', type: 'PROCESS', position: { x: 1, y: 2 }, parentNode: 'b1',
+  id: 'c1', type: 'PROCESS', position: { x: 1, y: 2 }, parentId: 'b1',
   data: { label: 'C', description: 'd', controls: ['ctl-1'], dataItems: ['di-1'] },
 })
 const flowEdge = () => ({
@@ -141,7 +130,7 @@ describe('the baseline is read before the edit is applied', () => {
   it('threads it beside the conduit baseline on a boundary, not instead of it', async () => {
     const store = useFlowStore()
     store.$patch({
-      nodes: [{ id: 'b1', type: 'BOUNDARY', position: { x: 0, y: 0 }, parentNode: '',
+      nodes: [{ id: 'b1', type: 'BOUNDARY', position: { x: 0, y: 0 },
         data: { label: 'B', controls: ['ctl-1'], conduits: [{ peerId: 'p1', direction: 'OUTBOUND' }] } }] as any,
       defaultBoundaryId: 'root',
     })
@@ -202,11 +191,17 @@ describe('a data-flow save is optimistic, and comes back off if it fails', () =>
     const store = useFlowStore()
     seedEdge(store)
     store.setSelectedItem({ item: store.edges[0] })
+    const seeded = toRaw(store.edges[0])
+    const array = toRaw(store.edges)
     updateDataFlowMock.mockRejectedValue(new Error('network down'))
 
     await store.updateDataFlow({ edgeId: 'f1', updates: { data: { controls: ['ctl-2'] } } })
 
     expect((store.selectedItem as any).data.controls).toEqual(['ctl-1'])
+    // Reverted as a new edge in a new array, which the selection follows.
+    expect(toRaw(store.edges)).not.toBe(array)
+    expect(toRaw(store.edges[0])).not.toBe(seeded)
+    expect(toRaw(store.selectedItem)).toBe(toRaw(store.edges[0]))
   })
 
   it('does not resurrect an edge deleted while the save was in flight', async () => {

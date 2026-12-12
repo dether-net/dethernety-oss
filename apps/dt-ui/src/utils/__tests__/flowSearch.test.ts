@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest'
-import type { Edge, Node } from '@vue-flow/core'
+import type { CanvasEdge as Edge, CanvasNode as Node } from '@/utils/canvasModel'
 import { searchCanvas } from '../flowSearch'
 
-const node = (id: string, type: string, label: string, parentNode = ''): Node =>
-  ({ id, type, position: { x: 0, y: 0 }, data: { label }, parentNode })
-const edge = (id: string, source: string, target: string, label: string): Edge => ({ id, source, target, label })
+const node = (id: string, type: string, label: string, parentId = ''): Node =>
+  ({ id, type, position: { x: 0, y: 0 }, data: { label }, parentId })
+const edge = (id: string, source: string, target: string, label: string): Edge => ({ id, source, target, label, data: {} })
 
 const nodes = [
   node('dmz', 'BOUNDARY', 'DMZ'),
@@ -66,7 +66,7 @@ describe('searchCanvas', () => {
 
   it('skips an element with no name', () => {
     const unnamed = [node('x', 'PROCESS', ''), { id: 'y', type: 'STORE', position: { x: 0, y: 0 }, data: {} } as Node]
-    expect(searchCanvas('x', unnamed, [{ id: 'z', source: 'x', target: 'y' }], 'Root')).toEqual([])
+    expect(searchCanvas('x', unnamed, [{ id: 'z', source: 'x', target: 'y', data: {} }], 'Root')).toEqual([])
   })
 
   it('returns every match, not only the first page', () => {

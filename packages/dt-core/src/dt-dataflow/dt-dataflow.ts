@@ -4,7 +4,7 @@ import { assertConnectId } from '../dt-utils/connect-id.js'
 import { gql } from 'graphql-tag'
 import * as Apollo from '@apollo/client'
 import { DataFlowData, DataItem } from '../interfaces/core-types-interface.js'
-import { Edge } from '@vue-flow/core'
+import type { ModelEdge, ModelEdgeEdit } from '../interfaces/model-graph-interface.js'
 import { ADD_DATA_FLOW, UPDATE_DATA_FLOW, DELETE_DATA_FLOW } from './dt-dataflow-gql.js'
 
 export class DtDataflow {
@@ -22,7 +22,7 @@ export class DtDataflow {
    * @param classId - The class ID of the new edge
    * @returns The created edge or null if the edge is not a data flow
    */
-  createDataFlow = async ({ newEdge, classId }: { newEdge: Edge, classId: string }): Promise<Edge | null> => {
+  createDataFlow = async ({ newEdge, classId }: { newEdge: ModelEdge, classId: string }): Promise<ModelEdge | null> => {
     try {
       const variables = {
         name: newEdge.label,
@@ -65,7 +65,7 @@ export class DtDataflow {
    */
   updateDataFlow = async (
     { edge, updates, baselineLinks }:
-    { edge: Edge, updates: object, baselineLinks?: LinkBaselines }
+    { edge: ModelEdgeEdit, updates: object, baselineLinks?: LinkBaselines }
   ): Promise<DataFlowData | null> => {
     try {
       this.dtUtils.deepMerge(edge, updates)

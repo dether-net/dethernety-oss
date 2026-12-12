@@ -6,7 +6,7 @@ import { flattenConduits } from '../dt-boundary/boundary-zoning-utils.js'
 import { connectIds, assertConnectId } from '../dt-utils/connect-id.js'
 import { idOperands, linkInput, LinkBaselines } from '../dt-utils/link-delta.js'
 import { ModelScopeLocal, localScopeToPlatform } from '../schemas/index.js'
-import { Node, Edge } from '@vue-flow/core'
+import type { ModelNode, ModelEdge } from '../interfaces/model-graph-interface.js'
 
 import {
   CREATE_MODEL,
@@ -101,12 +101,12 @@ export class DtModel {
       const value = response
         let results: {
           currentModel: Model | null
-          components: Node[]
-          boundaries: Node[]
-          dataFlows: Edge[]
+          components: ModelNode[]
+          boundaries: ModelNode[]
+          dataFlows: ModelEdge[]
           dataItems: DataItem[]
           modules: Module[]
-          defaultBoundary: Node | null
+          defaultBoundary: ModelNode | null
         } = {
           currentModel: null,
           components: [],
@@ -146,7 +146,7 @@ export class DtModel {
             }
             results.defaultBoundary = defaultBoundary
 
-            const mapComponent = (component: ComponentData): Node => ({
+            const mapComponent = (component: ComponentData): ModelNode => ({
               id: component.id,
               type: component.type,
               position: { x: component.positionX, y: component.positionY },
@@ -167,7 +167,7 @@ export class DtModel {
                   : '',
             })
 
-            const mapBoundary = (boundary: BoundaryData): Node => ({
+            const mapBoundary = (boundary: BoundaryData): ModelNode => ({
               id: boundary.id,
               type: 'BOUNDARY',
               position: { x: boundary.positionX || 0, y: boundary.positionY || 0 },
@@ -194,23 +194,34 @@ export class DtModel {
                   ? boundary.parentBoundary[0].id
                   : '',
             })
-            const mapDataFlow = (dataFlow: DataFlowData): Edge => ({
-              id: dataFlow.id,
-              label: dataFlow.name,
-              data: {
-                description: dataFlow.description,
-                controls: dataFlow.controls?.map(control => control.id),
-                dataItems: dataFlow.dataItems?.map(dataItem => dataItem.id),
-              },
-              source: Array.isArray(dataFlow.source) ? dataFlow.source[0]?.id : undefined,
-              target: Array.isArray(dataFlow.target) ? dataFlow.target[0]?.id : undefined,
-              sourceHandle: dataFlow.sourceHandle,
-              targetHandle: dataFlow.targetHandle,
-              markerEnd: 'arrowclosed',
-            })
+            const mapDataFlow = (dataFlow: DataFlowData): ModelEdge | null => {
+              const source = Array.isArray(dataFlow.source) ? dataFlow.source[0]?.id : undefined
+              const target = Array.isArray(dataFlow.target) ? dataFlow.target[0]?.id : undefined
+              // A flow that has lost an end (a dangling relationship) cannot be drawn; it is left out.
+              if (!source || !target) {
+                console.warn(`dumpModelData: data flow ${dataFlow.id} has no ${source ? 'target' : 'source'}; left out`)
+                return null
+              }
+              return {
+                id: dataFlow.id,
+                label: dataFlow.name,
+                data: {
+                  description: dataFlow.description,
+                  controls: dataFlow.controls?.map(control => control.id),
+                  dataItems: dataFlow.dataItems?.map(dataItem => dataItem.id),
+                },
+                source,
+                target,
+                sourceHandle: dataFlow.sourceHandle,
+                targetHandle: dataFlow.targetHandle,
+                markerEnd: 'arrowclosed',
+              }
+            }
             results.components = rootBoundary.allDescendantComponents.map(mapComponent)
             results.boundaries = rootBoundary.allDescendantBoundaries.map(mapBoundary)
-            results.dataFlows = rootBoundary.allDescendantDataFlows.map(mapDataFlow)
+            results.dataFlows = rootBoundary.allDescendantDataFlows
+              .map(mapDataFlow)
+              .filter((flow: ModelEdge | null): flow is ModelEdge => flow !== null)
           }
           if (model.dataItems) {
             results.dataItems = model.dataItems.map((dataItem: DataItem) => ({

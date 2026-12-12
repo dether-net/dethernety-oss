@@ -13,18 +13,6 @@ const updateDataFlowMock = vi.fn()
 
 class DtUtilsStub {
   handleError = vi.fn()
-  deepMerge(target: any, updates: any) {
-    for (const key in updates) {
-      if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue
-      if (updates[key] && typeof updates[key] === 'object' && !Array.isArray(updates[key])) {
-        target[key] = target[key] || {}
-        this.deepMerge(target[key], updates[key])
-      } else {
-        target[key] = updates[key]
-      }
-    }
-    return target
-  }
 }
 
 vi.mock('@dethernety/dt-core', () => ({

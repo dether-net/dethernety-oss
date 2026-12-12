@@ -1,6 +1,6 @@
 <script setup lang="ts">
   import { ref, watch } from 'vue'
-  import type { Edge, Node } from '@vue-flow/core'
+  import type { CanvasEdge as Edge, CanvasNode as Node } from '@/utils/canvasModel'
   import { Exposure } from '@dethernety/dt-core'
   import ExposuresPanel from '@/components/DataFlow/ExposuresPanel.vue'
 

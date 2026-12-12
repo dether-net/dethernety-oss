@@ -24,7 +24,7 @@ The Dethernety frontend is a Vue 3 single-page application providing an interact
 | Technology | Purpose |
 |------------|---------|
 | **Vuetify** | Material Design component library |
-| **Vue Flow** | Node-based diagram editor |
+| **Vue Flow** (`@xyflow/vue`) | Node-based diagram editor |
 | **JSONForms** | Dynamic form generation from JSON Schema |
 | **Chart.js** | Data visualization |
 
@@ -251,7 +251,7 @@ Selecting a component (process, store or external entity) brings its neighbourho
 
 **Mechanism.** `neighbourhood()` computes the focus, its inbound and outbound flow ids and its neighbouring components; `neighbourhoodCss()` turns that into rules that name the lit elements by Vue Flow's `data-id` attribute. `DataFlow.vue` writes the rules into one `<style data-dt-flow-focus>` element in the document head (through `textContent`, never markup), drops it when there is no highlight and removes it on unmount, and sets the `dt-flow-focus` class on the VueFlow root while a highlight is active. The same element and class carry the [canvas search](#canvas-search)'s matches while it has a query: `canvasCss` picks the search's rules or the neighbourhood's.
 
-- Nothing is written to the store's elements or to `node.class`, which the [crown-jewel class](./LLD/FLOW_STORE.md#crown-jewel-node-class) and the drag-intersection feedback already use.
+- Nothing is written to the store's elements or to `node.class`, which the [crown-jewel class](./LLD/FLOW_STORE.md#crown-jewel-node-class) and the drag-intersection feedback already use. The drag feedback is not stored state either: `DataFlow.vue` keeps the target boundary in an `intersectingId` ref and marks it only on the nodes it hands to the canvas (`canvasNodes`, a computed over the store's nodes).
 - Ids are escaped as CSS string values, so an unexpected id cannot end the attribute string or the rule.
 - The static dimming in `main.css` sits at `:where()` specificity, so the per-selection rules win whatever order the two stylesheets load in.
 - The arrowheads are two markers of their own (`FLOW_ARROW_IN`, `FLOW_ARROW_OUT`) in a hidden SVG `<defs>`: an edge's Vue Flow arrowhead keeps the colour of its marker definition, not the line's stroke. Their size is fixed in canvas units (`markerUnits="userSpaceOnUse"`), so a thicker line does not grow its arrow.
@@ -297,11 +297,11 @@ or compliance result — it captures what the modeller asserts and presents it f
 "does this channel hold up" verdict is deliberately left unimplemented in this surface.
 
 **Effective zone and inheritance.** A boundary with `zone === null` inherits the nearest ancestor's
-declared zone by walking the containment chain (`node.parentNode`). With no ancestor declaring a zone,
+declared zone by walking the containment chain (`node.parentId`). With no ancestor declaring a zone,
 it resolves to a default of `INTERNAL`. The resolution is a pure tree walk — no backend call:
 
 ```
-Resolution of a boundary's effective zone (walk node.parentNode upward):
+Resolution of a boundary's effective zone (walk node.parentId upward):
 
   default boundary  ──────────────  no zone declared anywhere
         │                                  ↓
@@ -595,7 +595,7 @@ export default defineConfig({
           'vendor-vue': ['vue', 'vue-router', 'pinia'],
           'vendor-apollo': ['@apollo/client', 'graphql'],
           'vendor-ui': ['vuetify'],
-          'vue-flow': ['@vue-flow/core', '@vue-flow/background', ...],
+          'xyflow': ['@xyflow/vue', ...],
           'json-forms': ['@jsonforms/core', '@jsonforms/vue', ...],
         }
       }
@@ -623,7 +623,7 @@ export default defineConfig({
 | `vendor-vue` | Vue, Router, Pinia | Long-term (framework) |
 | `vendor-apollo` | Apollo, GraphQL | Long-term (stable) |
 | `vendor-ui` | Vuetify | Long-term (UI framework) |
-| `vue-flow` | Diagram library | Medium-term |
+| `xyflow` | Diagram library | Medium-term |
 | `json-forms` | Form library | Medium-term |
 | `app` | Application code | Short-term (frequent updates) |
 

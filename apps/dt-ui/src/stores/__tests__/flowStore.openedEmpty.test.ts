@@ -30,7 +30,7 @@ vi.mock('@dethernety/dt-core', () => ({
   DtMitreAttack: class {},
   DtModel: class { dumpModelData = dumpModelDataMock },
   DtModule: class {},
-  DtUtils: class { handleError = vi.fn(); deepMerge = (t: any) => t },
+  DtUtils: class { handleError = vi.fn() },
   executeSupersedeFlow: vi.fn(),
 }))
 

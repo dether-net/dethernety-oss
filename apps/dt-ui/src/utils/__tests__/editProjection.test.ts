@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import { editPaths, projectEdit } from '../editProjection'
+import { reactive, isReactive } from 'vue'
+import { DtUtils } from '@dethernety/dt-core'
+import { editPaths, mergeEdit, projectEdit } from '../editProjection'
 
 /**
  * The three properties that make a projection safe, each with the case that motivates it.
@@ -26,7 +28,7 @@ describe('editPaths — presence is the test, not truth', () => {
   it.each([
     ['a cleared zone', { data: { zone: null } }, [['data', 'zone']]],
     ['an un-marked crown jewel', { data: { crownJewel: false } }, [['data', 'crownJewel']]],
-    ['a drag to the root boundary', { parentNode: '' }, [['parentNode']]],
+    ['a drag to the root boundary', { parentId: '' }, [['parentId']]],
     ['an origin position', { position: { x: 0, y: 0 } }, [['position', 'x'], ['position', 'y']]],
   ])('keeps %s', (_name, updates, expected) => {
     expect(editPaths(updates)).toEqual(expected)
@@ -53,7 +55,7 @@ describe('projectEdit', () => {
     id: 'n-1',
     type: 'PROCESS',
     position: { x: 1, y: 2 },
-    parentNode: 'b1',
+    parentId: 'b1',
     width: 300,
     data: {
       label: 'N', description: 'd', zone: 'PUBLIC', crownJewel: true,
@@ -74,7 +76,7 @@ describe('projectEdit', () => {
     const projected: any = projectEdit(node(), { data: { label: 'x' } })
     expect(projected.data).not.toHaveProperty('description')
     expect(projected).not.toHaveProperty('position')
-    expect(projected).not.toHaveProperty('parentNode')
+    expect(projected).not.toHaveProperty('parentId')
   })
 
   it('reads the VALUE from the element, not from the edit', () => {
@@ -97,7 +99,7 @@ describe('projectEdit', () => {
 
   it.each([
     ['a cleared zone', { data: { zone: null } }, { id: 'n-1', data: { zone: 'PUBLIC' } }],
-    ['a drag to the root', { parentNode: '' }, { id: 'n-1', parentNode: 'b1' }],
+    ['a drag to the root', { parentId: '' }, { id: 'n-1', parentId: 'b1' }],
     ['a width', { width: 0 }, { id: 'n-1', width: 300 }],
   ])('carries %s', (_name, updates, expected) => {
     expect(projectEdit(node(), updates)).toEqual(expected)
@@ -114,5 +116,75 @@ describe('projectEdit', () => {
     const before = JSON.stringify(source)
     projectEdit(source, { data: { description: 'x' }, position: { x: 1, y: 1 } })
     expect(JSON.stringify(source)).toBe(before)
+  })
+})
+
+/**
+ * The optimistic merge, as a new element. It must merge exactly as DtUtils.deepMerge does, and write nothing: the
+ * store's elements are replaced, never written in place.
+ */
+describe('mergeEdit', () => {
+  const deepMerge = (target: any, updates: any) => new DtUtils({} as any).deepMerge(target, updates)
+  const element = () => ({
+    id: 'n1',
+    position: { x: 1, y: 2 },
+    data: { label: 'A', zone: 'PUBLIC', controls: ['c1'], nested: { a: 1, b: { c: 2 } }, list: [1, 2] },
+  })
+
+  it.each([
+    ['a nested field', { data: { label: 'B' } }],
+    ['a field at depth', { data: { nested: { b: { c: 3 } } } }],
+    ['a new branch', { data: { added: { x: 1 } } }],
+    ['an array, replaced', { data: { controls: ['c2'] } }],
+    ['null, which clears', { data: { zone: null } }],
+    ['undefined', { data: { zone: undefined } }],
+    ['an object onto an array', { data: { list: { extra: true } } }],
+    ['an object onto a primitive', { data: { label: { text: 'B' } } }],
+  ])('merges %s as DtUtils.deepMerge does', (_case, updates) => {
+    expect(mergeEdit(element(), updates)).toEqual(deepMerge(element(), updates))
+  })
+
+  it('keeps an array an array when an object is merged onto it', () => {
+    const merged: any = mergeEdit(element(), { data: { list: { extra: true } } })
+    expect(Array.isArray(merged.data.list)).toBe(true)
+    expect([...merged.data.list]).toEqual([1, 2])
+    expect(merged.data.list.extra).toBe(true)
+  })
+
+  it('keeps a class instance\'s prototype when merging into it', () => {
+    class Box { size = 1; area () { return this.size * 2 } }
+    const merged: any = mergeEdit({ id: 'n1', data: { box: new Box() } }, { data: { box: { size: 3 } } })
+    expect(merged.data.box).toBeInstanceOf(Box)
+    expect(merged.data.box.area()).toBe(6)
+  })
+
+  it('skips __proto__, constructor and prototype, at any depth', () => {
+    const updates = JSON.parse('{"__proto__":{"polluted":1},"data":{"constructor":{"x":1},"nested":{"prototype":{"y":1},"a":5}}}')
+    const merged: any = mergeEdit(element(), updates)
+    expect(({} as any).polluted).toBeUndefined()
+    expect(merged.polluted).toBeUndefined()
+    expect(Object.hasOwn(merged.data, 'constructor')).toBe(false)
+    expect(Object.hasOwn(merged.data.nested, 'prototype')).toBe(false)
+    expect(merged.data.nested.a).toBe(5)
+  })
+
+  it('writes nothing to the element, copies the objects on the merged path and shares the rest', () => {
+    const source = element()
+    const before = JSON.stringify(source)
+    const merged: any = mergeEdit(source, { data: { nested: { a: 9 } } })
+
+    expect(JSON.stringify(source)).toBe(before)
+    expect(merged).not.toBe(source)
+    expect(merged.data).not.toBe(source.data)
+    expect(merged.data.nested).not.toBe(source.data.nested)
+    expect(merged.position).toBe(source.position)
+    expect(merged.data.controls).toBe(source.data.controls)
+    expect(merged.data.nested.b).toBe(source.data.nested.b)
+  })
+
+  it('builds from the raw element and edit, never their reactive proxies', () => {
+    const merged: any = mergeEdit(reactive(element()), reactive({ data: { controls: ['c2'] } }))
+    expect(isReactive(merged.position)).toBe(false)
+    expect(isReactive(merged.data.controls)).toBe(false)
   })
 })

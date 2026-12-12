@@ -1,6 +1,6 @@
 <script setup lang="ts">
   import { nextTick, ref } from 'vue'
-  import type { Edge, Node } from '@vue-flow/core'
+  import type { CanvasEdge as Edge, CanvasNode as Node } from '@/utils/canvasModel'
   import { Exposure } from '@dethernety/dt-core'
   import ExposuresPanel from '@/components/DataFlow/ExposuresPanel.vue'
   import ExposuresDialog from '@/components/Dialogs/DataFlow/ExposuresDialog.vue'
@@ -13,7 +13,7 @@
   // opens it from Maximize, on the first exposure, or from an exposure's name, on that one.
   // Both consumers get this for free.
   //
-  // `selectedItem` is the host element the exposures belong to — a vue-flow Node/Edge
+  // `selectedItem` is the host element the exposures belong to — a canvas Node/Edge
   // (the SettingsWindow canvas selection) OR a minimal { id, data: { label } } shape
   // (a Data entity opened from DataDialog).
   interface Props {

@@ -1,6 +1,6 @@
 /**
  * Pure operation determination: who runs an element's own software, and which boundary runs the
- * environment it is drawn in. No I/O, no Apollo, no Vue-Flow: a deterministic leaf module over the
+ * environment it is drawn in. No I/O, no Apollo: a deterministic leaf module over the
  * attribute bags of an element's class edges.
  *
  * The platform serves three operation fields on component and boundary class templates (the keys

@@ -641,7 +641,7 @@ export class DtImport {
 
   private createComponent = async (componentData: any, parentBoundaryId: string): Promise<string | null> => {
     try {
-      // Create a Vue Flow node structure
+      // Create a ModelNode structure
       const newNode = {
         id: `temp-${Math.random().toString(36).substring(2, 11)}`,
         type: componentData.type,
@@ -746,7 +746,7 @@ export class DtImport {
 
   private createBoundary = async (boundaryData: any, parentBoundaryId: string): Promise<string | null> => {
     try {
-      // Create a Vue Flow node structure
+      // Create a ModelNode structure
       const newNode = {
         id: `temp-${Math.random().toString(36).substring(2, 11)}`,
         type: 'BOUNDARY',
@@ -886,7 +886,7 @@ export class DtImport {
           continue
         }
 
-        // Create a Vue Flow edge structure
+        // Create a ModelEdge structure
         const newEdge = {
           id: `temp-${Math.random().toString(36).substring(2, 11)}`,
           source: sourceId,
@@ -1450,7 +1450,7 @@ export class DtImport {
   /** True when the element came back from the write. */
   private associateControlsWithElement = async (elementId: string, controlIds: string[]): Promise<boolean> => {
     try {
-      // dumpModelData returns flat Vue Flow arrays (components: Node[], boundaries: Node[], dataFlows: Edge[])
+      // dumpModelData returns flat arrays (components: ModelNode[], boundaries: ModelNode[], dataFlows: ModelEdge[])
       const modelData = await this.dtModel.dumpModelData({ modelId: this.getCurrentModelId() })
       if (!modelData) return false
 

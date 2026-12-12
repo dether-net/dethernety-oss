@@ -1,4 +1,4 @@
-import type { Edge, Node } from '@vue-flow/core'
+import type { CanvasEdge as Edge, CanvasNode as Node } from '@/utils/canvasModel'
 import { linkHolderTypeOf } from '@dethernety/dt-core/link-fields'
 import { plainPath } from '@/router/returnPath'
 

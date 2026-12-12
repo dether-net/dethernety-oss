@@ -22,20 +22,6 @@ export const datePlugin = createVuetify()
 /** A recorded date as the pane shows it, through the same adapter. */
 export const shownDate = (at: string): string => formatDateTime(datePlugin.date.instance, at)
 
-/** Mirrors dt-utils: nested objects merge, arrays replace wholesale. */
-export const deepMerge = (target: any, updates: any): any => {
-  for (const key in updates) {
-    if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue
-    if (updates[key] && typeof updates[key] === 'object' && !Array.isArray(updates[key])) {
-      target[key] = target[key] || {}
-      deepMerge(target[key], updates[key])
-    } else {
-      target[key] = updates[key]
-    }
-  }
-  return target
-}
-
 export const m = {
   getLinkFieldContributions: vi.fn(),
   getLinkValues: vi.fn(),
@@ -88,7 +74,6 @@ export const dtCoreMock = async () => {
     DtModule: class {},
     DtUtils: class {
       handleError = vi.fn()
-      deepMerge = deepMerge
       performQuery = vi.fn().mockResolvedValue(null)
       performMutation = vi.fn().mockResolvedValue(null)
     },
@@ -143,7 +128,7 @@ export const link = (holderId: string, dataItemId: string, values: Record<string
   ({ holderId, dataItemId, values, recordedAt: {}, conflicts: {}, edgeCount: 1 })
 
 export const node = (id: string, type: string, label: string, dataItems: string[] = []) =>
-  ({ id, type, position: { x: 0, y: 0 }, parentNode: '', data: { label, description: '', dataItems, controls: [] } })
+  ({ id, type, position: { x: 0, y: 0 }, data: { label, description: '', dataItems, controls: [] } })
 
 /**
  * A store joined to `d1` by two links, as the platform lists it: the item once per link. Load it through the flow

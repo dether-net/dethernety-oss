@@ -126,8 +126,8 @@ export default defineConfig(({ mode }) => {
             if (id.includes('node_modules/vuetify/')) {
               return 'vendor-ui'
             }
-            if (id.includes('node_modules/@vue-flow/')) {
-              return 'vue-flow'
+            if (id.includes('node_modules/@xyflow/')) {
+              return 'xyflow'
             }
             if (id.includes('node_modules/@jsonforms/vue-vuetify/')) {
               return 'json-forms-vue-vuetify'

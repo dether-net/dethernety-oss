@@ -2,7 +2,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
-import { reactive } from 'vue'
+import { reactive, toRaw } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 
 /**
@@ -74,7 +74,6 @@ vi.mock('@dethernety/dt-core', async () => {
   DtModule: class {},
   DtUtils: class {
     handleError = vi.fn()
-    deepMerge = deepMerge
     performQuery = vi.fn().mockResolvedValue(null)
     performMutation = vi.fn().mockResolvedValue(null)
   },
@@ -158,7 +157,6 @@ beforeEach(() => {
       id: 'n-1',
       type: 'PROCESS',
       position: { x: 1, y: 2 },
-      parentNode: '',
       data: { label: 'N1', description: 'd', controls: ['ctl-1'], dataItems: ['di-1'] },
     }] as any,
     edges: [{
@@ -237,7 +235,6 @@ describe('an attachment made in the panel reaches the writer', () => {
       id: 'n-1',
       type: 'PROCESS',
       position: { x: 1, y: 2 },
-      parentNode: '',
       data: { label: 'N1', description: 'd', controls: ['ctl-1'], dataItems: ['di-1'] },
     } as any)
 
@@ -376,5 +373,49 @@ describe('the panel leaves the element to the store', () => {
     await flushPromises()
 
     expect((store.nodes[0] as any).data.controls).toEqual(['ctl-1'])
+  })
+})
+
+// A cancelled removal: the table has unticked the row, and is handed the list afresh so it ticks it again. The element
+// is the store's (the canvas marks it raw, so a write into it in place shows nowhere), and the panel writes nothing to it.
+describe('a cancelled removal re-binds the table, not the element', () => {
+  it.each([
+    { table: 'Controls', list: 'controls', ids: 'selectedControlIds', untick: 'updateSelectedControlIds', cancel: 'onRemoveControlCanceled', kept: ['ctl-1'] },
+    { table: 'Data', list: 'dataItems', ids: 'selectedDataItemIds', untick: 'updateSelectedDataItemIds', cancel: 'onRemoveDataItemCanceled', kept: ['di-1'] },
+  ])('hands the $table table a copy of the list and leaves the element as it was', async ({ list, ids, untick, cancel, kept }) => {
+    store.setSelectedItem({ item: store.nodes[0] })
+    const w = await mountPanel()
+    const vm = w.vm as any
+    const element = toRaw(store.nodes[0]) as any
+    const elementList = element.data[list]
+    const shown = vm[ids]
+
+    vm[untick]([])
+    await flushPromises()
+    vm[cancel]()
+    await flushPromises()
+
+    expect(vm[ids]).toEqual(kept)
+    expect(vm[ids]).not.toBe(shown)
+    expect(toRaw(store.nodes[0])).toBe(element)
+    expect(element.data[list]).toBe(elementList)
+  })
+
+  it('shows the element\'s own list again once a save changes it', async () => {
+    store.setSelectedItem({ item: store.nodes[0] })
+    const w = await mountPanel()
+    ;(w.vm as any).updateSelectedControlIds([])
+    await flushPromises()
+    ;(w.vm as any).onRemoveControlCanceled()
+    await flushPromises()
+    updateComponentMock.mockResolvedValue({
+      id: 'n-1', name: 'N1', type: 'PROCESS', description: 'd', positionX: 1, positionY: 2, parentBoundary: null,
+      controls: [{ id: 'ctl-1' }, { id: 'ctl-2' }], dataItems: [{ id: 'di-1' }],
+    })
+
+    ;(w.vm as any).updateSelectedControlIds(['ctl-1', 'ctl-2'])
+    await flushPromises()
+
+    expect((w.vm as any).selectedControlIds).toEqual(['ctl-1', 'ctl-2'])
   })
 })
