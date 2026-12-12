@@ -3,7 +3,7 @@
   // deletes the values modules recorded on it, so the dialog lists them first. It opens at once and waits inside while
   // the values are read; its list follows the store as the read answers.
   import { computed, nextTick, ref, watch } from 'vue'
-  import type { Edge, Node } from '@vue-flow/core'
+  import type { CanvasEdge as Edge, CanvasNode as Node } from '@/utils/canvasModel'
   import { useFlowStore } from '@/stores/flowStore'
   import { holderTypeOf, useLinkValuesStore } from '@/stores/linkValuesStore'
 

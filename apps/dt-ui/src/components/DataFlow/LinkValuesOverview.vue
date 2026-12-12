@@ -3,7 +3,7 @@
   // time in the shared detail pane. The edits belong to the Data holdings dialog, which saves them through its review
   // list; this view shows them and hands each change back. Only rendering waits for a read: its own state outlives it.
   import { computed, nextTick, ref, useId, watch } from 'vue'
-  import type { Node } from '@vue-flow/core'
+  import type { CanvasNode as Node } from '@/utils/canvasModel'
   import type { LinkAttributeContribution } from '@dethernety/dt-core/link-fields'
   import { codePoints, linkValueAbsent, linkValueIncomplete, normalizeLinkText } from '@dethernety/dt-core/link-fields'
   import {
@@ -78,7 +78,7 @@
   const itemOrder = computed(() => new Map(flowStore.dataItems.map((item: { id: string }, index: number) => [item.id, index])))
   const holderLabel = (holder: Node): string => store.holderName(holder.id, holder.id)
   const zoneOf = (holder: Node): string => {
-    const boundaryId = holderTypeOf(holder) === 'BOUNDARY' ? holder.id : (holder.parentNode || flowStore.defaultBoundaryId || '')
+    const boundaryId = holderTypeOf(holder) === 'BOUNDARY' ? holder.id : (holder.parentId || flowStore.defaultBoundaryId || '')
     return ZONE_LABEL[flowStore.effectiveZone(boundaryId).zone] ?? ''
   }
 

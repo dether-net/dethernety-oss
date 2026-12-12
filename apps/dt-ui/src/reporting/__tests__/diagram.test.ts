@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { Edge, Node } from '@vue-flow/core'
-import { DtModel } from '@dethernety/dt-core'
+import { DtModel, type ModelEdge, type ModelNode } from '@dethernety/dt-core'
+import { toCanvasEdge, toCanvasNode, type CanvasNode } from '@/utils/canvasModel'
 import canvasCss from '@/components/DataFlow/Style/main.css?raw'
 import { NODE_SIZES, renderModelDiagram, sliceBounds, type FlowMark, type ModelGraph } from '../diagram'
 import { escapeHtml } from '../escape'
@@ -297,13 +297,13 @@ async function expectCanvasLayout({ root, boundaries, components, flows }: Expor
   const canvas = await canvasNodes(root, boundaries, components, flows)
   const abs = (id: string): { x: number; y: number } => {
     const n = canvas.byId.get(id)!
-    const parent = n.parentNode ? abs(n.parentNode) : { x: 0, y: 0 }
+    const parent = n.parentId ? abs(n.parentId) : { x: 0, y: 0 }
     return { x: parent.x + n.position.x, y: parent.y + n.position.y }
   }
   const boxOf = (id: string) => {
     const n = canvas.byId.get(id)!
     const css = CANVAS_SIZES[n.type!]
-    // A boundary carries its stored size; vue-flow sets a node size only when it is truthy, else the stylesheet's holds.
+    // A boundary carries its stored size; the canvas gets a size only when one is set, else the stylesheet's holds.
     return { ...abs(id), w: Number(n.width) || css.w, h: Number(n.height) || css.h, type: n.type! }
   }
   const count = (pattern: RegExp) => svg.match(pattern)?.length ?? 0
@@ -312,7 +312,7 @@ async function expectCanvasLayout({ root, boundaries, components, flows }: Expor
   expect(Object.keys(CANVAS_SIZES).sort()).toEqual(['BOUNDARY', 'EXTERNAL_ENTITY', 'PROCESS', 'STORE'])
   expect(canvas.boundaries).toHaveLength(boundaries.length)
   expect(canvas.components).toHaveLength(components.length)
-  expect(canvas.components.some((c) => c.parentNode)).toBe(true)
+  expect(canvas.components.some((c) => c.parentId)).toBe(true)
 
   // The default boundary is not drawn, and nothing is drawn twice.
   expect(svg).not.toContain(`>${root.name}<`)
@@ -351,7 +351,7 @@ async function expectCanvasLayout({ root, boundaries, components, flows }: Expor
   })
 }
 
-/** The canvas's nodes and edges for the model, from dt-core's dumpModelData, which the editor loads its nodes from. */
+/** The canvas's nodes and edges for the model, from dt-core's dumpModelData through the canvas mapping, as the editor loads them. */
 async function canvasNodes(
   root: ExportedBoundary,
   boundaries: ExportedBoundary[],
@@ -360,7 +360,7 @@ async function canvasNodes(
 ) {
   const dtModel = new DtModel({} as never) as unknown as {
     dtUtils: { performQuery: unknown }
-    dumpModelData: (args: { modelId: string }) => Promise<{ boundaries: Node[]; components: Node[]; dataFlows: Edge[] }>
+    dumpModelData: (args: { modelId: string }) => Promise<{ boundaries: ModelNode[]; components: ModelNode[]; dataFlows: ModelEdge[] }>
   }
   // The query answer has the shape the GraphQL API returns: every relation is a list.
   const asList = <T extends { parentBoundary: { id: string } }>(n: T) => ({ ...n, parentBoundary: [n.parentBoundary] })
@@ -386,8 +386,10 @@ async function canvasNodes(
     ],
   })
   const dump = await dtModel.dumpModelData({ modelId: 'm' })
-  const byId = new Map<string, Node>([...dump.boundaries, ...dump.components].map((n) => [n.id, n]))
-  return { boundaries: dump.boundaries, components: dump.components, flows: dump.dataFlows, byId }
+  const canvasBoundaries = dump.boundaries.map(toCanvasNode)
+  const canvasComponents = dump.components.map(toCanvasNode)
+  const byId = new Map<string, CanvasNode>([...canvasBoundaries, ...canvasComponents].map((n) => [n.id, n]))
+  return { boundaries: canvasBoundaries, components: canvasComponents, flows: dump.dataFlows.map(toCanvasEdge), byId }
 }
 
 /** The canvas's node sizes, read from its stylesheet: `.vue-flow__node-<TYPE> { width: Npx; height: Npx; ... }`. */

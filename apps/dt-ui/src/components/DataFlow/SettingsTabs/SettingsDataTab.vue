@@ -1,6 +1,6 @@
 <script setup lang="ts">
   import { computed, nextTick, ref, watch } from 'vue'
-  import type { Edge, Node } from '@vue-flow/core'
+  import type { CanvasEdge as Edge, CanvasNode as Node } from '@/utils/canvasModel'
   import { useFlowStore } from '@/stores/flowStore'
   import DataItemEditor, { type DataItemEditorOpen } from '@/components/Dialogs/DataFlow/DataItemEditor.vue'
   import DescriptionCell from '@/components/DataFlow/SettingsTabs/DescriptionCell.vue'

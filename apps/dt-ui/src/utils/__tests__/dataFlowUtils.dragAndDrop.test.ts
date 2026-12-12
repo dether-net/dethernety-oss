@@ -4,7 +4,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 
 // The palette's drag state ends with the drag, dropped or not.
 
-vi.mock('@vue-flow/core', () => ({ useVueFlow: () => ({ screenToFlowCoordinate: (p: unknown) => p }) }))
+vi.mock('@xyflow/vue', () => ({ useVueFlow: () => ({ screenToFlowPosition: (p: unknown) => p }) }))
 
 import { useDragAndDrop } from '../dataFlowUtils'
 

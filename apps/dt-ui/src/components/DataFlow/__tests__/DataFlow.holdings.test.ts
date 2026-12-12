@@ -23,28 +23,15 @@ const { nodes, edges, router, BackgroundStub, HoldingsStub } = vi.hoisted(() => 
 })
 
 vi.mock('@jsonforms/vue-vuetify', () => ({ extendedVuetifyRenderers: [], ControlWrapper: {}, useVuetifyControl: () => ({}) }))
-vi.mock('@vue-flow/core', async () => {
+vi.mock('@xyflow/vue', async () => {
   const { ref: vref } = await import('vue')
-  const noop = () => {}
-  return {
-    VueFlow: { name: 'VueFlow', template: '<div class="vue-flow-stub"><slot /></div>' },
-    MarkerType: { ArrowClosed: 'arrowclosed' },
-    getRectOfNodes: () => ({ x: 0, y: 0, width: 0, height: 0 }),
-    useVueFlow: () => ({
-      onInit: noop, onNodeDrag: noop, onNodeDragStop: noop, onConnect: noop, onNodesChange: noop, onEdgesChange: noop,
-      onNodeDoubleClick: noop, onEdgeDoubleClick: noop,
-      applyNodeChanges: noop, applyEdgeChanges: noop, updateNode: noop,
-      getIntersectingNodes: () => [],
-      getNodes: vref(nodes),
-      getEdges: vref(edges),
-      addSelectedNodes: noop,
-      addSelectedEdges: noop,
-      screenToFlowCoordinate: (p: unknown) => p,
-      fitView: noop,
-    }),
-  }
+  const { xyflowModule, flowInstance } = await import('./canvasHarness')
+  return xyflowModule({ setupVueFlow: () => flowInstance({ getNodes: vref(nodes), getEdges: vref(edges) }) })
 })
-vi.mock('@vue-flow/controls', () => ({ Controls: { name: 'Controls', template: '<div />' } }))
+vi.mock('vuetify', async importOriginal => ({
+  ...await importOriginal<typeof import('vuetify')>(),
+  useTheme: () => ({ global: { current: { value: { dark: true } } } }),
+}))
 vi.mock('vue-router', () => ({
   useRoute: () => ({ query: { id: 'm1' } }),
   useRouter: () => router,

@@ -2,15 +2,15 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
-import type { Node } from '@vue-flow/core'
+import type { CanvasNode as Node } from '@/utils/canvasModel'
 import type { EffectiveZone } from '@/utils/effectiveZone'
 
 // ── Store mock: a small boundary model — Datacenter ─ App tier ─ Payments svc ; plus Payments-DB. ──
 const NODES: Node[] = [
-  { id: 'dc', type: 'BOUNDARY', parentNode: '', position: { x: 0, y: 0 }, data: { label: 'Datacenter' } },
-  { id: 'app', type: 'BOUNDARY', parentNode: 'dc', position: { x: 0, y: 0 }, data: { label: 'App tier' } },
-  { id: 'pay', type: 'BOUNDARY', parentNode: 'app', position: { x: 0, y: 0 }, data: { label: 'Payments svc' } },
-  { id: 'db', type: 'BOUNDARY', parentNode: 'dc', position: { x: 0, y: 0 }, data: { label: 'Payments-DB', planes: ['WORKLOAD'] } },
+  { id: 'dc', type: 'BOUNDARY', position: { x: 0, y: 0 }, data: { label: 'Datacenter' } },
+  { id: 'app', type: 'BOUNDARY', parentId: 'dc', position: { x: 0, y: 0 }, data: { label: 'App tier' } },
+  { id: 'pay', type: 'BOUNDARY', parentId: 'app', position: { x: 0, y: 0 }, data: { label: 'Payments svc' } },
+  { id: 'db', type: 'BOUNDARY', parentId: 'dc', position: { x: 0, y: 0 }, data: { label: 'Payments-DB', planes: ['WORKLOAD'] } },
 ] as any
 
 const ZONES: Record<string, EffectiveZone> = {

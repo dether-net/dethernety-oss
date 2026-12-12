@@ -3,7 +3,7 @@
   // edits held until Save sends them in one request. The dialog keeps the holder it opened with, whatever the selection
   // does. It closes only clean, or after the prompt: Save & Close closes only once every link was written.
   import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
-  import type { Node } from '@vue-flow/core'
+  import type { CanvasNode as Node } from '@/utils/canvasModel'
   import { useRouter } from 'vue-router'
   import { useFlowStore } from '@/stores/flowStore'
   import { linkReadText, linkSaveBlockedReason, useLinkValuesStore, type ItemEdits } from '@/stores/linkValuesStore'

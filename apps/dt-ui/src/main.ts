@@ -11,10 +11,7 @@ import { timingMark, timingMeasure } from '@/utils/userTiming'
 import { isConfigUnavailable, mountConfigUnavailable } from '@/plugins/configUnavailable'
 
 // CSS imports
-import '@vue-flow/core/dist/style.css'
-import '@vue-flow/core/dist/theme-default.css'
-import '@vue-flow/controls/dist/style.css'
-import '@vue-flow/minimap/dist/style.css'
+import '@xyflow/vue/style.css'
 import '@/styles/main.scss'
 
 const app = createApp({

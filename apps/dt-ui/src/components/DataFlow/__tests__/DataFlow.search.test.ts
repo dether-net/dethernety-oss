@@ -31,28 +31,23 @@ const { nodes, edges, SearchStub, BackgroundStub } = vi.hoisted(() => {
 
 // The holdings views hold the item's Data dialog, whose forms these cases never render.
 vi.mock('@jsonforms/vue-vuetify', () => ({ extendedVuetifyRenderers: [], ControlWrapper: {}, useVuetifyControl: () => ({}) }))
-vi.mock('@vue-flow/core', async () => {
+vi.mock('@xyflow/vue', async () => {
   const { ref: vref } = await import('vue')
-  const noop = () => {}
-  return {
-    VueFlow: { name: 'VueFlow', template: '<div class="vue-flow-stub"><slot /></div>' },
-    MarkerType: { ArrowClosed: 'arrowclosed' },
-    getRectOfNodes: () => ({ x: 0, y: 0, width: 0, height: 0 }),
-    useVueFlow: () => ({
-      onInit: noop, onNodeDrag: noop, onNodeDragStop: noop, onConnect: noop, onNodesChange: noop, onEdgesChange: noop,
-      onNodeDoubleClick: noop, onEdgeDoubleClick: noop,
-      applyNodeChanges: noop, applyEdgeChanges: noop, updateNode: noop,
-      getIntersectingNodes: () => [],
+  const { xyflowModule, flowInstance } = await import('./canvasHarness')
+  return xyflowModule({
+    setupVueFlow: () => flowInstance({
       getNodes: vref(nodes),
       getEdges: vref(edges),
       addSelectedNodes: flow.addSelectedNodes,
       addSelectedEdges: flow.addSelectedEdges,
-      screenToFlowCoordinate: (p: unknown) => p,
       fitView: flow.fitView,
     }),
-  }
+  })
 })
-vi.mock('@vue-flow/controls', () => ({ Controls: { name: 'Controls', template: '<div />' } }))
+vi.mock('vuetify', async importOriginal => ({
+  ...await importOriginal<typeof import('vuetify')>(),
+  useTheme: () => ({ global: { current: { value: { dark: true } } } }),
+}))
 vi.mock('vue-router', () => ({
   useRoute: () => ({ query: {} }),
   useRouter: () => ({ push: vi.fn(), afterEach: vi.fn(() => () => {}), onError: vi.fn(() => () => {}) }),
@@ -84,6 +79,7 @@ vi.mock('@/components/Dialogs/DataFlow/ConfirmEdgeRerouteDialog.vue', () => ({ d
 vi.mock('@/components/Dialogs/Model/ModelDialog.vue', () => ({ default: { template: '<div />' } }))
 
 import DataFlow from '../DataFlow.vue'
+import { framesAs } from './canvasHarness'
 
 const focusSheet = () => document.head.querySelector('style[data-dt-flow-focus]')
 
@@ -234,7 +230,7 @@ describe('DataFlow — the canvas search', () => {
     await nextTick()
     expect(store.setSelectedItem).toHaveBeenCalledWith({ item: nodes[1] })
     expect(flow.addSelectedNodes).toHaveBeenCalledWith([nodes[1]])
-    expect(flow.fitView).toHaveBeenCalledWith({ nodes: ['db'], padding: 0.4, maxZoom: 1.5 })
+    expect(flow.fitView).toHaveBeenCalledWith({ nodes: [{ id: 'db' }], padding: framesAs(0.4), maxZoom: 1.5 })
   })
 
   it('selects a picked flow and frames its two ends', async () => {
@@ -243,7 +239,7 @@ describe('DataFlow — the canvas search', () => {
     await nextTick()
     expect(store.setSelectedItem).toHaveBeenCalledWith({ item: edges[0] })
     expect(flow.addSelectedEdges).toHaveBeenCalledWith([edges[0]])
-    expect(flow.fitView).toHaveBeenCalledWith({ nodes: ['web', 'db'], padding: 0.4, maxZoom: 1.5 })
+    expect(flow.fitView).toHaveBeenCalledWith({ nodes: [{ id: 'web' }, { id: 'db' }], padding: framesAs(0.4), maxZoom: 1.5 })
   })
 
   it('does nothing for a pick no longer on the canvas', async () => {

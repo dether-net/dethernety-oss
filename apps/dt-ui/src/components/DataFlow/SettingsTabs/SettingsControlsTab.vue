@@ -1,6 +1,6 @@
 <script setup lang="ts">
   import { ref, watch } from 'vue'
-  import type { Edge, Node } from '@vue-flow/core'
+  import type { CanvasEdge as Edge, CanvasNode as Node } from '@/utils/canvasModel'
   import { Control, Model } from '@dethernety/dt-core'
   import ControlDialog from '@/components/Dialogs/Control/ControlDialog.vue'
   import ContentSelectDialog from '@/components/Dialogs/Browser/ContentSelectDialog.vue'

@@ -17,18 +17,6 @@ const updateDataItemMock = vi.fn()
 
 class DtUtilsStub {
   handleError = vi.fn()
-  deepMerge(target: any, updates: any) {
-    for (const key in updates) {
-      if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue
-      if (updates[key] && typeof updates[key] === 'object' && !Array.isArray(updates[key])) {
-        target[key] = target[key] || {}
-        this.deepMerge(target[key], updates[key])
-      } else {
-        target[key] = updates[key]
-      }
-    }
-    return target
-  }
 }
 
 vi.mock('@dethernety/dt-core', () => ({
@@ -98,7 +86,7 @@ describe('a data item\'s controls in the store', () => {
   it('leaves an item alone when an element save returns it while the item\'s own save is in flight', async () => {
     const store = useFlowStore()
     store.$patch({
-      nodes: [{ id: 'c1', type: 'PROCESS', position: { x: 1, y: 2 }, parentNode: 'b1', data: { label: 'C', dataItems: ['di-1'] } }] as any,
+      nodes: [{ id: 'c1', type: 'PROCESS', position: { x: 1, y: 2 }, parentId: 'b1', data: { label: 'C', dataItems: ['di-1'] } }] as any,
       dataItems: [item([{ id: 'ctl-1', name: 'Field encryption' }])] as any,
       defaultBoundaryId: 'root',
     })
@@ -123,7 +111,7 @@ describe('a data item\'s controls in the store', () => {
   // A component that handles di-1, and an element save whose answer is held until the test releases it.
   const seedHandler = (store: ReturnType<typeof useFlowStore>, controls: { id: string; name: string }[]) => {
     store.$patch({
-      nodes: [{ id: 'c1', type: 'PROCESS', position: { x: 1, y: 2 }, parentNode: 'b1', data: { label: 'C', dataItems: ['di-1'] } }] as any,
+      nodes: [{ id: 'c1', type: 'PROCESS', position: { x: 1, y: 2 }, parentId: 'b1', data: { label: 'C', dataItems: ['di-1'] } }] as any,
       dataItems: [item(controls)] as any,
       defaultBoundaryId: 'root',
     })
@@ -185,7 +173,7 @@ describe('a data item\'s controls in the store', () => {
   it('applies an element save\'s copy of an item whose own save finished before the element save was sent', async () => {
     const store = useFlowStore()
     store.$patch({
-      nodes: [{ id: 'c1', type: 'PROCESS', position: { x: 1, y: 2 }, parentNode: 'b1', data: { label: 'C', dataItems: ['di-1'] } }] as any,
+      nodes: [{ id: 'c1', type: 'PROCESS', position: { x: 1, y: 2 }, parentId: 'b1', data: { label: 'C', dataItems: ['di-1'] } }] as any,
       dataItems: [item([])] as any,
       defaultBoundaryId: 'root',
     })
@@ -207,7 +195,7 @@ describe('a data item\'s controls in the store', () => {
   ] as const)('leaves an item alone when a save of %s, sent before the item\'s save, answers after it', async (_label, kind) => {
     const store = useFlowStore()
     store.$patch({
-      nodes: [{ id: 'b1', type: 'BOUNDARY', position: { x: 0, y: 0 }, parentNode: '', data: { label: 'B', dataItems: ['di-1'] } }] as any,
+      nodes: [{ id: 'b1', type: 'BOUNDARY', position: { x: 0, y: 0 }, data: { label: 'B', dataItems: ['di-1'] } }] as any,
       edges: [{ id: 'f1', source: 'A', target: 'B', label: 'F', data: { description: '', dataItems: ['di-1'] } }] as any,
       dataItems: [item([{ id: 'ctl-1', name: 'Field encryption' }])] as any,
       defaultBoundaryId: 'root',
@@ -297,7 +285,7 @@ describe('a data item\'s controls in the store', () => {
   it('keeps a data item\'s controls through an edit of the component that handles it', async () => {
     const store = useFlowStore()
     store.$patch({
-      nodes: [{ id: 'c1', type: 'PROCESS', position: { x: 1, y: 2 }, parentNode: 'b1', data: { label: 'C', dataItems: ['di-1'] } }] as any,
+      nodes: [{ id: 'c1', type: 'PROCESS', position: { x: 1, y: 2 }, parentId: 'b1', data: { label: 'C', dataItems: ['di-1'] } }] as any,
       dataItems: [item([{ id: 'ctl-1', name: 'Field encryption' }])] as any,
       defaultBoundaryId: 'root',
     })

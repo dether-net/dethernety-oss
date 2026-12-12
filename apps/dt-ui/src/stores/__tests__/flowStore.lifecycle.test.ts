@@ -13,33 +13,24 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
+import { toRaw } from 'vue'
 
 const handleErrorMock = vi.fn()
 const updateComponentMock = vi.fn()
 const updateBoundaryNodeMock = vi.fn()
 const updateDataFlowMock = vi.fn()
+const deleteComponentMock = vi.fn()
+const deleteBoundaryMock = vi.fn()
+const getDescendantsMock = vi.fn()
 
-// Real recursive deepMerge (mirrors dt-utils): nested objects merge, arrays replace.
 class DtUtilsStub {
   handleError = handleErrorMock
-  deepMerge(target: any, updates: any) {
-    for (const key in updates) {
-      if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue
-      if (updates[key] && typeof updates[key] === 'object' && !Array.isArray(updates[key])) {
-        target[key] = target[key] || {}
-        this.deepMerge(target[key], updates[key])
-      } else {
-        target[key] = updates[key]
-      }
-    }
-    return target
-  }
 }
 
 vi.mock('@dethernety/dt-core', () => ({
-  DtBoundary: class { updateBoundaryNode = updateBoundaryNodeMock },
+  DtBoundary: class { updateBoundaryNode = updateBoundaryNodeMock; deleteBoundary = deleteBoundaryMock; getDescendants = getDescendantsMock },
   DtClass: class {},
-  DtComponent: class { updateComponent = updateComponentMock },
+  DtComponent: class { updateComponent = updateComponentMock; deleteComponent = deleteComponentMock },
   DtControl: class {},
   DtDataflow: class { updateDataFlow = updateDataFlowMock },
   DtDataItem: class {},
@@ -67,7 +58,7 @@ afterEach(() => {
 })
 
 const componentNode = (id: string, dataOver: any = {}) => ({
-  id, type: 'COMPONENT', position: { x: 0, y: 0 }, parentNode: '',
+  id, type: 'COMPONENT', position: { x: 0, y: 0 },
   data: { label: id, description: '', ...dataOver },
 })
 const serverComponent = (id: string, over: any = {}) => ({
@@ -101,6 +92,8 @@ describe('flowStore — updateDataFlow edge rollback / no divergence', () => {
     expect(after.label).toBe('orig')
     expect(after.source).toBe('A')
     expect(after.target).toBe('B')
+    // Reverted as a new edge, not written back into the one that was there.
+    expect(toRaw(after)).not.toBe(toRaw(liveEdge))
     // dt-core was handed a detached clone, not the live reactive edge.
     expect(updateDataFlowMock.mock.calls[0][0].edge).not.toBe(liveEdge)
   })
@@ -183,5 +176,36 @@ describe('flowStore — applyDeferredUpdates loop-flush + surfacing', () => {
     expect(handleErrorMock).toHaveBeenCalledWith(
       expect.objectContaining({ action: 'applyDeferredUpdates' }),
     )
+  })
+})
+
+describe('flowStore — the selection after a delete', () => {
+  const seedRoot = () => {
+    const store = useFlowStore()
+    store.defaultBoundaryId = 'root'
+    store.defaultBoundary = { id: 'root', type: 'BOUNDARY', position: { x: 0, y: 0 }, data: { label: 'Root' } } as any
+    store.nodes = [componentNode('c1'), { id: 'b1', type: 'BOUNDARY', position: { x: 0, y: 0 }, data: { label: 'b1' } }] as any
+    return store
+  }
+
+  it('selects the model\'s root once a component is deleted', async () => {
+    const store = seedRoot()
+    store.setSelectedItem({ item: store.nodes[0] })
+    deleteComponentMock.mockResolvedValue(true)
+
+    expect(await store.deleteComponentNode({ componentId: 'c1' })).toBe(true)
+
+    expect(store.selectedItem).toBe(store.defaultBoundary)
+  })
+
+  it('selects the model\'s root once a boundary is deleted', async () => {
+    const store = seedRoot()
+    store.setSelectedItem({ item: store.nodes[1] })
+    getDescendantsMock.mockResolvedValue({ components: [], securityBoundaries: [] })
+    deleteBoundaryMock.mockResolvedValue(true)
+
+    expect(await store.deleteBoundaryNode({ boundaryId: 'b1' })).toBe(true)
+
+    expect(store.selectedItem).toBe(store.defaultBoundary)
   })
 })

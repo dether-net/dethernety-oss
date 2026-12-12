@@ -1,7 +1,6 @@
 <script setup lang="ts">
-  import { computed, toRefs } from 'vue'
-  import { NodeResizer } from '@vue-flow/node-resizer'
-  import '@vue-flow/node-resizer/dist/style.css'
+  import { computed, toRefs, watch } from 'vue'
+  import { NodeChangeset, NodeResizer, type OnResizeEnd, useInternalNode, useVueFlow } from '@xyflow/vue'
   import { useFlowStore } from '@/stores/flowStore'
   import UnclassifiedPill from '@/components/DataFlow/ClassPicker/UnclassifiedPill.vue'
   import { zonePill, ZONE_LABEL } from '@/utils/zoneColor'
@@ -17,21 +16,36 @@
     },
   })
 
-  interface ResizeDragEvent {
-    params: {
-      width: number
-      height: number
-      x: number
-      y: number
-    }
-  }
-
   const flowStore = useFlowStore()
   const { data } = toRefs(props)
-  const emit = defineEmits(['resize:start'])
+  const emit = defineEmits(['resize:start', 'resize:end'])
 
-  const minWidth = computed(() => data.value.minWidth || 100)
-  const minHeight = computed(() => data.value.minHeight || 100)
+  // In whole pixels, as the canvas measures: a fractional minimum would never equal a measured size.
+  const minWidth = computed(() => Math.ceil(data.value.minWidth || 100))
+  const minHeight = computed(() => Math.ceil(data.value.minHeight || 100))
+
+  // A boundary is drawn at least at its minimum size (what it holds, else 100 × 100): one measured smaller grows on the
+  // canvas, and again whenever its minimum grows. The grown size lands in the store's node (as its width and height)
+  // but is not saved; a resize is what saves a size.
+  const { emits: flowEmits } = useVueFlow()
+  const internalNode = useInternalNode(() => props.id)
+  const measured = computed(() => {
+    const { width, height } = internalNode.value?.measured ?? {}
+    return width && height ? { width, height } : null
+  })
+  // The measured size itself is watched, not only whether there is one: a reload hands the canvas the boundary at its
+  // saved size, smaller than it was drawn, and the boundary stays mounted through it, so only the new measurement says
+  // it must grow again.
+  watch([minWidth, minHeight, () => measured.value?.width, () => measured.value?.height], ([minW, minH]) => {
+    const size = measured.value
+    if (!size) return
+    const width = Math.max(size.width, minW)
+    const height = Math.max(size.height, minH)
+    if (width === size.width && height === size.height) return
+    flowEmits.nodesChange(new NodeChangeset([
+      { id: props.id, type: 'dimensions', setAttributes: true, dimensions: { width, height } },
+    ]))
+  }, { flush: 'post', immediate: true })
   const unclassified = computed(
     () => !data.value.classId && !data.value.representedModelId,
   )
@@ -51,18 +65,21 @@
     return `${label} (declared)`
   })
 
-  const onResizeEnd = (event: ResizeDragEvent) => {
-    flowStore.updateNode({
+  // The final size, and the position within the parent (it moves when resized from the top or the left). Once saved, the
+  // editor is told, as the minimum size of the boundary this one is in may change (resize:end).
+  const onResizeEnd = async ({ params }: OnResizeEnd) => {
+    const saved = await flowStore.updateNode({
       nodeId: props.id,
       updates: {
-        width: event.params.width,
-        height: event.params.height,
+        width: params.width,
+        height: params.height,
         position: {
-          x: event.params.x,
-          y: event.params.y,
+          x: params.x,
+          y: params.y,
         },
       },
     })
+    if (saved) emit('resize:end', props.id)
   }
 
   const onResizeStart = () => {
@@ -84,8 +101,8 @@
     <NodeResizer
       :is-visible="flowStore.editMode"
       :line-style="{ border: '0px' }"
-      :min-height="minHeight || 100"
-      :min-width="minWidth || 100"
+      :min-height="minHeight"
+      :min-width="minWidth"
       @resize-end="onResizeEnd"
       @resize-start="onResizeStart"
     />

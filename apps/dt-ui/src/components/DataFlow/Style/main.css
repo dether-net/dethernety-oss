@@ -11,6 +11,18 @@
   height: 100%;
   font-family: 'JetBrains Mono', monospace;
   background-color: rgb(var(--v-theme-background));
+
+  /* The library's theme picks these by colour mode; the editor keeps the colours it has always drawn with, in either
+     theme. The background stays clear so the theme background above shows through the dot pattern. */
+  --xy-background-color: transparent;
+  --xy-edge-stroke: #b1b1b7;
+  --xy-edge-stroke-selected: #555;
+  --xy-handle-background-color: #555;
+  --xy-handle-border-color: #fff;
+  --xy-selection-background-color: rgba(0, 89, 220, 0.08);
+  --xy-selection-border: 1px dotted rgba(0, 89, 220, 0.8);
+  --xy-controls-button-color: #fffffb;
+  --xy-controls-button-color-hover: #fffffb;
 }
 
 /* Node styles */
@@ -21,6 +33,12 @@
   align-items: center !important;
   justify-content: center !important;
   text-align: center;
+  /* A grab cursor in view mode too, as always (the library shows a pointer there). Its rules sit in `@layer xyflow`,
+     which these unlayered ones outrank whatever the specificity, so grabbing while dragging is restated here. */
+  cursor: grab;
+}
+.vue-flow__node.draggable.dragging {
+  cursor: grabbing;
 }
 
 /* Node label: lifted above the connection handles, with a halo.

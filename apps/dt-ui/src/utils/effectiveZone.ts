@@ -1,10 +1,10 @@
-import type { Node } from '@vue-flow/core'
+import type { CanvasNode as Node } from '@/utils/canvasModel'
 import type { Zone } from '@dethernety/dt-core'
 
 /**
  * The zone a boundary effectively has, after inheritance:
  * a boundary with `zone === null` inherits the nearest ancestor's declared zone.
- * This is pure tree-walking over the Vue-Flow graph — no backend, no analysis.
+ * This is pure tree-walking over the canvas graph — no backend, no analysis.
  */
 export type EffectiveZone = {
   zone: Zone
@@ -19,8 +19,8 @@ export const DEFAULT_ZONE: Zone = 'INTERNAL'
 const MAX_DEPTH = 50
 
 /**
- * Resolve the effective zone of a boundary by walking `node.parentNode`
- * (`'' | null` → the default boundary) up to the nearest node with a non-null
+ * Resolve the effective zone of a boundary by walking `node.parentId`
+ * (none or `''` → the default boundary) up to the nearest node with a non-null
  * `data.zone`. Returns `INTERNAL`/`'default'` when none is found or the walk
  * hits an unhydrated ancestor (a known lazy-canvas display inaccuracy this round).
  *
@@ -49,7 +49,7 @@ export function resolveEffectiveZone(
         : { zone, source: 'inherited', from: currentId }
     }
 
-    const parent = node.parentNode
+    const parent = node.parentId
     currentId = parent == null || parent === '' ? defaultBoundaryId : parent
   }
 

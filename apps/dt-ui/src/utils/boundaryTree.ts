@@ -1,7 +1,7 @@
-import type { Node } from '@vue-flow/core'
+import type { CanvasNode as Node } from '@/utils/canvasModel'
 
 // Pure flat→tree builder for the boundary peer picker. Kept out of the component so the nesting logic
-// is unit-testable without mounting the drawer. No store/gql import — operates on a plain Vue-Flow Node[].
+// is unit-testable without mounting the drawer. No store/gql import — operates on a plain canvas Node[].
 
 export interface BoundaryTreeNode {
   id: string
@@ -25,8 +25,8 @@ export interface FlatBoundaryRow {
 const labelOf = (n: Node): string => ((n.data?.label as string) || n.id)
 
 /**
- * Build the boundary nesting forest from a flat Node[] over `node.parentNode`.
- * - A `parentNode` of `''`, the default root id, a missing id, or a self-reference makes the node a **root**.
+ * Build the boundary nesting forest from a flat Node[] over `node.parentId`.
+ * - No `parentId` (or `''`), the default root id, a missing id, or a self-reference makes the node a **root**.
  * - Cycle-safe: a back-edge that would re-parent an ancestor under its own descendant is treated as a root
  *   (depth-capped walk), so the result is always a finite forest.
  */
@@ -39,7 +39,7 @@ export function buildBoundaryTree(boundaries: Node[], defaultRootId: string): Bo
   // Resolve the in-set parent id: '' / default-root / not-a-boundary → no parent (root).
   const parentIdOf = (id: string): string => {
     const n = byId.get(id)?.node
-    const p = (n?.parentNode as string | undefined) ?? ''
+    const p = n?.parentId ?? ''
     return p === '' || p === defaultRootId || !byId.has(p) ? '' : p
   }
 
@@ -72,10 +72,10 @@ const MAX_ANCESTOR_DEPTH = 50
 
 /**
  * True iff `ancestorId` is a **containment ancestor** of `descendantId` — i.e. walking `descendantId`'s
- * `node.parentNode` chain reaches `ancestorId`. A boundary is **not** its own ancestor (returns false when
+ * `node.parentId` chain reaches `ancestorId`. A boundary is **not** its own ancestor (returns false when
  * the ids are equal). Pure: takes a `getBoundary` lookup (wire it to `flowStore.boundaryById` at the call
- * site) so it stays store-free and unit-testable. Cycle-safe (seen-set + depth cap); a `parentNode` of `''`
- * or null ends the walk (a root). Used by the picker's nested-conduit warning (warn-not-block).
+ * site) so it stays store-free and unit-testable. Cycle-safe (seen-set + depth cap); no `parentId` (or `''`)
+ * ends the walk (a root). Used by the picker's nested-conduit warning (warn-not-block).
  */
 export function isAncestorBoundary(
   ancestorId: string,
@@ -85,12 +85,12 @@ export function isAncestorBoundary(
   if (!ancestorId || !descendantId || ancestorId === descendantId) return false
   const seen = new Set<string>()
   // Start one hop up from the descendant — a node is never its own ancestor.
-  let cur = ((getBoundary(descendantId)?.parentNode as string | undefined) ?? '') || ''
+  let cur = getBoundary(descendantId)?.parentId || ''
   for (let depth = 0; depth < MAX_ANCESTOR_DEPTH; depth++) {
     if (!cur || seen.has(cur)) break
     if (cur === ancestorId) return true
     seen.add(cur)
-    cur = ((getBoundary(cur)?.parentNode as string | undefined) ?? '') || ''
+    cur = getBoundary(cur)?.parentId || ''
   }
   return false
 }

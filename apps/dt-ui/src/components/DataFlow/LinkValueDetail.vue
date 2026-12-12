@@ -3,7 +3,7 @@
   // values from the store and never edits anything itself: each change goes to its owner as the item's next edits, and
   // the owner saves. An edited key overrides the shown value; a healed key is sent even when it equals it.
   import { computed, nextTick, ref, useId } from 'vue'
-  import type { Node } from '@vue-flow/core'
+  import type { CanvasNode as Node } from '@/utils/canvasModel'
   import { codePoints, linkValueAbsent, linkValueIncomplete, normalizeLinkText } from '@dethernety/dt-core/link-fields'
   import type { LinkAttributeContribution } from '@dethernety/dt-core/link-fields'
   import { useFlowStore } from '@/stores/flowStore'

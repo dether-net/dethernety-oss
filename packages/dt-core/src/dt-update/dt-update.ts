@@ -7,7 +7,7 @@
 
 import { gql } from 'graphql-tag'
 import * as Apollo from '@apollo/client'
-import { Node, Edge } from '@vue-flow/core'
+import type { ModelNode, ModelEdge } from '../interfaces/model-graph-interface.js'
 import { DtUtils } from '../dt-utils/dt-utils.js'
 import { Model, Module, Conduit } from '../interfaces/core-types-interface.js'
 import { DtModel } from '../dt-model/dt-model.js'
@@ -808,8 +808,8 @@ export class DtUpdate {
         return
       }
 
-      // Create a Node-like object for updating
-      const boundaryNode: Node = {
+      // Create a ModelNode for updating
+      const boundaryNode: ModelNode = {
         id: this.defaultBoundaryId,
         type: 'SECURITY_BOUNDARY',
         position: {
@@ -1088,7 +1088,7 @@ export class DtUpdate {
       const boundaryId = boundaryData.id
       if (!boundaryId) return
 
-      const boundaryNode: Node = {
+      const boundaryNode: ModelNode = {
         id: boundaryId,
         type: 'SECURITY_BOUNDARY',
         position: {
@@ -1174,11 +1174,11 @@ export class DtUpdate {
   private createBoundary = async (
     boundaryData: any,
     parentBoundaryId: string
-  ): Promise<Node | null> => {
+  ): Promise<ModelNode | null> => {
     try {
       const classId = boundaryData.classData?.id || ''
 
-      const boundaryNode: Node = {
+      const boundaryNode: ModelNode = {
         id: '',
         type: 'SECURITY_BOUNDARY',
         position: {
@@ -1197,9 +1197,7 @@ export class DtUpdate {
       const createdBoundary = await this.dtBoundary.createBoundaryNode({
         newNode: boundaryNode,
         classId,
-        // createBoundaryNode only honours an ARRAY-shaped parentNode; ours is a string,
-        // so the parent must ride in via defaultBoundaryId (same pattern as DtImport) —
-        // passing the model root here would flatten every nested create under it.
+        // The fallback for an empty parentNode: the model root only for a top-level create.
         defaultBoundaryId: parentBoundaryId || this.defaultBoundaryId
       })
 
@@ -1226,7 +1224,7 @@ export class DtUpdate {
           boundaryData.domains !== undefined ||
           boundaryData.planes !== undefined
         if (followUpControls || followUpDataItems.length > 0 || followUpZoning) {
-          const updateNode: Node = {
+          const updateNode: ModelNode = {
             id: createdBoundary.id,
             type: 'SECURITY_BOUNDARY',
             position: { x: boundaryData.positionX || 0, y: boundaryData.positionY || 0 },
@@ -1339,7 +1337,7 @@ export class DtUpdate {
         height: element.dimensionsHeight || 0,
       }
       await this.dtBoundary.updateBoundaryNode({
-        updatedNode: updatedNode as Node,
+        updatedNode,
         defaultBoundaryId: this.defaultBoundaryId,
         baselineConduits: baselineOutbound,
       })
@@ -1399,7 +1397,7 @@ export class DtUpdate {
       const componentId = componentData.id
       if (!componentId) return
 
-      const componentNode: Node = {
+      const componentNode: ModelNode = {
         id: componentId,
         type: componentData.type,
         position: {
@@ -1483,11 +1481,11 @@ export class DtUpdate {
   private createComponent = async (
     componentData: any,
     parentBoundaryId: string
-  ): Promise<Node | null> => {
+  ): Promise<ModelNode | null> => {
     try {
       const classId = componentData.classData?.id || ''
 
-      const componentNode: Node = {
+      const componentNode: ModelNode = {
         id: '',
         type: componentData.type,
         position: {
@@ -1506,9 +1504,7 @@ export class DtUpdate {
       const createdComponent = await this.dtComponent.createComponentNode({
         newNode: componentNode,
         classId,
-        // createComponentNode only honours an ARRAY-shaped parentNode; ours is a string,
-        // so the parent must ride in via defaultBoundaryId (same pattern as DtImport) —
-        // passing the model root here would flatten every nested create under it.
+        // The fallback for an empty parentNode: the model root only for a top-level create.
         defaultBoundaryId: parentBoundaryId || this.defaultBoundaryId
       })
 
@@ -1529,7 +1525,7 @@ export class DtUpdate {
         const followUpControls = resolvedControls && resolvedControls.length > 0 ? resolvedControls : undefined
         const followUpDataItems = this.mapDataItemIds(componentData.dataItemIds)
         if (followUpControls || followUpDataItems.length > 0) {
-          const updateNode: Node = {
+          const updateNode: ModelNode = {
             id: createdComponent.id,
             type: componentData.type,
             position: { x: componentData.positionX || 0, y: componentData.positionY || 0 },
@@ -1619,7 +1615,7 @@ export class DtUpdate {
       const flowId = flowData.id
       if (!flowId) return
 
-      const edge: Edge = {
+      const edge: ModelEdge = {
         id: flowId,
         source: sourceId,
         target: targetId,
@@ -1700,11 +1696,11 @@ export class DtUpdate {
     flowData: any,
     sourceId: string,
     targetId: string
-  ): Promise<Edge | null> => {
+  ): Promise<ModelEdge | null> => {
     try {
       const classId = flowData.classData?.id || ''
 
-      const newEdge: Edge = {
+      const newEdge: ModelEdge = {
         id: '',
         source: sourceId,
         target: targetId,
@@ -1738,7 +1734,7 @@ export class DtUpdate {
         const followUpControls = resolvedControls && resolvedControls.length > 0 ? resolvedControls : undefined
         const followUpDataItems = this.mapDataItemIds(flowData.dataItemIds)
         if (followUpControls || followUpDataItems.length > 0) {
-          const updateEdge: Edge = {
+          const updateEdge: ModelEdge = {
             id: createdFlow.id,
             source: sourceId,
             target: targetId,

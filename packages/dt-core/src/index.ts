@@ -1,4 +1,5 @@
 export * from './interfaces/core-types-interface.js'
+export type { ModelNode, ModelEdge, ModelNodeEdit, ModelEdgeEdit } from './interfaces/model-graph-interface.js'
 export * from './dt-utils/dt-utils.js'
 export * from './dt-utils/flat-keys.js'
 export * from './dt-utils/link-delta.js'
@@ -8,7 +9,7 @@ export * from './dt-link-values/dt-link-values.js'
 export * from './dt-model/dt-model.js'
 export * from './dt-component/dt-component.js'
 export * from './dt-boundary/dt-boundary.js'
-// Pure determination engine — exported directly (not via dt-boundary.ts) to keep it free of Vue-Flow/Apollo.
+// Pure determination engine — exported directly (not via dt-boundary.ts) to keep it free of Apollo.
 export * from './dt-boundary/zone-determination.js'
 // Pure operation determination, exported directly for the same reason.
 export * from './dt-operation/operation-determination.js'

@@ -11,8 +11,39 @@
  * is all that is needed; nothing has to be marked absent explicitly.
  */
 
+import { toRaw } from 'vue'
+
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value)
+
+/**
+ * `updates` merged into `element`, as a new object: the optimistic merge, and the fold of edits queued for one element.
+ *
+ * The rules are DtUtils.deepMerge's: own enumerable keys only, `__proto__` / `constructor` / `prototype` skipped; a
+ * non-array object in `updates` merges into what the element holds there (an own object, an array or a class instance
+ * included, else a new plain object); anything else (an array, null, undefined, a primitive) replaces it. Unlike
+ * deepMerge it writes nothing: each object along a merged path is copied (an array as an array, an instance with its
+ * prototype), and everything else is shared with `element`, which is left as it was.
+ */
+export function mergeEdit<T extends object>(element: T, updates: object): T {
+  const copy = (value: any): any =>
+    Array.isArray(value) ? Object.assign([], value) : Object.assign(Object.create(Object.getPrototypeOf(value)), value)
+  const merge = (target: any, patch: any): any => {
+    const out = copy(target)
+    for (const key of Object.keys(patch)) {
+      if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue
+      const value = patch[key]
+      if (value && typeof value === 'object' && !Array.isArray(value)) {
+        const existing = Object.hasOwn(target, key) ? target[key] : undefined
+        out[key] = merge(existing && typeof existing === 'object' ? existing : {}, value)
+      } else {
+        out[key] = value
+      }
+    }
+    return out
+  }
+  return merge(toRaw(element), toRaw(updates))
+}
 
 /**
  * The leaf paths an edit names, as segment lists.
@@ -24,7 +55,7 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> =>
  * into `data.conduits.0.justification` and rebuild a partial array from it.
  *
  * PRESENCE IS THE TEST, NOT TRUTH. `zone: null` clears a zone, `crownJewel: false` un-marks a crown
- * jewel, and `parentNode: ''` relocates a node to the root boundary. All three are real edits and a
+ * jewel, and `parentId: ''` relocates a node to the root boundary. All three are real edits and a
  * truthiness test drops all three.
  *
  * AN OBJECT WITH NO KEYS NAMES NOTHING. It contributes no path rather than standing for its whole

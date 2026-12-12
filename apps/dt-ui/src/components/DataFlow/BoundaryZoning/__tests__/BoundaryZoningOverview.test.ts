@@ -8,11 +8,11 @@ import type { EffectiveZone } from '@/utils/effectiveZone'
 // Edge has an unclassified descendant → smart-expand should open it; Datacenter's only child is classified →
 // smart-expand should fold it.
 const NODES: any[] = [
-  { id: 'b1', type: 'BOUNDARY', parentNode: '', data: { label: 'Datacenter', zone: 'INTERNAL', planes: [], conduits: [{ peerId: 'x', direction: 'OUTBOUND' }] } },
-  { id: 'b2', type: 'BOUNDARY', parentNode: 'b1', data: { label: 'App tier', zone: null, planes: ['WORKLOAD'] } },
-  { id: 'b3', type: 'BOUNDARY', parentNode: '', data: { label: 'Lonely', zone: null } },
-  { id: 'b4', type: 'BOUNDARY', parentNode: '', data: { label: 'Edge', zone: null } },
-  { id: 'b5', type: 'BOUNDARY', parentNode: 'b4', data: { label: 'Edge pod', zone: null } },
+  { id: 'b1', type: 'BOUNDARY', data: { label: 'Datacenter', zone: 'INTERNAL', planes: [], conduits: [{ peerId: 'x', direction: 'OUTBOUND' }] } },
+  { id: 'b2', type: 'BOUNDARY', parentId: 'b1', data: { label: 'App tier', zone: null, planes: ['WORKLOAD'] } },
+  { id: 'b3', type: 'BOUNDARY', data: { label: 'Lonely', zone: null } },
+  { id: 'b4', type: 'BOUNDARY', data: { label: 'Edge', zone: null } },
+  { id: 'b5', type: 'BOUNDARY', parentId: 'b4', data: { label: 'Edge pod', zone: null } },
 ]
 const EZ: Record<string, EffectiveZone> = {
   b1: { zone: 'INTERNAL', source: 'declared' },

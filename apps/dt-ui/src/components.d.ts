@@ -47,7 +47,6 @@ declare module 'vue' {
     DataDialog: typeof import('./components/Dialogs/DataFlow/DataDialog.vue')['default']
     DataFlow: typeof import('./components/DataFlow/DataFlow.vue')['default']
     DataFlowBackground: typeof import('./components/DataFlow/DataFlowBackground.vue')['default']
-    DataFlowEdge: typeof import('./components/DataFlow/Nodes/DataFlowEdge.vue')['default']
     DataItemEditor: typeof import('./components/Dialogs/DataFlow/DataItemEditor.vue')['default']
     DefendTechniqueDialog: typeof import('./components/Dialogs/Mitre/DefendTechniqueDialog.vue')['default']
     DescriptionCell: typeof import('./components/DataFlow/SettingsTabs/DescriptionCell.vue')['default']

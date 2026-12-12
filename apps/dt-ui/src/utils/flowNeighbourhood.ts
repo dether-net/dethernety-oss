@@ -1,4 +1,4 @@
-import type { Edge, Node } from '@vue-flow/core'
+import type { CanvasEdge as Edge, CanvasNode as Node } from '@/utils/canvasModel'
 import type { CanvasSearchResult } from './flowSearch'
 
 /** The node types a data flow can start or end at. Boundaries hold components; they are not one end of a flow. */

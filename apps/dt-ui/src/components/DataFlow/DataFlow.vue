@@ -1,16 +1,22 @@
 <script setup lang="ts">
-  import { computed, nextTick, onBeforeUnmount, onMounted, ref, useAttrs, watch, Teleport } from 'vue'
-  import { Controls } from '@vue-flow/controls'
+  import { computed, nextTick, onBeforeUnmount, onMounted, ref, toRaw, useAttrs, watch, Teleport } from 'vue'
+  import { useTheme } from 'vuetify'
   import {
-    Connection,
-    Edge,
-    getRectOfNodes,
+    type Connection,
+    ConnectionMode,
+    Controls,
+    EdgeChangeset,
     MarkerType,
-    type Node,
-    useVueFlow,
+    NodeChangeset,
+    type OnBeforeDelete,
+    type PaddingWithUnit,
+    type Rect,
+    setupVueFlow,
     VueFlow,
-  } from '@vue-flow/core'
+  } from '@xyflow/vue'
+  import type { CanvasEdge as Edge, CanvasNode as Node } from '@/utils/canvasModel'
   import { getId, getNewName, nodeTypes, useDragAndDrop } from '@/utils/dataFlowUtils'
+  import { isKeyMove } from '@/utils/nodeMoves'
   import { BACK_FOCUS, resolveBackLink, resolveDataLink, resolveEditorLink, resolveHoldingsLink } from '@/utils/editorLink'
   import type { BackLink, DataLinkRequest, EditorLinkTarget, HoldingsView, SettingsTab } from '@/utils/editorLink'
   import { FLOW_ARROW_IN, FLOW_ARROW_OUT, neighbourhood, neighbourhoodCss, searchCss } from '@/utils/flowNeighbourhood'
@@ -18,7 +24,7 @@
   import CanvasSearch from '@/components/DataFlow/CanvasSearch.vue'
   import { useRoute, useRouter } from 'vue-router'
 
-  import { useFlowStore, crownJewelClass } from '@/stores/flowStore'
+  import { useFlowStore } from '@/stores/flowStore'
   import DataFlowBackground from '@/components/DataFlow/DataFlowBackground.vue'
   import ProcessNode from '@/components/DataFlow/Nodes/ProcessNode.vue'
   import StoreNode from '@/components/DataFlow/Nodes/StoreNode.vue'
@@ -38,41 +44,50 @@
     color: string;
   }
 
-  interface NodeWithComputedPosition extends Node {
-    computedPosition?: {
-      x: number;
-      y: number;
-    };
+  /** What a palette drag would drop: the node it would make, by its type and the area it would take. */
+  interface DropGhost {
+    id: string
+    type: string
+    rect: Rect
   }
+
+  // A fit-view padding that frames as the editor always has. The padding was a fraction: the framed nodes were scaled to
+  // the viewport divided by (1 + fraction). The canvas library reads a number as pixels, so the same frame is given as
+  // the share of the viewport each side keeps free.
+  const fitPadding = (fraction: number): PaddingWithUnit => `${((1 - 1 / (1 + fraction)) / 2) * 100}%`
+  // The whole model, and one element or a flow's two ends.
+  const MODEL_FIT_PADDING = fitPadding(0.1)
+  const ELEMENT_FIT_PADDING = fitPadding(0.4)
 
   const showNodeDeleteDialog = ref(false)
   const showEdgeDeleteDialog = ref(false)
-  const newNodePosition = ref<{ x: number; y: number } | null>(null)
-  const newNodeType = ref<string>('')
   const openSettings = ref(false)
   // Id of the most recently drag-dropped / connected element. SettingsWindow uses this to swap trash → "Discard new".
   const freshlyCreatedId = ref<string | null>(null)
 
+  // This component renders the flow, so it sets the flow's store up: the instance here, the <VueFlow> below and the
+  // palette's drag and drop (useDragAndDrop) all share it.
   const {
     onNodeDrag,
     onNodeDragStop,
     getIntersectingNodes,
-    updateNode,
+    getInternalNode,
+    getNodesBounds,
     onInit,
     onConnect,
-    onNodesChange,
-    onEdgesChange,
-    applyNodeChanges,
     onNodeDoubleClick,
     onEdgeDoubleClick,
-    applyEdgeChanges,
     getNodes,
     getEdges,
     addSelectedNodes,
     addSelectedEdges,
-    screenToFlowCoordinate,
+    screenToFlowPosition,
     fitView,
-  } = useVueFlow()
+  } = setupVueFlow<Node, Edge>()
+
+  // The canvas takes the app's light or dark theme, never the system's.
+  const theme = useTheme()
+  const colorMode = computed(() => (theme.global.current.value.dark ? 'dark' : 'light'))
 
   const {
     onDragOver,
@@ -159,9 +174,17 @@
   const flowStore = useFlowStore()
   const attrs = useAttrs()
 
-  const getChildNodes = (node: Node) => getNodes.value.filter(n => n.parentNode === node.id)
+  // A node's children, as the store holds them: the canvas's own list takes a store write only once it draws again, so
+  // a node just moved into a boundary would not be among the boundary's children yet.
+  const getChildNodes = (node: { id: string }): Node[] => flowStore.nodes.filter((n: Node) => n.parentId === node.id)
 
   const selectedItem = computed(() => flowStore.selectedItem)
+  // The delete dialogs name the selection: a flow by its label, a node by the name it keeps in `data`.
+  const selectedLabel = computed(() => {
+    const item = selectedItem.value as { label?: unknown, data?: { label?: unknown } } | null
+    const label = item?.label ?? item?.data?.label
+    return label == null ? '' : String(label)
+  })
 
   // The selection's neighbourhood: a component's flows in and out and the components at their other ends, or a flow's
   // two ends. The rest of the canvas dims (`.dt-flow-focus` in main.css). The lit elements are named by `data-id` in a
@@ -229,14 +252,16 @@
     focusStyle = null
   })
 
-  // Selects a resolved element in the store (which the settings panel reads) and in vue-flow (which draws the
+  // Selects a resolved element in the store (which the settings panel reads) and on the canvas (which draws the
   // selection; outside a Shift multi-select this clears any other), then frames it: a node on itself, a flow on its two
   // ends. The default boundary is no canvas node, so it is only selected, as a click on the empty canvas does.
   const selectAndFrame = (target: EditorLinkTarget) => {
     flowStore.setSelectedItem({ item: target.item })
     if (target.kind === 'node') addSelectedNodes(getNodes.value.filter(n => n.id === target.item.id))
     if (target.kind === 'edge') addSelectedEdges(getEdges.value.filter(e => e.id === target.item.id))
-    if (target.focusNodeIds.length) fitView({ nodes: target.focusNodeIds, padding: 0.4, maxZoom: 1.5 })
+    if (target.focusNodeIds.length) {
+      fitView({ nodes: target.focusNodeIds.map(id => ({ id })), padding: ELEMENT_FIT_PADDING, maxZoom: 1.5 })
+    }
   }
 
   const onSearchPick = (result: CanvasSearchResult) => {
@@ -250,7 +275,7 @@
   flowStore.fetchMitreAttackTactics()
 
   // Load a model's data, then frame it with fitView before revealing the canvas.
-  // The setTimeout gives vue-flow a beat to measure the freshly-mounted nodes so
+  // The setTimeout gives the canvas a beat to measure the freshly-mounted nodes so
   // fitView centers on real dimensions rather than zero-sized placeholders.
   const loadAndFrame = async (model: string) => {
     isCanvasLoading.value = true
@@ -262,7 +287,7 @@
     } finally {
       await nextTick()
       setTimeout(() => {
-        fitView()
+        fitView({ padding: MODEL_FIT_PADDING })
         // One attempt, on the first load of the linked model: a failed or overtaken load does not leave it for later.
         if (!linkApplied && model === linkedModelId) {
           linkApplied = true
@@ -446,37 +471,50 @@
   // utility functions
   
   // Get all descendant nodes (children, grandchildren, etc.) recursively
-  const getAllDescendantNodes = (node: Node): Node[] => {
+  const getAllDescendantNodes = (node: { id: string }): Node[] => {
     const directChildren = getChildNodes(node)
     const allDescendants: Node[] = [...directChildren]
-    
+
     for (const child of directChildren) {
       // Recursively get descendants of each child
       const childDescendants = getAllDescendantNodes(child)
       allDescendants.push(...childDescendants)
     }
-    
+
     return allDescendants
   }
+  // A node's size: the one it was given, else the one the canvas measured.
+  const sizeOf = (node: Node) => {
+    const measured = getInternalNode(node.id)?.measured
+    return { width: node.width || measured?.width || 0, height: node.height || measured?.height || 0 }
+  }
+  // Where a node is on the canvas: its position within its parents, added up.
+  const absolutePosition = (node: Node) => getInternalNode(node.id)?.internals.positionAbsolute ?? node.position
   const findInnermostBoundary = (boundaries: Node[]): Node | null => {
     return boundaries.reduce((innermost: Node | null, boundary: Node) => {
-      // Use width/height properties directly from Vue Flow Node
-      const boundaryWidth = boundary.width || (boundary as any).dimensions?.width || 0
-      const boundaryHeight = boundary.height || (boundary as any).dimensions?.height || 0
+      const { width: boundaryWidth, height: boundaryHeight } = sizeOf(boundary)
       const area = boundaryWidth * boundaryHeight
-      
+
       if (!innermost) return boundary
-      
-      const innermostWidth = innermost.width || (innermost as any).dimensions?.width || 0
-      const innermostHeight = innermost.height || (innermost as any).dimensions?.height || 0
+
+      const { width: innermostWidth, height: innermostHeight } = sizeOf(innermost)
       const innermostArea = innermostWidth * innermostHeight
-      
+
       return area < innermostArea ? boundary : innermost
     }, null)
   }
 
-  const findIntersectingBoundary = (node: Node) => {
-    const intersections = getIntersectingNodes(node, false)
+  // The area a palette drop of `type` at `at` takes: the node's size, centred on the pointer.
+  const dropRect = (type: string, at: { x: number, y: number }): Rect => {
+    const width = nodeTypes[type]?.width || 100
+    const height = nodeTypes[type]?.height || 100
+    return { x: at.x - width / 2, y: at.y - height / 2, width, height }
+  }
+
+  // The boundary a node, or what a palette drag would drop, falls inside: the innermost one that holds it whole. A
+  // boundary still being created has no id the server knows yet, so nothing goes into it.
+  const findIntersectingBoundary = (node: Node | DropGhost) => {
+    const intersections = getIntersectingNodes('rect' in node ? node.rect : node, false)
     const intersectionIds = intersections.map(intersection => intersection.id)
 
     // Get all descendant nodes of the current node (if it's a boundary with children)
@@ -487,6 +525,7 @@
       return boundaryNode.type === 'BOUNDARY' && 
              intersectionIds.includes(boundaryNode.id) &&
              boundaryNode.id !== node.id &&
+             !flowStore.isPendingNode(boundaryNode.id) &&
              !descendantNodeIds.includes(boundaryNode.id) // Don't include descendant boundaries as potential parents
     })
 
@@ -494,10 +533,8 @@
       const innermostBoundary = findInnermostBoundary(containingBoundaries)
       if (innermostBoundary) {
         // Get dimensions consistently
-        const nodeWidth = node.width || (node as any).dimensions?.width || 0
-        const nodeHeight = node.height || (node as any).dimensions?.height || 0
-        const boundaryWidth = innermostBoundary.width || (innermostBoundary as any).dimensions?.width || 0
-        const boundaryHeight = innermostBoundary.height || (innermostBoundary as any).dimensions?.height || 0
+        const { width: nodeWidth, height: nodeHeight } = 'rect' in node ? node.rect : sizeOf(node)
+        const { width: boundaryWidth, height: boundaryHeight } = sizeOf(innermostBoundary)
         
         // For non-boundary nodes, always assign the parent
         // For boundary nodes, only assign if the dropped boundary can fit within the potential parent
@@ -530,10 +567,14 @@
     return null
   }
 
+  // The size a boundary needs to hold its children, with a 10px margin. One that holds nothing has no minimum of its own
+  // (null: the default applies). A node still being created is not counted: its create may fail, and once it answers
+  // the boundary the node is in is saved again (onNodeDrop).
   const getMinDimensions = (boundary: Node) => {
-    const childNodes = getChildNodes(boundary)
-    const childNodesRect = getRectOfNodes(childNodes)
-    const boundaryPos = (boundary as NodeWithComputedPosition).computedPosition || boundary.position
+    const childNodes = getChildNodes(boundary).filter(child => !flowStore.isPendingNode(child.id))
+    if (!childNodes.length) return { minWidth: null, minHeight: null }
+    const childNodesRect = getNodesBounds(childNodes)
+    const boundaryPos = absolutePosition(boundary)
     const minWidth = childNodesRect.width + (childNodesRect.x - boundaryPos.x) + 10
     const minHeight = childNodesRect.height + (childNodesRect.y - boundaryPos.y) + 10
 
@@ -543,48 +584,121 @@
     }
   }
 
-  const setParentBoundary = (node: Node) => {
-    const intersectingBoundary = findIntersectingBoundary(node)
+  // Drag feedback: the boundary a drag would drop into is marked `intersecting`; every other node keeps its own class
+  // (crown-jewel or none). The mark rides the nodes handed to the canvas (canvasNodes), never the store's nodes or the
+  // canvas's own state: the canvas takes its nodes again on every store write, and a drag writes the store every frame.
+  const intersectingId = ref<string | null>(null)
+  const markIntersecting = (boundaryId: string | null = null) => { intersectingId.value = boundaryId }
+  const canvasNodes = computed(() => {
+    const id = intersectingId.value
+    return id
+      ? flowStore.nodes.map(n => (n.id === id ? { ...toRaw(n), class: n.class ? `${n.class} intersecting` : 'intersecting' } : n))
+      : flowStore.nodes
+  })
+  // A palette drag that ends, dropped or not, leaves no mark behind.
+  watch(draggedType, type => { if (!type) markIntersecting() })
 
-    for (const n of getNodes.value) {
-      updateNode(n.id, { class: crownJewelClass(n.data) ?? '' })
+  // Saves the size a boundary needs to hold its children, as the store holds them now, when it differs from the
+  // boundary's minimum. A throw (the canvas measuring a node it no longer holds) leaves the boundary as it was, and says
+  // so.
+  const saveMinimum = (boundaryId: string) => {
+    const boundary: Node | undefined = flowStore.getNodeById({ nodeId: boundaryId })
+    if (!boundary) return
+    try {
+      const { minWidth, minHeight } = getMinDimensions(boundary)
+      if ((boundary.data?.minWidth ?? null) === minWidth && (boundary.data?.minHeight ?? null) === minHeight) return
+      void flowStore.updateNode({ nodeId: boundary.id, updates: { data: { minWidth, minHeight } } })
+    } catch (error) {
+      console.error('Saving a boundary\'s minimum size failed:', error)
+      snackBar.value = { show: true, message: 'The boundary\'s size could not be saved.', color: 'error' }
     }
+  }
 
-    if ( intersectingBoundary ) {
-      const nodePos = (node as NodeWithComputedPosition).computedPosition || node.position
-      const boundaryPos = (intersectingBoundary as NodeWithComputedPosition).computedPosition || intersectingBoundary.position
-      flowStore.updateNode({
+  // Starts the save of a moved node where it now is: in the innermost boundary that holds it, else at the root. Returns
+  // the boundaries the move changes the minimum of (the one it is in and the one it left) and whether the save
+  // succeeded: a failed move puts the node back. A throw before the store takes the move leaves the node where it was
+  // moved, unsaved, and says so.
+  const saveNodeMove = (node: Node): { boundaries: string[], saved: Promise<boolean> } => {
+    const failed = (error: unknown) => {
+      console.error('Saving a move failed:', error)
+      snackBar.value = { show: true, message: 'The move could not be saved.', color: 'error' }
+      return false
+    }
+    try {
+      const boundary = findIntersectingBoundary(node)
+      const nodePos = absolutePosition(node)
+      const boundaryPos = boundary ? absolutePosition(boundary) : { x: 0, y: 0 }
+      const saved = flowStore.updateNode({
         nodeId: node.id,
         updates: {
-          parentNode: intersectingBoundary.id,
-          position: {
-            x: nodePos.x - boundaryPos.x,
-            y: nodePos.y - boundaryPos.y,
-          },
+          parentId: boundary?.id ?? '',
+          position: { x: nodePos.x - boundaryPos.x, y: nodePos.y - boundaryPos.y },
         },
       })
-      const { minWidth, minHeight } = getMinDimensions(intersectingBoundary)
-      flowStore.updateNode({
-        nodeId: intersectingBoundary.id,
-        updates: {
-          data: {
-            minWidth,
-            minHeight,
-          },
-        },
-      })
-    } else {
-      const nodePos = (node as NodeWithComputedPosition).computedPosition || node.position
-      flowStore.updateNode({
-        nodeId: node.id,
-        updates: {
-          parentNode: '',
-          position: {
-            x: nodePos.x,
-            y: nodePos.y,
-          },
-        },
-      })
+      return { boundaries: [boundary?.id, node.parentId].filter((id): id is string => !!id), saved: saved.catch(failed) }
+    } catch (error) {
+      return { boundaries: [], saved: Promise.resolve(failed(error)) }
+    }
+  }
+
+  // Saves moved nodes, from a drop or the arrow keys, then the minimum of each boundary they entered or left, once, after
+  // every move has answered, counting only the moves saved. `leaving`: the model is about to be cleared, so the
+  // minimums are saved at once, from the moves as the store already shows them.
+  const saveMoves = async (moved: Node[], leaving = false) => {
+    markIntersecting()
+    const moves = moved.map(saveNodeMove)
+    const saved = leaving ? undefined : await Promise.all(moves.map(move => move.saved))
+    const boundaries = new Set(moves.flatMap((move, i) => (!saved || saved[i] ? move.boundaries : [])))
+    for (const id of boundaries) saveMinimum(id)
+  }
+
+  // Arrow keys move the selected nodes a step at a time (isKeyMove). The moves are saved as a drop is, once the keys have
+  // rested for KEY_MOVE_SAVE_DELAY, or at once when the editor is left. A drag's last change is a key move too; the drop
+  // that follows it at once takes its nodes off this list, and saves them itself. A node moved while it was being
+  // created is noted under its temporary id, and found under the id its create gave it.
+  const KEY_MOVE_SAVE_DELAY = 500
+  const keyMoved = new Set<string>()
+  let keyMoveTimer: ReturnType<typeof setTimeout> | undefined
+  const takeKeyMoved = (): Node[] => {
+    clearTimeout(keyMoveTimer)
+    keyMoveTimer = undefined
+    const ids = new Set([...keyMoved].map(id => flowStore.getRealNodeId(id)))
+    keyMoved.clear()
+    return [...ids].map(id => flowStore.getNodeById({ nodeId: id }) as Node | undefined).filter((node): node is Node => !!node)
+  }
+  const saveKeyMoves = () => {
+    const moved = takeKeyMoved()
+    if (moved.length) void saveMoves(moved)
+  }
+  // The editor is left or another model opened: the moves are saved now, with the minimums they change, before the
+  // model is cleared.
+  const flushKeyMovesBeforeLeave = () => {
+    const moved = takeKeyMoved()
+    if (moved.length) void saveMoves(moved, true)
+  }
+  const noteKeyMoves = (changes: NodeChangeset<Node>) => {
+    const moved = changes.getByType('position').filter(isKeyMove)
+    if (!moved.length) return
+    for (const change of moved) keyMoved.add(change.id)
+    clearTimeout(keyMoveTimer)
+    keyMoveTimer = setTimeout(saveKeyMoves, KEY_MOVE_SAVE_DELAY)
+  }
+  onBeforeUnmount(() => clearTimeout(keyMoveTimer))
+
+  // A node created in a boundary counts among its children once the canvas has measured it: the boundary's minimum is
+  // saved then (node id → boundary id).
+  const awaitingMeasure = new Map<string, string>()
+  const saveMinimumOnceMeasured = (node: Node) => {
+    if (!node.parentId) return
+    if (getInternalNode(node.id)?.measured?.width) saveMinimum(node.parentId)
+    else awaitingMeasure.set(node.id, node.parentId)
+  }
+  const noteMeasured = (changes: NodeChangeset<Node>) => {
+    for (const change of changes.getByType('dimensions')) {
+      const boundaryId = awaitingMeasure.get(change.id)
+      if (!boundaryId) continue
+      awaitingMeasure.delete(change.id)
+      saveMinimum(boundaryId)
     }
   }
 
@@ -601,95 +715,89 @@
     }
   })
 
-  onEdgesChange(async changes => {
-    const nextChanges = []
-    let defaultBoundaryDeleteAttempted = false
+  // The canvas runs controlled (:nodes, :edges): it draws what the store holds and reports each change here, and the
+  // store applies it. A remove is never applied here: the delete key goes through onBeforeDelete, and the store
+  // deletes once a dialog confirms.
+  const onEdgesChange = (changes: EdgeChangeset<Edge>) => {
+    flowStore.applyEdgeChanges(new EdgeChangeset(changes.toArray().filter(change => change.type !== 'remove')))
+  }
 
-    for (const change of changes) {
-      if (change.type === 'remove') {
-        if (change.id === flowStore.defaultBoundary?.id) {
-          defaultBoundaryDeleteAttempted = true
-          continue
-        }
-        showEdgeDeleteDialog.value = true
-      } else {
-        nextChanges.push(change)
+  // A boundary resized from its top or left moves; the canvas library would move its children back, so that they keep
+  // their place on the canvas. Here they keep their place in the boundary and move with it, as they always have: their
+  // positions are relative to it, and a resize saves the boundary alone.
+  //
+  // The arrow keys move every selected node, a boundary and its children alike, and a child moves with its boundary
+  // anyway: a child's own key move is dropped when an ancestor moves in the same changeset, as a drag does not move it
+  // either.
+  const onNodesChange = (changes: NodeChangeset<Node>) => {
+    const resizing = new Set(changes.getByType('dimensions').filter(change => change.resizing).map(change => change.id))
+    const moving = new Set(changes.getByType('position').map(change => change.id))
+    const ancestorMoves = (id: string): boolean => {
+      for (let parentId = getInternalNode(id)?.parentId; parentId; parentId = getInternalNode(parentId)?.parentId) {
+        if (moving.has(parentId)) return true
       }
+      return false
     }
+    const kept = changes.toArray().filter(change => {
+      if (change.type === 'remove') return false
+      if (change.type !== 'position') return true
+      if (isKeyMove(change) && ancestorMoves(change.id)) return false
+      if (!resizing.size) return true
+      const parentId = getInternalNode(change.id)?.parentId
+      return !parentId || !resizing.has(parentId)
+    })
+    const changeset = new NodeChangeset(kept)
+    flowStore.applyNodeChanges(changeset)
+    noteKeyMoves(changeset)
+    noteMeasured(changeset)
+  }
 
-    if (defaultBoundaryDeleteAttempted) {
-      snackBar.value = { show: true, message: 'Cannot delete the default boundary.', color: 'warning' }
+  // The delete key deletes nothing itself. It asks to delete the selected nodes and flows (with a node's children and
+  // flows); a node's delete, or else a flow's, is confirmed in its dialog and done by the store, for the selected
+  // element. (The default boundary is no canvas node, so the key never reaches it.)
+  const onBeforeDelete: OnBeforeDelete<Node, Edge> = async ({ nodes, edges }) => {
+    if (nodes.length) {
+      showNodeDeleteDialog.value = true
+      showEdgeDeleteDialog.value = false
+    } else if (edges.length) {
+      showEdgeDeleteDialog.value = true
     }
-
-    applyEdgeChanges(nextChanges)
-  })
+    return false
+  }
 
   onNodeDoubleClick(() => { openSettings.value = true })
   onEdgeDoubleClick(() => { openSettings.value = true })
   // The one leave guard: an open link view with unsaved values is asked first, and the model is cleared only once the
-  // leave goes ahead.
-  useLinkLeaveGuard(() => { flowStore.resetStore() })
-
-  onNodesChange(async changes => {
-    const nextChanges = []
-    let defaultBoundaryDeleteAttempted = false
-
-    for (const change of changes) {
-      if (change.type === 'remove') {
-        if (change.id === flowStore.defaultBoundary?.id) {
-          defaultBoundaryDeleteAttempted = true
-          continue
-        }
-        showNodeDeleteDialog.value = true
-        showEdgeDeleteDialog.value = false
-      } else {
-        nextChanges.push(change)
-      }
-    }
-
-    if (defaultBoundaryDeleteAttempted) {
-      snackBar.value = { show: true, message: 'Cannot delete the default boundary.', color: 'warning' }
-    }
-
-    applyNodeChanges(nextChanges)
+  // leave goes ahead. Arrow-key moves not yet saved are saved first, with the minimums of the boundaries they change.
+  useLinkLeaveGuard(() => {
+    flushKeyMovesBeforeLeave()
+    awaitingMeasure.clear()
+    flowStore.resetStore()
   })
 
-  onNodeDrag(({ node: draggedNode }: { node: Node }) => {
+  onNodeDrag(({ node: draggedNode }) => {
     if (selectedItem.value?.id !== draggedNode.id) {
       flowStore.setSelectedItem({ item: draggedNode })
     }
-    const intersectingBoundary = findIntersectingBoundary(draggedNode)
-
-    for (const node of getNodes.value) {
-      updateNode(node.id, { class: crownJewelClass(node.data) ?? '' })
-    }
-
-    if (intersectingBoundary) {
-      updateNode(intersectingBoundary.id, { class: 'intersecting' })
-    } else {
-      for (const node of getNodes.value) {
-        updateNode(node.id, { class: crownJewelClass(node.data) ?? '' })
-      }
-    }
+    markIntersecting(findIntersectingBoundary(draggedNode)?.id ?? null)
   })
 
-  onNodeDragStop(({ node: draggedNode }: { node: Node }) => {
-    setParentBoundary(draggedNode)
+  // A drag moves the grabbed node and every other selected node with it: each is saved, then the boundaries they entered
+  // and left.
+  onNodeDragStop(({ node: draggedNode, nodes: draggedNodes }) => {
+    const moved = draggedNodes?.length ? draggedNodes : [draggedNode]
+    const dropped = new Set(moved.map(node => flowStore.getRealNodeId(node.id)))
+    for (const id of keyMoved) if (dropped.has(flowStore.getRealNodeId(id))) keyMoved.delete(id)
+    void saveMoves(moved)
   })
 
-  const onBoundaryResize = (boundaryId: string) => {
-    const boundaryNode = getNodes.value.find(node => node.id === boundaryId)
-    if (!boundaryNode) return
-    const { minWidth, minHeight } = getMinDimensions(boundaryNode)
-    flowStore.updateNode({
-      nodeId: boundaryId,
-      updates: {
-        data: {
-          minWidth,
-          minHeight,
-        },
-      },
-    })
+  // As a resize starts, the boundary's minimum is brought up to date from its children, so the resize cannot cut through
+  // one, whatever left it stale (a minimum save that failed, say).
+  const onBoundaryResize = (boundaryId: string) => saveMinimum(boundaryId)
+  // A boundary's saved resize changes the minimum of the boundary it is in.
+  const onBoundaryResized = (boundaryId: string) => {
+    const parentId = flowStore.getNodeById({ nodeId: boundaryId })?.parentId
+    if (parentId) saveMinimum(parentId)
   }
 
   onConnect((connection: Connection) => {
@@ -721,50 +829,37 @@
   })
 
   const onNodeDrop = (type: string, position: { x: number; y: number }) => {
-    newNodeType.value = type
-    newNodePosition.value = position
     const nodeId = getId()
 
-    const newNode = {
+    // Created in the boundary it falls in, as the drag over the canvas marked it, with its position within it.
+    const rect = dropRect(type, position)
+    const { width, height } = rect
+    const parent = findIntersectingBoundary({ id: nodeId, type, rect })
+    markIntersecting()
+    const parentPos = parent ? absolutePosition(parent) : { x: 0, y: 0 }
+    const newNode: Node = {
       id: nodeId,
       type,
-      position: {
-        x: position.x - nodeTypes[type].width / 2,
-        y: position.y - nodeTypes[type].height / 2,
-      },
+      position: { x: rect.x - parentPos.x, y: rect.y - parentPos.y },
+      ...(parent ? { parentId: parent.id } : {}),
       data: {
         label: getNewName({
           baseName: `New ${nodeTypes[type].displayName}`,
-          // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-          // @ts-ignore - Complex type inference issue with flowStore.nodes
           existingNames: flowStore.nodes.map((node: Node) => (node.data?.label as string) || ''),
         }),
         description: `New ${type}`,
       },
-      width: nodeTypes[type].width,
-      height: nodeTypes[type].height,
-      parentNode: '',
+      width,
+      height,
     }
 
     const onNodeCreated = (createdNode: Node | null) => {
       if (!createdNode) return
       freshlyCreatedId.value = createdNode.id
-      // 300 ms wait gives vue-flow enough time to settle the new node's computedPosition
-      // before findIntersectingBoundary inspects it. A single nextTick was racy and
-      // intermittently mis-assigned (or missed) the parent boundary on drop.
-      setTimeout(() => {
-        try {
-          const node = getNodes.value.find(n => n.id === createdNode.id)
-          if (node) {
-            setParentBoundary(node)
-          }
-        } catch (error) {
-          console.warn('Error setting parent boundary:', error)
-          for (const node of getNodes.value) {
-            updateNode(node.id, { class: crownJewelClass(node.data) ?? '' })
-          }
-        }
-      }, 300)
+      // Counted in the boundary it is in now, as the store holds it: the user may have moved it while it was being
+      // created, or deleted it.
+      const current: Node | undefined = flowStore.getNodeById({ nodeId: createdNode.id })
+      if (current) saveMinimumOnceMeasured(current)
       openSettings.value = true
     }
 
@@ -780,11 +875,14 @@
     // 'true', and the dialog could never reopen.
     showNodeDeleteDialog.value = false
     if (!selectedItem.value) return
-    if (selectedItem.value.type === 'BOUNDARY') {
-      flowStore.deleteBoundaryNode({ boundaryId: selectedItem.value.id })
-    } else {
-      flowStore.deleteComponentNode({ componentId: selectedItem.value.id })
-    }
+    const { id, type, parentId } = selectedItem.value as Node
+    const deleted = type === 'BOUNDARY'
+      ? flowStore.deleteBoundaryNode({ boundaryId: id })
+      : flowStore.deleteComponentNode({ componentId: id })
+    // The boundary the node was in needs room for it no more, and takes a deleted boundary's children in its place: the
+    // store moves them up before it deletes the boundary, so even a delete that fails may have changed it. A minimum
+    // that did not change is not saved. A delete that throws has said so already (the store reports it).
+    void deleted.catch(() => false).finally(() => { if (parentId) saveMinimum(parentId) })
     flowStore.setSelectedItem({ item: null })
   }
 
@@ -815,7 +913,8 @@
   const rerouteNewTarget = computed(() => nodeLabelById(pendingReroute.value?.connection.target))
   const rerouteEdgeLabel = computed(() => (pendingReroute.value?.edge.label as string) ?? '')
 
-  const onEdgeUpdate = ({ edge, connection }: { edge: Edge, connection: Connection }) => {
+  // An edge's end dragged to another handle: the reroute is confirmed in its dialog before it is saved.
+  const onReconnect = ({ edge, connection }: { edge: Edge, connection: Connection }) => {
     if (edge.source === connection.source
         && edge.target === connection.target
         && edge.sourceHandle === connection.sourceHandle
@@ -846,8 +945,8 @@
   const onRerouteCanceled = () => {
     showRerouteDialog.value = false
     pendingReroute.value = null
-    // Force vue-flow to re-bind from flowStore.edges so the visual endpoint snaps back to the prior position.
-    flowStore.edges = [...flowStore.edges]
+    // The edge is drawn at its prior ends.
+    flowStore.redrawEdges()
   }
 
   const onPaneClick = () => {
@@ -868,6 +967,8 @@
     holdingsLink.value = null
     holdingsLanding = false
     showHoldings.value = false
+    flushKeyMovesBeforeLeave()
+    awaitingMeasure.clear()
     flowStore.resetStore()
     loadAndFrame(updatedModelId)
     flowStore.fetchControls()
@@ -919,41 +1020,12 @@
 
     if (!draggedType.value) return
 
-    const position = {
-      x: event.clientX,
-      y: event.clientY,
-    }
-    const flowPosition = screenToFlowCoordinate(position)
+    const flowPosition = screenToFlowPosition({ x: event.clientX, y: event.clientY })
 
-    const nodeWidth = nodeTypes[draggedType.value]?.width || 100
-    const nodeHeight = nodeTypes[draggedType.value]?.height || 100
+    // The node the drop would make, where onNodeDrop places it.
+    const ghost: DropGhost = { id: 'temp-ghost-node', type: draggedType.value, rect: dropRect(draggedType.value, flowPosition) }
 
-    const tempNode = {
-      id: 'temp-ghost-node',
-      type: draggedType.value,
-      position: {
-        x: flowPosition.x - nodeWidth / 2,
-        y: flowPosition.y - nodeHeight / 2,
-      },
-      dimensions: {
-        width: nodeWidth,
-        height: nodeHeight,
-      },
-      computedPosition: {
-        x: flowPosition.x - nodeWidth / 2,
-        y: flowPosition.y - nodeHeight / 2,
-      },
-    }
-
-    for (const node of getNodes.value) {
-      updateNode(node.id, { class: crownJewelClass(node.data) ?? '' })
-    }
-
-    const intersectingBoundary = findIntersectingBoundary(tempNode)
-
-    if (intersectingBoundary) {
-      updateNode(intersectingBoundary.id, { class: 'intersecting' })
-    }
+    markIntersecting(findIntersectingBoundary(ghost)?.id ?? null)
   }
 
   // Dropping an element from the palette is a deliberate edit, so on a locked canvas it turns edit mode on and says so,
@@ -965,7 +1037,7 @@
     if ((event.target as Element | null)?.closest?.('.sidebar-container')) return
     if (!flowStore.editMode) {
       if (!draggedType.value) return
-      flowStore.editMode = true
+      flowStore.setEditMode(true)
       snackBar.value = { show: true, message: 'Edit mode is on. Click the padlock to lock the canvas again.', color: 'info' }
     }
     onDrop(event, onNodeDrop)
@@ -973,10 +1045,7 @@
 
   const handleDragLeave = () => {
     onDragLeave()
-
-    for (const node of getNodes.value) {
-      updateNode(node.id, { class: crownJewelClass(node.data) ?? '' })
-    }
+    markIntersecting()
   }
 
   const redirectToIssue = () => {
@@ -989,28 +1058,39 @@
   <!-- eslint-disable vue/no-lone-template -->
   <!-- eslint-disable vue/v-on-event-hyphenation -->
   <div ref="flowRoot" class="data-flow-root dnd-flow" tabindex="-1" v-bind="attrs" @drop="onCanvasDrop">
+    <!-- Controlled: the canvas draws flowStore's nodes (with the drag mark, canvasNodes) and edges and reports changes
+         to the handlers. Loose connection mode: the nodes' handles have no source/target type, and flows join any two
+         of them. The viewport does not pan by itself to a node that takes keyboard focus or to a selection box's edge:
+         the editor behaves as it always has. The attribution panel is hidden; 1.x drew none. -->
     <VueFlow
-      :apply-default="false"
+      :auto-pan-on-node-focus="false"
+      :auto-pan-on-selection="false"
       class="vue-flow"
       :class="{ 'dt-flow-focus': canvasCss !== '' }"
-      :connection-line-options="{ markerEnd: 'arrowclosed' }"
+      :connection-line-marker-end="MarkerType.ArrowClosed"
+      :connection-mode="ConnectionMode.Loose"
       :default-viewport="{ zoom: 1.5 }"
       :delete-key-code="flowStore.editMode ? 'Backspace' : null"
       :edges="flowStore.edges"
-      :edges-updatable="flowStore.editMode"
+      :edges-reconnectable="flowStore.editMode"
       :elevate-edges-on-select="true"
+      :force-color-mode="colorMode"
       :max-zoom="4"
       :min-zoom="0.2"
-      :nodes="flowStore.nodes"
+      :nodes="canvasNodes"
       :nodes-connectable="flowStore.editMode"
       :nodes-draggable="flowStore.editMode"
+      :on-before-delete="onBeforeDelete"
+      :pro-options="{ hideAttribution: true }"
       @dragleave="handleDragLeave"
       @dragover="handleDragOver"
       @edge-click="onEdgeClick"
-      @edge-update="onEdgeUpdate"
+      @edges-change="onEdgesChange"
       @keydown.esc="openSettings = false"
       @node-click="onNodeClick"
+      @nodes-change="onNodesChange"
       @pane-click="onPaneClick"
+      @reconnect="onReconnect"
     >
       <DataFlowBackground
         :freshlyCreatedId="freshlyCreatedId"
@@ -1057,14 +1137,16 @@
       </template>
 
       <template #node-BOUNDARY="props">
-        <BoundaryNode :id="props.id" :data="props.data" @resize:start="onBoundaryResize" />
+        <BoundaryNode :id="props.id" :data="props.data" @resize:end="onBoundaryResized" @resize:start="onBoundaryResize" />
       </template>
 
-      <!-- Zoom in, zoom out and fit view. Vue Flow's own interactivity lock is hidden: the rail's edit lock
+      <!-- Zoom in, zoom out and fit view, in a row. Vue Flow's own interactivity lock is hidden: the rail's edit lock
            (flowStore.editMode) is the one lock. Vue Flow's would unlock dragging and connecting in view mode,
            and lock selecting, which nothing turns back on. -->
       <Controls
         class="controls"
+        :fit-view-options="{ padding: MODEL_FIT_PADDING }"
+        orientation="horizontal"
         position="bottom-right"
         :show-interactive="false"
       />
@@ -1118,14 +1200,14 @@
   <Teleport to="body">
     <ConfirmDeleteDialog
       v-if="showEdgeDeleteDialog"
-      :message="`Are you sure you want to delete the edge ${selectedItem?.label ?? ''}?`"
+      :message="`Are you sure you want to delete the edge ${selectedLabel}?`"
       :show="showEdgeDeleteDialog"
       @delete:canceled="showEdgeDeleteDialog = false"
       @delete:confirmed="onEdgeDelete"
     />
     <ConfirmDeleteDialog
       v-if="showNodeDeleteDialog"
-      :message="`Are you sure you want to delete the node ${selectedItem?.label ?? ''}?`"
+      :message="`Are you sure you want to delete the node ${selectedLabel}?`"
       :show="showNodeDeleteDialog"
       @delete:canceled="showNodeDeleteDialog = false"
       @delete:confirmed="onNodeDelete"

@@ -3,7 +3,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
-import type { Edge, Node } from '@vue-flow/core'
+import type { CanvasEdge as Edge, CanvasNode as Node } from '@/utils/canvasModel'
 import CanvasSearch from '../CanvasSearch.vue'
 import type { CanvasSearchResult } from '@/utils/flowSearch'
 
@@ -14,7 +14,7 @@ import type { CanvasSearchResult } from '@/utils/flowSearch'
 
 const node = (id: string, type: string, label: string): Node => ({ id, type, position: { x: 0, y: 0 }, data: { label } })
 const nodes = [node('web', 'PROCESS', 'Web server'), node('db', 'STORE', 'Web cache'), node('dmz', 'BOUNDARY', 'DMZ')]
-const edges: Edge[] = [{ id: 'f1', source: 'web', target: 'db', label: 'Cache write' }]
+const edges: Edge[] = [{ id: 'f1', source: 'web', target: 'db', label: 'Cache write', data: {} }]
 
 const fieldFocus = vi.fn()
 // The text field as far as the search uses it: the query, the focus state, the close icon's slot and focus().

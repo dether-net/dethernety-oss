@@ -1,6 +1,6 @@
 <script setup lang="ts">
   import { ref, computed, nextTick, watch } from 'vue'
-  import type { Edge, Node } from '@vue-flow/core'
+  import type { CanvasEdge as Edge, CanvasNode as Node } from '@/utils/canvasModel'
   import {
     Class, Exposure,
     type DispositionMutationResult,
@@ -27,7 +27,7 @@
   import ConfirmDeleteDialog from '@/components/Dialogs/General/ConfirmDeleteDialog.vue'
   import IssueDialog from '@/components/Dialogs/Issues/IssueDialog.vue'
 
-  // Props. `selectedItem` is the host element the exposures belong to — a vue-flow
+  // Props. `selectedItem` is the host element the exposures belong to — a canvas
   // Node/Edge (the SettingsWindow canvas selection) OR a minimal { id, data: { label } }
   // shape (e.g. a Data entity opened from DataDialog). Only `.id` (element id, used as
   // the supersede/create target) and `.data?.label` (display name) are read.

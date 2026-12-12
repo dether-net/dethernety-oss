@@ -1,13 +1,13 @@
 import { describe, it, expect } from 'vitest'
-import type { Edge, Node } from '@vue-flow/core'
+import type { CanvasEdge as Edge, CanvasNode as Node } from '@/utils/canvasModel'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import {
   isSettingsTabShown, linkValuesLocation, resolveBackLink, resolveDataLink, resolveEditorLink, resolveHoldingsLink,
   SETTINGS_TABS,
 } from '../editorLink'
 
-const node = (id: string, type: string, parentNode = '', dataItems: string[] = []): Node =>
-  ({ id, type, position: { x: 0, y: 0 }, data: { label: id, dataItems }, parentNode }) as Node
+const node = (id: string, type: string, parentId = '', dataItems: string[] = []): Node =>
+  ({ id, type, position: { x: 0, y: 0 }, data: { label: id, dataItems }, parentId }) as Node
 const edge = (id: string, source: string, target: string): Edge => ({ id, source, target }) as Edge
 
 const ROOT = node('root', 'BOUNDARY')

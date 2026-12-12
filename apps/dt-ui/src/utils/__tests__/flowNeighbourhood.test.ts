@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest'
-import type { Edge, Node } from '@vue-flow/core'
+import type { CanvasEdge as Edge, CanvasNode as Node } from '@/utils/canvasModel'
 import { FLOW_ARROW_IN, FLOW_ARROW_OUT, neighbourhood, neighbourhoodCss, searchCss } from '../flowNeighbourhood'
 
 const node = (id: string, type: string): Node => ({ id, type, position: { x: 0, y: 0 }, data: { label: id } })
-const edge = (id: string, source: string, target: string): Edge => ({ id, source, target })
+const edge = (id: string, source: string, target: string): Edge => ({ id, source, target, data: {} })
 
 // web → api → db, client → web, api ↔ cache (a flow each way), web inside the dmz boundary
 const nodes = [

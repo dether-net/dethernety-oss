@@ -1,6 +1,6 @@
 <script setup lang="ts">
   import { computed, ref, shallowRef, watch, nextTick, onMounted, onUnmounted } from 'vue'
-  import type { Edge, Node } from '@vue-flow/core'
+  import type { CanvasEdge as Edge, CanvasNode as Node } from '@/utils/canvasModel'
   import { useFlowStore } from '@/stores/flowStore'
   import { useRouter } from 'vue-router'
   import { Class, Control, Exposure, Model } from '@dethernety/dt-core'
@@ -535,6 +535,13 @@
   const pendingRemoveDataItemIds = ref<string[]>([])
   const pendingRemovalProposedValue = ref<string[]>([])
 
+  // The ticked ids the Data and Controls tables show, as a copy of the element's list. A cancelled removal makes a new
+  // copy of the same list, which the table re-binds to, ticking again the row it unticked; the element is the store's
+  // and is not written here.
+  const rebind = ref(0)
+  const selectedDataItemIds = computed<string[]>(() => (rebind.value, [...(selectedItem.value?.data?.dataItems || [])]))
+  const selectedControlIds = computed<string[]>(() => (rebind.value, [...(selectedItem.value?.data?.controls || [])]))
+
   const updateSelectedDataItemIds = (value: string[]) => {
     if (!selectedItem.value?.data) return
     const currentIds: string[] = selectedItem.value.data.dataItems || []
@@ -607,9 +614,7 @@
     pendingRemoveControlIds.value = []
     pendingRemovalProposedValue.value = []
     // Force the data-table to re-bind from props so the unchecked row's checkbox restores.
-    if (selectedItem.value?.data) {
-      selectedItem.value.data.controls = [...(selectedItem.value.data.controls || [])]
-    }
+    rebind.value++
   }
 
   const onRemoveDataItemConfirmed = () => {
@@ -625,9 +630,7 @@
     showRemoveDataItemDialog.value = false
     pendingRemoveDataItemIds.value = []
     pendingRemovalProposedValue.value = []
-    if (selectedItem.value?.data) {
-      selectedItem.value.data.dataItems = [...(selectedItem.value.data.dataItems || [])]
-    }
+    rebind.value++
   }
 
   const updateSelectedControls = (value: Control[]) => {
@@ -1305,7 +1308,7 @@
             <v-tabs-window-item value="data">
               <SettingsDataTab
                 :request="dataRequest"
-                :selectedDataItemIds="selectedItem?.data?.dataItems || []"
+                :selectedDataItemIds="selectedDataItemIds"
                 :selectedItem="selectedItem"
                 @request-applied="onDataRequestApplied"
                 @update:selectedDataItemIds="updateSelectedDataItemIds"
@@ -1318,7 +1321,7 @@
             <v-tabs-window-item value="controls">
               <SettingsControlsTab
                 :controls="controls"
-                :selectedControlIds="selectedItem?.data?.controls || []"
+                :selectedControlIds="selectedControlIds"
                 :selectedItem="selectedItem"
                 @update:addControls="updateSelectedControls"
                 @update:selectedControlIds="updateSelectedControlIds"
@@ -1469,7 +1472,7 @@
   />
   <ConfirmDeleteDialog
     v-if="showEdgeDeleteDialog"
-    :message="`Are you sure you want to delete this Edge: ${selectedItem?.label ?? ''}?`"
+    :message="`Are you sure you want to delete this Edge: ${(selectedItem as Edge | null)?.label ?? ''}?`"
     :show="showEdgeDeleteDialog"
     @delete:canceled="showEdgeDeleteDialog = false"
     @delete:confirmed="onEdgeDelete"

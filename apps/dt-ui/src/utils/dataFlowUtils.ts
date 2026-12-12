@@ -1,5 +1,5 @@
 // useDnD.ts
-import { useVueFlow } from '@vue-flow/core'
+import { useVueFlow } from '@xyflow/vue'
 import { Ref, ref, watch } from 'vue'
 import { unflattenFlatKeys } from '@dethernety/dt-core'
 
@@ -52,7 +52,8 @@ export const nodeTypes: Record<string, NodeType> = {
 export function useDragAndDrop () {
   const { draggedType, isDragOver, isDragging } = state
 
-  const { screenToFlowCoordinate } = useVueFlow()
+  // Resolves the flow of the editor that calls it: DataFlow.vue sets one up, and the palette sits inside it.
+  const { screenToFlowPosition } = useVueFlow()
 
   watch(isDragging, (dragging: boolean) => {
     document.body.style.userSelect = dragging ? 'none' : ''
@@ -108,7 +109,7 @@ export function useDragAndDrop () {
 
     if (!draggedType.value) return
 
-    const position = screenToFlowCoordinate({
+    const position = screenToFlowPosition({
       x: event.clientX,
       y: event.clientY,
     })
