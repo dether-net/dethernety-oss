@@ -205,7 +205,7 @@ jobs:
       # pushed an untagged digest, which nothing references.
       - name: Build the amd64 image locally for the proxy check
         if: matrix.arch == 'amd64'
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: Dockerfile.production
@@ -240,7 +240,7 @@ jobs:
       # architecture has its own scope, so the two legs do not overwrite each other's cache.
       - name: Build, and push by digest when publishing
         id: build
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: Dockerfile.production
@@ -556,7 +556,7 @@ jobs:
       # run, for the reason given on the platform image's build step.
       - name: Build and push
         id: build
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: apps/byodt-console/Dockerfile
