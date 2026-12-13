@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto'
 import type { ApolloClient } from '@apollo/client'
 import { DtModule } from '@dethernety/dt-core'
 import { canonicalJson } from '../utils/canonical-json.js'
-import { checkPlatformChanges, exportPlatformPrints, MODEL_PUSH_FIELDS } from '../utils/platform-baseline.js'
+import { checkPlatformChanges, exportPlatformPrints, linkValuesUnread, MODEL_PUSH_FIELDS } from '../utils/platform-baseline.js'
 import { waiverKeyState } from '../utils/gates.js'
 import { computeContentHash, localChangeStatus, readSyncJson } from '../utils/sync-utils.js'
 import { platformModelOf } from '../triage/model.js'
@@ -43,6 +43,8 @@ const BASELINE_REFUSED: Record<string, string> = {
 export async function platformChangeRefusal(dir: string, modelId: string, client: ApolloClient): Promise<OpenRefusal | null> {
   const live = await exportPlatformPrints(client, modelId)
   if (!live) return new OpenRefusal('platform_unread', 'the platform model could not be read to check it for changes since your last pull or push: try again')
+  // Unread, they would compare as changed everywhere, and a pull would not help while the read keeps failing.
+  if (linkValuesUnread(live)) return new OpenRefusal('platform_unread', 'the holding details on the platform model could not be read to check them for changes since your last pull or push: try again')
   const check = await checkPlatformChanges(dir, modelId, live, { includeAdded: true, scope: { fields: MODEL_PUSH_FIELDS } })
   if (!check.refusal) return null
   const data = check.refusal.data as { baseline?: string; changes_total?: number; changes?: unknown[] }

@@ -16,7 +16,7 @@ describe('the save entry', () => {
   it('round-trips every field the server writes', () => {
     const e = entry({
       folder: { id: 'f-1' }, landed: 'partial', ids_moved: [['c-1', 'p-1']], control_creating: { fact: 'f-fw', key: 'k-fw' }, refused_save_id: 'save-0', acknowledged_by: 't-9',
-      outcome: { status: 'refused', code: 'PLATFORM_CHANGED_SINCE_SYNC', model_id: 'm-1', refusal: refusal(['@model', 'c-1']), edits_seen: { count: 1, items: [{ id: 'c-2', fields: ['attributes'] }] }, deletions_counted: 2, clears: { sent: 1, not_landed: 0 }, gate_failed: ['minimum_structure'], controls: { supported: 1, awaiting: 2, unknown: 0, failed: 3 } },
+      outcome: { status: 'refused', code: 'PLATFORM_CHANGED_SINCE_SYNC', model_id: 'm-1', refusal: refusal(['@model', 'c-1']), edits_seen: { count: 1, items: [{ id: 'c-2', fields: ['attributes', 'link_values'] }] }, deletions_counted: 2, clears: { sent: 1, not_landed: 0 }, gate_failed: ['minimum_structure'], controls: { supported: 1, awaiting: 2, unknown: 0, failed: 3 } },
     })
     expect(readEntry(entryBody(e))).toEqual(e)
   })
@@ -56,7 +56,7 @@ describe('the save entry', () => {
     const ids = (n: number, len: number) => Array.from({ length: n }, (_, i) => `${String(i).padStart(6, '0')}${'x'.repeat(len - 6)}`)
     const full = { model_id: 'p'.repeat(256), folder: { id: 'f'.repeat(256) }, deletions_digest: 'b'.repeat(16), payload_print: 'c'.repeat(64), control_creating: { fact: 'f'.repeat(256), key: 'k'.repeat(256) }, refused_save_id: 's'.repeat(64), acknowledged_by: 't'.repeat(64) }
     const counts = { supported: Number.MAX_SAFE_INTEGER, awaiting: Number.MAX_SAFE_INTEGER, unknown: Number.MAX_SAFE_INTEGER, failed: Number.MAX_SAFE_INTEGER }
-    const fields = ['properties', 'structure', 'layout', 'controls', 'data_items', 'attributes', 'item_attributes'] as const
+    const fields = ['properties', 'structure', 'layout', 'controls', 'data_items', 'attributes', 'asset_context', 'item_attributes', 'link_values'] as const
     const cases: Array<[string, Partial<SaveEntry>]> = [
       ['500 edits of 256-character ids, every field class', { ...full, outcome: { status: 'saved', code: 'saved', edits_seen: { count: 500, items: ids(500, 256).map((id) => ({ id, fields: [...fields] })) }, controls: counts } }],
       ['a refusal at its byte bound, of one-character ids', { ...full, outcome: { status: 'refused', code: 'PLATFORM_CHANGED_SINCE_SYNC', refusal: refusal(Array.from({ length: 40_960 }, (_, i) => String.fromCharCode(97 + (i % 26)) + (i >= 26 ? String(i) : '')).filter((id) => id.length <= 4).slice(0, 40_000)) } }],

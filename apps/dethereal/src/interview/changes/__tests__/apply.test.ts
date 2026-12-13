@@ -131,6 +131,73 @@ describe('flows and data items', () => {
   })
 })
 
+describe('values on holder links', () => {
+  const HIGH = { dtx_example_level: 'high' }
+  const LOW = { dtx_example_level: 'low' }
+  /** c-api carries d-card and d-keep, b-app carries d-card, each link with its values. */
+  const linked = () => files({
+    'structure.json': { defaultBoundary: { id: 'b-root', name: 'Shop', components: [], boundaries: [{
+      id: 'b-app', name: 'App', positionX: 50, positionY: 50, dimensionsWidth: 250, dimensionsHeight: 250, boundaries: [],
+      dataItemIds: ['d-card'], dataItemLinkValues: { 'd-card': HIGH },
+      components: [{ id: 'c-api', name: 'API', type: 'PROCESS', positionX: 50, positionY: 50, dataItemIds: ['d-card', 'd-keep'], dataItemLinkValues: { 'd-card': HIGH, 'd-keep': LOW } }],
+    }, { id: 'b-db', name: 'DB zone', positionX: 400, positionY: 50, dimensionsWidth: 250, dimensionsHeight: 250, components: [], boundaries: [] }] } },
+    'data-items.json': { dataItems: [{ id: 'd-card', name: 'Card' }, { id: 'd-keep', name: 'Keep' }] },
+  })
+  const app = (r: ReturnType<typeof run>) => written(r, 'structure.json').defaultBoundary.boundaries[0]
+
+  it('an upsert of a holder, and its move to another boundary, keep its values', () => {
+    const renamed = run([part('c-api', { name: 'Gateway', description: 'Edge API' })], { files: linked() })
+    expect(app(renamed).components[0].dataItemLinkValues).toEqual({ 'd-card': HIGH, 'd-keep': LOW })
+    const moved = run([part('c-api', { parent: 'b-db' })], { files: linked() })
+    expect(written(moved, 'structure.json').defaultBoundary.boundaries[1].components[0].dataItemLinkValues).toEqual({ 'd-card': HIGH, 'd-keep': LOW })
+    const boundary = run([{ op: 'element.upsert', id: 'b-app', kind: 'boundary', name: 'Application' }], { files: linked() })
+    expect(app(boundary).dataItemLinkValues).toEqual({ 'd-card': HIGH })
+  })
+
+  it('carried_by that drops a carrier drops the values on that link, and the field when none are left', () => {
+    const r = run([{ op: 'data_item.upsert', id: 'd-card', name: 'Card', carried_by: ['b-app'] }], { files: linked() })
+    expect(app(r).components[0].dataItemIds).toEqual(['d-keep'])
+    expect(app(r).components[0].dataItemLinkValues).toEqual({ 'd-keep': LOW })
+    expect(app(r).dataItemLinkValues).toEqual({ 'd-card': HIGH })
+    const none = run([{ op: 'data_item.upsert', id: 'd-card', name: 'Card', carried_by: ['c-api'] }], { files: linked() })
+    expect(app(none).dataItemIds).toEqual([])
+    expect(app(none)).not.toHaveProperty('dataItemLinkValues')
+  })
+
+  it('carried_by that adds a carrier leaves every value as it is', () => {
+    const r = run([{ op: 'data_item.upsert', id: 'd-keep', name: 'Keep', carried_by: ['c-api', 'b-app'] }], { files: linked() })
+    expect(app(r).dataItemIds).toEqual(['d-card', 'd-keep'])
+    expect(app(r).dataItemLinkValues).toEqual({ 'd-card': HIGH })
+    expect(app(r).components[0].dataItemLinkValues).toEqual({ 'd-card': HIGH, 'd-keep': LOW })
+  })
+
+  it('carried_by that adds a carrier clears values left over on it for the item, so none rides onto the new link', () => {
+    const f = linked()
+    const st = JSON.parse(f.get('structure.json')!.toString())
+    st.defaultBoundary.boundaries[0].dataItemLinkValues = { 'd-card': HIGH, 'd-keep': HIGH }
+    f.set('structure.json', J(st))
+    const r = run([{ op: 'data_item.upsert', id: 'd-keep', name: 'Keep', carried_by: ['c-api', 'b-app'] }], { files: f })
+    expect(app(r).dataItemIds).toEqual(['d-card', 'd-keep'])
+    expect(app(r).dataItemLinkValues).toEqual({ 'd-card': HIGH })
+    expect(app(r).components[0].dataItemLinkValues).toEqual({ 'd-card': HIGH, 'd-keep': LOW })
+  })
+
+  it('removing a data item drops its values from every holder, a link-less leftover included', () => {
+    const f = linked()
+    const st = JSON.parse(f.get('structure.json')!.toString())
+    st.defaultBoundary.boundaries[1].dataItemLinkValues = { 'd-card': HIGH }
+    f.set('structure.json', J(st))
+    const r = run([{ op: 'data_item.remove', id: 'd-card' }], { files: f })
+    expect(app(r).components[0].dataItemLinkValues).toEqual({ 'd-keep': LOW })
+    expect(app(r)).not.toHaveProperty('dataItemLinkValues')
+    expect(written(r, 'structure.json').defaultBoundary.boundaries[1]).not.toHaveProperty('dataItemLinkValues')
+  })
+
+  it('an op can carry no link values: the interview never writes them', () => {
+    expect(refused(() => run([part('c-api', { dataItemLinkValues: { 'd-card': LOW } })], { files: linked() }))[0]!.code).toBe('op_invalid')
+  })
+})
+
 describe('removals cascade', () => {
   const withFlow = () => {
     const r = run([part('c-db'), { op: 'flow.upsert', id: 'f-1', name: 'Q', source: 'c-api', target: 'c-db' }])

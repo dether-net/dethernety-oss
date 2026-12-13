@@ -103,7 +103,7 @@ The Push Flow Reference holds the detail of the after-push steps: the summaries 
 1. **Execute:** first push → `mcp__plugin_dethereal_dethereal__import_model` with `directory_path`. Update → `mcp__plugin_dethereal_dethereal__update_model` with `directory_path` and `delete_orphaned: true`. The server compares the platform model with the record of the last pull or push before it writes anything, local files included, and refuses with `PLATFORM_CHANGED_SINCE_SYNC` when they differ. Never export the platform model to compare it yourself. A refusal with `control_errors` is handled as Control references says, before anything else.
 2. **Platform changes.** The refusal's `data` holds `baseline` (`verified`, `missing`, `legacy` or `unverifiable`), `revision`, `changes_total`, `changed_ids` (every changed id) and `changes` (the detail of the first 500: `id`, `kind`, `name`, `change`, `fields`). Show them as a table, grouped:
    - **added on the platform** (`added_on_platform`) — the push DELETES these;
-   - **changed on the platform** (`modified`) — content first (`properties`, `structure`, `controls`, `data_items`, `attributes`, `item_attributes`, `asset_context`), then the elements whose only change is `layout`, together on one line;
+   - **changed on the platform** (`modified`) — content first (`properties`, `structure`, `controls`, `data_items`, `link_values`, `attributes`, `item_attributes`, `asset_context`), then the elements whose only change is `layout`, together on one line;
    - **deleted on the platform** (`deleted_on_platform`) — the push creates them again;
    - `@model` is the model itself.
 

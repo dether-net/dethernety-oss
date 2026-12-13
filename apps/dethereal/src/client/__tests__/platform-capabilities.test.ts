@@ -4,7 +4,7 @@
  * nothing, so the tool's own request reports it as it would have.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { clearPlatformCapabilityCache, missingPlatformCapability } from '../platform-capabilities.js'
+import { clearPlatformCapabilityCache, lacksLinkValues, missingPlatformCapability } from '../platform-capabilities.js'
 
 const clientAnswering = (query: () => Promise<unknown>) => ({ query: vi.fn(query) }) as any
 
@@ -72,6 +72,32 @@ describe('missingPlatformCapability', () => {
     })
     for (const failure of [new Error('fetch failed'), unauthenticated, Object.assign(new Error('Bad gateway'), { bodyText: '<html>' })]) {
       expect(await missingPlatformCapability(clientAnswering(async () => { throw failure }), 'https://p.example')).toBeUndefined()
+    }
+  })
+})
+
+describe('lacksLinkValues', () => {
+  const noField = 'Cannot query field "linkValues" on type "Query".'
+
+  it('is true only for a refusal at validation, by its wording or by its code under masking', async () => {
+    const plain = Object.assign(new Error(noField), { errors: [{ message: noField }] })
+    const masked = Object.assign(new Error('Internal server error'), {
+      errors: [{ message: 'Internal server error', extensions: { code: 'GRAPHQL_VALIDATION_FAILED' } }],
+    })
+    for (const failure of [plain, masked]) {
+      expect(await lacksLinkValues(clientAnswering(async () => { throw failure }))).toBe(true)
+    }
+  })
+
+  it('is false for an answer, the empty model id refused as the query runs, and a request that failed', async () => {
+    const running = Object.assign(new Error('Internal server error'), {
+      errors: [{ message: 'The model id and the holder id must be 1 to 255 characters', extensions: { code: 'BAD_REQUEST' } }],
+    })
+    expect(await lacksLinkValues(clientAnswering(async () => ({ data: { linkValues: [] } })))).toBe(false)
+    for (const failure of [running, new Error('fetch failed')]) {
+      const client = clientAnswering(async () => { throw failure })
+      expect(await lacksLinkValues(client)).toBe(false)
+      expect(client.query.mock.calls[0][0].fetchPolicy).toBe('no-cache')
     }
   })
 })

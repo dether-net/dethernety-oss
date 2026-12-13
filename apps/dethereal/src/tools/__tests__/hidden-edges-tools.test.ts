@@ -531,6 +531,13 @@ describe('the platform model against the files', () => {
     expect(queries.map((q) => q.name)).not.toContain('HiddenEdgeCandidates')
     livePrints.mockResolvedValue(null)
     expect(codes(await open(dir))).toEqual(['platform_unread'])
+    // Holding details the platform did not give: the same retry, not a pull that would not help.
+    const checks = platformChanges.mock.calls.length
+    livePrints.mockResolvedValue({ A: { k: 'component', n: 'api', f: { properties: 'p', link_values: 'unread' } } })
+    const unread = await open(dir)
+    expect(codes(unread)).toEqual(['platform_unread'])
+    expect(unread.error).toMatch(/holding details on the platform model could not be read/)
+    expect(platformChanges.mock.calls.length).toBe(checks)
   })
 
   it('says when this machine cannot keep the record at all, after a pull that recorded nothing; with no key yet, a pull makes one', async () => {

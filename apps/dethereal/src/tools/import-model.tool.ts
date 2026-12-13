@@ -42,7 +42,7 @@ import { directoryPushRefusal, modulesForPush } from '../utils/gates.js'
 import { readManifestBytes, recordModulesForPush, shownModules, type ModuleRef } from '../utils/manifest-modules.js'
 import { getConfig, debugLog } from '../config.js'
 import { computeContentHash, collectBaselineElementIds } from '../utils/sync-utils.js'
-import { baselineForSync, exportPlatformPrints, recordSyncBaseline } from '../utils/platform-baseline.js'
+import { baselineForSync, exportPlatformPrints, LINK_VALUES_UNREAD_BASELINE_WARNING, linkValuesUnread, recordSyncBaseline } from '../utils/platform-baseline.js'
 import { readPushPayload } from '../utils/push-payload.js'
 import { registerModel, registerWarning } from '../utils/model-registry.js'
 import { pinList, registerPushPin, type Registration } from '../utils/settlement-writers.js'
@@ -324,11 +324,9 @@ export class ImportModelTool extends ClientDependentTool<ImportInput, ImportOutp
 
       // Write sync.json for push metadata, with the platform model as the push left it:
       // the baseline the next push checks against.
-      const baseline = await baselineForSync(
-        input.directory_path,
-        result.model.id,
-        await exportPlatformPrints(context.apolloClient, result.model.id)
-      )
+      const importedPrints = await exportPlatformPrints(context.apolloClient, result.model.id)
+      if (importedPrints && linkValuesUnread(importedPrints)) result.warnings.push(LINK_VALUES_UNREAD_BASELINE_WARNING)
+      const baseline = await baselineForSync(input.directory_path, result.model.id, importedPrints)
       let syncFields: Parameters<typeof recordSyncBaseline>[1] = { platform_model_id: result.model.id, platform_url: config.baseUrl }
       try {
         syncFields = {

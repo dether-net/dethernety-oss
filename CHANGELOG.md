@@ -7,6 +7,55 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+**Dethereal users:** `@dether.net/dethereal` 0.10.0 is published to npm on its own, before the next
+platform release. It carries holding details, the values on the link between a component or
+boundary and a data item it holds, through the model files, pulls and pushes. It works with platform
+0.19.0 or later. With 0.20.0 or later it also carries holding details; on 0.19.x, which has no
+queries for them, it skips them, with no refusal and no warning. After the update, the first push
+lists once, with the field class `link_values`, each component or boundary whose links already show
+holding details on the platform, because the record an earlier version wrote did not include them.
+Answering **push**, or pulling, clears it. See *Added*, *Changed* and *Fixed*.
+
+### Added
+
+- **Dethereal: holding details in the model files.** A component's or boundary's holding details
+  travel in `structure.json` as `dataItemLinkValues`, keyed by data item id. A pull writes the value
+  the platform shows for each holding. A push sends only the values that differ from what the
+  platform shows: a key the file does not carry is left as it is, `null` clears one, and a push of
+  unchanged files writes none. Removing a data item from a holder's `dataItemIds` removes that link
+  and its holding details. A value whose key no loaded platform module declares is not sent, the push
+  warns once per prefix, and the value leaves `structure.json` when the push rewrites it from the
+  platform. See the Dethereal guide, *Sync and Version Control*, *Holding Details*.
+- **Dethereal: a push checks holding details for changes on the platform.** A holding detail changed
+  on the platform since your last pull or push lists its component or boundary with the field class
+  `link_values`. When the platform cannot give the holding details for that check, nothing is
+  pushed, so a value set there since your last sync is not overwritten: try again. A pull, or the
+  rewrite after a push, that cannot read them warns, and `structure.json` holds none until you pull
+  again; the platform keeps them.
+- **Dethereal: `validate_model_json` checks the shape of holding details.** It reports an error when
+  `dataItemLinkValues` or one of its entries is not an object, a key is not of the form
+  `dtx_<prefix>_<name>`, a value is not a text, a number, a boolean or `null`, or an entry names a
+  data item the holder's `dataItemIds` does not list. It runs offline, so it does not check that a
+  module declares the key.
+- **Dethereal: the interview and the agents keep holding details with their link.** The interview
+  never writes a holding detail. When it unlinks or removes a data item, it drops that item's entry,
+  and when it links the item again, it clears an entry left from before. `/dethereal:remove` drops a
+  removed data item's holding details, and the agents write a holding detail only when you state it
+  in the session. See the Dethereal guide, *Threat Model Concepts*, *Holding Details*.
+
+### Changed
+
+- **Dethereal: the secret-file guard's documented limits.** The plugin architecture's *Residual
+  risks* and *Known over-refusals* now list more of what the guard does not cover, and more of the
+  harmless commands it refuses.
+
+### Fixed
+
+- **A push's summary counts every element it creates.** `update_model`'s `created` count, and
+  dt-core's update statistics behind it, counted a new component, data flow or data item only when
+  its entry in the model files carried a local id, so a push that created one without an id
+  reported `created: 0`. The element itself was always created.
+
 ## [0.20.0] - 2026-12-11
 
 Modules can now add attribute fields to other modules' classes, and values to the link between an

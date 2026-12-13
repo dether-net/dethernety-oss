@@ -67,7 +67,23 @@ Commit these changes to preserve sync state.
 
 ### Subsequent Pushes
 
-When updating an existing platform model, the server checks for platform changes first (see [Conflict Detection](#conflict-detection--structural)), then pushes with `delete_orphaned: true` — elements you removed locally are also removed on the platform.
+When updating an existing platform model, the server checks for platform changes first (see [Conflict Detection](#conflict-detection--structural)), then pushes with `delete_orphaned: true` — elements you removed locally are also removed on the platform. Holding details are the exception to the replace rule: see [Holding Details](#holding-details).
+
+### Holding Details
+
+A component's or boundary's [holding details](MODEL_CONCEPTS.md#holding-details) travel in `structure.json` as `dataItemLinkValues`. A push sends only the values that differ from what the platform shows at the moment of the push:
+
+- A key your file doesn't carry is left as it is on the platform.
+- A key set to `null` is cleared.
+- A text with a line break or a tab is stored with a space in its place, and doesn't count as a change on the next push.
+- A push of unchanged files writes no holding detail and no link.
+- Removing a data item from a holder's `dataItemIds` removes that link, and its holding details with it.
+
+**Keys no loaded module declares.** A value whose key no loaded platform module declares is not sent, and the push warns once per prefix (`example` in `dtx_example_level`). Because the push then rewrites `structure.json` from the platform, the unsent value also leaves your local file. To keep it, recover it from version control or the push's backup once a module declares the key.
+
+**Holding details that could not be read.** If the platform cannot give the holding details when a push checks for changes, nothing is pushed: try again. If a pull, or the rewrite after a push, cannot read them, the result warns, and `structure.json` holds none until you pull again; the platform keeps them. Until that pull, the next push lists each component and boundary with `link_values` once. Creating or importing a model that way also warns: your files keep their holding details, and the next push lists them once in the same way.
+
+**Values that disagree.** When the links of one holding disagree on the platform (see [When a Holding Shows Two Values](../data-items/CONFLICTING_VALUES.md)), your file holds the value the platform shows. Pushing that same value changes nothing and never settles the disagreement. A different value is set on every link of the holding, and `null` clears it on every link. To settle on the value the platform already shows, use the platform.
 
 ### Classes the Platform Does Not Have
 
@@ -209,6 +225,10 @@ When pushing an update, the server first compares the platform model with its re
 - **Changed on the platform** — content changes first, then the elements whose only change is their layout, together on one line;
 - **Deleted on the platform** — the push creates them again.
 
+A holding detail changed on the platform counts too: the component or boundary is listed with the field class `link_values`.
+
+**After you update Dethereal**, the first push lists, once, each component or boundary whose links already show holding details on the platform, with `link_values`: the record an earlier version wrote did not include them. Answering **push**, or pulling, clears it.
+
 If there is no usable record of your last pull or push (it is missing, or from an older version), the server cannot tell what changed, and every element is listed, since there is nothing to compare it with. If the record cannot be verified here — the directory was moved or renamed, the model was copied, or another platform URL is set — the plugin says which. Then it asks:
 
 ```
@@ -307,6 +327,8 @@ If the class was deleted from the platform rather than unbound, the push refuses
 ```
 > /dethereal:sync pull
 ```
+
+A pull writes into `structure.json` the holding details of every link that shows one; where the links of a holding disagree, that is the value the platform shows. See [Holding Details](#holding-details).
 
 ### Model Selection
 

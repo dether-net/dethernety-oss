@@ -24,7 +24,9 @@
 import { promises as fs } from 'node:fs'
 import { DtExportSplit } from '@dethernety/dt-core'
 import type { SplitModel, StructureBoundary, StructureComponent } from '@dethernety/dt-core'
+import { CONTRIBUTED_KEY_PATTERN, normalizeLinkText } from '@dethernety/dt-core/link-fields'
 import { getConfig } from '../config.js'
+import { lacksLinkValues } from '../client/platform-capabilities.js'
 import { loadWaiverKey, MAC_TAGS, macHex, subkey, verifyMacHex, waiverKeyRefusal } from './gates.js'
 import { canonicalJsonOmit } from './canonical-json.js'
 import { sha256Hex } from './hash.js'
@@ -39,10 +41,13 @@ export const MAX_ACKNOWLEDGED_CHANGES = 5000
 export const PLATFORM_CHANGED_CODE = 'PLATFORM_CHANGED_SINCE_SYNC'
 
 export type ElementKind = 'model' | 'boundary' | 'component' | 'flow' | 'data_item'
-export type FieldClass = 'properties' | 'structure' | 'layout' | 'controls' | 'data_items' | 'attributes' | 'asset_context' | 'item_attributes'
+export type FieldClass =
+  | 'properties' | 'structure' | 'layout' | 'controls' | 'data_items' | 'attributes' | 'asset_context' | 'item_attributes' | 'link_values'
 
-/** The field classes `update_model` writes: all of them, a data item's attributes included. */
-export const MODEL_PUSH_FIELDS: readonly FieldClass[] = ['properties', 'structure', 'layout', 'controls', 'data_items', 'attributes', 'asset_context', 'item_attributes']
+/** The field classes `update_model` writes: all of them, a data item's attributes and a holder's link values included. */
+export const MODEL_PUSH_FIELDS: readonly FieldClass[] = [
+  'properties', 'structure', 'layout', 'controls', 'data_items', 'attributes', 'asset_context', 'item_attributes', 'link_values',
+]
 /** The field classes `update_attributes` writes. */
 export const ATTRIBUTE_PUSH_FIELDS: readonly FieldClass[] = ['attributes', 'item_attributes']
 
@@ -89,8 +94,8 @@ export const canonicalJson = canonicalJsonOmit
 
 const print = (value: unknown): string => sha256Hex(canonicalJson(value ?? null)).slice(0, 16)
 
-/** Referenced ids as a sorted set; an absent list and an empty one are the same. */
-function idSet(refs: readonly unknown[] | null | undefined): string[] {
+/** Referenced ids (as strings or `{ id }`) as a sorted set; an absent list and an empty one are the same. */
+export function idSet(refs: readonly unknown[] | null | undefined): string[] {
   const out = new Set<string>()
   for (const ref of refs ?? []) {
     const id = typeof ref === 'string' ? ref : (ref as { id?: unknown } | null)?.id
@@ -143,6 +148,68 @@ export function sentAttributePrints(
   return out
 }
 
+const isPlainObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+
+/**
+ * The values on a holder's links to data items as a push leaves them on the platform, under the push's own text rule:
+ * per data item, each contributed key with a text, a finite number or a boolean. A null clears, so it prints as absent,
+ * as does a text that is blank once normalised; an entry left with no value is dropped. Null when nothing is left, so
+ * a holder without values prints no `link_values`, as a baseline recorded before link values were printed holds.
+ * A file and an export print alike for the values a push sets as written; the interview save's comparisons of the
+ * two rely on that. Some prints differ, and show on the file side only: a key no loaded module declares, a value the
+ * platform refuses, and an entry left for a data item the holder does not list (no push sends any of them).
+ */
+function linkValuesOf(holder: { dataItemLinkValues?: unknown }): Record<string, Record<string, unknown>> | null {
+  const entries = holder.dataItemLinkValues
+  if (!isPlainObject(entries)) return null
+  const out: Record<string, Record<string, unknown>> = {}
+  for (const [itemId, raw] of Object.entries(entries)) {
+    if (!isPlainObject(raw)) continue
+    const values: Record<string, unknown> = {}
+    for (const [key, v] of Object.entries(raw)) {
+      if (!CONTRIBUTED_KEY_PATTERN.test(key)) continue
+      if (typeof v === 'string') {
+        const text = normalizeLinkText(v)
+        if (text.trim() !== '') values[key] = text
+      } else if (typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v))) {
+        values[key] = v
+      }
+    }
+    if (Object.keys(values).length > 0) out[itemId] = values
+  }
+  return Object.keys(out).length > 0 ? out : null
+}
+
+/**
+ * The `link_values` print of every holder of an export made without the values on holder links (a platform that has
+ * them could not give them). It equals no print of values, so a baseline recorded with it lists each holder once at
+ * the next check, rather than read as holding no values. A check is not left to compare it: each caller that checks
+ * against live prints asks linkValuesUnread first and refuses (update_model, the interview's save, hidden edges).
+ */
+export const LINK_VALUES_UNREAD = 'unread'
+
+/** A holder's `link_values` print: present only when it has values, or the export could not read them. */
+function linkValuesPrint(holder: { dataItemLinkValues?: unknown }, unread: boolean): { link_values?: string } {
+  if (unread) return { link_values: LINK_VALUES_UNREAD }
+  const values = linkValuesOf(holder)
+  return values ? { link_values: print(values) } : {}
+}
+
+/** What a pull or a push's re-export made without the values on holder links tells the operator. */
+export const LINK_VALUES_OMITTED_WARNING =
+  'The holding details on the platform model could not be read, so structure.json now holds none; the platform keeps them. ' +
+  'Pull again to bring them back. Until then the next push lists every component and boundary with link_values once.'
+
+/** What a create or an import tells the operator when the export its record is taken from lacked them (its files keep theirs). */
+export const LINK_VALUES_UNREAD_BASELINE_WARNING =
+  'The holding details on the platform model could not be read after the push, so the record of what the push left ' +
+  'there holds none; your files keep theirs. The next push lists every component and boundary with link_values once.'
+
+/** Whether the prints come from an export made without the values on holder links. */
+export function linkValuesUnread(prints: PlatformPrints): boolean {
+  return Object.values(prints).some((p) => p.f.link_values === LINK_VALUES_UNREAD)
+}
+
 /**
  * Conduits as the push writes them: OUTBOUND membership and its justification,
  * by peer. INBOUND entries mirror a peer's OUTBOUND ones; names and control refs
@@ -162,6 +229,7 @@ function conduitsOf(boundary: StructureBoundary): unknown[] {
 export function fingerprintSplitModel(split: SplitModel): PlatformPrints {
   const prints: PlatformPrints = {}
   const attrs = split.attributes ?? {}
+  const unread = split.linkValuesOmitted === true
   const model = split.manifest.model
 
   prints[MODEL_ELEMENT_ID] = {
@@ -186,6 +254,7 @@ export function fingerprintSplitModel(split: SplitModel): PlatformPrints {
         data_items: print(idSet(c.dataItemIds)),
         attributes: print(attributesOf(attrs.components as AttributeBag, c.id)),
         asset_context: print({ crownJewel: c.crownJewel === true }),
+        ...linkValuesPrint(c, unread),
       },
     }
   }
@@ -212,6 +281,7 @@ export function fingerprintSplitModel(split: SplitModel): PlatformPrints {
           planes: unordered(b.planes),
           conduits: conduitsOf(b),
         }),
+        ...linkValuesPrint(b, unread),
       },
     }
     for (const child of b.boundaries ?? []) boundary(child, b.id)
@@ -589,13 +659,27 @@ export async function partialPushBaseline(
   return { write: true, ...(await baselineForSync(modelDir, modelId, elements)) }
 }
 
+/**
+ * The platform model as a split export. One made without the values on holder links is marked so (dt-core's
+ * `linkValuesOmitted`), unless the platform has no such values at all: an older platform holds none, so its export
+ * lacks nothing.
+ */
+export async function exportSplitModel(
+  apolloClient: ConstructorParameters<typeof DtExportSplit>[0],
+  modelId: string
+): Promise<SplitModel> {
+  const split = await new DtExportSplit(apolloClient).exportModelToSplit(modelId)
+  if (split?.linkValuesOmitted && (await lacksLinkValues(apolloClient as never))) delete split.linkValuesOmitted
+  return split
+}
+
 /** Fingerprints of the platform model as it is now, or null when it cannot be exported. */
 export async function exportPlatformPrints(
   apolloClient: ConstructorParameters<typeof DtExportSplit>[0],
   modelId: string
 ): Promise<PlatformPrints | null> {
   try {
-    return fingerprintSplitModel(await new DtExportSplit(apolloClient).exportModelToSplit(modelId))
+    return fingerprintSplitModel(await exportSplitModel(apolloClient, modelId))
   } catch {
     return null
   }

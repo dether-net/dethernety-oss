@@ -20,7 +20,7 @@
  */
 
 import { z } from 'zod'
-import { DtUpdateSplit, DtExportSplit, describeUnresolvedControl, mergeAttributes, type UpdateProgress, type ConsolidatedAttributesFile, type ResolvedControl } from '@dethernety/dt-core'
+import { DtUpdateSplit, describeUnresolvedControl, mergeAttributes, type UpdateProgress, type ConsolidatedAttributesFile, type ResolvedControl } from '@dethernety/dt-core'
 import { ClientDependentTool, ToolContext, ToolResult } from './base-tool.js'
 import {
   readAttributes,
@@ -53,7 +53,11 @@ import {
   MODEL_PUSH_FIELDS,
   checkPlatformChanges,
   exportPlatformPrints,
+  exportSplitModel,
   fingerprintSplitModel,
+  LINK_VALUES_OMITTED_WARNING,
+  LINK_VALUES_UNREAD_BASELINE_WARNING,
+  linkValuesUnread,
   MAX_ACKNOWLEDGED_CHANGES,
   type PlatformPrints,
 } from '../utils/platform-baseline.js'
@@ -189,6 +193,13 @@ export class UpdateModelTool extends ClientDependentTool<UpdateInput, UpdateOutp
           error: 'The platform model could not be read to check it for changes since your last pull or push, so nothing was pushed.'
         }
       }
+      // Without them a value changed on the platform since would read as unchanged, and the push could overwrite it.
+      if (linkValuesUnread(livePrints)) {
+        return {
+          success: false,
+          error: 'The holding details on the platform model could not be read to check them for changes since your last pull or push, so nothing was pushed. Try again.'
+        }
+      }
       // Without deleting orphans the push leaves every element the local model does not hold alone.
       const deleteOrphaned = input.delete_orphaned !== false
       const platformCheck = await checkPlatformChanges(input.directory_path, input.model_id, livePrints, {
@@ -283,10 +294,10 @@ export class UpdateModelTool extends ClientDependentTool<UpdateInput, UpdateOutp
       // Export back to source directory if update is not disabled
       if (!input.disable_source_file_update) {
         try {
-          const dtExportSplit = new DtExportSplit(context.apolloClient)
-          const exportedModel = await dtExportSplit.exportModelToSplit(input.model_id)
+          const exportedModel = await exportSplitModel(context.apolloClient, input.model_id)
           // Taken from the export as returned, before local attributes are merged in or the scope moved out.
           postPushPrints = fingerprintSplitModel(exportedModel)
+          if (exportedModel.linkValuesOmitted) result.warnings.push(LINK_VALUES_OMITTED_WARNING)
 
           // Preserve local attributes that the platform doesn't have.
           // Platform is the authority for attributes it knows about;
@@ -402,7 +413,11 @@ export class UpdateModelTool extends ClientDependentTool<UpdateInput, UpdateOutp
         }
       }
 
-      if (!postPushPrints) postPushPrints = await exportPlatformPrints(context.apolloClient, input.model_id)
+      if (!postPushPrints) {
+        // The files were not rewritten from the platform, so they keep their holding details: only the record lacks them.
+        postPushPrints = await exportPlatformPrints(context.apolloClient, input.model_id)
+        if (postPushPrints && linkValuesUnread(postPushPrints)) result.warnings.push(LINK_VALUES_UNREAD_BASELINE_WARNING)
+      }
       // Without a new baseline the old one is removed: this push's own writes must
       // never read as platform changes on the next push.
       const baseline = await baselineForSync(input.directory_path, input.model_id, postPushPrints)

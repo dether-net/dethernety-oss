@@ -23,6 +23,7 @@ export const OUTCOME_CODES = [
   'push_failed',
   'push_refused',
   'platform_unreachable',
+  'holding_details_unread',
   'import_unknown',
   'import_partial',
   'deletions_mismatch',
@@ -49,7 +50,7 @@ const RUN_ID = /^[0-9a-f]{32}$/
 export const DIGEST16 = /^[0-9a-f]{16}$/
 const MAX_EDITS = 500
 /** The field classes an edit names (the baseline's). */
-const FIELD_CLASSES = ['properties', 'structure', 'layout', 'controls', 'data_items', 'attributes', 'asset_context', 'item_attributes'] as const
+const FIELD_CLASSES = ['properties', 'structure', 'layout', 'controls', 'data_items', 'attributes', 'asset_context', 'item_attributes', 'link_values'] as const
 /** A code an outcome lists (a gate check, an import's failure), and how many at most. */
 export const GATE_CHECK = /^[a-z][a-z0-9_]{0,63}$/
 export const MAX_GATE_CHECKS = 20
