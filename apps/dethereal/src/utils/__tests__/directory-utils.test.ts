@@ -640,6 +640,31 @@ describe('applyIdMapping — conduit peerId remap (regression: conduit lost on r
     expect(edge.conduits[0].justification).toBe('approved edge → app channel')
   })
 
+  it('remaps the data item ids a holder\'s link values name, as it does its data item list; a flow\'s are left', async () => {
+    const level = { dtx_example_level: 'high' }
+    await write({
+      'manifest.json': { schemaVersion: '2.0.0', format: 'split', model: { id: null, name: 'x', defaultBoundaryId: 'root' }, modules: [] },
+      'structure.json': {
+        defaultBoundary: {
+          id: 'root', name: 'root', dataItemIds: ['cards'], dataItemLinkValues: { cards: level },
+          components: [{ id: 'api', name: 'api', type: 'PROCESS', positionX: 0, positionY: 0, dataItemIds: ['cards', 'kept'], dataItemLinkValues: { cards: level, kept: { dtx_example_level: 'low' } } }],
+          boundaries: [{ id: 'edge', name: 'edge', components: [], dataItemIds: ['cards'], dataItemLinkValues: { cards: level } }],
+        },
+      },
+      'dataflows.json': { dataFlows: [{ id: 'f', name: 'f', source: { id: 'api' }, target: { id: 'edge' }, dataItemIds: ['cards'], dataItemLinkValues: { cards: level } }] },
+      'data-items.json': { dataItems: [{ id: 'cards', name: 'Cards' }, { id: 'kept', name: 'Kept' }] },
+    })
+
+    await applyIdMapping(tmpDir, new Map([['root', 'ROOT-uuid'], ['api', 'API-uuid'], ['edge', 'EDGE-uuid'], ['cards', 'CARDS-uuid']]), 'ROOT-uuid')
+
+    const s = JSON.parse(await fs.readFile(path.join(tmpDir, 'structure.json'), 'utf-8'))
+    expect(s.defaultBoundary.dataItemLinkValues).toEqual({ 'CARDS-uuid': level })
+    expect(s.defaultBoundary.components[0].dataItemLinkValues).toEqual({ 'CARDS-uuid': level, kept: { dtx_example_level: 'low' } })
+    expect(s.defaultBoundary.boundaries[0].dataItemLinkValues).toEqual({ 'CARDS-uuid': level })
+    const f = JSON.parse(await fs.readFile(path.join(tmpDir, 'dataflows.json'), 'utf-8'))
+    expect(f.dataFlows[0].dataItemLinkValues).toEqual({ cards: level })
+  })
+
   it('remaps the control ids a data item names, as it does an element\'s', async () => {
     await write({
       'manifest.json': { schemaVersion: '2.0.0', format: 'split', model: { id: null, name: 'x', defaultBoundaryId: 'root' }, modules: [] },

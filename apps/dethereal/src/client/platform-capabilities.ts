@@ -56,10 +56,39 @@ const graphQLErrorsOf = (error: unknown): GraphQLErrorLike[] => {
   return [{ message: e?.message }, ...errors]
 }
 
-const isRefusal = (error: unknown): boolean =>
+const isRefusal = (error: unknown, missing: RegExp = MISSING_FIELD): boolean =>
   graphQLErrorsOf(error).some(
-    (x) => (typeof x?.message === 'string' && MISSING_FIELD.test(x.message)) || x?.extensions?.code === VALIDATION_FAILED,
+    (x) => (typeof x?.message === 'string' && missing.test(x.message)) || x?.extensions?.code === VALIDATION_FAILED,
   )
+
+/**
+ * The values on holder links (`Query.linkValues`) came later than the controls on data elements: a platform this plugin
+ * works with may lack them. Asked with an empty model id, which a platform that has the query refuses as it runs (an
+ * execution error) and one that lacks it refuses at validation, before it runs.
+ */
+export const LINK_VALUES_PROBE = gql`
+  query DetherealLinkValuesProbe {
+    linkValues(modelId: "") {
+      holderId
+    }
+  }
+`
+
+const MISSING_LINK_VALUES = /Cannot query field "linkValues" on type "Query"/
+
+/**
+ * Whether the platform has no values on holder links at all: true only when it refused the probe at validation. Any
+ * other answer, an execution error or a request that failed, reads as having them. Asked only after an export came back
+ * without them, so a platform that has them pays nothing on the ordinary path.
+ */
+export async function lacksLinkValues(client: ApolloClient): Promise<boolean> {
+  try {
+    await client.query({ query: LINK_VALUES_PROBE, fetchPolicy: 'no-cache' })
+    return false
+  } catch (error) {
+    return isRefusal(error, MISSING_LINK_VALUES)
+  }
+}
 
 /** The platform's origin, which is how a message names it: a URL can carry a login, which a message must not. */
 const originOf = (platformUrl: string): string => {

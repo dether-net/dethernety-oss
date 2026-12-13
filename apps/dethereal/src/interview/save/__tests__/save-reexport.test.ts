@@ -318,6 +318,30 @@ describe('the re-export after a save', () => {
       expect(hash).toBe(await computeContentHash(dir))
       expect((await readModelDirectory(dir)).structure.defaultBoundary.components![0]!.name).toBe('Edited, then the read\'s own change')
     })
+
+    it('a value in the files reads as the platform shows it after a push: a line break is a space, so the element is not kept as changed', async () => {
+      const LEVEL = 'dtx_example_retention'
+      const webOf = (structure: any) => structure.defaultBoundary.boundaries.find((b: any) => b.id === 'b-dmz').components.find((c: any) => c.id === 'c-web')
+      const kept = async (shown: string): Promise<string[]> => {
+        webOf(fake.state.model.structure).dataItemLinkValues = { 'd-1': { [LEVEL]: shown } }
+        const fetched = await fetchModel(fake.platform, 'm-1', { deadline: Date.now() + 10_000 })
+        if (typeof fetched !== 'object') throw new Error(String(fetched))
+        let out: string[] = []
+        await withInterviewLock(dir, BINDING, async (tx) => {
+          // A replay whose files are not as pushed: an element the files print otherwise than the export is kept.
+          const r = await stageReexport(tx, dir, fetched, { replay: { pushedPrint: 'not-these-files' } })
+          if ('refused' in r) throw new Error(r.refused)
+          expect(r.filesWon).toBe(true)
+          out = r.kept
+          await tx.commit({})
+        })
+        return out
+      }
+      setLocal('structure.json', (s) => { webOf(s).dataItemLinkValues = { 'd-1': { [LEVEL]: 'kept\nfor a day' } } })
+      expect(await kept('kept for a day')).not.toContain('c-web')
+      setLocal('structure.json', (s) => { webOf(s).dataItemLinkValues = { 'd-1': { [LEVEL]: 'kept\nfor a day' } } })
+      expect(await kept('kept for a week')).toContain('c-web')
+    })
   })
 
   describe('a crash in the middle of done\'s commit', () => {

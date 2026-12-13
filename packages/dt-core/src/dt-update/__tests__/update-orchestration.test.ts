@@ -304,6 +304,66 @@ describe('DtUpdate — a new boundary with no JSON id still parents its subtree'
   });
 });
 
+describe('DtUpdate — every element created is counted, with or without a JSON id or a class', () => {
+  const setup = () => {
+    const dtUpdate = new DtUpdate({} as any) as any;
+    seed(dtUpdate);
+    dtUpdate.defaultBoundaryId = 'b0';
+    dtUpdate.existingBoundaryIds = new Set(['b1']);
+    dtUpdate.processedBoundaryIds = new Set();
+    dtUpdate.existingComponentIds = new Set();
+    dtUpdate.processedComponentIds = new Set();
+    dtUpdate.existingDataflowIds = new Set();
+    dtUpdate.processedDataflowIds = new Set();
+    dtUpdate.existingDataitemIds = new Set();
+    dtUpdate.processedDataitemIds = new Set();
+    dtUpdate.updateBoundary = vi.fn().mockResolvedValue(undefined);
+    let n = 0;
+    dtUpdate.dtComponent.createComponentNode = vi.fn().mockImplementation(async () => ({ id: `c-new-${++n}` }));
+    return dtUpdate;
+  };
+
+  it('a new component one level deep in a boundary, with no id and no class', async () => {
+    const dtUpdate = setup();
+
+    await dtUpdate.updateBoundariesRecursive(
+      [{ id: 'b1', name: 'Edge', components: [{ name: 'Worker', type: 'PROCESS', parentBoundary: { id: 'b1' } }] }],
+      'b0',
+    );
+
+    expect(dtUpdate.errors).toEqual([]);
+    expect(dtUpdate.dtComponent.createComponentNode).toHaveBeenCalledTimes(1);
+    expect(dtUpdate.stats).toEqual({ created: 1, updated: 1, deleted: 0 });
+    expect(dtUpdate.processedComponentIds.has('c-new-1')).toBe(true);
+    expect(dtUpdate.idMapping.has('')).toBe(false);
+    expect(dtUpdate.idMapping.has(undefined)).toBe(false);
+  });
+
+  it('a new component with an id and no class', async () => {
+    const dtUpdate = setup();
+
+    await dtUpdate.updateComponents([{ id: 'local-c', name: 'Worker', type: 'PROCESS' }], 'b1');
+
+    expect(dtUpdate.stats.created).toBe(1);
+    expect(dtUpdate.idMapping.get('local-c')).toBe('c-new-1');
+  });
+
+  it('a new data flow and a new data item with no id', async () => {
+    const dtUpdate = setup();
+    dtUpdate.idMapping.set('a', 'a').set('b', 'b');
+    dtUpdate.createDataFlow = vi.fn().mockResolvedValue({ id: 'f-new' });
+    dtUpdate.dtDataitem.createDataItem = vi.fn().mockResolvedValue({ id: 'd-new' });
+
+    await dtUpdate.updateDataFlows([{ name: 'F', source: { id: 'a' }, target: { id: 'b' } }]);
+    await dtUpdate.updateDataItems([{ name: 'D' }]);
+
+    expect(dtUpdate.errors).toEqual([]);
+    expect(dtUpdate.stats.created).toBe(2);
+    expect(dtUpdate.processedDataflowIds.has('f-new')).toBe(true);
+    expect(dtUpdate.processedDataitemIds.has('d-new')).toBe(true);
+  });
+});
+
 describe('DtUpdate — nested creates are parented to their ACTUAL parent, not the root', () => {
   // The parent rides in both as parentNode and as the defaultBoundaryId fallback; the
   // fallback must not be the model ROOT for a nested create.

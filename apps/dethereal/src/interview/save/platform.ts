@@ -4,10 +4,10 @@
  * check and its read-back), and the update itself. Each call is made with no lock held.
  */
 import type { ApolloClient } from '@apollo/client'
-import { DtClass, DtControl, DtExportSplit, DtImportSplit, DtModel, DtUpdateSplit, type SplitModel, type UnresolvedClass, type UnresolvedControl } from '@dethernety/dt-core'
+import { DtClass, DtControl, DtImportSplit, DtModel, DtUpdateSplit, type SplitModel, type UnresolvedClass, type UnresolvedControl } from '@dethernety/dt-core'
 import { ELEMENT_ID } from '../changes/ops.js'
 import { checkFolderChoice, materialiseFolder, type FolderChoice, type FolderRefusal } from '../../tools/list-folders.tool.js'
-import { fingerprintSplitModel, type PlatformPrints } from '../../utils/platform-baseline.js'
+import { exportSplitModel, fingerprintSplitModel, type PlatformPrints } from '../../utils/platform-baseline.js'
 import { PLATFORM_ID } from '../../utils/platform-settings.js'
 import { GATE_CHECK, MAX_GATE_CHECKS } from './entry.js'
 import { classIdsOf } from './answers.js'
@@ -80,9 +80,12 @@ export interface ModelExporter {
   exportModel(modelId: string): Promise<SplitModel | null>
 }
 
+/** A live model read from a platform that has holding details but did not give them: not checked against. */
+export const HOLDING_DETAILS_UNREAD = 'holding_details_unread' as const
+
 export interface SavePlatform extends ModelExporter {
-  /** The live model, or null when the platform did not answer. */
-  liveModel(modelId: string): Promise<LiveModel | null>
+  /** The live model; null when the platform did not answer, HOLDING_DETAILS_UNREAD when it left those out. */
+  liveModel(modelId: string): Promise<LiveModel | typeof HOLDING_DETAILS_UNREAD | null>
   /** One element's live answers for a class, as the platform stores them (flat keys), or null when unread. */
   liveAttributes(elementId: string, classId: string): Promise<Record<string, unknown> | null>
   /** The update push: never throws (a failure comes back as such). */
@@ -158,16 +161,20 @@ export function realPlatform(client: ApolloClient): SavePlatform {
         return false
       }
     },
+    // An export without the values on holder links, from a platform that has them, counts as not read: a check made with
+    // it could miss a value changed on the platform, and a re-export with it would write files without them.
     async exportModel(modelId) {
       try {
-        return await new DtExportSplit(client).exportModelToSplit(modelId)
+        const split = await exportSplitModel(client, modelId)
+        return split.linkValuesOmitted ? null : split
       } catch {
         return null
       }
     },
     async liveModel(modelId) {
       try {
-        const split = await new DtExportSplit(client).exportModelToSplit(modelId)
+        const split = await exportSplitModel(client, modelId)
+        if (split.linkValuesOmitted) return HOLDING_DETAILS_UNREAD
         return { prints: fingerprintSplitModel(split), defaultBoundaryId: split.structure?.defaultBoundary?.id ?? null, classes: classIdsOf(split) }
       } catch {
         return null

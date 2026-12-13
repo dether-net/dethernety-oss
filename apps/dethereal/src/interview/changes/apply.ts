@@ -320,6 +320,17 @@ function drop(list: unknown[] | undefined, item: unknown): void {
 }
 
 /**
+ * A carrier that no longer links the data item drops the values on that link, and the field when none are left. No
+ * clear is sent for them: the push drops the link, and its values go with it.
+ */
+function dropLinkValues(carrier: Json, itemId: string): void {
+  const values = carrier.dataItemLinkValues
+  if (!isObject(values) || !Object.prototype.hasOwnProperty.call(values, itemId)) return
+  delete values[itemId]
+  if (Object.keys(values).length === 0) delete carrier.dataItemLinkValues
+}
+
+/**
  * Apply the ops to the files' bytes. Throws `ChangeRefused` with every error (≤ 20), each with its op index; nothing is
  * returned to write then.
  */
@@ -647,6 +658,8 @@ export function applyChanges(input: ApplyInput): ApplyResult {
         const should = want.has(String(carrier.id))
         if (ids.includes(op.id) === should) continue
         carrier.dataItemIds = should ? [...ids, op.id] : ids.filter((x) => x !== op.id)
+        // A link removed takes its values; a link added starts without any left over from an earlier one.
+        dropLinkValues(carrier, op.id)
         unpushed.push(...unpushedFor(m.find(String(carrier.id))!.kind, String(carrier.id), ['structure']))
         if (hit) noteUpdated(op.id, ['carriers'])
       }
@@ -668,8 +681,13 @@ export function applyChanges(input: ApplyInput): ApplyResult {
     }
     for (const carrier of m.carriers()) {
       const ids = carrier.dataItemIds
-      if (!Array.isArray(ids) || !ids.includes(id)) continue
+      // Values left for the item without a link to it go too, so none outlives the item.
+      if (!Array.isArray(ids) || !ids.includes(id)) {
+        dropLinkValues(carrier, id)
+        continue
+      }
       carrier.dataItemIds = ids.filter((x) => x !== id)
+      dropLinkValues(carrier, id)
       unpushed.push(...unpushedFor(m.find(String(carrier.id))!.kind, String(carrier.id), ['structure']))
     }
     removeFiles(id)

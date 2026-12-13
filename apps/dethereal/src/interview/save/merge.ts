@@ -58,11 +58,16 @@ const sameUnit = (a: Unit | undefined, b: Unit | undefined): boolean =>
 const mapList = (v: unknown, to: (id: string) => string): unknown =>
   Array.isArray(v) ? v.map((x) => (typeof x === 'string' ? to(x) : x)) : v
 
-/** A unit with its ids (own, parent, endpoints, data items, its bag's element id) moved to the platform's. */
+/** A holder's link values with their data item ids moved; anything but an object is left as it is. */
+const mapItemKeys = (v: unknown, to: (id: string) => string): unknown =>
+  v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [to(k), x])) : v
+
+/** A unit with its ids (own, parent, endpoints, data items and their link values, its bag's element id) moved to the platform's. */
 export function remapUnit(u: Unit, to: (id: string) => string): Unit {
   const id = to(u.id)
   const node: Obj = { ...u.node, id }
   if ('dataItemIds' in node) node.dataItemIds = mapList(node.dataItemIds, to)
+  if ('dataItemLinkValues' in node) node.dataItemLinkValues = mapItemKeys(node.dataItemLinkValues, to)
   if (Array.isArray(node.conduits)) {
     node.conduits = (node.conduits as unknown[]).map((c) => (c && typeof c === 'object' && typeof (c as Obj).peerId === 'string' ? { ...(c as Obj), peerId: to((c as Obj).peerId as string) } : c))
   }

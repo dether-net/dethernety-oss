@@ -688,6 +688,60 @@ describe("ValidateModelTool — action 'zoning' (offline determination)", () => 
   })
 })
 
+describe('ValidateModelTool — holder link values', () => {
+  const writeModel = async (dir: string, component: Record<string, unknown>) => {
+    await fs.mkdir(dir, { recursive: true })
+    await fs.writeFile(
+      path.join(dir, 'manifest.json'),
+      JSON.stringify({ schemaVersion: '2.0.0', format: 'split', model: { id: null, name: 'c', defaultBoundaryId: 'root' }, modules: [] }),
+    )
+    await fs.writeFile(
+      path.join(dir, 'structure.json'),
+      JSON.stringify({ defaultBoundary: { id: 'root', name: 'root', boundaries: [], components: [{ id: 'web', name: 'Web', type: 'PROCESS', positionX: 0, positionY: 0, dataItemIds: ['d-1'], ...component }] } }),
+    )
+    await fs.writeFile(path.join(dir, 'dataflows.json'), JSON.stringify([]))
+    await fs.writeFile(path.join(dir, 'data-items.json'), JSON.stringify({ dataItems: [{ id: 'd-1', name: 'Cards' }] }))
+  }
+  const linkErrors = (data: any) => (data.errors as any[]).filter((e) => e.file === 'structure.json' && /dataItemLinkValues/.test(e.path ?? ''))
+
+  it('accepts link values on a listed data item', async () => {
+    const dir = path.resolve('./__link_values_ok__')
+    try {
+      await writeModel(dir, { dataItemLinkValues: { 'd-1': { dtx_example_level: 'high' } } })
+      const result = await validateModelTool.run({ action: 'validate', directory_path: dir }, context)
+      expect(result.success).toBe(true)
+      expect(linkErrors(result.data)).toEqual([])
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('refuses link values left for a data item the holder no longer lists', async () => {
+    const dir = path.resolve('./__link_values_dangling__')
+    try {
+      await writeModel(dir, { dataItemIds: [], dataItemLinkValues: { 'd-1': { dtx_example_level: 'high' } } })
+      const result = await validateModelTool.run({ action: 'validate', directory_path: dir }, context)
+      expect((result.data as any).valid).toBe(false)
+      expect(linkErrors(result.data)).toEqual([expect.objectContaining({ path: 'Web.dataItemLinkValues.d-1', message: expect.stringMatching(/does not list/) })])
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('names a dataItemIds that is not a list as a shape error, not a failed read', async () => {
+    const dir = path.resolve('./__link_values_ids_text__')
+    try {
+      await writeModel(dir, { dataItemIds: 'd-1', dataItemLinkValues: { 'd-1': { dtx_example_level: 'high' } } })
+      const result = await validateModelTool.run({ action: 'validate', directory_path: dir }, context)
+      const structureErrors = ((result.data as any).errors as any[]).filter((e) => e.file === 'structure.json')
+      expect(structureErrors).toEqual(expect.arrayContaining([expect.objectContaining({ path: 'Web.dataItemIds', message: expect.stringMatching(/must be a list/) })]))
+      expect(structureErrors.some((e) => /Failed to read/.test(e.message))).toBe(false)
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true })
+    }
+  })
+})
+
 describe('ValidateModelTool — conduit peerId integrity', () => {
   const writeModel = async (dir: string, boundaries: unknown[]) => {
     await fs.mkdir(dir, { recursive: true })

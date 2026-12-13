@@ -36,6 +36,7 @@ import {
   validatePathConfinement,
 } from '../utils/directory-utils.js'
 import { pathExists } from '../utils/file-utils.js'
+import { linkValueIssues } from '../utils/link-values.js'
 import { credentialClassHint, type CredentialHintReason } from '../data/credential-classes.js'
 import { evaluate, readLoopBack, roundOf, tally, untouchedMessage, UNREADABLE_MESSAGE } from '../utils/loop-back.js'
 import { classifyTiers, crossBoundaryComponentIds, proposedZoneTier, type Tier } from '../utils/tiers.js'
@@ -1627,6 +1628,7 @@ export class ValidateModelTool extends ClientFreeTool<ValidateInput, ValidateOut
           }
         }
       }
+      for (const issue of linkValueIssues(structure)) errors.push({ file: 'structure.json', ...issue })
     } catch (e) {
       errors.push({
         file: 'structure.json',

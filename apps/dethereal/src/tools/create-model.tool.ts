@@ -15,7 +15,7 @@ import { ClientDependentTool, ToolContext, ToolResult } from './base-tool.js'
 import { payloadPushRefusal } from '../utils/gates.js'
 import { getConfig, debugLog } from '../config.js'
 import { computeContentHash, collectBaselineElementIds } from '../utils/sync-utils.js'
-import { baselineForSync, exportPlatformPrints, recordSyncBaseline } from '../utils/platform-baseline.js'
+import { baselineForSync, exportPlatformPrints, LINK_VALUES_UNREAD_BASELINE_WARNING, linkValuesUnread, recordSyncBaseline } from '../utils/platform-baseline.js'
 import { registerModel, registerWarning } from '../utils/model-registry.js'
 import { pinnedModel, registerPushPin, type Registration } from '../utils/settlement-writers.js'
 import { getExample, ExampleType } from '../data/examples.js'
@@ -256,11 +256,9 @@ export class CreateModelTool extends ClientDependentTool<CreateInput, CreateOutp
 
           // Write sync.json for push metadata, with the platform model as the create left
           // it: the baseline the next push checks against.
-          const baseline = await baselineForSync(
-            input.directory_path,
-            result.model.id,
-            await exportPlatformPrints(context.apolloClient, result.model.id)
-          )
+          const createdPrints = await exportPlatformPrints(context.apolloClient, result.model.id)
+          if (createdPrints && linkValuesUnread(createdPrints)) result.warnings.push(LINK_VALUES_UNREAD_BASELINE_WARNING)
+          const baseline = await baselineForSync(input.directory_path, result.model.id, createdPrints)
           let syncFields: Parameters<typeof recordSyncBaseline>[1] = { platform_model_id: result.model.id, platform_url: config.baseUrl }
           try {
             syncFields = {

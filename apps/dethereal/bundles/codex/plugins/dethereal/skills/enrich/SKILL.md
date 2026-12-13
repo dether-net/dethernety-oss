@@ -84,7 +84,7 @@ With `apply_patch`, that message is one call: one patch, a section per file, a h
 2. **Worklist:** the snapshot, shown; `enrich-scope` unless the arguments set it (`enrich-pick` on `pick`).
 3. **Adversary-driven questions**, when their class is declared.
 4. **Per batch:** discover; `claim-confirm` once per document with claims; the Open fields table and `enrich-questions`; the divergence table, red flags and proposed values; `enrich-attributes`; write what was confirmed to the attribute files (Writing and validating); validate.
-5. **Data items:** `data-item-handlers`; classify the proposed items and run the lifecycle checks (Before the table); `data-items-confirm`; create with their `classData`, stub, fill, link; then, as backstops, `sensitivity-floor`, `flag-spelling` and `data-item-gap`.
+5. **Data items:** `data-item-handlers`; classify the proposed items and run the lifecycle checks (Before the table); `data-items-confirm`; create with their `classData`, stub, fill, link (a link is the id in `dataItemIds`; a `dataItemLinkValues` value is written only as the person states it in this session, never proposed or filled in); then, as backstops, `sensitivity-floor`, `flag-spelling` and `data-item-gap`.
 6. **Credentials**, after the data items so that a flow carrying a credential item has its row: the Credentials table, `credential-flows`; the Credential mapping, `credential-mapping`.
 7. **Boundaries:** the Boundary enforcement table, `boundary-enforcement`.
 8. **State**, as the protocol's last section says.

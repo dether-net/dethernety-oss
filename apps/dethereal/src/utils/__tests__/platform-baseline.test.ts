@@ -7,6 +7,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { createHash } from 'node:crypto'
 import type { SplitModel } from '@dethernety/dt-core'
 import { richExport } from '../../tools/__tests__/fixtures/platform-export.js'
 import { initProjectRoot, resetProjectRoot } from '../project-root.js'
@@ -22,6 +23,8 @@ import {
   MODEL_ELEMENT_ID,
   MAX_LISTED_CHANGES,
   MODEL_PUSH_FIELDS,
+  LINK_VALUES_UNREAD,
+  linkValuesUnread,
 } from '../platform-baseline.js'
 
 const MODEL_SCOPE = { fields: MODEL_PUSH_FIELDS }
@@ -135,6 +138,77 @@ describe('platform fingerprints', () => {
     for (const after of [withControls(['ctl-1']), richExport()]) {
       expect(changedFields(withControls(['ctl-1', 'ctl-2']), after)).toEqual([expect.objectContaining({ id: 'd-1', change: 'modified', fields: ['controls'] })])
     }
+  })
+
+  describe('the values on holder links', () => {
+    const LEVEL = 'dtx_example_level'
+    const NOTE = 'dtx_example_note'
+    /** The fixture with link values on c-web (in b-dmz) and on b-dmz, each only when given. */
+    const withValues = (web?: unknown, dmz?: unknown): SplitModel => {
+      const m = clone(richExport()) as any
+      const b = m.structure.defaultBoundary.boundaries[0]
+      if (dmz !== undefined) b.dataItemLinkValues = dmz
+      if (web !== undefined) b.components[0].dataItemLinkValues = web
+      return m
+    }
+    const linkPrint = (m: SplitModel, id: string) => fingerprintSplitModel(m)[id]?.f.link_values
+
+    it('prints no link values for a model without any: the prints a baseline recorded before them holds', () => {
+      // The hash of the fixture's prints from before link values were printed.
+      const prints = JSON.stringify(fingerprintSplitModel(richExport()))
+      expect(createHash('sha256').update(prints).digest('hex')).toBe('fa78ff97f2f14159cd3214103484ee85c648e7e8345d663dff6f4f672938b7c6')
+      for (const p of Object.values(fingerprintSplitModel(richExport()))) expect(Object.keys(p.f)).not.toContain('link_values')
+    })
+
+    it('prints a holder\'s values as the push leaves them on the platform', () => {
+      const shown = linkPrint(withValues({ 'd-1': { [LEVEL]: 'high', [NOTE]: 'a b' } }), 'c-web')
+      expect(shown).toBeDefined()
+      // The push's own text rule: a line break or a tab becomes a space.
+      expect(linkPrint(withValues({ 'd-1': { [NOTE]: 'a\nb', [LEVEL]: 'high' } }), 'c-web')).toBe(shown)
+      expect(linkPrint(withValues({ 'd-1': { [NOTE]: 'a\tb', [LEVEL]: 'high' } }), 'c-web')).toBe(shown)
+      // A clear, a blank text, a key no module could declare, a list and an emptied entry hold no value there.
+      expect(linkPrint(withValues({ 'd-1': { [LEVEL]: 'high', [NOTE]: 'a b', dtx_example_gone: null, dtx_example_blank: ' \n ' }, 'd-2': {} }), 'c-web')).toBe(shown)
+      expect(linkPrint(withValues({ 'd-1': { [LEVEL]: 'high', [NOTE]: 'a b', notContributed: 'x', dtx_example_list: ['x'] }, 'd-2': { [LEVEL]: null } }), 'c-web')).toBe(shown)
+      expect(linkPrint(withValues({ 'd-1': { [LEVEL]: 'low', [NOTE]: 'a b' } }), 'c-web')).not.toBe(shown)
+      expect(linkPrint(withValues({ 'd-2': { [LEVEL]: 'high', [NOTE]: 'a b' } }), 'c-web')).not.toBe(shown)
+      for (const none of [{}, { 'd-1': {} }, { 'd-1': { [LEVEL]: null } }, { 'd-1': 'high' }, ['d-1'], null]) {
+        expect(linkPrint(withValues(none), 'c-web')).toBeUndefined()
+      }
+      expect(linkPrint(withValues(undefined, { 'd-1': { [LEVEL]: 'high' } }), 'b-dmz')).toBeDefined()
+    })
+
+    it('on a baseline recorded before link values were printed, lists exactly the holders that show values, once', () => {
+      const values = { 'd-1': { [LEVEL]: 'high' } }
+      const before = fingerprintSplitModel(richExport())
+      const changes = platformChanges('verified', before, fingerprintSplitModel(withValues(values, values)), { includeAdded: true, scope: MODEL_SCOPE })
+      expect(changes).toEqual([
+        { id: 'b-dmz', kind: 'boundary', name: 'DMZ', change: 'modified', fields: ['link_values'] },
+        { id: 'c-web', kind: 'component', name: 'Web', change: 'modified', fields: ['link_values'] },
+      ])
+      expect(changedFields(richExport(), richExport())).toEqual([])
+      // Recorded once the push or pull is done, the same values read unchanged.
+      expect(changedFields(withValues(values, values), withValues(values, values))).toEqual([])
+    })
+
+    it('marks every holder of an export made without the link values, which a check refuses and a later check lists once', () => {
+      const omitted = { ...(clone(richExport()) as any), linkValuesOmitted: true }
+      const prints = fingerprintSplitModel(omitted)
+      const marked = Object.entries(prints).filter(([, p]) => p.f.link_values === LINK_VALUES_UNREAD).map(([id]) => id).sort()
+      expect(marked).toEqual(['b-dmz', 'b-root', 'c-db', 'c-web'])
+      expect(linkValuesUnread(prints)).toBe(true)
+      expect(linkValuesUnread(fingerprintSplitModel(withValues({ 'd-1': { [LEVEL]: 'high' } })))).toBe(false)
+      // Recorded from such an export, the next read lists each holder once, with or without values: never "no values".
+      const next = platformChanges('verified', prints, fingerprintSplitModel(withValues({ 'd-1': { [LEVEL]: 'high' } })), { includeAdded: true, scope: MODEL_SCOPE })
+      expect(next.map((c) => [c.id, c.fields])).toEqual([['b-dmz', ['link_values']], ['b-root', ['link_values']], ['c-db', ['link_values']], ['c-web', ['link_values']]])
+    })
+
+    it('sees a value changed, cleared or added on the platform', () => {
+      const values = { 'd-1': { [LEVEL]: 'high' } }
+      const modified = (id: string) => [expect.objectContaining({ id, change: 'modified', fields: ['link_values'] })]
+      expect(changedFields(withValues(values), withValues({ 'd-1': { [LEVEL]: 'low' } }))).toEqual(modified('c-web'))
+      expect(changedFields(withValues(values), richExport())).toEqual(modified('c-web'))
+      expect(changedFields(richExport(), withValues(values))).toEqual(modified('c-web'))
+    })
   })
 
   it('tells a changed origin and a changed credential answer apart from the same ones', () => {

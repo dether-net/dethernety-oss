@@ -196,6 +196,12 @@ Use the least-trusted source of what the item holds — one public source makes 
 
 **`is_credential`** records whether the data item is a credential — a password, token, key, secret, or certificate. It is `true`, `false`, or absent (unknown). When an item is bound to a credential-like data class and the flag is unanswered, enrichment proposes `true` for you to confirm; it never sets the flag on its own, and an answered `false` is kept. See [Discovery and Enrichment](DISCOVERY_AND_ENRICHMENT.md#origin-and-credential-flag).
 
+### Holding Details
+
+**Holding details** are values that belong to neither the element nor the data item alone, but to the pair: how *this* component or boundary holds *this* data item. A platform module declares them on the link between a holder and a data item it holds, and you set them in the platform, in the element's Settings window (see [Record Holding Details for an Element](../data-items/HOLDING_DETAILS.md)). A data flow carries data but holds none, so it has no holding details.
+
+Dethereal keeps them in `structure.json` (see [structure.json](#structurejson)) and carries them on push and pull (see [Holding Details](SYNC_AND_VERSION_CONTROL.md#holding-details) in Sync and Version Control). The interview never writes them; when it unlinks or removes a data item, it removes that item's entry with it. The [settlement](SYNC_AND_VERSION_CONTROL.md#the-settlement-switch) and the review neither register nor hash them.
+
 ---
 
 ## Classes and Modules
@@ -343,6 +349,8 @@ You never fill in `modules` yourself, and neither does the workflow. A new model
 ### structure.json
 
 The hierarchy of trust boundaries and components, with visual coordinates for diagram rendering. This is where the boundary tree lives.
+
+Each component and boundary can carry its [holding details](#holding-details) as `dataItemLinkValues`, keyed by data item id: `"dataItemLinkValues": { "<data item id>": { "dtx_example_level": "high" } }`. A value is a text, a number or a boolean, with no timestamp or author. `validate_model_json` reports an error when the field or one of its entries is not an object, a key is not of the form `dtx_<prefix>_<name>`, a value is not a text, number, boolean or `null`, or an entry names a data item the holder's `dataItemIds` doesn't list. It runs offline, so it doesn't check whether a module declares the key. On a data flow, the unknown-key lint flags the field.
 
 ### dataflows.json
 

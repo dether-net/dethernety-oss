@@ -51,13 +51,14 @@ describe('writers that record the platform model', () => {
     tmpDir = await fs.mkdtemp(path.join(process.cwd(), '.test-baseline-writers-'))
     // Import and create register their model: the registry goes under this test's own project root.
     initProjectRoot({ env: { DETHEREAL_PROJECT_ROOT: tmpDir } })
-    mockImportSplitModel.mockReset().mockResolvedValue({
+    // A fresh result per call: a tool adds its warnings to the result's list.
+    mockImportSplitModel.mockReset().mockImplementation(async () => ({
       success: true,
       model: { id: 'm-1', name: 'Shop' },
       idMapping: new Map(),
       warnings: [],
       errors: [],
-    })
+    }))
     mockExportModelToSplit.mockReset().mockImplementation(async () => richExport())
   })
   afterEach(async () => {
@@ -97,6 +98,28 @@ describe('writers that record the platform model', () => {
     expect(res.data?.platform_baseline).toBe('recorded')
     expect(res.data?.registered).toBe(true)
     expect((await loadPlatformBaseline(model, 'm-1')).state).toBe('verified')
+  })
+
+  it('says when the record was taken without the holding details, which the next push then lists once', async () => {
+    const UNREAD = /holding details on the platform model could not be read after the push/
+    const model = path.join(tmpDir, 'model')
+    await writeGateModel(model, gateModel())
+    await registerAll(model)
+    const plain = await importModelTool.run({ directory_path: model }, context)
+    expect(plain.success, JSON.stringify(plain)).toBe(true)
+    expect((plain.data?.warnings ?? []).join('\n')).not.toMatch(UNREAD)
+
+    mockExportModelToSplit.mockImplementation(async () => ({ ...richExport(), linkValuesOmitted: true }))
+    const imported = await importModelTool.run({ directory_path: model }, context)
+    expect(imported.success, JSON.stringify(imported)).toBe(true)
+    expect(imported.data?.warnings.join('\n')).toMatch(UNREAD)
+
+    const created = path.join(tmpDir, 'created')
+    await writeGateModel(created, gateModel())
+    await registerAll(created)
+    const res = await createModelTool.run({ model: { ...asSplit(gateModel()), attributes: gateModel().attributes } as never, directory_path: created }, context)
+    expect(res.success, JSON.stringify(res)).toBe(true)
+    expect((res.data as any)?.warnings.join('\n')).toMatch(UNREAD)
   })
 
   it('says when the platform model could not be recorded, and keeps no record', async () => {

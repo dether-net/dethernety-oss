@@ -1187,6 +1187,14 @@ async function renameTemplateFieldManifests(
 }
 
 /**
+ * A holder's link values with their data item ids moved through `to`; anything but an object is left as it is.
+ */
+export function remapLinkValueItems(values: unknown, to: (id: string) => string): unknown {
+  if (typeof values !== 'object' || values === null || Array.isArray(values)) return values
+  return Object.fromEntries(Object.entries(values).map(([itemId, v]) => [to(itemId), v]))
+}
+
+/**
  * Update IDs in structure recursively
  */
 function updateStructureIds(structure: ModelStructure, idMapping: Map<string, string>): ModelStructure {
@@ -1216,6 +1224,9 @@ function updateBoundaryIds(boundary: StructureBoundary, idMapping: Map<string, s
   // Update data item IDs
   if (boundary.dataItemIds) {
     updated.dataItemIds = boundary.dataItemIds.map(id => idMapping.get(id) || id)
+  }
+  if (boundary.dataItemLinkValues !== undefined) {
+    updated.dataItemLinkValues = remapLinkValueItems(boundary.dataItemLinkValues, id => idMapping.get(id) || id) as StructureBoundary['dataItemLinkValues']
   }
 
   // Update conduit peer references. A conduit's `peerId` is a boundary id, so it must be remapped
@@ -1271,6 +1282,9 @@ function updateComponentIds(component: StructureComponent, idMapping: Map<string
   // Update data item IDs
   if (component.dataItemIds) {
     updated.dataItemIds = component.dataItemIds.map(id => idMapping.get(id) || id)
+  }
+  if (component.dataItemLinkValues !== undefined) {
+    updated.dataItemLinkValues = remapLinkValueItems(component.dataItemLinkValues, id => idMapping.get(id) || id) as StructureComponent['dataItemLinkValues']
   }
 
   // Update control IDs

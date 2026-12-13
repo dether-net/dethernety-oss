@@ -982,8 +982,9 @@ export class DtUpdate {
           })
 
           if (createdItem) this.recordControls(itemData, createdItem)
-          if (createdItem && itemData.id) {
-            this.idMapping.set(itemData.id, createdItem.id)
+          if (createdItem) {
+            // Counted whether or not the JSON had an id; mapped only from an id there is.
+            if (itemData.id) this.idMapping.set(itemData.id, createdItem.id)
             this.processedDataitemIds.add(createdItem.id)
             this.stats.created++
           }
@@ -1371,8 +1372,9 @@ export class DtUpdate {
         } else {
           // Create new component
           const created = await this.createComponent(componentData, parentBoundaryId)
-          if (created && componentData.id) {
-            this.idMapping.set(componentData.id, created.id)
+          if (created) {
+            // Counted whether or not the JSON had an id; mapped only from an id there is.
+            if (componentData.id) this.idMapping.set(componentData.id, created.id)
             this.processedComponentIds.add(created.id)
             this.stats.created++
           }
@@ -1588,8 +1590,9 @@ export class DtUpdate {
         } else {
           // Create new data flow
           const created = await this.createDataFlow(flowData, sourceId, targetId)
-          if (created && flowData.id) {
-            this.idMapping.set(flowData.id, created.id)
+          if (created) {
+            // Counted whether or not the JSON had an id; mapped only from an id there is.
+            if (flowData.id) this.idMapping.set(flowData.id, created.id)
             this.processedDataflowIds.add(created.id)
             this.stats.created++
           }

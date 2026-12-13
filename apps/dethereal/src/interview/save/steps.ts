@@ -36,7 +36,7 @@ import { SAVED_NAMES_MAX, savedNamesFor, type InterviewRecord, type LastSave } f
 import { CLEARED_BASIS, modelElementKeys } from '../turn/clears.js'
 import { decideClear, payloadEntry, pendingClears, type PendingClear } from './clears.js'
 import { entryBody, IDS_MOVED_MAX_BYTES, MAX_IDS_MOVED, readEntry, type Landing, type OutcomeCode, type OutcomeStatus, type SaveEntry, type SaveOutcome, type SaveStep } from './entry.js'
-import { mappingOf, type ImportOutcome, type LiveModel, type SavePlatform } from './platform.js'
+import { HOLDING_DETAILS_UNREAD, mappingOf, type ImportOutcome, type LiveModel, type SavePlatform } from './platform.js'
 import { unchangedAnswers } from './answers.js'
 import { deletionsOf, gateCodes, pendingDeletions, refusalField, type Deleting } from './update.js'
 import { editsSeen, MAX_EDIT_ITEMS, withoutNulls } from './edits.js'
@@ -732,6 +732,7 @@ async function check(input: SaveInput, deps: SaveDeps, work: Work, deadline: num
   }
   const live = await liveRead!
   if (!live) return outcomeOf('failed', 'platform_unreachable')
+  if (live === HOLDING_DETAILS_UNREAD) return outcomeOf('failed', 'holding_details_unread')
   // The platform's changes first: after a push that landed (a replay), the deletions it made read as such.
   const platformCheck = await checkPlatformChanges(input.dir, work.modelId, live.prints, { includeAdded: true, scope: { fields: MODEL_PUSH_FIELDS } })
   const refusal = refusalField(platformCheck)
@@ -760,6 +761,7 @@ async function check(input: SaveInput, deps: SaveDeps, work: Work, deadline: num
 async function changedBeforeWrite(input: SaveInput, deps: SaveDeps, work: Work, deadline: number, now: () => number): Promise<{ outcome: SaveOutcome } | { live: LiveModel }> {
   const live = await beforeDeadline(() => deps.platform.liveModel(work.modelId), deadline, now)
   if (!live) return { outcome: outcomeOf('failed', 'platform_unreachable') }
+  if (live === HOLDING_DETAILS_UNREAD) return { outcome: outcomeOf('failed', 'holding_details_unread') }
   const platformCheck = await checkPlatformChanges(input.dir, work.modelId, live.prints, { includeAdded: true, scope: { fields: MODEL_PUSH_FIELDS } })
   const refusal = refusalField(platformCheck)
   return refusal ? { outcome: outcomeOf('refused', 'PLATFORM_CHANGED_SINCE_SYNC', { refusal }) } : { live }

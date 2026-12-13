@@ -22,7 +22,7 @@
 
 import { z } from 'zod'
 import path from 'path'
-import { DtExportSplit, type ConsolidatedAttributesFile } from '@dethernety/dt-core'
+import { type ConsolidatedAttributesFile } from '@dethernety/dt-core'
 import { ClientDependentTool, ToolContext, ToolResult } from './base-tool.js'
 import {
   writeModelDirectory,
@@ -38,7 +38,7 @@ import { pathExists } from '../utils/file-utils.js'
 import { getConfig, debugLog } from '../config.js'
 import { computeContentHash, collectBaselineElementIds, readSyncJson } from '../utils/sync-utils.js'
 import { keepLocalOnlyValues } from '../utils/local-only-values.js'
-import { baselineForSync, fingerprintSplitModel, recordSyncBaseline } from '../utils/platform-baseline.js'
+import { baselineForSync, exportSplitModel, fingerprintSplitModel, LINK_VALUES_OMITTED_WARNING, recordSyncBaseline } from '../utils/platform-baseline.js'
 import { registerModel, registerWarning } from '../utils/model-registry.js'
 import { registerPulled, type Registration } from '../utils/settlement-writers.js'
 import { alignClassCacheModules } from '../utils/manifest-modules.js'
@@ -140,9 +140,8 @@ export class ExportModelTool extends ClientDependentTool<ExportInput, ExportOutp
         }
       }
 
-      // Use DtExportSplit from dt-core
-      const dtExportSplit = new DtExportSplit(context.apolloClient)
-      const splitModel = await dtExportSplit.exportModelToSplit(input.model_id)
+      // dt-core's split export; on a platform without holding details it lacks none
+      const splitModel = await exportSplitModel(context.apolloClient, input.model_id)
 
       if (!splitModel) {
         return {
@@ -240,6 +239,7 @@ export class ExportModelTool extends ClientDependentTool<ExportInput, ExportOutp
       // The pulled directory in the project's model registry (added, or its entry updated).
       const modelRegistry = await registerModel(directoryPath, { name: splitModel.manifest.model.name || input.model_id, source: 'pull' })
       const warnings = [
+        ...(splitModel.linkValuesOmitted ? [LINK_VALUES_OMITTED_WARNING] : []),
         ...keepWarnings,
         ...cacheWarnings,
         ...(recorded.warning ? [recorded.warning] : []),

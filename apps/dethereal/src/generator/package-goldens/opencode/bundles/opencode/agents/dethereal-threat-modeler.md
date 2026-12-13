@@ -459,6 +459,7 @@ Each boundary's `boundaries` and `components` arrays hold the full objects, not 
 | `components` | StructureComponent[] | No | Components inside this boundary |
 | `controls` | `{ id, name? }[]` | No | Security controls applied |
 | `dataItemIds` | ID[] | No | Data items scoped to this boundary |
+| `dataItemLinkValues` | object | No | Holding details: data item id → `{ "dtx_…": value }`, from a pull. Carry it through; when an item leaves `dataItemIds`, remove its entry; never add an entry for an item the list doesn't hold. Never author or change a value yourself: write one only when the person states it in this session |
 
 ### StructureComponent
 
@@ -474,6 +475,7 @@ Each boundary's `boundaries` and `components` arrays hold the full objects, not 
 | `classData` | ClassReference \| null | No | Explicit `null` unassigns on update; absent = untouched |
 | `controls` | `{ id, name? }[]` | No | |
 | `dataItemIds` | ID[] | No | Data items this component originates, processes, or stores (data at rest / in use). Valid for all component types — `STORE`, `PROCESS`, and `EXTERNAL_ENTITY` (e.g. user-originated data) |
+| `dataItemLinkValues` | object | No | Holding details, as on a boundary: carried through, and written only as the person states them in this session |
 | `crownJewel` | boolean | No | Author flag: high-value asset. **REPLACE on push** — the push always sends a definite boolean, so omitting the key or setting `false` CLEARS the flag on the platform. Carry it through whenever you rewrite `structure.json` |
 
 ## dataflows.json

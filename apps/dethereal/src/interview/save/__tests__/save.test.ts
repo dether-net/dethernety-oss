@@ -343,6 +343,15 @@ describe('the save', () => {
   })
 
   describe('refusals before anything is sent', () => {
+    it('reads a value set on a holder link on the platform since the last read as a platform change', async () => {
+      const web = fake.state.model.structure.defaultBoundary.boundaries[0].components[0]
+      expect(web.id).toBe('c-web')
+      web.dataItemLinkValues = { 'd-1': { dtx_example_level: 'high' } }
+      const r = await save()
+      expect(r).toMatchObject({ outcome: { status: 'refused', code: 'PLATFORM_CHANGED_SINCE_SYNC', refusal: { changed_ids: ['c-web'], changes_total: 1 } } })
+      expect(fake.state.updates).toHaveLength(0)
+    })
+
     it('records a platform change as a typed refusal and keeps unpushed: the all entry still covers the class', async () => {
       fake.state.model.attributes.components['c-web'].attributes = { tls: 'colleague' }
       const r = await save()
@@ -432,6 +441,18 @@ describe('the save', () => {
     it('records an unreadable platform as unreachable', async () => {
       fake.state.liveFails = true
       expect(await save()).toMatchObject({ outcome: { status: 'failed', code: 'platform_unreachable' } })
+    })
+
+    it('records a platform that answered without its holding details as such, at the check and at the read before the write, and sends nothing', async () => {
+      const realLive = fake.platform.liveModel
+      fake.platform.liveModel = async () => 'holding_details_unread'
+      expect(await save()).toMatchObject({ outcome: { status: 'failed', code: 'holding_details_unread' } })
+      expect(fake.state.updates).toHaveLength(0)
+      let reads = 0
+      fake.platform.liveModel = async (id) => (++reads === 2 ? 'holding_details_unread' : realLive(id))
+      expect(await save('save-2')).toMatchObject({ outcome: { status: 'failed', code: 'holding_details_unread' } })
+      expect(reads).toBe(2)
+      expect(fake.state.updates).toHaveLength(0)
     })
 
     it('refuses while a read of the platform model runs into the folder', async () => {
