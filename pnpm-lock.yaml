@@ -58,7 +58,7 @@ importers:
     devDependencies:
       '@apollo/client':
         specifier: 4.3.11
-        version: 4.3.11(graphql-ws@6.5.0(graphql@16.15.0)(ws@8.23.1))(graphql@16.15.0)(rxjs@7.8.2)(subscriptions-transport-ws@0.11.0(graphql@16.15.0))
+        version: 4.3.11(graphql-ws@6.5.0(graphql@16.15.0)(ws@8.23.2))(graphql@16.15.0)(rxjs@7.8.2)(subscriptions-transport-ws@0.11.0(graphql@16.15.0))
       '@dethernety/dt-core':
         specifier: workspace:*
         version: link:../../packages/dt-core
@@ -109,7 +109,7 @@ importers:
     dependencies:
       '@apollo/client':
         specifier: ^4.3.11
-        version: 4.3.11(graphql-ws@6.5.0(graphql@16.15.0)(ws@8.23.1))(graphql@16.15.0)(rxjs@7.8.2)(subscriptions-transport-ws@0.11.0(graphql@16.15.0))
+        version: 4.3.11(graphql-ws@6.5.0(graphql@16.15.0)(ws@8.23.2))(graphql@16.15.0)(rxjs@7.8.2)(subscriptions-transport-ws@0.11.0(graphql@16.15.0))
       '@dethernety/dt-core':
         specifier: workspace:*
         version: link:../../packages/dt-core
@@ -148,7 +148,7 @@ importers:
         version: 2.13.0(graphql@16.15.0)
       graphql-ws:
         specifier: ^6.5.0
-        version: 6.5.0(graphql@16.15.0)(ws@8.23.1)
+        version: 6.5.0(graphql@16.15.0)(ws@8.23.2)
       jwt-decode:
         specifier: ^4.0.0
         version: 4.0.0
@@ -269,7 +269,7 @@ importers:
         version: link:../../packages/embedder
       '@langchain/langgraph-sdk':
         specifier: ^1.18.1
-        version: 1.18.1(@langchain/core@1.1.46(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.8)(zod@4.6.7))(ws@8.23.1))
+        version: 1.18.1(@langchain/core@1.1.46(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.8)(zod@4.6.7))(ws@8.23.2))
       '@neo4j/graphql':
         specifier: 7.2.0
         version: 7.2.0(patch_hash=7pgmevst7msoemure4rzgw4yve)(graphql@16.15.0)(neo4j-driver@5.28.3)
@@ -326,7 +326,7 @@ importers:
         version: 0.3.2(graphql@16.15.0)
       graphql-ws:
         specifier: ^6.5.0
-        version: 6.5.0(graphql@16.15.0)(ws@8.23.1)
+        version: 6.5.0(graphql@16.15.0)(ws@8.23.2)
       jsonwebtoken:
         specifier: ^9.0.3
         version: 9.0.3
@@ -344,7 +344,7 @@ importers:
         version: 7.8.2
       ws:
         specifier: ^8.23.1
-        version: 8.23.1
+        version: 8.23.2
     devDependencies:
       '@eslint/js':
         specifier: ^10.0.1
@@ -553,13 +553,13 @@ importers:
     dependencies:
       '@apollo/client':
         specifier: ^4.3.11
-        version: 4.3.11(graphql-ws@6.5.0(graphql@16.15.0)(ws@8.23.1))(graphql@16.15.0)(rxjs@7.8.2)(subscriptions-transport-ws@0.11.0(graphql@16.15.0))
+        version: 4.3.11(graphql-ws@6.5.0(graphql@16.15.0)(ws@8.23.2))(graphql@16.15.0)(rxjs@7.8.2)(subscriptions-transport-ws@0.11.0(graphql@16.15.0))
       graphql-tag:
         specifier: ^2.13.0
         version: 2.13.0(graphql@16.15.0)
       js-yaml:
-        specifier: 5.5.0
-        version: 5.5.0
+        specifier: 5.6.0
+        version: 5.6.0
     devDependencies:
       '@types/node':
         specifier: ^26.6.12
@@ -578,7 +578,7 @@ importers:
         version: link:../regorus-wasm
       '@langchain/langgraph-sdk':
         specifier: ^1.18.1
-        version: 1.18.1(@langchain/core@1.1.46(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.8)(zod@4.6.7))(ws@8.23.1))
+        version: 1.18.1(@langchain/core@1.1.46(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.8)(zod@4.6.7))(ws@8.23.2))
       '@nestjs/common':
         specifier: ^12.6.3
         version: 12.6.3(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2)
@@ -4276,8 +4276,8 @@ packages:
   electron-to-chromium@1.5.495:
     resolution: {integrity: sha512-dZcmtNbDI5oeT9uP9Z+D7h/H5C1mvBewDTLgZgo9WgyPmqOXSt2cmoCK99evPygUOn9lyXZ4w0Eb8APrkBjqBA==}
 
-  electron-to-chromium@1.5.506:
-    resolution: {integrity: sha512-JhFskueBono6E/zOUXtRaCigBZ/jMcHXk5xhm3yIoQxTTSjmtff89uj8JbI7xUxRYuTJ5FhArUlfqF1MkD+wjw==}
+  electron-to-chromium@1.5.507:
+    resolution: {integrity: sha512-uR9fQz2A5gviIOJueAb53QLIG6TnKByiRDREx3qSw1lNNt1shbwkMd6Is4VvZiJMvSadFtIq4GjmvDpp5HaNbw==}
 
   emittery@0.13.1:
     resolution: {integrity: sha512-DeWwawk6r5yR9jFgnDKYt4sLS0LmHJJi3ZOnb5/JdbYwj3nW+FxQnHIjhBKz8YLC7oRNPVM9NQ47I3CVx34eqQ==}
@@ -5763,20 +5763,16 @@ packages:
   js-tokens@4.0.0:
     resolution: {integrity: sha512-RdJUflcE3cUzKiMqQgsCu06FPu9UdIJO0beYbPhHN4k6apgJtifcoCtT9bcxOpYBtpD2kCM6Sbzg4CausW/PKQ==}
 
-  js-yaml@3.15.2:
-    resolution: {integrity: sha512-6EuL879VkRA+1Cz578mKMiKvjPNEuk6+r1JaFzoSWejZmtf7xWbIyw1e3KkxlkzTIt9Taw6JBhEppG7utc1P+w==}
-    hasBin: true
-
-  js-yaml@4.3.2:
-    resolution: {integrity: sha512-SFNOvSJ+Dgf/9An904Yx+CgSlIPCkIpao4qo51lpee25TIRejdH3rhR4EZMGoNx3/TP3O+wzWuiTFl4sqbltzA==}
+  js-yaml@3.15.3:
+    resolution: {integrity: sha512-QsPdBRWuIiRWy9ig+QjZEKaDTc89F1q8fvfiT2ZKPEm0iZbIxsL3zeivFQY0qyGNIartbFz2UEm8RGgMU5mVBQ==}
     hasBin: true
 
   js-yaml@4.3.3:
     resolution: {integrity: sha512-Ba8qCsNXxvfnGJyExbqwstn5IFwq8XC2HkzWmJasttDy0B+wDPhZ6CfwcSpSUcgjChic8VBPQG0yumFhofT0rQ==}
     hasBin: true
 
-  js-yaml@5.5.0:
-    resolution: {integrity: sha512-paNr4LFIFPjeeSmwNYdrb8FafLLG/Cr2Af3GjbsHJ5CxIjH4r0c2emlmRdAtpPAieP1gRVzk6buBbVP5gBMGAg==}
+  js-yaml@5.6.0:
+    resolution: {integrity: sha512-fF1WnlbTX3gxmLf3gjj8qXnXFVMA1E7UcYQeUhI+FwyvAVE5kxaGqJWBIqBVyyxItIGfo3wU3xRzBJxR6iSG1g==}
     hasBin: true
 
   jsdoc-type-pratt-parser@7.3.0:
@@ -8043,8 +8039,8 @@ packages:
       webpack-plugin-vuetify:
         optional: true
 
-  watchpack@2.6.4:
-    resolution: {integrity: sha512-5H3Tce2GfzWbcr9VnSqyak2whFaONw4BdmI5BDnMXold4qSlCFd64XaMQESRh2vkDKmdUkv6rUo17UvZ9f9nXw==}
+  watchpack@2.8.0:
+    resolution: {integrity: sha512-4FxpPce9Z1mlqDKSKJDmsFrnlkQnWW41Ne3AnLGV1jQFNgzp4YJOw78Em68PiuWVPIzyc/4NwjU556BImZCT3w==}
     engines: {node: '>=10.13.0'}
 
   webpack-node-externals@3.0.0:
@@ -8142,6 +8138,18 @@ packages:
 
   ws@8.23.1:
     resolution: {integrity: sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA==}
+    engines: {node: '>=10.0.0'}
+    peerDependencies:
+      bufferutil: ^4.0.1
+      utf-8-validate: '>=5.0.2'
+    peerDependenciesMeta:
+      bufferutil:
+        optional: true
+      utf-8-validate:
+        optional: true
+
+  ws@8.23.2:
+    resolution: {integrity: sha512-k8Zc7HsqpROHbKpQHKLrwhmxCjtQjinQaM0+9KTmMvwl+kKvLKS3DZWvJYcBVcc1bRX0lo9T0zgVwmmclQ9V7g==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -8251,7 +8259,7 @@ snapshots:
   '@apidevtools/json-schema-ref-parser@14.2.1(@types/json-schema@7.0.15)':
     dependencies:
       '@types/json-schema': 7.0.15
-      js-yaml: 4.3.2
+      js-yaml: 4.3.3
 
   '@apollo/cache-control-types@1.0.3(graphql@16.15.0)':
     dependencies:
@@ -8261,7 +8269,7 @@ snapshots:
     dependencies:
       graphql: 16.15.0
 
-  '@apollo/client@4.3.11(graphql-ws@6.5.0(graphql@16.15.0)(ws@8.23.1))(graphql@16.15.0)(rxjs@7.8.2)(subscriptions-transport-ws@0.11.0(graphql@16.15.0))':
+  '@apollo/client@4.3.11(graphql-ws@6.5.0(graphql@16.15.0)(ws@8.23.2))(graphql@16.15.0)(rxjs@7.8.2)(subscriptions-transport-ws@0.11.0(graphql@16.15.0))':
     dependencies:
       '@graphql-typed-document-node/core': 3.2.0(graphql@16.15.0)
       '@wry/caches': 1.0.1
@@ -8273,7 +8281,7 @@ snapshots:
       rxjs: 7.8.2
       tslib: 2.9.1
     optionalDependencies:
-      graphql-ws: 6.5.0(graphql@16.15.0)(ws@8.23.1)
+      graphql-ws: 6.5.0(graphql@16.15.0)(ws@8.23.2)
       subscriptions-transport-ws: 0.11.0(graphql@16.15.0)
 
   '@apollo/protobufjs@1.2.8':
@@ -8849,7 +8857,7 @@ snapshots:
       globals: 13.24.0
       ignore: 5.3.2
       import-fresh: 3.3.1
-      js-yaml: 4.3.2
+      js-yaml: 4.3.3
       minimatch: 3.1.5
       strip-json-comments: 3.1.1
     transitivePeerDependencies:
@@ -8863,7 +8871,7 @@ snapshots:
       globals: 14.0.0
       ignore: 5.3.2
       import-fresh: 3.3.1
-      js-yaml: 4.3.2
+      js-yaml: 4.3.3
       minimatch: 3.1.5
       strip-json-comments: 3.1.1
     transitivePeerDependencies:
@@ -9152,7 +9160,7 @@ snapshots:
       camelcase: 5.3.1
       find-up: 4.1.0
       get-package-type: 0.1.0
-      js-yaml: 3.15.2
+      js-yaml: 3.15.3
       resolve-from: 5.0.0
 
   '@istanbuljs/schema@0.1.6': {}
@@ -9436,12 +9444,12 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@langchain/core@1.1.46(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.8)(zod@4.6.7))(ws@8.23.1)':
+  '@langchain/core@1.1.46(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.8)(zod@4.6.7))(ws@8.23.2)':
     dependencies:
       '@cfworker/json-schema': 4.1.8
       '@standard-schema/spec': 1.1.0
       js-tiktoken: 1.0.21
-      langsmith: 0.14.6(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.8)(zod@4.6.7))(ws@8.23.1)
+      langsmith: 0.14.6(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.8)(zod@4.6.7))(ws@8.23.2)
       mustache: 4.2.0
       p-queue: 6.6.2
       zod: 4.6.7
@@ -9453,9 +9461,9 @@ snapshots:
       - openai
       - ws
 
-  '@langchain/langgraph-sdk@1.18.1(@langchain/core@1.1.46(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.8)(zod@4.6.7))(ws@8.23.1))':
+  '@langchain/langgraph-sdk@1.18.1(@langchain/core@1.1.46(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.8)(zod@4.6.7))(ws@8.23.2))':
     dependencies:
-      '@langchain/core': 1.1.46(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.8)(zod@4.6.7))(ws@8.23.1)
+      '@langchain/core': 1.1.46(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.8)(zod@4.6.7))(ws@8.23.2)
       '@langchain/protocol': 0.0.21
       '@types/json-schema': 7.0.15
       p-queue: 9.3.5
@@ -9631,12 +9639,12 @@ snapshots:
       es-toolkit: 1.53.2
       graphql: 16.15.0
       graphql-tag: 2.12.7(graphql@16.15.0)
-      graphql-ws: 6.4.2(graphql@16.15.0)(ws@8.23.1)
+      graphql-ws: 6.4.2(graphql@16.15.0)(ws@8.23.2)
       normalize-path: 3.0.0
       reflect-metadata: 0.2.2
       tinyglobby: 0.2.17
       tslib: 2.8.1
-      ws: 8.23.1
+      ws: 8.23.2
     optionalDependencies:
       '@apollo/subgraph': 2.15.1(graphql@16.15.0)
       class-transformer: 0.5.1
@@ -11467,7 +11475,7 @@ snapshots:
     dependencies:
       baseline-browser-mapping: 2.11.44
       caniuse-lite: 1.0.30001833
-      electron-to-chromium: 1.5.506
+      electron-to-chromium: 1.5.507
       node-releases: 2.0.69
       update-browserslist-db: 1.4.0(browserslist@4.29.6)
 
@@ -11959,7 +11967,7 @@ snapshots:
 
   electron-to-chromium@1.5.495: {}
 
-  electron-to-chromium@1.5.506: {}
+  electron-to-chromium@1.5.507: {}
 
   emittery@0.13.1: {}
 
@@ -13165,17 +13173,17 @@ snapshots:
     dependencies:
       graphql: 16.15.0
 
-  graphql-ws@6.4.2(graphql@16.15.0)(ws@8.23.1):
+  graphql-ws@6.4.2(graphql@16.15.0)(ws@8.23.2):
     dependencies:
       graphql: 16.15.0
     optionalDependencies:
-      ws: 8.23.1
+      ws: 8.23.2
 
-  graphql-ws@6.5.0(graphql@16.15.0)(ws@8.23.1):
+  graphql-ws@6.5.0(graphql@16.15.0)(ws@8.23.2):
     dependencies:
       graphql: 16.15.0
     optionalDependencies:
-      ws: 8.23.1
+      ws: 8.23.2
 
   graphql@16.15.0: {}
 
@@ -13898,21 +13906,16 @@ snapshots:
 
   js-tokens@4.0.0: {}
 
-  js-yaml@3.15.2:
+  js-yaml@3.15.3:
     dependencies:
       argparse: 1.0.10
       esprima: 4.0.1
 
-  js-yaml@4.3.2:
-    dependencies:
-      argparse: 2.0.1
-
   js-yaml@4.3.3:
     dependencies:
       argparse: 2.0.1
-    optional: true
 
-  js-yaml@5.5.0:
+  js-yaml@5.6.0:
     dependencies:
       argparse: 3.0.4
 
@@ -14008,12 +14011,12 @@ snapshots:
 
   kolorist@1.8.0: {}
 
-  langsmith@0.14.6(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.8)(zod@4.6.7))(ws@8.23.1):
+  langsmith@0.14.6(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.8)(zod@4.6.7))(ws@8.23.2):
     dependencies:
       p-queue: 6.6.2
     optionalDependencies:
       '@modelcontextprotocol/sdk': 1.32.2(@cfworker/json-schema@4.1.8)(zod@4.6.7)
-      ws: 8.23.1
+      ws: 8.23.2
 
   language-subtag-registry@0.3.23: {}
 
@@ -16266,7 +16269,7 @@ snapshots:
       - posthog-js
       - vue-i18n
 
-  watchpack@2.6.4:
+  watchpack@2.8.0:
     dependencies:
       graceful-fs: 4.2.12
 
@@ -16297,7 +16300,7 @@ snapshots:
       neo-async: 2.6.2
       schema-utils: 4.8.7(webpack@5.109.0)
       tapable: 2.3.6
-      watchpack: 2.6.4
+      watchpack: 2.8.0
       webpack-sources: 3.8.0
     transitivePeerDependencies:
       - '@minify-html/node'
@@ -16337,7 +16340,7 @@ snapshots:
       neo-async: 2.6.2
       schema-utils: 4.8.7(webpack@5.109.0(esbuild@0.28.2)(postcss@8.5.34))
       tapable: 2.3.6
-      watchpack: 2.6.4
+      watchpack: 2.8.0
       webpack-sources: 3.8.0
     transitivePeerDependencies:
       - '@minify-html/node'
@@ -16442,6 +16445,8 @@ snapshots:
     optional: true
 
   ws@8.23.1: {}
+
+  ws@8.23.2: {}
 
   wsl-utils@1.0.1:
     dependencies:
