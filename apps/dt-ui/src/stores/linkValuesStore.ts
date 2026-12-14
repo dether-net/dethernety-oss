@@ -10,6 +10,11 @@ import {
   linkValueGap,
   linkValueIncomplete,
 } from '@dethernety/dt-core'
+import { compareByClassification, readHoldings } from '@dethernety/dt-core/holdings'
+import type { HintRole, HoldingsInput, HoldingsItem, HoldingsReading } from '@dethernety/dt-core/holdings'
+import { LINK_HOLDER_TYPES } from '@dethernety/dt-core/link-fields'
+import { ZONE_LABEL } from '@/utils/zoneColor'
+import { resolveEffectiveZone } from '@/utils/effectiveZone'
 import type { BackLink } from '@/utils/editorLink'
 import type {
   LinkAttributeContribution,
@@ -135,6 +140,71 @@ export interface RecordedOnHolder extends RecordedValues {
   holderName: string
 }
 
+/** A data item's classification as the holding views show it, and the rank they sort by (lower first). */
+export interface ItemClassification {
+  /** "Restricted · Credential · GDPR"; "Unclassified" when the item has none of them. */
+  text: string
+  /** The sensitivity as the model holds it, or null. */
+  sensitivity: string | null
+  isCredential: boolean
+  regulatoryFlags: string[]
+  /** The reader's item, for `compareByClassification`. */
+  item: HoldingsItem
+}
+
+/** A holder of an item, with what the holding views show of it. */
+export interface ItemHolder {
+  holderId: string
+  holderName: string
+  holderType: LinkHolderType
+}
+
+/** A flow end that sends or receives an item it holds no link to, as the Not linked view lists it. */
+export interface HintRow {
+  key: string
+  holderId: string
+  holderName: string
+  holderType: LinkHolderType
+  zone: string
+  itemId: string
+  itemName: string
+  via: { flowId: string, flowName: string, role: HintRole }[]
+  /** What a Link records the holder as. */
+  recordsAs: 'Stored in' | 'Handled by'
+}
+
+/** The flows carrying an item into and out of one of its holders, by name. */
+export interface LinkFlows {
+  in: { id: string, name: string }[]
+  out: { id: string, name: string }[]
+}
+
+/** A holder–item pair a Link or an Undo acts on. */
+export interface HoldingPair {
+  holderId: string
+  itemId: string
+}
+
+/** What one holder's Link or Undo did. */
+export interface HolderLinkResult {
+  holderId: string
+  itemIds: string[]
+  ok: boolean
+}
+
+/** What an Undo did: the pairs unlinked, and those kept with why. */
+export interface UndoLinkedResult {
+  unlinked: HoldingPair[]
+  kept: (HoldingPair & { reason: 'values' | 'unreadable' | 'failed' })[]
+}
+
+const SENSITIVITY_LABEL: Record<string, string> = {
+  RESTRICTED: 'Restricted',
+  CONFIDENTIAL: 'Confidential',
+  INTERNAL: 'Internal',
+  PUBLIC: 'Public',
+}
+
 /** A recorded text is cut to this many code points in a list. */
 const LINE_TEXT_MAX = 60
 
@@ -224,6 +294,14 @@ export const useLinkValuesStore = defineStore('linkValues', () => {
   const itemValues = ref(new Map<string, LinkItemValues>())
   /** The item fields' own read: a failure there leaves the link values as they are, and only the item fields say so. */
   const itemsStatus = ref<LinkReadStatus>('idle')
+  /**
+   * Whether the flow store is loading a model: its nodes, flows and items are then partly in place, and the holdings
+   * read nothing until the load ends. Only the latest load ends the wait.
+   */
+  const topologyLoading = ref(false)
+  let topologyGeneration = 0
+  /** The pairs the last Link made, for its Undo; none once a model loads, a later Link runs, or the Undo succeeds. */
+  const lastLinked = ref<HoldingPair[]>([])
 
   /** Either read failed: error. Both read: ready. */
   const status = computed<LinkReadStatus>(() => {
@@ -501,6 +579,14 @@ export const useLinkValuesStore = defineStore('linkValues', () => {
         case 'fetchData': {
           const model = (args[0] as { model?: string } | undefined)?.model
           const generation = beginModel(model, 'loading')
+          const topology = ++topologyGeneration
+          topologyLoading.value = true
+          lastLinked.value = []
+          const loaded = () => guarded(name, () => {
+            if (topology === topologyGeneration) topologyLoading.value = false
+          })
+          after(loaded)
+          onError(loaded)
           // Whether values are wanted is judged as the load ends: a view may ask while it runs. With none wanted, the
           // values go back to not read, so a later ask reads them.
           after(result => guarded(name, () => {
@@ -518,6 +604,9 @@ export const useLinkValuesStore = defineStore('linkValues', () => {
         }
         case 'resetStore':
           beginModel(undefined, 'idle')
+          topologyGeneration++
+          topologyLoading.value = false
+          lastLinked.value = []
           break
         case 'updateNode': {
           const input = args[0] as { nodeId?: string, updates?: { data?: { dataItems?: unknown } } } | undefined
@@ -764,6 +853,275 @@ export const useLinkValuesStore = defineStore('linkValues', () => {
   /** A data item's holding fields: its class, the declared values it holds, and whether they may be written here. */
   const itemValuesOf = (dataItemId: string): LinkItemValues | undefined => itemValues.value.get(dataItemId)
 
+  // HOLDINGS: who holds each item and the flow ends linked to none, read by dt-core's pure reader from what the flow
+  // store holds: its nodes, flows, the items each lists and the items' classification. Never from `byPair`, which holds
+  // only values read, so a Link shows at once, with or without a values read.
+
+  /** Whether a module records anything on the holdings: a link column, or an item field. */
+  const recordsValues = computed(() => columns.value.length > 0 || itemFields.value.length > 0)
+
+  /** The model's holders as the canvas holds them: the root boundary first, each node of a holder type once. */
+  const holderNodes = (): Node[] => {
+    const out: Node[] = []
+    const seen = new Set<string>()
+    for (const node of [flowStore.defaultBoundary, ...flowStore.nodes] as (Node | null | undefined)[]) {
+      if (!node || seen.has(node.id) || holderTypeOf(node) === null) continue
+      seen.add(node.id)
+      out.push(node)
+    }
+    return out
+  }
+
+  /** An item as the reader takes it: a null credential flag is false, null regulatory flags are none. */
+  const readerItem = (item: { id: string, sensitivity?: string | null, isCredential?: boolean | null, regulatoryFlags?: string[] | null }): HoldingsItem => ({
+    id: item.id,
+    sensitivity: typeof item.sensitivity === 'string' && item.sensitivity !== '' ? item.sensitivity : null,
+    isCredential: item.isCredential === true,
+    regulatoryFlags: Array.isArray(item.regulatoryFlags) ? item.regulatoryFlags : [],
+  })
+
+  /** Whether the flow store holds the whole model: loaded, and no node still being created under a temporary id. */
+  const holdingsComplete = computed(() =>
+    !!flowStore.modelId && !!flowStore.defaultBoundaryId && !topologyLoading.value && flowStore.pendingNodes.size === 0)
+
+  const holdings = computed((): HoldingsReading => {
+    const rootId = flowStore.defaultBoundaryId ?? ''
+    const known = new Set(flowStore.dataItems.map((item: { id: string }) => item.id))
+    const nodes = holderNodes()
+    const input: HoldingsInput = {
+      rootBoundaryId: rootId,
+      complete: holdingsComplete.value,
+      // A canvas node at the root has no parent: '' places it under the root, as the reader reads it.
+      holders: nodes.map(node => ({
+        id: node.id,
+        type: holderTypeOf(node) as LinkHolderType,
+        parentId: node.id === rootId ? '' : (typeof node.parentId === 'string' ? node.parentId : ''),
+      })),
+      flows: flowStore.edges.map(edge => ({
+        id: edge.id,
+        sourceIds: [edge.source],
+        targetIds: [edge.target],
+        itemIds: Array.isArray(edge.data?.dataItems) ? edge.data.dataItems as string[] : [],
+      })),
+      links: nodes.flatMap(node => (Array.isArray(node.data?.dataItems) ? node.data.dataItems as string[] : [])
+        .filter(itemId => known.has(itemId))
+        .map(itemId => ({ holderId: node.id, itemId }))),
+      items: flowStore.dataItems.map(readerItem),
+    }
+    return readHoldings(input)
+  })
+
+  /** Whether the holdings are read: the model loaded whole. */
+  const holdingsReady = computed(() => holdings.value.ready)
+
+  const classifications = computed(() => new Map(flowStore.dataItems.map((raw: any) => {
+    const item = readerItem(raw)
+    const sensitivity = item.sensitivity === null ? null : (SENSITIVITY_LABEL[item.sensitivity] ?? item.sensitivity)
+    const parts = [
+      ...(sensitivity ? [sensitivity] : []),
+      ...(item.isCredential ? ['Credential'] : []),
+      ...item.regulatoryFlags,
+    ]
+    const entry: ItemClassification = {
+      text: parts.length > 0 ? parts.join(' · ') : 'Unclassified',
+      sensitivity: item.sensitivity,
+      isCredential: item.isCredential,
+      regulatoryFlags: [...item.regulatoryFlags],
+      item,
+    }
+    return [item.id, entry] as const
+  })))
+
+  /** A data item's classification, one text and one rank for the column, the group heading and the sort. */
+  const classificationOf = (itemId: string): ItemClassification => classifications.value.get(itemId) ?? {
+    text: 'Unclassified', sensitivity: null, isCredential: false, regulatoryFlags: [], item: readerItem({ id: itemId }),
+  }
+
+  /** Orders two items by their classification (a credential or a regulatory flag first, public last); 0 when equal. */
+  const compareItems = (a: string, b: string): number => compareByClassification(classificationOf(a).item, classificationOf(b).item)
+
+  const typeRank = (type: LinkHolderType): number => LINK_HOLDER_TYPES.indexOf(type)
+
+  /** An item's holders: stores, boundaries, processes, external entities, each by name. None until the model is read. */
+  const holdersOfItem = (itemId: string): ItemHolder[] => {
+    const reading = holdings.value
+    if (!reading.ready) return []
+    return (reading.holdersByItem.get(itemId) ?? [])
+      .map(holder => ({ holderId: holder.holderId, holderName: holderName(holder.holderId), holderType: holder.holderType }))
+      .sort((a, b) => typeRank(a.holderType) - typeRank(b.holderType) ||
+        a.holderName.localeCompare(b.holderName) || (a.holderId < b.holderId ? -1 : a.holderId > b.holderId ? 1 : 0))
+  }
+
+  /**
+   * An item's holders as the item's own dialog lists them, read-only: "Stored in" the stores, "Within boundary" the
+   * boundaries, "Handled by" the processes and external entities, each of those two named after its holder.
+   */
+  const holderListOf = (itemId: string): { label: string, holders: (ItemHolder & { suffix: string })[] }[] => {
+    const holders = holdersOfItem(itemId)
+    const of = (...types: LinkHolderType[]) => holders.filter(holder => types.includes(holder.holderType))
+    return [
+      { label: 'Stored in', holders: of('STORE').map(holder => ({ ...holder, suffix: '' })) },
+      { label: 'Within boundary', holders: of('BOUNDARY').map(holder => ({ ...holder, suffix: '' })) },
+      {
+        label: 'Handled by',
+        holders: of('PROCESS', 'EXTERNAL_ENTITY').map(holder => ({
+          ...holder,
+          suffix: holder.holderType === 'PROCESS' ? ' (process)' : ' (external entity)',
+        })),
+      },
+    ].filter(group => group.holders.length > 0)
+  }
+
+  const flowName = (flowId: string): string => {
+    const label = flowStore.edges.find(edge => edge.id === flowId)?.label
+    return typeof label === 'string' && label !== '' ? label : 'a flow'
+  }
+
+  /** The flows carrying an item into and out of one of its holders. None for a boundary, or until the model is read. */
+  const flowsOfLink = (holderId: string, itemId: string): LinkFlows => {
+    const reading = holdings.value
+    const holder = reading.ready ? reading.holdersByItem.get(itemId)?.find(h => h.holderId === holderId) : undefined
+    return {
+      in: (holder?.inFlowIds ?? []).map(id => ({ id, name: flowName(id) })),
+      out: (holder?.outFlowIds ?? []).map(id => ({ id, name: flowName(id) })),
+    }
+  }
+
+  /**
+   * The zone a holder sits in, as the holding views label it: a boundary's own, else its parent boundary's. With no zone
+   * declared up the chain, it says so, and names the tier that counts for it, as the zoning views keep the two apart. A
+   * loop in the chain is read to its end, so "not set" is true of it too. A boundary up the chain that the store does
+   * not hold (a child whose move failed while its boundary was deleted, until the next load) leaves the zone unknown:
+   * the walk falls back to the default there, which would claim a zone was never set.
+   */
+  const zoneOf = (holder: Node): string => {
+    const boundaryId = holderTypeOf(holder) === 'BOUNDARY' ? holder.id : (holder.parentId || flowStore.defaultBoundaryId || '')
+    let missing = false
+    const boundaryOf = (id: string) => {
+      const boundary = flowStore.boundaryById(id)
+      if (!boundary) missing = true
+      return boundary
+    }
+    const effective = resolveEffectiveZone(boundaryId, boundaryOf, flowStore.defaultBoundaryId || '')
+    const label = ZONE_LABEL[effective.zone] ?? ''
+    if (effective.source !== 'default') return label
+    return missing ? 'Unknown' : `Not set (${label})`
+  }
+
+  /** The flow ends that send or receive an item they hold no link to; none until the model is read. */
+  const hintRows = computed((): HintRow[] => {
+    const reading = holdings.value
+    if (!reading.ready) return []
+    const nodes = new Map(holderNodes().map(node => [node.id, node]))
+    const names = new Map(flowStore.dataItems.map((item: { id: string, name?: string }) => [item.id, item.name || item.id]))
+    return reading.hints.map(hint => {
+      const holder = nodes.get(hint.holderId) as Node
+      return {
+        key: pairKey(hint.holderId, hint.itemId),
+        holderId: hint.holderId,
+        holderName: holderName(hint.holderId, hint.holderId),
+        holderType: hint.holderType,
+        zone: zoneOf(holder),
+        itemId: hint.itemId,
+        itemName: names.get(hint.itemId) ?? hint.itemId,
+        via: hint.via.map(v => ({ flowId: v.flowId, flowName: flowName(v.flowId), role: v.role })),
+        recordsAs: hint.holderType === 'STORE' ? 'Stored in' : 'Handled by',
+      }
+    })
+  })
+
+  /** How many flow ends are not linked to an item they send or receive; never part of a holdings count. */
+  const hintCount = computed(() => hintRows.value.length)
+
+  /** Flows with an end in the model that carry no data item. */
+  const flowsWithoutItems = computed(() => (holdings.value.ready ? holdings.value.flowsWithoutItems : 0))
+
+  /** A holder's current items, read from the flow store at the moment it is asked. */
+  const itemsOfHolder = (holderId: string): string[] => {
+    const node = holderId === flowStore.defaultBoundaryId
+      ? flowStore.defaultBoundary
+      : flowStore.nodes.find(n => n.id === holderId)
+    return Array.isArray(node?.data?.dataItems) ? [...node.data.dataItems as string[]] : []
+  }
+
+  /** Pairs grouped by holder: in holder-type order, then by holder id, each holder's items in the order given. */
+  const byHolder = (pairs: readonly HoldingPair[]): [string, string[]][] => {
+    const groups = new Map<string, string[]>()
+    for (const { holderId, itemId } of pairs) {
+      const items = groups.get(holderId) ?? []
+      if (!items.includes(itemId)) items.push(itemId)
+      groups.set(holderId, items)
+    }
+    const types = new Map(holderNodes().map(node => [node.id, holderTypeOf(node) as LinkHolderType]))
+    const rank = (id: string): number => {
+      const type = types.get(id)
+      return type === undefined ? LINK_HOLDER_TYPES.length : typeRank(type)
+    }
+    return [...groups.entries()].sort(([a], [b]) => rank(a) - rank(b) || (a < b ? -1 : a > b ? 1 : 0))
+  }
+
+  /**
+   * Links each holder to its ticked items: one `updateNode` per holder, each awaited before the next, so a failed save's
+   * revert never meets another save of the same node. Saved at once; the pairs linked are kept for `undoLinked`.
+   */
+  const linkHints = async (pairs: readonly HoldingPair[]): Promise<HolderLinkResult[]> => {
+    const results: HolderLinkResult[] = []
+    const linked: HoldingPair[] = []
+    for (const [holderId, itemIds] of byHolder(pairs)) {
+      const current = itemsOfHolder(holderId)
+      const added = itemIds.filter(itemId => !current.includes(itemId))
+      if (added.length === 0) {
+        results.push({ holderId, itemIds, ok: true })
+        continue
+      }
+      const ok = await flowStore.updateNode({ nodeId: holderId, updates: { data: { dataItems: [...current, ...added] } } })
+      results.push({ holderId, itemIds: added, ok })
+      if (ok) linked.push(...added.map(itemId => ({ holderId, itemId })))
+    }
+    lastLinked.value = linked
+    return results
+  }
+
+  /**
+   * Takes back the last Link: only the pairs still linked, and only those with no value recorded on them, from any
+   * module, loaded or not. The values are read first (the model's when none were read, else each holder's again);
+   * when that read fails nothing is unlinked. One `updateNode` per holder, each awaited before the next.
+   */
+  const undoLinked = async (): Promise<UndoLinkedResult> => {
+    const result: UndoLinkedResult = { unlinked: [], kept: [] }
+    const pairs = lastLinked.value.filter(({ holderId, itemId }) => itemsOfHolder(holderId).includes(itemId))
+    if (pairs.length === 0) {
+      lastLinked.value = []
+      return result
+    }
+    const holders = byHolder(pairs)
+    if (valuesStatus.value === 'ready' && modelId.value === flowStore.modelId) {
+      for (const [holderId] of holders) await reloadHolder(holderId)
+    } else {
+      await ensure(flowStore.modelId)
+    }
+    if (valuesStatus.value !== 'ready') {
+      result.kept.push(...pairs.map(pair => ({ ...pair, reason: 'unreadable' as const })))
+      return result
+    }
+    const hasValue = (holderId: string, itemId: string): boolean => {
+      const values = linkValue(holderId, itemId)?.values ?? {}
+      return Object.keys(values).some(key => !linkValueAbsent(values[key]))
+    }
+    for (const [holderId, itemIds] of holders) {
+      const valued = itemIds.filter(itemId => hasValue(holderId, itemId))
+      result.kept.push(...valued.map(itemId => ({ holderId, itemId, reason: 'values' as const })))
+      const free = itemIds.filter(itemId => !valued.includes(itemId))
+      if (free.length === 0) continue
+      const kept = itemsOfHolder(holderId).filter(itemId => !free.includes(itemId))
+      const ok = await flowStore.updateNode({ nodeId: holderId, updates: { data: { dataItems: kept } } })
+      if (ok) result.unlinked.push(...free.map(itemId => ({ holderId, itemId })))
+      else result.kept.push(...free.map(itemId => ({ holderId, itemId, reason: 'failed' as const })))
+    }
+    lastLinked.value = []
+    return result
+  }
+
   return {
     itemFields,
     itemValues,
@@ -796,5 +1154,19 @@ export const useLinkValuesStore = defineStore('linkValues', () => {
     recorded,
     recordedForItem,
     holderName,
+    recordsValues,
+    holdingsReady,
+    classificationOf,
+    compareItems,
+    holdersOfItem,
+    holderListOf,
+    flowsOfLink,
+    zoneOf,
+    hintRows,
+    hintCount,
+    flowsWithoutItems,
+    lastLinked,
+    linkHints,
+    undoLinked,
   }
 })

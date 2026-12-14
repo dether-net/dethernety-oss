@@ -50,6 +50,7 @@ vi.mock('vue-router', () => ({ useRouter: () => mocks.router }))
 vi.mock('@jsonforms/vue-vuetify', () => ({ extendedVuetifyRenderers: [], ControlWrapper: {}, useVuetifyControl: () => ({}) }))
 
 import DataDialog from '../DataDialog.vue'
+import dataDialogSource from '../DataDialog.vue?raw'
 
 interface Exposed {
   onClassChangeDiscard: () => Promise<void>
@@ -331,5 +332,82 @@ describe('DataDialog — saving attributes', () => {
       expect.objectContaining({ attributes: { owner: null } }),
     )
     expect(vm(w).attributesDirty).toBe(false)
+  })
+})
+
+describe('DataDialog — the item’s holders', () => {
+  const mountWith = (props: { action: string, id: string | null, holdingLinks?: boolean }) =>
+    shallowMount(DataDialog, { props: { show: true, ...props }, global: { stubs, renderStubDefaultSlot: true } })
+  const holders = (w: ReturnType<typeof mountWith>) => w.findComponent({ name: 'DataItemHolders' })
+  /** The discard question's answers, as its confirm dialog gives them. */
+  const answer = (w: ReturnType<typeof mountWith>) => w.vm as unknown as { onDiscardCanceled: () => void, onDiscardConfirmed: () => void, showDiscardChangesDialog: boolean }
+
+  it('lists the holders of an item that exists, saying whether a name opens Data holdings', async () => {
+    const w = mountWith({ action: 'edit', id: 'd1', holdingLinks: true })
+    await flushPromises()
+    expect(holders(w).props()).toMatchObject({ itemId: 'd1', holdingLinks: true })
+    const plain = mountWith({ action: 'edit', id: 'd1' })
+    await flushPromises()
+    expect(holders(plain).props('holdingLinks')).toBe(false)
+  })
+
+  it('shows them above the tabs’ pane, which scrolls, so no field can push them out of sight', async () => {
+    const w = mountWith({ action: 'edit', id: 'd1', holdingLinks: true })
+    await flushPromises()
+    expect(w.find('.data-window').exists()).toBe(true)
+    expect(holders(w).element.closest('.data-window')).toBeNull()
+  })
+
+  it('caps the line’s height and scrolls it inside, so many holders never grow the dialog', () => {
+    // Layout is not computed here: the dialog's own rule for the line is read.
+    const rule = /\.data-holders-top[^{]*\{([^}]*)\}/.exec(dataDialogSource)?.[1] ?? ''
+    expect(rule).toMatch(/\bmax-height:\s*[^;]+;/)
+    expect(rule).toMatch(/\boverflow-y:\s*auto;/)
+  })
+
+  it('asks the discard question with labelled answers: Discard and Keep Editing', async () => {
+    const w = mountWith({ action: 'edit', id: 'd1', holdingLinks: true })
+    await flushPromises()
+    ;(w.vm as unknown as Exposed).name = 'Renamed'
+    await flushPromises()
+    await holders(w).vm.$emit('open', 'S1')
+    await flushPromises()
+    // The confirm dialog is resolved at build time, so here it is an element: its props are its attributes.
+    const question = w.find('[title="Discard unsaved changes?"]')
+    expect(question.exists()).toBe(true)
+    expect(question.attributes()).toMatchObject({ 'confirm-label': 'Discard', 'cancel-label': 'Keep Editing' })
+  })
+
+  it('lists none for an item being created', async () => {
+    mocks.flow.getDataItem.mockReturnValue(null)
+    const w = mountWith({ action: 'create', id: null })
+    await flushPromises()
+    expect(holders(w).exists()).toBe(false)
+  })
+
+  it('closes for the holding at once when nothing is unsaved', async () => {
+    const w = mountWith({ action: 'edit', id: 'd1', holdingLinks: true })
+    await flushPromises()
+    await holders(w).vm.$emit('open', 'S1')
+    expect(w.emitted('open-holding')).toEqual([[{ itemId: 'd1', holderId: 'S1' }]])
+    expect(w.emitted('cancel-data')).toBeUndefined()
+    expect(w.emitted('data-added')).toBeUndefined()
+  })
+
+  it('asks first when something is unsaved: Cancel stays, Discard goes to the holding', async () => {
+    const w = mountWith({ action: 'edit', id: 'd1', holdingLinks: true })
+    await flushPromises()
+    ;(w.vm as unknown as Exposed).name = 'Renamed'
+    await flushPromises()
+    await holders(w).vm.$emit('open', 'S1')
+    expect(w.emitted('open-holding')).toBeUndefined()
+    expect(answer(w).showDiscardChangesDialog).toBe(true)
+    answer(w).onDiscardCanceled()
+    await flushPromises()
+    expect(w.emitted('open-holding')).toBeUndefined()
+    await holders(w).vm.$emit('open', 'S1')
+    answer(w).onDiscardConfirmed()
+    expect(w.emitted('open-holding')).toEqual([[{ itemId: 'd1', holderId: 'S1' }]])
+    expect(w.emitted('data-added')).toBeUndefined()
   })
 })

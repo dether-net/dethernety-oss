@@ -109,6 +109,18 @@
           show-select
           @update:model-value="updateSelectedControlIds"
         >
+          <!-- A row's box shows whether the element holds the control, as the Data tab's does: an untick only asks
+               first, so the box stays ticked until the element's list changes. A shift-click ticks or unticks a range,
+               and the empty update listener keeps the box drawn from the list alone. -->
+          <template #item.data-table-select="{ internalItem, index, isSelected, toggleSelect }">
+            <v-checkbox-btn
+              aria-label="Select row"
+              density="compact"
+              :model-value="isSelected(internalItem)"
+              @click.stop="toggleSelect(internalItem, index, $event)"
+              @update:model-value="() => {}"
+            />
+          </template>
           <!-- The control's name opens it: a button of its own, not the row, whose checkbox keeps its own action. -->
           <template #item.name="{ item }">
             <v-tooltip v-if="item.name" location="top" :text="item.name">

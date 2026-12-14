@@ -4,7 +4,6 @@
   import type { CanvasEdge as Edge, CanvasNode as Node } from '@/utils/canvasModel'
   import { useFlowStore } from '@/stores/flowStore'
   import { useAnalysisStore } from '@/stores/analysisStore'
-  import { useLinkValuesStore } from '@/stores/linkValuesStore'
   import { badgePhaseForElement, PHASE_COLOR } from '@/utils/analysisPhase'
   import { nodeTypes } from '@/utils/dataFlowUtils'
   import { BACK_FOCUS, type DataLinkRequest, type SettingsTab } from '@/utils/editorLink'
@@ -126,16 +125,12 @@
     analysisStore.fetchAnalyses({ elementId: modelId.value })
   }
 
-  // DATA HOLDINGS, on the rail once a loaded module contributes a column. The rail reads the contributions alone, never
-  // the values; on each model switch while they are not read (a read that failed is tried again), and no more once
-  // they are. The view itself opens in the editor, which holds the way back and the hop to a holder.
-  const linkValuesStore = useLinkValuesStore()
-  const holdingsShown = computed(() =>
-    !!props.modelId && linkValuesStore.contributionsStatus === 'ready' && linkValuesStore.columns.length > 0)
-  watch(() => props.modelId, id => {
-    if (id) void linkValuesStore.ensureContributions()
-  }, { immediate: true })
+  // DATA HOLDINGS, on the rail for every model: the holdings are the model's own, with or without a module that records
+  // values on them. The view itself opens in the editor, which holds the way back and the hop to a holder.
+  const holdingsShown = computed(() => !!props.modelId)
   const openHoldings = () => emits('open-holdings')
+  /** Data holdings on one holding, from an item's holders list in the settings' Data tab. */
+  const openHoldingsOn = (view: unknown) => emits('open-holdings', view)
 
   // The rail's model-scoped buttons follow the canvas when it switches models.
   // Only modelName was tracked before; the id stayed pinned to whatever model
@@ -255,6 +250,7 @@
                 @back-carried="emits('back-carried', $event)"
                 @link-leave="emits('link-leave')"
                 @link-message="emits('link-message', $event)"
+                @open-holdings="openHoldingsOn"
                 @open-model="openModel"
                 @redirect:issue="emits('redirect:issue')"
                 @requested-data-applied="emits('requested-data-applied')"

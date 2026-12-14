@@ -8,6 +8,7 @@
   import SettingsTablePager from '@/components/DataFlow/SettingsTabs/SettingsTablePager.vue'
   import SegmentedControl from '@/components/DataFlow/SegmentedControl.vue'
   import { holderTypeOf, useLinkValuesStore, type LinkColumn, type LinkValuesRequest } from '@/stores/linkValuesStore'
+  import type { HoldingsView } from '@/utils/editorLink'
 
   // Interfaces
   interface DataItem {
@@ -42,8 +43,12 @@
     'redirect:issue': [];
     'update:snackBar': [payload: { show: boolean; message: string; color: string }];
     'open-link-values': [request: LinkValuesRequest];
+    // A holder's name in an item's holders list: Data holdings on that holding, once the window lets it go.
+    'open-holdings': [view: HoldingsView];
     'request-applied': [];
   }>()
+  const onOpenHolding = (target: { itemId: string, holderId: string }) =>
+    emit('open-holdings', { group: 'item', itemId: target.itemId, holderId: target.holderId })
 
   // Stores
   const flowStore = useFlowStore()
@@ -308,6 +313,21 @@
         show-select
         @update:model-value="updateSelectedDataItemIds"
       >
+        <!-- A row's box shows whether the element holds the item, and nothing else: an untick only asks first, so the box
+             stays ticked until the element's list changes, and a cancelled question leaves it as it was. Vuetify's own
+             box keeps a state of its own once clicked. Its label is Vuetify's own, as the app is in English.
+             The click toggles, with its row and the click itself, so a shift-click ticks or unticks a range, as Vuetify's
+             own box does; the empty update listener keeps the box drawn from the list alone (with none, Vuetify's box
+             keeps a state of its own). -->
+        <template #item.data-table-select="{ internalItem, index, isSelected, toggleSelect }">
+          <v-checkbox-btn
+            aria-label="Select row"
+            density="compact"
+            :model-value="isSelected(internalItem)"
+            @click.stop="toggleSelect(internalItem, index, $event)"
+            @update:model-value="() => {}"
+          />
+        </template>
         <!-- The item's name opens it in the Data dialog: a button of its own, not the row, whose checkbox and link cells
              keep their own actions. -->
         <template #item.name="{ item }">
@@ -388,7 +408,9 @@
 
     <DataItemEditor
       ref="editor"
+      holding-links
       @closed="onEditorClosed"
+      @open-holding="onOpenHolding"
       @deleted="onItemDeleted"
       @deleting="onItemDeleting"
       @redirect:issue="emit('redirect:issue')"

@@ -408,11 +408,15 @@ describe('the cells', () => {
     expect(gap.text()).toBe('Not recorded')
     expect(gap.classes()).toContain('link-cell--ring')
     expect(gap.attributes('aria-label')).toBe('Example › Level for Mail on Payments: Not recorded, open to edit')
-    // Alpha's field is a gap on a store only: on a process it is a hint.
+    expect(gap.classes()).not.toContain('link-cell--dashed')
+    // Alpha's field is a gap on a store only: on a process it is a hint. It reads as the gap does, at full emphasis,
+    // and its dashed line, not a ring, tells it apart.
     const optional = cell(w, 'd1', KIND).find('button')
-    expect(optional.text()).toBe('—')
-    expect(optional.find('.text-medium-emphasis').exists()).toBe(true)
-    expect(optional.attributes('aria-label')).toBe('Alpha › Kind for Card on Payments: nothing recorded; a hint, not a gap, open to edit')
+    expect(optional.text()).toBe('Not recorded')
+    expect(optional.find('.text-medium-emphasis').exists()).toBe(false)
+    expect(optional.classes()).toContain('link-cell--dashed')
+    expect(optional.classes()).not.toContain('link-cell--ring')
+    expect(optional.attributes('aria-label')).toBe('Alpha › Kind for Card on Payments: Not recorded, optional, open to edit')
   })
 
   it('shows a placeholder, not a gap, until the values are read', async () => {
@@ -724,5 +728,16 @@ describe('a link that lands on an item', () => {
     expect((w.vm as any).dataFilterMode).toBe('own')
     expect(table(w).attributes('data-page')).toBe('2')
     expect(w.emitted('request-applied')).toHaveLength(2)
+  })
+})
+
+describe('a holder’s name in an item’s holders list', () => {
+  it('lets the item’s dialog name holders as links, and asks for Data holdings on that holding', async () => {
+    const w = await mountTab(payments(), ['d1'])
+    const editor = w.findComponent({ name: 'DataItemEditor' })
+    expect(editor.props('holdingLinks')).toBe(true)
+    editor.vm.$emit('open-holding', { itemId: 'd1', holderId: 'S1' })
+    await flushPromises()
+    expect(w.emitted('open-holdings')).toEqual([[{ group: 'item', itemId: 'd1', holderId: 'S1' }]])
   })
 })

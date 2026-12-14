@@ -6,6 +6,8 @@ export * from './dt-utils/link-delta.js'
 export * from './dt-utils/connect-id.js'
 export * from './dt-link-values/link-fields.js'
 export * from './dt-link-values/dt-link-values.js'
+// Pure holdings reader: no Apollo and no query, also served alone as the `holdings` subpath.
+export * from './dt-holdings/holdings.js'
 export * from './dt-model/dt-model.js'
 export * from './dt-component/dt-component.js'
 export * from './dt-boundary/dt-boundary.js'

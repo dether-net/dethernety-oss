@@ -10,6 +10,7 @@ import {
   FORBIDDEN_CONTRIBUTED_TEXT_CHARS,
   FORBIDDEN_DISPLAY_CHARS,
   LinkAttributeContribution,
+  LINK_HOLDER_TYPES,
   linkHolderTypeOf,
   linkValueGap,
   linkValueIncomplete,
@@ -243,6 +244,12 @@ describe('linkValueIncomplete', () => {
 
   it.each([[''], ['   '], ['\t'], [String.fromCodePoint(0x200b, 0x20, 0xad)]])('counts %j in the other key as not recorded', (blank) => {
     expect(linkValueIncomplete({ [MODE]: 'off', [NOTE]: blank }, contribution)).toEqual([entry])
+  })
+})
+
+describe('LINK_HOLDER_TYPES', () => {
+  it('lists the holder types in the order holders are listed: store, boundary, process, external entity', () => {
+    expect(LINK_HOLDER_TYPES).toEqual(['STORE', 'BOUNDARY', 'PROCESS', 'EXTERNAL_ENTITY'])
   })
 })
 

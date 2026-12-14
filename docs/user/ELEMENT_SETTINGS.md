@@ -35,6 +35,8 @@ The tab labels carry small counts:
 - Beside **Data**, a number counts the attached items with holding details not recorded or incomplete, when a module asks for them.
 - A dot on a tab means it has unsaved changes.
 
+Selecting another element while this one has unsaved changes asks *Discard unsaved changes?* first. **Discard** moves on without saving; **Keep Editing** keeps you on this element.
+
 On the right edge of the window are its own buttons: save, delete, and the alert-plus button (a warning triangle with a plus) that raises an issue on the element.
 
 ## What the Data, Controls and Exposures tables share
@@ -58,7 +60,7 @@ The Data tab lists the model's data items and ticks those the element handles. T
 
 ![The Controls tab of Order service, sorted by Name in descending order. The add-controls button with a shield icon is at the top right. Four ticked controls show, their names cut to one line: "Web application fi…", "TLS on internal tr…", Patch management and Nightly backups, each with a description. The Classes column reads "2 classes" for the first and a class name, cut short, for the others. The pager reads 1–5 of 6.](images/element-settings/controls-tab.webp)
 
-- **Assign a control** by ticking it: it saves at once. Unticking asks first.
+- **Assign a control** by ticking it: it saves at once. Unticking asks first, and the box stays ticked unless you confirm.
 - **Add controls** with the shield-plus button: pick controls from your Browser folders, or create one.
 - **Open a control** by clicking its name.
 - **Classes** shows *No class*, the one class a control carries, or, for several, how many. Hover over the count, or move to it with the keyboard, to read every class name.

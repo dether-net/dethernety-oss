@@ -129,7 +129,7 @@ const chip = async (w: VueWrapper, selector: string) => {
 }
 
 describe('a holder’s name, which opens its Data tab', () => {
-  const VIEW = { search: '', notRecorded: false, disagree: false, types: [], values: {}, group: 'holder' }
+  const VIEW = { search: '', notRecorded: false, notRecordedOptional: false, disagree: false, types: [], values: {}, group: 'holder', sensitivity: '', credentials: false }
   const holderLinks = (w: VueWrapper) => w.findAll('.mlv-holder-link')
   const describedBy = (w: VueWrapper, el: ReturnType<VueWrapper['find']>) =>
     w.find(`#${el.attributes('aria-describedby')}`).text()
@@ -181,6 +181,13 @@ describe('a holder’s name, which opens its Data tab', () => {
     await w.findAll('.mlv-holder-link')[0].trigger('click')
     expect((openedHolders[0] as any).view).toMatchObject({ ...VIEW, search: 'card', notRecorded: true, group: 'item' })
   })
+
+  it('takes the optional chip with it', async () => {
+    const w = await mountTab()
+    await chip(w, '.mlv-chip-optional')
+    await w.findAll('.mlv-holder-link')[0].trigger('click')
+    expect((openedHolders[0] as any).view).toMatchObject({ ...VIEW, notRecordedOptional: true })
+  })
 })
 
 describe('coming back to the view as it was', () => {
@@ -215,6 +222,16 @@ describe('the view it opens with', () => {
     expect(groups(w)).toEqual(['Card', 'Mail'])
     expect(w.find('.mlv-chip-nr').attributes('aria-pressed')).toBe('true')
     expect(rows(w)).not.toContain('S1/d1')
+  })
+
+  it('takes back the optional chip, pressed, with its list', async () => {
+    initialView = { notRecordedOptional: true }
+    const w = await mountTab()
+    expect(w.find('.mlv-chip-optional').attributes('aria-pressed')).toBe('true')
+    expect(rows(w)).toEqual(['B0/d3', 'E1/d1'])
+    await chip(w, '.mlv-clear-filters')
+    expect(w.find('.mlv-chip-optional').attributes('aria-pressed')).toBe('false')
+    expect(rows(w).length).toBe(6)
   })
 
   it('takes back a search and the other chips', async () => {
@@ -273,18 +290,31 @@ describe('the rows', () => {
     expect(name.find('.mlv-row-marks').classes()).toContain('mlv-sr')
   })
 
+  it('shows an empty optional cell as Not recorded, dashed, and a gap ringed, so the line tells them apart', async () => {
+    const w = await mountTab()
+    const optional = row(w, 'E1', 'd1').find(`.link-cell[data-key="${LEVEL}"]`)
+    expect(optional.text()).toBe('Not recorded')
+    expect(optional.classes()).toContain('link-cell--dashed')
+    expect(optional.classes()).not.toContain('link-cell--ring')
+    expect(optional.attributes('aria-label')).toMatch(/: Not recorded, optional, open to edit$/)
+    const gap = row(w, 'S1', 'd2').find(`.link-cell[data-key="${LEVEL}"]`)
+    expect(gap.text()).toBe('Not recorded')
+    expect(gap.classes()).toContain('link-cell--ring')
+    expect(gap.classes()).not.toContain('link-cell--dashed')
+  })
+
   it('has no column of marks, so the columns never move as a mark comes and goes', async () => {
     const w = await mountTab()
     expect(w.find('.mlv-col-marks').exists()).toBe(false)
     expect(w.find('.mlv-marks').exists()).toBe(false)
-    // The tick, the name and two fields; the filler is no heading.
-    expect(w.findAll('thead th').length).toBe(2 + 2)
+    // The tick, the name, the classification and two fields; the filler is no heading.
+    expect(w.findAll('thead th').length).toBe(3 + 2)
   })
 
-  it('sizes its columns: the tick, the name, the zone and each field, and a filler that takes the rest', async () => {
+  it('sizes its columns: the tick, the name, the zone or the classification and each field, and a filler that takes the rest', async () => {
     const w = await mountTab()
     const columns = () => w.findAll('table.mlv-table col').map(c => c.classes()[0])
-    expect(columns()).toEqual(['mlv-col-tick', 'mlv-col-name', 'mlv-col-field', 'mlv-col-field', 'mlv-col-fill'])
+    expect(columns()).toEqual(['mlv-col-tick', 'mlv-col-name', 'mlv-col-class', 'mlv-col-field', 'mlv-col-field', 'mlv-col-fill'])
     await chip(w, '.mlv-group-by-item')
     expect(columns()).toEqual(['mlv-col-tick', 'mlv-col-name', 'mlv-col-zone', 'mlv-col-field', 'mlv-col-field', 'mlv-col-fill'])
   })
@@ -295,7 +325,7 @@ describe('the rows', () => {
     expect(fill.attributes('aria-hidden')).toBe('true')
     expect(fill.text()).toBe('')
     expect(w.find('thead td.mlv-fill').attributes('aria-hidden')).toBe('true')
-    expect(w.find('tr.mlv-group th').attributes('colspan')).toBe(String(2 + 2 + 1))
+    expect(w.find('tr.mlv-group th').attributes('colspan')).toBe(String(3 + 2 + 1))
   })
 
   it('groups by holder or by item with one labelled segmented control', async () => {
@@ -310,7 +340,7 @@ describe('the rows', () => {
 
   it('heads each field with its module above its title', async () => {
     const w = await mountTab()
-    const heading = w.findAll('thead th')[2]
+    const heading = w.findAll('thead th')[3]
     expect(heading.find('.mlv-col-module').text()).toBe('Example')
     expect(heading.find('.mlv-col-title').text()).toBe('Level')
   })
@@ -363,7 +393,7 @@ describe('the rows', () => {
   it('says when the model has no link', async () => {
     flow.$patch({ nodes: [node('S1', 'STORE', 'Ledger', [])] as any, defaultBoundary: node('B0', 'BOUNDARY', 'Root', []) as any })
     const w = await mountTab()
-    expect(w.find('.mlv-empty').text()).toBe('No data item is held by any holder in this model')
+    expect(w.find('.mlv-empty').text()).toBe('No component or boundary is linked to a data item yet. Link one from its Data tab (Related).')
   })
 })
 
@@ -426,6 +456,62 @@ describe('filters', () => {
     expect(rows(w)).not.toContain('B0/d3')
   })
 
+  it('list the optional ones not recorded on their own chip, after the gaps’ chip, and count as many as they list', async () => {
+    const w = await mountTab()
+    const bar = w.findAll('.mlv-chip').map(c => c.classes().find(name => name.startsWith('mlv-chip-')))
+    expect(bar.indexOf('mlv-chip-optional')).toBe(bar.indexOf('mlv-chip-nr') + 1)
+    // A dashed ring, as the cells of an optional value have.
+    expect(w.find('.mlv-chip-optional .mlv-dash-ring').attributes('aria-hidden')).toBe('true')
+    expect(w.find('.mlv-chip-optional').text()).toBe('Not recorded, optional · 2')
+    expect(w.find('.mlv-chip-optional').attributes('aria-pressed')).toBe('false')
+    await chip(w, '.mlv-chip-optional')
+    expect(w.find('.mlv-chip-optional').attributes('aria-pressed')).toBe('true')
+    expect(w.find('.mlv-chip-nr').attributes('aria-pressed')).toBe('false')
+    expect(rows(w)).toEqual(['B0/d3', 'E1/d1'])
+  })
+
+  it('list either kind with both chips pressed: what the expanded view’s Not recorded lists for each holder', async () => {
+    const w = await mountTab()
+    await chip(w, '.mlv-chip-nr')
+    await chip(w, '.mlv-chip-optional')
+    expect(rows(w)).toEqual(['S1/d2', 'B0/d3', 'P1/d1', 'E1/d1'])
+    const expanded = store.links()
+      .filter(({ holder, itemId }) => store.unrecordedItemIds(holder, [itemId]).length > 0)
+      .map(({ holder, itemId }) => `${holder.id}/${itemId}`)
+    expect([...rows(w)].sort()).toEqual([...expanded].sort())
+  })
+
+  it('count the optional ones as the cells show them, unsaved changes included', async () => {
+    const w = await mountTab()
+    await openCell(w, 'E1', 'd1')
+    await type(w, LEVEL, 'low')
+    await type(w, MODE, 'on')
+    expect(w.find('.mlv-chip-optional').text()).toBe('Not recorded, optional · 1')
+    expect(w.find('.mlv-chip-nr').text()).toBe('Not recorded · 2')
+  })
+
+  it('offer the optional chip only while there are such holdings, or while it is pressed, and keep focus when it goes', async () => {
+    const w = await mountTab()
+    await chip(w, '.mlv-chip-optional')
+    const filled = { [LEVEL]: 'low', [MODE]: 'on' }
+    m.getLinkValues.mockResolvedValue(LINKS().map(l => (l.holderId === 'E1' || l.holderId === 'B0' ? { ...l, values: filled } : l)))
+    await store.reload()
+    await flushPromises()
+    // Still shown while pressed, at zero.
+    expect(w.find('.mlv-chip-optional').text()).toBe('Not recorded, optional · 0')
+    ;(w.find('.mlv-chip-optional').element as HTMLElement).focus()
+    await chip(w, '.mlv-chip-optional')
+    expect(w.find('.mlv-chip-optional').exists()).toBe(false)
+    expect(document.activeElement).toBe(w.find('.mlv-search').element)
+  })
+
+  it('offer no optional chip in the Not linked view', async () => {
+    const w = await mountTab()
+    await chip(w, '.mlv-view-hints')
+    expect(w.find('.mlv-chip-nr').exists()).toBe(false)
+    expect(w.find('.mlv-chip-optional').exists()).toBe(false)
+  })
+
   it('list the holdings whose edges disagree', async () => {
     const w = await mountTab()
     expect(w.find('.mlv-chip-disagree').text()).toBe('Values disagree · 1')
@@ -466,9 +552,9 @@ describe('filters', () => {
     const levelSelect = `select.mlv-value[data-key="${LEVEL}"]`
     const modeSelect = `select.mlv-value[data-key="${MODE}"]`
     // Chip height: the column's title as faint text before the field, and the field's name; no floating label.
-    const selects = w.findAllComponents({ name: 'VSelect' }).filter(s => s.find('select.mlv-value').exists())
+    const selects = w.findAllComponents({ name: 'VSelect' }).filter(s => s.find('select.mlv-value-filter').exists())
     expect(selects.map(s => s.props('label'))).toEqual(['', ''])
-    expect(w.findAll('select.mlv-value').map(s => s.attributes('aria-label'))).toEqual(['Level', 'Mode'])
+    expect(w.findAll('select.mlv-value-filter').map(s => s.attributes('aria-label'))).toEqual(['Level', 'Mode'])
     expect(w.findAll('.mlv-value-title').map(t => t.text())).toEqual(['Level', 'Mode'])
     // "Nothing recorded": the chip's Not recorded means the gaps, so a column's empty value has its own words.
     expect(w.find(modeSelect).findAll('option').map(o => o.text())).toEqual(['Any value', 'Off', 'On', 'Off: Say why it is off.', 'Nothing recorded'])
@@ -511,7 +597,7 @@ describe('filters', () => {
 describe('the footer', () => {
   it('says in one sentence how many holdings and holders there are, the gaps, those incomplete, and the hints it does not count', async () => {
     const w = await mountTab()
-    expect(w.find('.mlv-footer').text()).toBe('6 holdings · 5 holders · 2 not recorded (1 incomplete) · 2 optional, not counted')
+    expect(w.find('.mlv-footer').text()).toBe('6 linked · 5 holders · 2 not recorded (1 incomplete) · 2 optional, not counted')
   })
 
   it('counts the gaps as the Not recorded chip does', async () => {
@@ -526,7 +612,7 @@ describe('the footer', () => {
     await type(w, LEVEL, 'low')
     await type(w, MODE, 'on')
     expect(w.find('.mlv-footer').text())
-      .toBe('Counts include unsaved changes: 6 holdings · 5 holders · 1 not recorded (1 incomplete) · 2 optional, not counted')
+      .toBe('Counts include unsaved changes: 6 linked · 5 holders · 1 not recorded (1 incomplete) · 2 optional, not counted')
     expect(w.find('.mlv-chip-nr').text()).toBe('Not recorded · 1')
   })
 
@@ -534,7 +620,7 @@ describe('the footer', () => {
     flow.$patch({ nodes: [node('S1', 'STORE', 'Ledger', ['d1'])] as any, defaultBoundary: node('B0', 'BOUNDARY', 'Root', []) as any })
     m.getLinkValues.mockResolvedValue([link('S1', 'd1', { [LEVEL]: 'low' })])
     const w = await mountTab()
-    expect(w.find('.mlv-footer').text()).toBe('1 holding · 1 holder · 1 not recorded')
+    expect(w.find('.mlv-footer').text()).toBe('1 linked · 1 holder · 1 not recorded')
   })
 })
 

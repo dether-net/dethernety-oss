@@ -18,13 +18,16 @@
   import { choicesOf, fieldText, fieldTitle } from '@/utils/itemFields'
   import type { HoldingsView } from '@/utils/editorLink'
   import { nodeTypes } from '@/utils/dataFlowUtils'
-  import { ZONE_LABEL } from '@/utils/zoneColor'
   import LinkValueCell from '@/components/DataFlow/SettingsTabs/LinkValueCell.vue'
   import LinkValueDetail from '@/components/DataFlow/LinkValueDetail.vue'
   import SegmentedControl from '@/components/DataFlow/SegmentedControl.vue'
+  import LinkHintsTable, { type HintGroup, type HintListRow } from '@/components/DataFlow/LinkHintsTable.vue'
+  import { LINK_HOLDER_TYPES } from '@dethernety/dt-core/link-fields'
+  import type { HintRow } from '@/stores/linkValuesStore'
 
   type GroupBy = 'holder' | 'item'
   type HolderType = 'STORE' | 'BOUNDARY' | 'PROCESS' | 'EXTERNAL_ENTITY'
+  type View = 'linked' | 'hints'
 
   interface Props {
     linkEdits: ReturnType<typeof useLinkEdits>
@@ -38,7 +41,7 @@
   const props = defineProps<Props>()
   // open-holder: a holder's name was followed, to its Data tab (on the item, when there is one), with the view as it
   // is, so a way back can show the links as they were.
-  // edit-item: Edit on the item, in the pane; its owner opens the item's Data dialog over the view.
+  // edit-item: an item's name, or Edit on the item in the pane; its owner opens the item's Data dialog over the view.
   const emit = defineEmits<{
     save: [],
     retry: [],
@@ -48,7 +51,7 @@
 
   /** Above this many links, groups start collapsed. */
   const COLLAPSE_ABOVE = 50
-  const TYPE_ORDER: HolderType[] = ['STORE', 'BOUNDARY', 'PROCESS', 'EXTERNAL_ENTITY']
+  const TYPE_ORDER: readonly HolderType[] = LINK_HOLDER_TYPES
   /** Each holder type's icon, on its chip and on its groups. */
   const TYPE_ICON: Record<HolderType, string> = {
     STORE: 'mdi-cylinder',
@@ -77,9 +80,15 @@
   const itemsById = computed(() => new Map(flowStore.dataItems.map((item: { id: string, name?: string }) => [item.id, item])))
   const itemOrder = computed(() => new Map(flowStore.dataItems.map((item: { id: string }, index: number) => [item.id, index])))
   const holderLabel = (holder: Node): string => store.holderName(holder.id, holder.id)
-  const zoneOf = (holder: Node): string => {
-    const boundaryId = holderTypeOf(holder) === 'BOUNDARY' ? holder.id : (holder.parentId || flowStore.defaultBoundaryId || '')
-    return ZONE_LABEL[flowStore.effectiveZone(boundaryId).zone] ?? ''
+  const zoneOf = (holder: Node): string => store.zoneOf(holder)
+  /** Whether a module records values on the holdings: the controls that set, count or save them show only then. */
+  const recordsValues = computed(() => store.recordsValues)
+  const classOf = (itemId: string) => store.classificationOf(itemId)
+  /** "2 in · 1 out": the flows carrying the item into and out of the holder; empty when there are none. */
+  const flowsText = (row: { holderId: string, itemId: string }): string => {
+    const flows = store.flowsOfLink(row.holderId, row.itemId)
+    return [flows.in.length > 0 ? `${flows.in.length} in` : '', flows.out.length > 0 ? `${flows.out.length} out` : '']
+      .filter(Boolean).join(' · ')
   }
 
   interface Row {
@@ -139,6 +148,8 @@
   const gap = (row: Row) => readSets.value.gaps.has(row.key)
   const unrecorded = (row: Row) => readSets.value.unrecorded.has(row.key)
   const disagreeing = (row: Row) => readSets.value.disagreeing.has(row.key)
+  // Every gap is also unrecorded, so the optional ones are the rest: the two never overlap.
+  const optional = (row: Row) => unrecorded(row) && !gap(row)
   // Marks in the expanded view's words, read as part of a row's name. A disagreeing value and a refused save also show
   // as small marks by it; the rest show in the row (its bar) and its cells.
   const marksOf = (row: Row): { kind: string, text: string }[] => [
@@ -152,10 +163,34 @@
   // save, so a row a person fixes stays in view until they choose a filter again.
   const search = ref('')
   const onlyNotRecorded = ref(false)
+  const onlyOptional = ref(false)
   const onlyDisagree = ref(false)
   const onlyNotSaved = ref(false)
   const types = ref(new Set<HolderType>())
   const valueFilters = ref<Record<string, string>>({})
+  // By the item's classification: its sensitivity (Unclassified for none, or a value not listed), and credentials only.
+  const SENSITIVITY_OPTIONS = [
+    { value: '', title: 'Any sensitivity' },
+    { value: 'RESTRICTED', title: 'Restricted' },
+    { value: 'CONFIDENTIAL', title: 'Confidential' },
+    { value: 'INTERNAL', title: 'Internal' },
+    { value: 'PUBLIC', title: 'Public' },
+    { value: 'UNCLASSIFIED', title: 'Unclassified' },
+  ]
+  const LISTED_SENSITIVITY = new Set(['RESTRICTED', 'CONFIDENTIAL', 'INTERNAL', 'PUBLIC'])
+  const sensitivity = ref('')
+  const onlyCredentials = ref(false)
+  /** The filters every view shares: the search (names and regulatory flags), holder type and classification. */
+  const matchesShared = (itemId: string, itemName: string, holderName: string, holderType: HolderType): boolean => {
+    const text = search.value.trim().toLowerCase()
+    const cls = classOf(itemId)
+    if (text && !itemName.toLowerCase().includes(text) && !holderName.toLowerCase().includes(text) &&
+      !cls.regulatoryFlags.some(flag => flag.toLowerCase().includes(text))) return false
+    if (types.value.size > 0 && !types.value.has(holderType)) return false
+    if (onlyCredentials.value && !cls.isCredential) return false
+    if (sensitivity.value === 'UNCLASSIFIED') return cls.sensitivity === null || !LISTED_SENSITIVITY.has(cls.sensitivity)
+    return sensitivity.value === '' || cls.sensitivity === sensitivity.value
+  }
 
   const incompleteEntries = (contribution: LinkAttributeContribution, key: string) =>
     (contribution.incompleteWhen ?? []).map((entry, index) => ({ entry, index })).filter(({ entry }) => entry.key === key)
@@ -184,23 +219,28 @@
     return shown[column.key] === filter
   }
 
-  const filtersActive = computed(() => search.value.trim() !== '' || onlyNotRecorded.value || onlyDisagree.value ||
-    onlyNotSaved.value || types.value.size > 0 || Object.values(valueFilters.value).some(v => v !== ''))
+  const filtersActive = computed(() => search.value.trim() !== '' || onlyNotRecorded.value || onlyOptional.value || onlyDisagree.value ||
+    onlyNotSaved.value || types.value.size > 0 || Object.values(valueFilters.value).some(v => v !== '') ||
+    sensitivity.value !== '' || onlyCredentials.value)
   const matches = (row: Row): boolean => {
-    const text = search.value.trim().toLowerCase()
-    if (text && !row.itemName.toLowerCase().includes(text) && !row.holderName.toLowerCase().includes(text)) return false
-    if (onlyNotRecorded.value && !gap(row)) return false
+    if (!matchesShared(row.itemId, row.itemName, row.holderName, row.holderType)) return false
+    // The two Not recorded chips list either kind: their sets never overlap.
+    if ((onlyNotRecorded.value || onlyOptional.value) &&
+      !((onlyNotRecorded.value && gap(row)) || (onlyOptional.value && optional(row)))) return false
     if (onlyDisagree.value && !disagreeing(row)) return false
     if (onlyNotSaved.value && !edits.notSaved(row.holderId, row.itemId)) return false
-    if (types.value.size > 0 && !types.value.has(row.holderType)) return false
     return columns.value.every(column => matchesValue(row, column, valueFilters.value[column.key] ?? ''))
   }
 
   // A line of the view's own in the status line, until the next edit or filter.
   const notice = ref('')
   const taken = ref(new Set<string>())
+  /** The Not linked view's hints this view linked since its list was taken: they stay in view, marked Linked. */
+  const justLinked = ref(new Map<string, HintRow>())
   const takeList = () => {
     notice.value = ''
+    // A hint linked since the list was last taken stays, marked, only until the list is taken again.
+    justLinked.value = new Map()
     taken.value = new Set(rows.value.filter(matches).map(row => row.key))
     // A filter opens the groups it finds something in.
     if (filtersActive.value) {
@@ -212,6 +252,8 @@
 
   // The gaps: what the chip lists, and what the footer calls not recorded.
   const notRecordedCount = computed(() => readSets.value.gaps.size)
+  // The optional ones not recorded: what the second chip lists, read as the cells show them, as the first chip's are.
+  const optionalCount = computed(() => rows.value.filter(optional).length)
   const disagreeCount = computed(() => readSets.value.disagreeing.size)
   const notSavedCount = computed(() => rows.value.filter(row => edits.notSaved(row.holderId, row.itemId)).length)
 
@@ -235,17 +277,34 @@
   const clearFilters = () => {
     search.value = ''
     onlyNotRecorded.value = false
+    onlyOptional.value = false
     onlyDisagree.value = false
     onlyNotSaved.value = false
     types.value = new Set()
     valueFilters.value = {}
+    sensitivity.value = ''
+    onlyCredentials.value = false
     takeList()
     void focusSearch()
+  }
+  const setSensitivity = (value: string) => {
+    sensitivity.value = value
+    takeList()
+  }
+  const toggleCredentials = () => {
+    onlyCredentials.value = !onlyCredentials.value
+    takeList()
   }
   const toggleNotSaved = () => {
     onlyNotSaved.value = !onlyNotSaved.value
     takeList()
     if (!onlyNotSaved.value && notSavedCount.value === 0) void focusSearch()
+  }
+  // Not recorded, optional at zero is shown only while pressed: unpressed, it goes, and focus goes to the search.
+  const toggleOptional = () => {
+    onlyOptional.value = !onlyOptional.value
+    takeList()
+    if (!onlyOptional.value && optionalCount.value === 0) void focusSearch()
   }
   // Values disagree at zero is shown only while pressed: unpressed, it goes, and focus goes to the search.
   const toggleDisagree = () => {
@@ -285,25 +344,32 @@
     const view = props.initialView
     search.value = typeof view.search === 'string' ? view.search : ''
     onlyNotRecorded.value = view.notRecorded === true
+    onlyOptional.value = view.notRecordedOptional === true
     onlyDisagree.value = view.disagree === true
     types.value = new Set((view.types ?? []).filter((type): type is HolderType => KNOWN_TYPES.has(type)))
     valueFilters.value = { ...(view.values ?? {}) }
     groupBy.value = view.group === 'item' ? 'item' : 'holder'
+    sensitivity.value = typeof view.sensitivity === 'string' ? view.sensitivity : ''
+    onlyCredentials.value = view.credentials === true
   }
   // A holder's name: its Data tab, on the item when there is one. The dialog asks first while edits are unsaved. The
   // view goes with it as it is now, with the holder (and item) followed, for a way back to it.
   const holderHintId = `${uid}-holder-hint`
   const paneHolderHintId = `${uid}-pane-holder-hint`
+  const itemHintId = `${uid}-item-hint`
   const openHolder = (holderId: string, itemId?: string) => emit('open-holder', {
     holderId,
     itemId,
     view: {
       search: search.value,
       notRecorded: onlyNotRecorded.value,
+      notRecordedOptional: onlyOptional.value,
       disagree: onlyDisagree.value,
       types: [...types.value],
       values: { ...valueFilters.value },
       group: groupBy.value,
+      sensitivity: sensitivity.value,
+      credentials: onlyCredentials.value,
       holderId,
       itemId,
     },
@@ -323,7 +389,9 @@
     }
     const keys = [...byKey.keys()]
     if (groupBy.value === 'item') {
-      keys.sort((a, b) => (itemOrder.value.get(a.slice(2)) ?? 0) - (itemOrder.value.get(b.slice(2)) ?? 0))
+      // By classification (a credential or a regulatory flag first, public last), then as the model lists the items.
+      keys.sort((a, b) => store.compareItems(a.slice(2), b.slice(2)) ||
+        (itemOrder.value.get(a.slice(2)) ?? 0) - (itemOrder.value.get(b.slice(2)) ?? 0))
     }
     return keys.map(key => {
       const members = byKey.get(key)!
@@ -331,7 +399,7 @@
       const total = totals.get(key) ?? members.length
       // As the footer counts: a gap is not recorded; a link not recorded on a holder where that is no gap is optional.
       const gaps = members.filter(gap).length
-      const optional = members.filter(row => !gap(row) && unrecorded(row)).length
+      const optionals = members.filter(optional).length
       const counted = groupBy.value === 'holder' ? plural(total, 'item') : plural(total, 'holder')
       return {
         key,
@@ -339,12 +407,12 @@
         icon: groupBy.value === 'holder' ? TYPE_ICON[first.holderType] ?? null : null,
         detail: groupBy.value === 'holder'
           ? [nodeTypes[first.holder.type ?? '']?.displayName, zoneOf(first.holder)].filter(Boolean).join(' · ')
-          : '',
+          : classOf(first.itemId).text,
         count: `${members.length < total ? `${members.length} of ` : ''}${counted}` +
-          `${gaps > 0 ? ` · ${gaps} not recorded` : ''}${optional > 0 ? ` · ${optional} optional` : ''}`,
-        rows: [...members].sort((a, b) => groupBy.value === 'holder'
-          ? (itemOrder.value.get(a.itemId) ?? 0) - (itemOrder.value.get(b.itemId) ?? 0)
-          : 0),
+          `${gaps > 0 ? ` · ${gaps} not recorded` : ''}${optionals > 0 ? ` · ${optionals} optional` : ''}`,
+        // Within a holder, by classification as the item groups are; the sort is stable, and the rows come in the model's
+        // item order, so that order stays within a classification.
+        rows: [...members].sort((a, b) => groupBy.value === 'holder' ? store.compareItems(a.itemId, b.itemId) : 0),
       }
     })
   })
@@ -391,6 +459,14 @@
     cellOf(link.holderId, link.itemId)?.focus()
   }
   const showZone = computed(() => groupBy.value === 'item' && paneLink.value === null)
+  /** Every column of the table: the tick (with a module), the name, the zone, the classification, the fields, a filler. */
+  const span = computed(() => (recordsValues.value ? 1 : 0) + 1 + (showZone.value ? 1 : 0) +
+    (groupBy.value === 'holder' ? 1 : 0) + columns.value.length + 1)
+  const paneFlows = computed(() => (paneLink.value
+    ? store.flowsOfLink(paneLink.value.holderId, paneLink.value.itemId)
+    : { in: [], out: [] }))
+  /** How many components the Not linked view names: the empty state's way to it. */
+  const hintHolderCount = computed(() => new Set(store.hintRows.map(hint => hint.holderId)).size)
 
   // The footer: one sentence, from what the cells show, led by a word that it counts unsaved changes while there are
   // any. Not recorded counts the gaps, as the chip does, and how many of them hold an incomplete value; a holding not
@@ -404,12 +480,12 @@
     const holders = new Set(rows.value.map(row => row.holderId)).size
     const gapRows = rows.value.filter(gap)
     const incomplete = gapRows.filter(incompleteGap).length
-    const optional = rows.value.filter(row => !gap(row) && unrecorded(row)).length
+    const optionals = optionalCount.value
     const parts = [
-      plural(rows.value.length, 'holding'),
+      `${rows.value.length} linked`,
       plural(holders, 'holder'),
-      `${gapRows.length} not recorded${incomplete > 0 ? ` (${incomplete} incomplete)` : ''}`,
-      optional > 0 ? `${optional} optional, not counted` : null,
+      recordsValues.value ? `${gapRows.length} not recorded${incomplete > 0 ? ` (${incomplete} incomplete)` : ''}` : null,
+      recordsValues.value && optionals > 0 ? `${optionals} optional, not counted` : null,
     ].filter(Boolean)
     return `${edits.dirty.value ? 'Counts include unsaved changes: ' : ''}${parts.join(' · ')}`
   })
@@ -551,6 +627,8 @@
     confirmRevert.value = false
     notice.value = ''
     undoSnapshot.value = null
+    // A Link's Undo too: an edit on a linked pair would outlive an Undo that unlinks it.
+    linkUndoLabel.value = ''
   })
   watch(() => props.readState, state => { if (state) undoSnapshot.value = null })
   watch(() => edits.saving.value, saving => {
@@ -850,6 +928,7 @@
     bulkReason.value = ''
     await nextTick()
     if (changed > 0) {
+      // One undo at a time: a Set's takes the place of a Link's, which its edits ended (the edits watcher).
       undoSnapshot.value = taken
       notice.value = `${column.title} set on ${plural(changed, 'holding')}, not saved`
       undoLabel.value = `Undo setting ${column.title} on ${plural(changed, 'holding')}`
@@ -872,10 +951,25 @@
     await focusStatus()
   }
 
-  // The item's Data dialog, over the view: focus back on Edit on the item when it closes.
+  // The item's Data dialog, over the view, opened by an item's name or by Edit on the item in the pane: focus goes back
+  // to the name that opened it, found again by its item (and its row's holder), else to Edit on the item.
+  let itemOpener: { itemId: string, holderId: string } | null = null
+  const openItem = (itemId: string, holderId = '') => {
+    itemOpener = { itemId, holderId }
+    emit('edit-item', itemId)
+  }
+  const onPaneEditItem = (itemId: string) => {
+    itemOpener = null
+    emit('edit-item', itemId)
+  }
   const focusEditItem = async () => {
     await nextTick()
-    root.value?.querySelector<HTMLElement>('.mlv-pane .lv-edit-item')?.focus()
+    const opener = itemOpener
+    const name = opener
+      ? [...(root.value?.querySelectorAll<HTMLElement>('.mlv-item-link') ?? [])]
+        .find(el => el.dataset.item === opener.itemId && (el.dataset.holder ?? '') === opener.holderId)
+      : undefined
+    ;(name ?? root.value?.querySelector<HTMLElement>('.mlv-pane .lv-edit-item'))?.focus()
   }
   // A delete from it: focus goes to the first cell of the next row shown after the item's first row that is not the
   // item's, else of the one before, else to the search, else (no holding left, and no search) to the line that says so.
@@ -904,10 +998,137 @@
     notice.value = said
     await nextTick()
     const cell = target ? cellOf(target.holderId, target.itemId) : null
-    ;(cell ?? root.value?.querySelector<HTMLElement>('.mlv-find, .mlv-empty'))?.focus()
+    // No holding left: the line that says so, though the search stays for the Not linked view.
+    ;(cell ?? root.value?.querySelector<HTMLElement>(rows.value.length === 0 ? '.mlv-empty' : '.mlv-find'))?.focus()
   }
 
-  defineExpose({ revealNotSaved, focusStatus, focusSave, focusEditItem, itemDeleting, itemDeleted })
+  // NOT LINKED: the flow ends that send or receive an item they hold no link to. Its count is never a holdings count.
+  const view = ref<View>('linked')
+  const viewOptions = computed(() => [
+    { value: 'linked', title: `Linked · ${rows.value.length}`, class: 'mlv-view mlv-view-linked' },
+    // Counted once the model is read whole: a partly read model would count too few.
+    { value: 'hints', title: `Not linked · ${store.holdingsReady ? store.hintCount : '…'}`, class: 'mlv-view mlv-view-hints' },
+  ])
+  const setView = (next: View) => {
+    if (next === view.value) return
+    view.value = next
+    takeList()
+  }
+  /** Ordered by the item's classification, then holder type and name, then item name. */
+  const compareHints = (a: HintRow, b: HintRow): number => store.compareItems(a.itemId, b.itemId) ||
+    TYPE_ORDER.indexOf(a.holderType) - TYPE_ORDER.indexOf(b.holderType) ||
+    a.holderName.localeCompare(b.holderName) || a.itemName.localeCompare(b.itemName)
+  const hintList = computed((): HintListRow[] => {
+    const current = store.hintRows.filter(hint => !justLinked.value.has(hint.key))
+    return [
+      ...current.map(hint => ({ ...hint, linked: false })),
+      ...[...justLinked.value.values()].map(hint => ({ ...hint, linked: true })),
+    ]
+      .filter(hint => matchesShared(hint.itemId, hint.itemName, hint.holderName, hint.holderType))
+      .sort(compareHints)
+      .map(hint => ({ ...hint, classification: classOf(hint.itemId).text }))
+  })
+  const hintGroups = computed((): HintGroup[] => {
+    const groupsByKey = new Map<string, HintGroup>()
+    for (const hint of hintList.value) {
+      const key = groupBy.value === 'holder' ? `h:${hint.holderId}` : `i:${hint.itemId}`
+      let group = groupsByKey.get(key)
+      if (!group) {
+        group = groupBy.value === 'holder'
+          ? { key, name: hint.holderName, icon: TYPE_ICON[hint.holderType] ?? null, detail: [nodeTypes[hint.holderType]?.displayName, hint.zone].filter(Boolean).join(' · '), rows: [] }
+          : { key, name: hint.itemName, icon: null, detail: hint.classification, rows: [] }
+        groupsByKey.set(key, group)
+      }
+      group.rows.push(hint)
+    }
+    return [...groupsByKey.values()]
+  })
+  // Ticks for Link: none at first, and none for a hint that is gone.
+  const hintTicks = ref(new Set<string>())
+  watch(() => store.hintRows, list => {
+    const keys = new Set(list.map(hint => hint.key))
+    if ([...hintTicks.value].some(key => !keys.has(key))) hintTicks.value = new Set([...hintTicks.value].filter(key => keys.has(key)))
+  })
+  const onHintTick = (keys: string[], on: boolean) => {
+    const next = new Set(hintTicks.value)
+    for (const key of keys) {
+      if (on) next.add(key)
+      else next.delete(key)
+    }
+    hintTicks.value = next
+  }
+  const linking = ref(false)
+  const linkUndoLabel = ref('')
+  const linkUndoShown = computed(() => linkUndoLabel.value !== '' && store.lastLinked.length > 0)
+  /** Links the hints asked for at once, one holder after another. The Undo of the last Link takes the undo slot. */
+  const linkHints = async (keys: string[]) => {
+    const byKey = new Map(store.hintRows.map(hint => [hint.key, hint]))
+    const chosen = keys.map(key => byKey.get(key)).filter((hint): hint is HintRow => !!hint)
+    if (chosen.length === 0 || linking.value) return
+    linking.value = true
+    try {
+      const results = await store.linkHints(chosen.map(({ holderId, itemId }) => ({ holderId, itemId })))
+      const saved = new Set(results.filter(result => result.ok).map(result => result.holderId))
+      const next = new Map(justLinked.value)
+      for (const hint of chosen) if (saved.has(hint.holderId)) next.set(hint.key, hint)
+      justLinked.value = next
+      hintTicks.value = new Set([...hintTicks.value].filter(key => !keys.includes(key)))
+      const n = store.lastLinked.length
+      const failed = results.filter(result => !result.ok).map(result => store.holderName(result.holderId))
+      undoSnapshot.value = null
+      notice.value = [n > 0 ? `Linked ${n}` : '', failed.length > 0 ? `Not linked: ${failed.join(', ')}` : '']
+        .filter(Boolean).join('. ')
+      linkUndoLabel.value = n > 0 ? `Undo linking ${n}` : ''
+    } finally {
+      linking.value = false
+    }
+    await focusStatus()
+  }
+  /** Takes back the last Link: only the pairs that have no value yet; never while a save is writing values. */
+  const undoLink = async () => {
+    if (linking.value || anySaving.value) return
+    linking.value = true
+    try {
+      const result = await store.undoLinked()
+      const next = new Map(justLinked.value)
+      for (const pair of result.unlinked) next.delete(pairKey(pair.holderId, pair.itemId))
+      justLinked.value = next
+      linkUndoLabel.value = ''
+      const valued = result.kept.filter(kept => kept.reason === 'values').length
+      const failed = result.kept.filter(kept => kept.reason === 'failed').length
+      notice.value = result.kept.some(kept => kept.reason === 'unreadable')
+        ? 'Nothing unlinked: holding details could not be read'
+        : [
+            `Unlinked ${result.unlinked.length}`,
+            valued > 0 ? `${valued} kept: ${valued === 1 ? 'it has values' : 'they have values'}` : '',
+            failed > 0 ? `${failed} could not be unlinked` : '',
+          ].filter(Boolean).join('; ')
+    } finally {
+      linking.value = false
+    }
+    await focusStatus()
+  }
+  /** A linked hint's values: the holding in the Linked view, its detail open. */
+  const recordValues = async (hint: HintListRow) => {
+    setView('linked')
+    await nextTick()
+    const target = rows.value.find(row => row.key === hint.key)
+    if (target) await openPane(target, columns.value[0]?.key ?? '')
+  }
+
+  /** One item's holding, from the item's holders list: Linked, grouped by item, its group open, the holder focused. */
+  const focusHolding = async (itemId: string, holderId: string) => {
+    setView('linked')
+    setGroupBy('item')
+    if (!listed.value.some(row => row.itemId === itemId && row.holderId === holderId)) clearFilters()
+    const key = `i:${itemId}`
+    if (collapsed.value.has(key)) collapsed.value = new Set([...collapsed.value].filter(open => open !== key))
+    await nextTick()
+    ;[...(root.value?.querySelectorAll<HTMLElement>('.mlv-holder-link') ?? [])]
+      .find(el => el.dataset.holder === holderId && el.dataset.item === itemId)?.focus()
+  }
+
+  defineExpose({ revealNotSaved, focusStatus, focusSave, focusEditItem, itemDeleting, itemDeleted, focusHolding })
 </script>
 
 <template>
@@ -924,13 +1145,16 @@
     </div>
 
     <template v-else>
-      <!-- Takes focus when a delete leaves nothing to show, the search going with the rows. -->
-      <p v-if="rows.length === 0" class="mlv-empty" tabindex="-1">No data item is held by any holder in this model</p>
-
-      <template v-else>
-        <div class="mlv-bar">
-          <div class="mlv-bar-row">
-            <input
+      <div class="mlv-bar">
+        <div class="mlv-bar-row">
+          <SegmentedControl
+            class="mlv-view-seg"
+            label="Show the holdings"
+            :model-value="view"
+            :options="viewOptions"
+            @update:model-value="setView($event as View)"
+          />
+          <input
               v-model="search"
               aria-label="Search items or holders"
               class="mlv-search mlv-find"
@@ -948,8 +1172,14 @@
               @update:model-value="setGroupBy($event as GroupBy)"
             />
             <span class="mlv-grow" />
-            <button class="mlv-text-btn mlv-tick-all" type="button" @click="tickAll">Tick all {{ listed.length }} matching</button>
             <button
+              v-if="view === 'linked' && recordsValues && rows.length > 0"
+              class="mlv-text-btn mlv-tick-all"
+              type="button"
+              @click="tickAll"
+            >Tick all {{ listed.length }} matching</button>
+            <button
+              v-if="view === 'linked' && rows.length > 0"
               class="mlv-text-btn mlv-toggle-all"
               type="button"
               @click="collapsed.size > 0 ? expandAll() : collapseAll()"
@@ -957,20 +1187,28 @@
           </div>
           <div aria-label="Filter the holdings" class="mlv-bar-row" role="group">
             <button
+              v-if="view === 'linked' && recordsValues"
               :aria-pressed="onlyNotRecorded ? 'true' : 'false'"
               class="mlv-chip mlv-chip-nr"
               type="button"
               @click="onlyNotRecorded = !onlyNotRecorded; takeList()"
             ><span aria-hidden="true" class="mlv-ring" />Not recorded · {{ notRecordedCount }}</button>
             <button
-              v-if="disagreeCount > 0 || onlyDisagree"
+              v-if="view === 'linked' && recordsValues && (optionalCount > 0 || onlyOptional)"
+              :aria-pressed="onlyOptional ? 'true' : 'false'"
+              class="mlv-chip mlv-chip-optional"
+              type="button"
+              @click="toggleOptional"
+            ><span aria-hidden="true" class="mlv-dash-ring" />Not recorded, optional · {{ optionalCount }}</button>
+            <button
+              v-if="view === 'linked' && (disagreeCount > 0 || onlyDisagree)"
               :aria-pressed="onlyDisagree ? 'true' : 'false'"
               class="mlv-chip mlv-chip-disagree"
               type="button"
               @click="toggleDisagree"
             >Values disagree · {{ disagreeCount }}</button>
             <button
-              v-if="notSavedCount > 0 || onlyNotSaved"
+              v-if="view === 'linked' && (notSavedCount > 0 || onlyNotSaved)"
               :aria-pressed="onlyNotSaved ? 'true' : 'false'"
               class="mlv-chip mlv-chip-notsaved"
               type="button"
@@ -986,8 +1224,25 @@
               type="button"
               @click="toggleType(chip.type)"
             ><v-icon aria-hidden="true" class="mlv-type-icon" :icon="TYPE_ICON[chip.type]" size="x-small" />{{ chip.label }}</button>
+            <v-select
+              aria-label="Sensitivity"
+              class="mlv-value mlv-sensitivity"
+              density="compact"
+              hide-details
+              :items="SENSITIVITY_OPTIONS"
+              label=""
+              :model-value="sensitivity"
+              variant="outlined"
+              @update:model-value="setSensitivity(String($event ?? ''))"
+            />
+            <button
+              :aria-pressed="onlyCredentials ? 'true' : 'false'"
+              class="mlv-chip mlv-chip-credentials"
+              type="button"
+              @click="toggleCredentials"
+            >Credentials</button>
             <!-- At chip height: the column's title as faint text before its field, which it also names. -->
-            <template v-for="column in columns" :key="column.key">
+            <template v-for="column in (view === 'linked' ? columns : [])" :key="column.key">
               <span aria-hidden="true" class="mlv-faint mlv-value-title">{{ column.title }}</span>
               <v-select
                 :aria-label="column.title"
@@ -1006,6 +1261,18 @@
           </div>
         </div>
 
+      <!-- Takes focus when a delete leaves nothing to show. The Not linked view stays one press away. -->
+      <div v-if="view === 'linked' && rows.length === 0" class="mlv-empty-state">
+        <p class="mlv-empty" tabindex="-1">No component or boundary is linked to a data item yet. Link one from its Data tab (Related).</p>
+        <p v-if="hintHolderCount > 0">
+          <button class="mlv-text-btn mlv-review-hints" type="button" @click="setView('hints')">{{
+            `${plural(hintHolderCount, 'component')} ${hintHolderCount === 1 ? 'sends or receives' : 'send or receive'} data items by flows: review them`
+          }}</button>
+        </p>
+        <p class="mlv-faint mlv-cannot-infer">The platform cannot infer backups, replicas, snapshots, log stores or caches filled out of band.</p>
+      </div>
+
+      <template v-else-if="view === 'linked'">
         <div :class="['mlv-body', { 'mlv-body--pane': paneLink }]">
           <div class="mlv-scroll">
             <div v-if="listed.length === 0" class="mlv-no-match">
@@ -1016,18 +1283,21 @@
               <caption class="mlv-sr">Data holdings of this model</caption>
               <!-- Fixed widths, so the columns never move and a value sits near its name: a filler takes what is left. -->
               <colgroup>
-                <col class="mlv-col-tick">
+                <col v-if="recordsValues" class="mlv-col-tick">
                 <col class="mlv-col-name">
                 <col v-if="showZone" class="mlv-col-zone">
+                <col v-if="groupBy === 'holder'" class="mlv-col-class">
                 <col v-for="column in columns" :key="column.key" class="mlv-col-field">
                 <col class="mlv-col-fill">
               </colgroup>
               <thead>
                 <tr>
-                  <th class="mlv-col-tick" scope="col"><span class="mlv-sr">Tick</span></th>
+                  <th v-if="recordsValues" class="mlv-col-tick" scope="col"><span class="mlv-sr">Tick</span></th>
                   <th v-if="groupBy === 'holder'" scope="col">Data item</th>
                   <th v-else scope="col">Holder</th>
                   <th v-if="showZone" class="mlv-col-zone" scope="col">Zone</th>
+                  <!-- Fixed, left of every contributed column, so a module's columns arriving never move it. -->
+                  <th v-if="groupBy === 'holder'" class="mlv-col-class" scope="col">Classification</th>
                   <th v-for="column in columns" :key="column.key" scope="col">
                     <span class="mlv-col-module">{{ column.label }}</span>
                     <span class="mlv-col-title">{{ column.title }}</span>
@@ -1038,8 +1308,9 @@
               </thead>
               <tbody v-for="group in groups" :key="group.key">
                 <tr class="mlv-group">
-                  <th :colspan="(showZone ? 3 : 2) + columns.length + 1" scope="rowgroup">
+                  <th :colspan="span" scope="rowgroup">
                     <input
+                      v-if="recordsValues"
                       :aria-label="`Tick the ${plural(group.rows.length, 'shown holding')} in ${group.name}`"
                       :checked="groupTickState(group).checked"
                       class="mlv-group-tick"
@@ -1065,7 +1336,15 @@
                         type="button"
                         @click="openHolder(group.rows[0].holderId)"
                       >{{ group.name }}<v-icon aria-hidden="true" class="mlv-holder-icon" icon="mdi-arrow-top-right" size="x-small" /></button>
-                      <template v-else>{{ group.name }}</template>
+                      <button
+                        v-else
+                        :aria-describedby="itemHintId"
+                        class="mlv-item-link"
+                        :data-item="group.rows[0].itemId"
+                        title="Opens its Data dialog over this view"
+                        type="button"
+                        @click="openItem(group.rows[0].itemId)"
+                      >{{ group.name }}</button>
                     </span>
                     <span v-if="group.detail" class="mlv-group-detail mlv-faint">{{ group.detail }}</span>
                     <span class="mlv-group-count mlv-faint">{{ group.count }}</span>
@@ -1077,7 +1356,7 @@
                   class="mlv-item-fields"
                   :data-item="group.rows[0].itemId"
                 >
-                  <td :colspan="(showZone ? 3 : 2) + columns.length + 1">
+                  <td :colspan="span">
                     <span class="mlv-item-label mlv-faint">{{ [...new Set(store.itemFields.map(field => field.label))].join(' · ') }}</span>
                     <!-- The item fields' own read failed: the links stay editable; only these wait for Try again. -->
                     <span v-if="store.itemsStatus === 'error'" class="mlv-item-unread">
@@ -1161,7 +1440,7 @@
                     :data-holder="row.holderId"
                     :data-item="row.itemId"
                   >
-                    <td class="mlv-tick-cell">
+                    <td v-if="recordsValues" class="mlv-tick-cell">
                       <input
                         :aria-label="tickLabel(row)"
                         :checked="ticked(row)"
@@ -1182,7 +1461,16 @@
                         type="button"
                         @click="openHolder(row.holderId, row.itemId)"
                       >{{ row.holderName }}<v-icon aria-hidden="true" class="mlv-holder-icon" icon="mdi-arrow-top-right" size="x-small" /></button>
-                      <template v-else>{{ row.itemName }}</template>
+                      <button
+                        v-else
+                        :aria-describedby="itemHintId"
+                        class="mlv-item-link"
+                        :data-holder="row.holderId"
+                        :data-item="row.itemId"
+                        title="Opens its Data dialog over this view"
+                        type="button"
+                        @click="openItem(row.itemId, row.holderId)"
+                      >{{ row.itemName }}</button>
                       <!-- Seen, with a tooltip; a screen reader hears them once, in the text after them. -->
                       <span
                         v-if="disagreeing(row)"
@@ -1197,8 +1485,17 @@
                         title="Not saved"
                       ><v-icon icon="mdi-alert-circle-outline" size="x-small" /></span>
                       <span class="mlv-row-marks mlv-sr">{{ marksOf(row).map(mark => mark.text).join('; ') }}</span>
+                      <!-- The flows carrying the item in and out: their names in the detail it opens. -->
+                      <button
+                        v-if="flowsText(row)"
+                        :aria-label="`${flowsText(row)}: the flows of ${row.itemName} at ${row.holderName}`"
+                        class="mlv-text-btn mlv-flows"
+                        type="button"
+                        @click="openPane(row, '')"
+                      >{{ flowsText(row) }}</button>
                     </th>
                     <td v-if="showZone" class="mlv-zone">{{ zoneOf(row.holder) }}</td>
+                    <td v-if="groupBy === 'holder'" class="mlv-class">{{ classOf(row.itemId).text }}</td>
                     <td v-for="column in columns" :key="column.key" class="mlv-cell">
                       <LinkValueCell
                         :column="column"
@@ -1222,6 +1519,14 @@
             class="mlv-pane"
             @keydown.esc.stop="closePane"
           >
+            <div v-if="paneFlows.in.length + paneFlows.out.length > 0" class="mlv-pane-flows">
+              <div v-if="paneFlows.in.length > 0" class="mlv-pane-flows-in">
+                <span class="mlv-faint">In by</span> {{ paneFlows.in.map(flow => flow.name).join(', ') }}
+              </div>
+              <div v-if="paneFlows.out.length > 0" class="mlv-pane-flows-out">
+                <span class="mlv-faint">Out by</span> {{ paneFlows.out.map(flow => flow.name).join(', ') }}
+              </div>
+            </div>
             <LinkValueDetail
               :key="pairKey(paneLink.holderId, paneLink.itemId)"
               :edits="edits.editsOf(paneLink.holderId, paneLink.itemId)"
@@ -1230,7 +1535,7 @@
               :item-id="paneLink.itemId"
               :saving="edits.saving.value"
               @discard-item="onPaneDiscard"
-              @edit-item="emit('edit-item', $event)"
+              @edit-item="onPaneEditItem"
               @update:edits="onPaneEdits"
             >
               <template #actions>
@@ -1247,7 +1552,7 @@
           </aside>
         </div>
 
-        <div v-if="ticks.size > 0" aria-label="Set for ticked holdings" class="mlv-bulk" role="region">
+        <div v-if="recordsValues && ticks.size > 0" aria-label="Set for ticked holdings" class="mlv-bulk" role="region">
           <div class="mlv-bar-row">
             <span class="mlv-bulk-count">{{ bulkCount }}</span>
             <v-select
@@ -1323,15 +1628,61 @@
 
         <div class="mlv-footer">{{ footer }}</div>
       </template>
+
+      <div v-else class="mlv-body mlv-hints">
+        <div class="mlv-scroll">
+          <p v-if="store.flowsWithoutItems > 0" class="mlv-faint mlv-no-items">{{
+            `${plural(store.flowsWithoutItems, 'flow')} ${store.flowsWithoutItems === 1 ? 'carries' : 'carry'} no data item`
+          }}</p>
+          <div v-if="hintTicks.size > 0" aria-label="Link the ticked flow ends" class="mlv-bar-row mlv-link-bar" role="region">
+            <span class="mlv-bulk-count">{{ hintTicks.size }} ticked</span>
+            <button
+              class="mlv-bulk-set mlv-link-ticked"
+              :disabled="linking"
+              type="button"
+              @click="linkHints([...hintTicks])"
+            >Link {{ hintTicks.size }} (saved now, not part of Save)</button>
+            <button class="mlv-text-btn mlv-link-clear" type="button" @click="hintTicks = new Set()">Clear ticks</button>
+          </div>
+          <p v-if="!store.holdingsReady" class="mlv-faint mlv-hints-reading" role="status">Reading the model…</p>
+          <div v-else-if="hintGroups.length === 0" class="mlv-no-match">
+            <template v-if="filtersActive">
+              <span>No flow end matches these filters</span>
+              <button class="mlv-text-btn" type="button" @click="clearFilters">Clear filters</button>
+            </template>
+            <span v-else>Every flow end is linked to the data items it sends or receives</span>
+          </div>
+          <LinkHintsTable
+            v-else
+            :busy="linking"
+            :group-by="groupBy"
+            :groups="hintGroups"
+            :records-values="recordsValues"
+            :ticks="hintTicks"
+            @link="linkHints"
+            @record="recordValues"
+            @tick="onHintTick"
+          />
+        </div>
+      </div>
     </template>
 
     <div class="mlv-foot">
       <span aria-live="polite" class="mlv-status" tabindex="-1">{{ notice || footStatus }}</span>
       <button v-if="undoSnapshot" class="mlv-text-btn mlv-undo" type="button" @click="undoSet">{{ undoLabel }}</button>
+      <button
+        v-else-if="linkUndoShown"
+        class="mlv-text-btn mlv-undo mlv-undo-link"
+        :disabled="linking || anySaving"
+        type="button"
+        @click="undoLink"
+      >{{ linkUndoLabel }}</button>
       <span aria-live="polite" class="mlv-sr mlv-bulk-live">{{ liveLine }}</span>
       <!-- What a holder's name does, read after the name by each button it describes. -->
       <span :id="holderHintId" class="mlv-sr">opens its Data tab; closes this dialog</span>
       <span :id="paneHolderHintId" class="mlv-sr">closes this dialog</span>
+      <!-- What an item's name does. -->
+      <span :id="itemHintId" class="mlv-sr">opens its Data dialog</span>
       <span aria-live="assertive" class="mlv-error">{{ footError }}</span>
       <span aria-live="polite" class="mlv-blocked">{{ footBlocked }}</span>
       <span class="mlv-grow" />
@@ -1344,7 +1695,7 @@
         <button class="mlv-text-btn mlv-revert-cancel" type="button" @click="cancelRevert">Cancel</button>
       </span>
       <v-btn
-        v-else-if="anyDirty"
+        v-else-if="recordsValues && anyDirty"
         class="mlv-revert"
         color="warning"
         :disabled="anySaving || !ready"
@@ -1353,6 +1704,7 @@
         @click="revert"
       >Revert</v-btn>
       <v-btn
+        v-if="recordsValues"
         class="mlv-save"
         color="success"
         :disabled="!anyDirty || anySaving || !ready || !!items.blockedReason.value"
@@ -1381,8 +1733,10 @@
     clip: rect(0 0 0 0);
     white-space: nowrap;
   }
-  /* A holder's name, a link to its Data tab: in the secondary colour at 500, underlined only on hover and focus. */
-  .mlv-holder-link {
+  /* A holder's name, a link to its Data tab, and an item's name, which opens its Data dialog: in the secondary colour at
+     500, underlined only on hover and focus. */
+  .mlv-holder-link,
+  .mlv-item-link {
     padding: 0;
     border: 0;
     background: none;
@@ -1395,12 +1749,15 @@
     cursor: pointer;
   }
   .mlv-holder-link:hover,
-  .mlv-holder-link:focus-visible {
+  .mlv-holder-link:focus-visible,
+  .mlv-item-link:hover,
+  .mlv-item-link:focus-visible {
     text-decoration: underline;
   }
   /* The light theme's secondary is a dark grey on a blue-grey surface: there the name takes the on-surface colour,
      underlined so it still reads as a link. */
-  .v-theme--light .mlv-holder-link {
+  .v-theme--light .mlv-holder-link,
+  .v-theme--light .mlv-item-link {
     color: rgb(var(--v-theme-on-surface));
     text-decoration: underline;
   }
@@ -1408,9 +1765,12 @@
     margin-inline-start: 2px;
     opacity: 0.7;
   }
-  .mlv-holder-link:focus-visible {
-    outline: 2px solid rgb(var(--v-theme-primary));
-    outline-offset: 2px;
+  /* On-surface reads on the surface; primary does not. At 1px out the ring stays inside the cell's 4px padding and
+     clear of the caret, the icon and the marks beside the name. */
+  .mlv-holder-link:focus-visible,
+  .mlv-item-link:focus-visible {
+    outline: 2px solid rgb(var(--v-theme-on-surface));
+    outline-offset: 1px;
   }
   .mlv-read-state,
   .mlv-empty,
@@ -1466,6 +1826,21 @@
     background: rgba(var(--v-theme-secondary), 0.25);
     border-color: rgb(var(--v-theme-secondary));
   }
+  /* Clear of the chip's own border, so a focused chip reads the same pressed or not; a text button takes the same
+     ring, 4px out. The flows button and the Not linked bar get room for it below. */
+  .mlv-chip:focus-visible,
+  .mlv-text-btn:focus-visible {
+    outline: 2px solid rgb(var(--v-theme-on-surface));
+    outline-offset: 2px;
+  }
+  /* The flows button follows the row's name with no space between: room so its ring does not cover the name. */
+  .mlv-flows {
+    margin-inline-start: 6px;
+  }
+  /* The Not linked bar can be the first thing in the scrolling list, which would cut off its rings' top. */
+  .mlv-link-bar {
+    padding: 4px 0;
+  }
   .mlv-chip {
     display: inline-flex;
     align-items: center;
@@ -1478,6 +1853,15 @@
     height: 10px;
     border-radius: 50%;
     box-shadow: inset 0 0 0 1.5px rgb(var(--v-theme-warning));
+  }
+  /* The optional chip's ring, as an optional cell's line: dashed and neutral, the ring's size. */
+  .mlv-dash-ring {
+    display: inline-block;
+    box-sizing: border-box;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    border: 1px dashed rgba(var(--v-theme-on-surface), 0.5);
   }
   .mlv-type-icon {
     opacity: 0.8;

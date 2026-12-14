@@ -8,7 +8,7 @@
   import { getPageDisplayName, flattenProperties, unflattenProperties, withClearedAttributes } from '@/utils/dataFlowUtils'
   import { emitBindingChangeFeedback } from '@/utils/bindingChangeFeedback'
   import { isSettingsTabShown, type SettingsTab } from '@/utils/editorLink'
-  import type { BackLink, DataLink, DataLinkRequest } from '@/utils/editorLink'
+  import type { BackLink, DataLink, DataLinkRequest, HoldingsView } from '@/utils/editorLink'
   import type { DataTabRequest } from '@/components/DataFlow/SettingsTabs/SettingsDataTab.vue'
   import type { UISchemaElement } from '@jsonforms/core'
   import SettingsGeneralTab from '@/components/DataFlow/SettingsTabs/SettingsGeneralTab.vue'
@@ -143,7 +143,7 @@
     // The way back was dismissed: a view opened later shows none.
     backDismissed?: boolean,
   }>()
-  const emit = defineEmits(['openModel', 'update:open-settings', 'delete:node', 'delete:edge', 'redirect:issue', 'clear-freshly-created', 'update:snackBar', 'requested-tab-applied', 'requested-data-applied', 'back-carried', 'link-leave', 'link-message'])
+  const emit = defineEmits(['openModel', 'update:open-settings', 'delete:node', 'delete:edge', 'redirect:issue', 'clear-freshly-created', 'update:snackBar', 'requested-tab-applied', 'requested-data-applied', 'back-carried', 'link-leave', 'link-message', 'open-holdings'])
 
   // Snackbar messages flow up to the canvas-level v-snackbar via update:snackBar — no local snackbar in this component.
   const showSnackbar = (message: string, color: 'success' | 'error' | 'warning' | 'info') => {
@@ -535,12 +535,10 @@
   const pendingRemoveDataItemIds = ref<string[]>([])
   const pendingRemovalProposedValue = ref<string[]>([])
 
-  // The ticked ids the Data and Controls tables show, as a copy of the element's list. A cancelled removal makes a new
-  // copy of the same list, which the table re-binds to, ticking again the row it unticked; the element is the store's
-  // and is not written here.
-  const rebind = ref(0)
-  const selectedDataItemIds = computed<string[]>(() => (rebind.value, [...(selectedItem.value?.data?.dataItems || [])]))
-  const selectedControlIds = computed<string[]>(() => (rebind.value, [...(selectedItem.value?.data?.controls || [])]))
+  // The ticked ids the Data and Controls tables show, as a copy of the element's list; the element is the store's and is
+  // not written here. A row's box shows only this list, so after a cancelled removal it is ticked as it was.
+  const selectedDataItemIds = computed<string[]>(() => [...(selectedItem.value?.data?.dataItems || [])])
+  const selectedControlIds = computed<string[]>(() => [...(selectedItem.value?.data?.controls || [])])
 
   const updateSelectedDataItemIds = (value: string[]) => {
     if (!selectedItem.value?.data) return
@@ -613,8 +611,6 @@
     showRemoveControlDialog.value = false
     pendingRemoveControlIds.value = []
     pendingRemovalProposedValue.value = []
-    // Force the data-table to re-bind from props so the unchecked row's checkbox restores.
-    rebind.value++
   }
 
   const onRemoveDataItemConfirmed = () => {
@@ -630,7 +626,6 @@
     showRemoveDataItemDialog.value = false
     pendingRemoveDataItemIds.value = []
     pendingRemovalProposedValue.value = []
-    rebind.value++
   }
 
   const updateSelectedControls = (value: Control[]) => {
@@ -1074,8 +1069,28 @@
     loadNewSelection()
   })
 
+  // Data holdings on one holding, asked from an item's holders list: with unsaved changes, the same question first.
+  const pendingHoldings = ref<HoldingsView | null>(null)
+  const onOpenHoldings = (view: HoldingsView) => {
+    if (isDirty.value) {
+      pendingHoldings.value = view
+      showDiscardChangesDialog.value = true
+      return
+    }
+    emit('open-holdings', view)
+  }
+
   const onDiscardConfirmed = () => {
     showDiscardChangesDialog.value = false
+    const holdings = pendingHoldings.value
+    if (holdings) {
+      pendingHoldings.value = null
+      // The element stays selected: its form goes back to what the element holds, so a later Save never writes the
+      // discarded edits.
+      revertPending()
+      emit('open-holdings', holdings)
+      return
+    }
     const target = pendingSelectionTarget.value
     pendingSelectionTarget.value = null
     clearAllDirty()
@@ -1086,6 +1101,7 @@
   const onDiscardCanceled = () => {
     showDiscardChangesDialog.value = false
     pendingSelectionTarget.value = null
+    pendingHoldings.value = null
     // Selection is already snapped back to the prior element; nothing else to do.
   }
 
@@ -1315,6 +1331,7 @@
                 @update:snackBar="emit('update:snackBar', $event)"
                 @redirect:issue="emit('redirect:issue')"
                 @open-link-values="onOpenLinkValues"
+                @open-holdings="onOpenHoldings"
               />
             </v-tabs-window-item>
 
@@ -1441,8 +1458,10 @@
 
   <ConfirmDeleteDialog
     v-if="showDiscardChangesDialog"
+    cancel-label="Keep Editing"
     confirm-color="warning"
     confirm-icon="mdi-close-circle-outline"
+    confirm-label="Discard"
     icon="mdi-pencil-off-outline"
     message="Discard unsaved changes on the current element?"
     :show="showDiscardChangesDialog"

@@ -606,3 +606,45 @@ describe('focus after the expanded view closes', () => {
     expect(document.activeElement).toBe(w.find('.data-tab').element)
   })
 })
+
+describe('Data holdings on one holding, from an item’s holders list', () => {
+  const dataTab = (w: VueWrapper) => w.findComponent({ name: 'SettingsDataTab' })
+  const VIEW = { group: 'item', itemId: 'd1', holderId: 'P1' }
+
+  it('opens it at once when nothing is unsaved', async () => {
+    const w = await mountPanel()
+    dataTab(w).vm.$emit('open-holdings', VIEW)
+    await flushPromises()
+    expect(w.emitted('open-holdings')).toEqual([[VIEW]])
+  })
+
+  it('asks first while edits are unsaved: keeping them stays, Discard opens it', async () => {
+    const w = await mountPanel()
+    ;(w.vm as any).markDirty('general')
+    dataTab(w).vm.$emit('open-holdings', VIEW)
+    await flushPromises()
+    expect(w.emitted('open-holdings')).toBeUndefined()
+    ;(w.vm as any).onDiscardCanceled()
+    await flushPromises()
+    expect(w.emitted('open-holdings')).toBeUndefined()
+    dataTab(w).vm.$emit('open-holdings', VIEW)
+    ;(w.vm as any).onDiscardConfirmed()
+    await flushPromises()
+    expect(w.emitted('open-holdings')).toEqual([[VIEW]])
+    expect(flow.selectedItem?.id).toBe('P1')
+  })
+
+  it('puts the form back as the element has it on Discard, so the discarded edit is never saved later', async () => {
+    const w = await mountPanel()
+    const vm = w.vm as any
+    vm.pendingFormData.name = 'Renamed'
+    vm.markDirty('general')
+    dataTab(w).vm.$emit('open-holdings', VIEW)
+    await flushPromises()
+    vm.onDiscardConfirmed()
+    await flushPromises()
+    expect(w.emitted('open-holdings')).toEqual([[VIEW]])
+    expect(vm.pendingFormData.name).toBe('Payments')
+    expect(vm.isDirty).toBe(false)
+  })
+})

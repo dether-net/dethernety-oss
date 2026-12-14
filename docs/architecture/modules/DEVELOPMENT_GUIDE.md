@@ -497,7 +497,7 @@ Once the module loads, dt-ui adds a **Kept as** column to the Data tab of every 
 
 - **`weakestFirst` decides conflicts.** One holder and one item can be joined by more than one edge, and the edges can disagree. A read then shows the weakest recorded value, so list each enumeration's values from the weakest, least safe reading to the strongest.
 - **Short labels are cell text,** at most 24 code points. The field's `title` is the column heading and the form label.
-- **`gapHolderTypes` is where a missing value matters.** On other holders the cell shows a dash, with your `optionalHint` as its tooltip, or *Nothing recorded* without one.
+- **`gapHolderTypes` is where a missing value matters.** On other holders the cell shows *Not recorded* with a dashed border, with your `optionalHint` as its tooltip, or *Nothing recorded* without one.
 - **Every text is checked as display text:** no control or invisible characters, within its code-point limit. The limits are in [What the registry accepts on a link](./DT_MODULE_INTERFACE.md#what-the-registry-accepts-on-a-link).
 
 **Reading values in your own Cypher.** A value is a property of the `HANDLES` edge, named by its key, with `dethernety_recorded__<key>` beside it (`recordedAtKey(key)`). Read every edge of the holding and aggregate them with the same helpers the platform uses, all exported by `@dethernety/dt-module`:

@@ -1,6 +1,7 @@
 <script setup lang="ts">
   import { useFlowStore } from '@/stores/flowStore'
   import { useIssueStore } from '@/stores/issueStore'
+  import DataItemHolders from '@/components/Dialogs/DataFlow/DataItemHolders.vue'
   import { computed, onMounted, onUnmounted, ref, shallowRef, watch, nextTick } from 'vue'
   import type { UISchemaElement } from '@jsonforms/core'
   import { flattenProperties, unflattenProperties, withClearedAttributes } from '@/utils/dataFlowUtils'
@@ -21,6 +22,8 @@
     show: boolean
     action: string
     id: string | null
+    /** Whoever opened the dialog can show Data holdings: a holder's name in the holders list opens it there. */
+    holdingLinks?: boolean
   }
 
   const flowStore = useFlowStore()
@@ -87,7 +90,7 @@
 
   const tab = ref('general')
   // `delete-data`: the item's Delete; the host confirms, deletes the item from the model, and closes the dialog.
-  const emit = defineEmits(['update:show', 'data-added', 'cancel-data', 'redirect:issue', 'update:snackBar', 'delete-data'])
+  const emit = defineEmits(['update:show', 'data-added', 'cancel-data', 'redirect:issue', 'update:snackBar', 'delete-data', 'open-holding'])
 
   const props = defineProps<Props>()
   const showDialog = ref(props.show)
@@ -587,13 +590,31 @@
     }
   }
 
+  // A holder's name in the item's holders list opens the holding in Data holdings, where the opener can show it: the
+  // dialog closes first, asking before it drops unsaved changes.
+  let pendingHolding: string | null = null
+  const sayHolding = () => {
+    const holderId = pendingHolding
+    pendingHolding = null
+    if (!holderId || !dataId.value || closeSaid) return
+    closeSaid = true
+    emit('open-holding', { itemId: dataId.value, holderId })
+  }
+  const openHolding = (holderId: string) => {
+    pendingHolding = holderId
+    if (isDirty.value) showDiscardChangesDialog.value = true
+    else sayHolding()
+  }
+
   const onDiscardConfirmed = () => {
     showDiscardChangesDialog.value = false
-    onCancel()
+    if (pendingHolding) sayHolding()
+    else onCancel()
   }
 
   const onDiscardCanceled = () => {
     showDiscardChangesDialog.value = false
+    pendingHolding = null
   }
 
   const onPickerCommitRequest = (payload: { classId: string }) => onClassPickerChange(payload.classId)
@@ -765,6 +786,11 @@
                 </v-tabs>
               </v-col>
               <v-col cols="10">
+                <!-- Who holds the item, read-only, for an item that exists: above the tabs' pane, which scrolls, so no
+                     field pushes it out of sight, and on every tab, as a fact of the item. -->
+                <div v-if="action === 'edit' && dataId" class="data-holders-top">
+                  <DataItemHolders :holding-links="holdingLinks" :item-id="dataId" @open="openHolding" />
+                </div>
                 <v-tabs-window v-model="tab" class="data-window elevation-3">
 
                   <v-tabs-window-item value="general">
@@ -997,8 +1023,10 @@
   />
   <ConfirmDeleteDialog
     v-if="showDiscardChangesDialog"
+    cancel-label="Keep Editing"
     confirm-color="warning"
     confirm-icon="mdi-close-circle-outline"
+    confirm-label="Discard"
     icon="mdi-pencil-off-outline"
     message="Discard unsaved changes?"
     :show="showDiscardChangesDialog"
@@ -1045,6 +1073,16 @@
   .data-window {
     height: 260pt;
     overflow-y: auto;
+  }
+
+  /* The holders line over the pane, apart from it by a little; with no holder, it takes no room. Its height is capped
+     at about three lines and scrolls inside, so many holders never grow the dialog. */
+  .data-holders-top {
+    max-height: 4rem;
+    overflow-y: auto;
+  }
+  .data-holders-top:not(:empty) {
+    margin-bottom: 8px;
   }
 
   /* The panels and, beside them, the button that opens the expanded view. */

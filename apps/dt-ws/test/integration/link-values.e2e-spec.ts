@@ -5,7 +5,10 @@
 //
 // Coverage:
 //   - write and read on one edge and on two parallel edges;
-//   - refusals, each writing nothing: a pair with no link, an item of another model, an unknown item, a data-flow link;
+//   - refusals, each writing nothing: a pair with no link, an item of another model, an unknown item, a data-flow link,
+//     a holder of another model;
+//   - only holders in the model's tree are read or written: a holder of another model linked to this model's item is
+//     neither read nor written, the root boundary itself is, and an unknown model reads nothing;
 //   - the holder lock takes only holders with a link to an item of the model;
 //   - an edge added between the read and the write rolls the whole write back;
 //   - a clear removes the key and its recorded time from every edge (read through keys(r)), and so does a text of
@@ -22,6 +25,7 @@
 // transaction and the write plan are covered without a database in
 // src/gql/resolver-services/__tests__/link-values.service.spec.ts.
 
+import { BadRequestException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { graphql, GraphQLSchema } from 'graphql';
 import type { Driver } from 'neo4j-driver';
@@ -105,17 +109,28 @@ async function edgesOf(driver: any, holderId: string, dataItemId: string) {
   return rows.map((row) => ({ keys: [...row.keys].sort(), level: row.level, note: row.note }));
 }
 
-// c1 and b1 hold d1, c1 holds d2, f1 is a data flow through d1, and c2 holds only dx, an item of the other model.
+// c1 and b1 hold d1, c1 holds d2, f1 is a data flow through d1, and c2 holds only dx, an item of the other model. The
+// tree: root (the model's boundary) holds b1 and c2, and b1 holds c1. cx sits in the other model's tree and holds d1.
 const SEED = `
 CREATE (m:Model {id: 'm1', name: 'Shop'})
 CREATE (m2:Model {id: 'm2', name: 'Other'})
 CREATE (c1:Component {id: 'c1', name: 'API', type: 'PROCESS'})
 CREATE (c2:Component {id: 'c2', name: 'Worker', type: 'PROCESS'})
+CREATE (cx:Component {id: 'cx', name: 'Elsewhere API', type: 'PROCESS'})
+CREATE (root:SecurityBoundary {id: 'root', name: 'Shop'})
+CREATE (root2:SecurityBoundary {id: 'root2', name: 'Other'})
 CREATE (b1:SecurityBoundary {id: 'b1', name: 'DMZ'})
 CREATE (f1:DataFlow {id: 'f1', name: 'Flow'})
 CREATE (d1:Data {id: 'd1', name: 'Cards'})
 CREATE (d2:Data {id: 'd2', name: 'Sessions'})
 CREATE (dx:Data {id: 'dx', name: 'Elsewhere'})
+CREATE (m)-[:CONTAINS]->(root)
+CREATE (m2)-[:CONTAINS]->(root2)
+CREATE (b1)-[:BELONGS_TO]->(root)
+CREATE (c1)-[:BELONGS_TO]->(b1)
+CREATE (c2)-[:BELONGS_TO]->(root)
+CREATE (cx)-[:BELONGS_TO]->(root2)
+CREATE (cx)-[:HANDLES]->(d1)
 CREATE (m)-[:CONTAINS]->(d1)
 CREATE (m)-[:CONTAINS]->(d2)
 CREATE (m2)-[:CONTAINS]->(dx)
@@ -283,6 +298,7 @@ describe('link values (e2e)', () => {
     ['an item of another model', { holderId: 'c1', dataItemId: 'dx' }, 'NOT_IN_MODEL'],
     ['an unknown item', { holderId: 'c1', dataItemId: 'nope' }, 'NOT_IN_MODEL'],
     ['a data-flow link', { holderId: 'f1', dataItemId: 'd1' }, 'NOT_A_HOLDER'],
+    ['a holder of another model linked to this model\'s item', { holderId: 'cx', dataItemId: 'd1' }, 'NOT_IN_MODEL'],
   ])('refuses %s, and writes nothing for any link of the request', async (_name, pair, code) => {
     const result = await set([
       { holderId: 'c1', dataItemId: 'd2', values: { [LEVEL]: 'low' } },
@@ -293,6 +309,32 @@ describe('link values (e2e)', () => {
     expect((await edgesOf(mg.driver, 'c1', 'dx'))[0].level).toBe('high');
     expect((await edgesOf(mg.driver, 'c2', 'dx'))[0].level).toBe('high');
     expect((await edgesOf(mg.driver, 'f1', 'd1'))[0].keys).toEqual([]);
+  });
+
+  it('never reads a holder of another model, though it is linked to this model\'s item', async () => {
+    expect((await read()).map((l) => l.holderId)).not.toContain('cx');
+    expect(await read('cx')).toEqual([]);
+  });
+
+  it('writes the rest once a refused holder of another model is left out', async () => {
+    const refused = await set([
+      { holderId: 'c1', dataItemId: 'd2', values: { [LEVEL]: 'low' } },
+      { holderId: 'cx', dataItemId: 'd1', values: { [LEVEL]: 'low' } },
+    ]);
+    expect(refused.refusals).toEqual([{ index: 1, code: 'NOT_IN_MODEL', keys: [] }]);
+    expect(await set([{ holderId: 'c1', dataItemId: 'd2', values: { [LEVEL]: 'low' } }])).toMatchObject({ success: true, written: 1 });
+    expect((await edgesOf(mg.driver, 'cx', 'd1'))[0].keys).toEqual([]);
+  });
+
+  it('reads and writes the model\'s own boundary as a holder', async () => {
+    await cypher(mg.driver, "MATCH (r:SecurityBoundary {id: 'root'}), (d:Data {id: 'd2'}) CREATE (r)-[:HANDLES]->(d)");
+    expect(await set([{ holderId: 'root', dataItemId: 'd2', values: { [LEVEL]: 'high' } }])).toMatchObject({ success: true, written: 1 });
+    expect((await read('root')).map((l) => [l.dataItemId, l.values[LEVEL]])).toEqual([['d2', 'high']]);
+  });
+
+  it('reads nothing for an unknown model, and refuses an empty model id before any read', async () => {
+    expect(await svc.linkValues('nope', null, auth)).toEqual([]);
+    await expect(svc.linkValues('', null, auth)).rejects.toBeInstanceOf(BadRequestException);
   });
 
   it('locks only the holders with a link to an item of the model', async () => {

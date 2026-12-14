@@ -24,9 +24,9 @@ A data item is one object in the model. An edit you make here shows on every ele
 
 ## Open a data item
 
-On any element's **Data** tab, click the data item's **name**. Its **Edit Data Entity** dialog opens, with the tabs **General**, **Attributes**, **Controls** and **Exposures**.
+On any element's **Data** tab, or in [Data holdings](./DATA_HOLDINGS.md#open-a-data-item), click the data item's **name**. Its **Edit Data Entity** dialog opens, with the tabs **General**, **Attributes**, **Controls** and **Exposures**.
 
-![The Edit Data Entity dialog for Customer records, on its General tab. Name and Description are filled in, and the Sensitivity, Regulatory flags, Origin and Credential fields sit below them. On the right, under the Class search field, a class card for Customer & Personal Data shows its category, Sensitive Information, its module, dethernety-general, and the start of its description. Delete is at the bottom left; the alert-plus button for raising an issue and Save are at the bottom right.](../images/data-items/data-dialog-edit.webp)
+![The Edit Data Entity dialog for Customer records, on its General tab. A line at the top, above the fields, reads "Stored in: Backup storage, Customer database · Handled by: Load balancer (process), Web server (process)", with each name a link. Name and Description are filled in; below them, Sensitivity and Origin read Unclassified, Credential reads Unknown, and Regulatory flags is empty. On the right, under the Class search field, a class card for Customer & Personal Data shows its category, Sensitive Information, its module, dethernety-general, and the start of its description. Delete is at the bottom left; the alert-plus button for raising an issue and Save are at the bottom right.](../images/data-items/data-dialog-edit.webp)
 
 The dialog opens on top of whatever you opened it from. When it closes, you are back where you were.
 
@@ -35,7 +35,7 @@ The dialog opens on top of whatever you opened it from. When it closes, you are 
 1. On **General**, edit **Name**, **Description**, or the classification fields (**Sensitivity**, **Regulatory flags**, **Origin**, **Credential**; see [Classifying Data Items](../COMPONENT_CONFIGURATION_GUIDE.md#classifying-data-items)).
 2. Click **Save**, the disk button at the bottom right. **Revert** appears beside it while you have unsaved changes, and takes them back.
 
-Closing the dialog with unsaved changes asks *Discard unsaved changes?* first.
+Closing the dialog with unsaved changes asks *Discard unsaved changes?* first. **Discard** closes it without saving; **Keep Editing** takes you back to it.
 
 ## Pick or change the class
 

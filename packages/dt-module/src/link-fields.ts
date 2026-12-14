@@ -13,7 +13,7 @@
 export type LinkHolderType = 'STORE' | 'PROCESS' | 'EXTERNAL_ENTITY' | 'BOUNDARY'
 
 /** Every {@link LinkHolderType}, in the order holders are listed. */
-export const LINK_HOLDER_TYPES: readonly LinkHolderType[] = Object.freeze(['STORE', 'PROCESS', 'EXTERNAL_ENTITY', 'BOUNDARY'])
+export const LINK_HOLDER_TYPES: readonly LinkHolderType[] = Object.freeze(['STORE', 'BOUNDARY', 'PROCESS', 'EXTERNAL_ENTITY'])
 
 /** Fields a module adds to the link between a holder and a data item. The registry checks every member before it is served. */
 export interface LinkAttributeContribution {

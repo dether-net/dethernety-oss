@@ -202,9 +202,22 @@ export const VDataTableStub = defineComponent({
     density: { type: String, default: undefined },
     fixedHeader: { type: Boolean, default: false },
     hideDefaultFooter: { type: Boolean, default: false },
+    modelValue: { type: Array as PropType<string[]>, default: () => [] },
   },
-  emits: ['update:page', 'update:itemsPerPage', 'update:sortBy', 'click:row'],
+  emits: ['update:page', 'update:itemsPerPage', 'update:sortBy', 'update:modelValue', 'click:row'],
   setup (props, { slots, emit }) {
+    // The select cell's slot gets what Vuetify's gives it: the item, and whether it is selected and how to toggle it.
+    const selectSlot = (item: any) => {
+      const internalItem = { value: item.id, raw: item }
+      return {
+        item,
+        internalItem,
+        isSelected: (one: { value: string }) => props.modelValue.includes(one.value),
+        toggleSelect: (one: { value: string }) => emit('update:modelValue', props.modelValue.includes(one.value)
+          ? props.modelValue.filter(id => id !== one.value)
+          : [...props.modelValue, one.value]),
+      }
+    }
     // A row takes everything its row-props give it, as Vuetify's does, and a click on it emits click:row.
     const row = (item: any) => {
       const { class: rowClass, ...rest } = props.rowProps?.({ item }) ?? {}
@@ -232,7 +245,8 @@ export const VDataTableStub = defineComponent({
         h('div', { class: 'stub-header', 'data-key': header.key }, slots[`header.${header.key}`]?.({ column: header }) ?? header.title),
       )),
       ...props.items.map(item => h('div', row(item), props.headers.map(header =>
-        h('div', { class: 'stub-cell', 'data-key': header.key }, slots[`item.${header.key}`]?.({ item }) ?? String(item[header.key] ?? '')),
+        h('div', { class: 'stub-cell', 'data-key': header.key },
+          slots[`item.${header.key}`]?.(header.key === 'data-table-select' ? selectSlot(item) : { item }) ?? String(item[header.key] ?? '')),
       ))),
       slots.bottom?.(),
     ])

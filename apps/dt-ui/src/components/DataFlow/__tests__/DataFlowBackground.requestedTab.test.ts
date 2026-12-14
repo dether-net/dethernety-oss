@@ -83,28 +83,21 @@ describe('DataFlowBackground — the Data holdings button', () => {
     expect(w.emitted('open-holdings')).toHaveLength(3)
   })
 
-  it('shows only with a model and once a loaded module contributes a column', async () => {
+  it('shows for every model, whether or not a module records values on the holdings', async () => {
     linkStore.value.columns = []
-    const w = mountBackground(null)
-    expect(holdings(w).exists()).toBe(false)
-    linkStore.value.columns = [{ key: 'k' }]
     linkStore.value.contributionsStatus = 'loading'
-    await flushPromises()
-    expect(holdings(w).exists()).toBe(false)
-    linkStore.value.contributionsStatus = 'ready'
+    const w = mountBackground(null)
+    expect(holdings(w).exists()).toBe(true)
+    linkStore.value.contributionsStatus = 'error'
     await flushPromises()
     expect(holdings(w).exists()).toBe(true)
     expect(holdings(mountBackground(null, null, null)).exists()).toBe(false)
   })
 
-  it('asks for the contributions on load, and again on each model switch while they are not read', async () => {
-    linkStore.value.contributionsStatus = 'error'
+  it('reads nothing of the holdings for the button', async () => {
     const w = mountBackground(null)
-    expect(linkStore.value.ensureContributions).toHaveBeenCalledTimes(1)
     await w.setProps({ modelId: 'm2' })
-    expect(linkStore.value.ensureContributions).toHaveBeenCalledTimes(2)
-    await w.setProps({ modelId: null })
-    expect(linkStore.value.ensureContributions).toHaveBeenCalledTimes(2)
+    expect(linkStore.value.ensureContributions).not.toHaveBeenCalled()
   })
 })
 
@@ -160,5 +153,12 @@ describe('DataFlowBackground — a link onto a holder’s Data tab', () => {
     expect(w.emitted('back-carried')).toEqual([[true], [false]])
     expect(w.emitted('link-leave')).toHaveLength(1)
     expect(w.emitted('link-message')).toEqual([['Holding details could not be read.']])
+  })
+
+  it('relays Data holdings asked on one holding, with its view', async () => {
+    const w = mountBackground(null, { holderId: 'db' })
+    const view = { group: 'item', itemId: 'd1', holderId: 'db' }
+    await w.findComponent(SettingsWindowStub).vm.$emit('open-holdings', view)
+    expect(w.emitted('open-holdings')).toEqual([[view]])
   })
 })

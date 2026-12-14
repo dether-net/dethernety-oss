@@ -16,10 +16,14 @@
   type SnackBar = { show: boolean; message: string; color: string }
 
   // closed: how the dialog went, 'added' after an edit or a create, 'cancelled' when a create was not made.
+  // open-holding: a holder's name in the item's holders list was followed; the dialog has gone, and the owner shows
+  // the holding in Data holdings (it is given only to an owner that says it can, by `holdingLinks`).
+  const props = withDefaults(defineProps<{ holdingLinks?: boolean }>(), { holdingLinks: false })
   const emit = defineEmits<{
     closed: [outcome: 'added' | 'cancelled']
     deleting: [itemId: string]
     deleted: [itemId: string]
+    'open-holding': [target: { itemId: string, holderId: string }]
     'redirect:issue': []
     'update:snackBar': [payload: SnackBar]
   }>()
@@ -41,6 +45,12 @@
     current.value = null
     deleteTarget.value = null
     emit('closed', outcome)
+  }
+
+  const openHolding = (target: { itemId: string, holderId: string }) => {
+    current.value = null
+    deleteTarget.value = null
+    emit('open-holding', target)
   }
 
   const askDelete = (itemId: string | null) => {
@@ -86,10 +96,12 @@
     ref="dataDialog"
     :key="current.token"
     :action="current.action"
+    :holding-links="props.holdingLinks"
     :show="true"
     @cancel-data="finish('cancelled')"
     @data-added="finish('added')"
     @delete-data="askDelete"
+    @open-holding="openHolding"
     @redirect:issue="emit('redirect:issue')"
     @update:snack-bar="emit('update:snackBar', $event)"
   />
