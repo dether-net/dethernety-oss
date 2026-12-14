@@ -20,6 +20,7 @@ import { replyProblem, SETTLE_LIMITS } from '../utils/settlement.js'
 import {
   applyReply,
   checkGroups,
+  copyNotes,
   decisionsOf,
   grammarOf,
   openReview,
@@ -35,7 +36,8 @@ import { copyOf, reviewStore } from '../triage/store.js'
 import { keepTriageFilesOut, LOG_FILE, LOG_LIMITS, readLocalJson, readLoggedReviewsIn, recordedText, recordReview, RecordError, refuseWhenFull, type LoggedReview } from '../triage/log.js'
 import { platformModelOf, TriageModelError } from '../triage/model.js'
 import { ModelReadError, readExposureEvidence, readModelExposures, type ExposureEvidence } from '../triage/exposures.js'
-import { ECHO_BUDGET, planOperations, readTechniques, reviewEchoBound, todayIso } from '../triage/dispositions.js'
+import { ECHO_BUDGET, planOperations, readTechniques, reviewEchoBound, SHOWN_MAX, todayIso } from '../triage/dispositions.js'
+import { shown } from '../triage/text.js'
 import { ELEMENT_KINDS, GuideReadError, readClassGuide, type GuideEntry } from './get-class-guide.tool.js'
 import { checkRunDir, hiddenCharacters, quotableFields, RUN_NAME, TASKS_TEXT_MAX, TasksError, withoutQuotedLines, writeTaskList } from '../triage/tasks.js'
 import { readModelDirectory } from '../utils/directory-utils.js'
@@ -78,7 +80,7 @@ const Group = z.object({
   group: z.number().int().min(1).max(999).describe('The group number, as the operator sees it'),
   exposure_ids: z.array(PLATFORM_ID).min(1).max(200).describe("The group's exposures, each in one group only"),
   proposal: Proposal.optional().describe('The proposal for every exposure of the group; optional when needs_human'),
-  needs_human: z.boolean().optional().describe("Review only: the operator decides with an edit naming a kind; 'accept' is refused"),
+  needs_human: z.boolean().optional().describe("Review only (a revisit marks every group): the operator decides with an edit naming a kind; 'accept' is refused"),
   per_row_only: z.boolean().optional().describe("Review only: 'accept-all' skips the group; 'accept <n>' still takes it"),
   stale_superseded: z.boolean().optional().describe('Stale only, and derived from the model: a superseded exposure is cleared or skipped, never reaffirmed'),
   ambiguity: z.string().max(4000).optional().describe("What a person must weigh, one line: the analyst's ambiguity"),
@@ -93,7 +95,7 @@ const Guide = z.object({
 const InputSchema = z.object({
   action: z.enum(['open', 'reply', 'get', 'tasks', 'published']).describe("'open' a review of proposals; 'reply' with one of the operator's replies; 'get' the decisions so far; 'tasks' check and write the remediation task list; 'published' read what became of the proposals published to the Triage workspace"),
   directory_path: z.string().max(4096).optional().describe("For 'open', 'tasks' and 'published': the model directory"),
-  mode: z.enum(['review', 'stale']).optional().describe("For 'open': 'review' for new proposals, 'stale' for dispositions the model's changes made stale"),
+  mode: z.enum(['review', 'stale', 'revisit']).optional().describe("For 'open': 'review' for new proposals, 'stale' for dispositions the model's changes made stale, 'revisit' for decided or USER-created exposures the operator reopens (groups name exposure ids only; no proposal)"),
   groups: z.array(Group).min(1).max(200).optional().describe("For 'open': the proposals, one per group of exposures, numbered as the operator sees them"),
   review_id: REVIEW_ID.optional().describe("For 'reply' and 'get': the review 'open' returned; for 'published', optional: one review's publishes only"),
   reply: z.string().max(REPLY_INPUT_MAX).optional().describe("For 'reply': the operator's reply, exactly as given"),
@@ -135,6 +137,22 @@ function asProposed(review: Review): ReturnType<typeof operationsOf> {
   return operationsOf(all)
 }
 
+/** A revisit's exposures as the platform held them at open, in group order: what the operator decides on. */
+function targetsOf(review: Review): Array<Record<string, unknown>> {
+  return [...review.groups].flatMap(([group, g]) => g.exposure_ids.map((id) => {
+    const row = review.seen.get(id)!
+    return {
+      group,
+      exposure_id: id,
+      name: shown(row.name, SHOWN_MAX),
+      element: shown(row.element_name, SHOWN_MAX),
+      kind: row.disposition_kind,
+      reason: row.disposition_reason === null ? null : shown(row.disposition_reason, SHOWN_MAX),
+      created_by: row.created_by,
+    }
+  }))
+}
+
 /** The class ids the model's elements name, in its structure, flows, data items and attribute files. */
 function modelClassIds(model: unknown): Set<string> {
   const ids = new Set<string>()
@@ -173,7 +191,11 @@ export class TriageReviewTool extends ClientFreeTool<Input, Record<string, unkno
     'named in guides (a class of this model) is not checked as the list\'s own words. With the platform\'s Triage workspace ' +
     "installed, 'open' also returns review_workspace {status, module_version?, analysis_id?, fingerprints, pending?}; " +
     "'published' (directory_path, review_id?) reads what became of the proposals this machine published there: per " +
-    'finding its status in plain words, sorted by what needs action, at most 200 rows. Nothing here changes the platform.'
+    "finding its status in plain words, sorted by what needs action, at most 200 rows. A 'revisit' open names decided " +
+    'or USER-created exposures only (superseded ones refused as target_superseded, ones pending triage as ' +
+    "target_changed), runs no analyst and carries no proposal: every group needs the operator's edit (kind and " +
+    'rationale) or clear, and it returns targets (each exposure as it stands) and notes (a supersede copy named). ' +
+    'Nothing here changes the platform.'
   readonly inputSchema = InputSchema
   private readonly turns = new Turns()
 
@@ -289,9 +311,12 @@ export class TriageReviewTool extends ClientFreeTool<Input, Record<string, unkno
     const seen = new Map(read.rows.map((r) => [r.exposure_id, r]))
     const evidence = new Map<string, ExposureEvidence>()
     for (const g of groups) {
-      if (g.proposal?.op !== 'supersede') continue
+      // A supersede's evidence; in a revisit, a USER-created exposure's, which says whether it is a supersede copy.
+      const revisit = input.mode === 'revisit'
+      if (g.proposal?.op !== 'supersede' && !revisit) continue
       for (const id of g.exposure_ids) {
         if (!seen.has(id) || evidence.has(id)) continue
+        if (revisit && seen.get(id)!.created_by !== 'USER') continue
         const e = await readExposureEvidence(client, id)
         if (e) evidence.set(id, e)
       }
@@ -309,6 +334,13 @@ export class TriageReviewTool extends ClientFreeTool<Input, Record<string, unkno
     const bound = reviewEchoBound(review, date)
     if (bound > ECHO_BUDGET) {
       return coded('echo_too_large', `this review's plan could take ${bound} characters, over the ${ECHO_BUDGET} that can be shown at once: open it in parts`)
+    }
+    if (review.mode === 'revisit') {
+      // Decided here only: the Triage workspace is never asked about a revisit.
+      const { warnings } = await recordReview(dir, review.id, freshEntry(review), () => {})
+      reviewStore.put(review)
+      const notes = copyNotes(review)
+      return { success: true, data: { review_id: review.id, mode: review.mode, groups: review.groups.size, targets: targetsOf(review), ...(notes.length ? { notes } : {}), grammar: grammarOf(review.mode), ask: reviewAsk(review.mode), ...(warnings.length ? { warnings } : {}) } }
     }
     // The review module, read only: whether it is there, the model's Triage analysis, the findings' fingerprints.
     review.workspace = await workspaceAt(client, review.model_id, [...review.groups.values()].flatMap((g) => g.exposure_ids))

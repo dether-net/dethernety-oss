@@ -25,6 +25,7 @@ const PROMPTED_REVIEW_TOOLS: ReadonlyArray<readonly [string, string[] | undefine
   ['manage_dispositions', ['prepare', 'commit', 'prepare_publish', 'publish']],
   ['manage_hidden_edges', ['prepare', 'record', 'commit', 'prepare_publish', 'publish']],
   ['interview_save', undefined],
+  ['manage_findings', ['edit', 'drop', 'write_output', 'git']],
 ]
 const pkg = { name: '@dether.net/dethereal', version: '1.2.3' }
 
@@ -62,7 +63,10 @@ const allowsFor = (permission: unknown, tool: string) => rulesOf(permission).fil
 
 describe('the main session’s own tools', () => {
   it('are auto-approved manifest tools, left out of what `mcp:*` means', () => {
-    expect(MAIN_SESSION_ONLY).toEqual(['triage_review', 'hidden_edges', 'interview_turn', 'interview_read', 'list_folders', 'interview_plan', 'interview_save_wait'])
+    expect(MAIN_SESSION_ONLY).toEqual([
+      'triage_review', 'hidden_edges', 'interview_turn', 'interview_read', 'list_folders', 'interview_plan', 'interview_save_wait',
+      'analysis_overview', 'analysis_graph', 'analysis_dossier', 'findings',
+    ])
     for (const t of MAIN_SESSION_ONLY) {
       expect(manifestTool(t)?.approval, t).toBe('auto')
       expect(leafMcpTools(['mcp:*'])).not.toContain(t)
@@ -239,5 +243,53 @@ describe(`${DISPOSITIONS} asks the operator on every harness, at every action`, 
       expect(asks, label).not.toBeNull()
       expect(JSON.parse(asks![1]!), label).toContain(`dethereal_${DISPOSITIONS}`)
     }
+  })
+})
+
+/** The analysis tools that run without asking: they read, or record only server-held facts and the person's text. */
+const AUTO_ANALYSIS_TOOLS = ['analysis_overview', 'analysis_graph', 'analysis_dossier', 'findings'] as const
+
+for (const AUTO_TOOL of AUTO_ANALYSIS_TOOLS)
+describe(`${AUTO_TOOL} runs without asking on every harness, in the main session only`, () => {
+  it('is an auto-approved tool the main session alone holds', () => {
+    expect(manifestTool(AUTO_TOOL)?.approval).toBe('auto')
+    expect(MAIN_SESSION_ONLY).toContain(AUTO_TOOL)
+  })
+
+  it('Claude: the approve hook is routed it and approves it', () => {
+    const name = `mcp__plugin_dethereal_dethereal__${AUTO_TOOL}`
+    for (const [label, files] of bundles('claude')) {
+      const hooks = JSON.parse(files.get('bundles/claude/hooks/hooks.json')!) as { hooks: { PreToolUse: Array<{ matcher: string; hooks: Array<{ args: string[] }> }> } }
+      const approve = hooks.hooks.PreToolUse.filter((h) => h.hooks.some((x) => x.args.includes('approve')))
+      expect(approve.length, label).toBe(1)
+      expect(new RegExp(approve[0]!.matcher).test(name), label).toBe(true)
+    }
+    for (const mode of ['on', 'off'] as const) {
+      const out = JSON.parse(approveOutput(JSON.stringify({ tool_name: name, tool_input: {} }), mode)) as { hookSpecificOutput: { permissionDecision: string } }
+      expect(out.hookSpecificOutput.permissionDecision, mode).toBe('allow')
+    }
+  })
+
+  it('Codex: the fragment approves it', () => {
+    for (const [label, files] of bundles('codex')) {
+      const fragment = files.get('bundles/codex/config.fragment.toml')!
+      expect(fragment, label).toContain(`[mcp_servers.dethereal.tools.${AUTO_TOOL}]\napproval_mode = "approve"`)
+    }
+  })
+
+  it('OpenCode: neither the fragment nor the plugin asks for it', () => {
+    for (const [label, files] of bundles('opencode')) {
+      const fragment = JSON.parse(files.get('bundles/opencode/mcp.fragment.json')!) as { permission: Record<string, string> }
+      expect(fragment.permission[`dethereal_${AUTO_TOOL}`], label).toBeUndefined()
+      const asks = /const ASK_TOOLS: readonly string\[\] = (\[[^\]]*\])/.exec(files.get('bundles/opencode/plugins/dethereal.ts')!)
+      expect(JSON.parse(asks![1]!), label).not.toContain(`dethereal_${AUTO_TOOL}`)
+    }
+  })
+})
+
+describe('manage_findings is no auto action', () => {
+  it('requires the user, and no action of it is approved by the hook', () => {
+    expect(manifestTool('manage_findings')).toMatchObject({ approval: 'prompt', requiresUser: true })
+    expect(Object.keys(AUTO_ACTIONS)).not.toContain('manage_findings')
   })
 })

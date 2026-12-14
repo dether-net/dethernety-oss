@@ -74,7 +74,7 @@ In a full run, a single member whose attribute file, discovery entry or sources 
 | OpenCode | `/dethereal-triage` |
 
 ```
-> /dethereal:triage [directory-path] [--stale] [--element <id>]
+> /dethereal:triage [directory-path] [--stale] [--element <id>] [--revisit <exposure ids>]
 ```
 
 | Argument | Effect |
@@ -82,6 +82,7 @@ In a full run, a single member whose attribute file, discovery entry or sources 
 | `directory-path` | The model directory. Without it, triage uses the working directory when it holds `manifest.json` and `.dethereal/sync.json`; otherwise it finds the model as other commands do (a single model is used; with several, you choose). |
 | `--stale` | Reviews stale dispositions instead of pending findings: see [Reviewing Stale Dispositions](#reviewing-stale-dispositions). |
 | `--element <id>` | Triages only that element's findings; the partition table still counts the whole model. An id that names no element stops the run: `No element <id> in this model.` |
+| `--revisit <exposure ids>` | Reopens exposures already decided, or created by a person, so you can change your own decision: see [Revisiting a Decision](#revisiting-a-decision). It does not combine with `--stale` or `--element`. |
 
 When nothing is pending, triage shows the partition table and stops:
 
@@ -239,7 +240,7 @@ The run ends with:
 
 ```
 [done] Triage: <a> affirmed, <d> disposed, <s> superseded, <k> skipped, <h> needs-human left.
-[next] When you're ready: /dethereal:triage (to continue with what is still pending)
+[next] When you're ready: /dethereal:triage (what is still pending), or /dethereal:hidden-edges (inferred attack paths)
 ```
 
 ---
@@ -437,6 +438,69 @@ There is no `accept-all` in a sweep. The apply question, the outcomes and the su
 
 ---
 
+## Revisiting a Decision
+
+```
+> /dethereal:triage --revisit <exposure id> <exposure id>
+```
+
+A revisit reopens exposures that are **already decided** — affirmed or disposed — and exposures **a person created**, so you can change your own decision: valid after all, a false positive after all, or back to undecided. `/dethereal:analyze` names this command for such an exposure (see [Dispositions: Handing Off to Triage](ANALYSIS.md#dispositions-handing-off-to-triage)).
+
+**Nothing is proposed.** A revisit runs no analyst and no knowledge-graph check, reads no evidence, writes no working files, has no task list, and is never published to the Triage workspace. Every decision is your own command, typed by you: the assistant never composes one, and never fills in a decision you mentioned earlier in the conversation.
+
+**The ids.** Give the exposure ids after `--revisit`, separated by spaces or commas, each once, at most 200. Without ids, or with `--stale` or `--element` as well, the run says so and stops.
+
+**What you see.** The run header names the mode `revisit`, with no evidence-mode or knowledge-graph line, then the partition table. Then one numbered row per exposure, in the order you gave them:
+
+```
+# | Exposure | Element | Current decision | Reason | Created by
+```
+
+`Current decision` is the disposition kind, or `none`; `Created by` reads `USER` for an exposure a person created. A note follows for an exposure you created that is the live copy of a superseded one: disposing it leaves neither of them live.
+
+**The commands:**
+
+```
+Commands — one per reply:
+  edit <n> kind: <KIND> rationale: <text>
+      KIND: AFFIRMED · NOT_APPLICABLE · FALSE_POSITIVE · COMPENSATING_CONTROL · RISK_ACCEPTED
+  clear <n> [<n> …]          skip <n> [<n> …]          show <n>
+  done (closes the review)
+```
+
+Then, after every reply, until the review closes:
+
+```
+Your command? One command per reply: edit, clear, skip, show or done, as the hint above shows.
+```
+
+| Command | What it does |
+|---------|--------------|
+| `edit <n> kind: <KIND> rationale: <text>` | Sets the exposure's kind with your rationale: `AFFIRMED` when it is valid after all, another kind to replace the current decision. Both the kind and the rationale are needed; for a compensating control, the rationale names the control. |
+| `clear <n> [<n> …]` | Returns each exposure to undecided by removing its disposition. An exposure with no disposition is refused (`not_disposed`): edit it with a kind, or skip it. |
+| `skip <n> [<n> …]` | Leaves each exposure as it is. |
+| `show <n>` | Shows the row in full. |
+| `done` | Closes the review; every undecided row is skipped. |
+
+`accept` and `accept-all` are refused (`verb_not_in_mode`): there is no proposal to accept.
+
+**Applying.** The writes go through the same [apply question](#the-apply-question). Each line of the plan names what the write replaces, and flags an exposure a person created with `[USER-created]` and a kind only you may choose with `[operator-only kind]`. Every reason a revisit writes ends with ` — set in a Dethereal revisit; see the triage record`, in place of the triage marker: it says where the change came from, and your rationale stays the reason. The summary counts affirmed, disposed by kind, cleared and skipped, and the run ends with:
+
+```
+[done] Revisit: <a> affirmed, <d> disposed, <c> cleared, <k> skipped.
+[next] When you're ready: /dethereal:triage (what is still pending)
+```
+
+When the run was started on an `/dethereal:analyze` answer in the same conversation, the last line ends with `, or /dethereal:analyze (back to the analysis)`.
+
+**What a revisit refuses**, before the table:
+
+- **A superseded exposure** (`target_superseded`): its live copy replaces it. Revisit the copy instead.
+- **An exposure pending triage** (`target_changed`): it is not decided yet. Use `/dethereal:triage --element <element id>`, where the analyst proposes from the evidence.
+- **An exposure not in the model** (`not_in_model`): list the model again.
+
+---
+
 ## The Remediation Task List
 
 Triage offers a task list only when the knowledge graph was available, the run applied at least one affirm, and at least one affirmed group's knowledge-graph evidence was read before the graph stopped answering (if it did):
@@ -487,7 +551,7 @@ Only the commit writes dispositions, and only after your `yes`. A publish writes
 
 | Operation | What the platform gets |
 |-----------|------------------------|
-| Affirm or dispose | The kind and the reason, with a **triage marker** appended: ` — AI-assisted triage, operator-approved` when the reason is the proposal's, or ` — AI-assisted triage, operator-edited` when it is your own rationale. A reason holds at most 2000 characters, marker included. |
+| Affirm or dispose | The kind and the reason, with a **triage marker** appended: ` — AI-assisted triage, operator-approved` when the reason is the proposal's, or ` — AI-assisted triage, operator-edited` when it is your own rationale; in a revisit, ` — set in a Dethereal revisit; see the triage record` instead. A reason holds at most 2000 characters, marker included. |
 | Supersede | A new, user-authored copy named `<name> (custom)` on the finding's element, `<name>` being the new name when the supersede changes it, with the proposal's changes. Its description ends with `(custom of '<original name>')`; the original's references, mitigations, detections and tags are copied; its techniques are the original's, with the additions and removals. The original is marked `SUPERSEDED` with the reason `Superseded by user-authored exposure '<copy name>'`. |
 | Reaffirm | The same kind, with the renewed reason shown under [Reviewing Stale Dispositions](#reviewing-stale-dispositions). |
 | Clear | The disposition is removed. |
@@ -499,7 +563,7 @@ Triage keeps two things in the model's `.dethereal/` directory. Both are kept ou
 | Path | What it holds |
 |------|---------------|
 | `.dethereal/triage-log.json` | The **triage record**, this machine's own: every reply each review received, with what it did, and every answer to the apply question or the publish question. A reply takes effect only once it is recorded; if the record cannot be written, the reply is not taken. A reply of up to 2000 characters of plain text is kept verbatim; a longer one, or one with invisible or control characters, by its first 200 characters, its length and its sha256. A published review also keeps `published`: for each publish, when it was sent, the analysis it went to, its findings and their groups, the workspace's answer per finding, and when the fingerprints were read (at open, at prepare or at the publish). A publish whose answer never came is marked unconfirmed. This is what the read-back reads. |
-| `.dethereal/triage-run/run-<YYYYMMDD-HHMMSS>/` | The run's working files: the evidence dossiers (`batch-<n>.md`), the cross-examination files (`xbatch-<n>.md`) and the remediation task list. Each run gets a new folder (a stale sweep writes none), and Dethereal never deletes them. |
+| `.dethereal/triage-run/run-<YYYYMMDD-HHMMSS>/` | The run's working files: the evidence dossiers (`batch-<n>.md`), the cross-examination files (`xbatch-<n>.md`) and the remediation task list. Each run gets a new folder (a stale sweep or a revisit writes none), and Dethereal never deletes them. |
 
 **The record's caps.** The record keeps the last 20 unpublished reviews and stays under 896 KiB; the oldest unpublished reviews are dropped first, the active review is never dropped, and a published review never is, since it is the record of what left this machine: the count of 20 does not apply to it. When the record is over its size with only published reviews left to drop, the newest 5 published reviews stay whole, and older ones are compacted to their ids, their time stamps, their publishes and the answers behind those publishes (their replies, other answers, and refused or cancelled answers are dropped). Only a record still over its size after that refuses (`record_full`), and the message asks you to copy `.dethereal/triage-log.json` elsewhere to keep it, then move it aside and try again. One review records at most 70 replies, 20 refused apply answers, 40 apply answers in all, and 5 publishes.
 
@@ -551,7 +615,10 @@ One of these in more detail:
 | `payload_too_large` | The proposals are too large for one publish. Nothing was sent. | Open a review of fewer groups. |
 | `citation_invalid` | A proposal cites something that is not a locator, a secret file, a path outside the project, or a source file discovery did not read. The review was not opened. | Triage drops that citation, notes it in the run notes, and opens the review again. |
 | `review_open` | An earlier review of this model directory is still open. | Triage shows it, with its decisions so far; finish it (`done` closes it, skipping every undecided group), and this run's review follows. |
-| `not_in_model`, `target_changed` | The model changed between the listing and the review: an exposure is gone, or no longer one triage reviews (it was decided since it was listed, or it is user-authored), or, in a stale sweep, no longer stale. Nothing was written. | Run triage again. |
+| `not_in_model`, `target_changed` | The model changed between the listing and the review: an exposure is gone, or no longer one triage reviews (it was decided since it was listed, or it is user-authored), or, in a stale sweep, no longer stale. In a revisit, `target_changed` means an exposure is still pending triage, not decided. Nothing was written. | Run triage again. In a revisit, triage a pending exposure with `--element <element id>`. |
+| `target_superseded` | A revisit named a superseded exposure. Nothing was written. | Revisit its live copy instead. |
+| `not_disposed` | In a revisit, `clear` named an exposure with no disposition to clear. | Edit it with a kind, or skip it. |
+| `verb_not_in_mode` | In a revisit, `accept` or `accept-all`: a revisit proposes nothing. | Use `edit <n> kind: <KIND> rationale: <text>` or `clear <n>`. |
 
 For the knowledge-graph notices in the run header, see [Triage With and Without the Knowledge Graph](TRIAGE_AND_THE_KNOWLEDGE_GRAPH.md).
 

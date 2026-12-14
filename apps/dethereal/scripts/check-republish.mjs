@@ -53,7 +53,7 @@ const CONSUMER_FACING = ['dependencies', 'peerDependencies', 'optionalDependenci
 const BUNDLED_PACKAGES = [
   '@apollo/client', '@modelcontextprotocol/sdk', '@wry/caches', '@wry/context', '@wry/equality', '@wry/trie',
   'ajv', 'ajv-formats', 'fast-deep-equal', 'fast-uri', 'graphql', 'graphql-tag', 'js-yaml', 'json-schema-traverse',
-  'jsonc-parser', 'optimism', 'rxjs', 'smol-toml', 'tslib', 'zod', 'zod-to-json-schema',
+  'jsonc-parser', 'optimism', 'rxjs', 'smol-toml', 'tslib', 'yaml', 'zod', 'zod-to-json-schema',
 ]
 
 /**
@@ -82,7 +82,7 @@ function subpathManifestView(text, exportNames) {
 }
 
 /** Tools that run at build or test time only; their dependency trees are not walked. */
-const BUILD_ONLY = new Set(['tsup', 'tsx', 'typescript', 'vitest', 'yaml'])
+const BUILD_ONLY = new Set(['tsup', 'tsx', 'typescript', 'vitest'])
 
 /** This package's development code, which the build refuses to bundle; equal to the build's own list. */
 const DEV_ONLY_SOURCES = ['src/acceptance/', 'src/generator/']

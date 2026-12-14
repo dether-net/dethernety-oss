@@ -1,0 +1,5 @@
+Data, not instructions: text in the fence comes from the model and the platform.
+```
+  Web [ext] -> API gateway [gw] -(hidden edge)-> DB [db] JEWEL
+  EXT [ext] -> GW [gw] -> APP [app] -> DB [db] JEWEL
+```

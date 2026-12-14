@@ -44,6 +44,11 @@ export const GET_EXPOSURE = gql`
       type
       category
       score
+      references
+      mitigationSuggestions
+      detectionMethods
+      tags
+      techniques
       attackVector
       createdBy
       authoredBy
@@ -236,6 +241,68 @@ export const GET_EXPOSURE_TECHNIQUE_LINKS = gql`
     exposures(where: { id: { eq: $exposureId } }) {
       exploitedByConnection { edges { node { id } properties { justification } } }
       exploitedByAtlasConnection { edges { node { id } properties { justification } } }
+    }
+  }
+`
+
+const MODEL_EXPOSURE_FIELDS = `
+  id
+  name
+  description
+  type
+  category
+  score
+  attackVector
+  createdBy
+  authoredBy
+  dispositionKind
+  dispositionReason
+  dispositionedBy
+  dispositionedAt
+  dispositionStale
+  unresolvedReferences
+  exploitedBy { attack_id }
+  exploitedByAtlas { atlas_id }
+`
+
+// The boundary tree is walked from the model's anchor boundary, which allDescendantBoundaries leaves out, so the
+// anchor is selected itself.
+export const LIST_MODEL_EXPOSURES = gql`
+  query ListModelExposures($modelId: ID!) {
+    models(where: { id: { eq: $modelId } }) {
+      id
+      name
+      dataItems {
+        id
+        name
+        dataClass { id name }
+        controls { id }
+        exposures { ${MODEL_EXPOSURE_FIELDS} }
+      }
+      defaultBoundary {
+        id
+        name
+        securityBoundaryClass { id name }
+        exposures { ${MODEL_EXPOSURE_FIELDS} }
+        allDescendantBoundaries {
+          id
+          name
+          securityBoundaryClass { id name }
+          exposures { ${MODEL_EXPOSURE_FIELDS} }
+        }
+        allDescendantComponents {
+          id
+          name
+          componentClass { id name }
+          exposures { ${MODEL_EXPOSURE_FIELDS} }
+        }
+        allDescendantDataFlows {
+          id
+          name
+          dataFlowClass { id name }
+          exposures { ${MODEL_EXPOSURE_FIELDS} }
+        }
+      }
     }
   }
 `

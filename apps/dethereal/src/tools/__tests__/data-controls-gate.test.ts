@@ -10,9 +10,12 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   allTools,
+  analysisDossierTool,
+  analysisOverviewTool,
   type BaseTool,
   createModelTool,
   exportModelTool,
+  findingsTool,
   importModelTool,
   interviewSaveTool,
   manageControlsTool,
@@ -41,8 +44,20 @@ describe('needsDataControls', () => {
     for (const action of ['get', 'rank']) expect(needsDataControls(queryControlsTool, { action })).toBe(false)
   })
 
+  it('checks analysis_dossier for every action: each reads the model, and its exposure read and its export select them', () => {
+    for (const action of ['hop', 'exposure', 'technique', 'route', 'elements']) expect(needsDataControls(analysisDossierTool, { action })).toBe(true)
+  })
+
+  it('checks analysis_overview on every call: its export and its exposure read select them', () => {
+    expect(needsDataControls(analysisOverviewTool, {})).toBe(true)
+  })
+
+  it('checks findings on every call: add, list and recheck each read the elements\' facts from a model export', () => {
+    for (const action of ['add', 'list', 'recheck']) expect(needsDataControls(findingsTool, { action })).toBe(true)
+  })
+
   it('checks no other tool', () => {
-    const gated = new Set<BaseTool>([importModelTool, exportModelTool, updateModelTool, createModelTool, updateAttributesTool, manageControlsTool, queryControlsTool, interviewSaveTool])
+    const gated = new Set<BaseTool>([importModelTool, exportModelTool, updateModelTool, createModelTool, updateAttributesTool, manageControlsTool, queryControlsTool, interviewSaveTool, analysisDossierTool, analysisOverviewTool, findingsTool])
     for (const tool of allTools.filter((t) => !gated.has(t))) expect(needsDataControls(tool, { action: 'list' })).toBe(false)
   })
 })
@@ -53,7 +68,7 @@ describe('the tools that reach those documents', () => {
   // the platform prints a push compares, and manage_controls run in-process. A new tool file that makes one of them
   // must be classified above. A call made through a util of its own is not seen here.
   const REACHES = /\b(findControls|assignControlToElements|pushGreenfieldControl|Dt(Export|Import|Update)[A-Za-z]*|exportPlatformPrints|manageControlsTool\.execute|dumpModelData|getModelData|createDataItem|updateDataItem|updateComponent|updateBoundaryNode|updateDataFlow)\b/
-  const KNOWN = ['create-model.tool.ts', 'export-model.tool.ts', 'import-model.tool.ts', 'manage-controls.tool.ts', 'query-security.tool.ts', 'update-attributes.tool.ts', 'update-model.tool.ts']
+  const KNOWN = ['analysis-dossier.tool.ts', 'create-model.tool.ts', 'export-model.tool.ts', 'import-model.tool.ts', 'manage-controls.tool.ts', 'query-security.tool.ts', 'update-attributes.tool.ts', 'update-model.tool.ts']
 
   it('are exactly the files of the checked tools', () => {
     const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')

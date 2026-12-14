@@ -13,6 +13,7 @@ import { replyProblem } from '../utils/settlement.js'
 import type { ExposureEvidence, ExposureState } from './exposures.js'
 import type { KnownTechniques } from './dispositions.js'
 import { citationProblem } from '../review-module/citations.js'
+import { shown } from './text.js'
 
 /** Disposition kinds a proposal or an edit may name (the platform's pickable set without SUPERSEDED). */
 export const PICKABLE_KINDS = ['AFFIRMED', 'NOT_APPLICABLE', 'FALSE_POSITIVE', 'COMPENSATING_CONTROL', 'RISK_ACCEPTED'] as const
@@ -26,7 +27,11 @@ export const GROUP_TEXT_MAX = 12 * 1024
 /** At most this many exposures across one review's groups, and this many characters in one text. */
 export const REVIEW_LIMITS = { operations: 200, textChars: 1800 } as const
 
-export type ReviewMode = 'review' | 'stale'
+/**
+ * `review`: proposals over the triage set; `stale`: stale dispositions; `revisit`: exposures already decided (or
+ * created by USER) that the operator reopens, with no proposal: every decision is the operator's own edit or clear.
+ */
+export type ReviewMode = 'review' | 'stale' | 'revisit'
 export type ProposalOp = 'dispose' | 'supersede' | 'reaffirm' | 'clear'
 
 export interface Modifications {
@@ -175,9 +180,13 @@ export function checkGroups(mode: ReviewMode, groups: ReviewGroup[]): { byNumber
       }
       if (p?.op === 'supersede' && !p.modifications) refuse('argument_invalid', `group ${g.group}: a supersede proposal carries its modifications`)
       if (g.stale_superseded) refuse('argument_invalid', `group ${g.group}: stale_superseded belongs to a stale review`)
-    } else {
+    } else if (mode === 'stale') {
       if (p && p.op !== 'reaffirm' && p.op !== 'clear') refuse('argument_invalid', `group ${g.group}: a stale review proposes reaffirm or clear, not ${p.op}`)
       if (g.needs_human || g.per_row_only) refuse('argument_invalid', `group ${g.group}: needs_human and per_row_only belong to a review`)
+    } else {
+      // The operator decides every group of a revisit: an open names the exposures and nothing else.
+      if (p) refuse('argument_invalid', `group ${g.group}: a revisit proposes nothing; the operator decides each group with an edit or a clear`)
+      if (g.per_row_only || g.stale_superseded || g.ambiguity !== undefined) refuse('argument_invalid', `group ${g.group}: a revisit group names its exposures only`)
     }
     checkText(p?.reason, `group ${g.group}'s reason`)
     checkText(p?.objection, `group ${g.group}'s objection`)
@@ -218,6 +227,16 @@ export function openReview(id: string, dir: string, mode: ReviewMode, groups: Re
   if (mode === 'stale') {
     const fresh = [...named].filter((e) => view.seen.get(e)!.disposition_stale !== true)
     if (fresh.length) refuse('target_changed', `exposure ${fresh.join(', ')} is not stale now: list the model again`, { exposures: fresh })
+  } else if (mode === 'revisit') {
+    // A clear would write over a superseded exposure, whose live copy is the finding: it is never revisited.
+    const superseded = [...named].filter((e) => view.seen.get(e)!.disposition_kind === 'SUPERSEDED')
+    if (superseded.length) refuse('target_superseded', `exposure ${superseded.join(', ')} is superseded: its live copy replaces it, so revisit the copy`, { exposures: superseded })
+    // Still in the triage set: triage proposes for it, from the evidence.
+    const pending = [...named].filter((e) => {
+      const row = view.seen.get(e)!
+      return row.lifecycle === 'pending' && row.created_by !== 'USER'
+    })
+    if (pending.length) refuse('target_changed', `exposure ${pending.join(', ')} is pending triage, not decided: triage it instead`, { exposures: pending })
   } else {
     // Decided since it was listed, or created by USER: a proposal for it would replace a decision nobody reviewed.
     const outside = [...named].filter((e) => {
@@ -229,7 +248,7 @@ export function openReview(id: string, dir: string, mode: ReviewMode, groups: Re
   const elements = new Set([...named].map((e) => view.seen.get(e)!.element_id))
   const ordered = new Map([...byNumber.entries()].sort(([a], [b]) => a - b).map(([n, g]) => [n, mode === 'stale'
     ? { ...g, stale_superseded: g.exposure_ids.some((e) => view.seen.get(e)!.disposition_kind === 'SUPERSEDED') }
-    : g]))
+    : mode === 'revisit' ? { ...g, needs_human: true } : g]))
   return {
     id,
     dir,
@@ -249,10 +268,12 @@ export function openReview(id: string, dir: string, mode: ReviewMode, groups: Re
 const VERBS: Record<ReviewMode, readonly string[]> = {
   review: ['accept', 'skip', 'show', 'edit', 'accept-all', 'done'],
   stale: ['reaffirm', 'clear', 'skip', 'show', 'done'],
+  revisit: ['edit', 'clear', 'skip', 'show', 'done'],
 }
 
 /** The grammar, as a refusal states it, with the commands that close the review. */
 export function grammarOf(mode: ReviewMode): string {
+  if (mode === 'revisit') return 'one command per reply: edit <n> kind: <KIND> rationale: <text> · clear <n> [<n> …] · skip <n> [<n> …] · show <n> · done (KIND: ' + PICKABLE_KINDS.join(', ') + '); done closes the review'
   return mode === 'review'
     ? 'one command per reply: accept <n> [<n> …] · skip <n> [<n> …] · show <n> · edit <n> rationale: <text> · edit <n> kind: <KIND> [rationale: <text>] · accept-all · done (KIND: ' + PICKABLE_KINDS.join(', ') + '); accept-all and done close the review'
     : 'one command per reply: reaffirm <n> [<n> …] · clear <n> [<n> …] · skip <n> [<n> …] · show <n> · done; done closes the review'
@@ -293,8 +314,9 @@ export function applyReply(review: Review, reply: string): ReplyResult {
   const verb = (m?.[1] ?? '').toLowerCase()
   const rest = (m?.[2] ?? '').trim()
   if (!VERBS[review.mode].includes(verb)) {
-    const other: ReviewMode = review.mode === 'review' ? 'stale' : 'review'
-    if (VERBS[other].includes(verb)) refuse('verb_not_in_mode', `${verb} belongs to a ${other} review; ${grammarOf(review.mode)}`)
+    if (review.mode === 'revisit' && VERBS.review.includes(verb)) refuse('verb_not_in_mode', `${verb} is not taken in a revisit: every decision is yours, edit <n> kind: <KIND> rationale: <text> or clear <n>; ${grammarOf(review.mode)}`)
+    const other = (['review', 'stale'] as const).find((m) => m !== review.mode && VERBS[m].includes(verb))
+    if (other) refuse('verb_not_in_mode', `${verb} belongs to a ${other} review; ${grammarOf(review.mode)}`)
     refuse('reply_unparsed', `the reply is not a command; ${grammarOf(review.mode)}`)
   }
   switch (verb) {
@@ -312,6 +334,10 @@ export function applyReply(review: Review, reply: string): ReplyResult {
       if (verb === 'reaffirm') {
         const superseded = groups.filter((n) => review.groups.get(n)!.stale_superseded)
         if (superseded.length) refuse('argument_invalid', `group ${superseded.join(', ')} was superseded: it can be cleared or skipped, not reaffirmed`, { groups: superseded })
+      }
+      if (verb === 'clear' && review.mode === 'revisit') {
+        const undecided = groups.filter((n) => review.groups.get(n)!.exposure_ids.some((e) => !review.seen.get(e)?.disposition_kind))
+        if (undecided.length) refuse('not_disposed', `group ${undecided.join(', ')} has no disposition to clear: edit it with a kind, or skip it`, { groups: undecided })
       }
       for (const n of groups) review.decisions.set(n, { decision: verb })
       return { command: { verb, groups } }
@@ -411,6 +437,9 @@ export interface ReviewOperation {
   verified_technique_ids?: string[]
 }
 
+/** Appended to every reason a revisit writes: where the change came from, never what the operator asserted. */
+export const MARKER_REVISIT = ' — set in a Dethereal revisit; see the triage record'
+
 /** The operation list of a closed review: accepted, edited, reaffirmed and cleared groups, in group then exposure order. */
 export function operationsOf(review: Review): ReviewOperation[] {
   const out: ReviewOperation[] = []
@@ -431,8 +460,32 @@ export function operationsOf(review: Review): ReviewOperation[] {
       const kind = (edited ? d.kind : undefined) ?? p?.kind
       const own = edited && d.rationale !== undefined
       const reason = own ? d.rationale : p?.reason
-      out.push({ group: n, exposure_id, op: 'dispose', edited, operator_reason: own, ...(kind !== undefined ? { kind } : {}), ...(reason !== undefined ? { reason } : {}) })
+      const marker = review.mode === 'revisit' ? { marker: MARKER_REVISIT } : {}
+      out.push({ group: n, exposure_id, op: 'dispose', edited, operator_reason: own, ...(kind !== undefined ? { kind } : {}), ...(reason !== undefined ? { reason } : {}), ...marker })
     }
   }
   return out
 }
+
+/** The text a supersede copy's description carries, naming the exposure it replaced. */
+const COPY_NOTE = /\(custom of '([^']*)'\)/
+
+/**
+ * A revisit's notes on the USER-created exposures it names that are a supersede's live copy: disposing the copy
+ * leaves no live finding, as the original stays superseded. Read from each copy's evidence, when it was read.
+ */
+export function copyNotes(review: Review): string[] {
+  const notes: string[] = []
+  for (const [n, g] of review.groups) {
+    for (const id of g.exposure_ids) {
+      const row = review.seen.get(id)
+      const original = row?.created_by === 'USER' ? COPY_NOTE.exec(review.evidence.get(id)?.description ?? '')?.[1] : undefined
+      if (original === undefined) continue
+      notes.push(`Group ${n}: "${quotable(row!.name)}" is the live copy of "${quotable(original)}"; disposing it leaves neither live.`)
+    }
+  }
+  return notes
+}
+
+/** A platform text inside a note's double quotes: shown, cut, a quote or a backslash escaped. */
+const quotable = (s: string) => shown(s, 160).replace(/["\\]/g, '\\$&')

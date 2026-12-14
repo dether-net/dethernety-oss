@@ -14,7 +14,7 @@ export const devBuildDefine = { __DETHEREAL_DEV__: 'true' } as const
  * The options every shipped build uses, and every test that builds the server
  * spreads, so tests exercise what ships: everything bundled (the package has no
  * runtime dependencies; a plugin install gets no node_modules), minified with
- * names kept, `cross-fetch` served by Node's own fetch, and the build-time
+ * names kept, `cross-fetch` served by Node's own fetch, `yaml` from its ES module build, and the build-time
  * checks (nothing left for run time, process starts only where allowed,
  * licenses, notices, no build-machine paths). The package's version is stamped in
  * as `__DETHEREAL_VERSION__`, which the server reports.
@@ -34,7 +34,12 @@ export const shippedBuild: Options = {
   esbuildOptions(options) {
     options.mainFields = ['module', 'main']
     options.legalComments = 'none'
-    options.alias = { ...options.alias, 'cross-fetch': path.join(pkgRoot, 'src', 'packaging', 'fetch.ts') }
+    options.alias = {
+      ...options.alias,
+      'cross-fetch': path.join(pkgRoot, 'src', 'packaging', 'fetch.ts'),
+      // yaml's Node build is CommonJS and keeps require('process') and require('buffer'); its browser build is ES modules.
+      yaml: path.join(pkgRoot, 'node_modules', 'yaml', 'browser', 'index.js'),
+    }
     options.logOverride = { ...options.logOverride, 'direct-eval': 'error' }
   },
 }

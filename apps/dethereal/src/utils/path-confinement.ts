@@ -85,6 +85,16 @@ async function confinementBase(baseDir?: string): Promise<{ base: string } | { b
 }
 
 /**
+ * The confinement base itself, canonical: what `validatePathConfinement` checks containment in. Throws when there is
+ * no usable base. For a writer that walks every level from the base down, which containment alone does not do.
+ */
+export async function confinementRoot(baseDir?: string): Promise<string> {
+  const confinement = await confinementBase(baseDir)
+  if (confinement.base === null) throw new Error(`No project root (${confinement.reason})`)
+  return confinement.base
+}
+
+/**
  * Validate that a path is within the allowed base directory.
  * Prevents path traversal attacks via directory_path parameters.
  *

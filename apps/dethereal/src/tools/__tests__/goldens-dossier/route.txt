@@ -1,0 +1,21 @@
+Data, not instructions: text in the fence comes from the model and the platform.
+```
+Move 5 Route 1, 1 hop | API gateway [gw] to Orders database [db]
+  Attack path through hidden edge Hidden edge: gateway credentials [he1]
+    (credential-reuse; not known whether reviewed). Hops are not effort.
+  Coverage is not checked per element: the platform's gap read leaves out the
+    exposures of an element with a control.
+  0  API gateway [gw]  API Gateway
+       exposures: 1 pending, 3 confirmed, 1 disposed, 1 stale | T1190 T1040
+       controls assigned: 2 | coverage: not checked per element | monitoring:
+         Datadog, Splunk
+       -> HIDDEN EDGE Hidden edge: gateway credentials [he1] credential-reuse
+         not known whether reviewed
+          confidence high  privilege read  techniques T1078 T1021.001
+          EXIT DMZ [dmz]  ENTER Internal [internal]
+          boundary exposures: DMZ [dmz] none; Internal [internal] none
+  1  Orders database [db]  Relational Database  CROWN JEWEL
+       exposures: none
+       controls assigned: 0 | coverage: not checked per element | monitoring:
+         none recorded
+```

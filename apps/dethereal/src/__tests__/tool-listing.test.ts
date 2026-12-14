@@ -16,6 +16,7 @@ const REQUIRES_USER = [
   'manage_dispositions',
   'manage_hidden_edges',
   'interview_save',
+  'manage_findings',
 ]
 
 // Prompted tools that stay unflagged: each asks under the harness's own rules, and the

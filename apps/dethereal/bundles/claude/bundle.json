@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "harness": "claude",
-  "version": "0.10.1",
-  "generatedFrom": "8f66138164f8f19c4ac37383def4abb008d99f15e9d3fe3ff9ddfe9ff7c1c547",
-  "contentHash": "b631f16d1fcbbe74a52e693bcda3a8630d729736458b6fad2a9b786d14d55a9f",
+  "version": "0.11.0",
+  "generatedFrom": "b7a0926571c3b5354518acafc7fb043d24278e4b80d8ba1f026721c0c4006678",
+  "contentHash": "c58b7a6bd43e8a3cf0fef943611ce1c39878a700fc9623a6f5df2da0eedd71a7",
   "files": [
     {
       "path": ".claude-plugin/plugin.json",
-      "sha256": "6ceb995d2aee9fd04d7d76311509d21f38954fe825d363a141220389c3d90c7b"
+      "sha256": "ddf764994b6aabc5f44297b3a12cf24098a38d61fc0a41dcf68974f11bdda992"
     },
     {
       "path": "bundles/claude/.mcp.json",
@@ -39,11 +39,11 @@
     },
     {
       "path": "bundles/claude/agents/security-enricher.md",
-      "sha256": "a979460145c240691c4fbf5cae65981fe4bca55baee6fa81ec9e3d3441852ff4"
+      "sha256": "7d2566ada89638311b2f2d67ca3fd19b666498658775c896ac62aebc25be1cca"
     },
     {
       "path": "bundles/claude/agents/threat-modeler.md",
-      "sha256": "b119da09e19862d51714f47981e0cb306941aa98e63d5ec11d2dbde21d24a5c7"
+      "sha256": "933b4c238b8d2c8a1b9e22ba836b6be254b88433e2e0f14e222195f71a0d923d"
     },
     {
       "path": "bundles/claude/agents/triage-analyst.md",
@@ -51,7 +51,7 @@
     },
     {
       "path": "bundles/claude/hooks/hooks.json",
-      "sha256": "ed1ed2773f65ae0c7eed7b82d5907f02d08566871467f033b3884393d5a0194b"
+      "sha256": "b08dd3a75dbe281823f8c89b3993fccc9d8e6a3ee446825515321b4f76d5321b"
     },
     {
       "path": "bundles/claude/skills/add/SKILL.md",
@@ -76,6 +76,22 @@
     {
       "path": "bundles/claude/skills/add/secret-files.md",
       "sha256": "1dc168f4c208cb57acd67da3a88df59da0ff3f11555bd075a04ff4607ae78da7"
+    },
+    {
+      "path": "bundles/claude/skills/analyze/SKILL.md",
+      "sha256": "294a273f03a836bc9bdea697e5059970062167070ba2ed1516e26823f2dbf54e"
+    },
+    {
+      "path": "bundles/claude/skills/analyze/analysis-moves.md",
+      "sha256": "874dae7f88cc30edec2bd2a8355a2240072268ccd2adf0dd5fb4be665bd7c7fd"
+    },
+    {
+      "path": "bundles/claude/skills/analyze/analysis-outputs.md",
+      "sha256": "7d069507d4616af0bdeef0a73a9956ba2c59ce394a157b8e65e6e78fc6ffc6c7"
+    },
+    {
+      "path": "bundles/claude/skills/analyze/analysis-wording.md",
+      "sha256": "6020f339c76b16beef2b9beb04b99bc73b47219997b3a46a287cc795df254639"
     },
     {
       "path": "bundles/claude/skills/classify/SKILL.md",
@@ -195,7 +211,7 @@
     },
     {
       "path": "bundles/claude/skills/help/SKILL.md",
-      "sha256": "d20a444fd4a5e8f920f6fb72d980cac85f1478f55303b568eeab117013076621"
+      "sha256": "ff21eb5406e85e131d14d25610bf220addfb9b316b37cbcc65d83aa50d32c15c"
     },
     {
       "path": "bundles/claude/skills/hidden-edges/SKILL.md",
@@ -351,7 +367,7 @@
     },
     {
       "path": "bundles/claude/skills/triage/SKILL.md",
-      "sha256": "ff79d6a7a10f2722ce37d395118c03b7b55302b1ad1df354cd9d55ae31785a14"
+      "sha256": "f6af046dd9b90a1942df7bb46785fd372dc556fd57c34fc6eb6593093d44d70a"
     },
     {
       "path": "bundles/claude/skills/triage/secret-files.md",
@@ -363,7 +379,7 @@
     },
     {
       "path": "bundles/claude/skills/triage/triage-review.md",
-      "sha256": "af774f7f28624d41404f421a2eaa8718653f24fe22a650475999473908c73779"
+      "sha256": "b0ff2dfd6effd9a7c3695abe26ff67d885db1e3fc04c118354dcafa2fcb2e1ad"
     },
     {
       "path": "bundles/claude/skills/triage/triage-stale.md",

@@ -15,7 +15,7 @@ import { gql } from '@apollo/client'
 import type { ApolloClient } from '@apollo/client'
 import { DtExposure, executeSupersedeFlow, SupersedeCloneError, SupersedeDisposeError } from '@dethernety/dt-core'
 import type { DispositionKind, ExposureTechniqueLinks, TechniqueLink } from '@dethernety/dt-core'
-import { OPERATOR_ONLY_KINDS, PICKABLE_KINDS, type Modifications, type Review, type ReviewOperation } from './review.js'
+import { MARKER_REVISIT, OPERATOR_ONLY_KINDS, PICKABLE_KINDS, type Modifications, type Review, type ReviewOperation } from './review.js'
 import type { ExposureEvidence, ExposureState } from './exposures.js'
 import { shown } from './text.js'
 
@@ -79,6 +79,8 @@ export interface PlannedOperation {
   name: string | null
   /** The name of the element the exposure is on */
   element: string | null
+  /** The exposure was created by USER: a person's own finding, which its line flags */
+  user_created?: true
   op: PlannedOp
   kind?: string
   reason?: string
@@ -197,7 +199,7 @@ export function planOperations(input: PrepareInput): PlannedOperation[] {
     const s = input.state.get(o.exposure_id)
     // Named as the review saw it: a line's length is then what the review was bounded with, whatever the platform renamed.
     const was = input.seen?.get(o.exposure_id) ?? s
-    const base = { index, group: o.group, exposure_id: o.exposure_id, name: was?.name ?? null, element: was?.element_name ?? null, op: o.op as PlannedOp }
+    const base = { index, group: o.group, exposure_id: o.exposure_id, name: was?.name ?? null, element: was?.element_name ?? null, ...(was?.created_by === 'USER' ? { user_created: true as const } : {}), op: o.op as PlannedOp }
     if (!s) return reject(base, 'not_in_model')
     if (input.seen && !sameBound(input.seen.get(o.exposure_id), s)) return reject(base, 'target_changed')
     if (o.op === 'clear') return { ...base, clearing: s.disposition_kind, status: 'ready' }
@@ -308,9 +310,11 @@ function idsOf(ops: PlannedOperation[]): (id: string) => string {
 }
 type IdOf = (id: string) => string
 
-/** An exposure as a line names it: its name and its element, as the review saw them, and its short id. */
+/** An exposure as a line names it: its name and its element, as the review saw them, its short id, and a USER-created flag. */
 const nameOf = (o: PlannedOperation, idOf: IdOf) =>
-  `${quoted(o.name ?? o.exposure_id, SHOWN_MAX)} on ${o.element === null ? 'an unknown element' : quoted(o.element, SHOWN_MAX)} ${idOf(o.exposure_id)}`
+  `${quoted(o.name ?? o.exposure_id, SHOWN_MAX)} on ${o.element === null ? 'an unknown element' : quoted(o.element, SHOWN_MAX)} ${idOf(o.exposure_id)}${o.user_created ? ' [USER-created]' : ''}`
+/** A kind as a dispose line names it, flagged when only the operator may choose it. */
+const kindOf = (kind: string) => `${kind}${OPERATOR_ONLY_KINDS.has(kind) ? ' [operator-only kind]' : ''}`
 const replaced = (o: PlannedOperation) => (o.replacing ? ` (replacing ${plain(o.replacing.kind)}: ${quoted(o.replacing.reason ?? '', SHOWN_MAX)})` : '')
 /** A value a supersede replaces, or none. */
 const old = (v: string | null) => (v === null ? 'none' : quoted(v, SHOWN_MAX))
@@ -360,7 +364,7 @@ export function linesOf(model: PlanModel, ops: PlannedOperation[]): string[] {
     }
     for (const same of disposes.values()) {
       const items = same.map((o) => `${nameOf(o, idOf)}${replaced(o)}`)
-      lines.push(`Group ${g}: dispose as ${same[0]!.kind} with ${quoted(same[0]!.reason!)}: ${items.join('; ')}`)
+      lines.push(`Group ${g}: dispose as ${kindOf(same[0]!.kind!)} with ${quoted(same[0]!.reason!)}: ${items.join('; ')}`)
     }
     const clears = inGroup.filter((o) => o.op === 'clear')
     if (clears.length) lines.push(`Group ${g}: clear the disposition of ${clears.map((o) => `${nameOf(o, idOf)} (${plain(o.clearing ?? 'none')})`).join('; ')}`)
@@ -433,6 +437,10 @@ export function boundOperationsOf(review: Review): ReviewOperation[] {
         for (const op of ops) out.push({ group: n, exposure_id, op, edited: false })
         continue
       }
+      if (review.mode === 'revisit' && d.decision === 'clear') {
+        out.push({ group: n, exposure_id, op: 'clear', edited: false })
+        continue
+      }
       const p = g.proposal
       if (p?.op === 'supersede') {
         out.push({ group: n, exposure_id, op: 'supersede', edited: false, modifications: p.modifications, verified_technique_ids: p.verified_technique_ids ?? [] })
@@ -442,7 +450,7 @@ export function boundOperationsOf(review: Review): ReviewOperation[] {
       const kind = (edited ? d.kind : undefined) ?? (g.needs_human && d.decision === 'pending' ? LONGEST_KIND : p?.kind ?? LONGEST_KIND)
       const own = edited && d.rationale !== undefined
       const reason = (own ? d.rationale : undefined) ?? p?.reason ?? ''
-      out.push({ group: n, exposure_id, op: 'dispose', edited, operator_reason: own, kind, reason })
+      out.push({ group: n, exposure_id, op: 'dispose', edited, operator_reason: own, kind, reason, ...(review.mode === 'revisit' ? { marker: MARKER_REVISIT } : {}) })
     }
   }
   return out

@@ -69,6 +69,10 @@ const OSS_ROOT = path.join(__dirname, '../../../../..');
  * change on either side fails here.
  */
 const MODULE_FIELDS: Record<string, { source: string; queryFields: string[] }> = {
+  HIDDEN_EDGE_CANDIDATES: {
+    source: 'modules/dethernety-hidden-edges/src/DethernetyHiddenEdgesModule.ts',
+    queryFields: ['hiddenEdgeCandidates(modelId: ID!, options: String): String'],
+  },
   GRAPH_REACH: {
     source: 'modules/dethernety-graph-tools/src/DethernetyGraphToolsModule.ts',
     queryFields: ['graphReach(modelId: ID!, args: String!): String'],

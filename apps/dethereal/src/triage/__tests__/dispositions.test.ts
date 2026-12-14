@@ -51,6 +51,7 @@ type PrepareInput = import('../dispositions.js').PrepareInput
 type ExposureState = import('../exposures.js').ExposureState
 type ExposureEvidence = import('../exposures.js').ExposureEvidence
 type ReviewOperation = import('../review.js').ReviewOperation
+const { MARKER_REVISIT } = await import('../review.js')
 
 const client = {} as ApolloClient
 
@@ -335,6 +336,21 @@ describe('linesOf', () => {
       'Group 2: clear the disposition of "Exposure b" on "API" #b (NOT_APPLICABLE)',
       `Group 3: supersede "Exposure c" on "API" #c (replacing AFFIRMED: "confirmed"): create "Exposure c (custom)" on "API"; score 5 → 2; attack vector "NETWORK" → "LOCAL"; techniques added T1059; techniques removed T1190; references, mitigations, detections and tags copied; the description ends with "(custom of 'Exposure c')"; "Exposure c" on "API" #c marked SUPERSEDED with "Superseded by user-authored exposure 'Exposure c (custom)'"`,
       'Not applied (not_in_model): the exposure is not in this model on the platform: "gone" on an unknown element #gone',
+    ])
+  })
+
+  it('flags a USER-created exposure and an operator-only kind on their lines, with the revisit marker on the reason', () => {
+    const i = input([
+      op({ exposure_id: 'u', op: 'dispose', kind: 'FALSE_POSITIVE', reason: 'mine was wrong', edited: true, operator_reason: true, marker: MARKER_REVISIT }),
+      op({ group: 2, exposure_id: 'k', op: 'dispose', kind: 'COMPENSATING_CONTROL', reason: 'the WAF blocks it', edited: true, operator_reason: true, marker: MARKER_REVISIT }),
+      op({ group: 3, exposure_id: 'c', op: 'clear' }),
+    ])
+    i.state.set('u', state('u', { created_by: 'USER', disposition_kind: 'AFFIRMED', full_reason: 'seen' }))
+    i.state.set('c', state('c', { created_by: 'USER', disposition_kind: 'NOT_APPLICABLE' }))
+    expect(linesOf(MODEL, planOperations(i)).slice(2)).toEqual([
+      `Group 1: dispose as FALSE_POSITIVE with "mine was wrong${MARKER_REVISIT}": "Exposure u" on "API" #u [USER-created] (replacing AFFIRMED: "seen")`,
+      `Group 2: dispose as COMPENSATING_CONTROL [operator-only kind] with "the WAF blocks it${MARKER_REVISIT}": "Exposure k" on "API" #k`,
+      'Group 3: clear the disposition of "Exposure c" on "API" #c [USER-created] (NOT_APPLICABLE)',
     ])
   })
 

@@ -16,7 +16,7 @@ import { build } from 'tsup'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { shippedBuild } from '../shipped-build.js'
-import { LICENSE_ALLOWLIST, shippedChecks, SUBPATH_ONLY_WORKSPACES, type CheckResult } from '../metafile-checks.js'
+import { LICENSE_ALLOWLIST, shippedChecks, SUBPATH_ONLY_WORKSPACES, type CheckResult, type Metafile } from '../metafile-checks.js'
 import { manifestToolNames } from '../../tools/manifest.js'
 import { SETTLEMENT_ONLY_TOOLS } from '../../utils/settlement-switch.js'
 import { ensureStateRoot, type InstallerEnv } from '../../installer/core/paths.js'
@@ -29,18 +29,25 @@ describe('the shipped build', () => {
   let outDir: string
   let tmp: string
   let checked: CheckResult | undefined
+  let meta: Metafile | undefined
+  let docDir: string
 
   beforeAll(async () => {
     const cacheDir = path.join(pkgRoot, 'node_modules', '.cache')
     fs.mkdirSync(cacheDir, { recursive: true })
     outDir = fs.mkdtempSync(path.join(cacheDir, 'dethereal-shipped-'))
-    // The shipped checks, as a new instance that reports what it judged.
-    await build({ ...shippedBuild, esbuildPlugins: [...(shippedBuild.esbuildPlugins ?? []).filter((p) => p.name !== 'dethereal-shipped-checks'), shippedChecks({ onChecked: (r) => { checked = r } })], config: false, entry: { index: path.join(pkgRoot, 'src', 'index.ts') }, outDir, clean: false, silent: true })
+    // The shipped checks, as a new instance that reports what it judged, and the metafile they judged.
+    const keepMetafile = { name: 'keep-metafile', setup: (b: { onEnd(f: (r: { metafile?: Metafile }) => void): void }) => b.onEnd((r) => { meta = r.metafile }) }
+    await build({ ...shippedBuild, esbuildPlugins: [...(shippedBuild.esbuildPlugins ?? []).filter((p) => p.name !== 'dethereal-shipped-checks'), shippedChecks({ onChecked: (r) => { checked = r } }), keepMetafile], config: false, entry: { index: path.join(pkgRoot, 'src', 'index.ts') }, outDir, clean: false, silent: true })
+    // The findings document as the server bundles it, built alone with the same options so a test can load it.
+    docDir = fs.mkdtempSync(path.join(cacheDir, 'dethereal-findings-doc-'))
+    await build({ ...shippedBuild, config: false, entry: { document: path.join(pkgRoot, 'src', 'analysis', 'findings', 'document.ts') }, outDir: docDir, clean: false, silent: true })
     tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dethereal-shipped-')))
   }, 120_000)
 
   afterAll(() => {
     if (outDir) fs.rmSync(outDir, { recursive: true, force: true })
+    if (docDir) fs.rmSync(docDir, { recursive: true, force: true })
     if (tmp) {
       const unlock = (dir: string) => {
         fs.chmodSync(dir, 0o700)
@@ -147,6 +154,61 @@ describe('the shipped build', () => {
     expect(fs.existsSync(path.join(rt.runtimePath, 'dist', 'index.js'))).toBe(true)
     for (const harness of ['claude', 'codex', 'opencode']) expect(fs.existsSync(path.join(rt.runtimePath, 'bundles', harness, 'bundle.json')), harness).toBe(true)
   }, 60_000)
+
+  it('leaves no require for run time, and takes yaml from its ES module build', () => {
+    expect(meta).toBeDefined()
+    const required = Object.entries(meta!.outputs).flatMap(([out, o]) => (o.imports ?? []).filter((i) => i.kind === 'require-call').map((i) => `${path.basename(out)}: ${i.path}`))
+    expect(required).toEqual([])
+    const inputs = Object.keys(meta!.inputs)
+    expect(inputs.some((i) => /node_modules\/yaml\/browser\//.test(i))).toBe(true)
+    expect(inputs.filter((i) => /node_modules\/yaml\/dist\//.test(i))).toEqual([])
+  })
+
+  it('parses and writes a findings file with the bundled yaml, comments and order kept', () => {
+    // Run with nothing but Node: a copy with no node_modules anywhere above it.
+    const dir = path.join(tmp, 'findings-doc')
+    fs.mkdirSync(dir)
+    for (const f of fs.readdirSync(docDir)) if (f.endsWith('.js')) fs.copyFileSync(path.join(docDir, f), path.join(dir, f))
+    fs.writeFileSync(path.join(dir, 'package.json'), '{"type":"module"}\n')
+    fs.writeFileSync(path.join(dir, 'run.mjs'), [
+      "import { FindingsDocument } from './document.js'",
+      'const doc = FindingsDocument.parse(process.argv[2])',
+      "const id = doc.add({ title: 'Added here' })",
+      "doc.update('F-001', { title: 'Changed here' })",
+      'const out = doc.toString()',
+      'process.stdout.write(JSON.stringify({ problems: doc.problems, id, out, again: FindingsDocument.parse(out).problems }))',
+    ].join('\n'))
+    const text = [
+      '# Kept at the top',
+      'version: 1',
+      'platform_model_id: model-1',
+      'next_id: 2',
+      'findings:',
+      '  # Kept before the finding',
+      '  - id: F-001',
+      '    title: First # kept after the value',
+      '    note: second key',
+      '',
+    ].join('\n')
+    const r = JSON.parse(execFileSync(process.execPath, [path.join(dir, 'run.mjs'), text], { cwd: dir, encoding: 'utf8' })) as { problems: unknown[]; id: string; out: string; again: unknown[] }
+    expect(r.problems).toEqual([])
+    expect(r.id).toBe('F-002')
+    expect(r.again).toEqual([])
+    expect(r.out).toBe([
+      '# Kept at the top',
+      'version: 1',
+      'platform_model_id: model-1',
+      'next_id: 3',
+      'findings:',
+      '  # Kept before the finding',
+      '  - id: F-001',
+      '    title: Changed here # kept after the value',
+      '    note: second key',
+      '  - id: F-002',
+      '    title: Added here',
+      '',
+    ].join('\n'))
+  })
 
   it('stamps the package version in, so the server never reports one of its own', () => {
     const bundle = fs.readdirSync(outDir).filter((f) => f.endsWith('.js')).map((f) => fs.readFileSync(path.join(outDir, f), 'utf8')).join('\n')

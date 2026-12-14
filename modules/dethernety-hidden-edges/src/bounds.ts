@@ -1,7 +1,8 @@
 /**
- * The structural bounds of one call. The platform's resolver timeout cancels nothing and Memgraph ignores the
- * driver's transaction timeout, so the work is bounded by what it may read: every read returns at most its cap
- * plus one row, and one row over the cap refuses the call as `model_too_large` before any matching starts.
+ * The structural bounds of one call. The platform's resolver timeout cancels nothing, so the work is bounded by what
+ * it may read: every read returns at most its cap plus one row, and one row over the cap refuses the call as
+ * `model_too_large` before any matching starts. The read transaction also carries the deadline as its timeout, which
+ * Neo4j and Memgraph both honour: one more stop, not the bound on the work.
  * The caps are module constants, never caller input, so they are written into the Cypher as integer literals
  * (a Bolt parameter would arrive as a float, which Memgraph refuses in LIMIT).
  */

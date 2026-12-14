@@ -3314,6 +3314,7 @@ export const MAC_TAGS = {
   auditValue: 'dethereal/audit-value/v1',
   waiver: 'dethereal/waiver/v2',
   hiddenEdgeDecision: 'dethereal/hidden-edge-decision/v1',
+  findingFacts: 'dethereal/finding-facts/v1',
 } as const
 
 /** A key derived from this machine's key for one purpose. */

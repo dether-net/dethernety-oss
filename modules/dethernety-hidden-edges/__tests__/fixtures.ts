@@ -89,25 +89,35 @@ export function fakeDriver(over: FakeOptions = {}) {
     ...over.rows,
   };
   const byText = new Map(Object.entries(READS).map(([k, v]) => [v, k as ReadName]));
-  const sessions: Array<{ config: any; closed: boolean; txConfig?: any }> = [];
+  const sessions: Array<{ config: any; closed: boolean; txConfig?: any; attempts: number }> = [];
   let releaseHang: () => void = () => undefined;
   const hang = new Promise<void>((resolve) => (releaseHang = resolve));
   const driver = {
     session(config: any) {
-      const s = { config, closed: false, txConfig: undefined as any };
+      const s = { config, closed: false, txConfig: undefined as any, attempts: 0 };
       sessions.push(s);
+      const tx = {
+        run: async (cypher: string) => {
+          const name = byText.get(cypher);
+          if (!name) throw new Error(`unexpected Cypher with ${SECRET}`);
+          if (name === over.hangOn) await hang;
+          if (name === over.throwOn) throw over.throwError ?? new Error(`driver failure for ${SECRET}`);
+          return { records: base[name].map((r) => ({ toObject: () => r })) };
+        },
+      };
       return {
+        // As the driver does: the work runs again after an error with a transient code, up to a few attempts.
         executeRead: async (work: (tx: any) => Promise<unknown>, txConfig: any) => {
           s.txConfig = txConfig;
-          return work({
-            run: async (cypher: string) => {
-              const name = byText.get(cypher);
-              if (!name) throw new Error(`unexpected Cypher with ${SECRET}`);
-              if (name === over.hangOn) await hang;
-              if (name === over.throwOn) throw over.throwError ?? new Error(`driver failure for ${SECRET}`);
-              return { records: base[name].map((r) => ({ toObject: () => r })) };
-            },
-          });
+          for (;;) {
+            s.attempts += 1;
+            try {
+              return await work(tx);
+            } catch (err) {
+              const code = (err as { code?: unknown } | null)?.code;
+              if (s.attempts >= 3 || typeof code !== 'string' || !code.includes('TransientError')) throw err;
+            }
+          }
         },
         close: async () => {
           s.closed = true;

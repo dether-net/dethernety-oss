@@ -150,13 +150,15 @@ describe('tool manifest', () => {
     }
   })
 
-  it('checks the change-set, prose, platform-id and id-set kinds', async () => {
+  it('checks the change-set, prose, long-text, platform-id and id-set kinds', async () => {
     const { StubTool } = await import('../stub-tool.js')
     const stub = new StubTool({
       name: 'kinds_probe', approval: 'auto', status: 'planned',
-      inputs: { changes: 'change_set', words: 'prose', folder: 'platform_id', ids: 'element_id_set' },
+      inputs: { changes: 'change_set', words: 'prose', line: 'long_text', folder: 'platform_id', ids: 'element_id_set' },
     })
     const ok = (input: Record<string, unknown>) => stub.inputSchema.safeParse(input).success
+    expect(ok({ line: 'x'.repeat(1000) })).toBe(true)
+    for (const bad of ['x'.repeat(1001), 'a\nb', 'a b']) expect(ok({ line: bad }), JSON.stringify(bad.slice(0, 8))).toBe(false)
     const ops = (n: number) => Array.from({ length: n }, () => ({ op: CHANGE_SET_OPS[0], id: 'c-1' }))
     expect(ok({ changes: ops(500) })).toBe(true)
     const parsed = stub.inputSchema.parse({ changes: [{ op: 'class.set', element_id: 'c-1', class_id: 'k-1' }] }) as { changes: Array<Record<string, unknown>> }
@@ -195,6 +197,7 @@ describe('tool manifest', () => {
       'get_mitre_defend', 'get_control_gaps', 'model_state', 'query_controls', 'query_exposures', 'query_countermeasures',
       'triage_review', 'get_kg_chain', 'get_class_guide', 'hidden_edges',
       'list_folders', 'interview_turn', 'interview_read', 'interview_plan', 'interview_save_wait',
+      'analysis_overview', 'analysis_graph', 'analysis_dossier', 'findings',
     ]))
     for (const entry of TOOL_MANIFEST) expect(['auto', 'prompt']).toContain(entry.approval)
   })

@@ -288,7 +288,7 @@ This is a **consistency check, not a second source**: the class policies and the
 
 ## 12. The bounds
 
-The platform's resolver timeout (30 s) cancels nothing, and Memgraph ignores the driver's transaction timeout, so the work is bounded by what it may read and do:
+The platform's resolver timeout (30 s) cancels nothing, so the work is bounded by what it may read and do. The read transaction also carries the time left as its timeout, which Neo4j and Memgraph both honour; it is one more stop, not the bound on the work. Either engine's timeout is the `deadline` refusal, never retried: Memgraph reports it as a transient error, which the driver would otherwise retry.
 
 | Bound | Value | Over it |
 |---|---|---|

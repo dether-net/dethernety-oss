@@ -3,7 +3,7 @@
   "harness": "codex",
   "version": "<VERSION>",
   "generatedFrom": "59708494500ba79a9f0642def6442660eb88b6049e1a079633f1c86214c380a5",
-  "contentHash": "9083bdf990fed2d05515bb05b5f86b48ce7ba4c8b1a02535ea3322f954b904d5",
+  "contentHash": "974823d835093666928d82db32e27368ca1dcf407a946841c36676eebba81778",
   "files": [
     {
       "path": "bundles/codex/.agents/plugins/marketplace.json",
@@ -27,7 +27,7 @@
     },
     {
       "path": "bundles/codex/config.fragment.toml",
-      "sha256": "c384b81be8302e9fd2084d701c70df8018f0eff2a07203980cad30f88b0c9c54"
+      "sha256": "a3c910be9ffc06b4ebc8acd8feddd21bb20f50c81255261c5f02479655a0a0f8"
     },
     {
       "path": "bundles/codex/plugins/dethereal/.codex-plugin/plugin.json",

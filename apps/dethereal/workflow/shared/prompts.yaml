@@ -773,6 +773,14 @@ prompts:
     decides: the operator's next stale-review command, passed verbatim to the review parser
     free_text: true
     requires: ["Your command?"]
+  - id: triage-revisit-review
+    skill: triage
+    mandatory: true
+    when: a --revisit run has shown the exposures it reopens, and again after every reply until the review closes
+    after: the exposures as they stand and their group numbers the first time; after that, the result of the last reply, or its refusal
+    decides: the operator's own decision for each reopened exposure (an edit with a kind and rationale, a clear, or a skip), passed verbatim to the review parser
+    free_text: true
+    requires: ["Your command?"]
   - id: triage-review-where
     skill: triage
     mandatory: true
@@ -923,6 +931,32 @@ prompts:
     decides: whether the interview is signed off (the state, the description and the sidecar say so), paused, or goes on; a dismissal, a hedge or no clear pick is pause
     options: [sign off, pause, keep going]
     requires: ["doesn't yet say how someone could attack it", "nothing is signed off"]
+
+  # Architecture analysis
+  - id: analyze-model
+    skill: analyze
+    mandatory: true
+    when: the overview refused with model_needed (no model named, and not exactly one linked local copy)
+    after: the overview's lines listing the models, linked local copies first
+    decides: which platform model the analysis reads, for the whole conversation
+    free_text: true
+    requires: ["Which model?"]
+  - id: analyze-keep
+    skill: analyze
+    mandatory: true
+    when: an answer has a move's finding shape; once per answer, never for an answer the person already declined
+    after: the answer's lines and your reading of them
+    decides: whether a finding is written to threat-analysis/<slug>/findings.yaml, and in whose words its title and claim are
+    free_text: true
+    requires: ["Keep this as a finding?", "your own words", "not now"]
+  - id: analyze-git
+    skill: analyze
+    mandatory: true
+    when: the person asks to change whether the findings are kept in git
+    after: the person's request
+    decides: whether threat-analysis/.gitignore keeps the findings out of git or commits them
+    options: [keep out, commit]
+    requires: ["public repository", "weak points", "(keep out / commit)"]
 
 # Questions a phase asks together, in one dialog (the phase files name each group where it is asked). A question
 # that ratifies trust or crown jewels — boundary-trust, approved-channels, crown-jewel-confirm,

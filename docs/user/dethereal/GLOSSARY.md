@@ -17,11 +17,11 @@ Plugin-specific terminology. For platform-wide terms, see the [Dethernety Glossa
 
 **Agent** — A specialized AI persona with specific tools, behaviors, and constraints. Dethereal has 9 agents: threat-modeler, infrastructure-scout, infrastructure-scout-scoped, security-enricher, model-reviewer, enrichment-applier, triage-analyst, kg-cross-examiner, and hidden-edge-analyst. See [Agents, Tools, and Hooks](AGENTS_AND_ARCHITECTURE.md#the-9-ai-agents).
 
-**Command** (also called **Skill** internally) — A command that performs a specific modeling workflow step. Each harness names it its own way: `/dethereal:<name>` on Claude Code, `$dethereal:<name>` on Codex, `/dethereal-<name>` on OpenCode; this documentation uses the Claude Code form. Commands invoke agents and use MCP tools. Dethereal has 17 commands. See [Command Reference](COMMAND_REFERENCE.md).
+**Command** (also called **Skill** internally) — A command that performs a specific modeling workflow step. Each harness names it its own way: `/dethereal:<name>` on Claude Code, `$dethereal:<name>` on Codex, `/dethereal-<name>` on OpenCode; this documentation uses the Claude Code form. Commands invoke agents and use MCP tools. Dethereal has 18 commands. See [Command Reference](COMMAND_REFERENCE.md).
 
 **Hook** — A lifecycle event handler that runs automatically at specific moments: when a session starts (including right after a context compaction), before a tool call, and after a file write. The Claude Code plugin ships five, on three events. See [Lifecycle Hooks](AGENTS_AND_ARCHITECTURE.md#lifecycle-hooks).
 
-**MCP Tool** — A function exposed by the MCP (Model Context Protocol) server for platform communication. 42 tools (41 with the default settings) handle authentication, model CRUD, the local workspace and workflow state, MITRE queries, security elements, classification, control-gap analysis, attribute stub generation, triage, hidden edges, platform folders, and the interview. See [MCP Tools](AGENTS_AND_ARCHITECTURE.md#mcp-tools).
+**MCP Tool** — A function exposed by the MCP (Model Context Protocol) server for platform communication. 47 tools (46 with the default settings) handle authentication, model CRUD, the local workspace and workflow state, MITRE queries, security elements, classification, control-gap analysis, attribute stub generation, triage, hidden edges, platform folders, the interview, and architecture analysis with its findings. See [MCP Tools](AGENTS_AND_ARCHITECTURE.md#mcp-tools).
 
 **MCP Server** — The TypeScript server (`@dether.net/dethereal`) that implements the Model Context Protocol, exposing platform capabilities as tools that AI agents can use.
 
@@ -184,6 +184,20 @@ For **disposition**, **disposition kind**, **stale disposition** and **supersede
 **Hidden-Edge Decision** — An entry in `.dethereal/hidden-edges-decisions.json`, committed with the model: an accepted edge, signed with the key of the machine that accepted it, or a rejected one, unsigned. A rejected decision keeps the candidate out of every machine's reviews; an accepted one counts only on the machine whose key verifies it, and shows as not verified on a teammate's. The latest decision for an edge stands. See [Working With Teammates](HIDDEN_EDGES.md#working-with-teammates).
 
 **Hidden-Edge Record** — `.dethereal/hidden-edges-log.json` in the model directory: every reply a hidden-edge review received and every answer to the apply question, recorded before it takes effect. It is this machine's own record, kept out of git, and holds the latest 20 reviews.
+
+---
+
+## Architecture Analysis
+
+**Analysis Move** — One kind of question `/dethereal:analyze` answers, numbered 1 to 8 in the first line of each answer to a question: which crown jewels can be reached from outside (1), what a breached component can reach (2), what can influence a jewel (3), the choke points to a jewel (4), the weak crossings on a route (5), the live exposures and unmonitored stretches along it (6), where a jewel's data can go (7), and where a technique applies (8). The server works out the move from the question's shape. A finding records the move it rests on: moves 5, 6 and 8 are about their own elements' facts; the others are about the whole graph. See [Asking Questions](ANALYSIS.md#asking-questions).
+
+**Flow Route** — A route made only of declared data flows: data can move along it, following the flows' drawn direction. It is not an attack path: only a route through a hidden edge is called an **attack path**, through the edge it names. Its hop count is not effort, and route order is not likelihood. See [Flow Routes and Attack Paths](ANALYSIS.md#flow-routes-and-attack-paths).
+
+**Reach** — What can be reached from a set of origins by following flows forward, or what reaches them, followed backward, with the hops each takes. Forward reach from an origin answers what it can get to; backward reach from a crown jewel answers what can **influence** it, never who can read it. "No route in the modelled flows" is about the declared flows only, never "unreachable" or "safe". See [The Four Outcomes](ANALYSIS.md#the-four-outcomes).
+
+**Choke Point** — An element every route to a target passes through, in the modelled graph. Cutting it severs the modelled routes only, so it is never "the control you need"; and no single choke point does not mean "well segmented". See [Choke Points](ANALYSIS.md#choke-points).
+
+**Finding** — In `/dethereal:analyze`, a conclusion you keep about a platform model's architecture, with an id such as `F-001`, a category, your title and claim, and a status (open, agreed, addressed or withdrawn). The server records what it rests on: the answers that showed it, or the elements you named, with keyed digests of their facts, so a later list can say whether they changed. Findings are kept in `threat-analysis/<model-slug>/findings.yaml` in your project, out of git unless you choose otherwise. Not the same as a platform **exposure**, which the triage guides also call a finding. See [Findings](ANALYSIS.md#findings).
 
 ---
 

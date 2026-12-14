@@ -805,7 +805,7 @@ describe('the next question, returned as ask', () => {
     ['group_unknown', 'accept 9'],
     ['edit_invalid', 'edit 1 colour: red'],
     ['needs_operator_decision', 'accept 3'],
-    ['text_invalid', 'accept 1​'],
+    ['text_invalid', `accept 1${String.fromCodePoint(0x200b)}`],
   ])('a parser refusal (%s) carries the question in its data', async (code, text) => {
     const id = await open(modelDir())
     const r = await reply(id, text)
@@ -1358,6 +1358,152 @@ describe('publish to the review workspace', () => {
     const text = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'workflow', 'shared', 'triage-review.md'), 'utf8')
     for (const code of ['review_has_replies', 'nothing_to_publish', 'module_not_loaded', 'workspace_unavailable', 'echo_too_large']) expect(text, code).toContain(`\`${code}\``)
     expect(text).toContain('The publish was not confirmed and the workspace cannot be reached. No disposition was written.')
+  })
+})
+
+describe('a revisit', () => {
+  const REVISIT_Q = '[prompt: triage-revisit-review] Your command? One command per reply: edit, clear, skip, show or done, as the hint above shows.'
+  const byOp = { dispositionedBy: 'op', dispositionedAt: '2026-12-01T00:00:00Z' }
+  const revisitGroups = (ids: string[]) => ids.map((id, i) => ({ group: i + 1, exposure_ids: [id] }))
+  const openRevisit = (dir: string, ids: string[]) => triageReviewTool.run(openInput(dir, revisitGroups(ids), 'revisit'), context)
+  async function opened(dir: string, ids: string[]): Promise<string> {
+    const r = await openRevisit(dir, ids)
+    expect(r.success, r.error).toBe(true)
+    return (r.data as { review_id: string }).review_id
+  }
+  async function decided(dir: string, ids: string[], replies: string[]) {
+    const id = await opened(dir, ids)
+    for (const text of replies) {
+      const r = await reply(id, text)
+      expect(r.success, `${text}: ${r.error}`).toBe(true)
+    }
+    return id
+  }
+
+  beforeEach(() => {
+    exposures.e1 = raw('e1', { dispositionKind: 'AFFIRMED', dispositionReason: 'it is real', ...byOp })
+    exposures.e2 = raw('e2', { dispositionKind: 'NOT_APPLICABLE', dispositionReason: 'no listener', ...byOp })
+    exposures.e3 = raw('e3', { createdBy: 'USER', dispositionKind: 'AFFIRMED', dispositionReason: 'mine', ...byOp })
+  })
+
+  it('opens every group for the operator, reads no workspace, and returns each exposure as it stands', async () => {
+    const dir = modelDir()
+    const r = await openRevisit(dir, ['e1', 'e2', 'e3'])
+    expect(r.success, r.error).toBe(true)
+    const data = r.data as { review_id: string; mode: string; targets: unknown[]; grammar: string; ask: string }
+    expect(data.mode).toBe('revisit')
+    expect(data.grammar).toMatch(/^one command per reply: edit <n> kind: <KIND> rationale: <text> · clear/)
+    expect(data.ask).toBe(REVISIT_Q)
+    expect(data).not.toHaveProperty('review_workspace')
+    expect(data).not.toHaveProperty('notes')
+    expect(data.targets).toEqual([
+      { group: 1, exposure_id: 'e1', name: 'exp e1', element: 'api', kind: 'AFFIRMED', reason: 'it is real', created_by: 'SYSTEM' },
+      { group: 2, exposure_id: 'e2', name: 'exp e2', element: 'api', kind: 'NOT_APPLICABLE', reason: 'no listener', created_by: 'SYSTEM' },
+      { group: 3, exposure_id: 'e3', name: 'exp e3', element: 'api', kind: 'AFFIRMED', reason: 'mine', created_by: 'USER' },
+    ])
+    // the USER-created one's evidence only, to tell a supersede copy
+    expect(queries).toEqual(['TriageModelExposures', 'TriageExposureEvidence'])
+    expect(reviewStore.get(data.review_id)!.groups.get(1)).toMatchObject({ needs_human: true })
+    expect(log(dir).reviews).toEqual([expect.objectContaining({ review_id: data.review_id, mode: 'revisit', groups: 3 })])
+  })
+
+  it('refuses a superseded exposure at open, whatever the operator meant to do with it', async () => {
+    exposures.e2 = raw('e2', { dispositionKind: 'SUPERSEDED', dispositionReason: "Superseded by user-authored exposure 'x (custom)'", ...byOp })
+    const r = await openRevisit(modelDir(), ['e1', 'e2'])
+    expect(codes(r)).toEqual(['target_superseded'])
+    expect(r.data).toMatchObject({ exposures: ['e2'] })
+    expect(reviewStore.size).toBe(0)
+  })
+
+  it('refuses an exposure still pending triage at open', async () => {
+    const r = await openRevisit(modelDir(), ['e4'])
+    expect(codes(r)).toEqual(['target_changed'])
+    expect(r.data).toMatchObject({ exposures: ['e4'] })
+  })
+
+  it('refuses accept and accept-all, with the question again', async () => {
+    const id = await opened(modelDir(), ['e1'])
+    for (const text of ['accept 1', 'accept-all']) {
+      const r = await reply(id, text)
+      expect(codes(r)).toEqual(['verb_not_in_mode'])
+      expect((r.data as { ask?: string }).ask).toBe(REVISIT_Q)
+    }
+  })
+
+  it('affirmed → false positive through edit: the plan shows what it replaces, the reason carries the revisit marker, the reply is recorded verbatim', async () => {
+    const dir = modelDir()
+    const text = 'edit 1 kind: FALSE_POSITIVE rationale: the banner was misread'
+    const id = await decided(dir, ['e1'], [text, 'done'])
+    expect(log(dir).reviews[0].replies.map((x: { reply: string }) => x.reply)).toEqual([text, 'done'])
+    const p = await prepare(dir, id)
+    expect(p.success, p.error).toBe(true)
+    expect(p.data.count).toBe(1)
+    expect(p.data.lines.slice(1)).toEqual([
+      '1 write(s): 1 dispose, 0 supersede, 0 clear, 0 reaffirm; 1 replace a disposition; 0 set COMPENSATING_CONTROL or RISK_ACCEPTED; 0 not applied',
+      'Group 1: dispose as FALSE_POSITIVE with "the banner was misread — set in a Dethereal revisit; see the triage record": "exp e1" on "api" #e1 (replacing AFFIRMED: "it is real")',
+    ])
+    expect((await commit(dir, p.data.plan_id, p.data.lines, 'yes')).success).toBe(true)
+    expect(writes.mock.calls[0]![1]).toEqual([expect.objectContaining({ exposure_id: 'e1', op: 'dispose', kind: 'FALSE_POSITIVE', reason: 'the banner was misread — set in a Dethereal revisit; see the triage record', replacing: { kind: 'AFFIRMED', reason: 'it is real' }, status: 'ready' })])
+  })
+
+  it('disposed → AFFIRMED, and a clear', async () => {
+    exposures.e4 = raw('e4', { dispositionKind: 'FALSE_POSITIVE', dispositionReason: 'misread', ...byOp })
+    const dir = modelDir()
+    const id = await decided(dir, ['e2', 'e4'], ['edit 1 kind: AFFIRMED rationale: valid after all', 'clear 2', 'done'])
+    const p = await prepare(dir, id)
+    expect(p.data.count).toBe(2)
+    expect(p.data.lines.slice(2)).toEqual([
+      'Group 1: dispose as AFFIRMED with "valid after all — set in a Dethereal revisit; see the triage record": "exp e2" on "api" #e2 (replacing NOT_APPLICABLE: "no listener")',
+      'Group 2: clear the disposition of "exp e4" on "api" #e4 (FALSE_POSITIVE)',
+    ])
+  })
+
+  it('refuses a clear of an exposure with no disposition', async () => {
+    exposures.e4 = raw('e4', { createdBy: 'USER' })
+    const id = await opened(modelDir(), ['e4'])
+    expect(codes(await reply(id, 'clear 1'))).toEqual(['not_disposed'])
+  })
+
+  it('a target superseded between open and prepare is not written: target_changed', async () => {
+    const dir = modelDir()
+    const id = await decided(dir, ['e1'], ['edit 1 kind: FALSE_POSITIVE rationale: the banner was misread', 'done'])
+    exposures.e1 = raw('e1', { dispositionKind: 'SUPERSEDED', dispositionReason: "Superseded by user-authored exposure 'exp e1 (custom)'", ...byOp })
+    const p = await prepare(dir, id)
+    expect(p.data.count).toBe(0)
+    expect(p.data.operations.map((o) => [o.status, o.code])).toEqual([['rejected', 'target_changed']])
+  })
+
+  it('a kind changed between open and prepare is not written: target_changed', async () => {
+    const dir = modelDir()
+    const id = await decided(dir, ['e2'], ['clear 1', 'done'])
+    exposures.e2 = raw('e2', { dispositionKind: 'FALSE_POSITIVE', dispositionReason: 'no listener', ...byOp })
+    const p = await prepare(dir, id)
+    expect(p.data.operations.map((o) => [o.status, o.code])).toEqual([['rejected', 'target_changed']])
+  })
+
+  it('flags a USER-created exposure and an operator-only kind at prepare', async () => {
+    const dir = modelDir()
+    const id = await decided(dir, ['e3'], ['edit 1 kind: RISK_ACCEPTED rationale: the owner accepts it until March', 'done'])
+    const p = await prepare(dir, id)
+    expect(p.data.lines.slice(1)).toEqual([
+      '1 write(s): 1 dispose, 0 supersede, 0 clear, 0 reaffirm; 1 replace a disposition; 1 set COMPENSATING_CONTROL or RISK_ACCEPTED; 0 not applied',
+      'Group 1: dispose as RISK_ACCEPTED [operator-only kind] with "the owner accepts it until March — set in a Dethereal revisit; see the triage record": "exp e3" on "api" #e3 [USER-created] (replacing AFFIRMED: "mine")',
+    ])
+  })
+
+  it('names a USER-created exposure that is the live copy of a superseded one', async () => {
+    exposures.e3 = raw('e3', { createdBy: 'USER', name: 'exp e1 (custom)', description: "narrowed (custom of 'exp e1')", dispositionKind: 'AFFIRMED', dispositionReason: 'mine', ...byOp })
+    const r = await openRevisit(modelDir(), ['e3'])
+    expect((r.data as { notes?: string[] }).notes).toEqual(['Group 1: "exp e1 (custom)" is the live copy of "exp e1"; disposing it leaves neither live.'])
+  })
+
+  it('is never published, and its commit still asks', async () => {
+    const dir = modelDir()
+    const id = await opened(dir, ['e1'])
+    const r = await manageDispositionsTool.run({ action: 'prepare_publish', directory_path: dir, review_id: id }, context)
+    expect(codes(r)).toEqual(['nothing_to_publish'])
+    const { manifestTool } = await import('../manifest.js')
+    expect(manifestTool('manage_dispositions')).toMatchObject({ approval: 'prompt', requiresUser: true })
   })
 })
 

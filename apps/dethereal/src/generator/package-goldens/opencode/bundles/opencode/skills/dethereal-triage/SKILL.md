@@ -36,7 +36,7 @@ Triage the platform's computed exposures for one model: group them, build eviden
 
 
 
-**The detail is in files next to this skill.** Read the secret-files file, then the evidence and review files (with `--stale`: the stale and review files), before the first step; the tasks file before section 6; and each again after any context compaction. If one cannot be read, stop and tell the operator — never triage from memory.
+**The detail is in files next to this skill.** Read the secret-files file, then the evidence and review files (`--stale`: stale, review; `--revisit`: review), before the first step; the tasks file before section 6; and each again after any context compaction. If one cannot be read, stop and tell the operator — never triage from memory.
 
 Read the file `triage-evidence.md` with the `read` tool, from this skill's base directory (shown when the skill was loaded), in full.
 

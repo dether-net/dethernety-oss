@@ -1006,4 +1006,4 @@ The two spellings are not interchangeable. The snake_case `crown_jewel` that can
 
 ---
 
-**Next:** [Command Reference](COMMAND_REFERENCE.md) — all 17 commands with syntax and examples
+**Next:** [Command Reference](COMMAND_REFERENCE.md) — all 18 commands with syntax and examples

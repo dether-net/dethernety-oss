@@ -104,3 +104,34 @@ One line per operation, from the commit's `outcomes`:
 - a content warning on its row.
 
 Then the summary: counts — affirmed, disposed by kind, superseded, skipped, needs-human left, rejected, failed; one fresh {{tool:query_exposures}} `list_model` partition for the new partition, shown as returned. When a write failed, add once: "'failed' means not confirmed applied — a lost response may have applied server-side; re-running triage is safe (only still-pending findings re-enter)."
+
+## The revisit (`--revisit <ids>`)
+
+The revisit reopens exposures already decided — affirmed or disposed — and USER-created ones, so the operator can change their own decision: valid after all, a false positive after all, or back to undecided. **Nothing is proposed: every decision is the operator's own command.** It runs the skill's section 1, then this section in place of sections 2 to 4 and the proposals table; then Prepare and apply and the outcomes above. It dispatches no analyst, reads no evidence file, writes no scratch, has no task list, and is never published to the Triage workspace.
+
+1. **The ids**: the exposure ids after `--revisit`, separated by spaces or commas, each once, in the order given; at most 200. None given: say `--revisit` needs the exposure ids, and stop. With `--stale` or `--element` as well: say they do not combine with `--revisit`, and stop.
+2. **The header**: no probe. The run header names the mode `revisit` and has no evidence-mode or knowledge-graph line; then the partition table.
+3. **Open** with {{tool:triage_review}} `open`, `mode: 'revisit'`, one group per exposure, numbered `1..N` in the order given, each with its `group` and its `exposure_ids` (that one id) and nothing more — no proposal, no reason, no kind, even when the operator stated a decision earlier. A refusal at open:
+   - `target_superseded`: show it; a superseded exposure's live copy is the finding — revisit the copy instead. Stop.
+   - `target_changed`: show it; an exposure pending triage is decided with {{cmd:triage --element <element id>}}, where the analyst proposes from the evidence. Stop.
+   - `not_in_model`, or any other refusal: show it, and stop.
+4. **The table**, from open's `targets`, in group order: `# | Exposure | Element | Current decision | Reason | Created by` — the kind (`none` when it has none), the reason as returned, and `USER` for a USER-created one. Then each line of open's `notes`, as returned: a USER-created exposure that is the live copy of a superseded one, where disposing it leaves neither live. Then say once: nothing is proposed; each decision is the operator's own command, and the operator types it — never compose it for them, never fill in a decision they stated earlier, and never pass a reply they did not give.
+5. Show this hint in place of the review loop's, then the question — the `ask` each answer returns, as the review loop says:
+
+   ```
+   Commands — one per reply:
+     edit <n> kind: <KIND> rationale: <text>
+         KIND: AFFIRMED · NOT_APPLICABLE · FALSE_POSITIVE · COMPENSATING_CONTROL · RISK_ACCEPTED
+     clear <n> [<n> …]          skip <n> [<n> …]          show <n>
+     done (closes the review)
+   ```
+
+   {{#ask id=triage-revisit-review text}}Your command? One command per reply: edit, clear, skip, show or done, as the hint above shows.{{/ask}}
+
+   Each reply goes to {{tool:triage_review}} `reply`, verbatim; the result and any refusal as the review loop says. `edit` sets the exposure's kind with the operator's own rationale: `AFFIRMED` when it is valid after all, another kind to replace the current decision; a compensating control's rationale names the control. `clear` returns an exposure with a disposition to undecided (`not_disposed` for one with none). `skip` leaves it as it is. `accept` and `accept-all` are refused (`verb_not_in_mode`).
+6. **Apply** as Prepare and apply says. Each line of prepare names what the write replaces, flags `[USER-created]` exposures and `[operator-only kind]` kinds, and every reason ends with the revisit marker the server adds. The summary's counts are affirmed, disposed by kind, cleared and skipped.
+7. **The end**, in place of the skill's section 7: `[done] Revisit: <a> affirmed, <d> disposed, <c> cleared, <k> skipped.` and `[next] When you're ready: {{cmd:triage}} (what is still pending)`.
+
+## After an analysis
+
+When this run was started on an analysis's word (an {{cmd:analyze}} answer in this conversation named the command), its closing "When you're ready" line — at the end of the skill's section 7, of the stale sweep, of the revisit, or of a published run — ends with `, or {{cmd:analyze}} (back to the analysis)`.

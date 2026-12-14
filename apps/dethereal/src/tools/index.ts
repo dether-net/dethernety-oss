@@ -1,7 +1,8 @@
 /**
  * Tool Registry for Dethereal MCP Server
  *
- * Exports all 22 available MCP tools.
+ * Exports the MCP tool classes and their shared instances. Which tools the server registers is
+ * `TOOL_MANIFEST` in manifest.ts.
  */
 
 // Base tool
@@ -54,6 +55,8 @@ export { GetClassGuideTool, getClassGuideTool } from './get-class-guide.tool.js'
 // Hidden edges
 export { HiddenEdgesTool, hiddenEdgesTool } from './hidden-edges.tool.js'
 export { ManageHiddenEdgesTool, manageHiddenEdgesTool } from './manage-hidden-edges.tool.js'
+// Architecture analysis
+export { AnalysisGraphTool, analysisGraphTool } from './analysis-graph.tool.js'
 // Folders
 export { ListFoldersTool, listFoldersTool } from './list-folders.tool.js'
 export { InterviewTurnTool, interviewTurnTool } from './interview-turn.tool.js'
@@ -61,6 +64,10 @@ export { InterviewReadTool, interviewReadTool } from './interview-read.tool.js'
 export { InterviewSaveTool, interviewSaveTool } from './interview-save.tool.js'
 export { InterviewSaveWaitTool, interviewSaveWaitTool } from './interview-save-wait.tool.js'
 export { InterviewPlanTool, interviewPlanTool } from './interview-plan.tool.js'
+export { AnalysisDossierTool, analysisDossierTool } from './analysis-dossier.tool.js'
+export { AnalysisOverviewTool, analysisOverviewTool } from './analysis-overview.tool.js'
+export { FindingsTool, findingsTool } from './findings.tool.js'
+export { ManageFindingsTool, manageFindingsTool } from './manage-findings.tool.js'
 
 import { BaseTool } from './base-tool.js'
 // Auth tools
@@ -106,6 +113,8 @@ import { getClassGuideTool } from './get-class-guide.tool.js'
 // Hidden edges
 import { hiddenEdgesTool } from './hidden-edges.tool.js'
 import { manageHiddenEdgesTool } from './manage-hidden-edges.tool.js'
+// Architecture analysis
+import { analysisGraphTool } from './analysis-graph.tool.js'
 // Folders
 import { listFoldersTool } from './list-folders.tool.js'
 import { interviewTurnTool } from './interview-turn.tool.js'
@@ -113,6 +122,11 @@ import { interviewReadTool } from './interview-read.tool.js'
 import { interviewSaveTool } from './interview-save.tool.js'
 import { interviewSaveWaitTool } from './interview-save-wait.tool.js'
 import { interviewPlanTool } from './interview-plan.tool.js'
+// Architecture analysis
+import { analysisDossierTool } from './analysis-dossier.tool.js'
+import { analysisOverviewTool } from './analysis-overview.tool.js'
+import { findingsTool } from './findings.tool.js'
+import { manageFindingsTool } from './manage-findings.tool.js'
 import { TOOL_MANIFEST } from './manifest.js'
 import { StubTool } from './stub-tool.js'
 import { SETTLEMENT_ONLY_TOOLS, settlementOn } from '../utils/settlement-switch.js'
@@ -165,6 +179,12 @@ const implementedTools: BaseTool[] = [
   getClassGuideTool,
   hiddenEdgesTool,
   manageHiddenEdgesTool,
+  // Architecture analysis
+  analysisOverviewTool,
+  analysisGraphTool,
+  analysisDossierTool,
+  findingsTool,
+  manageFindingsTool,
   // Folders
   listFoldersTool,
   // Interview
@@ -221,6 +241,9 @@ export const clientFreeTools: BaseTool[] = [
   interviewTurnTool,
   interviewReadTool,
   interviewSaveWaitTool,
+  // Architecture analysis: findings reads the platform through the session's client when there is one
+  findingsTool,
+  manageFindingsTool,
 ]
 
 /**
@@ -241,6 +264,12 @@ const dataControlsCalls = new Map<BaseTool, (args: Record<string, unknown>) => b
   [queryControlsTool, (args) => args.action === 'list'],
   // The save imports or updates the model and exports it back.
   [interviewSaveTool, () => true],
+  // Its model-wide exposure read selects the data items' controls, and its fact read is a model export.
+  [analysisDossierTool, () => true],
+  // Every call exports the model and reads its exposures.
+  [analysisOverviewTool, () => true],
+  // add, list and recheck each read the elements' facts from a model export.
+  [findingsTool, () => true],
 ])
 
 /** Whether this call of `tool` sends a document that selects a data item's controls. */
@@ -287,7 +316,7 @@ export { WorkspaceStatusTool, workspaceStatusTool } from './workspace-status.too
  * Tools that only read local files: they need no session context and work even
  * when the platform URL is unusable.
  */
-export const localTools: BaseTool[] = [workspaceStatusTool, detectDriftTool, modelStateTool, modelStateWaiveTool, modelStateSettleTool, modelStatePruneTool]
+export const localTools: BaseTool[] = [workspaceStatusTool, detectDriftTool, modelStateTool, modelStateWaiveTool, modelStateSettleTool, modelStatePruneTool, manageFindingsTool]
 
 export { DetectDriftTool, detectDriftTool } from './detect-drift.tool.js'
 export { queryControlsTool } from './query-security.tool.js'
