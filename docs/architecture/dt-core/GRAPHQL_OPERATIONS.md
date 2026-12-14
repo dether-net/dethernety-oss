@@ -287,13 +287,13 @@ Manages system components (processes, services, databases, external entities).
 
 | Method | Description | Parameters | Returns |
 |--------|-------------|------------|---------|
-| `createComponentNode` | Create new component in the node's parent boundary (`parentNode`; `''` → `defaultBoundaryId`). Throws (`assertConnectId`) when neither is a usable id | `{ newNode: Node, classId: string, defaultBoundaryId: string }` | `Promise<Node \| null>` |
-| `updateComponent` | Update component properties, parent boundary, and control / data-item links | `{ updatedNode: Node, defaultBoundaryId: string, baselineLinks?: LinkBaselines }` | `Promise<ComponentData \| null>` |
+| `createComponentNode` | Create new component in the node's parent boundary (`parentNode`; `''` → `defaultBoundaryId`). Throws (`assertConnectId`) when neither is a usable id | `{ newNode: ModelNode, classId: string, defaultBoundaryId: string }` | `Promise<ModelNode \| null>` |
+| `updateComponent` | Update component properties, parent boundary, and control / data-item links | `{ updatedNode: ModelNodeEdit, defaultBoundaryId: string, baselineLinks?: LinkBaselines }` | `Promise<ComponentData \| null>` |
 | `getComponentRepresentedModel` | Get linked model | `{ componentId }` | `Promise<Model \| null>` |
 | `deleteComponent` | Delete component | `{ componentId }` | `Promise<boolean>` |
 
 > **`updateComponent` takes the node, not a field bag.** There are no `componentId` / `name` / `x` / `y`
-> arguments: the caller passes the component **as a `Node`** and the writer reads `id`, `data.label`,
+> arguments: the caller passes the component **as a `ModelNodeEdit`** and the writer reads `id`, `data.label`,
 > `data.description`, `data.crownJewel`, `position`, `type`, `parentNode`, `data.controls`, and
 > `data.dataItems` off it. Every one of those is presence-gated, so a node carrying only the fields the
 > user edited writes only those fields, and `baselineLinks` turns the two link lists into a delta. This
@@ -362,8 +362,8 @@ Manages security boundaries and trust zones.
 
 | Method | Description | Parameters | Returns |
 |--------|-------------|------------|---------|
-| `createBoundaryNode` | Create new boundary in the node's parent boundary (`parentNode`; `''` → `defaultBoundaryId`). Throws (`assertConnectId`) when neither is a usable id | `{ newNode: Node, classId: string, defaultBoundaryId: string }` | `Promise<Node \| null>` |
-| `updateBoundaryNode` | Update boundary properties, zoning, conduits, and control / data-item links | `{ updatedNode: Node, defaultBoundaryId: string, baselineConduits?: Conduit[], baselineLinks?: LinkBaselines }` | `Promise<BoundaryData \| null>` |
+| `createBoundaryNode` | Create new boundary in the node's parent boundary (`parentNode`; `''` → `defaultBoundaryId`). Throws (`assertConnectId`) when neither is a usable id | `{ newNode: ModelNode, classId: string, defaultBoundaryId: string }` | `Promise<ModelNode \| null>` |
+| `updateBoundaryNode` | Update boundary properties, zoning, conduits, and control / data-item links | `{ updatedNode: ModelNodeEdit, defaultBoundaryId: string, baselineConduits?: Conduit[], baselineLinks?: LinkBaselines }` | `Promise<BoundaryData \| null>` |
 | `getBoundaryRepresentedModel` | Get linked model | `{ boundaryId }` | `Promise<Model \| null>` |
 | `getDescendants` | Get direct children | `{ boundaryId }` | `Promise<{ components: DirectDescendant[], securityBoundaries: DirectDescendant[] } \| null>` |
 | `deleteBoundary` | Delete boundary | `{ boundaryId }` | `Promise<boolean>` |
@@ -372,7 +372,7 @@ Manages security boundaries and trust zones.
 
 #### `updateBoundaryNode` — zoning and conduit reconcile
 
-Like `updateComponent`, this writer takes the boundary **as a `Node`** and presence-gates every field it
+Like `updateComponent`, this writer takes the boundary **as a `ModelNodeEdit`** and presence-gates every field it
 reads off it, including the parent guard; and it routes `data.controls` / `data.dataItems` through the
 same `linkInput` delta against `baselineLinks`. See [Shared Write Contracts](#shared-write-contracts) for
 both. What follows is what is specific to boundaries.
@@ -445,8 +445,8 @@ Manages data flow edges between components.
 
 | Method | Description | Parameters | Returns |
 |--------|-------------|------------|---------|
-| `createDataFlow` | Create new data flow | `{ newEdge: Edge, classId: string }` | `Promise<Edge \| null>` |
-| `updateDataFlow` | Update data flow properties, endpoints, and control / data-item links | `{ edge: Edge, updates: object, baselineLinks?: LinkBaselines }` | `Promise<DataFlowData \| null>` |
+| `createDataFlow` | Create new data flow | `{ newEdge: ModelEdge, classId: string }` | `Promise<ModelEdge \| null>` |
+| `updateDataFlow` | Update data flow properties, endpoints, and control / data-item links | `{ edge: ModelEdgeEdit, updates: object, baselineLinks?: LinkBaselines }` | `Promise<DataFlowData \| null>` |
 | `deleteDataFlow` | Delete data flow | `{ dataFlowId }` | `Promise<boolean>` |
 
 > Class binding changes route through [`DtClass.changeElementBinding`](#dtclass) — see the DtComponent block above.
