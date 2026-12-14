@@ -1667,7 +1667,7 @@ export interface LinkAttributeContribution {
 | `columns` | Yes | Enumeration keys shown as read-only columns |
 | `shortLabels` | Yes | For each column key, a short label for each of its values |
 | `gapHolderTypes` | Yes | The holder types on which a missing column value counts as a gap |
-| `optionalHint` | No | Shown where a value is optional: the dash's tooltip, and the form's note on other holders |
+| `optionalHint` | No | Shown where a value is optional: the tooltip of the cell's dashed *Not recorded*, and the form's note on other holders |
 | `weakestFirst` | Yes | For every enumeration key, its values from weakest to strongest; decides which value is shown when a link's edges disagree |
 | `incompleteWhen` | No | A value of `key` that counts as incomplete until `missing` is filled, with the note shown for it |
 | `showWhen` | No | A field shown only while another key holds one of the given values |

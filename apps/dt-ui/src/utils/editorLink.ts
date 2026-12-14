@@ -84,10 +84,15 @@ export type LinkGroup = 'holder' | 'item'
 export interface HoldingsView {
   search?: string
   notRecorded?: boolean
+  /** The second Not recorded chip: the holdings not recorded where a value is optional. */
+  notRecordedOptional?: boolean
   disagree?: boolean
   types?: string[]
   values?: Record<string, string>
   group?: LinkGroup
+  /** The item classification filters: a sensitivity (or 'UNCLASSIFIED'), and credentials only. */
+  sensitivity?: string
+  credentials?: boolean
   holderId?: string
   itemId?: string
 }

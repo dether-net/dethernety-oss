@@ -26,13 +26,13 @@
     landing?: boolean
   }
   const props = withDefaults(defineProps<Props>(), { initialView: undefined, back: undefined, landing: false })
-  // open-holder: a holder's name was followed. landing: what became of a link's ask, once known: 'shown',
-  // 'unavailable' (no loaded module records data holdings) or 'unreadable' (the link fields could not be read).
+  // open-holder: a holder's name was followed. landing: what became of a link's ask, once known: 'shown', or
+  // 'unreadable' (the link fields could not be read).
   // redirect:issue and update:snackBar: passed on from the item's Data dialog, which it opens over itself.
   const emit = defineEmits<{
     close: []
     'open-holder': [target: { holderId: string, itemId?: string, view: HoldingsView }]
-    'landing': [outcome: 'shown' | 'unavailable' | 'unreadable']
+    'landing': [outcome: 'shown' | 'unreadable']
     'redirect:issue': []
     'update:snackBar': [payload: { show: boolean; message: string; color: string }]
   }>()
@@ -51,6 +51,8 @@
   const editor = ref<{ open: (args: DataItemEditorOpen) => void } | null>(null)
   const onEditItem = (itemId: string) => editor.value?.open({ action: 'edit', itemId })
   const onEditorClosed = () => view.value?.focusEditItem()
+  // A holder's name in the item's holders list: the holding here, grouped by item.
+  const onOpenHolding = (target: { itemId: string, holderId: string }) => view.value?.focusHolding(target.itemId, target.holderId)
   let deletedName = ''
   const onItemDeleting = (itemId: string) => {
     deletedName = flowStore.dataItems.find((item: { id: string }) => item.id === itemId)?.name || 'the item'
@@ -139,15 +141,7 @@
 
       <!-- Under the header, the view fills the height left; only its rows scroll, and its foot stays in view. -->
       <div class="holdings-body">
-        <v-alert
-          v-if="!holdings.mayHaveColumns"
-          class="holdings-alert"
-          density="compact"
-          type="warning"
-          variant="tonal"
-        >Data holdings are not available here: no module that records them is loaded.</v-alert>
         <LinkValuesOverview
-          v-else
           ref="view"
           :initial-view="initialView"
           :item-edits="holdings.items"
@@ -165,7 +159,9 @@
   <!-- Opened by Edit on the item, over the view: mounted after it, so it is the top overlay. -->
   <DataItemEditor
     ref="editor"
+    holding-links
     @closed="onEditorClosed"
+    @open-holding="onOpenHolding"
     @deleted="onItemDeleted"
     @deleting="onItemDeleting"
     @redirect:issue="emit('redirect:issue')"

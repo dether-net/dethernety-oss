@@ -551,7 +551,6 @@ describe('Back to the editor, the Save line, focus in the list, and Try again', 
 describe('opened from a link', () => {
   const outcomes = () => (dialog().emitted('landing') ?? []).map(([outcome]: any[]) => outcome)
   const alert = () => dialog().find('.holdings-alert')
-  const NOT_AVAILABLE = 'Data holdings are not available here: no module that records them is loaded.'
 
   it('shows Back left of Close, says where it goes and that it leaves the editor', async () => {
     dialogProps = { back: BACK }
@@ -608,23 +607,24 @@ describe('opened from a link', () => {
     expect(wrapper!.findAll('tr.mlv-row').length).toBe(3)
   })
 
-  it('says so in place of the table when no module records data holdings', async () => {
+  it('shows the holdings when no module records values on them, with no line saying they are not available', async () => {
     m.getLinkFieldContributions.mockResolvedValue([{ prefix: 'example', contribution: { ...example, columns: [] } }])
     dialogProps = { landing: true }
     await mountDialog()
-    expect(outcomes()).toEqual(['unavailable'])
-    expect(alert().text()).toBe(NOT_AVAILABLE)
-    expect(dialog().find('.mlv-root').exists()).toBe(false)
+    expect(outcomes()).toEqual(['shown'])
+    expect(alert().exists()).toBe(false)
+    expect(dialog().find('.mlv-root').exists()).toBe(true)
+    expect(wrapper!.findAll('tr.mlv-row').length).toBe(3)
   })
 
-  it('says so when the link fields were already read before the dialog opened, from the start', async () => {
+  it('shows them when the link fields were already read before the dialog opened, from the start', async () => {
     m.getLinkFieldContributions.mockResolvedValue([])
     await useLinkValuesStore().ensure('m1')
     await flushPromises()
     dialogProps = { landing: true }
     await mountDialog()
-    expect(outcomes()).toEqual(['unavailable'])
-    expect(alert().text()).toBe(NOT_AVAILABLE)
+    expect(outcomes()).toEqual(['shown'])
+    expect(alert().exists()).toBe(false)
   })
 
   it('says when the link fields could not be read, and Try again reads them', async () => {
@@ -644,7 +644,7 @@ describe('opened from a link', () => {
     m.getLinkFieldContributions.mockResolvedValue([])
     await mountDialog()
     expect(outcomes()).toEqual([])
-    expect(alert().text()).toBe(NOT_AVAILABLE)
+    expect(alert().exists()).toBe(false)
   })
 })
 
@@ -873,6 +873,22 @@ describe('Edit on the item: the item\'s Data dialog, over the view', () => {
 
   it('puts focus back on Edit on the item when the Data dialog closes', async () => {
     await mountDialog()
+    await openPane('S1', 'd1')
+    await editOnItem()
+    editor()!.querySelector<HTMLElement>('.editor-close')!.click()
+    await flushPromises()
+    expect(document.activeElement).toBe(wrapper!.find('.mlv-pane .lv-edit-item').element)
+  })
+
+  it('puts focus back on Edit on the item after it, though an item’s name opened the Data dialog before', async () => {
+    await mountDialog()
+    // Grouped by item, where the item's name is its group's heading.
+    await wrapper!.find('.mlv-group-by-item').trigger('click')
+    await flushPromises()
+    await wrapper!.find('.mlv-group-name .mlv-item-link[data-item="d1"]').trigger('click')
+    await flushPromises()
+    editor()!.querySelector<HTMLElement>('.editor-close')!.click()
+    await flushPromises()
     await openPane('S1', 'd1')
     await editOnItem()
     editor()!.querySelector<HTMLElement>('.editor-close')!.click()
@@ -1171,5 +1187,55 @@ describe('a data item\'s own fields: a failed read, errors and edge values', () 
     await wrapper!.find('.mlv-revert').trigger('click')
     await flushPromises()
     expect(wrapper!.find('.mlv-revert-confirm').text()).toContain('Revert 1 holding and 1 item?')
+  })
+})
+
+describe('with no module, while the holdings are not read', () => {
+  it('says they are loading while a node is being created, never that they could not be read', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    m.getLinkFieldContributions.mockResolvedValue([])
+    m.getLinkValues.mockRejectedValue(new Error('offline'))
+    await mountDialog()
+    expect(wrapper!.find('.mlv-read-state').exists()).toBe(false)
+    useFlowStore().pendingNodes.add('temp-1')
+    await flushPromises()
+    expect(wrapper!.find('.mlv-read-state').text()).toBe('Loading holding details…')
+    expect(wrapper!.find('.mlv-retry').exists()).toBe(false)
+  })
+})
+
+describe('a holder’s name in an item’s holders list', () => {
+  it('shows that holding: the Linked view grouped by item, focus on the holder’s name', async () => {
+    await mountDialog()
+    const editorView = wrapper!.findComponent({ name: 'DataItemEditor' })
+    expect(editorView.vm.$attrs).toHaveProperty('holding-links')
+    editorView.vm.$emit('open-holding', { itemId: 'd2', holderId: 'S1' })
+    await flushPromises()
+    expect(wrapper!.find('.mlv-group-by-item').attributes('aria-pressed')).toBe('true')
+    expect(document.activeElement).toBe(wrapper!.find('.mlv-holder-link[data-holder="S1"][data-item="d2"]').element)
+  })
+})
+
+describe('an item’s name in the view', () => {
+  it('opens the item’s Data dialog over the view, puts focus back on the name when it closes, and its holder links land', async () => {
+    m.getLinkFieldContributions.mockResolvedValue([])
+    await mountDialog()
+    // Card is held twice: the name of its second holding opens it, and focus comes back to that one.
+    const name = () => wrapper!.find('tr.mlv-row[data-holder="P1"][data-item="d1"] .mlv-item-link')
+    expect(wrapper!.findAll('.mlv-item-link').filter(link => link.attributes('data-item') === 'd1')).toHaveLength(2)
+    await name().trigger('click')
+    await flushPromises()
+    expect(editorState.open).toEqual({ action: 'edit', itemId: 'd1' })
+    expect(closed()).toBe(false)
+    document.querySelector<HTMLElement>('.editor-stub .editor-close')!.click()
+    await flushPromises()
+    expect(document.activeElement).toBe(name().element)
+
+    await name().trigger('click')
+    await flushPromises()
+    wrapper!.findComponent({ name: 'DataItemEditor' }).vm.$emit('open-holding', { itemId: 'd1', holderId: 'S1' })
+    await flushPromises()
+    expect(wrapper!.find('.mlv-group-by-item').attributes('aria-pressed')).toBe('true')
+    expect(document.activeElement).toBe(wrapper!.find('.mlv-holder-link[data-holder="S1"][data-item="d1"]').element)
   })
 })

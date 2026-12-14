@@ -29,6 +29,10 @@
       "types": "./dist/dt-link-values/link-fields.d.ts",
       "import": "./dist/dt-link-values/link-fields.js"
     },
+    "./holdings": {
+      "types": "./dist/dt-holdings/holdings.d.ts",
+      "import": "./dist/dt-holdings/holdings.js"
+    },
     "./graph-routes": {
       "types": "./dist/dt-graph-routes/index.d.ts",
       "import": "./dist/dt-graph-routes/index.js"

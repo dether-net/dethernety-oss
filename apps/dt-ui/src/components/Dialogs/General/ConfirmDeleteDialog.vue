@@ -73,7 +73,9 @@
               <v-icon color="foreground" size="small">{{ icon }}</v-icon>
               <span class="ml-2 text-body-large">{{ title }}</span>
             </div>
+            <!-- The window's close is the cancel: named as it, labelled or not. -->
             <v-btn
+              :aria-label="cancelLabel"
               color="foreground"
               icon="mdi-close"
               size="medium"

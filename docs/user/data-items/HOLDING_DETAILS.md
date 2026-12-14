@@ -33,11 +33,13 @@ When a module adds holding details, the element's **Data** tab gains:
 - **A column per detail** the module shows, after **Class**. The heading is the detail's name. Hover over it to see the module's label and the name.
 - **A cell for each ticked item**, which reads one of:
   - the recorded value, in short;
-  - **Not recorded**, outlined, where the module expects a value on this kind of element;
-  - **—** where a value is optional here. Hover over it for the module's hint;
+  - **Not recorded** with a solid coloured outline, where the module expects a value on this kind of element;
+  - **Not recorded** with a dashed grey outline, where a value is optional here. Hover over it for the module's hint;
   - a value with a short note under it, when the value needs one more detail to be complete.
 - **A not-recorded button** beside the view switch, reading for example **2 not recorded**, when some ticked items have details not recorded or incomplete where they matter. The same number shows beside the **Data** tab's own label.
 - **An expand button** beside the table, **Open expanded view of holdings**.
+
+The outline tells the two kinds of **Not recorded** apart: solid where the value matters here, dashed where it is optional.
 
 The cells are read-only. You edit holding details in the expanded view.
 
@@ -80,7 +82,7 @@ Holding details live on the holding. When you detach a data item from the elemen
 |---------|-------|------------|
 | No holding columns on the Data tab | No installed module adds holding details, or the selected element is a data flow | Check with whoever runs your platform which modules are installed. Select a store, process, external entity or boundary |
 | The tab says *Holding details could not be read* | The platform could not be reached for the values | Click **Try again** |
-| The **Not recorded** filter lists more items than the button counted | The button counts only the details that matter on this kind of element; the filter lists every item with a detail missing, optional ones included, marked *Not recorded, optional* | Fill in the outlined ones first |
+| The **Not recorded** filter lists more items than the button counted | The button counts only the details that matter on this kind of element; the filter lists every item with a detail missing, optional ones included, marked *Not recorded, optional* | Fill in the ones with a solid outline first |
 | After **Save**, a field is marked with a reason, and some changes are still unsaved | The platform refused those values; the rest were saved | Correct the marked value, or take the change back, and save again |
 | **Save** says *Could not save. Your changes are kept.* | The platform could not be reached | Your changes are still there. Save again once the connection is back |
 

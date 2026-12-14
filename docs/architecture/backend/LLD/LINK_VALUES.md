@@ -42,6 +42,8 @@ type LinkValue {
 
 The statement (`READ_LINK_VALUES`) starts at the model's `Data` nodes. It matches every `HANDLES` edge into them from a component or a boundary, and collects the edges' properties per holding. A data flow's `HANDLES` edge is never read. Every holding is listed, with or without values.
 
+**Only holders in the model's tree.** A holder counts only when the walk up from it by `BELONGS_TO` reaches a boundary the model contains. The holder may be that boundary itself. Each holder is taken once before its edges are collected, so no edge is read twice. A holder of another model that is linked to this model's item is left out.
+
 **One holding, one value per key.** A holding can have more than one `HANDLES` edge. `aggregateLinkEdges` reads them as one, key by key:
 
 - Only keys of the contributed shape are values.
@@ -88,11 +90,15 @@ The request body is also capped at 1 MB by the server.
 
 When the checks pass, one write transaction runs. The time is taken once, before it:
 
-1. **Lock** (`LOCK_LINK_HOLDERS`): the holders the request names that hold a link to an item of this model, in id order, with `writeLockClause`. On Neo4j a second writer waits and then reads what the first committed. On Memgraph it conflicts, and the managed transaction retries it.
-2. **Read** (`READ_LINK_EDGES`): each holding's edges, anchored at the model's data item.
-3. **Plan** (`planLinkWrites`):
-   - A holding is refused when its item is not in the model (`NOT_IN_MODEL`) or it has no edge (`NO_LINK`).
-   - It is also refused when one of its edges comes from something other than a component or a boundary, such as a data flow (`NOT_A_HOLDER`).
+1. **Lock** (`LOCK_LINK_HOLDERS`): the holders the request names that hold a link to an item of this model, in id order, with `writeLockClause`. On Neo4j a second writer waits and then reads what the first committed. On Memgraph it conflicts, and the managed transaction retries it. The lock is not scoped to the model's tree: a holder it locks but the read finds outside the model is refused by the read.
+2. **Read** (`READ_LINK_EDGES`): each holding's edges, anchored at the model's data item, and whether its holder is in the model's tree. The holder is found by its id under the component and boundary labels, and walked up by `BELONGS_TO` to a boundary the model contains. The walk runs once per link, before the edges are collected, so a holder reached by two paths never counts an edge twice.
+3. **Plan** (`planLinkWrites`). A holding is refused for the first of these that applies, in this order:
+   1. Its item is not in the model (`NOT_IN_MODEL`).
+   2. It has no edge (`NO_LINK`).
+   3. One of its edges comes from something other than a component or a boundary, such as a data flow (`NOT_A_HOLDER`).
+   4. Its holder is not in the model's tree (`NOT_IN_MODEL`). A client drops the refused link and sends the rest.
+
+   For a holding that passes all four:
    - A held `null` for an undeclared key is refused when no edge stores the key (`UNREGISTERED_KEY`). Where an edge stores it, the key is cleared, so a value left by a module that is no longer loaded can be removed but never set.
    - A key is written only when some edge holds something else, so a conflicted key is written to every edge. A clear is written only when some edge holds the key.
    - A written key's recorded time is set to the transaction's time, or cleared with it.
@@ -125,7 +131,7 @@ Authentication, authorization and database failures are GraphQL errors, not a `S
 | `BAD_KEY` | A key does not have the contributed shape |
 | `UNREGISTERED_KEY` | A value is given for a key no loaded module declares; or a `null` for such a key, where no edge stores it |
 | `INVALID_VALUE` | A value does not fit its field after normalisation |
-| `NOT_IN_MODEL` | The data item is not in the model |
+| `NOT_IN_MODEL` | The data item is not in the model, or the holder is not in the model's tree |
 | `NO_LINK` | The holder has no `HANDLES` edge to the data item |
 | `NOT_A_HOLDER` | An edge of the holding does not come from a component or a boundary |
 

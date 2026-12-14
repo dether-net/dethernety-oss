@@ -73,7 +73,12 @@ function checkedOne(values: Record<string, unknown>): CheckedLink {
 }
 
 const edge = (props: Record<string, unknown>, holder = true) => ({ holder, props });
-const row = (edges: ReturnType<typeof edge>[], itemInModel = true, i = 0): LinkEdgeRow => ({ i, itemInModel, edges });
+const row = (edges: ReturnType<typeof edge>[], itemInModel = true, i = 0, holderInModel = true): LinkEdgeRow => ({
+  i,
+  itemInModel,
+  holderInModel,
+  edges,
+});
 
 describe('checkLinkValues', () => {
   it('passes a request within every rule, with its values normalised', () => {
@@ -325,6 +330,10 @@ describe('planLinkWrites', () => {
 
   it.each([
     ['an item outside the model', row([], false), 'NOT_IN_MODEL'],
+    ['a holder outside the model', row([edge({})], true, 0, false), 'NOT_IN_MODEL'],
+    ['an item and a holder both outside the model, once', row([], false, 0, false), 'NOT_IN_MODEL'],
+    ['a non-holder edge before a holder outside the model', row([edge({}), edge({}, false)], true, 0, false), 'NOT_A_HOLDER'],
+    ['a pair with no link before a holder outside the model', row([], true, 0, false), 'NO_LINK'],
     ['a pair with no link', row([]), 'NO_LINK'],
     ['a link that is not a holder link', row([edge({}), edge({}, false)]), 'NOT_A_HOLDER'],
   ])('refuses %s, and plans no write for any link', (_name, refused, code) => {
@@ -437,6 +446,25 @@ afterEach(() => jest.restoreAllMocks());
 describe('the statements', () => {
   it('reads each edge as a holder link only when its holder is a component or a boundary', () => {
     expect(collapsed(READ_LINK_EDGES)).toContain('holder: (h:Component OR h:SecurityBoundary)');
+  });
+
+  it('reads only the holders in the model\'s tree, each once: up from the holder to a boundary the model contains', () => {
+    const text = collapsed(READ_LINK_VALUES);
+    expect(text).toContain('WITH DISTINCT h');
+    expect(text).toContain('OPTIONAL MATCH p = (h)-[:BELONGS_TO*0..]->(:SecurityBoundary)<-[:CONTAINS]-(:Model {id: $modelId})');
+    expect(text).toContain('WITH h, count(p) AS paths WHERE paths > 0');
+    expect(text.indexOf('WHERE paths > 0')).toBeLessThan(text.indexOf('collect(properties(r))'));
+  });
+
+  it('tells whether each link\'s holder is in the model\'s tree, found by its id under a holder label, before the edges are collected', () => {
+    const text = collapsed(READ_LINK_EDGES);
+    expect(text).toContain('OPTIONAL MATCH (c:Component {id: link.holderId})');
+    expect(text).toContain('OPTIONAL MATCH (b:SecurityBoundary {id: link.holderId})');
+    expect(text).toContain('OPTIONAL MATCH p = (mh)-[:BELONGS_TO*0..]->(:SecurityBoundary)<-[:CONTAINS]-(:Model {id: $modelId})');
+    const flag = text.indexOf('count(p) > 0 AS holderInModel');
+    expect(flag).toBeGreaterThan(-1);
+    expect(flag).toBeLessThan(text.indexOf('OPTIONAL MATCH (h)-[r:HANDLES]->(d)'));
+    expect(text).toMatch(/RETURN i, d IS NOT NULL AS itemInModel, holderInModel, edges$/);
   });
 
   it('writes only edges whose holder is a component or a boundary', () => {
@@ -580,6 +608,21 @@ describe('setLinkValues', () => {
     expect(asked[1].params).toEqual({ modelId: 'm1', links: [{ i: 0, holderId: 'c1', dataItemId: 'd1' }] });
     const [write] = asked[2].params.writes;
     expect(Object.keys(write.set).sort()).toEqual([LEVEL, recordedAtKey(LEVEL)].sort());
+  });
+
+  it('refuses a link whose holder the read does not find in the model, unless the read says true', async () => {
+    const { svc, asked } = makeService({
+      edgeRows: [{ i: 0, itemInModel: true, holderInModel: 'true', edges: [edge({})] } as unknown as LinkEdgeRow],
+    });
+    const result = await svc.setLinkValues('m1', [link({ [LEVEL]: 'high' })], auth);
+    expect(result).toEqual({
+      success: false,
+      written: 0,
+      refusals: [{ index: 0, code: 'NOT_IN_MODEL', keys: [] }],
+      errorCode: null,
+      errorMessage: null,
+    });
+    expect(asked.map((a) => a.query)).toEqual([LOCK_LINK_HOLDERS, READ_LINK_EDGES]);
   });
 
   it('passes the holder ids to the lock sorted and without repeats', async () => {

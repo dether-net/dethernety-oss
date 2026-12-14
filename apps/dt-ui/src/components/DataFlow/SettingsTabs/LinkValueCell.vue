@@ -23,7 +23,7 @@
       case 'loading': return 'loading'
       case 'error': return 'could not be read'
       case 'gap': return 'Not recorded'
-      case 'optional': return 'nothing recorded; a hint, not a gap'
+      case 'optional': return 'Not recorded, optional'
       case 'incomplete': return `${state.text}, ${state.note}`
       case 'value': return state.text
     }
@@ -49,6 +49,9 @@
   })
 
   const ringed = computed(() => props.state.kind === 'gap' || (props.state.kind === 'incomplete' && props.state.ringed))
+  // An empty optional value reads as a gap does; its dashed neutral line, not the gap's solid warning ring, tells
+  // them apart, so the two never differ by colour alone.
+  const dashed = computed(() => props.state.kind === 'optional')
 </script>
 
 <template>
@@ -71,7 +74,7 @@
       <button
         v-bind="tooltipProps"
         :aria-label="ariaLabel"
-        :class="['link-cell', 'link-cell--button', 'text-none', { 'link-cell--ring': ringed }]"
+        :class="['link-cell', 'link-cell--button', 'text-none', { 'link-cell--ring': ringed, 'link-cell--dashed': dashed }]"
         :data-item-id="itemId"
         :data-key="column.key"
         data-link-opener="cell"
@@ -82,7 +85,7 @@
           <span class="link-cell__text">Not recorded</span>
         </template>
         <template v-else-if="state.kind === 'optional'">
-          <span class="link-cell__text text-medium-emphasis">—</span>
+          <span class="link-cell__text">Not recorded</span>
         </template>
         <template v-else-if="state.kind === 'incomplete'">
           <span class="link-cell__text">{{ state.text }}</span>
@@ -126,6 +129,13 @@
   }
   .link-cell--ring {
     box-shadow: inset 0 0 0 1px rgb(var(--v-theme-warning));
+  }
+  /* A border, not an outline: the focus outline would replace an outline, and it draws outside a border. The border
+     comes out of the padding, so the cell keeps its size. At 0.5 the line keeps 3:1 against the surface, also under the
+     table's hover, and stays below the warning ring's weight. */
+  .link-cell--dashed {
+    border: 1px dashed rgba(var(--v-theme-on-surface), 0.5);
+    padding: 1px 5px;
   }
   .link-cell__text,
   .link-cell__note {

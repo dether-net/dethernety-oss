@@ -68,6 +68,8 @@ export interface LinkEdgeRow {
   i: number;
   /** Whether the model contains the item. */
   itemInModel: boolean;
+  /** Whether the holder sits in the model's tree: under the boundary the model contains, at any depth, or that boundary. */
+  holderInModel: boolean;
   /** Every edge from the holder to the item: whether its holder is a component or a boundary, and its properties. */
   edges: { holder: boolean; props: Record<string, unknown> }[];
 }
@@ -99,18 +101,25 @@ ${writeLockClause('h')}
 RETURN hid`;
 
 /**
- * Every link's edges, anchored at the model's item. A link with no edge collects nothing, so its edges are an
- * empty list (collect drops nulls), never a list holding an empty map.
+ * Every link's edges, anchored at the model's item, and whether its holder sits in the model's tree. The holder is
+ * found by its id under each holder label and walked up to a boundary the model contains; the answer is one flag per
+ * link, taken before the edges are expanded, so a holder reached by two paths never doubles them. A link with no edge
+ * collects nothing, so its edges are an empty list (collect drops nulls), never a list holding an empty map.
  */
 export const READ_LINK_EDGES = `
 UNWIND $links AS link
 OPTIONAL MATCH (:Model {id: $modelId})-[:CONTAINS]->(d:Data {id: link.dataItemId})
+OPTIONAL MATCH (c:Component {id: link.holderId})
+OPTIONAL MATCH (b:SecurityBoundary {id: link.holderId})
+WITH link.i AS i, link.holderId AS hid, d, coalesce(c, b) AS mh
+OPTIONAL MATCH p = (mh)-[:BELONGS_TO*0..]->(:SecurityBoundary)<-[:CONTAINS]-(:Model {id: $modelId})
+WITH i, hid, d, count(p) > 0 AS holderInModel
 OPTIONAL MATCH (h)-[r:HANDLES]->(d)
-  WHERE h.id = link.holderId
-WITH link.i AS i, d,
+  WHERE h.id = hid
+WITH i, d, holderInModel,
      collect(CASE WHEN r IS NULL THEN null
                   ELSE { holder: (h:Component OR h:SecurityBoundary), props: properties(r) } END) AS edges
-RETURN i, d IS NOT NULL AS itemInModel, edges`;
+RETURN i, d IS NOT NULL AS itemInModel, holderInModel, edges`;
 
 /** The same keys on every edge of each changed link, and how many edges were written. */
 export const WRITE_LINK_VALUES = `
@@ -122,11 +131,18 @@ SET r += w.set
 WITH w.i AS i, count(r) AS edges
 RETURN i, edges`;
 
-/** Every holder link of the model, each with its edges' properties; `$holderId` null for every holder. */
+/**
+ * Every holder link of the model, each with its edges' properties; `$holderId` null for every holder. A holder counts
+ * only when it sits in the model's tree (walked up to a boundary the model contains), each holder once, so a holder of
+ * another model linked to this model's item is left out and no edge is read twice.
+ */
 export const READ_LINK_VALUES = `
-MATCH (:Model {id: $modelId})-[:CONTAINS]->(d:Data)
-MATCH (h)-[r:HANDLES]->(d)
+MATCH (:Model {id: $modelId})-[:CONTAINS]->(:Data)<-[:HANDLES]-(h)
 WHERE (h:Component OR h:SecurityBoundary) AND ($holderId IS NULL OR h.id = $holderId)
+WITH DISTINCT h
+OPTIONAL MATCH p = (h)-[:BELONGS_TO*0..]->(:SecurityBoundary)<-[:CONTAINS]-(:Model {id: $modelId})
+WITH h, count(p) AS paths WHERE paths > 0
+MATCH (:Model {id: $modelId})-[:CONTAINS]->(d:Data)<-[r:HANDLES]-(h)
 WITH h.id AS holderId, d.id AS dataItemId, collect(properties(r)) AS edges
 RETURN holderId, dataItemId, edges`;
 
@@ -342,7 +358,8 @@ export function checkLinkValues(
 
 /**
  * The write, from what the read found in this attempt. A link is refused when its item is not in the model, it has no
- * edge, an edge is not a holder link, or a null names an undeclared key no edge holds. Otherwise a value is written
+ * edge, an edge is not a holder link, its holder is not in the model's tree (with the item's code, so a client drops
+ * that link and sends the rest), or a null names an undeclared key no edge holds. Otherwise a value is written
  * when any edge holds something else, so a conflicted key is written to every edge; a null, only when some edge holds
  * the key. A written key's recorded time is set to `now`, or cleared with it. A link with nothing to write is left out.
  */
@@ -359,6 +376,7 @@ export function planLinkWrites(
     if (!row.itemInModel) refusals.add(link.index, 'NOT_IN_MODEL');
     else if (row.edges.length === 0) refusals.add(link.index, 'NO_LINK');
     else if (row.edges.some((edge) => !edge.holder)) refusals.add(link.index, 'NOT_A_HOLDER');
+    else if (!row.holderInModel) refusals.add(link.index, 'NOT_IN_MODEL');
     else {
       for (const key of link.clearIfStored) {
         if (!storedOnSome(row, key)) refusals.add(link.index, 'UNREGISTERED_KEY', key);
@@ -541,6 +559,7 @@ export class LinkValuesService implements ResolverService {
         const rows: LinkEdgeRow[] = read.records.map((record: any) => ({
           i: plainValue(record.get('i')) as number,
           itemInModel: record.get('itemInModel') === true,
+          holderInModel: record.get('holderInModel') === true,
           edges: (record.get('edges') as { holder: unknown; props: Record<string, unknown> }[]).map((edge) => ({
             holder: edge.holder === true,
             props: edge.props,

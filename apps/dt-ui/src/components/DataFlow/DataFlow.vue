@@ -367,24 +367,28 @@
     holdingsLanding = landing
     showHoldings.value = true
   }
-  // From the rail: with the default view and no way back; a way back to Data holdings that was held goes.
-  const openHoldings = () => {
+  // From the rail: with the default view and no way back; a way back to Data holdings that was held goes. From an
+  // item's holders list (a view given): on that holding, with no way back either.
+  const openHoldings = (view?: HoldingsView) => {
     returnView.value = null
-    holdingsLink.value = null
+    if (view && typeof view === 'object') {
+      holdingsLink.value = { initialView: view, back: undefined, landing: false }
+      holdingsLanding = false
+    } else {
+      holdingsLink.value = null
+    }
     showHoldings.value = true
   }
   // What became of a link's ask, said once it is known. The dialog says what it could not show, and carries Back
   // while it is open with it. A dialog that closes first, or another model, ends the wait; a hop's return sets it anew.
   let holdingsLanding = false
-  const onHoldingsLanding = (outcome: 'shown' | 'unavailable' | 'unreadable') => {
+  const onHoldingsLanding = (outcome: 'shown' | 'unreadable') => {
     if (!holdingsLanding) return
     holdingsLanding = false
     const back = holdingsLink.value?.back
     const from = back ? ` from ${back.title}` : ''
     const where = back ? ' Back is in its header.' : ''
-    const said = outcome === 'unavailable'
-      ? ' Data holdings are not available here.'
-      : outcome === 'unreadable' ? ' Holding details could not be read.' : ''
+    const said = outcome === 'unreadable' ? ' Holding details could not be read.' : ''
     linkLive.value = `Opened Data holdings${from}.${said}${where}`
   }
   /** Focus on the first of these that is shown: the rail button named, the model settings button, the editor. */

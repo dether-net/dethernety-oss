@@ -271,6 +271,7 @@ const result = await dtImport.importModel(data, { folderId })
 | [DOMAIN_MODEL.md](./DOMAIN_MODEL.md) | Core interfaces and entity relationships |
 | [DATA_ACCESS_LAYER.md](./DATA_ACCESS_LAYER.md) | DtUtils patterns (retry, mutex, deduplication) and boundary zoning write utilities |
 | [ZONE_DETERMINATION.md](./ZONE_DETERMINATION.md) | Pure boundary trust-tier + coherence-findings engine |
+| [HOLDINGS.md](./HOLDINGS.md) | Pure holdings reader: which holders hold each data item, and flow-end hints |
 | [Graph Tools](../dethernety-graph-tools/README.md) | The module the `./graph-routes` and `./graph-read` subpaths and `DtGraphTools` serve |
 | [GRAPHQL_OPERATIONS.md](./GRAPHQL_OPERATIONS.md) | Domain classes and method signatures |
 | [IMPORT_EXPORT.md](./IMPORT_EXPORT.md) | Model serialization, ID mapping, and zoning/conduit threading |

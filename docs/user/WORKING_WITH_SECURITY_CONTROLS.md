@@ -41,6 +41,7 @@ The Browser is your primary interface for creating and managing reusable control
 **3. Name and describe it** (General tab):
 - Give it a descriptive **Name** (3–100 characters) and a **Description**
 - Click **Save** (the save button at the bottom of the dialog). The save button stays disabled until something has changed
+- Closing the dialog with unsaved changes asks *Discard unsaved changes?* first. **Discard** closes it without saving; **Keep Editing** takes you back to it
 
 **4. Assign control classes** (Control Classes tab):
 - Open the **Control Classes** tab and click **+** to open the **Browse classes** drawer
@@ -72,7 +73,7 @@ A control can be assigned to any element type, including a data item, from that 
 - Double-click the node or the flow arrow on the canvas to open its **settings window**
 - Open the **Controls** tab
 - Tick a control's checkbox to assign it — assignment saves immediately, with no separate Save step
-- Untick to unassign. This asks first: *Remove control '…' from this element?*, or *Remove N controls from this element?* when you untick several at once with the box in the table's header
+- Untick to unassign. This asks first: *Remove control '…' from this element?*, or *Remove N controls from this element?* when you untick several at once with the box in the table's header. The box stays ticked while it asks. Confirm, and the removal is saved and the box clears; cancel, and the control stays assigned, its box ticked
 - Click the **shield-plus** button to pull in controls that aren't listed yet; the dialog that opens lists the controls in your Browser folders, and its **+** button creates a new control on the spot
 - Click a control's **name** to open its full **Control** dialog
 
@@ -80,7 +81,7 @@ A control can be assigned to any element type, including a data item, from that 
 - In an element's **Data** tab, click the data item's **name** to open its **Data** dialog — see [Edit, classify and delete a data item](data-items/EDITING_DATA_ITEMS.md)
 - Open the **Controls** tab. It appears once the data item exists: while you are still creating it (**Create New Data Entity**), save it first, and the dialog switches to edit mode with the tab in place
 - The table lists the controls assigned to this data item. Click the **shield-plus** button to add one — the same picker as on an element; a control you pick is saved at once
-- Untick to unassign. This asks first: *Remove control '…' from this data entity?* (or *Remove N controls…* when you untick several). Confirm, and the removal is saved; cancel, and the control stays assigned
+- Untick to unassign. This asks first: *Remove control '…' from this data entity?* (or *Remove N controls…* when you untick several). The box stays ticked while it asks. Confirm, and the removal is saved and the box clears; cancel, and the control stays assigned, its box ticked
 - Click a control's **name** to open its full **Control** dialog
 
 **From the Model dialog**:
@@ -143,6 +144,8 @@ Alongside the countermeasures a module generates, you can write your own on any 
 3. On **ATT&CK Mitigations**, attach the mitigations this countermeasure implements.
 4. On **D3FEND Techniques**, attach the corresponding defensive techniques.
 5. Save with the save button at the bottom right.
+
+Closing the dialog with unsaved changes asks *Discard unsaved changes?* first, with **Discard** and **Keep Editing**.
 
 Both framework tabs use the same [technique picker](#attaching-mitre-techniques-with-the-technique-picker). A hand-authored countermeasure carries the identity relations (mitigations and D3FEND techniques); the technique-level *mitigates / protects against / detects / isolates* relations are emitted by module policies only.
 

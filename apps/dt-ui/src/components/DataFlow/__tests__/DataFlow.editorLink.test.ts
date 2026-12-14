@@ -615,6 +615,14 @@ describe('DataFlow — Data holdings, from a link, from the rail and back', () =
     expect(holdings(w).props()).toMatchObject({ modelId: 'm1', initialView: undefined, back: undefined, landing: false })
   })
 
+  it('opens on one holding asked from an item’s holders list, with no way back and nothing to say', async () => {
+    const w = await open({})
+    const view = { group: 'item', itemId: 'd1', holderId: 'db' }
+    await background(w).vm.$emit('open-holdings', view)
+    await flushPromises()
+    expect(holdings(w).props()).toMatchObject({ modelId: 'm1', initialView: view, back: undefined, landing: false })
+  })
+
   it('leaves Back to Data holdings for as long as it is open with it, apart from the expanded view', async () => {
     const w = await open({ view: 'links', back: BACK })
     expect(backBar(w).exists()).toBe(false)
@@ -628,7 +636,6 @@ describe('DataFlow — Data holdings, from a link, from the rail and back', () =
   it('says what the link opened once the dialog knows, whenever that is', async () => {
     const lines: Record<string, string> = {
       shown: 'Opened Data holdings from Analysis Results. Back is in its header.',
-      unavailable: 'Opened Data holdings from Analysis Results. Data holdings are not available here. Back is in its header.',
       unreadable: 'Opened Data holdings from Analysis Results. Holding details could not be read. Back is in its header.',
     }
     for (const [outcome, line] of Object.entries(lines)) {
@@ -644,9 +651,6 @@ describe('DataFlow — Data holdings, from a link, from the rail and back', () =
     const plain = await open({ view: 'links' })
     await holdings(plain).vm.$emit('landing', 'shown')
     expect(live(plain).text()).toBe('Opened Data holdings.')
-    const unavailable = await open({ view: 'links' })
-    await holdings(unavailable).vm.$emit('landing', 'unavailable')
-    expect(live(unavailable).text()).toBe('Opened Data holdings. Data holdings are not available here.')
   })
 
   it('says nothing for a dialog the link opened and that closed before it knew, nor for one opened again', async () => {

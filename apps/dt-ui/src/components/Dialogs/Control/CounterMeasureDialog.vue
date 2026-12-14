@@ -464,6 +464,8 @@
     </v-form>
     <ConfirmDeleteDialog
       v-if="showDiscardChangesDialog"
+      cancel-label="Keep Editing"
+      confirm-label="Discard"
       confirmColor="warning"
       confirmIcon="mdi-close-circle-outline"
       icon="mdi-pencil-off-outline"

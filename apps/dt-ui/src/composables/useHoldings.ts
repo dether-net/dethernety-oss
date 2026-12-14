@@ -16,6 +16,8 @@ export interface HoldingsViewApi {
   itemDeleting: (itemId: string) => void
   /** It was deleted: a pane on it closes, the status line says what went with it, and focus goes as read before. */
   itemDeleted: (itemId: string, notice: string) => Promise<void>
+  /** One item's holding: the Linked view grouped by item, its group open, focus on the holder's name. */
+  focusHolding: (itemId: string, holderId: string) => Promise<void>
 }
 
 /** How the Data holdings view counts what changed: by holding, and its status line in a sentence. */
@@ -45,21 +47,23 @@ export function useHoldings(options: {
   const items = useItemFieldEdits()
   void store.ensure(options.modelId())
 
-  const ready = computed(() => store.status === 'ready' && store.modelId === options.modelId())
+  // With no module recording values on them, the holdings show from the model alone, without waiting for the values
+  // read; it still runs, and an item field it finds makes the view wait for it as with any module.
+  const ready = computed(() => (store.status === 'ready' && store.modelId === options.modelId()) ||
+    (store.contributionsStatus === 'ready' && !store.recordsValues && store.holdingsReady))
   // Not read: a read running for this model, else a failure, a read never started, or another model's values.
   const readState = computed((): 'loading' | 'error' | null => {
     if (ready.value) return null
+    // The model is still being read (a load, or a node being created): loading, whatever the values read did.
+    if (!store.holdingsReady) return 'loading'
     return store.status === 'loading' && store.modelId === options.modelId() ? 'loading' : 'error'
   })
-  // A loaded module may contribute a column: true once one does, and while the contributions are not read, so the view
-  // shows and a failed or never-started read offers Try again.
-  const mayHaveColumns = computed(() => store.contributionsStatus !== 'ready' || store.columns.length > 0)
-  // What a link that opened the view hears once the contributions are known: shown, unavailable (no column), or
-  // unreadable (the read failed). Null while they are read.
-  const landing = computed((): 'shown' | 'unavailable' | 'unreadable' | null => {
+  // What a link that opened the view hears once the contributions are known: shown, or unreadable (the read failed).
+  // Null while they are read.
+  const landing = computed((): 'shown' | 'unreadable' | null => {
     if (store.contributionsStatus === 'error') return 'unreadable'
     if (store.contributionsStatus !== 'ready') return null
-    return store.columns.length === 0 ? 'unavailable' : 'shown'
+    return 'shown'
   })
   // Another model's values in the store, failed or not, are never read again for this one: its own are read.
   const retry = () => {
@@ -196,7 +200,6 @@ export function useHoldings(options: {
     dropItem,
     ready,
     readState,
-    mayHaveColumns,
     landing,
     retry,
     dirty,

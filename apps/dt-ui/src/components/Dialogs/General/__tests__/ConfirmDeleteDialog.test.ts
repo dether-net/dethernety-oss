@@ -1,0 +1,65 @@
+// @vitest-environment happy-dom
+
+import { afterEach, describe, expect, it } from 'vitest'
+import { mount, type VueWrapper } from '@vue/test-utils'
+import { VBtnStub, VDialogStub } from '@/components/DataFlow/__tests__/linkValuesHarness'
+import ConfirmDeleteDialog from '../ConfirmDeleteDialog.vue'
+import dataDialogSource from '@/components/Dialogs/DataFlow/DataDialog.vue?raw'
+import exposureDialogSource from '@/components/Dialogs/DataFlow/ExposureDialog.vue?raw'
+import controlDialogSource from '@/components/Dialogs/Control/ControlDialog.vue?raw'
+import counterMeasureDialogSource from '@/components/Dialogs/Control/CounterMeasureDialog.vue?raw'
+import settingsWindowSource from '@/components/DataFlow/SettingsWindow.vue?raw'
+
+/** The shared confirm: a question with one confirming answer, and a way to cancel it. */
+
+let wrapper: VueWrapper | null = null
+
+afterEach(() => {
+  wrapper?.unmount()
+  wrapper = null
+})
+
+const mountConfirm = (props: Record<string, unknown> = {}) => {
+  wrapper = mount(ConfirmDeleteDialog, {
+    props: { show: true, message: 'Delete it?', ...props } as any,
+    global: { components: { VDialog: VDialogStub, VBtn: VBtnStub } },
+    attachTo: document.body,
+  })
+  return wrapper
+}
+
+const windowClose = (w: VueWrapper) => w.findAll('button').find(b => b.attributes('icon') === 'mdi-close')!
+
+describe('the confirm dialog', () => {
+  it('names its window’s close button as the cancel it is', async () => {
+    const w = mountConfirm()
+    expect(windowClose(w).attributes('aria-label')).toBe('Cancel')
+    await windowClose(w).trigger('click')
+    expect(w.emitted('delete:canceled')).toBeTruthy()
+    expect(w.emitted('delete:confirmed')).toBeUndefined()
+  })
+
+  it('names it with the cancel label when its answers are labelled', () => {
+    const w = mountConfirm({ confirmLabel: 'Discard', cancelLabel: 'Keep Editing' })
+    expect(windowClose(w).attributes('aria-label')).toBe('Keep Editing')
+    expect(w.findAll('button').map(b => b.text().trim()).filter(Boolean)).toEqual(['Keep Editing', 'Discard'])
+  })
+})
+
+describe('the discard question, wherever it is asked', () => {
+  // Its answers are static attributes of each template, so the templates themselves are read.
+  const discardQuestions = (source: string): string[] =>
+    [...source.matchAll(/<ConfirmDeleteDialog\b[^>]*?\/>/g)]
+      .map(match => match[0])
+      .filter(tag => tag.includes('title="Discard unsaved changes?"'))
+
+  it('offers Discard and Keep Editing by name, in each of the five dialogs that ask it', () => {
+    const sources = [dataDialogSource, exposureDialogSource, controlDialogSource, counterMeasureDialogSource, settingsWindowSource]
+    const questions = sources.flatMap(discardQuestions)
+    expect(questions).toHaveLength(5)
+    for (const tag of questions) {
+      expect(tag).toMatch(/\bconfirm-label="Discard"/)
+      expect(tag).toMatch(/\bcancel-label="Keep Editing"/)
+    }
+  })
+})

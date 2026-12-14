@@ -55,11 +55,13 @@ To narrow a long list, type in **Search**. It matches the item's name, descripti
 ## Detach a data item
 
 1. Clear the item's box.
-2. A confirmation asks first, for example *Remove data item 'Order history' from this element?*
+2. A confirmation asks first, for example *Remove data item 'Session tokens' from this element?* The box stays ticked while it asks.
 
-   ![The Remove data item confirmation over the Data tab, asking "Remove data item 'Order history' from this element?", with Cancel and Remove.](../images/data-items/detach-confirm.webp)
+   ![The Remove data item confirmation over the Data tab of the process Web server, asking "Remove data item 'Session tokens' from this element?", with Cancel and Remove. Behind it, Session tokens is still ticked.](../images/data-items/detach-confirm.webp)
 
-3. Click **Remove**. The data item stays in the model; it is no longer attached to this element.
+3. Click **Remove**. The box clears. The data item stays in the model; it is no longer attached to this element.
+
+**Cancel** leaves the item attached and its box ticked.
 
 **The box in the table's header acts on the whole page.** When every item on the page is ticked, clearing it detaches them all, after one confirmation that names every item it removes. When none or only some are ticked (the box is empty or shows a dash), clicking it **ticks every item on the page**: they are all attached and saved at once, with no confirmation. Check the page before you click it.
 

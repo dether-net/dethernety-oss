@@ -16,7 +16,7 @@ Domain terminology used throughout the Dethernety platform and documentation.
 
 **Data Flow** -- A directed connection between two components representing data movement. Data flows are edges in the graph. They carry data items and can have security attributes (encryption, authentication).
 
-**Data Holdings** -- The view of every holding of a model, with its holding details, opened from the **Data holdings** button on the editor's left rail. It is there only when a loaded module declares a link field shown as a column. See [Review and set holdings across the model](user/data-items/DATA_HOLDINGS.md), and for how it is built, [Element Settings Window → Data holdings](architecture/frontend/LLD/SETTINGS_WINDOW.md#data-holdings).
+**Data Holdings** -- The view of every holding of a model, opened from the **Data holdings** button on the editor's left rail. It is there for every model; when a loaded module records holding details, it also shows and edits them. Its **Not linked** view lists the elements that send or receive a data item by a flow but are not linked to it. See [Review and set holdings across the model](user/data-items/DATA_HOLDINGS.md), and for how it is built, [Element Settings Window → Data holdings](architecture/frontend/LLD/SETTINGS_WINDOW.md#data-holdings).
 
 **Data Item** -- A kind of information the system handles (e.g., credentials, PII, session tokens). It belongs to the model, and is attached to every element that handles it: the components and boundaries that hold it, and the data flows that carry it.
 

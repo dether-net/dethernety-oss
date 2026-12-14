@@ -376,9 +376,10 @@ describe('the panel leaves the element to the store', () => {
   })
 })
 
-// A cancelled removal: the table has unticked the row, and is handed the list afresh so it ticks it again. The element
-// is the store's (the canvas marks it raw, so a write into it in place shows nowhere), and the panel writes nothing to it.
-describe('a cancelled removal re-binds the table, not the element', () => {
+// A cancelled removal: the table still shows the element's list (its row boxes show only that list: see
+// SettingsTabs.selectBox.test.ts). The element is the store's (the canvas marks it raw, so a write into it in place
+// shows nowhere), and the panel writes nothing to it.
+describe('a cancelled removal leaves the element and the table’s list as they were', () => {
   it.each([
     { table: 'Controls', list: 'controls', ids: 'selectedControlIds', untick: 'updateSelectedControlIds', cancel: 'onRemoveControlCanceled', kept: ['ctl-1'] },
     { table: 'Data', list: 'dataItems', ids: 'selectedDataItemIds', untick: 'updateSelectedDataItemIds', cancel: 'onRemoveDataItemCanceled', kept: ['di-1'] },
@@ -388,7 +389,6 @@ describe('a cancelled removal re-binds the table, not the element', () => {
     const vm = w.vm as any
     const element = toRaw(store.nodes[0]) as any
     const elementList = element.data[list]
-    const shown = vm[ids]
 
     vm[untick]([])
     await flushPromises()
@@ -396,7 +396,7 @@ describe('a cancelled removal re-binds the table, not the element', () => {
     await flushPromises()
 
     expect(vm[ids]).toEqual(kept)
-    expect(vm[ids]).not.toBe(shown)
+    expect(vm[ids]).not.toBe(elementList)
     expect(toRaw(store.nodes[0])).toBe(element)
     expect(element.data[list]).toBe(elementList)
   })
