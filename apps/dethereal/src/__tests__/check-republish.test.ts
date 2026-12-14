@@ -87,9 +87,9 @@ const lockfile = (o: { zod?: string; zodSpec?: string; tslib?: string; vitestTsl
 }
 
 /** Run the guard against a base ref (HEAD by default) and return what CI would see. */
-const run = (base = 'HEAD') => {
+const run = (base = 'HEAD', ...options: string[]) => {
   try {
-    const stdout = execFileSync('node', [script, base], { cwd: pluginDir, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'] })
+    const stdout = execFileSync('node', [script, base, ...options], { cwd: pluginDir, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'] })
     return { status: 0, stdout, stderr: '' }
   } catch (e: any) {
     return { status: e.status as number, stdout: String(e.stdout ?? ''), stderr: String(e.stderr ?? '') }
@@ -147,6 +147,87 @@ beforeAll(() => {
 
 afterAll(() => {
   rmSync(repo, { recursive: true, force: true })
+  if (registry) rmSync(registry, { recursive: true, force: true })
+})
+
+/** What `npm view <name> versions --json` would have printed, saved outside the repository; its path. */
+let registry: string | undefined
+let published = 0
+const publishedFile = (content: string) => {
+  registry ??= mkdtempSync(path.join(os.tmpdir(), 'check-republish-published-'))
+  const file = path.join(registry, `published-${++published}.json`)
+  writeFileSync(file, content)
+  return file
+}
+
+// The base's version is 0.4.8 throughout; a shipped source change with that version unchanged.
+describe('a bump is owed only after a publish', () => {
+  const change = () => {
+    reset()
+    write('apps/dethereal/src/index.ts', 'export const a = 2\n')
+  }
+
+  it("refuses an unbumped change when the base's version is published, as without the list", () => {
+    change()
+    const r = run('HEAD', '--published', publishedFile('["0.4.7", "0.4.8"]'))
+    expect(r.status).toBe(1)
+    expect(r.stderr).toMatch(/version is unchanged at 0\.4\.8/)
+    expect(r.stderr).not.toMatch(/published versions are unknown/)
+  })
+
+  it("passes an unbumped change when the base's version is not published yet, and says the next publish carries it", () => {
+    change()
+    const r = run('HEAD', '--published', publishedFile('["0.4.6", "0.4.7"]'))
+    expect(r.status).toBe(0)
+    expect(r.stdout).toMatch(/0\.4\.8 is not published yet; its next publish will carry the 1 shipped change\(s\)\./)
+  })
+
+  it('reads the bare string npm prints when only one version exists', () => {
+    change()
+    expect(run('HEAD', '--published', publishedFile('"0.4.7"')).status).toBe(0)
+    expect(run('HEAD', '--published', publishedFile('"0.4.8"')).status).toBe(1)
+  })
+
+  it('stays strict with no list, and says why', () => {
+    change()
+    const r = run()
+    expect(r.status).toBe(1)
+    expect(r.stderr).toMatch(/published versions are unknown \(no --published file was given\), so a bump is owed as if 0\.4\.8 were published/)
+    expect(r.stderr).toMatch(/version is unchanged at 0\.4\.8/)
+  })
+
+  it.each([
+    ['not JSON', 'npm ERR! code E404\n', /is not JSON/],
+    ['an error object', '{ "error": { "code": "E404" } }', /is not a list of published versions/],
+    ['an empty list', '[]', /is not a list of published versions/],
+    ['a list with a non-string', '["0.4.7", 1]', /is not a list of published versions/],
+  ])('stays strict on a file that is %s, and says why', (_label, content, reason) => {
+    change()
+    const r = run('HEAD', '--published', publishedFile(content))
+    expect(r.status).toBe(1)
+    expect(r.stderr).toMatch(/published versions are unknown/)
+    expect(r.stderr).toMatch(reason)
+  })
+
+  it('stays strict on a missing file', () => {
+    change()
+    const r = run('HEAD', '--published', path.join(os.tmpdir(), 'check-republish-no-such-file.json'))
+    expect(r.status).toBe(1)
+    expect(r.stderr).toMatch(/is missing or unreadable/)
+  })
+
+  it("still refuses a version that went down when the base's version is not published", () => {
+    change()
+    write('apps/dethereal/package.json', manifest('0.4.7'))
+    const r = run('HEAD', '--published', publishedFile('["0.4.6"]'))
+    expect(r.status).toBe(1)
+    expect(r.stderr).toMatch(/the version went down, 0\.4\.8 → 0\.4\.7/)
+  })
+
+  it('refuses --published without a file', () => {
+    change()
+    expect(run('HEAD', '--published').status).toBe(2)
+  })
 })
 
 describe('the version', () => {

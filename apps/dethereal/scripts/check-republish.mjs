@@ -34,11 +34,18 @@
  * disabled. The shipped-build test keeps the list equal to the bundle's own inventory, so the list
  * cannot drift from what ships.
  *
- *   node scripts/check-republish.mjs <base-ref>
+ * A BUMP IS OWED ONLY AFTER A PUBLISH. When the base's version is not on npm yet, its next publish
+ * carries whatever merges before it, so a shipped change needs no new version of its own. The guard
+ * never asks the registry itself: it takes the published versions as a file, the output of
+ * `npm view @dether.net/dethereal versions --json` (a JSON list, or a bare string when only one
+ * version exists). With no file, or one it cannot read as either form, it does not know what is
+ * published, and a bump is owed as if the base's version were.
+ *
+ *   node scripts/check-republish.mjs <base-ref> [--published <file>]
  *   node scripts/check-republish.mjs --describe     (the lists above, as JSON, for the tests)
  *
  * Compares <base-ref> against the working tree. Exits non-zero with an explanation when a republish
- * is owed, and also when the version went down.
+ * is owed, and also when the version went down, published or not.
  */
 
 import { execFileSync } from 'node:child_process'
@@ -94,11 +101,45 @@ const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const repoRoot = execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: pkgRoot, encoding: 'utf-8' }).trim()
 const rel = (abs) => path.relative(repoRoot, abs).split(path.sep).join('/')
 
-const baseRef = process.argv[2]
+const USAGE = 'usage: check-republish.mjs <base-ref> [--published <file>] | --describe'
+const [baseRef, ...options] = process.argv.slice(2)
 const describe = baseRef === '--describe'
-if (!baseRef) {
-  console.error('usage: check-republish.mjs <base-ref> | --describe')
+if (!baseRef || (baseRef.startsWith('--') && !describe)) {
+  console.error(USAGE)
   process.exit(2)
+}
+let publishedFile = null
+for (let i = 0; i < options.length; i++) {
+  if (options[i] === '--published' && options[i + 1] !== undefined && !options[i + 1].startsWith('--')) {
+    publishedFile = options[++i]
+  } else {
+    console.error(USAGE)
+    process.exit(2)
+  }
+}
+
+/**
+ * The versions npm has published, from `npm view <name> versions --json` saved to a file: a JSON list of
+ * version strings, or a bare string when only one exists. `{ versions }`, or `{ unknown }` with the reason
+ * when there is no file or it is not one of those forms (an error object, an empty list, anything else).
+ */
+function readPublished(file) {
+  if (file === null) return { unknown: 'no --published file was given' }
+  let text
+  try {
+    text = readFileSync(file, 'utf-8')
+  } catch {
+    return { unknown: `${file} is missing or unreadable` }
+  }
+  let value
+  try {
+    value = JSON.parse(text)
+  } catch {
+    return { unknown: `${file} is not JSON` }
+  }
+  if (typeof value === 'string' && value !== '') return { versions: new Set([value]) }
+  if (Array.isArray(value) && value.length > 0 && value.every((v) => typeof v === 'string' && v !== '')) return { versions: new Set(value) }
+  return { unknown: `${file} is not a list of published versions` }
 }
 
 /** A file as of <ref>, or null when it did not exist there. */
@@ -323,7 +364,17 @@ if (order !== null && order > 0) {
   process.exit(0)
 }
 
+// The version is unchanged. A bump is owed only when the base's version is already on npm.
+const published = readPublished(publishedFile)
+if (before.version === after.version && published.versions && !published.versions.has(before.version)) {
+  console.log(`check-republish: ${before.version} is not published yet; its next publish will carry the ${total} shipped change(s).`)
+  process.exit(0)
+}
+
 const lines = ['']
+if (published.unknown) {
+  lines.push(`The published versions are unknown (${published.unknown}), so a bump is owed as if ${before.version} were published.`, '')
+}
 if (order === null && before.version !== after.version) {
   lines.push(`${after.name}'s version moved ${before.version} → ${after.version}, but one of them is not a plain x.y.z[-pre] version, so it cannot be told to have gone up.`, '')
 } else {
