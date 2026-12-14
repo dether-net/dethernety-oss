@@ -111,13 +111,13 @@
   "dependencies": {
     "@dethernety/dt-core": "workspace:*",
     "@dethernety/regorus-wasm": "workspace:*",
-    "@langchain/langgraph-sdk": "^1.17.0",
+    "@langchain/langgraph-sdk": "^1.18.1",
     "@nestjs/common": "^12.6.3",
     "graphql": "^16.15.0",
     "graphql-subscriptions": "^3.1.0"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "vitest": "^5.1.2"
   }
 }

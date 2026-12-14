@@ -20,7 +20,7 @@
     "@nestjs/common": "^12.6.3"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "neo4j-driver": "^5.28.3",
     "testcontainers": "^12.2.2",
     "typescript": "~6.0.3",

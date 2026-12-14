@@ -48,12 +48,12 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@apollo/client": "^4.3.8",
-    "graphql-tag": "^2.12.7",
+    "@apollo/client": "^4.3.11",
+    "graphql-tag": "^2.13.0",
     "js-yaml": "5.5.0"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "vitest": "^5.1.2"
   }
 }
