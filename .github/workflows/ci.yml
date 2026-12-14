@@ -242,7 +242,13 @@ jobs:
 
       # A published package's dependencies are resolved from the ranges the published copy
       # declares, not from this repository's lockfile — so a sweep that moves them without a
-      # version bump leaves a repository that is fixed and a registry that is not.
+      # version bump leaves a repository that is fixed and a registry that is not. A bump is owed
+      # only when the base's version is already on npm: while it is unpublished, its next publish
+      # carries the change. The step saves the published versions for the guard; when npm cannot
+      # answer, the file is not a version list and the guard owes a bump as before.
+      # Known gap: a pull request checked while the base's version was unpublished can merge just
+      # after that version is published. The push run then compares against a published version
+      # and fails on main if a shipped change moved; the fix is a version bump.
       - name: Dependency changes are accompanied by a version bump
         working-directory: apps/dethereal
         env:
@@ -252,7 +258,8 @@ jobs:
             echo "No base ref to compare against (first push on this ref) — skipping."
             exit 0
           fi
-          node scripts/check-republish.mjs "${BASE}"
+          npm view @dether.net/dethereal versions --json > "${RUNNER_TEMP}/dethereal-published.json" || true
+          node scripts/check-republish.mjs "${BASE}" --published "${RUNNER_TEMP}/dethereal-published.json"
 
   # The install docs show the release in their copy-paste commands, so a reader can paste them as
   # they are. A release that bumps package.json must update them in the same change; this job fails
