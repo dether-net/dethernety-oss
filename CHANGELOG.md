@@ -7,20 +7,84 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-**Dethereal users:** `@dether.net/dethereal` 0.10.0 is published to npm on its own, before the next
-platform release. It carries holding details, the values on the link between a component or
-boundary and a data item it holds, through the model files, pulls and pushes. It works with platform
-0.19.0 or later. With 0.20.0 or later it also carries holding details; on 0.19.x, which has no
-queries for them, it skips them, with no refusal and no warning. After the update, the first push
-lists once, with the field class `link_values`, each component or boundary whose links already show
-holding details on the platform, because the record an earlier version wrote did not include them.
-Answering **push**, or pulling, clears it. See *Added*, *Changed* and *Fixed*.
+## [0.21.0] - 2026-12-14
 
-**Dethereal users:** `@dether.net/dethereal` 0.11.0 adds `/dethereal:analyze`, an architecture
-analysis of a platform model in conversation, with findings kept in your project, and
-`/dethereal:triage --revisit`. The analysis's structural questions (reach, routes, choke points) need
-a platform with the `dethernety-graph-tools` module (see *Added*); without it, the analysis says so,
-and its exposure, technique and findings questions still work. See *Added* and *Changed*.
+The new open-source module `dethernety-graph-tools` 0.1.0 answers read-only graph questions about a
+model: which components the origins reach, the k shortest routes to a target, and the choke points
+every route to it passes. It computes with a graph-routes engine and reads through a shared model
+read, which dt-core now serves as `./graph-routes` and `./graph-read`, with `DtGraphTools` as their
+client. `dethernety-threat-report` 2.6.0 reads the model through that shared read, runs its
+Reachability on the same engine, flags what its read left out, and reads stale when a control, a
+score, a type, a flow class or a stand-in changes. `dethernety-hidden-edges` 0.2.2 answers a
+Memgraph timeout as `deadline` at once, and dt-core adds `DtExposure.listModelExposures` and
+`DtHiddenEdges`. Data holdings is now a view of every model and lists the elements your flows show
+but nothing links; its rules are dt-core's new holdings reader, `./holdings`. The model editor
+moves to `@xyflow/vue` 2 and behaves as before. See *Added*, *Changed* and *Fixed*.
+
+**Upgrading:** from 0.14.0, 0.15.0, 0.16.0, 0.17.0, 0.18.0, 0.19.0, 0.19.2 or 0.20.0,
+`./byodt upgrade` does it (see the operator guide's Operations, *Upgrade with `./byodt upgrade`*).
+A deployment whose upgrade to 0.19.1 stopped drops that upgrade first, as 0.19.2's *Operators*
+note says. A 0.13.0 or 0.12.x deployment upgrades once with this release's installer, naming the
+deployment's folder (see Operations, *Upgrading from 0.13.0* and *Upgrading from 0.12.x*):
+
+```sh
+curl --proto '=https' --tlsv1.2 -fsSL https://github.com/dether-net/dethernety-oss/releases/download/v0.21.0/get-byodt.sh \
+  | sh -s -- --upgrade --dir /path/to/your/deployment
+```
+
+A deployment that skips releases reads the notes at the head of each skipped release in this
+changelog, so 0.19.2 to 0.21.0 also reads 0.20.0's, and 0.12.x to 0.21.0 those of every release
+from 0.13.0 to 0.20.0. The deployment's compose files and settings do not change in this release.
+The upgrade brings one new module, `dethernety-graph-tools` 0.1.0, and moves
+`dethernety-threat-report` to 2.6.0 and `dethernety-hidden-edges` to 0.2.2 with it;
+`dethernety-general` stays at 1.3.0 and `dethernety-coverage-tools` at 2.1.0. The threat report's
+staleness check now signs more of the model, so every report generated before 2.6.0 on a model
+with components reads stale once after the upgrade; **Recreate** clears it (see *Changed* and
+*Fixed*).
+
+**Module authors:** `@dethernety/dt-module` is 0.21.0. A module whose manifest declares
+`compatibility.dtModule` must move it to `^0.21.0` to be packaged against it: a caret on a 0.x
+version pins the minor, so `scripts/package-module.js` refuses `^0.20.0`. The host API stays 2, so
+a module frontend built for 0.20.0 loads without a rebuild; the host context adds
+`utils.dtGraphTools`, which a bundle checks for before use (see *Added*). `LINK_HOLDER_TYPES`, in
+dt-module and dt-core, now lists boundaries second: stores, boundaries, processes, external
+entities. dt-core adds the subpaths `./holdings`, `./graph-routes` and `./graph-read`, and the root
+exports listed under *Added*. Its public API types a component or boundary as its own `ModelNode`
+and a data flow as `ModelEdge`, with `ModelNodeEdit` and `ModelEdgeEdit` as update inputs in which
+an absent field is left unchanged, in place of Vue Flow's `Node` and `Edge`. The package root
+exports the four types, and dt-core no longer depends on `@vue-flow/core`. The objects carry the
+fields dt-core already read and wrote, so a caller that typed them with Vue Flow's types imports
+dt-core's instead. `createComponentNode`, `createBoundaryNode` and `dumpModelData` also change (see
+*Changed*).
+
+**Operators:** `dethernety-graph-tools` is a new signed module asset of the release.
+`console-init` installs every module in the release's signed module index, so it comes with the
+upgrade and needs no setting; it adds no classes (see *Added*).
+
+**API callers:** the GraphQL schema only adds, and only while `dethernety-graph-tools` is loaded:
+the queries `graphReach`, `graphRoutes`, `graphChokePoints` and `graphToolsInfo` (see *Added*).
+Link values now count only holders in the model's tree. `linkValues` leaves out a component or
+boundary of another model linked to one of this model's data items, and `setLinkValues` refuses a
+link to such a holder with `NOT_IN_MODEL` at that link's `index`, the code it already gave for a
+data item outside the model. As with every refusal, nothing in the request is written: a client
+drops the refused link and sends the rest, as dt-core's `DtLinkValues` does (see *Changed*).
+
+**Dethereal users:** `@dether.net/dethereal` 0.10.0 was published to npm on its own on 2026-12-13,
+between platform 0.20.0 and this release. It carries holding details, the values on the link
+between a component or boundary and a data item it holds, through the model files, pulls and
+pushes. It works with platform 0.19.0 or later. With 0.20.0 or later it also carries holding
+details; on 0.19.x, which has no queries for them, it skips them, with no refusal and no warning.
+After updating from a version before 0.10.0, the first push lists once, with the field class
+`link_values`, each component or boundary whose links already show holding details on the
+platform, because the record an earlier version wrote did not include them. Answering **push**, or
+pulling, clears it. See *Added*, *Changed* and *Fixed*.
+
+**Dethereal users:** `@dether.net/dethereal` 0.11.0 ships with this release. It adds
+`/dethereal:analyze`, an architecture analysis of a platform model in conversation, with findings
+kept in your project, and `/dethereal:triage --revisit`. The analysis's structural questions
+(reach, routes, choke points) need a platform with the `dethernety-graph-tools` module, new in this
+release (see *Added*); without it, the analysis says so, and its exposure, technique and findings
+questions still work. It includes everything in 0.10.0. See *Added* and *Changed*.
 
 ### Added
 
@@ -178,6 +242,27 @@ and its exposure, technique and findings questions still work. See *Added* and *
   rejects with a `HiddenEdgeReadError` (`module_not_loaded`, `session_refused`, `module_failed`,
   `read_timed_out`, `answer_too_large`, `bad_answer`, `contract_mismatch`). At either deadline the
   request is aborted. The package root exports both, with their types.
+- **Data holdings: the elements your flows show but nothing links.** Data holdings has two views,
+  **Linked** and **Not linked**. A holding shows its data item's classification (sensitivity,
+  **Credential**, regulatory flags, or *Unclassified*), how many flows carry the item into and out
+  of the element, and, grouped by **Data item**, the element's zone. **Not linked** lists each
+  store, process and external entity that a flow carries a data item into or out of with no link
+  of its own to the item, most sensitive items first, each with **Link as Stored in** or **Link as
+  Handled by**. Ticked rows link together. A link is saved at once, outside **Save**, and **Undo
+  linking n** takes the last one back on the holdings with no holding detail recorded yet. The
+  **Sensitivity** and **Credentials** filters join the holder chips in both views. A data item's
+  dialog lists the elements linked to it above its tabs; opened from Data holdings or an element's
+  **Data** tab, each name opens that holding in Data holdings. See the user guide's *Review and Set
+  Holdings Across the Model*.
+- **dt-core: the `./holdings` subpath, a pure holdings reader.** `@dethernety/dt-core/holdings`,
+  also exported from the package root, reads only what the caller gives it, with no query and no
+  Apollo client. `readHoldings` answers which holders hold each data item through their `HANDLES`
+  links, with the flows that carry it in and out, and which flow ends send or receive an item they
+  hold no link to (hints). A holder counts only when its parents lead up to the model's root.
+  Holders are ordered stores, boundaries, processes, external entities, then by id, and
+  `compareByClassification` orders items by how much their holdings matter. Data holdings runs on
+  it, and a module backend can run the same rules on its own read. See dt-core's *Holdings
+  Reader*.
 
 ### Changed
 
@@ -305,6 +390,41 @@ and its exposure, technique and findings questions still work. See *Added* and *
 - **dt-core: `DtExposure.getExposure` reads an exposure's evidence fields.** It now also selects
   `references`, `mitigationSuggestions`, `detectionMethods`, `tags` and `techniques`, and dt-core's
   `Exposure` type gains `references` and `techniques`.
+- **Data holdings is there for every model.** The **Data holdings** button on the editor's left
+  rail now shows on every model, not only when a module adds holding details. Without such a
+  module, the view lists the holdings and the elements not linked, with no holding-detail columns,
+  no **Not recorded** chip and no **Save**. Where a module adds them, a missing optional detail
+  now reads **Not recorded** with a dashed grey outline, in the view and on an element's **Data**
+  tab, where it read **—**; a missing detail that matters keeps its solid outline, and Data
+  holdings gains a **Not recorded, optional** chip beside **Not recorded**. See the user guide's
+  *Review and Set Holdings Across the Model*.
+- **Link values count only holders in the model's tree.** `linkValues` reads a holder only when
+  the walk up its boundaries reaches the boundary the model contains, so a component or boundary
+  of another model linked to this model's data item is no longer listed. `setLinkValues` refuses a
+  link to such a holder with `NOT_IN_MODEL`, at that link's index, once the item, link and holder
+  checks pass; nothing in the request is written, and a client drops that link and sends the rest.
+  `LINK_HOLDER_TYPES`, in dt-module and dt-core, lists boundaries second, after stores, the order
+  Data holdings groups holders in. See the backend architecture's *Link Values*.
+- **Unticking a data item or a control leaves its box ticked until you confirm.** On an element's
+  **Data** and **Controls** tabs and a data item's **Controls** tab, the box of a row you untick
+  stays ticked while the removal is asked, and clears when you confirm; before, it cleared at once
+  and came back when you cancelled. The *Discard unsaved changes?* confirmation of the element
+  settings window and of the control, countermeasure, exposure and data item dialogs has labelled
+  buttons, **Discard** and **Keep Editing**, in place of one icon button. A confirmation's close
+  button is named for assistive technology as its cancel.
+- **The model editor runs on `@xyflow/vue` 2.** The editor's canvas moves from `@vue-flow/core`
+  1.x, with its background, controls, minimap and node-resizer packages, to `@xyflow/vue` 2, and
+  behaves as before: flows join any two handles, flows are reconnected only in edit mode, the view
+  does not pan by itself to a focused element or a selection's edge, the canvas follows the app's
+  theme, the delete key asks in the same confirmation dialogs, and no attribution panel shows.
+  dt-core types a model's elements with its own `ModelNode` and `ModelEdge`, and its update inputs
+  with `ModelNodeEdit` and `ModelEdgeEdit`, carrying the fields it already used, and no longer
+  depends on `@vue-flow/core`. Its `createComponentNode` and `createBoundaryNode` create the element
+  in the boundary its `parentNode` names, or in `defaultBoundaryId` when it names none, and throw
+  when neither is a usable id; before, a `parentNode` given as an id was ignored and the element was
+  created in `defaultBoundaryId`. `dumpModelData` leaves out a data flow missing its source or
+  target, with a console warning. See the frontend architecture's *Flow Store & Optimistic
+  Updates*, *Canvas Integration*.
 
 ### Fixed
 
@@ -5680,6 +5800,7 @@ greenfield ID rebinding, and append-only audit log (#104).
 - GraphQL API with real-time subscriptions
 - OIDC/JWT authentication support
 
+[0.21.0]: https://github.com/dether-net/dethernety-oss/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/dether-net/dethernety-oss/compare/v0.19.2...v0.20.0
 [0.19.2]: https://github.com/dether-net/dethernety-oss/compare/v0.19.1...v0.19.2
 [0.19.1]: https://github.com/dether-net/dethernety-oss/compare/v0.19.0...v0.19.1
