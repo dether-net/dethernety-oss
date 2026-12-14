@@ -411,7 +411,11 @@ export function useHostContext() {
       dtUtils: new DtUtils(apolloClient),
       dtModel: new DtModel(apolloClient),
       dtClass: new DtClass(apolloClient),
-      dtMitreAttack: new DtMitreAttack(apolloClient)
+      dtMitreAttack: new DtMitreAttack(apolloClient),
+      // Reach, routes and choke points, answered by the dethernety-graph-tools module. Read-only.
+      // Without the module, each call resolves to { status: 'module_not_loaded' }; on a host older
+      // than this accessor, dtGraphTools is undefined, so a bundle checks for both.
+      dtGraphTools: new DtGraphTools(apolloClient)
     }
   }
 }
@@ -549,7 +553,7 @@ const open = () => location && router.push(location)     // a plain click
 
 Runtime-loaded modules are **first-party, trusted code**. Beyond the two Pinia stores,
 `useHostContext().utils` hands each module `DtUtils` / `DtModel` / `DtClass` /
-`DtMitreAttack` constructed on the host's shared **authenticated** Apollo client — i.e.
+`DtMitreAttack` / `DtGraphTools` constructed on the host's shared **authenticated** Apollo client — i.e.
 full, token-scoped GraphQL **including create / update / delete**. There is **no
 client-side capability boundary**; authorization is enforced only server-side (per-request
 JWT), exactly as for the host UI itself.

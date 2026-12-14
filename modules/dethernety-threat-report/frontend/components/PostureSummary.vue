@@ -112,16 +112,21 @@
            deep-links to the Reachability view. Honest when no jewels / no entry
            are modeled (a modeling state, never a flattering "0 reachable" green). -->
       <section v-if="reachability" class="trd-block trd-statline">
-        <template v-if="reachability.hasCrownJewels && reachability.hasOrigin">
+        <template v-if="reachability.hasCrownJewels && reachability.hasOrigin && reachability.computed === false">
+          <button type="button" class="trd-stat" @click="emitView('reachability')" title="Open the Reachability view">
+            Crown-jewel reachability not computed — the model is too large for the in-browser computation (not "no route") ↗
+          </button>
+        </template>
+        <template v-else-if="reachability.hasCrownJewels && reachability.hasOrigin">
           <button type="button" class="trd-stat" @click="emitView('reachability')" title="Open the Reachability view — flow routes to crown jewels">
             <strong>{{ reachability.reachableCount }}</strong> of <strong>{{ reachability.jewelCount }}</strong> crown jewels reachable from external entry ↗
           </button>
-          <span v-if="reachability.unreachableCount > 0" class="trd-muted">· {{ reachability.unreachableCount }} with no modeled flow route</span>
+          <span v-if="reachability.unreachableCount > 0" class="trd-muted">· {{ reachability.unreachableCount }} unreachable (no modeled flow route)</span>
           <span v-if="reachability.inferredOnlyCount > 0" class="trd-muted">· {{ reachability.inferredOnlyCount }} only via inferred edge</span>
         </template>
         <template v-else-if="reachability.hasCrownJewels && !reachability.hasOrigin">
           <button type="button" class="trd-stat" @click="emitView('reachability')" title="Open the Reachability view">
-            <strong>{{ reachability.jewelCount }}</strong> crown jewel{{ reachability.jewelCount === 1 ? '' : 's' }} · no external entry-points modeled — assess in Reachability ↗
+            Crown-jewel reachability from external entry: not assessed — no external entry-points are modeled ({{ reachability.jewelCount }} crown jewel{{ reachability.jewelCount === 1 ? '' : 's' }}); pick an origin in Reachability ↗
           </button>
         </template>
         <span v-else class="trd-muted">
@@ -293,6 +298,6 @@
   .trd-residual-name { font-weight: 600; }
   .trd-residual-vec { font-size: 0.7rem; opacity: 0.6; text-transform: lowercase; border: 1px solid currentColor; border-radius: 3px; padding: 0 4px; }
   .trd-residual-el { opacity: 0.7; font-size: 0.82rem; }
-  .trd-residual-flag { font-size: 0.74rem; color: #8a5a00; }
+  .trd-residual-flag { font-size: 0.74rem; color: #e8a838; }
   .trd-residual-go { margin-left: auto; opacity: 0.4; }
 </style>

@@ -1,13 +1,13 @@
 {
   "name": "dethernety-threat-report",
   "type": "module",
-  "version": "2.5.0",
+  "version": "2.6.0",
   "main": "dist/dethernety/dethernety-threat-report/DethernetyThreatReportModule.js",
   "types": "dist/dethernety/dethernety-threat-report/DethernetyThreatReportModule.d.ts",
   "scripts": {
     "build": "pnpm build:ts && pnpm build:frontend && pnpm build:package",
     "build:ts": "tsc",
-    "build:frontend": "cd frontend && vite build && cp dist/bundle.js bundle.js",
+    "build:frontend": "cd frontend && vite build && node check-bundle.mjs && cp dist/bundle.js bundle.js",
     "build:package": "node ../../scripts/package-module.js",
     "dev": "tsc -w",
     "test": "vitest run",

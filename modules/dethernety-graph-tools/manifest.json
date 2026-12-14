@@ -1,0 +1,10 @@
+{
+  "name": "dethernety-graph-tools",
+  "version": "0.1.0",
+  "displayName": "Dethernety Graph Tools",
+  "description": "Read-only graph queries over one threat model: reach, the k shortest routes and choke points, as JSON answers.",
+  "tags": ["graph", "reachability", "routes"],
+  "compatibility": { "dtModule": "^0.20.0" },
+  "dependencies": [],
+  "restarts": ["dethernety.service"]
+}

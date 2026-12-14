@@ -28,6 +28,14 @@
     "./link-fields": {
       "types": "./dist/dt-link-values/link-fields.d.ts",
       "import": "./dist/dt-link-values/link-fields.js"
+    },
+    "./graph-routes": {
+      "types": "./dist/dt-graph-routes/index.d.ts",
+      "import": "./dist/dt-graph-routes/index.js"
+    },
+    "./graph-read": {
+      "types": "./dist/dt-graph-read/index.d.ts",
+      "import": "./dist/dt-graph-read/index.js"
     }
   },
   "scripts": {

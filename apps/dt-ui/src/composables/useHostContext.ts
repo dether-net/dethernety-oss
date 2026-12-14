@@ -14,7 +14,7 @@ import { affirmReasonFor } from '@/composables/useFindingDisposition'
 import { componentRegistry } from '@/services/ComponentRegistry'
 import { getPageDisplayName } from '@/utils/dataFlowUtils'
 import { linkValuesLocation, type LinkValuesLinkOptions } from '@/utils/editorLink'
-import { DtUtils, DtModel, DtClass, DtMitreAttack, type DispositionMutationResult } from '@dethernety/dt-core'
+import { DtUtils, DtModel, DtClass, DtMitreAttack, DtGraphTools, type DispositionMutationResult } from '@dethernety/dt-core'
 import apolloClient from '@/plugins/apolloClient'
 import { getReportingKit } from '@/reporting'
 
@@ -184,7 +184,12 @@ export function useHostContext() {
       // that render technique reference detail on demand read it via getMitreAttackTechnique; the reader is
       // read-only (no mutations on this class). Descriptions run ~1KB each, so this is fetched lazily per
       // dialog-open rather than baked into any module's generated report.
-      dtMitreAttack: new DtMitreAttack(apolloClient)
+      dtMitreAttack: new DtMitreAttack(apolloClient),
+      // dt-core graph-tools accessor for module bundles — reach, routes and choke points over a model, answered by
+      // the dethernety-graph-tools module. Read-only; same construction + server-side-authz pattern as the others.
+      // When the module is not loaded each call resolves to { status: 'module_not_loaded' } rather than throwing, and
+      // a bundle running on an older host finds no dtGraphTools here at all, so callers check for both.
+      dtGraphTools: new DtGraphTools(apolloClient)
     }
   }
 }

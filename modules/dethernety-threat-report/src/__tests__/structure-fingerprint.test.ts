@@ -1,11 +1,14 @@
-// The staleness fingerprint, pinned through the real `computeStructure` with its queries answered by a fake session.
-// The golden was generated from the code before a new key could enter the hashed object: a stored report stays fresh
-// across a change to this module only if an unchanged model hashes byte-identically.
-import { describe, expect, it, vi } from 'vitest';
+// The staleness fingerprint. The golden was generated from the code before a new key could enter the hashed object: a
+// stored report stays fresh across a change to this module only if an unchanged model hashes byte-identically. Since
+// the report reads through the shared model read, the signatures are built from that read's rows; the tests below hold
+// them to the values the report's own Cypher built before.
+import { describe, expect, it } from 'vitest';
 
-import DethernetyThreatReportModule from '../DethernetyThreatReportModule';
+import { fingerprintOf, structureSigs, type StructureSigs } from '../model-read';
+import { operationSignatures } from '../operation-adapter';
+import { reportOver, type SimModel } from './report-db';
 
-const STRUCTURE = {
+const SIGS: StructureSigs = {
   boundaryIds: ['b2', 'b1'],
   componentIds: ['c2', 'c1'],
   dataIds: ['d1'],
@@ -13,8 +16,6 @@ const STRUCTURE = {
   dataFlowIds: ['f1'],
   exposureSigs: ['e1|||c1'],
   handlesSigs: ['c1|d1'],
-};
-const ZONING = {
   bZoning: [
     { id: 'b1', zone: 'INTERNAL', planes: ['DATA'], domains: [], parent: '' },
     { id: 'b2', zone: '', planes: [], domains: ['x'], parent: 'b1' },
@@ -22,146 +23,204 @@ const ZONING = {
   cjSigs: ['c1|true<b1', 'c2|<b2'],
   dRegs: [{ id: 'd1', flags: ['GDPR'] }],
   conduitSigs: ['b1>b2|why'],
-  flowSigs: ['f1|c1>c2'],
-};
-
-/** One row of a query's answer. */
-const record = (row: Record<string, unknown>) => ({ get: (key: string) => row[key] });
-
-function moduleAnswering(answer: (query: string) => Array<Record<string, unknown>>) {
-  const session = {
-    run: async (query: string) => ({ records: answer(query).map(record) }),
-    close: async () => undefined,
-  };
-  const driver = { session: () => session };
-  const logger = { log() {}, warn() {}, error() {}, debug() {}, verbose() {} };
-  return new DethernetyThreatReportModule(driver as never, logger as never) as unknown as {
-    computeStructure(modelId: string): Promise<{ fingerprint: string; componentCount: number; boundaryCount: number }>;
-  };
-}
-
-const answers = (query: string): Array<Record<string, unknown>> => {
-  if (query.includes('exposureSigs')) return [STRUCTURE];
-  if (query.includes('bZoning')) return [ZONING];
-  return [];
+  flowEndpointSigs: ['f1|c1>c2'],
+  operationSigs: [],
+  controlSigs: [],
+  exposureScoreSigs: [],
+  componentTypeSigs: [],
+  flowClassSigs: [],
+  representsSigs: [],
 };
 
 describe('the structure fingerprint', () => {
-  it('hashes the same signatures byte-identically to before the op key when nothing declares', async () => {
-    const out = await moduleAnswering(answers).computeStructure('m');
-    expect(out).toEqual({ fingerprint: '4cbf6b1a3db28bb0', componentCount: 2, boundaryCount: 2 });
+  it('hashes the same signatures byte-identically to before the op and ct keys when nothing declares and no control is set', () => {
+    expect(fingerprintOf(SIGS)).toBe('4cbf6b1a3db28bb0');
   });
 
-  const withOperation = (rows: Array<Record<string, unknown>>) =>
-    moduleAnswering((query) => (query.includes('dethernety_operated_by') ? rows : answers(query)));
+  it('moves when a control is set on an element, or moved to another, and not for the order it was read in', () => {
+    const base = fingerprintOf(SIGS);
+    const one = fingerprintOf({ ...SIGS, controlSigs: ['c1|k1'] });
+    expect(one).not.toBe(base);
+    expect(fingerprintOf({ ...SIGS, controlSigs: ['c2|k1'] })).not.toBe(one);
+    const two = fingerprintOf({ ...SIGS, controlSigs: ['c1|k1', 'b1|k1'] });
+    expect(fingerprintOf({ ...SIGS, controlSigs: ['b1|k1', 'c1|k1'] })).toBe(two);
+    expect(two).not.toBe(one);
+  });
 
-  it('moves when an element declares, and not for what it already reads the same', async () => {
-    const base = (await moduleAnswering(answers).computeStructure('m')).fingerprint;
-    const declared = (await withOperation([{ id: 'c1', pairs: [['dethernety_operated_by', 'VENDOR']] }]).computeStructure('m')).fingerprint;
+  it('each 2.6.0 term moves it when present, and adds nothing when empty', () => {
+    const base = fingerprintOf(SIGS);
+    const terms = ['exposureScoreSigs', 'componentTypeSigs', 'flowClassSigs', 'representsSigs'] as const;
+    const moved = terms.map((k) => fingerprintOf({ ...SIGS, [k]: ['x|1'] }));
+    for (const fp of moved) expect(fp).not.toBe(base);
+    // each term is its own key: the same signature under two terms hashes apart
+    expect(new Set(moved).size).toBe(terms.length);
+  });
+
+  const withOperation = (rows: Array<{ id: string; pairs: [string, unknown][] }>) =>
+    fingerprintOf({ ...SIGS, operationSigs: operationSignatures(rows) });
+
+  it('moves when an element declares, and not for what it already reads the same', () => {
+    const base = fingerprintOf(SIGS);
+    const declared = withOperation([{ id: 'c1', pairs: [['dethernety_operated_by', 'VENDOR']] }]);
     expect(declared).not.toBe(base);
-    const same = (await withOperation([{ id: 'c1', pairs: [['dethernety_operated_by', 'VENDOR'], ['dethernety_product', '   ']] }]).computeStructure('m')).fingerprint;
-    expect(same).toBe(declared);
-    const other = (await withOperation([{ id: 'c1', pairs: [['dethernety_operated_by', 'CUSTOMER']] }]).computeStructure('m')).fingerprint;
-    expect(other).not.toBe(declared);
+    expect(withOperation([{ id: 'c1', pairs: [['dethernety_operated_by', 'VENDOR'], ['dethernety_product', '   ']] }])).toBe(declared);
+    expect(withOperation([{ id: 'c1', pairs: [['dethernety_operated_by', 'CUSTOMER']] }])).not.toBe(declared);
   });
 
-  it('a cleared value hashes as if never declared', async () => {
-    const base = (await moduleAnswering(answers).computeStructure('m')).fingerprint;
-    const cleared = (await withOperation([{ id: 'c1', pairs: [['dethernety_operated_by', ''], ['dethernety_product', '  ']] }]).computeStructure('m')).fingerprint;
-    expect(cleared).toBe(base);
+  it('a cleared value hashes as if never declared', () => {
+    expect(withOperation([{ id: 'c1', pairs: [['dethernety_operated_by', ''], ['dethernety_product', '  ']] }])).toBe(fingerprintOf(SIGS));
   });
 });
 
-describe('who runs each element, when a report is generated', () => {
-  const logger = { log() {}, warn() {}, error() {}, debug() {}, verbose() {} };
-  const GRAPH = {
-    boundaries: [{ id: 'b', name: 'B', parentBoundaryId: null, zone: null, planes: [], domains: [], conduits: [] }],
-    components: [{ id: 'c', name: 'C', type: 'process', boundaryId: 'b', crownJewel: false }],
-    flows: [],
-    dataNodes: [],
-  };
-  const RULES = {
-    operatorOf: () => ({ party: 'VENDOR', source: 'declared' }),
-    hostingOf: () => ({ party: 'CUSTOMER', source: 'undeclared' }),
-  };
+// A model whose rows give exactly the signatures the old Cypher built, worked out by hand from that Cypher.
+const MODEL: SimModel = {
+  id: 'm',
+  boundaries: [
+    { id: 'b1', root: true, zone: 'INTERNAL', planes: ['DATA'], domains: [] },
+    { id: 'b2', parents: ['b1'], domains: ['x'] },
+  ],
+  components: [
+    { id: 'c1', name: 'App', type: 'PROCESS', crownJewel: true, parents: ['b1'] },
+    { id: 'c2', name: 'DB', type: 'STORE', parents: ['b2', 'elsewhere'], classes: [{ id: 'k2' }, { id: 'k1' }] },
+  ],
+  flows: [{ id: 'f1', sources: ['c1'], targets: ['c2'], data: ['d1'] }],
+  data: [{ id: 'd1', sensitivity: 'RESTRICTED', regulatoryFlags: ['GDPR'] }],
+  handles: [['c1', 'd1'], ['f1', 'd1']],
+  conduits: [['b1', 'b2', 'why'], ['b1', 'b2', 'why']],
+  exposureSigs: { c1: ['e1|AFFIRMED|false'], c2: ['e1|AFFIRMED|false', 'e2||'] },
+};
 
-  /** A module with everything but the operation block stubbed, recording the document it writes. */
-  function generating(over: Record<string, unknown> = {}) {
-    let written: string | undefined;
-    const run = vi.fn(async (_query: string, params: { doc?: string }) => {
-      if (params.doc !== undefined) written = params.doc;
-      return { records: params.doc !== undefined ? [record({ id: 'a' })] : [] };
+describe('the signatures, from the shared read', () => {
+  async function sigsOf(model: SimModel): Promise<StructureSigs> {
+    const { module } = reportOver(model);
+    let sigs: StructureSigs | undefined;
+    await module.inReadTransaction(async (run: any, gr: any) => {
+      const rows = await gr.readGraphRows(run, model.id);
+      const { readStructure, scopeOf } = await import('../model-read');
+      sigs = structureSigs(rows, await readStructure(run, model.id, scopeOf(rows)));
     });
-    const session = { run, executeWrite: async (work: (tx: { run: typeof run }) => unknown) => work({ run }), close: async () => undefined };
-    const module = new DethernetyThreatReportModule({ session: () => session } as never, logger as never) as any;
-    Object.assign(module, {
-      computeStructure: async () => ({ fingerprint: 'f', componentCount: 1, boundaryCount: 1 }),
-      computeLedger: async () => [],
-      computeModelGraph: async () => GRAPH,
-      loadZoningEngine: async () => { throw new Error('no zoning'); },
-      loadOperationRules: async () => RULES,
-      ...over,
-    });
-    return { module, run, doc: () => JSON.parse(written ?? '{}') };
+    return sigs!;
   }
 
-  const zoningWorks = { loadZoningEngine: () => import('@dethernety/dt-core/zone-determination') };
-
-  it('freezes what was resolved into the report', async () => {
-    const { module, doc } = generating(zoningWorks);
-    await module.runAnalysis('a', 'x', 'm', {});
-    expect(doc().operation.state).toBe('resolved');
-    expect(doc().operation.elements.c.operator).toEqual({ party: 'VENDOR', source: 'declared' });
+  it('are the values the report read in Cypher', async () => {
+    const s = await sigsOf(MODEL);
+    expect(s.boundaryIds).toEqual(['b1', 'b2']);
+    expect(s.componentIds).toEqual(['c1', 'c2']);
+    expect(s.dataIds).toEqual(['d1']);
+    expect(s.dataSigs).toEqual(['d1|RESTRICTED']);
+    expect(s.dataFlowIds).toEqual(['f1']);
+    // collected DISTINCT across the model's elements
+    expect(s.exposureSigs.sort()).toEqual(['e1|AFFIRMED|false', 'e2||']);
+    expect(s.handlesSigs.sort()).toEqual(['c1|d1', 'f1|d1']);
+    // one per boundary and parent, an empty parent for a root; null planes and domains read as empty
+    expect(s.bZoning).toEqual([
+      { id: 'b1', zone: 'INTERNAL', planes: ['DATA'], domains: [], parent: '' },
+      { id: 'b2', zone: '', planes: [], domains: ['x'], parent: 'b1' },
+    ]);
+    // the crownJewel flag as Cypher's toString, a parent only from this model, one per class, `~name|type` unclassified
+    expect(s.cjSigs.sort()).toEqual(['c1|true<b1|~App|PROCESS', 'c2|<b2|k1', 'c2|<b2|k2']);
+    expect(s.dRegs).toEqual([{ id: 'd1', flags: ['GDPR'] }]);
+    expect(s.conduitSigs).toEqual(['b1>b2|why']);
+    expect(s.flowEndpointSigs).toEqual(['f1|c1>c2']);
+    expect(s.controlSigs).toEqual([]);
+    expect(s.componentTypeSigs.sort()).toEqual(['c1|PROCESS', 'c2|STORE']);
+    expect(s.exposureScoreSigs).toEqual([]);
+    expect(s.flowClassSigs).toEqual([]);
+    expect(s.representsSigs).toEqual([]);
   });
 
-  it('says unavailable when zoning failed, since the zones are an input, and still writes the report', async () => {
-    const { module, doc } = generating();
-    await module.runAnalysis('a', 'x', 'm', {});
-    expect(doc().generated).toBe(true);
-    expect(doc().operation).toEqual({ state: 'unavailable', elements: {} });
+  it('sign exposure scores and categories, flow classes with their Hidden Edge facts, and stand-ins', async () => {
+    const rich: SimModel = {
+      ...MODEL,
+      boundaries: [{ ...MODEL.boundaries[0], represented: ['m-sub'] }, MODEL.boundaries[1]],
+      components: [{ ...MODEL.components[0], represented: ['m-app'] }, MODEL.components[1]],
+      flows: [{ ...MODEL.flows[0], classes: [{ id: 'he', category: 'Hidden Edge', kind: 'credential_reuse', tier: 'high', priv: 'user' }] }],
+      exposureScores: { c1: [['e1', 7.5, 'Injection'], ['e1', 7.5, 'Injection']], c2: [['e2', null, null]] },
+    };
+    const s = await sigsOf(rich);
+    expect(s.exposureScoreSigs.sort()).toEqual(['e1|7.5|Injection', 'e2||']);
+    expect(s.flowClassSigs).toEqual(['f1|["he","Hidden Edge","credential_reuse","high","user",null,null,null]']);
+    expect(s.representsSigs.sort()).toEqual(['b1|m-sub', 'c1|m-app']);
   });
 
-  it('says unavailable when the rules cannot load, and still writes the report', async () => {
-    const { module, doc } = generating({ ...zoningWorks, loadOperationRules: async () => { throw new Error('no rules'); } });
-    await module.runAnalysis('a', 'x', 'm', {});
-    expect(doc().generated).toBe(true);
-    expect(doc().operation).toEqual({ state: 'unavailable', elements: {} });
+  it('sign each control on each element once, by the element type and id, however often it is read', async () => {
+    const guarded: SimModel = {
+      ...MODEL,
+      controls: {
+        c1: [['k1', 'MFA', null, null], ['k1', 'MFA', null, null], ['k2', 'WAF', null, null]],
+        b1: [['k1', 'MFA', null, null]],
+        d1: [['k3', 'Encryption', null, null]],
+        f1: [[null, 'No id', null, null]],
+      },
+    };
+    expect((await sigsOf(guarded)).controlSigs.sort()).toEqual([
+      'Component:c1|k1', 'Component:c1|k2', 'Data:d1|k3', 'DataFlow:f1|', 'SecurityBoundary:b1|k1',
+    ]);
   });
 
-  /** A generating module whose name query answers `name`, or fails when `name` is an Error. */
-  function named(name: unknown) {
-    const g = generating();
-    const plain = g.run.getMockImplementation()!;
-    g.run.mockImplementation(async (query: string, params: { doc?: string }) => {
-      if (query.includes('RETURN m.name AS name')) {
-        if (name instanceof Error) throw name;
-        return { records: [record({ name })] };
-      }
-      return plain(query, params);
-    });
-    return g;
-  }
+  it('a flow with several ends is signed by the min id of each, never by row order', async () => {
+    const two: SimModel = { ...MODEL, flows: [{ id: 'f1', sources: ['c2', 'c1'], targets: [] }] };
+    expect((await sigsOf(two)).flowEndpointSigs).toEqual(['f1|c1>']);
+  });
+});
 
-  it('freezes the model\'s name into the report', async () => {
-    const { module, doc } = named('Shop');
-    await module.runAnalysis('a', 'x', 'm', {});
-    expect(doc().modelName).toBe('Shop');
+describe('the fingerprint, through the module', () => {
+  it('is the same for the same model, and moves when it changes', async () => {
+    const a = await reportOver(MODEL).module.computeStructure('m');
+    expect(a).toMatchObject({ componentCount: 2, boundaryCount: 2 });
+    expect((await reportOver(MODEL).module.computeStructure('m')).fingerprint).toBe(a.fingerprint);
+    const moved: SimModel = { ...MODEL, components: [MODEL.components[0], { ...MODEL.components[1], parents: ['b1'] }] };
+    expect((await reportOver(moved).module.computeStructure('m')).fingerprint).not.toBe(a.fingerprint);
   });
 
-  it('leaves the name out when the model has none, or it cannot be read, and still writes the report', async () => {
-    for (const name of [null, '  ', new Error('boom')]) {
-      const { module, doc } = named(name);
-      await module.runAnalysis('a', 'x', 'm', {});
-      expect(doc().generated).toBe(true);
-      expect('modelName' in doc()).toBe(false);
-    }
+  it('moves when a control is assigned, and moves back when it is removed', async () => {
+    const before = (await reportOver(MODEL).module.computeStructure('m')).fingerprint;
+    const assigned: SimModel = { ...MODEL, controls: { c2: [['k1', 'Encryption at rest', null, null]] } };
+    const after = (await reportOver(assigned).module.computeStructure('m')).fingerprint;
+    expect(after).not.toBe(before);
+    expect((await reportOver({ ...MODEL, controls: { c2: [] } }).module.computeStructure('m')).fingerprint).toBe(before);
   });
 
-  it('says unavailable when the rows cannot be read', async () => {
-    const run = vi.fn(async () => { throw new Error('boom'); });
-    const module = new DethernetyThreatReportModule({ session: () => ({ run, close: async () => undefined }) } as never, logger as never) as any;
-    module.loadOperationRules = async () => RULES;
-    expect(await module.computeOperation('m', GRAPH, {})).toEqual({ state: 'unavailable', elements: {} });
-    expect(run).toHaveBeenCalledOnce();
+  it('moves when an exposure is re-scored, a component retyped, a flow re-classed, or a stand-in linked', async () => {
+    const fp = async (m: SimModel) => (await reportOver(m).module.computeStructure('m')).fingerprint;
+    const scored: SimModel = { ...MODEL, exposureScores: { c1: [['e1', 5, 'Injection']] } };
+    const before = await fp(scored);
+    expect(await fp({ ...MODEL, exposureScores: { c1: [['e1', 9.5, 'Injection']] } })).not.toBe(before);
+    expect(await fp({ ...scored, components: [{ ...MODEL.components[0], type: 'EXTERNAL_ENTITY' }, MODEL.components[1]] })).not.toBe(before);
+    expect(await fp({ ...scored, flows: [{ ...MODEL.flows[0], classes: [{ id: 'he', category: 'Hidden Edge', tier: 'low' }] }] })).not.toBe(before);
+    expect(await fp({ ...scored, flows: [{ ...MODEL.flows[0], classes: [{ id: 'he', category: 'Hidden Edge', tier: 'high' }] }] })).not.toBe(
+      await fp({ ...scored, flows: [{ ...MODEL.flows[0], classes: [{ id: 'he', category: 'Hidden Edge', tier: 'low' }] }] }),
+    );
+    expect(await fp({ ...scored, components: [{ ...MODEL.components[0], represented: ['m-app'] }, MODEL.components[1]] })).not.toBe(before);
+    expect(await fp(scored)).toBe(before);
+  });
+
+  it('is null for a model that is not there', async () => {
+    expect(await reportOver(MODEL).module.computeStructure('other')).toBeNull();
+  });
+
+  it('reads as changed, never fresh, for a model over a read cap', async () => {
+    const big: SimModel = { ...MODEL, data: Array.from({ length: 10_001 }, (_, i) => ({ id: `d${i}` })) };
+    expect((await reportOver(big).module.computeStructure('m')).fingerprint).toBe('model-too-large');
+  });
+
+  it('reads as changed for a model over the Hidden Edge flow cap, which only the fold applies', async () => {
+    const heFlows = Array.from({ length: 2_001 }, (_, i) => ({
+      id: `he${i}`, sources: [MODEL.components[0].id], targets: [MODEL.components[1].id], classes: [{ id: 'hx', category: 'Hidden Edge' }],
+    }));
+    const over: SimModel = { ...MODEL, flows: [...MODEL.flows, ...heFlows] };
+    expect((await reportOver(over).module.computeStructure('m')).fingerprint).toBe('model-too-large');
+    const at: SimModel = { ...MODEL, flows: [...MODEL.flows, ...heFlows.slice(1)] };
+    expect((await reportOver(at).module.computeStructure('m')).fingerprint).not.toBe('model-too-large');
+  });
+
+  it('runs only declared statements, in one read transaction', async () => {
+    const { module, queries } = reportOver(MODEL);
+    await module.computeStructure('m');
+    expect(queries.some((q) => q.includes('*0..'))).toBe(false);
+    const sneaky = reportOver(MODEL);
+    await expect(
+      sneaky.module.inReadTransaction(async (run: any) => run('MATCH (n) RETURN n', {})),
+    ).rejects.toThrow('refused a query the report does not declare');
   });
 });

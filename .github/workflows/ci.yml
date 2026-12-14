@@ -117,6 +117,19 @@ jobs:
       - name: dethernety-hidden-edges
         run: pnpm --filter dethernety-hidden-edges test
 
+      - name: dethernety-coverage-tools
+        run: pnpm --filter dethernety-coverage-tools test
+
+      - name: dethernety-graph-tools
+        run: pnpm --filter dethernety-graph-tools test
+
+      # The package as the platform loads it: the tarball extracted outside the package, so no package.json governs
+      # its CommonJS, and loaded from plain Node, where the engine comes in through the native dynamic import.
+      - name: dethernety-graph-tools (packaged)
+        run: |
+          pnpm --filter dethernety-graph-tools build
+          pnpm --filter dethernety-graph-tools test:package
+
       # The suites start their databases in testcontainers inside a beforeAll hook with a bounded
       # timeout. On a runner that does not have an image cached, a cold pull (the MAGE image is about
       # 1.5 GB) can outlast that hook, and every suite starting in parallel fails at once. Pulling
@@ -125,9 +138,9 @@ jobs:
       - name: Pre-pull test database images
         run: |
           set -euo pipefail
-          images=$(grep -rhoE "^(export )?const [A-Z_]*IMAGE *=[^;]*'[^']+'" apps/dt-ws/test \
+          images=$(grep -rhoE "^(export )?const [A-Z_]*IMAGE *=[^;]*'[^']+'" apps/dt-ws/test modules/dethernety-graph-tools/test \
             | grep -oE "'[^']+'$" | tr -d "'" | sort -u)
-          [ -n "$images" ] || { echo "::error::no IMAGE constants found under apps/dt-ws/test"; exit 1; }
+          [ -n "$images" ] || { echo "::error::no IMAGE constants found in the test harnesses"; exit 1; }
           for img in $images; do
             start=$(date +%s)
             for attempt in 1 2 3; do
@@ -150,6 +163,13 @@ jobs:
         env:
           TESTCONTAINERS_RYUK_DISABLED: 'true'
         run: pnpm --filter dt-ws test:e2e
+
+      # The shared model read and the graph-tools module on a real Memgraph: the read's fixtures, the read caps, the
+      # plans and the golden answers. Its harness uses the image pre-pulled above; Neo4j runs in the Neo4j leg.
+      - name: dethernety-graph-tools (end-to-end, real Memgraph)
+        env:
+          TESTCONTAINERS_RYUK_DISABLED: 'true'
+        run: pnpm --filter dethernety-graph-tools test:e2e
 
   # The one package here that is published to npm, guarded on the two ways its release can
   # silently half-happen.

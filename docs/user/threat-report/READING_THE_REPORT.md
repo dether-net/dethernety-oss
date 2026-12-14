@@ -17,7 +17,7 @@ The Threat Report turns a generated snapshot of your model into a set of focused
 
 The report is a single screen titled **Threat Report**. From top to bottom:
 
-1. **The scope banner.** Pinned above everything else. It carries model-wide caveats — a stale snapshot, missing boundaries, under-analyzed high-value elements, unclassified data — and the **Generate** / **Recreate** action. You read the caveats here *before* you read any numbers.
+1. **The scope banner.** Pinned above everything else. It carries model-wide caveats — a stale snapshot, missing boundaries, under-analyzed high-value elements, unclassified data, parts of the model the report could not read — and the **Generate** / **Recreate** action. You read the caveats here *before* you read any numbers.
 2. **The model summary line + export.** A small line reads `N components · M boundaries`, with **Export JSON** and **Export HTML** buttons on the right.
 3. **The tab strip** (a segmented control). One click switches the view below it. The tabs are:
 
@@ -33,6 +33,23 @@ The report is a single screen titled **Threat Report**. From top to bottom:
 5. **The active view.** The single scrolling region for the tab you're on.
 
 > **The Component Profile is not a tab.** It opens as an overlay dialog whenever you click an element link anywhere in the report (a finding's element, a flow, a boundary). Closing it returns you to exactly where you were. See [Moving around](#moving-around-the-report) below.
+
+### What the report left out
+
+Some modeling mistakes keep part of a model out of the diagram the report works from. The banner names each kind once, with a count. Most are warnings; two are information only, shown muted:
+
+| Banner flag (start) | Kind | What happened | What to do |
+|---|---|---|---|
+| `N data flows were left out of the model graph — each needs exactly one source and one target, two different components of this model` | Warning | A flow is missing an end, has several, connects a component to itself, or leads outside the model. The flag ends *Reachability, zones and Boundary Crossings do not include them*. Its findings stay in **Residual Risk**. | Fix the flow's ends in the model, then **Recreate**. |
+| `N elements were left out of the model graph (a missing or malformed id)` | Warning | An element's id is missing or malformed. The flag ends *Reachability, zones, who runs it and Boundary Crossings do not include them*. Its findings stay in **Residual Risk**. | Fix or re-create the element, then **Recreate**. |
+| `The model nests deeper than the 50 levels the read follows: N boundaries one level past them are left out` | Warning | Boundaries are nested more than 50 levels deep. The read stops one level past the 50: the boundaries there, and everything inside them, are left out. N counts that level only. | Flatten the nesting. |
+| `N elements sit in several boundaries` | Information | An element belongs to more than one boundary. Nothing is left out: the report places it in one of them by a fixed rule — a component in the boundary with the lowest id; a boundary under its outermost parent, then the lowest id — so crossings and zones follow that one. The flag names up to three of the elements, with "…" when there are more. | Keep each element in one boundary. |
+| `N data flows in this report do not join two different components of the model` | Warning | Only on a report generated before 2.6.0: some of its flows are missing an end or connect a component to itself. **Reachability** does not include them; **Boundary Crossings** still does. | **Recreate** the report to read the model again. |
+| `This report was generated before threat report 2.6.0` | Information | What the model read left out was not recorded, and components standing in for another model are not marked. | **Recreate** to check. |
+
+No flag means nothing was left out — not that the model is complete. A report generated before 2.6.0 recorded none of this except the last two flags, so **Recreate** it to see the others. Both exports carry the same flags; the HTML export prints them before the summary counts, with information flags muted and without the ⚠.
+
+When something was left out, a **Reachability** result that finds no route or reaches nothing says so beside it, with the counts, because the missing part may hold the route. See [Reachability](./REACHABILITY.md).
 
 ### Exporting
 
@@ -126,7 +143,7 @@ What you'll see, top to bottom:
 - **Live exposures** — outlined tiles, one per severity band that has live exposures, showing the count. A finding is **live** when it is untriaged **or** affirmed — an affirmed finding (shown with a **"Confirmed"** tag) is a reviewed-and-confirmed risk, so it still counts as live residual risk. Only the muting dispositions drop a finding from this count. Click a tile to open **Residual Risk** filtered to that band. If there are none, the view says so honestly (distinguishing "all findings dispositioned" from "nothing is modeled").
 - **Coverage** (when the coverage data is available) — tier-segregated lines (`DIRECT-prevent`, `DIRECT-detect`, `Mitigation`, `D3FEND (broad/inferred)`, `uncovered`, `soft/unmapped`). Never a percentage, never a "Covered: N". Each line links to the **Coverage & Gaps** matrix.
 - **Open / dispositioned / boundary-crossing counts** — clickable stats (`N open`, `N dispositioned`, `N boundary crossings carrying data or posture`) that deep-link into their views. Clicking `N open` opens **Residual Risk** filtered to `open only`. Warning markers ride alongside when they apply: `⚠ N stale`, `· none dispositioned yet`, and `⚠ N compensating-control claims with no control present`.
-- **Crown-jewel reachability** (when reachability is available) — for example *"2 of 5 crown jewels reachable from external entry."* Click to open **Reachability**. If no crown jewels or no external entry are modeled, it says so plainly rather than showing a flattering "0 reachable".
+- **Crown-jewel reachability** (when reachability is available) — for example *"2 of 5 crown jewels reachable from external entry."* Click to open **Reachability**. It adds `· N unreachable (no modeled flow route)` and `· N only via inferred edge` when they apply. If no crown jewels are modeled, it says so plainly rather than showing a flattering "0 reachable". If no external entry is modeled, it reads *Crown-jewel reachability from external entry: not assessed — no external entry-points are modeled (N crown jewels); pick an origin in Reachability ↗*. **Residual Risk** then notes that no finding carries the crown-jewel route mark, so a finding without the mark may still sit on a route to a crown jewel. On a model too large for the computation in your browser it reads *Crown-jewel reachability not computed — the model is too large for the in-browser computation (not "no route")*; see [Reachability](./REACHABILITY.md#not-computed-is-not-no-route).
 - **Defense-in-depth** — a separate positive line counting controls present on elements with no live exposure. It is explicitly *not* folded into any coverage measure. Data elements are left out of it, as the coverage view leaves them out: Data is off the grid, and a data item's own controls are listed beside it in [Coverage & Gaps](./UNDERSTANDING_COVERAGE.md#data-exposures-off-the-grid-but-disclosed).
 - **Top residual risks** — the ranked open findings, each row showing its severity band, name, the element it sits on, and an `⛉ uncovered` flag where no supporting control is present. Click a row to open that element's Component Profile.
 

@@ -137,9 +137,12 @@
     const boundaryById = new Map()
     for (const b of rawBoundaries) boundaryById.set(b.id, b)
 
+    // A boundary's offset sums its ancestors'. A snapshot whose parent links loop (possible in one generated before
+    // the read placed every boundary under a shallower parent) stops at the loop, read as a top-level boundary.
     const offsetCache = new Map()
+    const offsetVisiting = new Set()
     const absOffset = (id) => {
-      if (id == null) return { x: 0, y: 0 }
+      if (id == null || offsetVisiting.has(id)) return { x: 0, y: 0 }
       if (offsetCache.has(id)) return offsetCache.get(id)
       const b = boundaryById.get(id)
       if (!b) {
@@ -147,7 +150,9 @@
         offsetCache.set(id, o)
         return o
       }
+      offsetVisiting.add(id)
       const parent = absOffset(b.parentBoundaryId)
+      offsetVisiting.delete(id)
       const o = { x: parent.x + (b.positionX || 0), y: parent.y + (b.positionY || 0) }
       offsetCache.set(id, o)
       return o

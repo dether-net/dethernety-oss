@@ -41,6 +41,46 @@ export * from './dt-import/dt-import-split.js'
 export * from './dt-update/dt-update.js'
 export * from './dt-update/dt-update-split.js'
 
+// Graph tools: the client of the graph-tools module, the contract-1 answer types and the client validation, under
+// GraphTools-prefixed names. The engine itself is the pure `./graph-routes` subpath.
+export { DtGraphTools } from './dt-graph-tools/dt-graph-tools.js'
+export type { GraphToolsAvailability } from './dt-graph-tools/dt-graph-tools.js'
+export { validateAnswer as validateGraphToolsAnswer } from './dt-graph-routes/validate.js'
+export type { QueryName as GraphToolsQueryName, Validated as GraphToolsValidated } from './dt-graph-routes/validate.js'
+export type {
+  Applied as GraphToolsApplied,
+  Capped as GraphToolsCapped,
+  ChokePointsArgs as GraphToolsChokePointsArgs,
+  ChokePointsResult as GraphToolsChokePointsResult,
+  Crossing as GraphToolsCrossing,
+  Direction as GraphToolsDirection,
+  EdgeRef as GraphToolsEdgeRef,
+  ElementRef as GraphToolsElementRef,
+  BoundaryRef as GraphToolsBoundaryRef,
+  Gaps as GraphToolsGaps,
+  GraphToolsOutcome,
+  HiddenEdgeFacts as GraphToolsHiddenEdgeFacts,
+  HiddenEdgeFlow as GraphToolsHiddenEdgeFlow,
+  Hop as GraphToolsHop,
+  OriginSpec as GraphToolsOriginSpec,
+  Outcome as GraphToolsRouteOutcome,
+  ReachArgs as GraphToolsReachArgs,
+  ReachResult as GraphToolsReachResult,
+  ReadGaps as GraphToolsReadGaps,
+  RefusalCode as GraphToolsRefusalCode,
+  Route as GraphToolsRoute,
+  RouteGraph as GraphToolsRouteGraph,
+  RouteGraphBoundary as GraphToolsRouteGraphBoundary,
+  RouteGraphComponent as GraphToolsRouteGraphComponent,
+  RouteGraphFlow as GraphToolsRouteGraphFlow,
+  RoutesArgs as GraphToolsRoutesArgs,
+  RoutesResult as GraphToolsRoutesResult,
+  Sensitivity as GraphToolsSensitivity,
+  TargetSpec as GraphToolsTargetSpec,
+} from './dt-graph-routes/types.js'
+// The model read's row types, for a CommonJS consumer that loads the pure `./graph-read` subpath at run time.
+export type { GraphRows as GraphToolsGraphRows, Row as GraphToolsRow, Run as GraphToolsRun } from './dt-graph-read/reads.js'
+
 // Schema exports - use explicit imports to avoid conflicts with core-types-interface
 export {
   SCHEMA_VERSION,

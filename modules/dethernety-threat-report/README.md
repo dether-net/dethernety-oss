@@ -29,8 +29,10 @@ component.
 
 - **Backend** (`src/DethernetyThreatReportModule.ts`):
   - `getMetadata().analysisClasses` — declares the "Threat Report" analysis class.
-  - `runAnalysis(...)` — computes the report over the model and atomically `SET`s
-    the snapshot (`+ generatedAt + fingerprint`) on the `Analysis` node.
+  - `runAnalysis(...)` — reads the model in one read transaction, computes the
+    report, and atomically `SET`s the snapshot (`+ generatedAt + fingerprint`) on
+    the `Analysis` node. A read failure, or a model over a read cap, fails the run
+    before anything is written, so the previous report is kept.
   - `getAnalysisStatus(...)` — returns a static `idle` (the report is not a
     long-running run; this keeps the "Results" action enabled), whether a
     snapshot exists, and its generation time as `updatedAt`.
@@ -44,7 +46,56 @@ component.
 - **Frontend** (`frontend/`): Vite-bundled Vue; `frontend/index.js` registers the
   report component into the host `componentRegistry`. The compiled bundle must land
   at `frontend/bundle.js` (the path the platform serves it from) — the build copies
-  it there in `build:frontend`.
+  it there in `build:frontend`. The bundle carries dt-core's graph-routes engine,
+  which the Reachability view computes with in the browser.
+
+## Reading the model
+
+Since 2.6.0 the report reads a model's structure through dt-core's **shared model
+read** (`@dethernety/dt-core/graph-read`), the same read the graph tools use, and
+keys every other read by the ids it returns. All reads of a run share one read
+transaction, through a runner that refuses any statement the report and the shared
+read do not declare. Each read is capped:
+
+| Read | Cap |
+|------|-----|
+| Components | 5000 |
+| Security boundaries | 2000 (nesting followed to 50 levels) |
+| Data flows | 10000 |
+| Hidden Edge flows | 2000 |
+| Data items | 10000 |
+
+A model over a cap fails the run with "The model is too large for the threat
+report: … The previous report is kept." and its stored report reads stale.
+
+The snapshot's model graph is the read's fold: one value by a fixed rule (the
+lowest id; a boundary's parent among those one level up) where the model holds
+several, each flow kept only with exactly one
+source and one target, and the stand-in facts (`representedModelId`,
+`underStandIn`). What it leaves out is counted in `modelGraph.readGaps` and shown
+as warning flags on the scope banner and in both exports; the ledger still lists
+every element's findings. See
+[`backend.md`](../../docs/architecture/dethernety-threat-report/backend.md#reading-the-model)
+and the graph tools
+[query contract](../../docs/architecture/dethernety-graph-tools/query-contract.md#the-model-read).
+
+## Reachability: flow routes, never attack paths
+
+The Reachability view computes with dt-core's **graph-routes engine**
+(`@dethernety/dt-core/graph-routes`) over the snapshot, under a step budget, and
+keeps the report's own posture, labels and set-apart rules. Its wording rests on
+the **basis rule**: these are flow routes, never attack paths — a hop count is
+proximity, never effort or likelihood; route order is not likelihood; no route is
+never "segmented" or "safe"; a route beyond the hop cap and a computation the
+budget stopped ("not computed") are never "no route"; a choke point severs modeled
+routes only. Pick two lists the 25 shortest routes within 6 hops; parallel flows
+between two components are one hop. Crown-jewel reachability computes the threats
+on the routes to each jewel under a budget of its own: when it runs out, which
+jewels are reachable and how far still stand, and those threats read "not
+computed", never "none". See
+[Principle 6](../../docs/architecture/dethernety-threat-report/design-principles.md#principle-6--flow-routes-never-attack-paths)
+and
+[`frontend.md`](../../docs/architecture/dethernety-threat-report/frontend.md#the-reachability-engine).
 
 ## Snapshot model
 
@@ -61,6 +112,12 @@ as a vendor's. The version is not read. The Component Profile, the exposure deta
 and the HTML export show these facts, and the JSON export carries them. A report from
 before 2.2.0 asks to be recreated. See
 [`data-model.md`](../../docs/architecture/dethernety-threat-report/data-model.md#the-operation-block).
+
+A report generated before 2.6.0 has no stand-in facts and no read gaps: it marks
+no stand-in until it is recreated, and its flows that do not join two different
+components are flagged as unseen by reachability until it is regenerated. An unchanged model keeps its fingerprint across
+the upgrade, except that a model with a flow that has several sources or targets
+reads stale once; recreating the report clears it.
 
 The richer **Coverage & Gaps** facts come from the sibling
 [`dethernety-coverage-tools`](../dethernety-coverage-tools/) module (a manifest
@@ -92,6 +149,8 @@ of a grid.
 pnpm --filter dethernety-threat-report build
 ```
 
-Runs `build:ts` → `build:frontend` (vite + copy `dist/bundle.js` → `bundle.js`) →
+Runs `build:ts` → `build:frontend` (vite, whose `no-apollo-client` plugin fails the
+build on any `@apollo/` import; then `check-bundle.mjs`, which fails the build when
+the bundle lacks the graph-routes engine; then copy `dist/bundle.js` → `bundle.js`) →
 `build:package` (the shared `scripts/package-module.js`, which co-locates
 `frontend/` with the compiled backend under `dist/dethernety/dethernety-threat-report/`).

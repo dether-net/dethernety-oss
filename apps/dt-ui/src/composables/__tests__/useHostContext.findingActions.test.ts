@@ -46,7 +46,7 @@ vi.mock('@/stores/classifyDataItemStore', () => ({ useClassifyDataItemStore: () 
 vi.mock('@/services/ComponentRegistry', () => ({ componentRegistry: {} }))
 vi.mock('@/utils/dataFlowUtils', () => ({ getPageDisplayName: () => 'Analysis Results' }))
 vi.mock('@/plugins/apolloClient', () => ({ default: {} }))
-vi.mock('@dethernety/dt-core', () => ({ DtUtils: class {}, DtModel: class {}, DtClass: class {}, DtMitreAttack: class {} }))
+vi.mock('@dethernety/dt-core', () => ({ DtUtils: class {}, DtModel: class {}, DtClass: class {}, DtMitreAttack: class {}, DtGraphTools: class {} }))
 
 import { useHostContext } from '../useHostContext'
 

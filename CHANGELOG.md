@@ -42,12 +42,167 @@ Answering **push**, or pulling, clears it. See *Added*, *Changed* and *Fixed*.
   and when it links the item again, it clears an entry left from before. `/dethereal:remove` drops a
   removed data item's holding details, and the agents write a holding detail only when you state it
   in the session. See the Dethereal guide, *Threat Model Concepts*, *Holding Details*.
+- **The threat report flags what its model read left out.** In `dethernety-threat-report` 2.6.0
+  the scope banner above every view carries a warning per kind of gap: data flows left out because
+  they do not have exactly one source and one target, two different components of the model (their
+  findings stay in the ledger); elements left out for a missing or malformed id; and boundaries
+  deeper than the 50 levels the read follows, with everything inside them. Elements in several
+  boundaries get an information flag, not a warning, as nothing is lost: it names up to three of
+  them and says each is placed in one boundary by a fixed rule (a component in the boundary with
+  the lowest id; a boundary under its outermost parent, then the lowest id). The flags use the
+  report's names: Reachability, zones and Boundary Crossings do not include what was left out, nor
+  does who runs it include a left-out element; the ledger still lists every element's findings.
+  A "no modeled flow route", "reaches nothing downstream" or choke-point result in Reachability
+  says when the read left flows, elements or boundaries out, so it may be incomplete; the JSON
+  export carries that note as `reachability.readGapNote`.
+  A report generated before 2.6.0 flags apart its flows that do not join two different components
+  of the model: reachability does not see them, and regenerating the report reads the model again.
+  It also carries an information flag: what the read left out was not recorded and stand-ins are
+  not marked; **Recreate** to check.
+  Both exports now carry the banner's model-wide completeness flags: the JSON export as a top-level
+  `completenessFlags` array, the HTML exports before the summary counts, an information flag
+  without the ⚠. See the threat report's *Reading the Report*, *What the report left out*.
+- **`dethernety-graph-tools` 0.1.0: read-only graph queries over a model.** A new open-source module
+  adds four GraphQL query fields: `graphReach` (which components the origins reach, forward or
+  backward), `graphRoutes` (the k shortest routes from origins to targets), `graphChokePoints` (the
+  components every route to a target passes) and `graphToolsInfo` (the contract and the module
+  version; it reads nothing). Each answer is a JSON string of query contract 1, or a refusal in the
+  same string. The module reads the model through dt-core's shared model read in one read
+  transaction and computes with dt-core's graph-routes engine, the engine the threat report's
+  Reachability view uses. Each call is bounded: `args` up to 128 KiB, a 25 s deadline, the read's
+  caps (`model_too_large` past one), answers under 1 MiB, and one call in flight per caller
+  (`busy`). The module adds no classes and no authorization of its own. It loads the engine from
+  the platform's dt-core, and adds no fields when that dt-core has none. It is published as a
+  signed release asset with the other open-source modules. See the module's architecture docs,
+  *Graph Tools* and its *Query Contract*.
+- **dt-core: the `./graph-routes` and `./graph-read` subpaths, and `DtGraphTools`.**
+  `@dethernety/dt-core/graph-routes` is the graph-routes engine (reach, k shortest routes, choke
+  points, the `rg1` fingerprint input and the contract's answer validation), with no I/O, so it
+  runs in the browser and in Node. `@dethernety/dt-core/graph-read` is the shared read of a model's
+  structure, run through a runner the caller supplies. `DtGraphTools` calls the graph-tools fields,
+  validates every answer, and resolves to `ok`, `refused`, `module_not_loaded` or `incompatible`
+  instead of throwing when the module is absent. The package root exports the class and the
+  contract's types under `GraphTools`-prefixed names. See dt-core's *GraphQL Operations*,
+  *DtGraphTools*.
+- **dt-ui: `utils.dtGraphTools` for module bundles.** The host context gives module bundles a
+  `DtGraphTools` on the host's authenticated Apollo client, beside `dtModel`, `dtClass` and
+  `dtMitreAttack`. A bundle running on an older host finds it undefined, so it checks for it before
+  use.
 
 ### Changed
 
 - **Dethereal: the secret-file guard's documented limits.** The plugin architecture's *Residual
   risks* and *Known over-refusals* now list more of what the guard does not cover, and more of the
   harmless commands it refuses.
+- **`dethernety-threat-report` 2.6.0 reads the model through dt-core's shared model read.** The
+  report reads a model's structure with `@dethernety/dt-core/graph-read`, the read the graph tools
+  use, and keys every other read by the ids it returns; no statement walks the boundary tree with a
+  variable-length match. A run's reads share one read transaction, and the module refuses any
+  statement that neither it nor the shared read declares. Each read is capped: 5000 components,
+  2000 boundaries, 10000 data flows, 2000 Hidden Edge flows and 10000 data items. A model over a
+  cap fails the run with *The
+  model is too large for the threat report: it has more … than the report reads. The previous
+  report is kept.* Nothing is written, and the staleness check, which applies every cap including
+  the Hidden Edge flow cap, reads such a model as changed, never as fresh. The model graph takes one
+  value by a fixed rule where the model holds several (the lowest id; a boundary's parent among
+  those one level up, so a boundary whose parents were all left out is top-level while its own
+  subtree keeps its nesting, and a parent-link loop is cut at one member found by a fixed rule;
+  ties between classes with one id broken by the whole class), keeps
+  each flow only with one source and one target, records which components and boundaries stand in
+  for another model, keeps every Hidden Edge fact, and lists a handled data item
+  with no sensitivity as `UNCLASSIFIED` in a flow's `sensitivities`. What it leaves out is counted
+  in the snapshot as `modelGraph.readGaps`. The ledger and the fingerprint still keep every element
+  the read returns, so a finding on a left-out flow is still listed. A flow with several sources or
+  targets is now signed by the lowest id of each end instead of an arbitrary one. The fingerprint
+  also gains terms (see *Fixed*), so every report generated before 2.6.0 on a model with
+  components reads stale once after the upgrade; **Recreate** clears it.
+- **The threat report's Reachability runs on the graph-routes engine.** `dethernety-threat-report`
+  2.6.0 computes flow routes, choke points and the blast radius in the browser with
+  `@dethernety/dt-core/graph-routes`, the engine the graph tools answer with; the report keeps its
+  own posture, labels and set-apart rules. Its wording rests on one basis rule: these are flow
+  routes, never attack paths. Parallel flows between two components are one hop, which lists up to
+  three of them and counts the rest ("a, b, c (+2 more)"); a hop is inferred only when inferred
+  edges alone cover it. A route through a component that stands in for another model says *passes
+  through a stand-in*. A computation that runs past the in-browser step budget reads *not
+  computed*, never "no route", "no choke point" or "reaches nothing"; the Posture Summary and the
+  export say the same of crown-jewel reachability. Crown-jewel reachability has two budgets: which
+  jewels are reachable, their hop counts and shortest routes come first; the live threats and
+  risk-accepted findings on their routes, and the Residual Risk crown-jewel-route marks, run under a
+  budget of their own. When only that one runs out, the outcomes stand and the view, the Residual
+  Risk ledger and the export say the on-route findings were not computed (unknown, not "none"); the
+  JSON export carries `reachability.postureComputed` and a `postureNote`, and each `flowRoutes` row
+  an `isOrigin`. A jewel reached over an inferred edge is still labelled then, from its shortest
+  route. A jewel carries only the components of its shortest route; the minimap derives the one
+  painted route's flows (`routeFlowIds`), so no jewel holds model-sized data. **Known limit:** at
+  the read caps the on-route findings cost about 11 ms per crown jewel whose routes span the whole
+  model, so past roughly 100 such jewels they stop, after about 0.8 s, while reachability, hops and
+  routes are still shown; 50 crown jewels take about 0.6 s. A report generated before 2.6.0 has no
+  stand-in facts, so it marks no stand-in until it is recreated. See the threat report's
+  *Reachability and Flow Routes*.
+- **The threat report says what an inferred edge or a stand-in does to a reachability result.**
+  In `dethernety-threat-report` 2.6.0 a crown jewel's inferred-edge chip reads *only via inferred
+  edge (…)* when it is reached only through one; *inferred edge (…) between* when one lies between
+  the origins and the jewel, which the shortest route may not use; and *shortest route via
+  inferred edge (…)* when the on-route findings were not computed. The export uses the same words,
+  and each JSON `flowRoutes` row carries them as `inferredEdgeText`. The crown-jewel headline adds
+  *· K only via inferred edge*, and its unreachable count reads *· K unreachable (no modeled flow
+  route)* in the view, the Posture Summary and the export. A jewel's shortest route, or a pick-two
+  route, that passes a stand-in between its ends reads *passes through a stand-in* (for a jewel,
+  JSON `passesThroughStandIn`); a stand-in at either end does not count. A
+  blast-radius node that is a stand-in reads *stands in for another model*. Pick two says when its
+  routes exist only over inferred edges, a bypassed choke point reads *modeled-route choke point …
+  is bypassed by …* (was *declared choke point*), and the blast radius says it follows modeled
+  flows and accepted inferred edges. *+N more* on a hop can be focused and names every flow of the
+  hop. A Residual Risk crown-jewel mark reached only over an inferred edge reads *(only via
+  inferred edge)* (was *(via inferred edge)*).
+- **The threat report words a missing external entry one way.** In `dethernety-threat-report`
+  2.6.0, with crown jewels but no external entry-points modeled, the Reachability view, the Posture
+  Summary and the export read *Crown-jewel reachability from external entry: not assessed — no
+  external entry-points are modeled*, each with its own next step. The Residual Risk ledger now
+  says so too: no finding carries the crown-jewel route mark then.
+- **The threat report's JSON export says "not computed" on route.** In
+  `dethernety-threat-report` 2.6.0, when the on-route findings were not computed, a reachable
+  `flowRoutes` row that is not an origin carries `'not_computed'` in `worstOnRoute`,
+  `riskAcceptedOnRoute` and `staleRiskAcceptedOnRoute`, instead of `null`.
+- **The threat report's warnings read in the dark theme.** In `dethernety-threat-report` 2.6.0
+  warning text across the report is a lighter amber, readable on dark surfaces. In Reachability
+  the warning banners and inferred-edge chips take the theme's text colour; an amber left border
+  marks a warning, a dashed violet border an inferred edge, and the chips are larger. The exports
+  keep their own colours.
+- **The threat report's frontend build checks its bundle.** `vite build` refuses any `@apollo/`
+  import (the `no-apollo-client` plugin in `frontend/vite.config.mjs`), and `pnpm build:frontend`
+  then runs `frontend/check-bundle.mjs`, which fails when the bundle lacks the graph-routes engine.
+- **The threat report's tests follow the shared read and the engine.** `report-run.test.ts` runs a
+  report end to end over a fake database (model graph, Hidden Edge facts, sensitivities, data
+  handlers, ledger order, controls joined from their own read, findings and controls in id order,
+  model name, missing model, over cap, who runs each element, and a malformed flow kept out of
+  zoning and crossings and flagged), replacing `model-graph-flows.test.ts`.
+  `structure-fingerprint.test.ts` checks a golden fingerprint, that the shared read gives the
+  signatures the old statements did, and the fingerprint through the module (missing model,
+  `model-too-large`, including past the Hidden Edge flow cap, undeclared statements refused); its
+  cases for an unreadable operation read and an unreadable model name are gone, because a read
+  failure now fails the run. `cypher-aggregation-keys.test.ts` checks the two ledger reads (one
+  `OPTIONAL MATCH` each) and that no report read walks a variable-length path, and
+  `route-graph.test.ts` covers the snapshot adapter. In the frontend, `reachability.test.js`
+  tests `modeBRoutes` on the engine (outcomes, k shortest, parallel flows, order, budget, stand-ins,
+  and a dense unreachable target answered within 500 steps) in place of the removed traversal
+  helpers, the elements between an origin and a target, the modeled route shown when it is as
+  short, a jewel reached only over an inferred edge marked in the Residual Risk join, the
+  inferred-edge label without the on-route findings, `routeFlowIds`, the blast radius's *shortest
+  route via inferred edge*, and the budgets of crown-jewel reachability, its on-route findings,
+  choke points and the blast radius; `reachability-perf.test.js` holds each computation within the
+  step budget at the read caps, with a ledger and 10000 data nodes, with 250 crown jewels, and with
+  a hub fed by 5000 parallel flows and 4990 crown jewels behind it; the new
+  `exportReport-reachability.test.js` covers the export when reachability or its on-route findings
+  were not computed, and a jewel that is itself an origin; `completenessFlags.test.js` covers the
+  read-gap flags, including the elements flag naming the operation block, and
+  `exportReport.test.js` the export's `completenessFlags` and "not assessed" with no external
+  entry. In dt-core, `read.test.ts` checks that a boundary whose only parent was dropped keeps its
+  subtree's nesting. The new e2e spec `shared-read.e2e.spec.ts` proves on Memgraph and Neo4j that
+  the report signs an unchanged model as its pre-change statements did, and covers the read gaps,
+  the Hidden Edge facts and an over-cap run that keeps the previous report. The e2e suites now give the module
+  vitest's own import of dt-core's subpaths (`test/report-module.ts`); before, the module's runtime
+  import threw under vitest, and zoning and who runs each element had fallen back silently there.
 
 ### Fixed
 
@@ -55,6 +210,54 @@ Answering **push**, or pulling, clears it. See *Added*, *Changed* and *Fixed*.
   dt-core's update statistics behind it, counted a new component, data flow or data item only when
   its entry in the model files carried a local id, so a push that created one without an id
   reported `created: 0`. The element itself was always created.
+- **The threat report's pick-two routes are the shortest ones.** In `dethernety-threat-report`
+  2.6.0 **Pick two** lists the 25 shortest routes within 6 hops, ordered by hop count and then by
+  component ids. Before, it kept the first 25 its search found, so a shorter route could be
+  missing. Parallel flows no longer multiply the routes, so "N of M" falls on models that have
+  them. Ties are broken by id, never by names, so the order is the same on every machine. When
+  routes exist but the shortest is longer than the cap, the view says *Routes exist; the shortest
+  is N hops, beyond the cap of 6.* instead of reading as no route; past the counting ceiling it says
+  *N shown; more routes exist.* Choke points come from dominator trees, so they stay complete when
+  the route list is capped, and a modeled-route choke point that an inferred edge goes around is
+  named with the exact route that goes around it, instead of every inferred edge between the two.
+- **The threat report's routes leave out loops through the target.** In `dethernety-threat-report`
+  2.6.0 the elements between the origins and a crown jewel, and the inferred edges named for a
+  pick-two pair, leave out loops back through the jewel or target or into an origin. Before, an
+  inferred edge reachable only through the jewel could mark the jewel "via inferred edge" and put
+  its elements on the route. When a modeled route is as short as the shortest route, the blast
+  radius and the crown-jewel minimap show the modeled one. The blast radius now marks an inferred
+  first hop on its chip, *inferred edge (…)*, and a node whose shortest route rides an inferred
+  edge, though a longer modeled route reaches it too, reads *shortest route via inferred edge
+  (…)*.
+- **The threat report's ledger lists findings and controls in id order.** In
+  `dethernety-threat-report` 2.6.0 each element's findings and supporting controls are read
+  separately and listed by id; before, they came in the database's order. With no external entry
+  modeled, the export now says crown-jewel reachability from external entry is not assessed, and
+  the minimap stops at a loop in boundary parent links, possible in an older snapshot, instead of
+  overflowing.
+- **The threat report reads stale when a control changes.** In `dethernety-threat-report` 2.6.0
+  the staleness fingerprint signs each control on each element, so assigning, removing or moving a
+  control marks the report stale. Before, the report stayed *Fresh*, although Residual Risk, the
+  boundary crossings, the Posture Summary, the Component Profile and the structural gaps of
+  Coverage & Gaps show the controls as they were when the report was generated. Countermeasures
+  are not signed: Coverage & Gaps fetches its graded coverage live, so it is always current. A
+  model with no control gets no control term. Every report generated before 2.6.0 on a model with
+  components reads stale once after the upgrade (see the next entry); **Recreate** clears it.
+- **The threat report reads stale when a score, a type, a flow class or a stand-in changes.** In
+  `dethernety-threat-report` 2.6.0 the staleness fingerprint also signs each exposure's score and
+  category, each component's type, each flow's classes with their Hidden Edge facts (kind, tier,
+  granted privilege, proposed by, technique ids, source exposure ids), and each component or
+  boundary that stands in for another model. Each term is present only when the model has any.
+  Before, re-scoring a finding, retyping a classified component, changing a Hidden Edge fact or
+  linking a stand-in left the report *Fresh*, although the score bands, the Inferred Path set-apart
+  rule, the external entry-points, the inferred edges and their labels, and the stand-in marks read
+  them. Names and descriptions are still not signed. Every model with components gains the type
+  term, so every report generated before 2.6.0 on such a model reads stale once after the upgrade;
+  **Recreate** clears it.
+- **The threat report keeps two crown jewels with one name apart.** In `dethernety-threat-report`
+  2.6.0 the Residual Risk crown-jewel-route marks are keyed by jewel id and named in the ledger.
+  Before, they were keyed by name, so two crown jewels with one name shared one mark, and one
+  jewel's *only via inferred edge* could stand for both.
 
 ## [0.20.0] - 2026-12-11
 

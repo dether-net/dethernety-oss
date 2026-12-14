@@ -165,7 +165,7 @@ Modules define the configuration forms you see in the UI:
 
 ## Included Modules
 
-The OSS distribution ships with four modules. Only the first contributes classes to the pickers; the other three supply framework data, a report, and the coverage facts that report reads.
+The OSS distribution ships with six modules. Dethernety General provides the classes you classify elements with, and Dethernety Hidden Edges adds four data flow classes for recorded inferred attack paths; the other four supply framework data, a report, the coverage facts that report reads, and graph queries.
 
 | Module | Identifier | Contributes |
 |--------|-----------|-------------|
@@ -173,6 +173,8 @@ The OSS distribution ships with four modules. Only the first contributes classes
 | **MITRE Frameworks** | `mitre-frameworks` | Pre-loaded ATT&CK, ATLAS and D3FEND data |
 | **Dethernety Threat Report** | `dethernety-threat-report` | The **Threat Report** analysis type and the report it renders |
 | **Dethernety Coverage Tools** | `dethernety-coverage-tools` | The graded MITRE coverage facts the Threat Report's **Coverage & Gaps** matrix reads |
+| **Dethernety Hidden Edges** | `dethernety-hidden-edges` | Proposed inferred attack paths for review, and the four **Hidden Edge** data flow classes an accepted one is recorded with |
+| **Dethernety Graph Tools** | `dethernety-graph-tools` | Read-only graph queries over a model — reach, shortest routes and choke points — for API clients and other modules |
 
 The **identifier** is the name the platform uses, and the name to quote when asking an operator whether something is installed. A module that provides classes also appears under it on the **Module** facet chips in the **Browse classes** drawer.
 
@@ -208,6 +210,12 @@ See [Threat Report](threat-report/README.md) for how to read and export one.
 A backend-only module with **no user interface of its own**. It computes the graded, element-scoped MITRE coverage facts that the Threat Report's **Coverage & Gaps** matrix is built from — for each exposure, which attack techniques it exposes and how strongly each is countered by the controls covering that element.
 
 It is a **dependency of the Threat Report**, not an alternative to it. If it is not deployed, the **Coverage & Gaps** tab still appears, but instead of a matrix it says the coverage facts are unavailable and names the missing module. The rest of the report is unaffected, and no empty or all-green grid is ever shown in place of the missing data.
+
+### Dethernety Hidden Edges
+Proposes **hidden edges**: attack paths a model does not show but its own exposures make plausible, such as a credential held at one component that another accepts. It only proposes; you review the candidates in a reviewing client such as Dethereal, and an accepted one is recorded as a data flow of one of the module's four **Hidden Edge** classes. See [Reviewing Hidden Edges](dethereal/HIDDEN_EDGES.md).
+
+### Dethernety Graph Tools
+A backend-only module with **no user interface of its own**. It answers three read-only questions about one model as API queries: which components can be reached from a set of origins, the shortest routes between origins and targets, and the components every route to a target passes. Like the Threat Report's Reachability view, which computes with the same engine, it traces flow routes, not attack paths. It is for API clients and other modules; nothing in a stock deployment's interface calls it.
 
 ## Building Custom Modules
 

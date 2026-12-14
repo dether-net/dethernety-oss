@@ -376,7 +376,7 @@
     padding: 0.3rem 0.6rem;
     border-radius: 4px;
   }
-  .trd-flag--warning { color: #8a5a00; background: rgba(199, 119, 0, 0.1); }
+  .trd-flag--warning { color: #e8a838; background: rgba(199, 119, 0, 0.1); }
   .trd-flag--error { color: #a02020; background: rgba(192, 57, 43, 0.1); }
 
   .trd-cross-body { display: flex; gap: 1rem; align-items: flex-start; flex-wrap: wrap; }
@@ -407,7 +407,7 @@
   }
   .trd-muted { opacity: 0.65; }
   .trd-caveat { font-size: 0.74rem; opacity: 0.62; margin: 0 0 0.9rem; line-height: 1.5; }
-  .trd-key-weaken { color: #8a5a00; white-space: nowrap; }
+  .trd-key-weaken { color: #e8a838; white-space: nowrap; }
   .trd-key-harden { color: #4a6a55; white-space: nowrap; }
   .trd-empty { opacity: 0.7; }
 
@@ -440,7 +440,7 @@
   .trd-flow-name:hover { text-decoration-style: solid; color: #00b8d4; }
   .trd-flow-name:focus-visible { outline: 2px solid #00b8d4; outline-offset: 1px; }
   /* Posture markers are muted CONTEXT, not a red/green per-row verdict. */
-  .trd-flow-expo { font-size: 0.74rem; color: #8a5a00; }
+  .trd-flow-expo { font-size: 0.74rem; color: #e8a838; }
   .trd-flow-ctrl { font-size: 0.74rem; color: #4a6a55; }
   .trd-flow-hint { font-size: 0.7rem; opacity: 0; margin-left: auto; transition: opacity 0.1s; }
 
@@ -484,7 +484,7 @@
   button.trd-bname { font-size: 0.82rem; }
   /* Weakening/hardening are muted context tones — NOT a saturated red/green
      stoplight pair on the same row. The ⚠/✓ glyphs + labels carry the meaning. */
-  .trd-weaken { font-size: 0.74rem; color: #8a5a00; }
+  .trd-weaken { font-size: 0.74rem; color: #e8a838; }
   .trd-harden { font-size: 0.74rem; color: #4a6a55; }
   .trd-context-tag { font-size: 0.7rem; opacity: 0.55; font-style: italic; }
 
@@ -495,7 +495,7 @@
   /* ── declared-zone policy surface ──────────────────────────────────────── */
   /* Summary counts — muted tones, not a scorecard. */
   .trd-count-violation { color: #a02020; }
-  .trd-count-warning { color: #8a5a00; }
+  .trd-count-warning { color: #e8a838; }
 
   /* Zone chips — an ordinal EXPOSURE ramp blue→violet; VENDOR off-gradient warm +
      dashed; UNTRUSTED cool. Outlined, low-saturation; a position marker, no green. */
@@ -529,13 +529,13 @@
     padding: 0 5px; border-radius: 3px; white-space: nowrap;
   }
   .trd-verdict-word--violation, .trd-verdict-word--error { color: #a02020; background: rgba(192, 57, 43, 0.1); }
-  .trd-verdict-word--warning { color: #8a5a00; background: rgba(199, 119, 0, 0.1); }
+  .trd-verdict-word--warning { color: #e8a838; background: rgba(199, 119, 0, 0.1); }
   .trd-verdict-word--advisory { color: #5f6a6a; background: rgba(127, 127, 127, 0.12); }
   .trd-conduit-token { font-size: 0.68rem; color: #a02020; }
 
   /* Left accent bar on non-clean rows only (allowed rows keep the neutral border). */
   .trd-flow--violation { border-left: 3px solid #a02020; }
-  .trd-flow--warning { border-left: 3px solid #8a5a00; }
+  .trd-flow--warning { border-left: 3px solid #e8a838; }
   .trd-flow--advisory { border-left: 3px solid rgba(127, 127, 127, 0.55); }
 
   /* Conduit-error surface — a declared channel that authorizes an illegal crossing. */
@@ -544,8 +544,8 @@
   .trd-conduiterr { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; font-size: 0.76rem; margin: 0.35rem 0; }
   .trd-conduiterr-detail { opacity: 0.7; font-size: 0.72rem; flex-basis: 100%; }
   .trd-qual { display: inline-block; border: 1px solid currentColor; border-radius: 10px; padding: 0 7px; font-size: 0.66rem; }
-  .trd-qual--dead { color: #8a5a00; }
-  .trd-qual--unreviewable { color: #8a5a00; }
+  .trd-qual--dead { color: #e8a838; }
+  .trd-qual--unreviewable { color: #e8a838; }
 
   /* Zone legend — collapsed, informational. */
   .trd-zone-legend { margin: 0 0 0.8rem; }

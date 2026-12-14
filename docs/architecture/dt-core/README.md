@@ -6,6 +6,7 @@
 - [Architecture](#architecture)
 - [Core Responsibilities](#core-responsibilities)
 - [Package Structure](#package-structure)
+- [Graph Subpaths](#graph-subpaths)
 - [Consumers](#consumers)
 - [Related Documentation](#related-documentation)
 
@@ -98,6 +99,7 @@ Each domain area has a dedicated class:
 | `DtIssue` | Issue tracking |
 | `DtExport` | Model serialization to JSON |
 | `DtImport` | Model deserialization from JSON |
+| `DtGraphTools` | Reach, routes and choke points over a model, answered by the graph-tools module; validates every answer and resolves to a status union |
 
 ### 3. Infrastructure Patterns
 
@@ -168,11 +170,38 @@ dt-core/src/
 ├── dt-mitredefend/
 │   ├── dt-mitredefend.ts
 │   └── dt-mitredefend-gql.ts
+├── dt-graph-routes/              # Pure graph-routes engine (no I/O), subpath ./graph-routes
+├── dt-graph-read/               # Shared model read (caller-supplied runner), subpath ./graph-read
+├── dt-graph-tools/
+│   ├── dt-graph-tools.ts        # DtGraphTools, the client of the graph-tools queries
+│   └── dt-graph-tools-gql.ts
 ├── dt-export/
 │   └── dt-export.ts
 └── dt-import/
     └── dt-import.ts
 ```
+
+---
+
+## Graph Subpaths
+
+Two parts of dt-core are published as their own subpaths in `package.json` `exports`, as `./zone-determination` is. Neither carries Apollo or a database driver, so a consumer can load one without the package root:
+
+| Subpath | Source | What it is |
+|---------|--------|------------|
+| `@dethernety/dt-core/graph-routes` | `src/dt-graph-routes/` | The **graph-routes engine**: reach, the k shortest routes and choke points over one model's structure (`RouteGraph`), with budgets, the `rg1` fingerprint input and the query contract's client validation (`validateAnswer`). No I/O, no Apollo, no crypto, so it runs unchanged in the browser and in Node |
+| `@dethernety/dt-core/graph-read` | `src/dt-graph-read/` | The **shared model read**: `readRouteGraph(run, modelId, opts)` reads one model's structure and folds it into a `RouteGraph`, with an exposure count per crown jewel. The caller supplies the runner, so the subpath has no driver; the runner runs only the Cypher in `GRAPH_READS`. Every read is capped (`READ_CAPS`): over a cap it throws `ReadCapExceeded`, and past its deadline `ReadDeadlineExceeded` |
+
+Both are ES modules. A CommonJS consumer, such as a backend module, loads them with a native dynamic `import()` at run time.
+
+**Consumers:**
+
+- The [graph-tools module](../dethernety-graph-tools/README.md) loads both from the platform's dt-core at run time and answers the query contract with them.
+- The [threat report](../dethernety-threat-report/README.md) reads the model through `./graph-read` in its backend, and bundles `./graph-routes` into its frontend `bundle.js` at build time for the Reachability view.
+
+The engine's rules (the read's caps and fold, routes, outcomes, choke points, the fingerprint) are specified once, in the graph-tools [query contract](../dethernety-graph-tools/query-contract.md).
+
+**On the package root.** The root exports `DtGraphTools`, and the contract's types and validation under `GraphTools`-prefixed names (`GraphToolsRoutesResult`, `GraphToolsOutcome`, `validateGraphToolsAnswer`, and so on). It also exports the read's row types (`GraphToolsGraphRows`, `GraphToolsRow`, `GraphToolsRun`) for a CommonJS consumer that loads `./graph-read` at run time. The engine functions are only on `./graph-routes`.
 
 ---
 
@@ -242,6 +271,7 @@ const result = await dtImport.importModel(data, { folderId })
 | [DOMAIN_MODEL.md](./DOMAIN_MODEL.md) | Core interfaces and entity relationships |
 | [DATA_ACCESS_LAYER.md](./DATA_ACCESS_LAYER.md) | DtUtils patterns (retry, mutex, deduplication) and boundary zoning write utilities |
 | [ZONE_DETERMINATION.md](./ZONE_DETERMINATION.md) | Pure boundary trust-tier + coherence-findings engine |
+| [Graph Tools](../dethernety-graph-tools/README.md) | The module the `./graph-routes` and `./graph-read` subpaths and `DtGraphTools` serve |
 | [GRAPHQL_OPERATIONS.md](./GRAPHQL_OPERATIONS.md) | Domain classes and method signatures |
 | [IMPORT_EXPORT.md](./IMPORT_EXPORT.md) | Model serialization, ID mapping, and zoning/conduit threading |
 | [Architecture Overview](../README.md) | Overall platform architecture |

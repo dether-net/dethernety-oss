@@ -9,7 +9,7 @@ The Threat Report renders over a single **persisted snapshot document** that is 
 - [The two data sources](#the-two-data-sources) — the persisted snapshot vs. the live coverage facts, and how they relate.
 - [SnapshotDoc](#snapshotdoc) — the top-level persisted document, including its empty-state form.
 - [The ledger](#the-ledger) — elements, findings, and supporting controls (`LedgerElement` / `LedgerFinding` / `LedgerControl`).
-- [The model graph](#the-model-graph) — positional boundaries, components, flows, and data nodes, including each boundary's declared trust-zoning.
+- [The model graph](#the-model-graph) — positional boundaries, components, flows, and data nodes, including each boundary's declared trust-zoning, the stand-in facts, and the [read gaps](#read-gaps).
 - [Hidden-edge flows and set-apart findings](#hidden-edge-flows-and-set-apart-findings) — how the snapshot marks an inferred attack path, and which findings stay out of every total.
 - [The zoning block](#the-zoning-block) — the computed per-boundary declared effective zones and advisory zoning findings.
 - [The operation block](#the-operation-block) — who runs each component and boundary, resolved and frozen at generate time.
@@ -64,11 +64,11 @@ The top-level persisted document. It is serialized to a JSON string and stored o
 |---|---|---|
 | `generated` | `boolean` | `true` for a real snapshot; `false` is the empty-state signal (see below). |
 | `modelId` | `string?` | The model the snapshot was computed over (the analysis scope). |
-| `modelName` | `string?` | The model's name when the snapshot was generated, read from the `Model` node and frozen with the snapshot; the export prints it on the cover. Not part of the [fingerprint](#the-fingerprint-and-staleness-contract), so renaming the model does not make a report stale. Absent on a snapshot from before 2.3.0, when the name is blank, and when the read fails (the snapshot is still written); the export then shows the model id. |
+| `modelName` | `string?` | The model's name when the snapshot was generated, read from the `Model` node and frozen with the snapshot; the export prints it on the cover. Not part of the [fingerprint](#the-fingerprint-and-staleness-contract), so renaming the model does not make a report stale. Absent on a snapshot from before 2.3.0 and when the name is blank; the export then shows the model id. The name is read in the run's one read transaction, so since 2.6.0 a failed read fails the run rather than leaving the name out. |
 | `generatedAt` | `string?` | ISO timestamp of when the snapshot was generated. |
 | `fingerprint` | `string?` | The structural digest captured at generate time. See [the fingerprint contract](#the-fingerprint-and-staleness-contract). |
-| `componentCount` | `number?` | Count of components discovered at generate time. |
-| `boundaryCount` | `number?` | Count of security boundaries discovered at generate time. |
+| `componentCount` | `number?` | Count of components the model read returned at generate time. |
+| `boundaryCount` | `number?` | Count of security boundaries the model read returned at generate time. |
 | `ledger` | `LedgerElement[]?` | The residual-risk ledger — every element with its findings and supporting controls. See [the ledger](#the-ledger). |
 | `modelGraph` | `ModelGraph?` | The positional model graph — boundaries, components, flows, and data nodes. See [the model graph](#the-model-graph). |
 | `zoning` | `{ findings: ZoningFinding[]; effectiveZones: Record<boundaryId, EffectiveZone>; hiddenEdgeFlowsSetApart?: number }?` | The computed trust-zoning block — per-boundary **declared effective zones**, advisory zoning findings, and the count of hidden-edge flows left out of the zoning input. See [the zoning block](#the-zoning-block). Absent on snapshots generated before this field existed (the frontend defaults it). |
@@ -99,8 +99,8 @@ One model element with its findings and supporting controls.
 | `id` | `string` | Element id. Matches the corresponding `modelGraph` element id and the `handledBy` references. |
 | `name` | `string` | Display name (empty string when unnamed). |
 | `type` | `'Component' \| 'DataFlow' \| 'SecurityBoundary' \| 'Data'` | Which kind of element this is, derived from the node's label. |
-| `findings` | `LedgerFinding[]` | The element's findings (exposures). Empty when the element has none. |
-| `supportingControls` | `LedgerControl[]` | Controls attached to this element. Context only — never a coverage claim. |
+| `findings` | `LedgerFinding[]` | The element's findings (exposures), in id order. Empty when the element has none. |
+| `supportingControls` | `LedgerControl[]` | Controls attached to this element, in id order; read apart from the findings and joined by element. Context only — never a coverage claim. |
 
 All four element kinds are first-class ledger entries. `Data` elements appear here with their own findings and the controls applied to them (their exposures are not duplicated into the model graph's data nodes); the model graph contributes only the sensitivity and handling topology the ledger does not carry.
 
@@ -163,14 +163,17 @@ A control attached to an element. Shown as muted "controls present" context. It 
 
 ## The model graph
 
-The model graph (`SnapshotDoc.modelGraph`) is the positional, structural view captured at generate time — the same as-of-generation model as the ledger. It reproduces the hand-laid canvas layout for the minimap and supplies the structural input for the Boundary Crossings engine. Both are computed by pure functions over this graph joined with the ledger, so no separate posture query is needed: the ledger already carries each element's findings and supporting controls, reused for on-flow and crossed-boundary posture.
+The model graph (`SnapshotDoc.modelGraph`) is the positional, structural view captured at generate time — the same as-of-generation model as the ledger, read in the same transaction. It reproduces the hand-laid canvas layout for the minimap and supplies the structural input for the Boundary Crossings engine, zoning, the operation block and Reachability. These are computed by pure functions over this graph joined with the ledger, so no separate posture query is needed: the ledger already carries each element's findings and supporting controls, reused for on-flow and crossed-boundary posture.
+
+Its structure is the **fold** of dt-core's shared model read (see [backend.md](./backend.md#the-model-graph)): where the model holds several values, one is kept by a fixed rule (the min id), never by row order; a flow is kept only with exactly one source and one target; and what is left out is counted in `readGaps`. Every list is in id order.
 
 ```
 ModelGraph
 ├── boundaries : ModelGraphBoundary[]
 ├── components : ModelGraphComponent[]
 ├── flows      : ModelGraphFlow[]
-└── dataNodes  : ModelGraphDataNode[]
+├── dataNodes  : ModelGraphDataNode[]
+└── readGaps   : ReadGaps   (absent before 2.6.0, read as none)
 ```
 
 ### ModelGraphBoundary
@@ -185,7 +188,8 @@ A security boundary with its canvas geometry, nesting parent, and declared trust
 | `positionY` | `number \| null` | Parent-relative Y position on the canvas. |
 | `width` | `number \| null` | Boundary width. |
 | `height` | `number \| null` | Boundary height. |
-| `parentBoundaryId` | `string \| null` | The enclosing boundary, or `null` for a top-level boundary. |
+| `parentBoundaryId` | `string \| null` | The enclosing boundary, or `null` for a top-level boundary. With several parents, the min-id parent among those exactly one level up, with levels counted over kept links only, from the model's top-level boundaries and then from boundaries whose parents the read all left out (malformed id): the outermost parent, then the lowest id. A boundary whose parents were all left out is top-level, while its own subtree keeps its nesting. Last, the parent-link loops neither reaches: each loop none of whose members has a parent outside it is cut at its lowest-id member, which is top-level, and levels are counted from those members together. The rest of each loop and what lies under it, other loops included, keep their nesting. A boundary with several parents is counted in `readGaps.multiParent`. |
+| `representedModelId` | `string \| null` | The model this boundary stands in for (min id when several), or `null`. Absent before 2.6.0, read as `null`. |
 | `zone` | `string \| null` | The boundary's **declared** trust zone — one of `UNTRUSTED`, `PUBLIC`, `EXPOSED`, `INTERNAL`, `RESTRICTED`, `VENDOR`. **`null` means the zone is not declared here and is inherited** from the nearest ancestor that declares one (this is the raw declaration, not the resolved effective zone — see [the zoning block](#the-zoning-block)). |
 | `planes` | `string[]` | The boundary's declared operational planes (`WORKLOAD`, `MANAGEMENT`). Empty when untagged. |
 | `domains` | `string[]` | The boundary's declared business-domain tags (free text). Empty when untagged. |
@@ -208,8 +212,12 @@ A component with its canvas geometry, data-flow-diagram type, parent boundary, a
 | `positionY` | `number \| null` | Parent-relative Y position. |
 | `width` | `number \| null` | Component width. |
 | `height` | `number \| null` | Component height. |
-| `boundaryId` | `string \| null` | The boundary the component belongs to, or `null` for an orphan with no parent boundary. |
+| `boundaryId` | `string \| null` | The boundary the component belongs to, or `null` for an orphan with no parent boundary. With several parents in this model, the min-id one; the component is then counted in `readGaps.multiParent`. |
 | `crownJewel` | `boolean` | `true` when the component is flagged as a crown jewel (a high-value asset). Normalized so only an explicit true value is `true`. |
+| `representedModelId` | `string \| null` | The model this component stands in for (min id when several), or `null`. Absent before 2.6.0, read as `null`. |
+| `underStandIn` | `boolean` | `true` when any parent boundary is, or sits under, a boundary that stands in for another model. Absent before 2.6.0, read as `false`. |
+
+A component with a `representedModelId`, or with `underStandIn`, is a **stand-in**: Reachability says a route through it "passes through a stand-in", because what lies inside the represented model is not traversed.
 
 ### ModelGraphFlow
 
@@ -219,19 +227,21 @@ A flow rendered as a component-to-component edge, with the data sensitivities it
 |---|---|---|
 | `id` | `string` | Flow id (matches the ledger element id). |
 | `name` | `string` | Display name. |
-| `sourceId` | `string \| null` | Source component id, or `null` if unresolved. |
-| `targetId` | `string \| null` | Target component id, or `null` if unresolved. |
-| `sensitivities` | `string[]` | The sensitivity levels carried on the flow, with nulls dropped. |
+| `sourceId` | `string` | Source component id. |
+| `targetId` | `string` | Target component id, different from `sourceId`. |
+| `sensitivities` | `string[]` | The sensitivity levels of the Data the flow handles, each once, in the order `PUBLIC`, `INTERNAL`, `CONFIDENTIAL`, `RESTRICTED`, `UNCLASSIFIED`. A handled Data whose level is null or unknown is listed as `UNCLASSIFIED`. (Before 2.6.0, null levels were dropped instead.) |
 | `dataItemCount` | `number` | Total count of data items carried by the flow. |
 | `hiddenEdge` | `HiddenEdgeFacts \| null` | Set when the flow's class is in the category `Hidden Edge`: the flow is an inferred attack path an operator accepted, not a declared flow. `null` on an ordinary flow. See [Hidden-edge flows and set-apart findings](#hidden-edge-flows-and-set-apart-findings). |
 
-**The count/sensitivity distinction matters.** `dataItemCount` and `sensitivities` together encode three states the Boundary Crossings engine treats differently:
+**A flow is in the model graph only when it is well-formed:** exactly one source and one target, two different components of this model. Any other flow is left out and counted in `readGaps.droppedFlows`; its findings stay in the ledger.
 
-| `dataItemCount` | `sensitivities` | Meaning |
+**The count/sensitivity distinction matters.** `dataItemCount` and the highest *known* level in `sensitivities` together encode three states the Boundary Crossings engine treats differently:
+
+| `dataItemCount` | Known level in `sensitivities` | Meaning |
 |---|---|---|
-| `0` | `[]` | No data in motion on this flow. |
-| `> 0` | non-empty | Classified data in motion. |
-| `> 0` | `[]` | Data in motion, but **unclassified** — carried data exists, none of it carries a sensitivity. |
+| `0` | none | No data in motion on this flow. |
+| `> 0` | at least one | Classified data in motion. |
+| `> 0` | none (`[]`, or only `UNCLASSIFIED`) | Data in motion, but **unclassified** — carried data exists, none of it carries a sensitivity. |
 
 The third row is distinct from the first: it is data moving across a boundary that nobody has classified, which the engine treats as a signal rather than as "no data".
 
@@ -246,7 +256,24 @@ A `Data` node with its author-asserted sensitivity and the elements that handle 
 | `sensitivity` | `string \| null` | The author-asserted sensitivity level. **`null` means unclassified** — never coerced to a level, and not the same as the lowest level. |
 | `handledBy` | `string[]` | Ids of the elements (components, flows, or boundaries) that handle this data. |
 
-**`handledBy` powers the Component Profile's data relations in both directions.** The frontend reverse-indexes `handledBy` so that, per element, it can list the data that element handles; and for each handled data id it joins back to that data's own ledger entry for the data's findings. That entry's `supportingControls` are the controls applied to the data node itself; they are not credited to the elements that handle it, nor are the handlers' controls credited to the data. Reading the field forward gives "which elements handle this data"; reverse-indexing it gives "which data does this element handle".
+**`handledBy` powers the Component Profile's data relations in both directions.** The frontend reverse-indexes `handledBy` so that, per element, it can list the data that element handles; and for each handled data id it joins back to that data's own ledger entry for the data's findings. That entry's `supportingControls` are the controls applied to the data node itself; they are not credited to the elements that handle it, nor are the handlers' controls credited to the data. Reading the field forward gives "which elements handle this data"; reverse-indexing it gives "which data does this element handle". Only elements in the model graph are listed.
+
+### Read gaps
+
+`modelGraph.readGaps` counts what the model read left out of the model graph, so every surface can say so instead of presenting a partial graph as the whole model. Its shape is dt-core's `ReadGaps` (the [query contract's *Gaps*](../dethernety-graph-tools/query-contract.md#gaps) defines the same counts):
+
+| Field | Type | Meaning |
+|---|---|---|
+| `droppedFlows` | `number` | Flows left out because they do not have exactly one source and one target, two different components of this model (dangling, out of the model, several ends, or a self-loop). |
+| `droppedElements` | `number` | Components, boundaries and flows left out because they have no id, or an id outside `^[A-Za-z0-9_-]{1,128}$`. |
+| `boundaryDepthCut` | `number` | Boundaries first seen deeper than the 50 levels the read follows. They, and everything inside them, are not read. |
+| `multiParent` | `string[]` | Ids of components and boundaries with several parents in this model, sorted. Each keeps one parent by a fixed rule (a component: the boundary with the lowest id; a boundary: its outermost parent, then the lowest id), so crossings and zones follow that one. |
+
+Zero everywhere means nothing was left out, never that the model is complete. The frontend turns each non-zero kind into a flag on the scope banner (a warning; for elements in several boundaries, information, as nothing is lost) and in both exports (`readGapFlags`, see [frontend.md](./frontend.md#the-scope-and-completeness-banner)). The ledger and the fingerprint are built from every element the read returned, so an element counted here still has its findings listed.
+
+### Snapshots from before 2.6.0
+
+A snapshot generated before 2.6.0 has no `representedModelId`, `underStandIn` or `readGaps`. The frontend reads it through `routeGraphOf` ([`src/route-graph.ts`](../../../modules/dethernety-threat-report/src/route-graph.ts)) with the same rules where it can: a missing `representedModelId` is `null` and a missing `underStandIn` is `false` — so stand-ins under-report until the report is regenerated — and missing read gaps are none. A flow in such a snapshot whose ends are not two different components of the snapshot is left out of reachability, as the shared read would have done. `readGapFlags` flags such flows apart, as `read-unroutable-flows` (the dropped flows `completenessOf` counts beyond those the snapshot recorded): reachability does not see them, the boundary crossings still read them, and regenerating the report reads the model again. On such a snapshot with components, `readGapFlags` also adds the information flag `read-gaps-unrecorded`: what the read left out was not recorded, and stand-ins are not marked.
 
 ---
 
@@ -256,15 +283,18 @@ A **hidden edge** is an inferred attack path an operator accepted, recorded in t
 
 ### HiddenEdgeFacts
 
-`ModelGraphFlow.hiddenEdge` is decided by the flow's **class category alone** at generate time, and carries what the edge records about itself on its class relation, so a route through it can be explained:
+`ModelGraphFlow.hiddenEdge` is decided by the flow's **class category alone** at generate time: a flow with any class in the category `Hidden Edge` is a hidden edge. It carries what the edge records about itself on the relation to its min-id Hidden Edge class, so a route through it can be explained. The shape is dt-core's `HiddenEdgeFacts`; the shared read keeps every fact:
 
 | Field | Type | Meaning |
 |---|---|---|
 | `kind` | `string \| null` | The edge's `hidden_edge_kind` (`remote-service`, `credential-reuse`, `credential-capture`, `host-escape`) |
 | `tier` | `string \| null` | The edge's `tier`: how firmly the model's facts supported it when it was proposed (`high`, `medium`, `low`) |
 | `grantedPrivilege` | `string \| null` | The edge's `granted_privilege`: what an attacker holds at its target (`none`, `user`, `admin`, `system`) |
+| `proposedBy` | `string \| null` | The edge's `proposed_by` |
+| `techniqueIds` | `string[]` | The edge's `technique_ids`: ATT&CK technique ids (sub-technique ids included), at most 10 |
+| `sourceExposureIds` | `string[]` | The edge's `source_exposure_ids`: the exposures it was inferred from, at most 50 |
 
-Each field is `null` when the edge does not record it (a blank value counts as not recorded). The frontend reads any truthy `hiddenEdge` as a hidden edge, so a snapshot that holds `hiddenEdge: true` is still read as one, with no facts to show. A snapshot generated before the field existed has no `hiddenEdge` on any flow, so every flow in it reads as ordinary until the report is regenerated.
+`kind`, `tier`, `grantedPrivilege` and `proposedBy` are `null` when the edge does not record them or the value does not match `^[a-z0-9-]{1,32}$`; the id lists keep only entries that match their pattern (the rules are in the [query contract, *The model read*](../dethernety-graph-tools/query-contract.md#the-model-read)). The frontend reads any truthy `hiddenEdge` as a hidden edge, so a snapshot that holds `hiddenEdge: true`, or only the first three facts, is still read as one, with the missing facts as `null` or empty. A snapshot generated before the field existed has no `hiddenEdge` on any flow, so every flow in it reads as ordinary until the report is regenerated.
 
 ### The set-apart rule
 
@@ -425,6 +455,13 @@ The digest is computed in the module (sorted ids, hashed) so it is independent o
 - **Handling edges** — each element-handles-data relationship, so re-wiring which element handles a data element flips the fingerprint.
 - **Zoning inputs** — every input the zoning engine reads: each boundary's `zone` / `planes` / `domains` and its nesting parent, each component's `crownJewel` flag, containing boundary and class (for an unclassified component, its name and type), each data element's regulatory flags, each declared conduit edge, and each flow's endpoints. Re-zoning, re-tagging, re-classifying a component (or renaming or retyping an unclassified one), re-parenting, or re-wiring the model therefore flips the fingerprint, so a re-computed zoning block never reads "fresh" against a changed model.
 - **Operation signatures (conditional)** — the `op` key, present only when at least one element declares an operator or a product. See below.
+- **Control signatures (conditional)** — the `ct` key, present only when at least one element has a control: one `ElementType:elementId|controlId` signature per control on each boundary, component, data flow, and data element (the element keyed as the ledger keys it), from the `SUPPORTS` edges the ledger's controls read returns. A pair is signed once, however many `SUPPORTS` edges join it, and the list is sorted. Assigning, removing, or moving a control therefore flips the fingerprint. Control names, types, and categories are not signed, as element and finding names are not. Countermeasures are not in the term: the snapshot stores none, and the [graded coverage payload](#the-two-data-sources) is fetched live, so it is always current.
+- **Exposure scores (conditional, since 2.6.0)** — the `xs` key, present only when the model has an exposure: one `exposureId|score|category` signature per exposure. The score bands and the Inferred Path set-apart rule read them, so re-scoring or re-categorising a finding flips the fingerprint.
+- **Component types (conditional, since 2.6.0)** — the `ty` key, present when the model has a component: one `componentId|type` signature per component. The DFD type decides which components are external entry-points, the origins of crown-jewel reachability. Before 2.6.0 only an unclassified component's type was signed.
+- **Flow classes (conditional, since 2.6.0)** — the `fc` key, present only when a flow has a class: one `flowId|<class tuple>` signature per class of each flow, the tuple as canonical JSON, `[classId, category, kind, tier, grantedPrivilege, proposedBy, techniqueIds, sourceExposureIds]`. The last six are the Hidden Edge facts on the class edge; they decide what is an inferred edge and how it is labelled.
+- **Stand-ins (conditional, since 2.6.0)** — the `rm` key, present only when a component or boundary stands in for another model: one `elementId|modelId` signature per `REPRESENTS_MODEL` link.
+
+Names and descriptions stay unsigned by design, beyond an unclassified component's name in the zoning term, so renaming an element does not flip the fingerprint.
 
 The `op` key holds one signature per declaring element, sorted: the JSON array `[id, operator, product]`, over **normalised values**, with `''` for the one it does not declare.
 
@@ -440,25 +477,34 @@ The `op` key holds one signature per declaring element, sorted: the JSON array `
 
 A report from before 2.2.0 reads stale once after the upgrade, on every model with components, whether or not the model declares: its digest was taken without the components' classes in the zoning term. Recreating it clears the mark and adds `operation`. The module normalises the values itself rather than importing dt-core, so the staleness query cannot fail on a dynamic import; a test holds that reading to dt-core's.
 
+**Since 2.6.0** the signatures are built from the shared model read's raw rows — every element the read returned, including any the model graph leaves out. The terms the earlier Cypher built keep their values, but 2.6.0 adds terms, so every report generated before 2.6.0 on a model with components reads stale once after the upgrade. **Recreate** clears it.
+
+| Case | Fingerprint |
+|---|---|
+| A model with components | Gains the `ty` term, and `xs`, `fc` or `rm` when it has exposures, classed flows or stand-ins. Its report reads stale once after the upgrade; recreating it clears that. |
+| A flow with several sources or targets | Signed by the min id of each end, where it was signed by an arbitrary one. Such a model's report reads stale once after the upgrade; recreating it clears that. |
+| A model where any element has a control | Gains the `ct` term. Its report reads stale once after the upgrade, because its stored digest was taken without the term; recreating it clears that. |
+| A model over one of the [read caps](./backend.md#a-model-over-a-cap-fails-the-run) | `model-too-large`. No report can be generated from it, so a stored report reads stale, never fresh. |
+
 The digest collects scalar ids and signatures only — never the full ledger — so the live staleness check stays light enough to poll. The query mechanics are documented in [backend.md](./backend.md); the rationale for treating freshness this way is in [design-principles.md](./design-principles.md).
 
 ---
 
 ## Join keys and invariants
 
-These identifier relationships tie the shapes together. They hold because the ledger, the model graph, and the fingerprint are all gathered by the same model→all-elements traversal at generate time.
+These identifier relationships tie the shapes together. They hold because the ledger, the model graph, and the fingerprint all come from the same shared model read, in one read transaction, at generate time: the ledger and the fingerprint from every element it returned, the model graph from its fold.
 
 | Join | Relationship | Used by |
 |---|---|---|
 | `coverage.exposures[].exposureId` ↔ `ledger.findings[].id` | One-to-one on exposure id | Coverage & Gaps, Posture Summary, the technique chips on Residual Risk and Component Profile |
-| `modelGraph` element ids ↔ `ledger` element ids | Same id sets (same traversal) | Reachability minimap, Boundary Crossings, on-flow and crossed-boundary posture |
+| `modelGraph` element ids ↔ `ledger` element ids | Every model-graph element is in the ledger; the ledger may also hold elements the fold left out (counted in `readGaps`) | Reachability minimap, Boundary Crossings, on-flow and crossed-boundary posture |
 | `dataNode.handledBy[]` ↔ `ledger` / `modelGraph` element ids | Many-to-many handling topology | Component Profile data relations (both directions) |
 | `zoning.effectiveZones` keys ↔ `modelGraph.boundaries[].id` | Keyed by boundary id | Boundary Crossings declared-zone policy, Component Profile trust-zoning block, Residual Risk zoning advisories |
 | `operation.elements` keys ↔ `modelGraph.boundaries[].id`, `modelGraph.components[].id` | Keyed by boundary or component id | Component Profile who-runs-it block, exposure detail, HTML export |
 
 **Invariants worth relying on:**
 
-- The model-graph element set and the ledger element set match exactly — neither carries an element the other lacks for the same model.
+- The model-graph element set is a subset of the ledger element set. An element in the ledger but not in the model graph was left out by the fold and is counted in `modelGraph.readGaps`; its findings are still listed, and the read-gap flags say the graph-based views do not see it.
 - A coverage exposure with no matching ledger finding defaults to *live* (the staleness signal owns coverage-vs-snapshot drift, since coverage is live and the ledger is the snapshot).
 - The coverage payload is the **only** source of exposure→technique mappings; the ledger carries none. An exposure with no coverage entry therefore shows no technique information rather than a false "no techniques".
 - Control *presence* in the ledger and control *coverage* in the payload are independent: a supporting control that covers none of its element's modeled threats is a real, surfaced state, not a contradiction.

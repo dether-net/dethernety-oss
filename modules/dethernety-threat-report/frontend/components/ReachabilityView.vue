@@ -1,8 +1,8 @@
 <!--
   ReachabilityView.vue — the Flow-Route / Reachability view.
 
-  Presentational over the pure `reachability.js` engine (client-side, simple-path,
-  bounded). THREE modes share one engine + one minimap:
+  Presentational over `reachability.js`, the view models over dt-core's graph-routes
+  engine (client-side, step-budgeted). THREE modes share one engine + one minimap:
 
     • Mode A — Crown-Jewel Reachability: from a SELECTABLE origin (default
       External entry-points; or any node as an assumed-breach origin) → which
@@ -22,12 +22,14 @@
       each reachable node carries hops, NET origin→node boundary crossings, worst
       band, crown-jewel flag and carried data; "set as origin" re-anchors.
 
-  HONESTY: these are FLOW ROUTES and the threats on them — NEVER
-  "attack paths". The model is TOPOLOGICAL (hop count is proximity, not effort; it
-  does not model credential reuse / token theft). Unreachable = "no modeled flow
-  route" tied to the scope banner — never "segmented / safe". Crossings are
-  structural EXIT/ENTER (no trust chips). Truncation is a PERSISTENT "of N" banner,
-  never a toast.
+  The basis rule: these are FLOW ROUTES and the threats on them, never attack
+  paths. The model is TOPOLOGICAL (hop count is proximity, not effort; it does not
+  model credential reuse / token theft). The outcomes are kept apart: no route =
+  "no modeled flow route" tied to the scope banner, never "segmented / safe";
+  beyond the hop cap = routes exist, longer than the cap; not computed = the step
+  budget stopped it, never "no route". Crossings are structural EXIT/ENTER (no
+  trust chips). Truncation is a PERSISTENT banner, never a toast. Parallel flows
+  between two components are one hop, listed "a, b, c (+M more)".
 -->
 <template>
   <div class="trd-reach">
@@ -136,20 +138,32 @@
           assessable. Mark high-value assets as crown jewels, or use <button type="button" class="trd-linkbtn" @click="setSubMode('B')">Pick two</button> to trace any route.
         </p>
         <p v-else-if="!modeA.hasOrigin" class="trd-empty">
-          No external entry-points are modeled — pick a specific node above as an
-          assumed-breach origin to trace routes to the crown jewels.
+          Crown-jewel reachability from external entry: not assessed — no external entry-points are modeled.
+          Pick a specific node above as an assumed-breach origin to trace routes to the crown jewels.
+        </p>
+        <p v-else-if="!modeA.computed" class="trd-flag trd-flag--warning" role="note">
+          Crown-jewel reachability was not computed: the model is too large for the in-browser
+          computation, which stopped at its step budget. Nothing is known about which crown jewels
+          are reachable — this is not "no route".
         </p>
 
         <template v-else>
           <div class="trd-reach-summary">
             <strong>{{ modeA.reachableCount }}</strong> of <strong>{{ modeA.jewelCount }}</strong>
             crown jewels reachable {{ modeA.originLabel }}
-            <span v-if="modeA.unreachableCount" class="trd-muted">· {{ modeA.unreachableCount }} with no modeled flow route</span>
+            <span v-if="modeA.inferredOnlyCount" class="trd-muted">· {{ modeA.inferredOnlyCount }} only via inferred edge</span>
+            <span v-if="modeA.unreachableCount" class="trd-muted">· {{ modeA.unreachableCount }} unreachable (no modeled flow route)</span>
             <!-- A bare "0 reachable" must never read as "isolated/safe" in a screenshot. -->
             <span v-if="modeA.reachableCount === 0 && modeA.unreachableCount > 0" class="trd-muted">
               — a modeled-topology gap, not isolation; see the scope banner
             </span>
           </div>
+          <p v-if="!modeA.postureComputed" class="trd-flag trd-flag--warning" role="note">
+            The live findings on the routes to each crown jewel were not computed: the model is too large
+            for the in-browser computation, which stopped at its step budget. Which jewels are reachable,
+            and how far, is complete; the worst threat and the risk-accepted findings on their routes are
+            unknown, not "none".
+          </p>
 
           <ul class="trd-jewels">
             <li v-for="j in modeA.jewels" :key="j.jewelId" class="trd-jewel" :class="{ 'trd-jewel--unreach': !j.reachable }">
@@ -158,12 +172,14 @@
                 <button type="button" class="trd-drill-mini trd-jewel-name" @click="$emit('drill', j.jewelId)" :title="`Open ${j.jewelName} profile`">{{ j.jewelName }}</button>
                 <template v-if="j.reachable">
                   <span class="trd-jewel-metric">reachable<span v-if="!j.isOrigin"> · shortest route {{ j.minHops }} hop{{ j.minHops === 1 ? '' : 's' }} · {{ j.crossingCount }} crossing{{ j.crossingCount === 1 ? '' : 's' }}</span></span>
-                  <span v-if="j.viaInferredEdge" class="trd-inferred" title="a route to this jewel rides an inferred edge an operator accepted, not a modeled flow">{{ j.onlyViaInferredEdge ? 'only ' : '' }}{{ j.inferredLabel }}</span>
+                  <span v-if="j.viaInferredEdge" class="trd-inferred" :title="inferredJewelTitle(j)">{{ inferredJewelText(j) }}</span>
+                  <span v-if="j.passesThroughStandIn" class="trd-muted" title="a component on the shortest route stands in for another model; the routes inside that model are not shown">· passes through a stand-in</span>
                 </template>
-                <span v-else class="trd-jewel-noroute">no modeled flow route <span class="trd-muted">— see scope banner</span></span>
+                <span v-else class="trd-jewel-noroute">no modeled flow route <span class="trd-muted">— {{ gapNote || 'see scope banner' }}</span></span>
               </div>
               <div v-if="j.reachable && !j.isOrigin" class="trd-jewel-sub">
-                <span v-if="j.worstOnRoute.band" class="trd-band" :class="`trd-band--${j.worstOnRoute.band}`" title="worst live threat on ANY route to this jewel (may be a longer route than the shortest above)">
+                <span v-if="!modeA.postureComputed" class="trd-muted">live threats on its routes not computed</span>
+                <span v-else-if="j.worstOnRoute.band" class="trd-band" :class="`trd-band--${j.worstOnRoute.band}`" title="worst live threat on ANY route to this jewel (may be a longer route than the shortest above)">
                   <span class="trd-dot" :class="`trd-dot--${j.worstOnRoute.band}`" aria-hidden="true">⬤</span> worst on any route: {{ bandLabel(j.worstOnRoute.band) }}
                 </span>
                 <span v-else class="trd-muted">no live threats on any route to this jewel</span>
@@ -197,9 +213,9 @@
         </div>
 
         <!-- CHOKE POINTS — the dominators every origin→target route must pass through.
-             A summary OF the routes (the "where to place one control" lever), computed by
-             a vertex-cut test rather than route-intersection, so it stays complete even
-             when route enumeration below is hop/count-capped. -->
+             A summary OF the routes (the "where to place one control" lever), computed from
+             dominator trees rather than from the listed routes, so it stays complete even
+             when the route list below is capped. -->
         <div v-if="chokes && chokes.reachable" class="trd-choke" role="group" aria-label="Choke points — nodes on every modeled route">
           <template v-if="chokes.chokePoints.length">
             <p class="trd-choke-head">
@@ -219,7 +235,7 @@
             </div>
             <p class="trd-choke-note">
               Controlling any one severs every <em>{{ routeWord }}</em> between them — not unmodeled
-              flows, shared credentials, or non-flow lateral movement.<template v-if="modeB && modeB.capped"> The route list below is capped, but this choke-point analysis is complete.</template>
+              flows, shared credentials, or non-flow lateral movement.<template v-if="modeB && modeB.capped"> The route list below is capped, but this choke-point analysis is complete.</template><template v-if="gapNote"> Also: {{ gapNote }}; a flow left out could go around a choke point.</template>
             </p>
           </template>
           <p v-else-if="chokes.hasDirectFlow" class="trd-choke-note">
@@ -241,30 +257,46 @@
           <p v-for="b in chokes.bypassedChokePoints" :key="b.id" class="trd-choke-note trd-choke-bypassed">
             <span class="trd-inferred" aria-hidden="true">bypassed</span> {{ b.text }}
           </p>
+          <p v-if="chokes.bypassedTotal > chokes.bypassedChokePoints.length" class="trd-choke-note trd-muted">
+            {{ chokes.bypassedChokePoints.length }} of {{ chokes.bypassedTotal }} bypassed choke points shown.
+          </p>
         </div>
+        <p v-else-if="chokes && chokes.outcome === 'not_computed'" class="trd-flag trd-flag--warning" role="note">
+          Choke points were not computed: the in-browser computation stopped at its step budget.
+          Nothing is known about them — this is not "no choke point".
+        </p>
 
         <p v-if="!mbOrigin || !mbTarget" class="trd-empty">
           Choose an origin and a target — above or by clicking nodes on the map — to
-          enumerate the flow routes between them.
+          list the flow routes between them.
         </p>
-        <p v-else-if="modeB && modeB.routes.length === 0 && chokes && chokes.reachable" class="trd-empty">
-          No routes within {{ DEFAULT_MAX_HOPS }} hops were enumerated between <strong>{{ nameOf(mbOrigin) }}</strong> →
-          <strong>{{ nameOf(mbTarget) }}</strong> — they connect only by longer routes. The choke-point
-          analysis above covers every route, of any length.
+        <p v-else-if="modeB && modeB.sameNode" class="trd-empty">
+          Origin and target are the same component — choose two different ones.
         </p>
-        <p v-else-if="modeB && modeB.routes.length === 0" class="trd-empty">
-          No routes within {{ DEFAULT_MAX_HOPS }} hops connect <strong>{{ nameOf(mbOrigin) }}</strong> →
-          <strong>{{ nameOf(mbTarget) }}</strong> (respecting flow direction) — longer routes are not enumerated.
-          This reflects the modeled topology, not a segmentation assessment.
+        <p v-else-if="modeB && modeB.outcome === 'not_computed'" class="trd-flag trd-flag--warning" role="note">
+          Routes were not computed: the in-browser computation stopped at its step budget. Nothing is
+          known about the routes between <strong>{{ nameOf(mbOrigin) }}</strong> → <strong>{{ nameOf(mbTarget) }}</strong>
+          — this is not "no route".
+        </p>
+        <p v-else-if="modeB && modeB.outcome === 'beyond_max_hops'" class="trd-empty">
+          Routes exist<template v-if="!modeB.reachableOverFlows">, only via inferred edges (no modeled flow route)</template>; the shortest is {{ modeB.shortestHops }} hops, beyond the cap of {{ modeB.maxHops }}.
+          <template v-if="chokes && chokes.reachable"> The choke-point analysis above covers every route, of any length.</template>
+        </p>
+        <p v-else-if="modeB && modeB.outcome === 'no_route'" class="trd-empty">
+          No modeled flow route connects <strong>{{ nameOf(mbOrigin) }}</strong> →
+          <strong>{{ nameOf(mbTarget) }}</strong> (respecting flow direction). This reflects the modeled
+          topology, not a segmentation assessment — {{ gapNote || 'see the scope banner' }}.
         </p>
 
-        <template v-else-if="modeB">
+        <template v-else-if="modeB && modeB.outcome === 'route'">
           <!-- PERSISTENT truncation banner (not a toast; travels into export) -->
           <p v-if="modeB.capped" class="trd-flag trd-flag--warning" role="note">
-            <template v-if="modeB.ceilingHit">Showing {{ modeB.displayed }} routes — enumeration capped; more exist.</template>
+            <template v-if="modeB.ceilingHit">{{ modeB.displayed }} shown; more routes exist.</template>
             <template v-else>Showing {{ modeB.displayed }} of {{ modeB.total }} routes.</template>
           </p>
+          <p v-else-if="!modeB.reachableOverFlows" class="trd-reach-summary"><strong>{{ modeB.displayed }}</strong> route{{ modeB.displayed === 1 ? '' : 's' }} found, only via inferred edges — no modeled flow route connects them.</p>
           <p v-else class="trd-reach-summary"><strong>{{ modeB.displayed }}</strong> flow route{{ modeB.displayed === 1 ? '' : 's' }} found.</p>
+          <p v-if="modeB.capped && !modeB.reachableOverFlows" class="trd-muted">Only via inferred edges — no modeled flow route connects them.</p>
 
           <ul class="trd-routes">
             <li
@@ -278,6 +310,7 @@
                   Route {{ idx + 1 }} · {{ r.hopCount }} hop{{ r.hopCount === 1 ? '' : 's' }} · {{ r.crossingCount }} crossing{{ r.crossingCount === 1 ? '' : 's' }}
                 </button>
                 <span v-if="r.viaInferredEdge" class="trd-inferred" title="this route rides an inferred edge an operator accepted, not a modeled flow">{{ r.inferredLabel }}</span>
+                <span v-if="r.passesThroughStandIn" class="trd-muted" title="a component on this route stands in for another model; the routes inside that model are not shown">passes through a stand-in</span>
               </div>
               <!-- the linearised subway strip -->
               <div class="trd-strip">
@@ -289,16 +322,21 @@
                     <span v-for="d in n.dataHandled" :key="d.id" class="trd-sens" :class="`trd-sens--${dataSens(d.sensitivity).key}`" :title="`handles ${d.name}`">{{ dataSens(d.sensitivity).label }}</span>
                     <button type="button" class="trd-onward" @click="pivotTo(n.id)" title="trace onward from here">▸ onward</button>
                   </span>
-                  <!-- hop connector (between node ni and ni+1) = the DataFlow itself,
-                       NAMED + drillable into its own Component Profile. -->
+                  <!-- hop connector (between node ni and ni+1) = its data flows, NAMED and
+                       drillable into their own profiles: "a, b, c (+M more)" for parallel flows. -->
                   <span v-if="ni < r.hops.length" class="trd-strip-hop">
                     <span class="trd-strip-line" aria-hidden="true">──</span>
-                    <button
-                      type="button"
-                      class="trd-drill-mini trd-strip-flow"
-                      @click="$emit('drill', r.hops[ni].flowId)"
-                      :title="`Open ${r.hops[ni].flowName || 'flow'} profile`"
-                    >{{ r.hops[ni].flowName || '(flow)' }}</button>
+                    <template v-for="(e, ei) in r.hops[ni].edges" :key="e.flowId">
+                      <span v-if="ei > 0" class="trd-muted">, </span>
+                      <button
+                        type="button"
+                        class="trd-drill-mini trd-strip-flow"
+                        @click="$emit('drill', e.flowId)"
+                        :title="`Open ${e.flowName || 'flow'} profile`"
+                      >{{ e.flowName || '(flow)' }}</button>
+                      <span v-if="e.inferred && !r.hops[ni].inferred" class="trd-inferred" title="an inferred edge an operator accepted, parallel to a modeled flow">{{ e.inferredLabel }}</span>
+                    </template>
+                    <span v-if="r.hops[ni].moreEdges" class="trd-muted" role="note" tabindex="0" :title="`all flows of this hop: ${r.hops[ni].allEdgesLabel}`" :aria-label="`${r.hops[ni].moreEdges} more flows; all flows of this hop: ${r.hops[ni].allEdgesLabel}`"> (+{{ r.hops[ni].moreEdges }} more)</span>
                     <span class="trd-strip-line" aria-hidden="true">──</span>
                     <span class="trd-hop-marks">
                       <span v-if="r.hops[ni].inferred" class="trd-inferred" title="an inferred edge an operator accepted, not a modeled flow">{{ r.hops[ni].inferredLabel }}</span>
@@ -355,12 +393,17 @@
         <!-- empty states (honest, never green) -->
         <p v-if="!brOrigin" class="trd-empty">
           Select a node to see its blast radius — the set of components reachable from it by
-          modeled flows (if that node were compromised).
+          modeled flows and accepted inferred edges (if that node were compromised).
+        </p>
+        <p v-else-if="blast && !blast.computed" class="trd-flag trd-flag--warning" role="note">
+          The blast radius of <strong>{{ blast.originName }}</strong> was not computed: the in-browser
+          computation stopped at its step budget. Nothing is known about what it reaches — this is not
+          "reaches nothing".
         </p>
         <p v-else-if="blast && blast.reachableCount === 0" class="trd-empty">
           <strong>{{ blast.originName }}</strong> reaches nothing downstream in the modeled flow graph —
           a modeling gap, or a genuine containment result (see the scope banner). <strong>Not</strong> a proof of
-          isolation: unmodeled flows or non-flow vectors are out of scope.
+          isolation: unmodeled flows or non-flow vectors are out of scope.<template v-if="gapNote"> Also: {{ gapNote }}.</template>
         </p>
 
         <template v-else-if="blast">
@@ -398,13 +441,17 @@
                 <span class="trd-strip-glyph" :class="{ 'trd-strip-glyph--jewel': n.crownJewel }" aria-hidden="true">{{ n.crownJewel ? '⬢' : '◉' }}</span>
                 <button type="button" class="trd-drill-mini trd-jewel-name" @click="$emit('drill', n.id)" :title="`Open ${n.name} profile`">{{ n.name }}</button>
                 <span class="trd-jewel-metric">{{ n.minHops }} hop{{ n.minHops === 1 ? '' : 's' }}</span>
+                <span v-if="n.standIn" class="trd-muted" title="this component stands in for another model; what it reaches inside that model is not shown">· stands in for another model</span>
                 <span v-if="n.viaInferredEdge" class="trd-inferred" title="in the radius only through an inferred edge an operator accepted">only {{ n.inferredLabel }}</span>
-                <!-- the FIRST hop out of the breached origin toward this node — the flow the attacker
-                     rides first + the data it carries in motion (drillable into the flow's profile) -->
+                <span v-else-if="n.shortestViaInferredEdge" class="trd-inferred" title="the shortest route rides an inferred edge an operator accepted; a longer modeled route reaches it too">shortest route {{ n.inferredLabel }}</span>
+                <!-- the FIRST hop out of the origin on the shortest route toward this node — its
+                     flows + the data they carry in motion (drillable into the flow's profile) -->
                 <span v-if="n.firstFlow" class="trd-br-firstflow">
                   <span class="trd-br-firstlabel">first</span>
                   <span class="trd-br-flowarrow" aria-hidden="true">→</span>
                   <button type="button" class="trd-drill-mini trd-strip-flow" @click="$emit('drill', n.firstFlow.flowId)" :title="`Open ${n.firstFlow.flowName || 'flow'} profile`">{{ n.firstFlow.flowName || '(flow)' }}</button>
+                  <span v-if="n.firstFlow.edgeCount > 1" class="trd-muted" role="note" tabindex="0" :title="`all flows of this hop: ${n.firstFlow.allEdgesLabel}`" :aria-label="`${n.firstFlow.edgeCount - 1} more flows; all flows of this hop: ${n.firstFlow.allEdgesLabel}`">(+{{ n.firstFlow.edgeCount - 1 }} more)</span>
+                  <span v-if="n.firstFlow.inferred" class="trd-inferred" title="this hop is an inferred edge an operator accepted, not a modeled flow">{{ n.firstFlow.inferredLabel }}</span>
                   <span v-if="n.firstFlow.maxSensitivity" class="trd-sens" :class="`trd-sens--${String(n.firstFlow.maxSensitivity).toLowerCase()}`" :title="`carries ${n.firstFlow.sensitivityLabel}`">{{ n.firstFlow.sensitivityLabel }}</span>
                   <span v-else-if="n.firstFlow.unclassifiedInMotion" class="trd-sens trd-sens--unclassified" title="carries data with no sensitivity set">unclassified</span>
                 </span>
@@ -444,9 +491,11 @@
     externalEntryIds,
     crownJewelIds,
     bandLabel,
-    DEFAULT_MAX_HOPS,
+    routeFlowIds,
+    jewelInferredText,
   } from '../lib/reachability.js'
   import { dataItemSensitivity } from '../lib/boundaryCrossings.js'
+  import { routeGapNote } from '../lib/completenessFlags.js'
 
   // A handled Data item's sensitivity chip: null ⇒ "unclassified" gap, not "unknown".
   const dataSens = (level) => dataItemSensitivity(level)
@@ -495,7 +544,20 @@
     ),
   )
 
-  // Mode B — enumerate + annotate when both endpoints are chosen.
+  // What the model read left out, beside each result that reads "no route" or "reaches nothing".
+  const gapNote = computed(() => routeGapNote(props.modelGraph))
+
+  // A jewel's inferred-edge chip says what it is about: reached only through one; one lying between the origins and
+  // the jewel (the posture walked that whole region); or the shortest route (without the posture, the only one known).
+  const inferredJewelText = (j) => jewelInferredText(j, modeA.value.postureComputed)
+  const inferredJewelTitle = (j) =>
+    j.onlyViaInferredEdge
+      ? 'reachable only through an inferred edge an operator accepted; no modeled flow route reaches it'
+      : modeA.value.postureComputed
+        ? 'an inferred edge an operator accepted lies between the origins and this jewel; the shortest route may not use it'
+        : 'the shortest route to this jewel rides an inferred edge an operator accepted, not a modeled flow'
+
+  // Mode B — the k shortest routes, annotated, when both endpoints are chosen.
   const modeB = computed(() => {
     if (!mbOrigin.value || !mbTarget.value) return null
     return modeBRoutes(props.modelGraph, props.ledger, mbOrigin.value, mbTarget.value)
@@ -505,8 +567,8 @@
   watch(modeB, () => { selectedRouteIdx.value = 0 })
 
   // Choke points — the dominators every origin→target route must pass through.
-  // A summary OF the Mode-B routes (vertex-cut test, not route-intersection), so
-  // it answers even when enumeration is hop-capped. Distinct endpoints only.
+  // A summary OF the Mode-B routes (dominator trees, not the listed routes), so
+  // it answers even when the route list is capped. Distinct endpoints only.
   const chokes = computed(() =>
     mbOrigin.value && mbTarget.value && mbOrigin.value !== mbTarget.value
       ? chokePoints(props.modelGraph, props.ledger, mbOrigin.value, mbTarget.value)
@@ -540,11 +602,11 @@
     if (subMode.value === 'A') {
       if (!highlightedJewelId.value) return []
       const j = modeA.value.jewels.find((x) => x.jewelId === highlightedJewelId.value)
-      return j?.shortestPath?.edges ?? []
+      return routeFlowIds(props.modelGraph, j?.shortestPath?.nodes ?? [])
     }
     if (subMode.value === 'C') return blast.value?.radiusEdgeIds ?? []
     const r = modeB.value?.routes?.[selectedRouteIdx.value]
-    return r ? r.hops.map((h) => h.flowId) : []
+    return r ? r.hops.flatMap((h) => h.edgeIds) : []
   })
   const mapPendingIds = computed(() =>
     subMode.value === 'B' && mbOrigin.value && !mbTarget.value ? [mbOrigin.value] : [],
@@ -692,7 +754,8 @@
   .trd-empty { opacity: 0.75; line-height: 1.5; }
 
   .trd-flag { font-size: 0.8rem; margin: 0 0 0.6rem; padding: 0.3rem 0.6rem; border-radius: 4px; }
-  .trd-flag--warning { color: #8a5a00; background: rgba(199, 119, 0, 0.1); }
+  /* Text in the theme's own colour, so it reads in both themes; the amber marks it a warning. */
+  .trd-flag--warning { color: rgb(var(--v-theme-on-surface, 255 255 255)); background: rgba(199, 119, 0, 0.12); border-left: 3px solid #c77700; }
 
   .trd-linkbtn {
     background: none; border: none; padding: 0; font: inherit; color: inherit;
@@ -715,11 +778,12 @@
   .trd-jewel-dot--off { color: #9e9e9e; }
   .trd-jewel-name { font-weight: 600; }
   .trd-jewel-metric { font-size: 0.78rem; opacity: 0.8; }
-  .trd-jewel-noroute { font-size: 0.8rem; color: #8a5a00; }
+  .trd-jewel-noroute { font-size: 0.8rem; color: #e8a838; }
   .trd-jewel-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.35rem; font-size: 0.8rem; }
-  .trd-jewel-ra { color: #8a5a00; }
+  .trd-jewel-ra { color: #e8a838; }
   .trd-choke-bypassed { color: #7a5fc0; }
-  .trd-inferred { display: inline-block; border: 1px dashed currentColor; border-radius: 10px; padding: 0 6px; font-size: 0.66rem; color: #7a5fc0; white-space: nowrap; }
+  /* The dashed violet border marks an inferred edge; the text keeps the theme's colour, so it reads in both themes. */
+  .trd-inferred { display: inline-block; border: 1px dashed #8a6fd1; border-radius: 10px; padding: 0 6px; font-size: 0.72rem; color: rgb(var(--v-theme-on-surface, 255 255 255)); white-space: nowrap; }
   .trd-jewel-ra--stale { color: #c0392b; font-weight: 600; }
   .trd-jewel-actions { margin-left: auto; display: inline-flex; gap: 0.7rem; }
 

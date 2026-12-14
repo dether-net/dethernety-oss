@@ -1,0 +1,11 @@
+{
+  "contract": 1,
+  "moduleVersion": "0.1.0",
+  "refusal": {
+    "code": "unknown_element",
+    "detail": "origins",
+    "ids": [
+      "nope"
+    ]
+  }
+}

@@ -31,6 +31,16 @@
         <span v-if="totals.inferredPathSetApart > 0" class="trd-setapart">· {{ totals.inferredPathSetApart }} inferred-path finding{{ totals.inferredPathSetApart === 1 ? '' : 's' }} set apart</span>
       </span>
     </div>
+    <!-- Without the crown-jewel route join, no element is marked as on a route: say so, so an
+         unmarked finding never reads as "on no route to a crown jewel". -->
+    <p v-if="routeJoinNotComputed" class="trd-muted" role="note">
+      Which findings sit on a route to a crown jewel was not computed: the model is too large for
+      the in-browser computation. A finding without the crown-jewel mark may still sit on one.
+    </p>
+    <p v-else-if="routeJoinNoEntry" class="trd-muted" role="note">
+      Crown-jewel reachability from external entry: not assessed — no external entry-points are modeled, so no
+      finding carries the crown-jewel route mark. A finding without it may still sit on a route to one.
+    </p>
 
     <!-- In-view facet filter bar (band · source · element type). Each facet is a
          single-select toggle that AND-combines with the others and shows as a
@@ -393,15 +403,30 @@
   // Crown-jewel-route cross-ref: the jewel name(s) this element leads to on a
   // reachable crown-jewel route (element-keyed join from mode-A). A visibility
   // join — surfacing "you accepted this, and it still sits on a path to a high-
-  // value asset" — never a score. routeElementToJewels is an in-memory Map (Set). A
-  // jewel this element leads to only through an inferred edge says so.
+  // value asset" — never a score. routeElementToJewels is an in-memory Map (Set of
+  // jewel ids, named here). A jewel this element leads to only through an inferred
+  // edge says so.
+  const jewelNames = computed(() => new Map((props.reachability?.jewels ?? []).map((j) => [j.jewelId, j.jewelName])))
   const routeJewels = (id) => {
     const m = props.reachability?.routeElementToJewels
     if (!m || typeof m.get !== 'function') return []
     const inferredOnly = props.reachability?.routeElementToJewelsViaInferredOnly?.get?.(id)
-    return [...(m.get(id) ?? [])].map((name) => (inferredOnly?.has(name) ? `${name} (via inferred edge)` : name))
+    return [...(m.get(id) ?? [])].map((jewelId) => {
+      const name = jewelNames.value.get(jewelId) || jewelId
+      return inferredOnly?.has(jewelId) ? `${name} (only via inferred edge)` : name
+    })
   }
   const onRoute = (id) => routeJewels(id).length > 0
+  // The join is empty, not "nothing on a route", when the computation stopped at its step budget, and when no
+  // external entry is modeled, so no route from one was assessed.
+  const routeJoinNotComputed = computed(() => {
+    const r = props.reachability
+    return Boolean(r && r.hasCrownJewels && r.hasOrigin && (r.computed === false || r.postureComputed === false))
+  })
+  const routeJoinNoEntry = computed(() => {
+    const r = props.reachability
+    return Boolean(r && r.hasCrownJewels && !r.hasOrigin)
+  })
   const groupHasStaleDisposition = (g) => g.dispositioned.some((f) => f.stale)
   const openReachability = () => emit('navigate', { type: 'view', view: 'reachability' })
 
@@ -449,6 +474,7 @@
 
 <style scoped>
   .trd-ledger { font-size: 0.9rem; }
+  .trd-muted { opacity: 0.7; }
   .trd-summary {
     display: flex;
     flex-wrap: wrap;

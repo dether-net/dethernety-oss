@@ -1,4 +1,4 @@
-// `computeLedger` against a real engine — the graph-level proof for the ledger query.
+// The ledger read against a real engine — the graph-level proof for the ledger statement.
 //
 // Every defect this pins is an engine behaviour that returns plausible-but-wrong data and never
 // errors, so nothing but real engine output can distinguish a correct ledger from a broken one. A
@@ -23,9 +23,9 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { Driver } from 'neo4j-driver';
 import { startMemgraph, clearGraph, MemgraphHandle, TEST_ENGINE } from './memgraph-container';
-// Default export — the class itself is not named-exported.
-import DethernetyThreatReportModule from '../src/DethernetyThreatReportModule';
+import { reportModule } from './report-module';
 import { OPERATION_ROWS_QUERY, operationRows, type OperationRow } from '../src/operation-adapter';
+import { ledgerOf as foldLedger, REPORT_READS, scopeOf } from '../src/model-read';
 
 const MODEL = 'm-ledger';
 
@@ -51,8 +51,8 @@ const LEGACY_LEDGER_QUERY = `MATCH (m:Model {id: $modelId})
     id: ctrl.id, name: ctrl.name, type: ctrl.type, category: ctrl.category } END) AS controls
   RETURN collect({ id: el.id, name: el.name, type: elType, findings: findings, supportingControls: controls }) AS ledger`;
 
-// Six elements reachable by the module's own traversal: the top boundary (its *0..50 walk includes it
-// at zero hops), a nested boundary, a component under each, model-contained Data, and a DataFlow on a
+// Six elements reachable by the module's own traversal: the top boundary (the walk starts at the model's
+// roots), a nested boundary, a component under each, model-contained Data, and a DataFlow on a
 // component. b2/d1/f1 carry nothing — the empty-array regression guard. c2 carries e4, the
 // fully-populated exposure that pins the tuple index mapping.
 //
@@ -118,23 +118,24 @@ interface LedgerRow {
   id: string;
   name: string;
   type: string;
-  findings: Array<Record<string, unknown>>;
-  supportingControls: Array<Record<string, unknown>>;
+  findings: Array<{ id: string } & Record<string, unknown>>;
+  supportingControls: Array<{ id: string } & Record<string, unknown>>;
 }
 
 let mg: MemgraphHandle;
 let driver: Driver;
 
-const makeModule = () =>
-  new DethernetyThreatReportModule(driver, {
-    log: () => {}, error: () => {}, warn: () => {}, debug: () => {}, verbose: () => {},
-  } as never);
+const makeModule = () => reportModule(driver);
 
-// `computeLedger` is private; reaching it directly is deliberate. Going through generate() would drag
-// in the digest, the snapshot write and the analysis lifecycle — none of which these defects live in —
-// and would make a red test ambiguous about which layer broke.
+// The ledger read, through the module's own read transaction and the shared model read that gives it its ids.
+// Going through generate() would drag in the digest, the snapshot write and the analysis lifecycle — none of which
+// these defects live in — and would make a red test ambiguous about which layer broke.
 const ledgerOf = (): Promise<LedgerRow[]> =>
-  (makeModule() as unknown as { computeLedger: (id: string) => Promise<LedgerRow[]> }).computeLedger(MODEL);
+  (makeModule() as any).inReadTransaction(async (run: any, gr: any) => {
+    const rows = await gr.readGraphRows(run, MODEL);
+    const scope = { modelId: MODEL, ...scopeOf(rows) };
+    return foldLedger(await run(REPORT_READS.ledger, scope), await run(REPORT_READS.ledgerControls, scope));
+  });
 
 const run = async (cypher: string, params: Record<string, unknown> = {}) => {
   const session = driver.session();
@@ -229,6 +230,33 @@ describe('computeLedger — multiplicity and identity against a real engine', ()
     expect(fingerprint(await ledgerOf())).toEqual(before);
   });
 
+  it('moves the fingerprint when a control is assigned or removed, not for another parallel SUPPORTS edge', async () => {
+    const structure = makeModule() as unknown as { computeStructure: (id: string) => Promise<{ fingerprint: string }> };
+    const before = (await structure.computeStructure(MODEL)).fingerprint;
+    await run(`MATCH (ctrl:Control {id: 'ctrl1'}), (c:Component {id: 'c1'}) CREATE (ctrl)-[:SUPPORTS]->(c)`);
+    expect((await structure.computeStructure(MODEL)).fingerprint).toBe(before);
+    await run(`MATCH (ctrl:Control {id: 'ctrl2'}), (c:Component {id: 'c2'}) CREATE (ctrl)-[:SUPPORTS]->(c)`);
+    const assigned = (await structure.computeStructure(MODEL)).fingerprint;
+    expect(assigned).not.toBe(before);
+    await run(`MATCH (:Control {id: 'ctrl2'})-[s:SUPPORTS]->(:Component {id: 'c2'}) DELETE s`);
+    expect((await structure.computeStructure(MODEL)).fingerprint).toBe(before);
+  });
+
+  it('moves the fingerprint when an exposure is re-scored or re-categorised, or a component retyped', async () => {
+    const structure = makeModule() as unknown as { computeStructure: (id: string) => Promise<{ fingerprint: string }> };
+    const fp = async () => (await structure.computeStructure(MODEL)).fingerprint;
+    const before = await fp();
+    expect(await fp()).toBe(before);
+    await run(`MATCH (e:Exposure {id: 'e2'}) SET e.score = 9.5`);
+    const rescored = await fp();
+    expect(rescored).not.toBe(before);
+    await run(`MATCH (e:Exposure {id: 'e2'}) SET e.category = 'Inferred Path'`);
+    const recategorised = await fp();
+    expect(recategorised).not.toBe(rescored);
+    await run(`MATCH (c:Component {id: 'c2'}) SET c.type = 'EXTERNAL_ENTITY'`);
+    expect(await fp()).not.toBe(recategorised);
+  });
+
   it('an element with no exposures and no controls yields empty arrays', async () => {
     // The `CASE WHEN … IS NULL` guard on both collects is the only thing standing between this and a
     // phantom all-null finding, because a TUPLE of nulls is not null and `collect` will not skip it.
@@ -294,8 +322,13 @@ describe('who runs each element: the operation rows against a real engine', () =
      CREATE (bare)-[:IS_INSTANCE_OF {other: 'x'}]->(cc)`,
   );
 
+  // The walk's ids, as the shared model read gives them to the statement.
   const rows = async (): Promise<OperationRow[]> => {
-    return operationRows(await run(OPERATION_ROWS_QUERY, { modelId: 'm-op' }));
+    const result = await run(OPERATION_ROWS_QUERY, {
+      boundaryIds: ['op-root', 'op-env'],
+      componentIds: ['op-vendor', 'op-flat', 'op-bare', 'op-plain'],
+    });
+    return operationRows(result.records.map((r) => r.toObject()));
   };
 
   it('returns only the operator and product keys, and nothing for an element with neither', async () => {

@@ -1,0 +1,8 @@
+{
+  "contract": 1,
+  "moduleVersion": "0.1.0",
+  "refusal": {
+    "code": "model_too_large",
+    "detail": "flows"
+  }
+}
