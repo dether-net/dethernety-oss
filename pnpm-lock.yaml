@@ -458,6 +458,34 @@ importers:
         specifier: ^26.6.11
         version: 26.6.11
 
+  modules/dethernety-graph-tools:
+    dependencies:
+      '@dethernety/dt-core':
+        specifier: workspace:*
+        version: link:../../packages/dt-core
+      '@dethernety/dt-module':
+        specifier: workspace:*
+        version: link:../../packages/dt-module
+      '@nestjs/common':
+        specifier: ^12.6.3
+        version: 12.6.3(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2)
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.11
+        version: 26.6.11
+      neo4j-driver:
+        specifier: ^5.28.3
+        version: 5.28.3
+      testcontainers:
+        specifier: ^12.2.2
+        version: 12.2.2(bare-buffer@3.7.2)
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.4.2(@types/node@26.6.11)(esbuild@0.28.2)(sass@1.109.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))
+
   modules/dethernety-hidden-edges:
     dependencies:
       '@dethernety/dt-module':

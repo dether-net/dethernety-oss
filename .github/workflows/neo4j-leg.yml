@@ -55,7 +55,7 @@ jobs:
       - name: Pre-pull test database images
         run: |
           set -euo pipefail
-          images=$(grep -rhoE "^(export )?const [A-Z_]*(IMAGE|REF) *=[^;]*'[^']+'" apps/dt-ws/test modules/dethernety-threat-report/test \
+          images=$(grep -rhoE "^(export )?const [A-Z_]*(IMAGE|REF) *=[^;]*'[^']+'" apps/dt-ws/test modules/dethernety-threat-report/test modules/dethernety-graph-tools/test \
             | grep -oE "'[^']+'$" | tr -d "'" | sort -u)
           [ -n "$images" ] || { echo "::error::no image constants found in the harnesses"; exit 1; }
           for img in $images; do
@@ -81,9 +81,15 @@ jobs:
           set -o pipefail
           pnpm --filter dethernety-threat-report test:e2e 2>&1 | tee test-logs/threat-report.log
 
+      - name: graph-tools (end-to-end)
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          pnpm --filter dethernety-graph-tools test:e2e 2>&1 | tee test-logs/graph-tools.log
+
       - name: Log gate
         if: ${{ !cancelled() }}
-        run: bash .github/scripts/neo4j-log-gate.sh --allow .github/neo4j-log-gate-allow.txt test-logs/dt-ws.log test-logs/threat-report.log
+        run: bash .github/scripts/neo4j-log-gate.sh --allow .github/neo4j-log-gate-allow.txt test-logs/dt-ws.log test-logs/threat-report.log test-logs/graph-tools.log
 
       - name: Keep the suite logs
         if: ${{ !cancelled() }}

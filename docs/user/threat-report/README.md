@@ -27,10 +27,10 @@ This page is the index for the Threat Report documentation set. New to the repor
 
 - **No single risk score and no coverage percentage.** The report deliberately segregates signals rather than blending them into one flattering number.
 - **No proof a control works.** Coverage is *modeled / design-asserted* — it reflects controls wired up in your model, not telemetry from a running system.
-- **No attacker model.** Reachability shows **flow routes, not attack paths** — it models how data flows connect, never attacker effort, credential reuse, or exploit chaining. A hop count is proximity, not difficulty.
+- **No attacker model.** Reachability shows **flow routes, not attack paths** — it models how data flows connect, never attacker effort, credential reuse, or exploit chaining. A hop count is proximity, not difficulty, and route order is not likelihood. "Not computed" and "beyond the hop cap" never mean "no route".
 - **Not a live view.** The report is a snapshot as of the moment you generated it. If you edit the model afterward, the report flags itself stale until you recreate it — it does not auto-update.
 
-> Read the scope-and-freshness banner at the top of the report first, every time. It surfaces caveats — a stale snapshot, missing boundaries, unclassified data — *before* you read any reassuring count.
+> Read the scope-and-freshness banner at the top of the report first, every time. It surfaces caveats — a stale snapshot, missing boundaries, unclassified data, parts of the model the report could not read — *before* you read any reassuring count.
 
 ---
 
@@ -59,7 +59,7 @@ This page is the index for the Threat Report documentation set. New to the repor
 
 ## Prerequisites
 
-- **A threat model with elements.** The report reads your components, data flows, security boundaries, and data. An empty model produces an empty report.
+- **A threat model with elements.** The report reads your components, data flows, security boundaries, and data. An empty model produces an empty report. A very large model — more than 5,000 components, 2,000 security boundaries, 10,000 data flows, 2,000 hidden-edge flows or 10,000 data items — cannot be reported on; see [If the model is too large](./GETTING_STARTED.md#if-the-model-is-too-large-for-the-report).
 - **Permission to run an analysis** to generate or recreate a snapshot. Viewing is read-only; recording decisions on findings needs the appropriate permission.
 - **The Coverage Tools module (optional).** It powers the **Coverage & Gaps** tab. The tab is always present; when the module is not deployed, the tab says so (`Coverage facts are unavailable…`) instead of rendering the matrix. Nothing else in the report is affected.
 

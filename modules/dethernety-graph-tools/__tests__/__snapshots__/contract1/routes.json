@@ -1,0 +1,551 @@
+{
+  "contract": 1,
+  "moduleVersion": "0.1.0",
+  "modelId": "model-shop",
+  "fingerprint": "rg1:d26ab4a7440a9f23b2a17cdd3848de7a1cc4d48a9c28ce7863d8ab3b28c70341",
+  "elements": {
+    "app": {
+      "id": "app",
+      "name": "App",
+      "type": "process",
+      "className": "Web App",
+      "crownJewel": false,
+      "boundaryId": "core",
+      "boundaryName": "Core",
+      "flags": []
+    },
+    "db": {
+      "id": "db",
+      "name": "Orders DB",
+      "type": "store",
+      "className": "Database",
+      "crownJewel": true,
+      "boundaryId": "vault",
+      "boundaryName": "Vault",
+      "flags": []
+    },
+    "gw": {
+      "id": "gw",
+      "name": "Gateway",
+      "type": "process",
+      "className": "API Gateway",
+      "crownJewel": false,
+      "boundaryId": "dmz",
+      "boundaryName": "DMZ",
+      "flags": []
+    },
+    "orphan": {
+      "id": "orphan",
+      "name": "Orphan",
+      "type": "process",
+      "className": null,
+      "crownJewel": false,
+      "boundaryId": "core",
+      "boundaryName": "Core",
+      "flags": [
+        "unclassified"
+      ]
+    },
+    "partner-api": {
+      "id": "partner-api",
+      "name": "Partner API",
+      "type": "process",
+      "className": "Web App",
+      "crownJewel": false,
+      "boundaryId": "partner",
+      "boundaryName": "Partner",
+      "flags": []
+    },
+    "secrets": {
+      "id": "secrets",
+      "name": "Secrets",
+      "type": "store",
+      "className": "Key Vault",
+      "crownJewel": true,
+      "boundaryId": "vault",
+      "boundaryName": "Vault",
+      "flags": [
+        "jewelWithoutExposures"
+      ]
+    },
+    "user": {
+      "id": "user",
+      "name": "User",
+      "type": "external_entity",
+      "className": "User",
+      "crownJewel": false,
+      "boundaryId": "internet",
+      "boundaryName": "Internet",
+      "flags": []
+    }
+  },
+  "boundaries": {
+    "core": {
+      "id": "core",
+      "name": "Core",
+      "parentBoundaryId": null,
+      "flags": []
+    },
+    "dmz": {
+      "id": "dmz",
+      "name": "DMZ",
+      "parentBoundaryId": null,
+      "flags": []
+    },
+    "internet": {
+      "id": "internet",
+      "name": "Internet",
+      "parentBoundaryId": null,
+      "flags": []
+    },
+    "partner": {
+      "id": "partner",
+      "name": "Partner",
+      "parentBoundaryId": null,
+      "flags": [
+        "representedModel"
+      ]
+    },
+    "vault": {
+      "id": "vault",
+      "name": "Vault",
+      "parentBoundaryId": "core",
+      "flags": []
+    }
+  },
+  "edges": {
+    "f-1": {
+      "id": "f-1",
+      "name": "browse",
+      "basis": "flow",
+      "sourceId": "user",
+      "targetId": "gw",
+      "sensitivities": [
+        "RESTRICTED"
+      ]
+    },
+    "f-2": {
+      "id": "f-2",
+      "name": "forward",
+      "basis": "flow",
+      "sourceId": "gw",
+      "targetId": "app",
+      "sensitivities": []
+    },
+    "f-3": {
+      "id": "f-3",
+      "name": "forward again",
+      "basis": "flow",
+      "sourceId": "gw",
+      "targetId": "app",
+      "sensitivities": [
+        "INTERNAL"
+      ]
+    },
+    "f-4": {
+      "id": "f-4",
+      "name": "write order",
+      "basis": "flow",
+      "sourceId": "app",
+      "targetId": "db",
+      "sensitivities": [
+        "RESTRICTED"
+      ]
+    },
+    "f-5": {
+      "id": "f-5",
+      "name": "call partner",
+      "basis": "flow",
+      "sourceId": "app",
+      "targetId": "partner-api",
+      "sensitivities": []
+    },
+    "f-6": {
+      "id": "f-6",
+      "name": "partner write",
+      "basis": "flow",
+      "sourceId": "partner-api",
+      "targetId": "db",
+      "sensitivities": []
+    },
+    "he-1": {
+      "id": "he-1",
+      "name": "escape to vault",
+      "basis": "inferred",
+      "sourceId": "gw",
+      "targetId": "secrets",
+      "sensitivities": []
+    }
+  },
+  "applied": {
+    "origins": {
+      "kind": "external"
+    },
+    "targets": {
+      "kind": "jewels"
+    },
+    "maxHops": 6,
+    "k": 3
+  },
+  "resolved": {
+    "origins": 1,
+    "targets": 2
+  },
+  "direction": {
+    "traversal": "data-direction",
+    "text": "Routes follow flows in their drawn direction, which is the direction data moves: a read drawn from a database to an application is not a route to the database. Hidden Edge flows run in attack direction, from foothold to reached end, so a route that uses one chains data movement and attacker movement. Forward from an origin toward an asset, and backward from an asset, answer what can influence it. Forward from an asset outward answers where its data can go."
+  },
+  "hiddenEdgeFlowsInModel": [
+    {
+      "id": "he-1",
+      "kind": "host-escape",
+      "tier": "likely",
+      "sourceId": "gw",
+      "targetId": "secrets"
+    }
+  ],
+  "hiddenEdgeFlows": {
+    "he-1": {
+      "id": "he-1",
+      "name": "escape to vault",
+      "sourceId": "gw",
+      "targetId": "secrets",
+      "kind": "host-escape",
+      "tier": "likely",
+      "grantedPrivilege": null,
+      "proposedBy": null,
+      "techniqueIds": [
+        "T1611"
+      ],
+      "sourceExposureIds": [
+        "x-1"
+      ]
+    }
+  },
+  "restsOn": {
+    "elementIds": [
+      "app",
+      "db",
+      "gw",
+      "partner-api",
+      "secrets",
+      "user"
+    ],
+    "edgeIds": [
+      "f-1",
+      "f-2",
+      "f-3",
+      "f-4",
+      "f-5",
+      "f-6",
+      "he-1"
+    ],
+    "boundaryIds": [
+      "core",
+      "dmz",
+      "internet",
+      "partner",
+      "vault"
+    ]
+  },
+  "cutBySize": false,
+  "gaps": {
+    "noOrigins": false,
+    "noTargets": false,
+    "unconnected": {
+      "items": [
+        "orphan"
+      ],
+      "total": 1
+    },
+    "deadOrigins": {
+      "items": [],
+      "total": 0
+    },
+    "unclassified": {
+      "items": [
+        "orphan"
+      ],
+      "total": 1
+    },
+    "representedModels": {
+      "items": [
+        "partner"
+      ],
+      "total": 1
+    },
+    "jewelsWithoutExposures": {
+      "items": [
+        "secrets"
+      ],
+      "total": 1
+    },
+    "externalsWithoutCrossing": {
+      "items": [],
+      "total": 0
+    },
+    "multiParent": {
+      "items": [],
+      "total": 0
+    },
+    "droppedFlows": 0,
+    "droppedElements": 0,
+    "boundaryDepthCut": 0
+  },
+  "perTarget": [
+    {
+      "targetId": "db",
+      "outcome": "route",
+      "targetIsOrigin": false,
+      "shortestHops": 3,
+      "reachableOverFlows": true,
+      "routes": [
+        {
+          "basis": "flows",
+          "hopCount": 3,
+          "hops": [
+            {
+              "elementId": "user",
+              "via": null,
+              "crossings": []
+            },
+            {
+              "elementId": "gw",
+              "via": {
+                "basis": "flow",
+                "edgeIds": [
+                  "f-1"
+                ],
+                "edgeCount": 1
+              },
+              "crossings": [
+                {
+                  "op": "EXIT",
+                  "boundaryId": "internet"
+                },
+                {
+                  "op": "ENTER",
+                  "boundaryId": "dmz"
+                }
+              ]
+            },
+            {
+              "elementId": "app",
+              "via": {
+                "basis": "flow",
+                "edgeIds": [
+                  "f-2",
+                  "f-3"
+                ],
+                "edgeCount": 2
+              },
+              "crossings": [
+                {
+                  "op": "EXIT",
+                  "boundaryId": "dmz"
+                },
+                {
+                  "op": "ENTER",
+                  "boundaryId": "core"
+                }
+              ]
+            },
+            {
+              "elementId": "db",
+              "via": {
+                "basis": "flow",
+                "edgeIds": [
+                  "f-4"
+                ],
+                "edgeCount": 1
+              },
+              "crossings": [
+                {
+                  "op": "ENTER",
+                  "boundaryId": "vault"
+                }
+              ]
+            }
+          ],
+          "passesThroughStandIn": false
+        },
+        {
+          "basis": "flows",
+          "hopCount": 4,
+          "hops": [
+            {
+              "elementId": "user",
+              "via": null,
+              "crossings": []
+            },
+            {
+              "elementId": "gw",
+              "via": {
+                "basis": "flow",
+                "edgeIds": [
+                  "f-1"
+                ],
+                "edgeCount": 1
+              },
+              "crossings": [
+                {
+                  "op": "EXIT",
+                  "boundaryId": "internet"
+                },
+                {
+                  "op": "ENTER",
+                  "boundaryId": "dmz"
+                }
+              ]
+            },
+            {
+              "elementId": "app",
+              "via": {
+                "basis": "flow",
+                "edgeIds": [
+                  "f-2",
+                  "f-3"
+                ],
+                "edgeCount": 2
+              },
+              "crossings": [
+                {
+                  "op": "EXIT",
+                  "boundaryId": "dmz"
+                },
+                {
+                  "op": "ENTER",
+                  "boundaryId": "core"
+                }
+              ]
+            },
+            {
+              "elementId": "partner-api",
+              "via": {
+                "basis": "flow",
+                "edgeIds": [
+                  "f-5"
+                ],
+                "edgeCount": 1
+              },
+              "crossings": [
+                {
+                  "op": "EXIT",
+                  "boundaryId": "core"
+                },
+                {
+                  "op": "ENTER",
+                  "boundaryId": "partner"
+                }
+              ]
+            },
+            {
+              "elementId": "db",
+              "via": {
+                "basis": "flow",
+                "edgeIds": [
+                  "f-6"
+                ],
+                "edgeCount": 1
+              },
+              "crossings": [
+                {
+                  "op": "EXIT",
+                  "boundaryId": "partner"
+                },
+                {
+                  "op": "ENTER",
+                  "boundaryId": "core"
+                },
+                {
+                  "op": "ENTER",
+                  "boundaryId": "vault"
+                }
+              ]
+            }
+          ],
+          "passesThroughStandIn": true
+        }
+      ],
+      "bounds": {
+        "maxHops": 6,
+        "shown": 2,
+        "total": 2,
+        "ceilingHit": false,
+        "cutBySize": false
+      }
+    },
+    {
+      "targetId": "secrets",
+      "outcome": "route",
+      "targetIsOrigin": false,
+      "shortestHops": 2,
+      "reachableOverFlows": false,
+      "routes": [
+        {
+          "basis": "inferred",
+          "hopCount": 2,
+          "hops": [
+            {
+              "elementId": "user",
+              "via": null,
+              "crossings": []
+            },
+            {
+              "elementId": "gw",
+              "via": {
+                "basis": "flow",
+                "edgeIds": [
+                  "f-1"
+                ],
+                "edgeCount": 1
+              },
+              "crossings": [
+                {
+                  "op": "EXIT",
+                  "boundaryId": "internet"
+                },
+                {
+                  "op": "ENTER",
+                  "boundaryId": "dmz"
+                }
+              ]
+            },
+            {
+              "elementId": "secrets",
+              "via": {
+                "basis": "inferred",
+                "edgeIds": [
+                  "he-1"
+                ],
+                "edgeCount": 1
+              },
+              "crossings": [
+                {
+                  "op": "EXIT",
+                  "boundaryId": "dmz"
+                },
+                {
+                  "op": "ENTER",
+                  "boundaryId": "core"
+                },
+                {
+                  "op": "ENTER",
+                  "boundaryId": "vault"
+                }
+              ]
+            }
+          ],
+          "passesThroughStandIn": false
+        }
+      ],
+      "bounds": {
+        "maxHops": 6,
+        "shown": 1,
+        "total": 1,
+        "ceilingHit": false,
+        "cutBySize": false
+      }
+    }
+  ]
+}

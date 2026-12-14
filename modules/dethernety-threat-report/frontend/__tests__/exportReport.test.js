@@ -191,11 +191,13 @@ describe('buildJsonExport — honesty contract (no percentage, no rolled-up "cov
     const out = JSON.parse(buildJsonExport(doc(), COVERAGE))
     expect(Object.keys(out).sort()).toEqual([
       'boundaryCrossings',
+      'completenessFlags',
       'coverage',
       'provenance',
       'reachability',
       'snapshot',
     ])
+    expect(Array.isArray(out.completenessFlags)).toBe(true)
     // snapshot is the raw doc echoed back
     expect(out.snapshot.fingerprint).toBe('abc123def456')
     // provenance footer carries the honest note + counts, not a score
@@ -286,6 +288,16 @@ describe('reachability serialises as flowRoutes, never attackPaths', () => {
     expect(out.reachability.flowRoutes).toBeTruthy()
     expect(out.reachability.attackPaths).toBeUndefined()
     expect(JSON.stringify(out.reachability)).not.toMatch(/attackPath/i)
+  })
+
+  it('with no external entry-point, says reachability is not assessed, never "0 of N reachable"', () => {
+    const mg = REACH_DOC.modelGraph
+    const noEntry = doc({ ledger: [], modelGraph: { ...mg, components: mg.components.map((c) => ({ ...c, type: 'process' })) } })
+    const out = JSON.parse(buildJsonExport(noEntry))
+    expect(out.reachability).toEqual({ hasCrownJewels: true, hasExternalEntry: false, note: expect.stringMatching(/not assessed/) })
+    const html = buildHtmlExport(noEntry)
+    expect(html).toMatch(/Crown-jewel reachability from external entry: not assessed — no external entry-points are modeled/)
+    expect(html).not.toMatch(/0<\/strong> of <strong>1<\/strong> crown jewels reachable/)
   })
 })
 

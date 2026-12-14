@@ -465,10 +465,10 @@
   .trd-drill-mini:hover { text-decoration-style: solid; color: #00b8d4; }
   .trd-drill-mini:focus-visible { outline: 2px solid #00b8d4; outline-offset: 1px; }
 
-  .trd-weaken { font-size: 0.74rem; color: #8a5a00; }
+  .trd-weaken { font-size: 0.74rem; color: #e8a838; }
   .trd-harden { font-size: 0.74rem; color: #4a6a55; }
   .trd-stale { color: #c77700; font-weight: 600; }
-  .trd-uncovered { font-size: 0.72rem; color: #8a5a00; margin-left: 0.4rem; }
+  .trd-uncovered { font-size: 0.72rem; color: #e8a838; margin-left: 0.4rem; }
 
   /* Trust-zoning surface — the same blue→violet ordinal zone ramp as Boundary
      Crossings; VENDOR off-gradient warm/dashed, UNTRUSTED cool. Outlined, low-sat. */
@@ -500,7 +500,7 @@
   .trd-conduit-item { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; }
   .trd-ep-arrow { opacity: 0.5; }
   .trd-conduit-just { opacity: 0.7; font-size: 0.78rem; overflow-wrap: anywhere; }
-  .trd-qual--unreviewable { font-size: 0.68rem; color: #8a5a00; }
+  .trd-qual--unreviewable { font-size: 0.68rem; color: #e8a838; }
   .trd-zoning-caveat { font-size: 0.72rem; opacity: 0.6; line-height: 1.45; margin: 0.4rem 0 0; }
 
   .trd-dir {

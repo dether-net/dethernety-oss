@@ -19,13 +19,11 @@ const OPERATOR_VALUES = ['CUSTOMER', 'VENDOR'];
 const PRODUCT_MAX = 200;
 
 /** One row per class edge that holds an operator or product key: the element's id and those keys, as pairs. */
-export const OPERATION_ROWS_QUERY = `MATCH (m:Model {id: $modelId})
-  OPTIONAL MATCH (m)-[:CONTAINS]->(:SecurityBoundary)<-[:BELONGS_TO*0..50]-(b:SecurityBoundary)
-  WITH m, collect(DISTINCT b) AS bs
-  OPTIONAL MATCH (m)-[:CONTAINS]->(:SecurityBoundary)<-[:BELONGS_TO*0..50]-(:SecurityBoundary)<-[:BELONGS_TO]-(c:Component)
-  WITH bs, collect(DISTINCT c) AS cs
-  WITH bs + cs AS els
-  UNWIND els AS el
+// The model's boundaries and components come from the report's shared model read, as `$boundaryIds` and
+// `$componentIds`: this query never walks the boundary forest itself.
+const operationBranch = (label: string, ids: string) => `UNWIND $${ids} AS elementId
+  MATCH (el:${label} {id: elementId})
+  WITH DISTINCT el
   MATCH (el)-[inst:IS_INSTANCE_OF]->()
   WITH el.id AS id, properties(inst) AS ia
   WITH id, [k IN keys(ia) WHERE k = '${OPERATOR_KEY}' OR k STARTS WITH '${OPERATOR_KEY}['
@@ -33,14 +31,18 @@ export const OPERATION_ROWS_QUERY = `MATCH (m:Model {id: $modelId})
   WHERE size(pairs) > 0
   RETURN id, pairs`;
 
+export const OPERATION_ROWS_QUERY = `${operationBranch('SecurityBoundary', 'boundaryIds')}
+  UNION ALL
+  ${operationBranch('Component', 'componentIds')}`;
+
 export interface OperationRow {
   id: string;
   pairs: [string, unknown][];
 }
 
-/** The rows of a run of `OPERATION_ROWS_QUERY`. */
-export function operationRows(result: { records: Array<{ get(key: string): unknown }> }): OperationRow[] {
-  return result.records.map((r) => ({ id: r.get('id') as string, pairs: r.get('pairs') as OperationRow['pairs'] }));
+/** The rows of a run of `OPERATION_ROWS_QUERY`, as plain objects. */
+export function operationRows(rows: ReadonlyArray<Record<string, unknown>>): OperationRow[] {
+  return rows.map((r) => ({ id: r.id as string, pairs: r.pairs as OperationRow['pairs'] }));
 }
 
 type Bag = Record<string, unknown>;

@@ -670,6 +670,7 @@ docs/architecture/
 │   ├── DOMAIN_MODEL.md                # Core interfaces
 │   ├── DATA_ACCESS_LAYER.md           # Utility patterns
 │   ├── GRAPHQL_OPERATIONS.md          # Domain classes
+│   ├── ZONE_DETERMINATION.md          # Pure zone-determination engine
 │   └── IMPORT_EXPORT.md               # Model serialization
 │
 ├── modules/                           # Module system
@@ -716,6 +717,11 @@ docs/architecture/
 │   ├── query-contract.md              # Output contract (hiddenEdgeCandidates)
 │   └── analysis-contract.md           # What analyses see of an accepted hidden edge
 │
+├── dethernety-graph-tools/            # Graph Tools module (reach, routes, choke points)
+│   ├── README.md                      # Module overview + doc index
+│   ├── architecture.md                # One call end to end: checks, guard, read, engine, answer
+│   └── query-contract.md              # Output contract (graphReach, graphRoutes, graphChokePoints)
+│
 └── byodt/                             # The BYODt deployment (self-hosted stack)
     ├── README.md                      # What it is, its shape, and when it fits
     ├── ARCHITECTURE.md                # Services, ports, storage, request path
@@ -736,6 +742,7 @@ docs/architecture/
 | **Threat Report Module** | [dethernety-threat-report/](./dethernety-threat-report/README.md) |
 | **Coverage Tools Module** | [dethernety-coverage-tools/](./dethernety-coverage-tools/README.md) |
 | **Hidden Edges Module** | [dethernety-hidden-edges/](./dethernety-hidden-edges/README.md) |
+| **Graph Tools Module** | [dethernety-graph-tools/](./dethernety-graph-tools/README.md) |
 
 ---
 

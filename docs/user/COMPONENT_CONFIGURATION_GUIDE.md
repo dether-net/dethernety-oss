@@ -22,7 +22,7 @@ Before configuring components, it's important to understand how Dethernety's [mo
 - **Scoped by the element**: what you are actually offered is narrowed by the element you are classifying — a component class written for a **Store** is never offered to a **Process**
 - **Security logic travels with the class**: each module carries the policies that turn a class's configured attributes into exposures
 
-The OSS distribution ships four modules, but only one of them — `dethernety-general` — contributes classes to the picker; the other three supply framework data, reporting, and coverage facts. Specialized modules add technology-, compliance-, or industry-specific classes. See [Understanding Modules](UNDERSTANDING_MODULES.md) for what each shipped module contributes and how one is built.
+The OSS distribution ships six modules. `dethernety-general` contributes the classes you classify elements with, and `dethernety-hidden-edges` adds four data flow classes for recorded inferred attack paths; the other four supply framework data, reporting, coverage facts, and graph queries. Specialized modules add technology-, compliance-, or industry-specific classes. See [Understanding Modules](UNDERSTANDING_MODULES.md) for what each shipped module contributes and how one is built.
 
 ### Class Inheritance
 

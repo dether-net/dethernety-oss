@@ -1,0 +1,7 @@
+{
+  "contract": 1,
+  "moduleVersion": "0.1.0",
+  "refusal": {
+    "code": "deadline"
+  }
+}

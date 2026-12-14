@@ -21,6 +21,7 @@
 - [DtExposure](#dtexposure)
 - [DtCountermeasure](#dtcountermeasure)
 - [DtMitre](#dtmitre)
+- [DtGraphTools](#dtgraphtools)
 - [Disposition Operations](#disposition-operations)
 - [Supersede Orchestration Helpers](#supersede-orchestration-helpers)
 
@@ -209,6 +210,7 @@ one operand per id, since each carries its own edge properties.
 `DtUpdate` and the `*Split` siblings of all three — are the model file round-trip and are documented in
 [Import & Export](./IMPORT_EXPORT.md) rather than here. `DtControlLibrary` (`DtCtrlLib.` above) has no
 section in this document yet. `DtMitreAt.` is `DtMitreAttack`, `DtMitreAtl` is `DtMitreAtlas`, and `DtLinkVal.` is `DtLinkValues`.
+[`DtGraphTools`](#dtgraphtools) is not drawn: it calls its Apollo client directly, without `DtUtils`.
 
 ---
 
@@ -1117,6 +1119,58 @@ MATCH_MITRE_TECHNIQUES  // matchMitreTechniques(input) → matches[] + unmatched
 ```
 
 The server clamps `queries` to `MAX_QUERIES` (25) and `topN` to `[1, 50]`. The wrapper accepts bare query strings for ergonomics and maps each to the `TechniqueQueryInput { query }` shape the schema expects.
+
+---
+
+## DtGraphTools
+
+**Source:** `packages/dt-core/src/dt-graph-tools/`
+
+The client of the [graph-tools module](../dethernety-graph-tools/README.md): reach, the k shortest routes and choke points over one model. The fields are the module's, not the platform schema's, so a platform without the module has none of them. The class is specified in the graph-tools [query contract](../dethernety-graph-tools/query-contract.md#the-client-dtgraphtools); this section is a summary.
+
+### Methods
+
+| Method | Description | Parameters | Returns |
+|--------|-------------|------------|---------|
+| `reach` | The components reached from the origins, forward or backward | `(modelId, args: ReachArgs)` | `Promise<GraphToolsOutcome<ReachResult>>` |
+| `routes` | The k shortest routes from the origins to each target | `(modelId, args: RoutesArgs)` | `Promise<GraphToolsOutcome<RoutesResult>>` |
+| `chokePoints` | The components every route from the origins to each target passes | `(modelId, args: ChokePointsArgs)` | `Promise<GraphToolsOutcome<ChokePointsResult>>` |
+| `available` | Whether the platform has the module, and in which contract it answers. Sends no model and reads nothing | `none` | `Promise<GraphToolsAvailability>` |
+
+Unlike the other classes, the methods take positional arguments, and the argument and result types are exported from the package root with a `GraphTools` prefix (`GraphToolsRoutesArgs`, `GraphToolsRoutesResult`, …).
+
+**The outcome union.** Each query method resolves to one of `{ status: 'ok', result }`, `{ status: 'refused', code, detail?, ids? }`, `{ status: 'module_not_loaded' }` or `{ status: 'incompatible', contract, moduleVersion }`. An answer that fails validation (`validateAnswer`) is `refused` with code `bad_answer`, never a half-typed object.
+
+**No throw when the module is absent.** When the platform has no graph-tools fields, every method resolves to `module_not_loaded`. The class tells this apart from a module in another contract by asking `graphToolsInfo`, which reads nothing. Transport errors and `UNAUTHENTICATED` throw, as with other classes.
+
+**Request shape.** Each query is its own operation, with the model id and `args` as variables, `fetchPolicy: 'no-cache'` and `errorPolicy: 'none'`. The class sets `contract: 1` in `args` and checks that the answer's `modelId` and `applied` match the request.
+
+### Example Usage
+
+```typescript
+const dtGraphTools = new DtGraphTools(apolloClient)
+
+const out = await dtGraphTools.chokePoints(modelId, {
+  contract: 1,
+  origins: { kind: 'external' },
+  targets: { kind: 'jewels' },
+})
+if (out.status === 'ok') {
+  for (const t of out.result.perTarget) console.log(t.targetId, t.outcome, t.chokePoints.items)
+} else if (out.status === 'module_not_loaded') {
+  // The platform does not run dethernety-graph-tools
+}
+```
+
+### GraphQL Definitions
+
+```typescript
+// dt-graph-tools-gql.ts exports:
+GRAPH_REACH         // graphReach(modelId, args) → JSON string
+GRAPH_ROUTES        // graphRoutes(modelId, args) → JSON string
+GRAPH_CHOKE_POINTS  // graphChokePoints(modelId, args) → JSON string
+GRAPH_TOOLS_INFO    // graphToolsInfo → { contract, moduleVersion } as a JSON string
+```
 
 ---
 

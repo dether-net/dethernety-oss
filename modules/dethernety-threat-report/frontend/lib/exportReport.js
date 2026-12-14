@@ -13,10 +13,11 @@
 import { WHO_RUNS_COPY, entryTexts, hasOperationToShow } from './whoRunsIt.js'
 import { aggregateLedger, dispositionKindLabel, lifecycleStatus } from './aggregateLedger.js'
 import { buildCoverageView } from './coverageMatrix.js'
-import { modeAReachability } from './reachability.js'
+import { modeAReachability, jewelInferredText } from './reachability.js'
 import { cleanProse } from './exposureDetail.js'
 import { computeCrossings, sensitivityLabel } from './boundaryCrossings.js'
 import { MODULE_NAME, MODULE_VERSION } from './moduleInfo.js'
+import { computeCompletenessFlags, routeGapNote } from './completenessFlags.js'
 
 // The Coverage & Gaps view for export, or null when coverage-tools wasn't deployed (the
 // matrix simply doesn't appear in the export). Built from the LIVE coverage facts
@@ -117,28 +118,65 @@ function reachabilityExport(doc) {
   const mg = doc?.modelGraph
   if (!mg || !Array.isArray(mg.components) || mg.components.length === 0) return null
   const a = modeAReachability(mg, doc?.ledger ?? [], { kind: 'external' })
+  const onRouteUnknown = (j) => !a.postureComputed && j.reachable && !j.isOrigin
+  const readGapNote = routeGapNote(mg)
   if (!a.hasCrownJewels) {
     return { hasCrownJewels: false, note: 'No components marked as crown jewels — reachability not assessed.' }
   }
+  if (!a.hasOrigin) {
+    return {
+      hasCrownJewels: true,
+      hasExternalEntry: false,
+      note: 'Crown-jewel reachability from external entry: not assessed — no external entry-points are modeled.',
+    }
+  }
+  if (!a.computed) {
+    return {
+      hasCrownJewels: true,
+      computed: false,
+      note:
+        'Crown-jewel reachability was not computed: the model is too large for the in-browser computation, which ' +
+        'stopped at its step budget. Nothing is known about which crown jewels are reachable — this is not "no route".',
+    }
+  }
   return {
     hasCrownJewels: true,
+    computed: true,
     origin: a.originLabel, // "from external entry" (structural; trustLevel dormant)
     hasExternalEntry: a.hasOrigin,
     jewelCount: a.jewelCount,
     reachableCount: a.reachableCount,
     unreachableCount: a.unreachableCount,
     inferredOnlyCount: a.inferredOnlyCount, // reachable only via an inferred edge an operator accepted
+    // What the model read left out, when it did: a "no modeled flow route" row may be incomplete.
+    ...(readGapNote ? { readGapNote } : {}),
+    // False when the on-route posture stopped at its step budget: then the outcomes and hops stand, and the
+    // on-route fields of each reachable row are 'not_computed' (unknown, never "none").
+    postureComputed: a.postureComputed,
+    ...(a.postureComputed
+      ? {}
+      : {
+          postureNote:
+            'The live findings on the routes to each crown jewel were not computed: the model is too large for the ' +
+            'in-browser computation, which stopped at its step budget. Reachability and hops are complete; the worst ' +
+            'threat and the risk-accepted findings on the routes are unknown, not "none".',
+        }),
     flowRoutes: a.jewels.map((j) => ({
       jewel: j.jewelName,
       reachable: j.reachable,
+      isOrigin: j.isOrigin, // the jewel is itself an origin: no route to it, so nothing on one
       route: j.reachable ? { minHops: j.minHops, crossings: j.crossingCount } : 'no modeled flow route',
-      worstOnRoute: j.reachable ? (j.worstOnRoute.band ?? null) : null,
-      riskAcceptedOnRoute: j.riskAccepted,
-      staleRiskAcceptedOnRoute: j.staleRiskAccepted,
+      // 'not_computed' on a row whose on-route posture stopped at its step budget: unknown, never "none".
+      worstOnRoute: onRouteUnknown(j) ? 'not_computed' : j.reachable ? (j.worstOnRoute.band ?? null) : null,
+      riskAcceptedOnRoute: onRouteUnknown(j) ? 'not_computed' : j.riskAccepted,
+      staleRiskAcceptedOnRoute: onRouteUnknown(j) ? 'not_computed' : j.staleRiskAccepted,
       viaInferredEdge: j.viaInferredEdge,
       onlyViaInferredEdge: j.onlyViaInferredEdge,
       // "via inferred edge (<tier>, grants <privilege>)" — what the inferred edges on its routes record.
       inferredEdgeLabel: j.inferredLabel || null,
+      // The words the view shows for it: "only via …", "… between" or "shortest route via …".
+      inferredEdgeText: jewelInferredText(j, a.postureComputed) || null,
+      passesThroughStandIn: Boolean(j.passesThroughStandIn),
       inferredEdges: j.inferredEdges,
     })),
     caveat:
@@ -278,6 +316,8 @@ export function buildJsonExport(doc, coverage = null) {
   return JSON.stringify(
     {
       snapshot: doc,
+      // The model-wide completeness flags the in-app banner shows, so a reader learns them before any count.
+      completenessFlags: computeCompletenessFlags(doc?.modelGraph, doc?.ledger ?? []),
       coverage: cov,
       reachability: reach,
       boundaryCrossings,
@@ -420,25 +460,27 @@ function reachabilityHtml(doc) {
 function reachabilityBody(doc) {
   const r = reachabilityExport(doc)
   if (!r) return ''
-  if (r.hasCrownJewels === false) {
+  if (r.hasCrownJewels === false || r.hasExternalEntry === false || r.computed === false) {
     return `<p class="none">${esc(r.note)}</p>`
   }
   const rows = r.flowRoutes
     .map(
       (fr) => `<tr>
         <td>${esc(fr.jewel)}</td>
-        <td>${fr.reachable ? `reachable${fr.viaInferredEdge ? ` · ${fr.onlyViaInferredEdge ? 'only ' : ''}${esc(fr.inferredEdgeLabel)}` : ''}` : 'no modeled flow route'}</td>
+        <td>${fr.reachable ? `reachable${fr.inferredEdgeText ? ` · ${esc(fr.inferredEdgeText)}` : ''}${fr.passesThroughStandIn ? ' · passes through a stand-in' : ''}` : 'no modeled flow route'}</td>
         <td class="score">${fr.reachable ? fr.route.minHops : '—'}</td>
         <td class="score">${fr.reachable ? fr.route.crossings : '—'}</td>
-        <td>${fr.worstOnRoute ? esc(fr.worstOnRoute) : '—'}</td>
-        <td>${fr.riskAcceptedOnRoute ? esc(fr.riskAcceptedOnRoute) + (fr.staleRiskAcceptedOnRoute ? ' (stale)' : '') : '—'}</td>
+        <td>${fr.worstOnRoute === 'not_computed' ? 'not computed' : fr.worstOnRoute ? esc(fr.worstOnRoute) : '—'}</td>
+        <td>${fr.riskAcceptedOnRoute === 'not_computed' ? 'not computed' : fr.riskAcceptedOnRoute ? esc(fr.riskAcceptedOnRoute) + (fr.staleRiskAcceptedOnRoute ? ' (stale)' : '') : '—'}</td>
       </tr>`,
     )
     .join('')
   return `
   <div class="summary">
-    <p><strong>${r.reachableCount}</strong> of <strong>${r.jewelCount}</strong> crown jewels reachable ${esc(r.origin)}${r.unreachableCount ? ` · ${r.unreachableCount} with no modeled flow route` : ''}</p>
-    <p class="none">${esc(r.caveat)}</p>
+    <p><strong>${r.reachableCount}</strong> of <strong>${r.jewelCount}</strong> crown jewels reachable ${esc(r.origin)}${r.inferredOnlyCount ? ` · ${r.inferredOnlyCount} only via inferred edge` : ''}${r.unreachableCount ? ` · ${r.unreachableCount} unreachable (no modeled flow route)` : ''}</p>${r.readGapNote ? `
+    <p class="none">${esc(r.readGapNote)}.</p>` : ''}
+    <p class="none">${esc(r.caveat)}</p>${r.postureNote ? `
+    <p class="none">${esc(r.postureNote)}</p>` : ''}
   </div>
   <table><thead><tr><th>Crown jewel</th><th>Reachability</th><th>Min hops</th><th>Crossings</th><th>Worst on route</th><th>Risk-accepted on route</th></tr></thead><tbody>${rows}</tbody></table>`
 }
@@ -452,8 +494,14 @@ function zoneChipHtml(z) {
 
 // A completeness/honesty flag line (warning/error). Mirrors the in-app flags.
 function flagHtml(f) {
+  if (f.severity === 'info') return `<p class="flag-info">${esc(f.label)}</p>`
   const cls = f.severity === 'error' ? 'flag-error' : 'flag-warn'
   return `<p class="${cls}">⚠ ${esc(f.label)}</p>`
+}
+
+// The model-wide completeness flags of the in-app banner, beside the summary.
+function completenessHtml(doc) {
+  return computeCompletenessFlags(doc?.modelGraph, doc?.ledger ?? []).map(flagHtml).join('')
 }
 
 // One worklist crossing block: the declared policy line (zone-pair + verdict +
@@ -622,6 +670,7 @@ const SHARED_CSS = `  h3 { margin: 1.4rem 0 .3rem; }
   .summary { background: #f8f8f8; border: 1px solid #e0e0e0; border-radius: 4px; padding: .6rem 1rem; }
   /* Boundary Crossings — declared-zone policy + structural membranes (hex-only). */
   .flag-warn { color: #8a5a00; background: rgba(199,119,0,.1); font-size: .8rem; padding: .3rem .6rem; border-radius: 4px; margin: .3rem 0; }
+  .flag-info { opacity: .8; font-size: .8rem; padding: .3rem .6rem; margin: .3rem 0; }
   .flag-error { color: #a02020; background: rgba(192,57,43,.1); font-size: .8rem; padding: .3rem .6rem; border-radius: 4px; margin: .3rem 0; }
   .xflow { border: 1px solid #e0e0e0; border-radius: 5px; padding: .5rem .7rem; margin: 0 0 .55rem; }
   .xhead { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
@@ -683,6 +732,7 @@ ${SHARED_CSS}
 </style></head>
 <body>
   <h1>${esc(REPORT_TITLE)}</h1>
+  ${completenessHtml(doc)}
   ${summaryHtml(totals, false)}
   ${covSection}
   ${reachSection}
@@ -789,7 +839,7 @@ export function buildKitReport(
   const reachability = reachabilityBody(doc)
   const boundaryCrossings = boundaryCrossingsBody(doc)
   const sections = [
-    { id: 'summary', title: 'Summary', html: summaryHtml(totals, true) },
+    { id: 'summary', title: 'Summary', html: completenessHtml(doc) + summaryHtml(totals, true) },
     diagramSection(kit, doc),
     coverageView && { id: 'coverage', title: TITLES.coverage, html: coverageBody(coverageView) },
     reachability && { id: 'reachability', title: TITLES.reachability, html: reachability },

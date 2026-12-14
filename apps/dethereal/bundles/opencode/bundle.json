@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "harness": "opencode",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "generatedFrom": "8f66138164f8f19c4ac37383def4abb008d99f15e9d3fe3ff9ddfe9ff7c1c547",
   "contentHash": "d1065f1f989c98eead1d2b2499a3722a7e78aa3e98ddf44db803a9ef237d7bb8",
   "files": [

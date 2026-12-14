@@ -1,0 +1,29 @@
+{
+  "name": "dethernety-graph-tools",
+  "type": "module",
+  "version": "0.1.0",
+  "main": "dist/dethernety/dethernety-graph-tools/DethernetyGraphToolsModule.js",
+  "types": "dist/dethernety/dethernety-graph-tools/DethernetyGraphToolsModule.d.ts",
+  "scripts": {
+    "build": "pnpm build:ts && pnpm build:package",
+    "build:ts": "tsc",
+    "build:package": "node ../../scripts/package-module.js",
+    "dev": "tsc -w",
+    "test": "vitest run",
+    "test:e2e": "vitest run --config vitest.e2e.config.mjs",
+    "test:package": "node test/load-package.cjs",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@dethernety/dt-core": "workspace:*",
+    "@dethernety/dt-module": "workspace:*",
+    "@nestjs/common": "^12.6.3"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "neo4j-driver": "^5.28.3",
+    "testcontainers": "^12.2.2",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2"
+  }
+}

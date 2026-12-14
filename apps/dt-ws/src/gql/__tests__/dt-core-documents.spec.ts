@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import {
+  extendSchema,
   FieldNode,
   getNamedType,
   getVariableValues,
@@ -59,6 +60,33 @@ function dtCoreOperations(): Operation[] {
   });
 }
 
+const OSS_ROOT = path.join(__dirname, '../../../../..');
+
+/**
+ * The dt-core documents that query a field a module contributes, with the module's own definition of each field and
+ * the module source that holds it. The base schema has no modules, so such a document is validated against the base
+ * schema extended with these fields, and each definition must still appear, as written, in the module's source: a
+ * change on either side fails here.
+ */
+const MODULE_FIELDS: Record<string, { source: string; queryFields: string[] }> = {
+  GRAPH_REACH: {
+    source: 'modules/dethernety-graph-tools/src/DethernetyGraphToolsModule.ts',
+    queryFields: ['graphReach(modelId: ID!, args: String!): String'],
+  },
+  GRAPH_ROUTES: {
+    source: 'modules/dethernety-graph-tools/src/DethernetyGraphToolsModule.ts',
+    queryFields: ['graphRoutes(modelId: ID!, args: String!): String'],
+  },
+  GRAPH_CHOKE_POINTS: {
+    source: 'modules/dethernety-graph-tools/src/DethernetyGraphToolsModule.ts',
+    queryFields: ['graphChokePoints(modelId: ID!, args: String!): String'],
+  },
+  GRAPH_TOOLS_INFO: {
+    source: 'modules/dethernety-graph-tools/src/DethernetyGraphToolsModule.ts',
+    queryFields: ['graphToolsInfo: String'],
+  },
+};
+
 let schema: GraphQLSchema;
 
 beforeAll(async () => {
@@ -67,13 +95,25 @@ beforeAll(async () => {
 
 const operations = dtCoreOperations();
 
+/** The schema a document is validated against: the base schema, plus the module fields it queries. */
+const schemaFor = (name: string): GraphQLSchema => {
+  const fields = MODULE_FIELDS[name]?.queryFields;
+  return fields ? extendSchema(schema, parse(`extend type Query {\n${fields.join('\n')}\n}`)) : schema;
+};
+
 describe('dt-core GraphQL documents', () => {
   it('finds them', () => {
     expect(operations.length).toBeGreaterThan(100);
   });
 
   it.each(operations.map((op) => [`${op.file} ${op.name}`, op] as const))('%s validates against the schema', (_label, op) => {
-    expect(validate(schema, parse(op.source)).map(String)).toEqual([]);
+    expect(validate(schemaFor(op.name), parse(op.source)).map(String)).toEqual([]);
+  });
+
+  it.each(Object.entries(MODULE_FIELDS))('%s: its module fields are dt-core documents the module still defines', (name, { source, queryFields }) => {
+    expect(operations.map((op) => op.name)).toContain(name);
+    const text = fs.readFileSync(path.join(OSS_ROOT, source), 'utf8');
+    for (const field of queryFields) expect(text).toContain(field);
   });
 });
 

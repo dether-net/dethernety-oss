@@ -351,8 +351,8 @@
   })
 
   // Reachability — the DEFAULT (external entry-point) mode-A rollup, computed
-  // synchronously over the snapshot (no fetch, no Cypher — the engine is pure-TS,
-  // simple-path/bounded). This external rollup is what the Posture Summary
+  // synchronously over the snapshot (no fetch, no Cypher — dt-core's graph-routes
+  // engine, under a step budget). This external rollup is what the Posture Summary
   // (crown-jewel tile) and Residual Risk (the crown-jewel-route cross-ref) read;
   // the Reachability view itself recomputes for a selectable assumed-breach
   // origin internally. A `computed` so it re-derives when the

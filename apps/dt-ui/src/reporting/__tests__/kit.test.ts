@@ -18,7 +18,7 @@ vi.mock('@/stores/dispositionDialogStore', () => ({ useDispositionDialogStore: (
 vi.mock('@/stores/issueDialogStore', () => ({ useIssueDialogStore: () => ({}) }))
 vi.mock('@/stores/classifyDataItemStore', () => ({ useClassifyDataItemStore: () => ({}) }))
 vi.mock('@/utils/dataFlowUtils', () => ({ getPageDisplayName: () => '' }))
-vi.mock('@dethernety/dt-core', () => ({ DtUtils: class {}, DtModel: class {}, DtClass: class {}, DtMitreAttack: class {} }))
+vi.mock('@dethernety/dt-core', () => ({ DtUtils: class {}, DtModel: class {}, DtClass: class {}, DtMitreAttack: class {}, DtGraphTools: class {} }))
 // The page's kit starts reading the brand when it is created; a test build is a development build, which reads /config.
 vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ branding: null }), { status: 200 })))
 

@@ -46,7 +46,8 @@ sequenceDiagram
     Note over User,DB: Run — compute and persist a point-in-time snapshot
     User->>Platform: Generate
     Platform->>Module: runAnalysis(analysisId, classId, scope = modelId, …)
-    Module->>DB: gather structure + ledger + modelGraph
+    Module->>DB: one read transaction: shared model read + report reads
+    Module->>Module: fingerprint + ledger + modelGraph
     Module->>Module: compute trust-zoning (additive, degradation-guarded)
     Module->>DB: atomic SET snapshot JSON + generatedAt + fingerprint on Analysis
 
@@ -71,7 +72,7 @@ Picking **Threat Report** from the **New Analysis** menu wires the analysis grap
 
 ### Run
 
-`runAnalysis(...)` is the "generate snapshot" step. It follows a strict **compute-before-write** ordering: it runs three gather passes (structure, residual-risk ledger, positional model graph), then an **additive trust-zoning computation** that reuses the shared `dt-core` zoning engine to derive per-boundary declared effective zones and advisory findings, then resolves who runs each component and boundary, assembles the document, and replaces the snapshot on the `Analysis` node in a single atomic `SET` alongside its `generatedAt` timestamp and a structural `fingerprint`. If any gather pass throws, the method throws *before* any write, so a previously good snapshot is never destroyed by a failed regeneration; the zoning step is different — it is degradation-guarded, so a zoning fault degrades to an empty block rather than aborting the run, and the who-runs-it step degrades to an `unavailable` block the same way. The gather passes, the zoning computation, and their portability discipline are detailed in [`./backend.md`](./backend.md); the resulting document shape is in [`./data-model.md`](./data-model.md).
+`runAnalysis(...)` is the "generate snapshot" step. It follows a strict **compute-before-write** ordering: in **one read transaction** it reads the model's structure through `dt-core`'s **shared model read** (`@dethernety/dt-core/graph-read`, the read the graph tools use), then the report's own reads keyed by the ids that read returned, and builds the structural fingerprint, the residual-risk ledger and the positional model graph from them; then an **additive trust-zoning computation** that reuses the shared `dt-core` zoning engine to derive per-boundary declared effective zones and advisory findings, then resolves who runs each component and boundary, assembles the document, and replaces the snapshot on the `Analysis` node in a single atomic `SET` alongside its `generatedAt` timestamp and a structural `fingerprint`. If any read throws, the method throws *before* any write, so a previously good snapshot is never destroyed by a failed regeneration. That includes a model **over a read cap** (5000 components, 2000 boundaries, 10000 data flows, 2000 Hidden Edge flows, 10000 data items): the run fails with "The model is too large for the threat report … The previous report is kept." The zoning step is different — it is degradation-guarded, so a zoning fault degrades to an empty block rather than aborting the run, and the who-runs-it step degrades to an `unavailable` block the same way. The model graph is the shared read's **fold**: one value by a fixed rule where the model holds several, each flow kept only with exactly one source and one target, and what it leaves out counted in `modelGraph.readGaps` rather than hidden. The reads, the caps, the zoning computation, and their portability discipline are detailed in [`./backend.md`](./backend.md); the resulting document shape is in [`./data-model.md`](./data-model.md).
 
 ### Open results
 
@@ -79,7 +80,7 @@ Picking **Threat Report** from the **New Analysis** menu wires the analysis grap
 
 ### Staleness
 
-The module contributes exactly one custom GraphQL field, `threatReportFingerprint(modelId)`, a **live** recompute of the same cheap structural digest baked into the snapshot. The frontend fetches it and compares it to the snapshot's stored fingerprint: a mismatch means the model changed since generation, and the report surfaces **stale**. The digest folds in element identity plus disposition, sensitivity, and data-handling signatures, so a re-triage or re-classification correctly flips the report to stale while a no-op save leaves it fresh. The report never silently mixes a stale snapshot with live data.
+The module contributes exactly one custom GraphQL field, `threatReportFingerprint(modelId)`, a **live** recompute of the same cheap structural digest baked into the snapshot. The frontend fetches it and compares it to the snapshot's stored fingerprint: a mismatch means the model changed since generation, and the report surfaces **stale**. The digest folds in element identity plus disposition, score, sensitivity, data-handling, control, component-type, flow-class, and stand-in signatures, so a re-triage, a re-classification, or a control assigned or removed correctly flips the report to stale while a no-op save leaves it fresh. Because 2.6.0 adds terms, every report generated before 2.6.0 on a model with components reads stale once after the upgrade; **Recreate** clears it. A model now over a read cap answers `model-too-large`, so its stored report reads stale, never fresh. The report never silently mixes a stale snapshot with live data.
 
 ---
 
@@ -111,15 +112,15 @@ graph TD
     LIBS --> VIEWS
 ```
 
-- **Backend** ([`./backend.md`](./backend.md)) is a single TypeScript class implementing the `DTModule` interface directly. Its whole job is to gather a model into a snapshot, persist it, serve it back, and answer the live fingerprint query. It makes no access decisions — authorization is owned upstream by the platform's JWT guard and the session-scoping driver.
+- **Backend** ([`./backend.md`](./backend.md)) is a single TypeScript class implementing the `DTModule` interface directly. Its whole job is to read a model into a snapshot, persist it, serve it back, and answer the live fingerprint query. It makes no access decisions — authorization is owned upstream by the platform's JWT guard and the session-scoping driver.
 - **Frontend** ([`./frontend.md`](./frontend.md)) is a single Vite-bundled Vue 3 application registered into the host UI. It renders the snapshot into analyst-facing surfaces, switching between them in place (there is no router). It borrows the host's Vue runtime rather than shipping its own, and reaches the graph only through the host's single data-access seam.
 
 ### The pure-compute-libraries + thin-components pattern
 
 The pattern that runs through both halves is the separation of **pure compute** from **thin presentation**.
 
-- On the **backend**, the structural fingerprint is hashed in TypeScript (sorted ids, SHA-256) rather than by a graph-engine function, and every query returns scalar fields only — so the same snapshot is produced on either supported database.
-- On the **frontend**, the analytical rules live in plain JavaScript libraries (`lib/*.js`): no Vue, no network, no DOM. They take the snapshot (and the parsed coverage facts) and return view models. The Vue components are encoding-only — they render a view model and nothing more. All bucketing, partitioning, and the honesty rules live in the libraries, where they are unit-tested against fixtures.
+- On the **backend**, the structural fingerprint is hashed in TypeScript (sorted ids, SHA-256) rather than by a graph-engine function, every query returns scalar fields only, and the model graph is folded by fixed rules in TypeScript — so the same snapshot is produced on either supported database.
+- On the **frontend**, the analytical rules live in plain JavaScript libraries (`lib/*.js`): no Vue, no network, no DOM. They take the snapshot (and the parsed coverage facts) and return view models. Reachability's traversal is `dt-core`'s **graph-routes engine** (`@dethernety/dt-core/graph-routes`), bundled into the frontend and run in the browser over the snapshot's model graph; `reachability.js` keeps the report's own posture, labels and view models around it. The Vue components are encoding-only — they render a view model and nothing more. All bucketing, partitioning, and the honesty rules live in the libraries, where they are unit-tested against fixtures.
 
 This is what lets the report claim its calibration is *verified* rather than merely intended: each rule is a pure function with a test, not logic scattered through markup.
 
@@ -133,6 +134,8 @@ Two stances define how the report behaves at the edges.
 
 **Graceful degradation.** The one piece of *live* data the report consumes is optional: graded MITRE coverage facts from the sibling [`dethernety-coverage-tools`](../dethernety-coverage-tools/README.md) module. When that module is not deployed, the `gradedCoverage` field is absent from the schema, the fetch degrades to `null`, and the **Coverage & Gaps** surface (and the coverage lines of the **Posture Summary**) simply do not render. The rest of the report is unaffected, and it never fabricates an empty or all-green coverage grid in place of the missing data. The same "missing evidence is not a failure" posture covers a missing host disposition dialog, a missing analysis id, a failed fingerprint fetch (treated as "assume fresh"), and a trust-zoning fault at generate time (the snapshot carries an empty zoning block rather than failing the run, and a pre-zoning snapshot with no zoning block at all is defaulted by the frontend). Who runs each element differs in one way: an `unavailable` block, or a snapshot from before 2.2.0 with no block, says so and shows no default.
 
+**Gaps are flagged, never hidden.** What the model read left out — malformed flows and elements, boundaries deeper than 50 levels, elements in several boundaries — is counted in the snapshot (`modelGraph.readGaps`) and shown as warning flags on the scope banner above every view, and in both exports. A reachability computation the in-browser step budget stops reads **not computed**, never "no route"; when only the threats on the routes to the crown jewels run out of their own budget, the jewels and hops stand and those threats read not computed, never "none".
+
 ---
 
 ## Component and responsibility map
@@ -141,6 +144,7 @@ Two stances define how the report behaves at the edges.
 |---|---|---|---|
 | Backend | `DethernetyThreatReportModule` | Declare the analysis class; gather + persist the snapshot; serve it back; answer the live fingerprint query | [`./backend.md`](./backend.md) |
 | Persistence | `Analysis` node properties | Hold the snapshot JSON, its `generatedAt`, and its structural `fingerprint` | [`./data-model.md`](./data-model.md) |
+| Shared dt-core code | `@dethernety/dt-core/graph-read`, `@dethernety/dt-core/graph-routes` | The shared model read and its fold (backend); the graph-routes engine reachability computes with (frontend) | [Graph tools query contract](../dethernety-graph-tools/query-contract.md) |
 | Enrichment | `dethernety-coverage-tools` (`gradedCoverage`) | Produce graded, element-scoped, disposition-agnostic MITRE coverage facts | [`../dethernety-coverage-tools/README.md`](../dethernety-coverage-tools/README.md) |
 | Frontend shell | `ThreatReportShell` | Normalize the document; gate the lifecycle; pin the banner; switch surfaces; trigger Generate/Recreate | [`./frontend.md`](./frontend.md) |
 | Frontend compute | `lib/*.js` | The pure, tested analytical engines (ledger aggregation, coverage honesty, reachability, crossings, declared-zone data-flow policy, profile, completeness) | [`./frontend.md`](./frontend.md) · [`./design-principles.md`](./design-principles.md) |
@@ -155,7 +159,7 @@ The report presents six surfaces. **Posture Summary** is the default landing and
 |---|---|
 | **Posture Summary** | The at-a-glance roll-up — live-exposure bands, disposition counts, the boundary-crossing total, and a separate defense-in-depth line. The only surface that aggregates. |
 | **Coverage & Gaps** | The MITRE ATT&CK coverage matrix, joined from the live graded-coverage facts. Renders only when `dethernety-coverage-tools` is deployed. |
-| **Reachability** | The flow-route engine: crown-jewel reachability from a chosen origin, and origin→target route enumeration. Flow routes, never "attack paths". |
+| **Reachability** | Flow routes over the graph-routes engine: crown-jewel reachability from a chosen origin, the shortest routes and choke points between two components, and a node's blast radius. Its wording rests on the **basis rule** — flow routes, never attack paths (see [Principle 6](./design-principles.md#principle-6--flow-routes-never-attack-paths)). |
 | **Boundary Crossings** | Two layers per flow: structural `EXIT`/`ENTER` crossings derived from boundary nesting (never an inferred trust gradient), plus a **declared-zone data-flow policy** verdict judged against the operator's declared zones, domains, planes, and conduits. |
 | **Residual Risk** | The findings ledger: every finding (an exposure) per element, partitioned into live and dispositioned. |
 | **Component Profile** | The per-element drill target — one element's residual-risk profile, reachable from any surface. |
@@ -168,7 +172,7 @@ The **model minimap** is a shared building block, not a surface: both Boundary C
 
 | Document | Read it for |
 |---|---|
-| [`./backend.md`](./backend.md) | How the module mounts, the three gather passes, the atomic snapshot write, the live fingerprint query, and the database-portability discipline. |
+| [`./backend.md`](./backend.md) | How the module mounts, how it reads the model (the shared model read, its caps, one read transaction), the atomic snapshot write, the live fingerprint query, and the database-portability discipline. |
 | [`./frontend.md`](./frontend.md) | How the bundle integrates with the host, the pure-library / thin-component layering, each surface, the in-component navigation model, and export. |
 | [`./data-model.md`](./data-model.md) | The field-level contracts: the `SnapshotDoc`, the ledger, the model graph, the graded coverage payload, and the join keys that tie them together. |
 | [`./design-principles.md`](./design-principles.md) | Why the report is built to under-claim — the honesty and accuracy contracts each surface enforces, mapped to the code. |
@@ -181,6 +185,7 @@ The **model minimap** is a shared building block, not a surface: both Boundary C
 | Document | Description |
 |---|---|
 | [`../dethernety-coverage-tools/README.md`](../dethernety-coverage-tools/README.md) | The sibling module that produces the graded MITRE coverage facts |
+| [Graph tools query contract](../dethernety-graph-tools/query-contract.md) | The shared model read and the graph-routes engine the report builds on |
 | [Module System Overview](../modules/README.md) | How modules load, register, and route through the platform |
 | [DTModule Interface](../modules/DT_MODULE_INTERFACE.md) | The core module contract this module implements |
 | [Platform Architecture](../README.md) | The graph-native platform overview |

@@ -56,7 +56,21 @@ The Threat Report appears as an analysis class named **Threat Report** in any mo
 
 When the report opens, the banner reads `Reflects the model as of <date and time>` with a green **Fresh** marker, and a summary line such as `12 components · 4 boundaries` sits above the tabs. That's your confirmation the report generated successfully.
 
-> **Note:** Generating reads the model but never modifies it. If generation fails, any previous snapshot is left untouched: the row goes to **Failed** (hover its status chip for the reason) and offers **Retry**.
+> **Note:** Generating reads the model but never modifies it. If generation fails, any previous snapshot is left untouched: the row goes to **Failed** (hover its status chip for the reason) and offers **Retry**. If you recreate from inside the report, the report says `Snapshot generation failed. The previous snapshot is unchanged.`
+
+### If the model is too large for the report
+
+The report reads at most:
+
+| In the model | Limit |
+|---|---|
+| Components | 5,000 |
+| Security boundaries | 2,000 |
+| Data flows | 10,000 |
+| Hidden-edge flows | 2,000 |
+| Data items | 10,000 |
+
+A model with more of any of these cannot be reported on. Generating fails with a reason such as `The model is too large for the threat report: it has more components than the report reads. The previous report is kept.` Nothing is written, so a report you generated earlier stays as it was — but it reads **stale**, because it no longer describes the model. To report on the model again, bring it under the limit, for example by splitting part of it into its own model.
 
 ### If you open a report that was never generated
 
@@ -80,7 +94,7 @@ There are five tabs, plus a per-element drill-down:
 
 Clicking any element — in any tab — opens its **Component Profile** as an overlay dialog: that element's findings, supporting controls, the data it handles, links to its neighbors, and — for a security boundary — its declared **trust zoning** (zone, planes, domains, and conduits). Close the dialog (press **Esc**, click the scrim, or use the close button) and you return to exactly where you were.
 
-> **Banner first.** A scope-and-freshness banner sits above every tab. It surfaces freshness and any completeness flags — for example `No security boundaries modeled` — *before* you read a reassuring count. Read it first; it tells you what the report can and cannot speak to.
+> **Banner first.** A scope-and-freshness banner sits above every tab. It surfaces freshness and any completeness flags — for example `No security boundaries modeled`, or that some data flows were left out of the model graph — *before* you read a reassuring count. Read it first; it tells you what the report can and cannot speak to. See [What the report left out](./READING_THE_REPORT.md#what-the-report-left-out).
 
 Each tab has a dedicated guide. Start with [Reading the Report](./READING_THE_REPORT.md) for the shared visual language, the **Posture** roll-up, and **Boundary Crossings**; then move on to the surface that matters for your task.
 
@@ -97,11 +111,14 @@ The report detects this for you. When the underlying model has changed since the
 - add, remove, or rewire components, flows, boundaries, or data;
 - reclassify data sensitivity, change a boundary's declared zoning, or change which element handles which data;
 - record a decision on a finding from somewhere other than this report (the canvas, another session);
-- change what an element declares under **Operated by** or **Product**.
+- change what an element declares under **Operated by** or **Product**;
+- change a component's type or a data flow's class, or link a component or boundary to another model.
 
 To refresh, click **Recreate**. The report recomputes a fresh snapshot over the current model and the banner returns to **Fresh**. A routine save that changes nothing report-relevant will *not* mark the report stale, so you won't be nagged for no reason.
 
 You can also regenerate from the analyses table without opening the report: on a **Done** row, open the **⋮** overflow menu and choose **Re-run**. It runs the same generation step as **Recreate**.
+
+> **After upgrading to Threat Report 2.6.0.** A report made before 2.6.0 reads stale once on any model that has components, even if the model has not changed: the freshness check now also covers each finding's score and category, each component's type, each flow's class, and the components and boundaries that stand in for another model. Click **Recreate** once to clear it. Until you do, the older report does not mark routes that pass through a component standing in for another model, and it carries an information flag saying what the model read left out was not recorded. It may also flag `N data flows in this report do not join two different components of the model`; **Recreate** reads the model again.
 
 > **Tip — decisions you record *inside* the report behave differently.** They are written to the model like any other, but the report also patches them onto the rows in front of you straight away, so triaging a run of findings doesn't dim the whole page. Instead of flipping to stale, the report shows a note above the tabs — *Reflecting N changes made since this snapshot was generated* — and disables the export buttons until you **Recreate**. See [Working with Findings](./WORKING_WITH_FINDINGS.md).
 
@@ -116,7 +133,7 @@ You can export the current snapshot in two formats from the action row at the to
 | **Export JSON** | Machine-readable JSON | Feeding the report into other tools, diffing snapshots over time, or archiving the raw data. |
 | **Export HTML** | Self-contained printable HTML | Sharing a readable report. Open the file in any browser and use **Print → Save as PDF**. |
 
-Both exports carry the report's substance, not just the ledger: the MITRE coverage facts, the crown-jewel reachability rollup, the **Boundary Crossings** data-flow policy (the per-flow declared-zone verdicts, the conduit-error and dead-conduit surfaces), and the residual-risk ledger — each section appears when its inputs are present. The boundary-crossings section keeps the same caveats as the on-screen view: a verdict flags an illegal crossing *as drawn* (declared intent, never verified enforcement), and allowed crossings stay silent.
+Both exports carry the banner's completeness flags (in the HTML export, before the summary counts), so a reader sees what the report could not speak to before any number. Both carry the report's substance, not just the ledger: the MITRE coverage facts, the crown-jewel reachability rollup, the **Boundary Crossings** data-flow policy (the per-flow declared-zone verdicts, the conduit-error and dead-conduit surfaces), and the residual-risk ledger — each section appears when its inputs are present. The boundary-crossings section keeps the same caveats as the on-screen view: a verdict flags an illegal crossing *as drawn* (declared intent, never verified enforcement), and allowed crossings stay silent.
 
 The HTML export is fully self-contained — no external assets — so you can open it anywhere and print it. Both exports carry the same honest caveats shown on screen: they state that the report is a point-in-time snapshot of the *modeled* posture (not a live or deployed-state scan), that findings are not rolled into a single risk number, and that no coverage percentage is implied. In the HTML report, each affirmed finding carries a **"Confirmed"** tag, so a reader can see which risks you reviewed and confirmed.
 

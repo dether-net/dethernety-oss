@@ -5,8 +5,7 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { startMemgraph, clearGraph, MemgraphHandle } from './memgraph-container';
 import DethernetyThreatReportModule from '../src/DethernetyThreatReportModule';
-
-const quiet = { log() {}, warn() {}, error() {}, debug() {}, verbose() {} } as any;
+import { reportModule } from './report-module';
 
 const MARKERS = {
   client: 'Client-Marker-7f3a',
@@ -38,7 +37,7 @@ describe('report details stay out of getDocument (Memgraph)', () => {
 
   beforeAll(async () => {
     mg = await startMemgraph();
-    report = new DethernetyThreatReportModule(mg.driver, quiet);
+    report = reportModule(mg.driver);
   });
   afterAll(async () => {
     await mg?.stop();
