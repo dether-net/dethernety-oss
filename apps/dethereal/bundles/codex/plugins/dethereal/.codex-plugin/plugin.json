@@ -1,6 +1,6 @@
 {
   "name": "dethereal",
-  "version": "0.10.1",
+  "version": "0.11.0",
   "description": "Threat modeling with the Dethernety platform — discover infrastructure, build data flow diagrams, enrich and sync.",
   "author": {
     "name": "dether.net",

@@ -355,9 +355,13 @@ export interface Exposure extends Element {
   category?: string
   score?: number
   attackVector?: string
+  /** External references (URLs, CVE ids) */
+  references?: string
   mitigationSuggestions?: string[]
   detectionMethods?: string[]
   tags?: string[]
+  /** MITRE ATT&CK technique ids */
+  techniques?: string[]
   exploitedBy?: MitreAttackTechnique[]
   // eslint-disable-next-line no-use-before-define
   exploitedByAtlas?: MitreAtlasTechnique[]

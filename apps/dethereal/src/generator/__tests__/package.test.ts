@@ -494,7 +494,7 @@ describe('the enrich skills', () => {
       expect(companions.has(name), name).toBe(hidden)
       expect(commands.has(name), name).toBe(!hidden)
     }
-    expect(commands.size).toBe(17)
+    expect(commands.size).toBe(18)
   })
 
   it('forward --focus controls fail-closed, per harness', () => {

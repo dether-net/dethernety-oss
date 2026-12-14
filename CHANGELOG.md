@@ -16,6 +16,12 @@ lists once, with the field class `link_values`, each component or boundary whose
 holding details on the platform, because the record an earlier version wrote did not include them.
 Answering **push**, or pulling, clears it. See *Added*, *Changed* and *Fixed*.
 
+**Dethereal users:** `@dether.net/dethereal` 0.11.0 adds `/dethereal:analyze`, an architecture
+analysis of a platform model in conversation, with findings kept in your project, and
+`/dethereal:triage --revisit`. The analysis's structural questions (reach, routes, choke points) need
+a platform with the `dethernety-graph-tools` module (see *Added*); without it, the analysis says so,
+and its exposure, technique and findings questions still work. See *Added* and *Changed*.
+
 ### Added
 
 - **Dethereal: holding details in the model files.** A component's or boundary's holding details
@@ -88,6 +94,90 @@ Answering **push**, or pulling, clears it. See *Added*, *Changed* and *Fixed*.
   `DtGraphTools` on the host's authenticated Apollo client, beside `dtModel`, `dtClass` and
   `dtMitreAttack`. A bundle running on an older host finds it undefined, so it checks for it before
   use.
+- **`@dether.net/dethereal` 0.11.0: `/dethereal:analyze`, an architecture analysis in conversation.**
+  You ask about one platform model in your own words, in any order, and the plugin answers each
+  question from the platform: which crown jewels can be reached from outside and by which routes,
+  what a breached component could reach, what can influence a jewel, the choke points every route to
+  a jewel passes, a route element by element with each element's class, exposures, controls assigned
+  and monitoring, where a jewel's data can go, and where a technique applies. It opens with an
+  overview of the model on one screen: its size, crown jewels and entry points, exposures by state,
+  hidden edges, your findings, what is missing, where a linked local copy stands, and questions to
+  start with. It is not a guided process, with no steps and no checkpoints, and it changes no model
+  file, no platform element and no disposition. It reads the platform's copy, whoever drew the model;
+  a linked local copy adds its hidden-edge decisions, its crown-jewel reasons and the files discovery
+  read. The tools word every number, outcome and caveat, and the answer is shown unchanged in a fence
+  marked as data, followed by the agent's short reading. A route made only of declared flows is a flow
+  route; only a route through a hidden edge is an attack path. "No route in the modelled flows" is
+  never "safe", and a part that could not be read says `not checked` with its reason, never "none".
+  Codex runs it as `$dethereal:analyze`, OpenCode as `/dethereal-analyze`, and `/dethereal:help`
+  lists it. See the Dethereal guide, *Analysing a Model's Architecture*.
+- **Dethereal: five architecture-analysis tools, 47 in all.** `analysis_overview` gives the overview;
+  `analysis_graph` asks a reach, routes or choke-points question; `analysis_dossier` gives what the
+  platform holds about one element, flow or boundary, one exposure, a technique's holders, a route
+  element by element, or up to 12 elements; `findings` lists, adds and rechecks findings;
+  `manage_findings` edits or withdraws a finding, writes a prepared output, and switches whether the
+  findings are committed to git. The first four run without asking, and only the main session holds
+  them, so no specialist agent is granted them. `manage_findings` asks for every call. Graph and
+  dossier answers are held in the server's memory, at most 50 per model, and a finding rests only on
+  answers the server itself returned; a restart forgets them, so a cited answer is then asked again.
+  The server lists 47 tools, 46 with the default settings. See the Dethereal architecture docs, *MCP
+  Server Architecture*, *Architecture-Analysis Tools*.
+- **Dethereal: the structural questions go through the graph-tools module.** `analysis_graph` asks
+  the platform's `dethernety-graph-tools` module in query contract 1, through dt-core's
+  `DtGraphTools` on the session's client. One graph call is in flight per server: a call is given up
+  after 40 s, and a `busy` answer is asked again once, 2 s later. A routes question over more than 10
+  targets, or a choke-point question over more than 50, is asked in parts and merged into one answer;
+  parts from different model fingerprints are never merged (`model_changed`). On a platform without
+  the module, the overview reads `Graph queries: not usable (module not loaded)`, a structural
+  question answers `Graph queries: not available (the graph-tools module is not loaded).`, and the
+  analysis names the questions it cannot answer. One element's, flow's or boundary's exposures, one
+  exposure's evidence, where a technique applies, the element view of components and boundaries you
+  name, and keeping, listing, editing and withdrawing findings still work. When the platform does not
+  say whether the module is there, the overview reads `Graph queries: not checked (<reason>)`. See
+  the Dethereal guide, *Analysing a Model's Architecture*, *With and Without the Graph-Tools Module*.
+- **Dethereal: findings, kept as a local list, with a recheck.** When you answer `keep`, the analysis
+  records your conclusion as a finding (`F-001`, `F-002`, ...) in
+  `threat-analysis/<model-slug>/findings.yaml` in your project, one file per platform model, found by
+  the platform model id it records. It never adds a finding you did not ask for and never sets a
+  severity. A finding records the question and the part of the answer it cites, the elements it rests
+  on (at most 64), and keyed digests of their facts, made with this machine's key, never readable
+  values. So the list gives each finding's freshness: `unchanged`, `facts changed`, `structure
+  changed; recheck`, `analysis engine changed; recheck`, `evidence removed` or `can't tell`. A
+  recheck of one finding, the stale ones or every open and agreed one asks each finding's questions
+  again and compares the answers with what it cited, then says `still holds`, `result differs`, `not
+  found now` or `not checked` with the reason. A finding that still holds is re-baselined; a recheck
+  never changes a finding's status. A finding kept on another machine reads `can't tell (recorded on
+  another machine)`, never changed. The first finding also writes `threat-analysis/.gitignore`,
+  which keeps the findings out of git until you choose to commit them. Every write stays under
+  `threat-analysis/`, follows no link, is atomic under a lock, and refuses a text that names a
+  knowledge-graph term shown in the session (`kg_term`). Editing, withdrawing, writing a prepared
+  output (a prioritised list, an action plan or a summary, as a dated file that never overwrites)
+  and changing the git rule each ask your approval. Without the graph-tools module, a finding about
+  reach, routes or choke points cannot read `still holds`. See the Dethereal guide, *Analysing a
+  Model's Architecture*, *Findings*.
+- **Dethereal: `/dethereal:triage --revisit` reopens a decision.** It takes up to 200 exposure ids
+  that are already decided (affirmed or disposed), or that a person created, so you can change your
+  own decision with `edit <n> kind: <KIND> rationale: <text>`, return an exposure to undecided with
+  `clear <n>`, or `skip`, `show` and `done`. Nothing is proposed: no analyst or knowledge-graph check
+  runs, no evidence is read, no working files are written, and the review is never published to the
+  Triage workspace. The writes go through the usual apply question, and each reason ends with
+  ` — set in a Dethereal revisit; see the triage record` in place of the triage marker. A superseded
+  exposure (`target_superseded`) and one pending triage (`target_changed`) are refused, and so are
+  `accept` and `accept-all` (`verb_not_in_mode`) and a `clear` of an exposure with no disposition
+  (`not_disposed`). It does not combine with `--stale` or `--element`. An analysis answer about a
+  decided or person-created exposure names this command for you to run. See the Dethereal guide,
+  *Triaging Platform Findings*, *Revisiting a Decision*.
+- **dt-core: `DtExposure.listModelExposures` and `DtHiddenEdges`.** `listModelExposures(modelId,
+  limits?)` reads every exposure of a model in one query, each with its element (a component,
+  boundary, data flow or data item) and its disposition lifecycle, within 60 s and 4 MiB by default.
+  It rejects with a `ModelExposureReadError` (`model_not_found`, `read_timed_out`, `model_too_large`,
+  `bad_answer`), never with part of the list. `DtHiddenEdges.candidates(modelId, options?, limits?)`
+  asks the hidden-edges module's `hiddenEdgeCandidates` in contract 1 or 2, within 40 s and 1 MiB by
+  default, checks the answer's contract, its top-level keys and any refusal, and resolves to the
+  answer or the module's refusal; the candidates are left for the caller to check. Otherwise it
+  rejects with a `HiddenEdgeReadError` (`module_not_loaded`, `session_refused`, `module_failed`,
+  `read_timed_out`, `answer_too_large`, `bad_answer`, `contract_mismatch`). At either deadline the
+  request is aborted. The package root exports both, with their types.
 
 ### Changed
 
@@ -203,6 +293,18 @@ Answering **push**, or pulling, clears it. See *Added*, *Changed* and *Fixed*.
   the Hidden Edge facts and an over-cap run that keeps the previous report. The e2e suites now give the module
   vitest's own import of dt-core's subpaths (`test/report-module.ts`); before, the module's runtime
   import threw under vitest, and zoning and who runs each element had fallen back silently there.
+- **Dethereal: `update_model` says what `stats.updated` counts.** Its description now says that
+  `stats.updated` counts the elements already on the platform that a push wrote again, whether or not
+  anything in them changed: the model, its default boundary, and each boundary, component, flow and
+  data item sent. A push of an unchanged copy reports every element as updated; `created` and
+  `deleted` are real creations and deletions. The counts themselves do not change.
+- **Dethereal: a triage apply plan flags person-created exposures and operator-only kinds.** A line
+  of the plan marks an exposure a person created with `[USER-created]`, and a dispose as
+  `COMPENSATING_CONTROL` or `RISK_ACCEPTED`, a kind only you may choose, with `[operator-only kind]`.
+  See the Dethereal guide, *Triaging Platform Findings*, *Revisiting a Decision*.
+- **dt-core: `DtExposure.getExposure` reads an exposure's evidence fields.** It now also selects
+  `references`, `mitigationSuggestions`, `detectionMethods`, `tags` and `techniques`, and dt-core's
+  `Exposure` type gains `references` and `techniques`.
 
 ### Fixed
 
@@ -258,6 +360,16 @@ Answering **push**, or pulling, clears it. See *Added*, *Changed* and *Fixed*.
   2.6.0 the Residual Risk crown-jewel-route marks are keyed by jewel id and named in the ledger.
   Before, they were keyed by name, so two crown jewels with one name shared one mark, and one
   jewel's *only via inferred edge* could stand for both.
+- **`dethernety-hidden-edges` 0.2.2: a Memgraph transaction timeout refuses as `deadline` at once.**
+  On Memgraph, a candidate read that ran past the read transaction's timeout failed with a transient
+  error, which the module did not take for a timeout, so the driver retried the read after a backoff.
+  The `deadline` refusal came late, and until then the caller's one call in flight stayed taken, so a
+  second call from that caller was refused `busy`. The module now reads Memgraph's timeout, as it
+  read Neo4j's, as its own deadline, which the driver never retries, and answers `deadline` at once.
+  Any other transient error is still a fault. The module's architecture docs no longer say that
+  Memgraph ignores the driver's transaction timeout: Neo4j and Memgraph both honour it, and the
+  structural caps stay the bound on the work. See the hidden-edges module's architecture docs, *The
+  bounds*.
 
 ## [0.20.0] - 2026-12-11
 

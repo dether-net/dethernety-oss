@@ -162,6 +162,7 @@ describe('the fixture workflow for Codex', () => {
         'list_models', 'get_classes', 'match_classes', 'search_mitre_attack', 'get_mitre_defend', 'get_control_gaps', 'model_state',
         'query_controls', 'query_exposures', 'query_countermeasures', 'triage_review', 'get_kg_chain', 'get_class_guide', 'hidden_edges',
         'list_folders', 'interview_turn', 'interview_read', 'interview_plan', 'interview_save_wait',
+        'analysis_overview', 'analysis_graph', 'analysis_dossier', 'findings',
       ].sort(),
     )
     expect(approved.every((t) => manifestToolNames().includes(t!))).toBe(true)

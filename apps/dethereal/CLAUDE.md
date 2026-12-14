@@ -61,7 +61,7 @@ oss/apps/dethereal/
 ├── bundles/claude/               # Generated Claude bundle (committed)
 │   ├── .mcp.json                 # MCP server: node ${CLAUDE_PLUGIN_ROOT}/dist/index.js
 │   ├── hooks/hooks.json          # Lifecycle hooks
-│   ├── skills/                   # 20 skills (17 slash commands + 3 companions)
+│   ├── skills/                   # 21 skills (18 slash commands + 3 companions)
 │   ├── agents/                   # 9 agents
 │   └── bundle.json               # File list and hashes of the generated bundle
 ├── workflow/                     # Source of skills, agents, shared fragments, harness settings
@@ -126,6 +126,7 @@ No default agent (D64). Users invoke via skills or `@agent-dethereal:<agent-name
 | `/dethereal:threat-model` | Guided end-to-end threat modeling workflow |
 | `/dethereal:triage` | Triage the platform's findings: grouped proposals, then a gated apply of dispositions |
 | `/dethereal:hidden-edges` | Review the hidden edges the platform proposes; a gated apply adds the accepted ones as flows |
+| `/dethereal:analyze` | Analyse a platform model's architecture in conversation — routes to the crown jewels, choke points, the facts along them — and keep the conclusions as findings |
 | `/dethereal:interview` | A quick model from a conversation: one question at a time, in any language, pushed to the platform as it grows |
 
 ### Companions (not user-invocable)
@@ -155,9 +156,9 @@ The compaction reminder is a `SessionStart` hook because a `PreCompact` hook's o
 - Entry: `src/index.ts` — Stdio transport; the server reports the package version (`serverVersion()` in `src/server.ts`)
 - Config: `src/config.ts` — validation, HTTPS enforcement, debug mode
 
-### Tools (`src/tools/`) — 42 total
+### Tools (`src/tools/`) — 47 total
 
-The registered tools are `TOOL_MANIFEST` in `src/tools/manifest.ts`; this table lists each once. A tool marked `unserved` there is listed here but not yet registered: the five interview tools are, until each is built. Settlement — registering the operator's confirmed values — is off by default (`src/utils/settlement-switch.ts`); with it off `model_state_settle` is not served (it is served only with `DETHEREAL_SETTLEMENT=on`), and nothing blocks a review or a push on unregistered or pending values.
+The registered tools are `TOOL_MANIFEST` in `src/tools/manifest.ts`; this table lists each once. A tool marked `unserved` there would be listed here but not registered; none is now. The analysis tools ask the graph questions through dt-core's `DtGraphTools` on the session's client; on a platform without the graph-tools module it answers `module_not_loaded`, and `analysis_graph` says the graph queries are not available there. Settlement — registering the operator's confirmed values — is off by default (`src/utils/settlement-switch.ts`); with it off `model_state_settle` is not served (it is served only with `DETHEREAL_SETTLEMENT=on`), and nothing blocks a review or a push on unregistered or pending values.
 
 | Category | Tools |
 |----------|-------|
@@ -174,6 +175,7 @@ The registered tools are `TOOL_MANIFEST` in `src/tools/manifest.ts`; this table 
 | Triage (4) | triage_review, manage_dispositions, get_kg_chain, get_class_guide |
 | Hidden edges (2) | hidden_edges, manage_hidden_edges |
 | Interview (5) | interview_turn, interview_read, interview_save, interview_save_wait, interview_plan |
+| Architecture analysis (5) | analysis_overview, analysis_graph, analysis_dossier, findings, manage_findings |
 
 `interview_save_wait` only waits for a save already running in the server, by its `save_id`; it starts no save and sends nothing about the model, so it runs without asking, unlike `interview_save`. `validate_model_json` covers validation, quality score, coverage, zoning and gates. The `query_*` tools are read-only; every control and countermeasure write goes through `manage_controls` and `manage_countermeasures`, and every disposition write through `manage_dispositions`.
 

@@ -1,6 +1,6 @@
 ---
 title: 'Command Reference'
-description: 'Complete reference for all 17 Dethereal slash commands'
+description: 'Complete reference for all 18 Dethereal slash commands'
 category: 'documentation'
 position: 5
 navigation: true
@@ -37,7 +37,7 @@ Only `review` and `surface` run as a dedicated AI agent. The other commands run 
 
 | Agent | Role | Commands |
 |-------|------|----------|
-| *(no agent)* | Runs in the main conversation — no dedicated agent, so no agent-level tool allowlist applies | status, login, help, view, sync, create, interview, add, remove, classify, enrich, discover, threat-model, triage, hidden-edges |
+| *(no agent)* | Runs in the main conversation — no dedicated agent, so no agent-level tool allowlist applies | status, login, help, view, sync, create, interview, add, remove, classify, enrich, discover, threat-model, triage, hidden-edges, analyze |
 | model-reviewer | Read-only quality analysis | review, surface |
 
 Specialist agents started by commands:
@@ -504,7 +504,7 @@ See [Review and Analysis](REVIEW_AND_ANALYSIS.md) for details.
 
 ---
 
-### `/dethereal:triage [directory-path] [--stale] [--element <id>]`
+### `/dethereal:triage [directory-path] [--stale] [--element <id>] [--revisit <exposure ids>]`
 
 Triage the platform's exposures for a synced model that the platform has analysed: grouped proposals from the triage-analyst agent, which you decide one command per reply, then a gated apply. It changes no model file. It writes dispositions to the platform only after you answer `yes` to the apply question, and keeps its record and working files in the model's `.dethereal/` directory, out of git.
 
@@ -512,6 +512,7 @@ Triage the platform's exposures for a synced model that the platform has analyse
 > /dethereal:triage
 > /dethereal:triage --element <element-id>
 > /dethereal:triage --stale
+> /dethereal:triage --revisit <exposure-id> <exposure-id>
 ```
 
 | Argument | Effect |
@@ -519,8 +520,22 @@ Triage the platform's exposures for a synced model that the platform has analyse
 | `directory-path` | The model directory; without it, the working directory when it holds a synced model, else the usual model resolution |
 | `--stale` | Review stale dispositions instead of pending findings |
 | `--element <id>` | Triage only that element's findings |
+| `--revisit <exposure ids>` | Reopen exposures already decided (affirmed or disposed), or created by a person, so you can change your own decision. The ids are separated by spaces or commas, each once, at most 200. It does not combine with `--stale` or `--element` |
 
 **Review commands**, one per reply: `accept <n> [<n> …]`, `skip <n> [<n> …]`, `show <n>`, `edit <n> rationale: <text>`, `edit <n> kind: <KIND> [rationale: <text>]`, `accept-all` and `done`. `COMPENSATING_CONTROL` and `RISK_ACCEPTED` need your rationale, and so does any edit that decides a needs-human group; a supersede is accepted or skipped only. With `--stale`: `reaffirm`, `clear`, `skip`, `show` and `done`.
+
+**The revisit** (`--revisit`) proposes nothing: no analyst runs, no evidence is read, and it is never published for a person to decide on the platform. It shows one numbered row per exposure, in the order given — the exposure, its element, its current decision and reason, and who created it — and takes your own commands, one per reply:
+
+```
+edit <n> kind: <KIND> rationale: <text>
+    KIND: AFFIRMED · NOT_APPLICABLE · FALSE_POSITIVE · COMPENSATING_CONTROL · RISK_ACCEPTED
+clear <n> [<n> …]          skip <n> [<n> …]          show <n>
+done (closes the review)
+```
+
+`edit` sets the kind with your rationale: `AFFIRMED` when the exposure is valid after all, another kind to replace the current decision; a compensating control's rationale names the control. `clear` returns an exposure to undecided. `skip` leaves it as it is. `accept` and `accept-all` are refused. The writes then go through the same apply question, and the run ends with `[done] Revisit: <a> affirmed, <d> disposed, <c> cleared, <k> skipped.` A superseded exposure is refused (revisit its live copy instead), and so is one that is pending triage (use `--element <element id>`, where the analyst proposes from the evidence). See [Revisiting a Decision](TRIAGE.md#revisiting-a-decision).
+
+When a triage run was started on an `/dethereal:analyze` answer in the same conversation, its closing line adds `/dethereal:analyze (back to the analysis)`.
 
 **The apply question** is `Apply N dispositions? Type yes or cancel.` Approve the harness prompts for prepare and commit each on its own, never with an "always" choice.
 
@@ -549,6 +564,42 @@ Review the hidden edges the platform's hidden-edges module proposes for a synced
 **Requires** a sign-in, a platform that carries the hidden-edges module, and a model pushed with no local changes (`push_first` otherwise). Then push with `/dethereal:sync push`.
 
 See [Reviewing Hidden Edges](HIDDEN_EDGES.md) for the full run.
+
+---
+
+### `/dethereal:analyze [model name | platform model id | model directory]`
+
+Analyse one platform model's architecture in conversation: you ask, and the analysis tools answer — which crown jewels can be reached from outside and how, what a breached component reaches, what can influence a jewel, the choke points, the facts along a route, where a jewel's data can go, where a technique applies. It is not a guided process: no steps, no checkpoints. It changes no model file, no platform element and no disposition.
+
+```
+> /dethereal:analyze
+> /dethereal:analyze Payment API
+> /dethereal:analyze ./threat-models/payment-api
+```
+
+| Argument | Effect |
+|----------|--------|
+| *(none)* | The working directory when it holds a synced model, else the one local copy your project links; with none or several, the analysis lists the platform's models and asks |
+| `model name` | The platform model whose name matches exactly |
+| `platform model id` | That platform model, whoever drew it; it needs no local copy |
+| `model directory` | The platform model that local copy is linked to |
+
+It opens with an **overview** of the model — its size, crown jewels and entry points, exposures, hidden edges, your findings, what is missing, where the local copy stands, and questions to start with — then answers your questions one at a time. Every answer is shown as the tools returned it; the agent's reading of it follows. The structural questions need the platform's graph-tools module; without it, one element's exposures, one exposure's evidence, where a technique applies and the findings still work.
+
+**Findings.** What you conclude you can keep as findings, in `threat-analysis/<model-slug>/findings.yaml` in your project, kept out of git by default. Adding one runs without an approval prompt: your `keep` in the conversation is the approval. So does a recheck, which asks a finding's questions again and says whether it still holds; it never changes a finding's status (see [Rechecking](ANALYSIS.md#rechecking)). Editing, withdrawing, writing a prepared output (a prioritised list, an action plan or a summary, a dated file that never overwrites) and changing the git rule each ask your harness's approval.
+
+**Dispositions.** The analysis writes none. An exposure's answer names the `/dethereal:triage` command for its case — `--element`, `--stale` or `--revisit` — for you to run.
+
+The run ends with:
+
+```
+[done] Analysis: <n> findings (<r> to recheck), <file>.
+[next] When you're ready: /dethereal:analyze (to pick up again), or the command an answer named
+```
+
+**Requires** a sign-in and a model on the platform.
+
+See [Analysing a Model's Architecture](ANALYSIS.md) for the full guide.
 
 ---
 

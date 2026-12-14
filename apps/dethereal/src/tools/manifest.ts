@@ -15,6 +15,7 @@
  * - `element_id_set`: validated element ids compared as an exact set, at most 5000;
  * - `text`: bounded free text (≤ 500 characters, no control characters) — it is
  *   stored in committed files and read back in later sessions;
+ * - `long_text`: the same, up to 1000 characters (a finding's claim, recommendation and note);
  * - `platform_fields`: a strict object of platform-sourced fields;
  * - `integer`, `boolean`;
  * - `array`: a bounded list of structured entries (≤ 50)
@@ -45,6 +46,7 @@ export type InputKind =
   | 'element_ids'
   | 'element_id_set'
   | 'text'
+  | 'long_text'
   | 'platform_fields'
   | 'integer'
   | 'boolean'
@@ -65,6 +67,10 @@ export interface ManifestTool {
   readonly settlementOnly?: readonly string[]
   readonly unserved?: true
 }
+
+/** The most characters a `text` and a `long_text` input take. */
+export const TEXT_MAX = 500
+export const LONG_TEXT_MAX = 1000
 
 /** The model-file changes a `change_set` input carries, by its `op`. */
 export const CHANGE_SET_OPS = [
@@ -326,6 +332,85 @@ export const TOOL_MANIFEST: readonly ManifestTool[] = Object.freeze<ManifestTool
   { name: 'interview_plan', approval: 'auto', status: 'conformant', inputs: { directory_path: 'model_dir', final: 'boolean' } },
   // Waits for the save of this save_id running in the server: it starts no save and sends nothing about the model, so it never asks.
   { name: 'interview_save_wait', approval: 'auto', status: 'conformant', inputs: { directory_path: 'model_dir', save_id: 'text' } },
+
+  // Analysis: questions about a model's architecture, answered from the platform, and the person's findings.
+  // `model_id` names the platform model; without it, a linked local copy (`directory_path`) does.
+  {
+    name: 'analysis_overview', approval: 'auto', status: 'conformant',
+    inputs: { model_id: 'platform_id', directory_path: 'model_dir' },
+  },
+  {
+    name: 'analysis_graph', approval: 'auto', status: 'conformant',
+    actions: ['reach', 'routes', 'chokepoints'],
+    inputs: {
+      action: 'enum:reach|routes|chokepoints',
+      model_id: 'platform_id',
+      directory_path: 'model_dir',
+      origins: 'enum:external|entry|jewels|nodes', // entry: forward reach only
+      origin_ids: 'element_ids', // with origins nodes: components, at most 50
+      targets: 'enum:jewels|external|nodes', // routes and chokepoints
+      target_ids: 'element_ids', // with targets nodes
+      direction: 'enum:forward|backward', // reach
+      max_hops: 'integer', // reach and routes, 1–10
+      k: 'integer', // routes, 1–25
+      limit: 'integer', // reach, 1–200
+    },
+  },
+  {
+    name: 'analysis_dossier', approval: 'auto', status: 'conformant',
+    actions: ['route', 'elements', 'hop', 'exposure', 'technique'],
+    inputs: {
+      action: 'enum:route|elements|hop|exposure|technique',
+      model_id: 'platform_id',
+      directory_path: 'model_dir',
+      result_ref: 'text', // route: a ref analysis_graph returned
+      index: 'integer', // route: which route of that result
+      element_ids: 'element_ids', // elements: at most 12
+      element_id: 'platform_id', // hop: one element, flow or boundary
+      exposure_id: 'platform_id', // exposure
+      technique: 'text', // technique: an ATT&CK id
+      offset: 'integer', // hop and technique: the page
+    },
+  },
+  {
+    name: 'findings', approval: 'auto', status: 'conformant',
+    actions: ['list', 'add', 'recheck'],
+    inputs: {
+      action: 'enum:list|add|recheck',
+      model_id: 'platform_id',
+      directory_path: 'model_dir',
+      evidence: 'array', // add: [{result_ref, index?, target?}], refs this server returned
+      element_ids: 'element_ids', // add: elements the person named, for an observation no query produced
+      category: 'enum:route|choke-point|control-gap|monitoring-gap|weak-crossing|exposure|anti-pattern|other',
+      title: 'text',
+      claim: 'long_text',
+      recommendation: 'long_text',
+      note: 'long_text',
+      owner: 'text',
+      finding_id: 'text', // recheck: one finding
+      which: 'enum:stale|all', // recheck: every stale finding, or all of them
+    },
+  },
+  {
+    name: 'manage_findings', approval: 'prompt', status: 'conformant', requiresUser: true,
+    actions: ['edit', 'drop', 'write_output', 'git'],
+    inputs: {
+      action: 'enum:edit|drop|write_output|git',
+      model_id: 'platform_id',
+      directory_path: 'model_dir',
+      finding_id: 'text', // edit and drop
+      title: 'text',
+      claim: 'long_text',
+      recommendation: 'long_text',
+      note: 'long_text',
+      owner: 'text',
+      severity: 'text', // edit: the person's own
+      status: 'enum:open|agreed|addressed|withdrawn', // edit
+      output: 'enum:priorities|action_plan|summary', // write_output: which prepared output
+      content: 'prose', // write_output: the text, as the person approved it
+      git: 'enum:not_committed|committed', // git: whether findings are kept in git
+    },
+  },
 ])
 
 export function manifestTool(name: string): ManifestTool | undefined {

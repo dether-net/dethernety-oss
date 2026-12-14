@@ -316,6 +316,8 @@ export class ManageDispositionsTool extends ClientDependentTool<Input, Record<st
     if (!review) throw new Refusal('review_not_found', 'no such review in this session (a restart forgets reviews; one unused for two hours expires): open it again')
     if (review.dir !== dir) throw new Refusal('other_model', 'the review was opened for another model directory')
     if (review.published && !review.published.unconfirmed) throw new Refusal('review_published', "the review was published already: 'triage_review published' shows what became of it")
+    // A revisit proposes nothing: its decisions are the operator's, made here.
+    if (review.mode === 'revisit') throw new Refusal('nothing_to_publish', 'a revisit holds no proposal to publish: the operator decides it here')
     if (review.replies > 0) throw new Refusal('review_has_replies', 'this review has decisions made here in the chat: finish it here, or open a new review to publish')
     const client = context.apolloClient!
     const modelId = await platformModelOf(dir)

@@ -147,9 +147,9 @@ describe('the OpenCode plugin: the secret guard before read, grep and bash', () 
   })
 
   it('knows every input of the server that names a place on disk: only the model folder', () => {
-    // file_type is an enum; files are names the prune tool matches inside the model folder; the folders are the platform's.
+    // file_type and direction are enums; files are names the prune tool matches inside the model folder; the folders are the platform's.
     const named = [...new Set(TOOL_MANIFEST.flatMap((t) => Object.keys(t.inputs)).filter((k) => /path|dir|file|folder|root|url|uri/i.test(k)))].sort()
-    expect(named).toEqual(['directory_path', 'disable_source_file_update', 'file_type', 'files', 'folder_id', 'folder_name', 'new_folder_name', 'parent_folder_id'])
+    expect(named).toEqual(['direction', 'directory_path', 'disable_source_file_update', 'file_type', 'files', 'folder_id', 'folder_name', 'new_folder_name', 'parent_folder_id'])
   })
 
   it('refuses the server folder however a tool that runs, reads or fetches spells it, quoted, built or encoded, nested too', async () => {

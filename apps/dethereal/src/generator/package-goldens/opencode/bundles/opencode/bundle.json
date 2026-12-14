@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "harness": "opencode",
   "version": "<VERSION>",
-  "generatedFrom": "8f66138164f8f19c4ac37383def4abb008d99f15e9d3fe3ff9ddfe9ff7c1c547",
-  "contentHash": "d1065f1f989c98eead1d2b2499a3722a7e78aa3e98ddf44db803a9ef237d7bb8",
+  "generatedFrom": "b7a0926571c3b5354518acafc7fb043d24278e4b80d8ba1f026721c0c4006678",
+  "contentHash": "97c04db7c48b584c0abce83b1eecfeb4dc5b4018222902ea32d9835f8a44415c",
   "files": [
     {
       "path": "bundles/opencode/agents/dethereal-enrichment-applier.md",
@@ -35,7 +35,7 @@
     },
     {
       "path": "bundles/opencode/agents/dethereal-threat-modeler.md",
-      "sha256": "71c7d7eedbc4d52ed08454a281227230c7bdfc3c2d106985983bf4020462d68d"
+      "sha256": "85f6c7bd10d9e422fb9053099da6b545d27a4aa35ec088edd08840a0a25558ea"
     },
     {
       "path": "bundles/opencode/agents/dethereal-triage-analyst.md",
@@ -44,6 +44,10 @@
     {
       "path": "bundles/opencode/commands/dethereal-add.md",
       "sha256": "6458884e85d0d4dc12cfa1dfe39aa4f92d065846aed98da4eaa3d9da8f45fb89"
+    },
+    {
+      "path": "bundles/opencode/commands/dethereal-analyze.md",
+      "sha256": "126fb7ffff6fcd727867590524f7aac455734eb28fff0b99ac0560e42b07e75f"
     },
     {
       "path": "bundles/opencode/commands/dethereal-classify.md",
@@ -103,7 +107,7 @@
     },
     {
       "path": "bundles/opencode/commands/dethereal-triage.md",
-      "sha256": "23b5949b5d701f612353d8a92f19f945eb4ba3366e995a9a627283d98bece848"
+      "sha256": "a7036d76425b7dbc9063945e573bf41f72f0e751bfaf99ddcc8b1963e3bb48dd"
     },
     {
       "path": "bundles/opencode/commands/dethereal-view.md",
@@ -111,11 +115,11 @@
     },
     {
       "path": "bundles/opencode/mcp.fragment.json",
-      "sha256": "2d5338ff672ecd2ccbae4477daa485ca26836837a5bcbec385e3b1a53e0c6770"
+      "sha256": "27e3039248ea90ab3820fb5f2e0de7cb0c251a502b181369c44c3760902cd3d4"
     },
     {
       "path": "bundles/opencode/plugins/dethereal.ts",
-      "sha256": "900cb0c54c7e3f825a290591e391a1117b5652d79f8f620a769934177b48491d"
+      "sha256": "261f363dcd67b2774701f4b424a0ba3a44c09438d40fed00d8bee74ecd40a747"
     },
     {
       "path": "bundles/opencode/skills/dethereal-add/SKILL.md",
@@ -140,6 +144,22 @@
     {
       "path": "bundles/opencode/skills/dethereal-add/secret-files.md",
       "sha256": "1dc168f4c208cb57acd67da3a88df59da0ff3f11555bd075a04ff4607ae78da7"
+    },
+    {
+      "path": "bundles/opencode/skills/dethereal-analyze/SKILL.md",
+      "sha256": "6e6f8a0f01513302f6f40021b013435d729b8ceb81568c90a66aaa3af68b53c4"
+    },
+    {
+      "path": "bundles/opencode/skills/dethereal-analyze/analysis-moves.md",
+      "sha256": "0a3867d693f6940ac8689bc263a9325a78d331fa562dcf765b4ba8261001c974"
+    },
+    {
+      "path": "bundles/opencode/skills/dethereal-analyze/analysis-outputs.md",
+      "sha256": "fcbd31f87f3ea047c4700dc72495ad315aa765fd5595aa070028394ed40f9b17"
+    },
+    {
+      "path": "bundles/opencode/skills/dethereal-analyze/analysis-wording.md",
+      "sha256": "6020f339c76b16beef2b9beb04b99bc73b47219997b3a46a287cc795df254639"
     },
     {
       "path": "bundles/opencode/skills/dethereal-classify/SKILL.md",
@@ -259,7 +279,7 @@
     },
     {
       "path": "bundles/opencode/skills/dethereal-help/SKILL.md",
-      "sha256": "e18341333013112c2f0f56ed506da6b389ca61dd0668e921feabcb9e7837a956"
+      "sha256": "a1dad5e3952879277b5107799a0b09e0c11d68da84136f9ff694affed1891cc4"
     },
     {
       "path": "bundles/opencode/skills/dethereal-hidden-edges/SKILL.md",
@@ -423,7 +443,7 @@
     },
     {
       "path": "bundles/opencode/skills/dethereal-triage/SKILL.md",
-      "sha256": "16b745b2dfe73a5eae35635efc25db510da0220e2adcb68bae340801195548d3"
+      "sha256": "2faa11e941b4e658801e0cdf7b1393a389ebc51dc56dbde3d67d6cb318241737"
     },
     {
       "path": "bundles/opencode/skills/dethereal-triage/secret-files.md",
@@ -435,7 +455,7 @@
     },
     {
       "path": "bundles/opencode/skills/dethereal-triage/triage-review.md",
-      "sha256": "8b02b901cb2714d126c86eee05182f121788cd21a7eb79b0f147a69c4034c391"
+      "sha256": "ff4dcbbe9c30cbfa159fedc6e1963a8a4a065852e6c68997a9d46563bf1edfae"
     },
     {
       "path": "bundles/opencode/skills/dethereal-triage/triage-stale.md",

@@ -144,6 +144,7 @@ describe('the tool list', () => {
     expect(described('create_threat_model')).toBe('Create and import a threat model into the Dethernety platform. This tool automatically provides the current schema and example models to help you compose the threat model correctly before importing. ' +
       'It refuses while the target model directory lists enrichment values the operator has not confirmed; a model passed only in memory carries no such list.')
     expect(described('update_model')).toBe('Update an existing threat model in your Dethernety platform instance. This synchronizes the model with new JSON data, creating/updating/deleting elements as needed. Supports reading from file or inline JSON data. ' +
+      'stats.updated counts the existing elements the push wrote again, changed or not. ' +
       'It refuses while the model directory lists enrichment values the operator has not confirmed; only the operator\'s reply to a row clears it.')
     // The list a harness reads is no longer than with the settlement on.
     const size = (tools: { description: string }[]) => tools.reduce((n, t) => n + t.description.length, 0)

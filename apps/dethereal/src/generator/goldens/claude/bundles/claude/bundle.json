@@ -3,7 +3,7 @@
   "harness": "claude",
   "version": "<VERSION>",
   "generatedFrom": "59708494500ba79a9f0642def6442660eb88b6049e1a079633f1c86214c380a5",
-  "contentHash": "e26ba8e0f8ebe018a479d13f8719cd44896e1d1d9a1bd00be8afee357bea696e",
+  "contentHash": "36e39d4c4bed6959b2dc6b3ea562ced83e779b01e06894d6d565b019a0ac9dea",
   "files": [
     {
       "path": ".claude-plugin/plugin.json",
@@ -15,11 +15,11 @@
     },
     {
       "path": "bundles/claude/agents/enricher.md",
-      "sha256": "5c8c15dd2c15b89b88e0cba5e5416ef2821334c8c16a0d95715e4bf6c92e7ab1"
+      "sha256": "678df745fd77b395d5d0a6d466e0f31ee92ef0752d0e00ad8213c9c30de579a9"
     },
     {
       "path": "bundles/claude/agents/lead.md",
-      "sha256": "ecd700c485a81904a6022a2c6b33e3cd82b797359d5c759151dc05e23a7398e7"
+      "sha256": "8697a479dbca4dab9c45ae28f27579876b98a85608a68f02a69ed0ae01296d7a"
     },
     {
       "path": "bundles/claude/agents/reviewer.md",
@@ -31,7 +31,7 @@
     },
     {
       "path": "bundles/claude/hooks/hooks.json",
-      "sha256": "ed1ed2773f65ae0c7eed7b82d5907f02d08566871467f033b3884393d5a0194b"
+      "sha256": "b08dd3a75dbe281823f8c89b3993fccc9d8e6a3ee446825515321b4f76d5321b"
     },
     {
       "path": "bundles/claude/skills/audit/SKILL.md",

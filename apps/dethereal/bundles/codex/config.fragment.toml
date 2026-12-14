@@ -7,10 +7,22 @@ startup_timeout_sec = 30
 tool_timeout_sec = 120
 default_tools_approval_mode = "prompt"
 
+[mcp_servers.dethereal.tools.analysis_dossier]
+approval_mode = "approve"
+
+[mcp_servers.dethereal.tools.analysis_graph]
+approval_mode = "approve"
+
+[mcp_servers.dethereal.tools.analysis_overview]
+approval_mode = "approve"
+
 [mcp_servers.dethereal.tools.auth_status]
 approval_mode = "approve"
 
 [mcp_servers.dethereal.tools.detect_drift]
+approval_mode = "approve"
+
+[mcp_servers.dethereal.tools.findings]
 approval_mode = "approve"
 
 [mcp_servers.dethereal.tools.get_class_guide]

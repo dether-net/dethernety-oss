@@ -117,7 +117,7 @@ function describeUpdateError(e: { error: string; elementName?: string }): string
 export class UpdateModelTool extends ClientDependentTool<UpdateInput, UpdateOutput> {
   readonly name = 'update_model'
   // With the settlement on (read once, as the tool list is), a push also waits for the operator's confirmation.
-  readonly description = 'Update an existing threat model in your Dethernety platform instance. This synchronizes the model with new JSON data, creating/updating/deleting elements as needed. Supports reading from file or inline JSON data.' +
+  readonly description = 'Update an existing threat model in your Dethernety platform instance. This synchronizes the model with new JSON data, creating/updating/deleting elements as needed. Supports reading from file or inline JSON data. stats.updated counts the existing elements the push wrote again, changed or not.' +
     (settlementOn() ? ' It refuses while the model directory lists enrichment values the operator has not confirmed; only the operator\'s reply to a row clears it.' : '')
   readonly inputSchema = InputSchema
 

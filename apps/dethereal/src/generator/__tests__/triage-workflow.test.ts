@@ -8,7 +8,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { GOLDEN_HARNESSES, PACKAGE_GOLDENS, WORKFLOW } from '../cli.js'
-import { APPLY_ASK, applyAsk, REVIEW_ASK, reviewAsk, STALE_REVIEW_ASK, PUBLISH_ASK, publishAsk } from '../../triage/asks.js'
+import { APPLY_ASK, applyAsk, REVIEW_ASK, reviewAsk, REVISIT_REVIEW_ASK, STALE_REVIEW_ASK, PUBLISH_ASK, publishAsk } from '../../triage/asks.js'
 import { KG_ABSENT_MARKER, KG_LOSS_NOTICE, KG_NO_DATA_NOTICE, KG_NOT_AVAILABLE_NOTICE, kgProbeFailureNotice } from '../../triage/notices.js'
 import { applyReply, checkGroups, grammarOf, openReview, OPERATOR_ONLY_KINDS, PICKABLE_KINDS, ReviewRefusal, type ReviewGroup } from '../../triage/review.js'
 import { linesOf, type PlannedOperation } from '../../triage/dispositions.js'
@@ -45,6 +45,8 @@ function frontmatterOf(text: string): Record<string, unknown> {
 }
 
 const CLOSES = ' (closes the review)'
+/** Where the review file's revisit section starts. */
+const REVISIT_HEADING = '## The revisit ('
 
 /**
  * The forms a hint offers, one per run of two or more spaces, without its header and its KIND line; and the forms
@@ -64,7 +66,7 @@ function hintOf(text: string): { forms: string[]; kinds: string[]; closing: stri
 }
 
 /** The forms the review tool's grammar names, and the kinds it takes. */
-function grammarForms(mode: 'review' | 'stale'): { forms: string[]; kinds: string[] } {
+function grammarForms(mode: 'review' | 'stale' | 'revisit'): { forms: string[]; kinds: string[] } {
   const m = grammarOf(mode).match(/^one command per reply: (.*?)(?: \(KIND: (.*)\))?; (?:accept-all and done close|done closes) the review$/)
   expect(m, 'the grammar').not.toBeNull()
   return { forms: m![1]!.split(' · '), kinds: m![2] ? m![2].split(', ') : [] }
@@ -107,12 +109,14 @@ describe.each(GOLDEN_HARNESSES)('the triage workflow, %s', (harness) => {
     expect(evidence).toContain('An evaluate: only that member is absent-tier, with the marker')
   })
 
-  it.each(['review', 'stale'] as const)('offers in %s mode exactly the commands the review tool reads', (mode) => {
-    const hint = hintOf(skillFile(harness, mode === 'review' ? 'triage-review.md' : 'triage-stale.md'))
+  it.each(['review', 'stale', 'revisit'] as const)('offers in %s mode exactly the commands the review tool reads', (mode) => {
+    // The revisit's hint is in its own section of the review file, after the review loop's.
+    const review = skillFile(harness, 'triage-review.md')
+    const hint = hintOf(mode === 'stale' ? skillFile(harness, 'triage-stale.md') : mode === 'revisit' ? review.slice(review.indexOf(REVISIT_HEADING)) : review)
     const grammar = grammarForms(mode)
     expect([...hint.forms].sort()).toEqual([...grammar.forms].sort())
     expect(hint.kinds).toEqual(grammar.kinds)
-    if (mode === 'review') expect(hint.kinds).toEqual([...PICKABLE_KINDS])
+    if (mode !== 'stale') expect(hint.kinds).toEqual([...PICKABLE_KINDS])
     // The commands that close the review are marked as such, in the hint and in the grammar a refusal states.
     expect(hint.closing).toEqual(mode === 'review' ? ['accept-all', 'done'] : ['done'])
     expect(grammarOf(mode)).toMatch(mode === 'review' ? /; accept-all and done close the review$/ : /; done closes the review$/)
@@ -356,14 +360,27 @@ describe('the triage workflow and the review server', () => {
       return m![1]!
     }
     const registry = parseYaml(readFileSync(path.join(WORKFLOW, 'shared', 'prompts.yaml'), 'utf8')) as { prompts: Array<{ id: string; requires?: string[] }> }
-    for (const [id, text] of [['triage-review', REVIEW_ASK], ['triage-stale-review', STALE_REVIEW_ASK], ['triage-apply', APPLY_ASK], ['triage-publish', PUBLISH_ASK]] as const) {
+    for (const [id, text] of [['triage-review', REVIEW_ASK], ['triage-stale-review', STALE_REVIEW_ASK], ['triage-revisit-review', REVISIT_REVIEW_ASK], ['triage-apply', APPLY_ASK], ['triage-publish', PUBLISH_ASK]] as const) {
       expect(asked(id)).toBe(text)
       for (const required of registry.prompts.find((p) => p.id === id)?.requires ?? []) expect(text).toContain(required)
     }
     expect(reviewAsk('review')).toBe(`[prompt: triage-review] ${REVIEW_ASK}`)
     expect(reviewAsk('stale')).toBe(`[prompt: triage-stale-review] ${STALE_REVIEW_ASK}`)
+    expect(reviewAsk('revisit')).toBe(`[prompt: triage-revisit-review] ${REVISIT_REVIEW_ASK}`)
     expect(applyAsk(7)).toBe('[prompt: triage-apply] Apply 7 dispositions? Type yes or cancel.')
     expect(publishAsk(3, 12)).toBe('[prompt: triage-publish] Publish 3 groups (12 findings) to the Triage workspace? Type yes or cancel.')
+  })
+
+  it('opens a revisit with exposure ids only, and never decides for the operator', () => {
+    const text = skillFile('claude', 'triage-review.md')
+    expect(text.indexOf(REVISIT_HEADING)).toBeGreaterThan(text.indexOf('## Outcomes and summary'))
+    const revisit = plain(text.slice(text.indexOf(REVISIT_HEADING)))
+    expect(plain(skillFile('claude', 'SKILL.md'))).toContain('--revisit: review)')
+    expect(revisit).toContain("open, mode: 'revisit', one group per exposure")
+    expect(revisit).toContain('no proposal, no reason, no kind, even when the operator stated a decision earlier')
+    expect(revisit).toContain('never compose it for them, never fill in a decision they stated earlier, and never pass a reply they did not give')
+    for (const code of ['target_superseded', 'target_changed', 'not_disposed', 'verb_not_in_mode']) expect(revisit, code).toContain(code)
+    expect(revisit).toContain('[done] Revisit: <a> affirmed, <d> disposed, <c> cleared, <k> skipped.')
   })
 
   it('asks for the operator’s own rationale when a needs-human group’s kind is edited, as the parser does', () => {

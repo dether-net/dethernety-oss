@@ -15,7 +15,11 @@ import {
   DISPOSE_EXPOSURE,
   CLEAR_DISPOSITION,
   FLIP_SUPERSEDED_STALE,
+  LIST_MODEL_EXPOSURES,
 } from './dt-exposure-gql.js'
+import type { ModelExposureLimits, ModelExposureList } from '../interfaces/model-exposure-interface.js'
+import { foldModelExposures, MODEL_EXPOSURE_LIMITS, ModelExposureReadError } from './model-exposures.js'
+import { queryWithin } from '../dt-utils/bounded-query.js'
 
 export class DtExposure {
   private dtUtils: DtUtils
@@ -44,6 +48,27 @@ export class DtExposure {
     } catch (error) {
       throw error
     }
+  }
+
+  /**
+   * Every exposure of a model in one read, with its element and its disposition lifecycle.
+   * Rejects with a `ModelExposureReadError`: `model_not_found`; `read_timed_out` at the deadline, when the request
+   * is also aborted; `model_too_large` past the size bound; `bad_answer` when the platform's answer is malformed.
+   * @param modelId - The model's ID
+   * @param limits - The deadline and the size bound (default 60 s and 4 MiB)
+   */
+  listModelExposures = async (modelId: string, limits: ModelExposureLimits = MODEL_EXPOSURE_LIMITS): Promise<ModelExposureList> => {
+    const result = await queryWithin<unknown>(
+      this.apolloClient,
+      { query: LIST_MODEL_EXPOSURES, variables: { modelId } },
+      limits.timeoutMs,
+      () => new ModelExposureReadError('read_timed_out', 'the model exposure read timed out: the model may be too large for one read'),
+    )
+    const list = foldModelExposures(result.data, modelId)
+    if (JSON.stringify(list).length > limits.resultChars) {
+      throw new ModelExposureReadError('model_too_large', `the model is too large to read at once: ${list.rows.length} exposures across ${list.elements.length} elements`)
+    }
+    return list
   }
 
   /**

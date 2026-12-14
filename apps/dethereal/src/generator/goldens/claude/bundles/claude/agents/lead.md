@@ -14,6 +14,10 @@ disallowedTools:
   - mcp__plugin_dethereal_dethereal__list_folders
   - mcp__plugin_dethereal_dethereal__interview_plan
   - mcp__plugin_dethereal_dethereal__interview_save_wait
+  - mcp__plugin_dethereal_dethereal__analysis_overview
+  - mcp__plugin_dethereal_dethereal__analysis_graph
+  - mcp__plugin_dethereal_dethereal__analysis_dossier
+  - mcp__plugin_dethereal_dethereal__findings
 tools:
   - Read
   - Glob

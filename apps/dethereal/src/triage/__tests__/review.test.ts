@@ -5,8 +5,10 @@
 import { describe, it, expect } from 'vitest'
 import {
   applyReply,
+  copyNotes,
   decisionsOf,
   grammarOf,
+  MARKER_REVISIT,
   openReview,
   operationsOf,
   REVIEW_LIMITS,
@@ -376,6 +378,109 @@ describe('a stale review', () => {
 
   it('states its own grammar', () => {
     expect(refusalOf(stale(), 'what now').message).toContain(grammarOf('stale'))
+  })
+})
+
+/** Exposures as a revisit finds them: affirmed, disposed, USER-created undecided, USER-created affirmed, superseded, pending. */
+const revisitRow = (id: string) => row(id, {
+  v1: { disposition_kind: 'AFFIRMED', dispositioned_by: 'op', lifecycle: 'confirmed' as const, full_reason: 'it is real' },
+  v2: { disposition_kind: 'FALSE_POSITIVE', dispositioned_by: 'op', lifecycle: 'disposed' as const, full_reason: 'misread' },
+  v3: { created_by: 'USER', lifecycle: 'confirmed' as const },
+  v4: { created_by: 'USER', disposition_kind: 'AFFIRMED', dispositioned_by: 'op', lifecycle: 'confirmed' as const },
+  sup: { disposition_kind: 'SUPERSEDED', dispositioned_by: 'op', lifecycle: 'disposed' as const },
+  pend: {},
+}[id] ?? {})
+
+const openRevisit = (ids: string[]) => {
+  const groups = ids.map((id, i) => ({ group: i + 1, exposure_ids: [id] }))
+  return openReview(ID, '/m', 'revisit', groups, viewFor(groups, revisitRow))
+}
+const revisit = () => openRevisit(['v1', 'v2', 'v3', 'v4'])
+
+/** The refusal an open throws. */
+function openRefusal(fn: () => unknown): ReviewRefusal {
+  let caught: unknown
+  try {
+    fn()
+  } catch (err) {
+    caught = err
+  }
+  expect(caught).toBeInstanceOf(ReviewRefusal)
+  return caught as ReviewRefusal
+}
+
+describe('a revisit review', () => {
+  it('opens every group as needs_human with no proposal, and takes confirmed, disposed and USER-created exposures', () => {
+    const r = revisit()
+    expect([...r.groups.values()].map((g) => [g.needs_human, g.proposal])).toEqual([[true, undefined], [true, undefined], [true, undefined], [true, undefined]])
+    expect(decisionsOf(r).map((d) => d.decision)).toEqual(['pending', 'pending', 'pending', 'pending'])
+  })
+
+  it('refuses a superseded exposure, and one still pending triage', () => {
+    const sup = openRefusal(() => openRevisit(['v1', 'sup']))
+    expect(sup.code).toBe('target_superseded')
+    expect(sup.details).toEqual({ exposures: ['sup'] })
+    const pend = openRefusal(() => openRevisit(['pend', 'v2']))
+    expect(pend.code).toBe('target_changed')
+    expect(pend.details).toEqual({ exposures: ['pend'] })
+  })
+
+  it('refuses a group that carries a proposal, an ambiguity or per_row_only', () => {
+    for (const extra of [{ proposal: { op: 'dispose' as const, kind: 'AFFIRMED', reason: 'r' } }, { ambiguity: 'weigh this' }, { per_row_only: true }]) {
+      const groups = [{ group: 1, exposure_ids: ['v1'], ...extra }]
+      expect(openRefusal(() => openReview(ID, '/m', 'revisit', groups, viewFor(groups, revisitRow))).code).toBe('argument_invalid')
+    }
+  })
+
+  it('refuses accept and accept-all', () => {
+    for (const reply of ['accept 1', 'accept-all', 'reaffirm 1']) expect(refusalOf(revisit(), reply).code).toBe('verb_not_in_mode')
+    expect(refusalOf(revisit(), 'accept 1').message).toContain('every decision is yours')
+  })
+
+  it('takes a decision only as an edit with a kind and the operator\'s rationale, operator-only kinds included', () => {
+    const r = revisit()
+    expect(refusalOf(r, 'edit 1 kind: FALSE_POSITIVE').code).toBe('needs_operator_decision')
+    expect(refusalOf(r, 'edit 1 rationale: wrong after all').code).toBe('needs_operator_decision')
+    applyReply(r, 'edit 1 kind: FALSE_POSITIVE rationale: the banner was misread')
+    applyReply(r, 'edit 2 kind: AFFIRMED rationale: valid after all')
+    applyReply(r, 'edit 4 kind: RISK_ACCEPTED rationale: the owner accepts it until March')
+    expect(decisionsOf(r).map((d) => [d.decision, d.kind])).toEqual([['edit', 'FALSE_POSITIVE'], ['edit', 'AFFIRMED'], ['pending', undefined], ['edit', 'RISK_ACCEPTED']])
+  })
+
+  it('clears an exposure with a disposition, and refuses a clear of one with none', () => {
+    const r = revisit()
+    const err = refusalOf(r, 'clear 2 3')
+    expect(err.code).toBe('not_disposed')
+    expect(err.details).toEqual({ groups: [3] })
+    applyReply(r, 'clear 1 2')
+    expect(decisionsOf(r).map((d) => d.decision)).toEqual(['clear', 'clear', 'pending', 'pending'])
+  })
+
+  it('hands the operator\'s decisions to the plan with the revisit marker, and the clears', () => {
+    const r = revisit()
+    applyReply(r, 'edit 1 kind: FALSE_POSITIVE rationale: the banner was misread')
+    applyReply(r, 'clear 2')
+    applyReply(r, 'skip 3')
+    applyReply(r, 'done')
+    expect(r.closed).toBe(true)
+    expect(operationsOf(r)).toEqual([
+      { group: 1, exposure_id: 'v1', op: 'dispose', edited: true, operator_reason: true, kind: 'FALSE_POSITIVE', reason: 'the banner was misread', marker: MARKER_REVISIT },
+      { group: 2, exposure_id: 'v2', op: 'clear', edited: false },
+    ])
+    expect(MARKER_REVISIT).toBe(' — set in a Dethereal revisit; see the triage record')
+  })
+
+  it('states its own grammar, without accept', () => {
+    expect(grammarOf('revisit')).toMatch(/^one command per reply: edit <n> kind: <KIND> rationale: <text> · clear /)
+    expect(grammarOf('revisit')).not.toContain('accept')
+    expect(refusalOf(revisit(), 'what now').message).toContain(grammarOf('revisit'))
+  })
+
+  it('names a USER-created exposure that is a supersede copy, from its evidence', () => {
+    const r = revisit()
+    r.evidence.set('v3', { ...r.evidence.get('v3')!, description: "Narrowed. (custom of 'Open \"admin\" port')" })
+    r.evidence.set('v1', { ...r.evidence.get('v1')!, description: "(custom of 'not a copy: not USER-created')" })
+    expect(copyNotes(r)).toEqual(['Group 3: "Exposure v3" is the live copy of "Open \\"admin\\" port"; disposing it leaves neither live.'])
   })
 })
 

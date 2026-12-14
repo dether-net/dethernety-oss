@@ -7,6 +7,7 @@ import type { ReviewMode } from './review.js'
 
 export const REVIEW_ASK = 'Your command? One command per reply: accept, skip, show, edit, accept-all or done, as the hint above shows.'
 export const STALE_REVIEW_ASK = 'Your command? One command per reply: reaffirm, clear, skip, show or done, as the hint above shows.'
+export const REVISIT_REVIEW_ASK = 'Your command? One command per reply: edit, clear, skip, show or done, as the hint above shows.'
 /** The apply question, `N` standing for the count of ready operations. */
 export const APPLY_ASK = 'Apply N dispositions? Type yes or cancel.'
 
@@ -15,7 +16,7 @@ export const tagged = (id: string, text: string): string => `[prompt: ${id}] ${t
 
 /** The review question of a review in `mode`. */
 export const reviewAsk = (mode: ReviewMode): string =>
-  mode === 'review' ? tagged('triage-review', REVIEW_ASK) : tagged('triage-stale-review', STALE_REVIEW_ASK)
+  mode === 'review' ? tagged('triage-review', REVIEW_ASK) : mode === 'stale' ? tagged('triage-stale-review', STALE_REVIEW_ASK) : tagged('triage-revisit-review', REVISIT_REVIEW_ASK)
 
 /** The publish question, `G` groups and `F` findings going to the review workspace. */
 export const PUBLISH_ASK = 'Publish G groups (F findings) to the Triage workspace? Type yes or cancel.'

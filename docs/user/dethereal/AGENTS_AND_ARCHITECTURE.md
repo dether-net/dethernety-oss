@@ -1,6 +1,6 @@
 ---
 title: 'Agents, Tools, and Hooks'
-description: 'How the 9 AI agents, 42 MCP tools, and 5 lifecycle hooks work together'
+description: 'How the 9 AI agents, 47 MCP tools, and 5 lifecycle hooks work together'
 category: 'documentation'
 position: 13
 navigation: true
@@ -9,7 +9,7 @@ tags: ['dethereal', 'agents', 'mcp', 'tools', 'hooks', 'architecture']
 
 # Agents, Tools, and Hooks
 
-Under the hood, Dethereal uses 9 specialized AI agents, 42 MCP tools for platform communication, and, in the Claude Code plugin, 5 lifecycle hooks on three events (SessionStart, PreToolUse, PostToolUse) for workflow automation and guard rails. You don't need to know these details to use the plugin — this page is for users who want to understand what's happening behind the scenes.
+Under the hood, Dethereal uses 9 specialized AI agents, 47 MCP tools for platform communication, and, in the Claude Code plugin, 5 lifecycle hooks on three events (SessionStart, PreToolUse, PostToolUse) for workflow automation and guard rails. You don't need to know these details to use the plugin — this page is for users who want to understand what's happening behind the scenes.
 
 ---
 
@@ -33,7 +33,7 @@ Edits a threat model's files directly: it edits the model, asks you questions an
 |----------|-------|
 | **Effort** | High |
 | **Max turns** | 60 |
-| **Tools** | Read, Write, Edit, Glob, Grep, Bash, AskUserQuestion, the Dethereal MCP tools that need no approval except `triage_review` and `hidden_edges`, and (Claude Code only) the specialist agents |
+| **Tools** | Read, Write, Edit, Glob, Grep, Bash, AskUserQuestion, the Dethereal MCP tools that need no approval except `list_folders`, the two review tools (`triage_review`, `hidden_edges`), the interview's tools and the analysis tools, and (Claude Code only) the specialist agents |
 | **Starts agents** | Claude Code, started directly: infrastructure-scout, security-enricher, model-reviewer. Codex and OpenCode: none |
 
 **Key behaviors:**
@@ -101,10 +101,10 @@ Populates security attributes, handles classification, and identifies security c
 |----------|-------|
 | **Effort** | High |
 | **Max turns** | 40 |
-| **Tools** | Read, Write, Edit, Glob, Grep, and 6 of the 42 MCP tools (see below) — none that changes the model or the platform, or needs your approval |
+| **Tools** | Read, Write, Edit, Glob, Grep, and 6 of the 47 MCP tools (see below) — none that changes the model or the platform, or needs your approval |
 | **Constraint** | Does not annotate MITRE techniques on attribute files — tactic coverage is derived platform-side from analysis exposures |
 
-On Claude Code the agent gets every Dethereal MCP tool except the 36 its definition excludes: the tools that need your approval (they change the model or the platform, sign in or out, or record your decisions), the two review tools only your own conversation holds (`triage_review`, `hidden_edges`), the interview's own tools, and the read tools outside its work. That leaves 6. On Codex and OpenCode it is given the same 6 by name: `get_classes`, `match_classes`, `validate_model_json`, `query_controls`, `search_mitre_attack` and `get_mitre_defend`. On Codex it reads and searches files with shell commands and edits them with `apply_patch`; on OpenCode it finds files by name but does not search their content, and edits only the model files and the plugin's state files.
+On Claude Code the agent gets every Dethereal MCP tool except the 41 its definition excludes: the tools that need your approval (they change the model or the platform, sign in or out, or record your decisions), the two review tools only your own conversation holds (`triage_review`, `hidden_edges`), the interview's own tools, the analysis tools, and the read tools outside its work. That leaves 6. On Codex and OpenCode it is given the same 6 by name: `get_classes`, `match_classes`, `validate_model_json`, `query_controls`, `search_mitre_attack` and `get_mitre_defend`. On Codex it reads and searches files with shell commands and edits them with `apply_patch`; on OpenCode it finds files by name but does not search their content, and edits only the model files and the plugin's state files.
 
 **Used by commands:** enrich (`--focus controls`, the control pass), threat-model (Steps 6 and 8, and the control pass). `/dethereal:classify` and `/dethereal:enrich` without `--focus controls` run in the main conversation.
 
@@ -275,7 +275,7 @@ Passing the directory path instead of the model content avoids sending large ser
 
 ## MCP Tools
 
-The MCP (Model Context Protocol) server exposes 42 tools for platform communication — 41 with the default settings, since `model_state_settle` is served only with the [settlement](SYNC_AND_VERSION_CONTROL.md#the-settlement-switch) switched on. These tools are used by agents internally — you interact with them through slash commands, not directly.
+The MCP (Model Context Protocol) server exposes 47 tools for platform communication — 46 with the default settings, since `model_state_settle` is served only with the [settlement](SYNC_AND_VERSION_CONTROL.md#the-settlement-switch) switched on. These tools are used by agents internally — you interact with them through slash commands, not directly.
 
 ### Authentication (3 tools)
 
@@ -394,6 +394,18 @@ Used only by [`/dethereal:interview`](INTERVIEW.md).
 | `interview_save` | Saves the interview's model to the platform, once per save id, in the background. Asks for your approval |
 | `interview_save_wait` | Waits for a save already running, by its id. Starts nothing and sends nothing, so it needs no approval |
 | `interview_plan` | Part 5's checks on the parts that matter most, at most 4 messages of at most 5 questions, and the count of risks left unchecked. Without the knowledge graph there are no checks |
+
+### Architecture Analysis (5 tools)
+
+Used only by [`/dethereal:analyze`](ANALYSIS.md), in your own conversation: no Dethereal agent is given them. They read the platform's model and change nothing on it; the only files they write are your findings and the outputs you ask for, under `threat-analysis/` in your project.
+
+| Tool | Purpose |
+|------|---------|
+| `analysis_overview` | One screen about a platform model to start from: its size, crown jewels and entry points, exposures, hidden edges, your findings, what is missing, where the linked local copy stands, and questions to start with |
+| `analysis_graph` | A structural question, answered by the platform's graph-tools module: what a set of components reaches, the routes to the crown jewels or out to the external entities, and the choke points on them. Routes and targets are numbered, so a finding can cite one |
+| `analysis_dossier` | What the platform holds about one part of the model: an element's, flow's or boundary's exposures, one exposure's evidence and the triage command for it, where a technique applies, a route element by element, or up to 12 elements |
+| `findings` | Your findings: `list` shows each with its freshness, `add` keeps one when you say `keep`, and `recheck` asks a finding's questions again and says whether it still holds. A recheck never changes a finding's status. Runs without asking |
+| `manage_findings` | Edits or withdraws a finding, writes a prepared output (a prioritised list, an action plan or a summary) to a dated file that is never overwritten, and switches whether your findings are committed to git. Asks for your approval |
 
 ---
 

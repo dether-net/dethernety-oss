@@ -1,7 +1,7 @@
 ---
 name: triage
 description: Triage the platform's exposures for a model — grouped, evidence-grounded proposals the operator reviews, then a gated apply
-argument-hint: "[directory-path] [--stale] [--element <id>]"
+argument-hint: "[directory-path] [--stale] [--element <id>] [--revisit <exposure ids>]"
 ---
 
 Triage the platform's computed exposures for one model: group them, build evidence dossiers, have the {{agent:triage-analyst}} propose a disposition for each group, harden the proposals, and put them to the operator; its arguments: {{args}}. **You propose; the operator decides; nothing is written without the apply gate.** With `--stale` the run reviews stale dispositions instead.
@@ -10,7 +10,7 @@ Triage the platform's computed exposures for one model: group them, build eviden
 
 {{include shared/tool-loading.md}}
 
-**The detail is in files next to this skill.** Read the secret-files file, then the evidence and review files (with `--stale`: the stale and review files), before the first step; the tasks file before section 6; and each again after any context compaction. If one cannot be read, stop and tell the operator — never triage from memory.
+**The detail is in files next to this skill.** Read the secret-files file, then the evidence and review files (`--stale`: stale, review; `--revisit`: review), before the first step; the tasks file before section 6; and each again after any context compaction. If one cannot be read, stop and tell the operator — never triage from memory.
 
 {{include shared/triage-evidence.md as-file}}
 

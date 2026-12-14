@@ -132,8 +132,24 @@ describe('hiddenEdgeCandidates', () => {
   });
 
   it('reads a server-side transaction timeout as the deadline, not a fault', async () => {
-    const { driver } = fakeDriver({ throwOn: 'flows', throwError: Object.assign(new Error('timed out'), { code: 'Neo.ClientError.Transaction.TransactionTimedOutClientConfiguration' }) });
+    const { driver, sessions } = fakeDriver({ throwOn: 'flows', throwError: Object.assign(new Error('timed out'), { code: 'Neo.ClientError.Transaction.TransactionTimedOutClientConfiguration' }) });
     expect(code(await new DethernetyHiddenEdgesModule(driver, logger()).candidates({ modelId: 'm' }))).toBe('deadline');
+    expect(sessions[0].attempts).toBe(1);
+  });
+
+  it("reads Memgraph's transaction timeout, a transient error, as the deadline, and never lets the driver retry it", async () => {
+    const timeout = Object.assign(new Error('Transaction was asked to abort because of transaction timeout.'), { code: 'Memgraph.TransientError.MemgraphError.MemgraphError' });
+    const { driver, sessions } = fakeDriver({ throwOn: 'flows', throwError: timeout });
+    expect(code(await new DethernetyHiddenEdgesModule(driver, logger()).candidates({ modelId: 'm' }))).toBe('deadline');
+    expect(sessions[0].attempts).toBe(1);
+    expect(sessions[0].closed).toBe(true);
+  });
+
+  it('reads any other Memgraph transient error as a fault the driver may retry, never as the deadline', async () => {
+    const other = Object.assign(new Error('Cannot resolve conflicting transactions.'), { code: 'Memgraph.TransientError.MemgraphError.MemgraphError' });
+    const { driver, sessions } = fakeDriver({ throwOn: 'flows', throwError: other });
+    await expect(new DethernetyHiddenEdgesModule(driver, logger()).candidates({ modelId: 'm' })).rejects.toThrow('hidden-edge candidates could not be read');
+    expect(sessions[0].attempts).toBe(3);
   });
 
   it('allows one call in flight per caller, and any number across callers', async () => {

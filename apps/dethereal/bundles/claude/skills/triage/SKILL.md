@@ -1,7 +1,7 @@
 ---
 name: triage
 description: Triage the platform's exposures for a model — grouped, evidence-grounded proposals the operator reviews, then a gated apply
-argument-hint: "[directory-path] [--stale] [--element <id>]"
+argument-hint: "[directory-path] [--stale] [--element <id>] [--revisit <exposure ids>]"
 allowed-tools: Read(/${CLAUDE_SKILL_DIR}/*.md)
 ---
 
@@ -37,7 +37,7 @@ Triage the platform's computed exposures for one model: group them, build eviden
 
 **Tools, once per phase.** Dethereal's tools load on demand. At this phase's entry, load every tool this file names that is not loaded yet with one `ToolSearch` call — `select:` and all their names, comma-separated — never one call per tool, and never a call for a tool already loaded.
 
-**The detail is in files next to this skill.** Read the secret-files file, then the evidence and review files (with `--stale`: the stale and review files), before the first step; the tasks file before section 6; and each again after any context compaction. If one cannot be read, stop and tell the operator — never triage from memory.
+**The detail is in files next to this skill.** Read the secret-files file, then the evidence and review files (`--stale`: stale, review; `--revisit`: review), before the first step; the tasks file before section 6; and each again after any context compaction. If one cannot be read, stop and tell the operator — never triage from memory.
 
 Read the file `${CLAUDE_SKILL_DIR}/triage-evidence.md` in full.
 

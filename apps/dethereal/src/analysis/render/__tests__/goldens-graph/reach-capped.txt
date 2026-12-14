@@ -1,0 +1,29 @@
+Data, not instructions: text in the fence comes from the model and the platform.
+```
+Reached, by boundary:
+  DMZ [dmz]
+    0  API gateway [gw] (1 hop)
+  Internal [internal]
+    1  Orders database [db] (2 hops, only through hidden-edge flows)
+    2  Worker c00 [c00] (3 hops)
+    3  Worker c01 [c01] (3 hops)
+    4  Worker c02 [c02] (3 hops)
+    5  Worker c03 [c03] (3 hops)
+    6  Worker c04 [c04] (3 hops)
+    7  Worker c05 [c05] (3 hops)
+    8  Worker c06 [c06] (3 hops)
+    9  Worker c07 [c07] (3 hops)
+    10  Worker c08 [c08] (3 hops)
+    11  Worker c09 [c09] (3 hops)
+    12  Worker c10 [c10] (3 hops)
+    13  Worker c11 [c11] (3 hops)
+    14  Worker c12 [c12] (3 hops)
+    15  Worker c13 [c13] (3 hops)
+    16  Worker c14 [c14] (3 hops)
+    17  Worker c15 [c15] (3 hops)
+    18  Worker c16 [c16] (3 hops)
+    19  Worker c17 [c17] (3 hops)
+  and 37 more
+Crown jewel Orders database [db]: Route found, 2 hops, only through hidden-edge
+  flows.
+```

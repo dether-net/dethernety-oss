@@ -30,10 +30,17 @@ function callerKey(context: unknown): string {
   return typeof sub === 'string' && sub.length > 0 ? `user:${sub}` : 'anonymous';
 }
 
-/** A Neo4j server-side transaction timeout: the deadline passed inside a read. */
+/**
+ * A server-side transaction timeout: the deadline passed inside a read. Neo4j names it by code
+ * (`Neo.ClientError.Transaction.TransactionTimedOut…`); Memgraph gives a generic `Memgraph.TransientError…` code and
+ * says so in the message.
+ */
 function isTransactionTimeout(err: unknown): boolean {
-  const code = (err as { code?: unknown } | null)?.code;
-  return typeof code === 'string' && code.includes('TransactionTimedOut');
+  const e = err as { code?: unknown; message?: unknown } | null;
+  const code = e?.code;
+  if (typeof code !== 'string') return false;
+  if (code.includes('TransactionTimedOut')) return true;
+  return code.startsWith('Memgraph.') && typeof e?.message === 'string' && /\btransaction timeout\b/i.test(e.message);
 }
 
 /**
@@ -44,7 +51,7 @@ function isTransactionTimeout(err: unknown): boolean {
  * Read-only is this module's own discipline: the platform hands it the full driver. Every read runs in a read
  * session and a read transaction, the runner refuses any Cypher but the module's declared reads, and a test
  * refuses write clauses in them. The platform's resolver timeout cancels nothing, so the bounds are structural
- * (see bounds.ts), and each caller has at most one call in flight.
+ * (see bounds.ts), the read transaction's timeout is one more stop, and each caller has at most one call in flight.
  *
  * The platform has no per-model authorization: any verified user can read any model through its own queries,
  * and so can learn here whether a model id exists and its counts. This module adds no access check of its own.
@@ -151,7 +158,13 @@ class DethernetyHiddenEdgesModule extends DtFileOpaModule {
         (tx: any) => {
           const run: Run = async (cypher, params) => {
             if (!ALLOWED_CYPHER.has(cypher)) throw new Error('refused a query the module does not declare');
-            return (await tx.run(cypher, params)).records.map((r: any) => r.toObject() as Row);
+            try {
+              return (await tx.run(cypher, params)).records.map((r: any) => r.toObject() as Row);
+            } catch (err) {
+              // Memgraph reports its timeout as a transient error, which executeRead would retry past the deadline.
+              if (isTransactionTimeout(err)) throw new DeadlineExceeded();
+              throw err;
+            }
           };
           return readModel(run, modelId, deadline);
         },

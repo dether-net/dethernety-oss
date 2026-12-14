@@ -5,7 +5,7 @@
  */
 import { z } from 'zod'
 import { ClientFreeTool, type ToolContext, type ToolResult } from './base-tool.js'
-import { CHANGE_SET_OPS, type InputKind, type ManifestTool } from './manifest.js'
+import { CHANGE_SET_OPS, LONG_TEXT_MAX, TEXT_MAX, type InputKind, type ManifestTool } from './manifest.js'
 
 function schemaFor(kind: InputKind): z.ZodType {
   if (kind.startsWith('enum:')) {
@@ -22,7 +22,9 @@ function schemaFor(kind: InputKind): z.ZodType {
     case 'element_id_set':
       return z.array(z.string().max(256)).max(5000)
     case 'text':
-      return z.string().max(500).regex(/^[^\p{C}\p{Zl}\p{Zp}]*$/u)
+      return z.string().max(TEXT_MAX).regex(/^[^\p{C}\p{Zl}\p{Zp}]*$/u)
+    case 'long_text':
+      return z.string().max(LONG_TEXT_MAX).regex(/^[^\p{C}\p{Zl}\p{Zp}]*$/u)
     case 'platform_fields':
       return z.object({}).strict()
     case 'integer':
