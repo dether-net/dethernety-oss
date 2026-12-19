@@ -432,8 +432,9 @@ export class SchemaService implements ISchemaService {
    * field of the composed schema: platform, module and generated alike. A
    * request without a verified `context.user` is refused before the field's
    * resolver runs, unless authentication is off (authenticationRequired).
-   * It covers every root field of the composed schema, including fields
-   * added later. The resolvers' own
+   * Defence in depth: the schema's @authentication is applied by
+   * @neo4j/graphql, and a field it does not cover, or a change in how it
+   * applies it, must not leave a root operation open. The resolvers' own
    * checks (requireAdmin, the `sub` checks) still run inside. Subscriptions
    * are gated by their transports.
    */

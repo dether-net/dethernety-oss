@@ -32,7 +32,7 @@ The platform delegates authentication to an external OIDC identity provider. It 
 
 ## Authorization
 
-Every node type in the platform schema carries the `@authentication` directive, and so does every root query and mutation the schema defines with its own resolver or `@cypher` statement.
+Every node type in the platform schema carries the `@authentication` directive, and so does every root query and mutation the schema defines with its own resolver or `@cypher` statement. The directive refuses a request without a verified JWT. The `@neo4j/graphql` library applies it: to generated operations, through their node type's directive, and to `@cypher` fields while it translates the request; and to the root fields the platform resolves itself through the resolver composition it builds for each root type. The platform installs `@neo4j/graphql` 7.2.0 with a patch (`patches/@neo4j__graphql@7.2.0.patch`) that makes that composition cover every such field.
 
 dt-ws adds its own gate in front of every `Query` and `Mutation` field of the composed schema: the platform's own, the ones modules contribute, and the generated ones. A request without a verified user is refused with `UNAUTHENTICATED` before the field's resolver runs, unless authentication is off (below). The resolvers' own checks, such as the admin-only operations, still run inside it, and every module resolver also keeps the same check of its own. Subscriptions are outside this gate; on the default SSE transport they go through the `JwtAuthGuard` described next.
 

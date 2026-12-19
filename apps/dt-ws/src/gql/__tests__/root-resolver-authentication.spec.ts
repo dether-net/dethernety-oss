@@ -1,3 +1,4 @@
+import { Neo4jGraphQL } from '@neo4j/graphql';
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
@@ -17,6 +18,7 @@ import {
   parse,
 } from 'graphql';
 
+import { populateAuthoredByOnCreate, stampCreatedByUserOnCreate } from '../populated-by/authored-by';
 import { ResolverMap } from '../interfaces/resolver.interface';
 import { SchemaService } from '../services/schema.service';
 import { PRODUCTION_SDL } from '../../../test/integration/production-schema';
@@ -25,9 +27,13 @@ import { PRODUCTION_SDL } from '../../../test/integration/production-schema';
 const { stripAuthentication } = require('../../../../../scripts/generate-noauth-schema.js');
 
 /**
- * A request without a verified user is refused before any root resolver runs: SchemaService puts the gate module
- * resolvers get in front of every Query and Mutation field of the composed schema, generated ones included, so a field
- * added later is covered without a change here.
+ * A request without a verified user is refused before any root resolver runs, by two layers that each do it alone:
+ *  - @neo4j/graphql applies the @authentication of the Query and Mutation fields the platform resolves itself through
+ *    one resolver-composition pattern per root type. In 7.2.0 that pattern matched only some of those fields; the
+ *    platform installs the library with patches/@neo4j__graphql@7.2.0.patch, which matches every one. This spec fails
+ *    whenever the installed library is unpatched.
+ *  - SchemaService puts the gate module resolvers get in front of every Query and Mutation field of the composed
+ *    schema, generated ones included, so a field added later is covered without a change here.
  * With authentication off, every field runs without a user.
  */
 
@@ -116,8 +122,8 @@ async function requestEach(schema: GraphQLSchema, reached: string[], contextValu
 const ALL = [...FIELDS.Query.map((f) => `Query.${f}`), ...FIELDS.Mutation.map((f) => `Mutation.${f}`)];
 
 /**
- * A SchemaService built from a schema file without @authentication, as generate-noauth-schema writes it, so the gate
- * is tested on its own.
+ * A SchemaService whose schema file has no @authentication, as generate-noauth-schema writes it: the library then
+ * enforces nothing, and whatever refuses a request is the service's own gate.
  */
 function schemaService(gql: { oidcJwksUri: string; enableNoauth: boolean }): SchemaService {
   const config = { get: (key: string) => (key === 'gql' ? gql : undefined) } as unknown as ConfigService;
@@ -147,7 +153,38 @@ it('finds the root fields the platform resolves itself in the schema file', () =
   expect(ALL.length).toBeGreaterThan(25);
 });
 
-describe('SchemaService: authentication required, a schema file without @authentication', () => {
+describe('the library alone: @neo4j/graphql with authorization configured, resolvers unwrapped', () => {
+  const reached: string[] = [];
+  let schema: GraphQLSchema;
+
+  beforeAll(async () => {
+    schema = await new Neo4jGraphQL({
+      typeDefs: PRODUCTION_SDL,
+      features: {
+        authorization: { key: { url: 'https://jwks.invalid/.well-known/jwks.json' } },
+        populatedBy: { callbacks: { populateAuthoredByOnCreate, stampCreatedByUserOnCreate } },
+      },
+      resolvers: recorders(reached),
+    }).getSchema();
+  }, 60_000);
+
+  it('refuses every platform root field without a verified user, before its resolver runs', async () => {
+    const { ran, refused } = await requestEach(schema, reached, withoutUser);
+    expect(ran).toEqual([]);
+    expect(Object.keys(refused)).toEqual(ALL);
+    for (const [field, errors] of Object.entries(refused)) expect([field, errors]).toEqual([field, expect.stringMatching(/Unauthenticated/)]);
+  });
+
+  it('runs every one of them for a verified user', async () => {
+    expect((await requestEach(schema, reached, withUser)).ran).toEqual(ALL);
+  });
+
+  it('serves no top-level query for the Element interface', () => {
+    expect(Object.keys(schema.getQueryType()!.getFields()).filter((f) => /^elements/.test(f))).toEqual([]);
+  });
+});
+
+describe('SchemaService alone: authentication required, the library enforcing nothing', () => {
   const reached: string[] = [];
   let schema: GraphQLSchema;
 
@@ -168,10 +205,6 @@ describe('SchemaService: authentication required, a schema file without @authent
 
   it('runs every one of them for a verified user', async () => {
     expect((await requestEach(schema, reached, withUser)).ran).toEqual(ALL);
-  });
-
-  it('serves no top-level query for the Element interface', () => {
-    expect(Object.keys(schema.getQueryType()!.getFields()).filter((f) => /^elements/.test(f))).toEqual([]);
   });
 });
 
