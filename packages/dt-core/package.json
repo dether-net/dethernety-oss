@@ -50,7 +50,7 @@
   "dependencies": {
     "@apollo/client": "^4.3.11",
     "graphql-tag": "^2.13.0",
-    "js-yaml": "5.5.0"
+    "js-yaml": "5.6.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
