@@ -36,6 +36,9 @@
     emits('copy:issue', data)
   }
 
+  // The activator v-fab below is `flex-grow-0`: in a flex host its wrapper otherwise grows (flex: 1 1 auto) and leaves
+  // the button at its start, so a host that centres it would not centre the button. The comment sits here, not in the
+  // template, because a comment beside the activator would join the speed dial's slot content.
 </script>
 
 <template>
@@ -48,7 +51,7 @@
     <template #activator="{ props: activatorProps }">
       <v-fab
         v-bind="activatorProps"
-        class="ma-0 pa-0"
+        class="ma-0 pa-0 flex-grow-0"
         color="quaternary"
         elevation="4"
         icon="mdi-alert-plus-outline"

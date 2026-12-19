@@ -12,6 +12,8 @@
   // App-level home for classifying a data item, openable from module views via
   // useHostContext().services.classifyDataItem. Self-subscribes to its store.
   import ClassifyDataItemDialog from '@/components/Dialogs/DataFlow/ClassifyDataItemDialog.vue'
+  import RiskDialog from '@/components/Dialogs/Risks/RiskDialog.vue'
+  import { RISK_COPY } from '@/utils/riskRegister/riskCopy'
   import { getConfig, getConfigSync, FrontendConfig } from '@/config/environment'
 
   const drawer = ref(true)
@@ -106,6 +108,7 @@
       <v-list density="compact" nav>
         <v-list-item prepend-icon="mdi-home-outline" title="Home" :to="{ name: 'home' }" value="home" />
         <v-list-item prepend-icon="mdi-file-tree-outline" title="Browser" :to="{ name: 'browser' }" value="browser" />
+        <v-list-item prepend-icon="mdi-scale-balance" :title="RISK_COPY.nav" :to="{ name: 'risks' }" value="risks" />
         <v-list-item prepend-icon="mdi-alert-outline" title="Issues" :to="{ name: 'issues' }" value="issues" />
         <v-list-item prepend-icon="mdi-toy-brick-outline" title="Modules" :to="{ name: 'modules' }" value="modules" />
       </v-list>
@@ -178,6 +181,10 @@
          path), openable from anywhere incl. module-loaded report surfaces — see
          issueDialogStore. Self-driven from the store; no props. -->
     <FindingIssueDialog />
+
+    <!-- App-level risk dialog (add, add to an existing risk, edit), openable from the editor, the model dialog and
+         the Risks page — see riskDialogStore. Self-driven from the store; no props. -->
+    <RiskDialog />
 
     <!-- App-level classification of a data item, openable from anywhere incl. module views — see
          classifyDataItemStore. Self-driven from the store; no props. -->

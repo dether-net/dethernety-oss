@@ -17,7 +17,7 @@
   import type { CanvasEdge as Edge, CanvasNode as Node } from '@/utils/canvasModel'
   import { getId, getNewName, nodeTypes, useDragAndDrop } from '@/utils/dataFlowUtils'
   import { isKeyMove } from '@/utils/nodeMoves'
-  import { BACK_FOCUS, resolveBackLink, resolveDataLink, resolveEditorLink, resolveHoldingsLink } from '@/utils/editorLink'
+  import { BACK_FOCUS, dataItemLandingMessage, resolveBackLink, resolveDataLink, resolveEditorLink, resolveHoldingsLink, resolveLinkedDataItem } from '@/utils/editorLink'
   import type { BackLink, DataLinkRequest, EditorLinkTarget, HoldingsView, SettingsTab } from '@/utils/editorLink'
   import { FLOW_ARROW_IN, FLOW_ARROW_OUT, neighbourhood, neighbourhoodCss, searchCss } from '@/utils/flowNeighbourhood'
   import type { CanvasSearchResult } from '@/utils/flowSearch'
@@ -316,6 +316,12 @@
       const holdings = resolveHoldingsLink(pendingLink)
       if (holdings) {
         openHoldingsLink({ notRecorded: holdings.filter === 'not-recorded', group: holdings.group }, true)
+        return
+      }
+      // A data item is in the model but not on the canvas: the link says where to find it instead.
+      const dataItem = resolveLinkedDataItem(pendingLink, flowStore.dataItems)
+      if (dataItem) {
+        sayLanding(dataItemLandingMessage(dataItem.name))
         return
       }
       // A link to an element the model no longer has (deleted, or re-created under a new id) says so, rather than
@@ -1194,7 +1200,7 @@
 
     <Transition name="canvas-fade">
       <div v-if="isCanvasLoading" class="canvas-loading-overlay">
-        <v-progress-circular color="primary" indeterminate :size="48" :width="4" />
+        <v-progress-circular color="secondary" indeterminate :size="48" :width="4" />
         <span class="canvas-loading-text">Loading model…</span>
       </div>
     </Transition>
@@ -1275,9 +1281,9 @@
     <span class="dt-back-text">Opened from {{ routeBackOffered ? backLink?.title : 'Data holdings' }}</span>
     <span v-if="backNote && routeBackOffered" class="dt-back-note d-block">{{ backNote }}</span>
     <template #actions>
-      <v-btn v-if="returnView" class="dt-back-links" prepend-icon="mdi-table-arrow-left" variant="text" @click="backToHoldings">Back to Data holdings</v-btn>
-      <LinkBackButton v-if="routeBackOffered && backLink" :back="backLink" class="dt-back-action" :go="goBack" />
-      <v-btn aria-label="Dismiss way back" class="dt-back-dismiss" icon="mdi-close" size="small" variant="text" @click="dismissBack" />
+      <v-btn v-if="returnView" class="dt-back-links" color="foreground" prepend-icon="mdi-table-arrow-left" variant="text" @click="backToHoldings">Back to Data holdings</v-btn>
+      <LinkBackButton v-if="routeBackOffered && backLink" :back="backLink" class="dt-back-action" color="foreground" :go="goBack" />
+      <v-btn aria-label="Dismiss way back" class="dt-back-dismiss" color="foreground" icon="mdi-close" size="small" variant="text" @click="dismissBack" />
     </template>
   </v-snackbar>
   <!-- Always there, so a screen reader hears each landing as it is written. -->

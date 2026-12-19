@@ -48,6 +48,7 @@ Documentation for the NestJS backend, GraphQL API, module system, and graph data
 | [Issue Resolver](./LLD/ISSUE_RESOLVER.md) | External system synchronization |
 | [Set Instantiation Attributes](./LLD/SET_INSTANTIATION_ATTRIBUTES.md) | Component configuration service |
 | [Link Values](./LLD/LINK_VALUES.md) | Module-declared values on the link between a holder and a data item |
+| [Risk Register](./LLD/RISK_REGISTER.md) | Risks on a model, their evidence, and the hook modules judge evidence through |
 
 ### Additional Resources
 
@@ -87,7 +88,8 @@ docs/architecture/backend/
     ├── TEMPLATE_RESOLVER.md            ← Template service
     ├── ISSUE_RESOLVER.md               ← Issue sync service
     ├── SET_INSTANTIATION_ATTRIBUTES.md ← Attributes service
-    └── LINK_VALUES.md                  ← Holder link values service
+    ├── LINK_VALUES.md                  ← Holder link values service
+    └── RISK_REGISTER.md                ← Risk register service
 ```
 
 ---

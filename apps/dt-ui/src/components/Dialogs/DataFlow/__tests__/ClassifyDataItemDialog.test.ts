@@ -255,15 +255,6 @@ describe('an open waiting behind a bind on the same item', () => {
 })
 
 describe('the confirmation', () => {
-  it('adds no layout box of its own: its host is hidden, its dialog an overlay', async () => {
-    flow.items = [{ id: 'd1', name: 'Card', dataClass: { id: 'c1', name: 'Payment card' } }]
-    const w = await mountDialog()
-    void store.open({ dataItemId: 'd1' })
-    await flushPromises()
-    await pick(w, 'c2')
-    expect(w.find('.stub-confirm').classes()).toContain('d-none')
-  })
-
   it('goes when a newer open supersedes the one it asked for', async () => {
     flow.items = [{ id: 'd1', name: 'Card', dataClass: { id: 'c1', name: 'Payment card' } }]
     const w = await mountDialog()

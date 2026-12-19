@@ -4,6 +4,7 @@ import { ModuleRegistryService } from '../module-management-services/module-regi
 import { ResolverMap, ResolverService } from '../interfaces/resolver.interface';
 import { requireAdmin, UserClaims } from '../../common/guards/is-admin';
 import { safeErrorMessage } from '../../common/utils/safe-error-message';
+import { sweepOrphanRisksStatement } from './shared/risk-register/cypher';
 
 interface GqlContext {
   user?: UserClaims;
@@ -102,7 +103,8 @@ interface OrphanSweepReport {
  *
  * Pre-existing orphans — nodes whose owner was deleted before the delete path
  * cascaded fully (the cascade-delete fix) — are removed here. The resolver owns
- * only the **core** labels (`Data`/`Exposure`); it dispatches the
+ * only the **core** labels (`Data`/`Exposure`, and the risk register's
+ * `AnalyzedRisk`); it dispatches the
  * `onOrphanSweep` lifecycle hook to every loaded module so each removes its own
  * (private-label) orphans on the same transaction, then aggregates every
  * module's per-label counts into one operator-facing report. The resolver names
@@ -160,6 +162,16 @@ export class OrphanSweepResolverService implements ResolverService {
         byLabel.set(label, (byLabel.get(label) ?? 0) + count);
         totalNodes += count;
       };
+
+      // 0. The platform's risk register: risks no model holds. Before the module hooks and before the core
+      //    Data sweep, so the edges of a swept risk to an orphan Data are counted once, here. The dry run
+      //    reports node counts only, as the hooks and the core do.
+      const riskRes = await tx.run(sweepOrphanRisksStatement(apply));
+      const riskRow = riskRes.records[0];
+      if (riskRow) {
+        add('AnalyzedRisk', toNumber(riskRow.get('nodes')));
+        if (apply) totalRelationships += toNumber(riskRow.get('relationships'));
+      }
 
       // 1. Dispatch the orphan-sweep hook to every loaded module that
       //    implements it, on this same tx. Each module removes (or counts) its

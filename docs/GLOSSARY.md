@@ -76,6 +76,24 @@ Domain terminology used throughout the Dethernety platform and documentation.
 
 ---
 
+## Risk register
+
+**Risk** -- Something that may happen to the system a model describes, stated and judged by people: a risk statement, a likelihood and an impact someone assessed, a treatment decision, an owner and dates. A risk belongs to one model and is **open** or **closed**. It is not an issue (tracked work) and not a finding: an exposure's *Confirmed risk* lifecycle badge is the exposure's own state, not a risk in the register. See [Managing Risks](user/MANAGING_RISKS.md) and [Risk Register](architecture/backend/LLD/RISK_REGISTER.md).
+
+**Risk Statement** -- A risk's text in three parts: *Because {cause}, {event} may occur, resulting in {impact}.*
+
+**Assessed Likelihood / Assessed Impact** -- A person's ordinal judgement of a risk: likelihood **Rare**, **Possible**, **Likely** or **Almost certain**; impact **Low**, **Medium**, **High** or **Critical**; either may be left not assessed. Never computed, and not derived from an exposure's score.
+
+**Treatment** -- The decision on a risk: **Undecided** (the default), **Accept**, **Mitigate**, **Transfer** or **Avoid**. It is the risk's own and separate from an exposure's disposition, *Risk Accepted* included.
+
+**Reference ID** -- A risk's short handle, unique within its model, such as `DT-CS-250314-3`: a prefix, the UTC day the risk was created, and a sequence number. Minted by the platform and editable.
+
+**Evidence (risk)** -- A link from a risk to what grounds it, identified by an evidence key. The platform's own evidence names an element (`element:<id>`) or an exposure (`exposure:<elementId>:<exposureId>`); a module can add evidence of its own key kinds, which it judges before the platform stores it.
+
+**Live State** -- What the platform's own evidence says about the model now: **present**, **gone** (the element or exposure was deleted) or **dispositioned** (the exposure was muted). It is only shown: it never opens, closes or changes a risk.
+
+---
+
 ## Classification system
 
 **Class** -- A type definition provided by a module. Classes exist for components (`ComponentClass`), data flows (`DataFlowClass`), security boundaries (`SecurityBoundaryClass`), controls (`ControlClass`), data items (`DataClass`), analyses (`AnalysisClass`), and issues (`IssueClass`). A class defines available attributes, validation rules, and behavior.

@@ -24,6 +24,7 @@ const router = createRouter({
         { path: 'dataflow', name: 'dataflow', component: () => import('@/pages/dataflow.vue') },
         { path: 'analysisresults', name: 'analysisresults', component: () => import('@/pages/analysisresults.vue') },
         { path: 'issues', name: 'issues', component: () => import('@/pages/issues.vue') },
+        { path: 'risks', name: 'risks', component: () => import('@/pages/risks.vue') },
         { path: 'modules', name: 'modules', component: () => import('@/pages/modules.vue') },
       ],
     },

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+  import { computed, nextTick, onMounted, ref, watch } from 'vue'
   import { useFolderStore } from '@/stores/folderStore'
   import { useModelsStore } from '@/stores/modelsStore'
   import { useControlsStore } from '@/stores/controlsStore'
@@ -379,7 +380,7 @@
             <v-divider class="mb-4" />
 
             <div v-if="loading" class="text-center py-8">
-              <v-progress-circular color="primary" indeterminate />
+              <v-progress-circular color="secondary" indeterminate />
               <p class="mt-2">Loading content...</p>
             </div>
 
@@ -388,7 +389,7 @@
                 <v-list-item
                   v-for="item in modelItems"
                   :key="item.id"
-                  :class="{ 'bg-primary-lighten-4': isItemSelected(item.id) }"
+                  :class="{ 'content-item--selected': isItemSelected(item.id) }"
                   @click="toggleItemSelection(item.id)"
                 >
                   <template #prepend>
@@ -402,7 +403,7 @@
 
                   <template #append>
                     <v-checkbox
-                      color="primary"
+                      color="secondary"
                       :disabled="selectType === 'single' && selectedItems.length > 0 && !isItemSelected(item.id)"
                       hide-details
                       :model-value="isItemSelected(item.id)"
@@ -414,7 +415,7 @@
                 <v-list-item
                   v-for="item in controlItems"
                   :key="item.id"
-                  :class="{ 'bg-primary-lighten-4': isItemSelected(item.id as string) }"
+                  :class="{ 'content-item--selected': isItemSelected(item.id as string) }"
                   @click="toggleItemSelection(item.id as string)"
                 >
                   <template #prepend>
@@ -428,7 +429,7 @@
 
                   <template #append>
                     <v-checkbox
-                      color="primary"
+                      color="secondary"
                       :disabled="selectType === 'single' && selectedItems.length > 0 && !isItemSelected(item.id as string)"
                       hide-details
                       :model-value="isItemSelected(item.id as string)"
@@ -492,6 +493,17 @@
 .content-list {
   height: 400px;
   overflow-y: auto;
+}
+
+/* A selected row: a secondary tint and outline, as the segmented control marks its chosen option. */
+.content-item--selected {
+  background: rgba(var(--v-theme-secondary), 0.14);
+  box-shadow: inset 0 0 0 1px rgb(var(--v-theme-secondary));
+}
+/* The light theme's secondary is a dark grey on its blue-grey surface (about 1.4:1): the on-surface colour there. */
+.v-theme--light .content-item--selected {
+  background: rgba(var(--v-theme-on-surface), 0.12);
+  box-shadow: inset 0 0 0 1px rgb(var(--v-theme-on-surface));
 }
 
 .headline {

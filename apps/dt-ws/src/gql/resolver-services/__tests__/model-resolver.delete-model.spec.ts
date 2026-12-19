@@ -1,4 +1,6 @@
-import { ENUMERATE_MODEL_ANALYSES, ModelResolverService } from '../model-resolver.service';
+import { writeLockClause } from '@dethernety/dt-module';
+import { ENUMERATE_MODEL_ANALYSES, LOCK_MODEL_FOR_DELETE, ModelResolverService } from '../model-resolver.service';
+import { DELETE_MODEL_RISKS } from '../shared/risk-register/cypher';
 
 /**
  * Model delete, through a fake transaction: the enumeration runs first, every module hook gets its ids on the same
@@ -32,16 +34,41 @@ function makeService(modules: Record<string, unknown>) {
 
 describe('ModelResolverService.deleteModel — hook dispatch', () => {
   it('hands every hook the enumerated ids on the same transaction, then deletes the structure', async () => {
-    const onModelDeleted = jest.fn().mockResolvedValue({ nodesDeleted: 2, relationshipsDeleted: 4 });
+    let askedBeforeHook = -1;
+    const onModelDeleted = jest.fn().mockImplementation(async () => {
+      askedBeforeHook = asked.length;
+      return { nodesDeleted: 2, relationshipsDeleted: 4 };
+    });
     const { svc, tx, asked, session } = makeService({ 'analysis-mod': { onModelDeleted }, 'no-hook-mod': {} });
 
     const stats = await svc.deleteModel('m1', {} as any);
 
     expect(onModelDeleted).toHaveBeenCalledWith(tx, 'm1', ['an-model', 'an-exposure']);
-    expect(asked[0]).toBe(ENUMERATE_MODEL_ANALYSES);
-    expect(asked).toHaveLength(2);
-    expect(stats).toEqual({ nodesDeleted: 12, relationshipsDeleted: 24 });
+    // The model lock (its own statement, first), the enumeration, the model's risks, then (after the hooks) the
+    // structure.
+    expect(asked[0]).toBe(LOCK_MODEL_FOR_DELETE);
+    expect(tx.run).toHaveBeenCalledWith(LOCK_MODEL_FOR_DELETE, { modelId: 'm1' });
+    expect(asked[1]).toBe(ENUMERATE_MODEL_ANALYSES);
+    expect(asked[2]).toBe(DELETE_MODEL_RISKS);
+    expect(askedBeforeHook).toBe(3);
+    expect(asked).toHaveLength(4);
+    // Risks 10/20, structure 10/20, hook 2/4.
+    expect(stats).toEqual({ nodesDeleted: 22, relationshipsDeleted: 44 });
+    expect(tx.run).toHaveBeenCalledWith(DELETE_MODEL_RISKS, { modelId: 'm1' });
     expect(session.close).toHaveBeenCalled();
+  });
+});
+
+describe('LOCK_MODEL_FOR_DELETE', () => {
+  it("takes dt-module's write lock on the model, the lock a risk create's mint takes", () => {
+    expect(LOCK_MODEL_FOR_DELETE).toContain('MATCH (m:Model {id: $modelId})');
+    expect(LOCK_MODEL_FOR_DELETE).toContain(writeLockClause('m'));
+  });
+
+  it('a model that does not exist: the delete goes on and answers {0, 0}', async () => {
+    const { svc, tx } = makeService({});
+    tx.run.mockImplementation(async () => ({ records: [] }));
+    await expect(svc.deleteModel('nope', {} as any)).resolves.toEqual({ nodesDeleted: 0, relationshipsDeleted: 0 });
   });
 });
 

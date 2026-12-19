@@ -182,6 +182,7 @@ Represents a system model containing components, boundaries, and data flows.
 - `(Model)<-[:REPRESENTS_MODEL]-(Element)` — Elements representing the model (for nested models)
 - `(Model)-[:ANALYZED_BY]->(Analysis)` — Analyses of the model
 - `(Model)-[:HAS_ISSUE]->(Issue)` — Issues associated with the model
+- `(Model)-[:HAS_RISK]->(AnalyzedRisk)` — Risks of the model (not in the GraphQL schema; see [Risk Register](./RISK_REGISTER.md))
 - `(Model)<-[:FOLDER_CONTAINS]-(Folder)` — Parent folder
 
 ### Component
@@ -519,6 +520,18 @@ Represents a class of issues, provided by a module.
 
 ---
 
+## Risk Register
+
+### AnalyzedRisk (not in the GraphQL schema)
+
+A risk on a model: a statement (cause, event, impact) with a likelihood, an impact and a treatment a person assessed. The label is in the graph but not in the schema, so no generated operation reaches it. It is read and written only through the `riskRegister*` fields below; its properties, evidence edges and rules are in [Risk Register](./RISK_REGISTER.md).
+
+**Relationships:**
+- `(Model)-[:HAS_RISK]->(AnalyzedRisk)` — The model the risk belongs to
+- `(AnalyzedRisk)-[:EVIDENCED_BY]->(Exposure|Component|DataFlow|SecurityBoundary|Data|Model)` — Evidence anchors; the edge carries the evidence's key, source and values
+
+---
+
 ## Module System
 
 ### Module
@@ -722,6 +735,8 @@ enum VectorDisabledReason { EMBEDDING_DISABLED, NO_VECTORS, MODEL_MISMATCH, EMBE
 | `linkFieldContributions` | — | `[LinkFieldContribution!]!` | The accepted link-field contributions of the loaded modules, in prefix order. See [Link Values](./LINK_VALUES.md) |
 | `linkValues` | `modelId`, `holderId?` | `[LinkValue!]!` | Every holder–data-item link of the model, or of one holder, with its values read as one value per key. See [Link Values](./LINK_VALUES.md#reading-linkvalues) |
 | `linkItemFieldValues` | `modelId` | `LinkItemFieldValues!` | The data item fields the holding views show, and each classified item's values of them. See [Link Values](./LINK_VALUES.md#a-data-items-own-fields) |
+| `riskRegister` | `modelId` | `String` | One model's risks with their evidence, as JSON. See [Risk Register](./RISK_REGISTER.md#reading-a-models-register) |
+| `riskRegisterAll` | `modelIds?` | `String` | Risks across models with an evidence summary, as JSON `{ risks, truncated, limit }`. See [Risk Register](./RISK_REGISTER.md#risks-across-models-riskregisterall) |
 
 ### Mutations
 
@@ -730,7 +745,14 @@ enum VectorDisabledReason { EMBEDDING_DISABLED, NO_VECTORS, MODEL_MISMATCH, EMBE
 | `setInstantiationAttributes` | `componentId`, `classId`, `attributes` | `Boolean!` | Set attributes on an IS_INSTANCE_OF relationship |
 | `setLinkValues` | `modelId`, `links: [LinkValuesInput!]!` | `SetLinkValuesResult!` | Set or clear module-declared values on holder–data-item links, all or nothing. See [Link Values](./LINK_VALUES.md#writing-setlinkvalues) |
 | `changeElementBinding` | `elementId`, `target: ElementBindingInput` | `ChangeElementBindingResult!` | Atomically change an element's `IS_INSTANCE_OF` / `REPRESENTS_MODEL` binding. Single sanctioned write path: destructive sweep of stale SYSTEM-derived findings → rewire → constructive upsert, all in one `executeWrite`. See [Atomic binding mutation](#atomic-binding-mutation-changeelementbinding) below. |
-| `deleteModel` | `modelId` | `DeletionStats!` | Delete a model and all contained elements |
+| `deleteModel` | `modelId` | `DeletionStats!` | Delete a model, all contained elements and its risks |
+| `riskRegisterCreate` | `modelId`, `input: JSON!` | `String` | Create a risk, with optional seed evidence; the new risk's id. See [Risk Register](./RISK_REGISTER.md) |
+| `riskRegisterUpdate` | `riskId`, `expectedRev`, `input: JSON!` | `Boolean` | Change a risk's fields, revision-guarded |
+| `riskRegisterSetStatus` | `riskId`, `status`, `expectedRev` | `Boolean` | Open or close a risk, revision-guarded |
+| `riskRegisterDelete` | `riskId`, `expectedRev` | `Boolean` | Delete a risk and its evidence links, revision-guarded |
+| `riskRegisterLink` | `riskId`, `evidence: JSON!` | `Boolean` | Link evidence to a risk |
+| `riskRegisterUnlink` | `riskId`, `evidenceKey` | `Boolean` | Remove a piece of evidence from a risk |
+| `riskRegisterRelink` | `riskId`, `evidence: JSON!` | `Boolean` | Replace a piece of evidence the risk carries |
 | `runAnalysis` | `analysisId`, `additionalParams?` | `Session!` | Start an analysis run |
 | `startChat` | `analysisId`, `userQuestion`, `additionalParams?` | `Session!` | Start a chat session with an analysis |
 | `resumeAnalysis` | `analysisId`, `userInput` | `Session!` | Resume an analysis with user input |
@@ -746,7 +768,7 @@ enum VectorDisabledReason { EMBEDDING_DISABLED, NO_VECTORS, MODEL_MISMATCH, EMBE
 | `reviveOrphanedClass` | `classId`, `classKind` | `Boolean!` | Admin: flip `HAS_ORPHANED_CLASS` → `HAS_CLASS` |
 | `deleteOrphanedClass` | `classId`, `classKind`, `cascade` | `Boolean!` | Admin: hard-delete an orphaned class (cascade gated, capped at 1000 incidents) |
 | `runIdentityMigration` | `dryRun` | `IdentityMigrationReport!` | Admin: re-run the idempotent class-identity cleanup |
-| `sweepOrphans` | `dryRun = true` | `OrphanSweepReport!` | Admin: one-time sweep of pre-existing orphan nodes. `dryRun=true` (default) counts per label on a read tx (preview); `dryRun=false` deletes on a write tx. Sweeps core `Data`/`Exposure` and dispatches the orphan-sweep hook to every loaded module, aggregating per-label counts. Idempotent. |
+| `sweepOrphans` | `dryRun = true` | `OrphanSweepReport!` | Admin: one-time sweep of pre-existing orphan nodes. `dryRun=true` (default) counts per label on a read tx (preview); `dryRun=false` deletes on a write tx. Sweeps risks no model holds (`AnalyzedRisk`), then core `Data`/`Exposure`, and dispatches the orphan-sweep hook to every loaded module, aggregating per-label counts. Idempotent. |
 
 > **Admin mutations** (`migrateClassId`, `reviveOrphanedClass`, `deleteOrphanedClass`, `runIdentityMigration`, `sweepOrphans`) and the `classIdentityEvents` admin query are gated at resolver entry via `requireAdmin(ctx)` — see [`ClassIdentityResolverService`](../../../../apps/dt-ws/src/gql/resolver-services/class-identity-resolver.service.ts) (and [`OrphanSweepResolverService`](../../../../apps/dt-ws/src/gql/resolver-services/orphan-sweep-resolver.service.ts) for `sweepOrphans`). The schema directive on these operations is `@authentication` (token validity); the role check happens in TypeScript, not in the schema, to keep the admin contract role-aware without introducing a new schema directive. Every admin mutation emits a `Logger.warn` audit entry capturing operator identity before performing the work.
 

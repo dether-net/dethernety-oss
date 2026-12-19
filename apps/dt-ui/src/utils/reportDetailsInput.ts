@@ -63,14 +63,9 @@ const MESSAGES: Record<string, string> = {
 }
 const FALLBACK = "The report details couldn't be saved. Try again."
 
-/** The error code of a failed GraphQL call, wherever the client library put it. */
+/** The server's error code of a failed save: dt-core rejects with a DtRequestError that carries it as `code`. */
 function errorCode(error: unknown): string | undefined {
-  const e = error as {
-    errors?: { extensions?: { code?: unknown } }[]
-    graphQLErrors?: { extensions?: { code?: unknown } }[]
-    extensions?: { code?: unknown }
-  } | null
-  const code = e?.errors?.[0]?.extensions?.code ?? e?.graphQLErrors?.[0]?.extensions?.code ?? e?.extensions?.code
+  const code = (error as { code?: unknown } | null)?.code
   return typeof code === 'string' ? code : undefined
 }
 

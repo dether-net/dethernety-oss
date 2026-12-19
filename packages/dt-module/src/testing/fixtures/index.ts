@@ -25,6 +25,8 @@ import { DenialInfo, RecallInfo } from '../../remote/errors';
 export * from './kg';
 // The policy hash golden, shared by every producer of a class's `policyHash`.
 export * from './policy-hash';
+// The reference judge of risk register evidence, and its cases.
+export * from './risk-evidence';
 
 export const PORTAL_ORIGIN = 'https://portal.acme.example';
 export const MODULE_KEY = 'acme-compute';

@@ -18,12 +18,19 @@ vi.mock('@/stores/dispositionDialogStore', () => ({ useDispositionDialogStore: (
 vi.mock('@/stores/issueDialogStore', () => ({ useIssueDialogStore: () => ({}) }))
 vi.mock('@/stores/classifyDataItemStore', () => ({ useClassifyDataItemStore: () => ({}) }))
 vi.mock('@/utils/dataFlowUtils', () => ({ getPageDisplayName: () => '' }))
-vi.mock('@dethernety/dt-core', () => ({ DtUtils: class {}, DtModel: class {}, DtClass: class {}, DtMitreAttack: class {}, DtGraphTools: class {} }))
+// The report details are read through dt-core's own client, against the stubbed Apollo client above.
+vi.mock('@dethernety/dt-core', async () => ({
+  DtUtils: class {},
+  DtModel: class {},
+  DtClass: class {},
+  DtMitreAttack: class {},
+  DtGraphTools: class {},
+  DtReportDetails: (await vi.importActual<typeof import('@dethernety/dt-core')>('@dethernety/dt-core')).DtReportDetails,
+}))
 // The page's kit starts reading the brand when it is created; a test build is a development build, which reads /config.
 vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ branding: null }), { status: 200 })))
 
 import { createReportingKit, getReportingKit } from '..'
-import { REPORT_DETAILS } from '../reportDetails'
 import { renderModelDiagram } from '../diagram'
 import { escapeHtml } from '../escape'
 import { buildReport } from '../frame'
@@ -58,7 +65,8 @@ describe('the report kit', () => {
   it('reads an analysis\'s report details live, leaving out empty values', async () => {
     query.mockResolvedValue({ data: { reportDetails: { client: 'Example Ltd', updated: '2026-11-20T10:15:00.000Z' } } })
     expect(await getReportingKit().reportDetails.get('an-1')).toEqual({ client: 'Example Ltd', updated: '2026-11-20T10:15:00.000Z' })
-    expect(query).toHaveBeenCalledWith({ query: REPORT_DETAILS, variables: { analysisId: 'an-1' }, fetchPolicy: 'network-only' })
+    expect(query).toHaveBeenCalledWith({ query: expect.anything(), variables: { analysisId: 'an-1' }, fetchPolicy: 'network-only' })
+    expect(query.mock.calls[0]![0].query.definitions[0].name.value).toBe('ReportDetails')
 
     query.mockResolvedValue({ data: { reportDetails: { client: null, updated: null } } })
     expect(await getReportingKit().reportDetails.get('an-1')).toEqual({})

@@ -60,6 +60,7 @@ apps/dt-ui/src/
 │   ├── dataflow.vue            # Data flow editor
 │   ├── browser.vue             # Model browser
 │   ├── issues.vue              # Issue management
+│   ├── risks.vue               # Risk register
 │   ├── modules.vue             # Module configuration
 │   ├── analysisresults.vue     # Analysis results viewer
 │   └── auth/                   # Authentication routes
@@ -78,7 +79,9 @@ apps/dt-ui/src/
 │   ├── modelsStore.ts          # Model CRUD
 │   ├── modulesStore.ts         # Module management
 │   ├── controlsStore.ts        # Security controls
-│   └── issueStore.ts           # Issue tracking
+│   ├── issueStore.ts           # Issue tracking
+│   ├── riskRegisterStore.ts    # Risk register reads and writes
+│   └── riskDialogStore.ts      # Opens the app-level risk dialog
 │
 ├── plugins/                     # Vue plugins
 │   ├── apolloClient.ts         # GraphQL client setup
@@ -121,6 +124,8 @@ This centralized approach provides:
 | **ModelsStore** | Threat model CRUD | Model listing, creation, deletion, metadata management |
 | **FolderStore** | Folder hierarchy | Folder tree management, model organization, navigation state, the content index behind the [Browser search](#browser-search) (`fetchContentIndex`) |
 | **IssueStore** | Issue tracking | Issue CRUD, status management, element linkage |
+| **RiskRegisterStore** | Risk register | The Risks page's cross-model rows, each held model's rows with evidence, and every register write (revision-guarded, never optimistic). See [Risks page](#11-risks-page) |
+| **RiskDialogStore** | Risk dialog | Opens the app-level `RiskDialog` to add or edit a risk; `open(args)` settles with what happened |
 | **ControlsStore** | Security controls | Control management, countermeasure handling, MITRE D3FEND integration |
 | **ModulesStore** | Module management | Available modules, module metadata, class definitions, class-identity admin actions (`fetchModulesWithIdentity`, `migrateClassId`, `reviveOrphanedClass`, `deleteOrphanedClass`, `runIdentityMigration`) |
 | **ClassIdentityStore** | Class-identity event log | In-memory event ring buffer (rebind / rebind-conflict / collision / orphan / revive); polling lifecycle for the Operations tab |
@@ -525,12 +530,12 @@ A drawer / inline picker for attaching MITRE techniques, defenses, or mitigation
 | `frame.ts`, `frame.css.ts` | `buildReport`: cover, sections, footer, print stylesheet, `FrameStrings` |
 | `diagram.ts` | `renderModelDiagram`: the stored model graph as SVG |
 | `brand.ts` | `brand()`: the brand from `/config`, or the default Dethernety brand when it carries none, with the logo inlined as a data URI |
-| `reportDetails.ts` | `reportDetails.get()`, and the queries the Report details dialog uses |
+| `reportDetails.ts` | `reportDetails.get()`, and the read, suggestion and save the Report details dialog uses through `reportDetailsStore`; all three go through dt-core's `DtReportDetails`, which holds the GraphQL documents |
 | `user.ts`, `userName.ts` | `currentUser()`: the signed-in user's display name, never an opaque id |
 | `escape.ts` | `escapeHtml`, and the CSS string escaping the page margins use |
 | `download.ts` | `download()`: the only code that knows the output format |
 
-The frame, the diagram and escaping are pure functions: strings and data in, a string out. Only three members read anything: `brand()` fetches `/config` and the logo (the installation's, or the default's `img/DT.png` from dt-ui's own origin) once per page load, `reportDetails.get()` runs one GraphQL query, and `currentUser()` reads the auth store. `download()` is the one function that touches the DOM.
+The frame, the diagram and escaping are pure functions: strings and data in, a string out. Only three members read anything: `brand()` fetches `/config` and the logo (the installation's, or the default's `img/DT.png` from dt-ui's own origin) once per page load, `reportDetails.get()` runs one GraphQL query through dt-core's `DtReportDetails`, and `currentUser()` reads the auth store. `download()` is the one function that touches the DOM.
 
 The analysis results page (`pages/analysisresults.vue`) hosts the **Report details** dialog (`components/Dialogs/Analysis/ReportDetailsDialog.vue`), so no module builds its own editor. The module contract, its rules and an example are in [Dynamic Module System → Report Kit](./LLD/MODULE_SYSTEM.md#report-kit).
 
@@ -569,6 +574,33 @@ A field in the header, between the folder path and the folder buttons (placehold
 The header's breadcrumbs show the path from Home to the folder shown. A trail of more than four entries, Home included, shows Home, a "…" button and the last two folders; the button opens a menu of the folders in between. Each name is cut with an ellipsis after 180px, with the full name as its tooltip. The trail takes the room the search and the folder buttons leave, and gives way first.
 
 **Source:** `apps/dt-ui/src/utils/breadcrumbs.ts` (`folderAncestors`, `collapseTrail`, both also used for the search's paths), applied in `pages/browser.vue` (`buildBreadcrumbs`, `trail`). Tests: `utils/__tests__/breadcrumbs.test.ts`, `pages/__tests__/browser.search.test.ts`.
+
+### 11. Risks page
+
+The UI of the platform's [risk register](../backend/LLD/RISK_REGISTER.md): the **Risks** page (nav item before Issues), the app-level risk dialog, and the **Add risk** buttons. What users see is in [Managing Risks](../../user/MANAGING_RISKS.md).
+
+**Data.** `riskRegisterStore` is the only path to the register, through dt-core's `DtRiskRegister`:
+
+- `summaries` holds the page's cross-model rows (`riskRegisterAll`, with the Model filter's ids, or none for every model); `registers` holds each model's full rows with evidence (`riskRegister`), read when a row is expanded, when the dialog opens on a model's element or exposure, or when an Add risk button needs its counts.
+- Writes are never optimistic. Each carries the revision it read, and the store reads the model again after it, so no server rule is copied into the UI.
+- Failures are told apart by `RiskRegisterRequestError.code`, never by message. A write answers `{ ok: false, reason }`, and the caller shows `riskErrorMessage(reason)` from `riskCopy.ts`. A `false` answer to a revision-guarded write is `stale` (*changed elsewhere*), offered with **Reload**.
+
+**Dialog.** `RiskDialog` is mounted once in `layouts/default.vue`; `riskDialogStore.open(args)` opens it to add a risk on a subject (a model, an element or an exposure) or to edit a row, and settles with what happened, or `null` on cancel. The dialog owns the write path. In add mode on an element or exposure it can also link the subject to an existing open risk of the model instead of creating one.
+
+**Add risk buttons** (`components/Risks/AddRiskButton.vue`) open the dialog for their subject:
+
+| Where | Subject |
+|-------|---------|
+| Exposures panel, in the expanded exposure's action row | The exposure |
+| Element settings window, under the add-issue control in the button column (not before the element is saved) | The element |
+| Data item dialog, bottom right (an existing item only) | The data item, as an element |
+| Model dialog, the **Add Risk** card | The model (no evidence is linked) |
+
+The button has two looks (`look`): `text`, the labelled secondary text button in the exposure's action row, at the size and case of its neighbours, and `icon`, a raised `v-fab` built as the add-issue control beside it (secondary, outlined, elevation 4, x-large) in the element settings window, the data item dialog and the model dialog. `v-fab` gives its attributes to its wrapper and its default slot to its button, so the `icon` look is named by hidden text inside the button (`d-sr-only`), not by an `aria-label`. On an element or exposure the button reads its model's rows once and counts the open risks whose evidence names the element (`anchorIds`). The count is never drawn on the button: both looks say it in words in their tooltip and accessible name. In the settings window's button column and the data item dialog's footer, a divider separates the issue and risk controls from Save.
+
+**Page layout.** `pages/risks.vue` is one opaque card over the canvas, as tall as the window leaves under the app bar (`100dvh` less `--v-layout-top`, `--v-layout-bottom` and its margins, ending 16px above the window's foot), so the document itself never scrolls; the confirm dialogs' roots are `display: contents`, taking no room beside it. Inside: the filter bar on top, then a bordered split with the matrix as a 300px column beside one native `<table>` with a sticky header and one `<tbody>` per group, so the columns line up across the groups. The CSS sizes it by content, with no pixel widths, so it follows the table's font: `table-layout: auto`; ref, rating, treatment, due and the expand chevron on one line at their content's width (the ref never cut; only an "Almost certain" rating may wrap, after its "·": the copy's no-break spaces keep each label whole); owner and model cut at `14ch` with their tooltips; the evidence count breaking only between its parts, one part per line when it has several (the statement's `width: 100%` keeps the other columns at their least width); and the statement cells at `width: 100%; max-width: 0; min-width: 16ch`, so the statement takes the rest and is cut, the floor on the cell itself (on its content the cell's `max-width` would clamp it). When the columns need more than the box, the table is wider than its box, which scrolls sideways; the Model column shows only when the list holds more than one model and the table is not grouped by model. A change of grouping opens every folded group. Only the matrix column and the table scroll. The page owns whether the column is open (`v-model:open` on `RiskMatrix`, kept in `localStorage` as `dt-ui:risks:matrix-open`): collapsed, the column is a 40px rail holding one button that brings it back, and the table takes the width. Below 960px the column stacks above the table, and starts collapsed, as a strip across. Collapsed or not, the matrix cell filter stays on, with its chip in the filter bar. A row's reference id is a button, the row's one tab stop, that expands it (`aria-expanded`); the row keeps its pointer click. The table sorts by ref within each group until a column heading is chosen (`sortRiskRows`).
+
+**Page parts:** `components/Risks/RiskFilterBar.vue` (two rows: search, status and grouping as `SegmentedControl`s, and the actions; then the compact selects, the toggle chips with their counts, the matrix cell's chip and Clear), `RiskMatrix.vue`, `RiskTable.vue` (the table: one column list gives its headings, their order and the span of the group and expanded rows; then the group rows and the expanded rows), `RiskDetail.vue` (the expanded row: the statement and fields, the model's name among them, beside an Evidence section, the actions under both; **Open model** shows only when no evidence row opens an element, which includes an evidence read that failed) and `RiskEvidenceList.vue` (an evidence row's title opens its element or exposure only while it is in the model; otherwise it is plain text). The pure logic is in `utils/riskRegister/`: `riskFilters.ts` (filters, search, grouping, sort, overdue), `riskMatrix.ts`, `riskEvidence.ts` (evidence rows, live-state lines, and `evidenceElementLink`, the element a row opens), `riskForm.ts` (the dialog's form and what it sends), `riskActor.ts` (who did something, as a line names them: the signed-in user, from the auth store, as "you", anyone else by the first eight characters of their id with the whole id in the line's title), `riskStatement.ts`, `risksDeepLink.ts` and `riskCopy.ts`, which holds every user-visible string. The copy names no module: evidence a module judged shows only the source stored with it.
 
 ---
 
@@ -691,6 +723,7 @@ Routes auto-generated from `pages/` directory:
 | `pages/dataflow.vue` | `/dataflow?id=<model>&element=<id>&tab=<name>`: `id` opens the model; `element` and `tab` are optional, see [Linking to an element](#linking-to-an-element) | Yes |
 | `pages/browser.vue` | `/browser?dir=<folder>`: `dir` is a folder id, or `root` for Home; without it the remembered folder opens, see [Browser](#10-browser) | Yes |
 | `pages/issues.vue` | `/issues?severity=<level>&issue=<id>`: both optional, see [Linking to the Issues page](#linking-to-the-issues-page) | Yes |
+| `pages/risks.vue` | `/risks?model=<id>&risk=<riskId>`: both optional, see [Linking to the Risks page](#linking-to-the-risks-page) | Yes |
 | `pages/modules.vue` | `/modules` | Yes |
 | `pages/login.vue` | `/login` | No |
 | `pages/auth/callback.vue` | `/auth/callback` | No |
@@ -730,6 +763,17 @@ The home page's open-issues card links into the Issues page with two optional pa
 - The link is applied once, when the page opens. Both parameters are then removed from the address, valid or not, so a reload shows the unfiltered page and a later filter change does not bring them back.
 
 **Source:** `apps/dt-ui/src/utils/issuesDeepLink.ts` (`parseIssuesDeepLink`, `hasIssuesDeepLink`), applied in the `onMounted` of `pages/issues.vue`.
+
+### Linking to the Risks page
+
+The risk dialog's **View in Risks** action links to a risk with two optional parameters:
+
+- `/risks?model=<id>` reads that model's risks only (it sets the Model filter).
+- `&risk=<riskId>` opens that risk's row and scrolls it into view, when it is in the list. A closed risk switches the Status filter from Open to All so that its row shows.
+- An id that is empty or longer than 128 characters is ignored. A repeated parameter uses its first value.
+- The link is applied once, when the page opens. Both parameters are then removed from the address, valid or not. The risk opens only from the page's own first read, and only when that read succeeded and no later read started meanwhile.
+
+**Source:** `apps/dt-ui/src/utils/riskRegister/risksDeepLink.ts` (`parseRisksDeepLink`, `hasRisksDeepLink`), applied in the `onMounted` of `pages/risks.vue`.
 
 ### Navigation Guard
 

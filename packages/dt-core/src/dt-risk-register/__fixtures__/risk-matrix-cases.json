@@ -1,0 +1,52 @@
+{
+  "about": "Risk matrix parity cases. Closed risks are left out; a risk is placed when both ratings are set; every other open risk is unassessed. cells holds populated cells only, keyed LIKELIHOOD|IMPACT.",
+  "cases": [
+    {
+      "name": "no risks",
+      "risks": [],
+      "expected": { "cells": {}, "placed": 0, "unassessed": 0 }
+    },
+    {
+      "name": "every risk unassessed",
+      "risks": [
+        { "assessedLikelihood": null, "assessedImpact": null, "status": "open" },
+        { "assessedLikelihood": null, "assessedImpact": null, "status": "open" }
+      ],
+      "expected": { "cells": {}, "placed": 0, "unassessed": 2 }
+    },
+    {
+      "name": "placed, partly assessed and closed risks",
+      "risks": [
+        { "assessedLikelihood": "LIKELY", "assessedImpact": "HIGH", "status": "open" },
+        { "assessedLikelihood": "LIKELY", "assessedImpact": "HIGH", "status": "open" },
+        { "assessedLikelihood": "RARE", "assessedImpact": "LOW", "status": "open" },
+        { "assessedLikelihood": "RARE", "assessedImpact": null, "status": "open" },
+        { "assessedLikelihood": null, "assessedImpact": "CRITICAL", "status": "open" },
+        { "assessedLikelihood": "POSSIBLE", "assessedImpact": "LOW", "status": "closed" }
+      ],
+      "expected": { "cells": { "LIKELY|HIGH": 2, "RARE|LOW": 1 }, "placed": 3, "unassessed": 2 }
+    },
+    {
+      "name": "closed risks only",
+      "risks": [
+        { "assessedLikelihood": "ALMOST_CERTAIN", "assessedImpact": "CRITICAL", "status": "closed" },
+        { "assessedLikelihood": null, "assessedImpact": null, "status": "closed" }
+      ],
+      "expected": { "cells": {}, "placed": 0, "unassessed": 0 }
+    },
+    {
+      "name": "every corner of the grid",
+      "risks": [
+        { "assessedLikelihood": "RARE", "assessedImpact": "LOW", "status": "open" },
+        { "assessedLikelihood": "RARE", "assessedImpact": "CRITICAL", "status": "open" },
+        { "assessedLikelihood": "ALMOST_CERTAIN", "assessedImpact": "LOW", "status": "open" },
+        { "assessedLikelihood": "ALMOST_CERTAIN", "assessedImpact": "CRITICAL", "status": "open" }
+      ],
+      "expected": {
+        "cells": { "RARE|LOW": 1, "RARE|CRITICAL": 1, "ALMOST_CERTAIN|LOW": 1, "ALMOST_CERTAIN|CRITICAL": 1 },
+        "placed": 4,
+        "unassessed": 0
+      }
+    }
+  ]
+}

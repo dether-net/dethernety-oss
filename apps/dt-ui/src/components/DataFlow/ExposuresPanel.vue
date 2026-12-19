@@ -26,6 +26,8 @@
   import AttackTechniqueDialog from '@/components/Dialogs/Mitre/AttackTechniqueDialog.vue'
   import ConfirmDeleteDialog from '@/components/Dialogs/General/ConfirmDeleteDialog.vue'
   import IssueDialog from '@/components/Dialogs/Issues/IssueDialog.vue'
+  import AddRiskButton from '@/components/Risks/AddRiskButton.vue'
+  import type { RiskSubject } from '@/utils/riskRegister/riskForm'
 
   // Props. `selectedItem` is the host element the exposures belong to — a canvas
   // Node/Edge (the SettingsWindow canvas selection) OR a minimal { id, data: { label } }
@@ -196,6 +198,26 @@
   const selectedExposure = computed<Exposure | null>(() =>
     sortedExposures.value.find(e => e.id === selectedExposureId.value) ?? null,
   )
+
+  // The risk the expanded view's Add risk button raises: on this exposure of this element.
+  const riskSubject = computed<RiskSubject | null>(() => {
+    const x = selectedExposure.value
+    if (!x?.id || !props.selectedItem?.id || !flowStore.modelId) return null
+    return {
+      kind: 'exposure',
+      modelId: flowStore.modelId,
+      elementId: props.selectedItem.id,
+      elementLabel: String(props.selectedItem.data?.label ?? ''),
+      exposure: {
+        id: x.id,
+        name: x.name || '',
+        score: typeof x.score === 'number' ? x.score : null,
+        dispositionKind: x.dispositionKind ?? null,
+        dispositionedBy: x.dispositionedBy ?? null,
+        dispositionedAt: x.dispositionedAt ?? null,
+      },
+    }
+  })
 
   // Source the selection watch from sortedExposures (not props.exposures) so it runs
   // AFTER sortedExposures is repopulated, and re-resolve by id: keep the current
@@ -818,6 +840,9 @@
 
                 <v-spacer />
 
+                <!-- Risk: its own labelled button, not an entry of the issue speed-dial. -->
+                <AddRiskButton v-if="riskSubject" :subject="riskSubject" />
+
                 <!-- Issue (last), at the right edge: the wrapper keeps the selector's v-fab, a growing flex item,
                      from taking half the free space from the spacer. -->
                 <div class="flex-0-0">
@@ -995,7 +1020,7 @@
     >
       <span>{{ snackBar.message }}</span>
       <template v-if="snackBar.action" #actions>
-        <v-btn variant="text" @click="snackBar.action?.handler()">{{ snackBar.action.label }}</v-btn>
+        <v-btn color="foreground" variant="text" @click="snackBar.action?.handler()">{{ snackBar.action.label }}</v-btn>
       </template>
     </v-snackbar>
   </div>

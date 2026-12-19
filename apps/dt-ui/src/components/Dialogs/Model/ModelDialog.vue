@@ -5,6 +5,8 @@
   import { Class, Control, Model, ModelScopeLocal, RECOMMENDED_COMPLIANCE_DRIVERS, platformScopeToLocal } from '@dethernety/dt-core'
   import { useIssueStore } from '@/stores/issueStore'
   import { getPageDisplayName } from '@/utils/dataFlowUtils'
+  import AddRiskButton from '@/components/Risks/AddRiskButton.vue'
+  import { RISK_COPY } from '@/utils/riskRegister/riskCopy'
 
   // The model's settings: General and Controls. Its data holdings have a view of their own, off the editor's rail.
   interface Props {
@@ -352,7 +354,7 @@
             <v-container class="w-100">
               <!-- Tabs -->
               <v-row>
-                <v-tabs v-model="tab" color="primary">
+                <v-tabs v-model="tab" color="secondary">
                   <v-tab prepend-icon="mdi-cog-outline" value="general">General</v-tab>
                   <v-tab prepend-icon="mdi-shield-sword-outline" value="controls">Controls</v-tab>
                 </v-tabs>
@@ -434,7 +436,7 @@
                             v-for="cls in item.controlClasses || []"
                             :key="cls.id"
                             class="ma-1"
-                            small
+                            size="small"
                           >
                             {{ cls.name }}
                           </v-chip>
@@ -443,7 +445,7 @@
                       <template #item.actions="{ item }">
                         <v-btn
                           class="ma-1"
-                          color="primary"
+                          color="secondary"
                           icon="mdi-pencil"
                           variant="plain"
                           @click="selectedControlId = item.id || null; showControlDialog = true"
@@ -473,6 +475,18 @@
                   </v-card-text>
                 </v-card>
                 <v-card class="ma-0 pa-0 elevation-0 border-e-thin">
+                  <v-card-title class="d-flex flex-row align-center justify-center">
+                    <span class="ml-2 text-body-large">{{ RISK_COPY.addRiskCard }}</span>
+                  </v-card-title>
+                  <v-card-text class="d-flex flex-row align-center justify-center">
+                    <AddRiskButton
+                      v-if="modelId"
+                      look="icon"
+                      :subject="{ kind: 'model', modelId, modelName: modelName || undefined }"
+                    />
+                  </v-card-text>
+                </v-card>
+                <v-card class="ma-0 pa-0 elevation-0 border-e-thin">
                   <v-card-title>
                     <span class="ml-2 text-body-large" />
                   </v-card-title>
@@ -483,7 +497,7 @@
                     <v-btn
                       aria-label="Save"
                       class="ma-3 model-save"
-                      color="success"
+                      color="secondary"
                       :disabled="saving"
                       icon="mdi-content-save-outline"
                       :loading="saving"
@@ -593,7 +607,6 @@
           :issue-class="issueClass || undefined"
           :show="showIssueDialog"
           @cancel:issue="showIssueDialog = false"
-          @issue:added="onAddIssue"
         />
 
         <v-snackbar v-model="snackBar.show" :color="snackBar.color" timeout="5000" top>

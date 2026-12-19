@@ -10,7 +10,7 @@ import * as Apollo from '@apollo/client'
 import { CombinedGraphQLErrors, ServerError } from '@apollo/client/errors'
 
 import { DtUtils } from '../dt-utils.js'
-import { DtRequestError } from '../errors.js'
+import { DtRequestError, toDtRequestError } from '../errors.js'
 
 const FAST_RETRY = { maxRetries: 2, baseDelay: 1, maxDelay: 1 }
 const SECRET = 'tok-should-never-surface'
@@ -116,6 +116,48 @@ describe('DtUtils.performQuery — errors resolved under errorPolicy "all"', () 
     expect(err.message.startsWith('bad: ')).toBe(true)
   })
 
+  it('keeps the first extensions.code, from a GraphQL error and from an HTTP error body', async () => {
+    const { utils, query } = queryHarness()
+    query.mockResolvedValueOnce({
+      data: undefined,
+      error: new CombinedGraphQLErrors({ errors: [{ message: 'Internal server error', extensions: { code: 'FORBIDDEN' } }] }),
+    })
+    const bodyText = JSON.stringify({ errors: [{ message: 'masked', extensions: { code: 'UNAUTHENTICATED' } }] })
+    query.mockResolvedValueOnce({
+      data: undefined,
+      error: new ServerError('Response not successful: Received status code 401', { response: new Response(bodyText, { status: 401 }), bodyText }),
+    })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    expect(((await runQuery(utils).catch((e: unknown) => e)) as DtRequestError).code).toBe('FORBIDDEN')
+    expect(((await runQuery(utils).catch((e: unknown) => e)) as DtRequestError).code).toBe('UNAUTHENTICATED')
+  })
+
+  it('has a null code when no error carries one', async () => {
+    const { utils, query } = queryHarness()
+    query.mockResolvedValue({ data: undefined, error: graphQLError() })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    expect(((await runQuery(utils).catch((e: unknown) => e)) as DtRequestError).code).toBeNull()
+  })
+
+  it('drops a code from an HTTP error body that is not a short upper-case code', async () => {
+    const { utils, query } = queryHarness()
+    for (const code of [`${SECRET}`, 'A'.repeat(65), 'forbidden', '1CODE', 'BAD CODE']) {
+      const bodyText = JSON.stringify({ errors: [{ message: 'masked', extensions: { code } }] })
+      query.mockResolvedValueOnce({
+        data: undefined,
+        error: new ServerError('Response not successful: Received status code 400', { response: new Response(bodyText, { status: 400 }), bodyText }),
+      })
+    }
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    for (let i = 0; i < 5; i++) {
+      expect(((await runQuery(utils).catch((e: unknown) => e)) as DtRequestError).code).toBeNull()
+    }
+    expect(new DtRequestError('x', false, `A${'B'.repeat(63)}`).code).toBe(`A${'B'.repeat(63)}`)
+  })
+
   it('passes partial data with errors through unchanged', async () => {
     const { utils, query } = queryHarness()
     const data = { matchClasses: { matches: [], unmatched: ['a'], vectorAvailable: true } }
@@ -145,5 +187,29 @@ describe('DtUtils.performMutation — errors resolved under errorPolicy "all"', 
     expect((err as Error).message).toBe('Authorization denied')
     expect(surface(err)).not.toContain(SECRET)
     expect(mutate).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('toDtRequestError', () => {
+  it('maps a failure to retryable by its kind: GraphQL no, 4xx no, 5xx yes, no response yes', () => {
+    expect(toDtRequestError(graphQLError()).retryable).toBe(false)
+    expect(toDtRequestError(serverError(403)).retryable).toBe(false)
+    expect(toDtRequestError(serverError(503)).retryable).toBe(true)
+    const offline = toDtRequestError(new TypeError('Failed to fetch'))
+    expect(offline.retryable).toBe(true)
+    expect(offline.message).toBe('Failed to fetch')
+    expect(offline.code).toBeNull()
+  })
+
+  it('keeps the first extensions.code and passes a DtRequestError through as it is', () => {
+    const refused = new CombinedGraphQLErrors({ errors: [{ message: 'no', extensions: { code: 'FORBIDDEN' } }] })
+    expect(toDtRequestError(refused).code).toBe('FORBIDDEN')
+    const own = new DtRequestError('kept', false, 'NOT_FOUND')
+    expect(toDtRequestError(own)).toBe(own)
+  })
+
+  it('reads "Request failed" for a failure with no message', () => {
+    expect(toDtRequestError({}).message).toBe('Request failed')
+    expect(toDtRequestError(null).message).toBe('Request failed')
   })
 })

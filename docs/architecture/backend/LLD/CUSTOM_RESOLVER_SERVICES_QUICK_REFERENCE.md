@@ -11,6 +11,7 @@
 | SetInstantiationAttributesService | Component attributes | Batch processing, concurrency control | No | Yes |
 | ClassIdentityResolverService | Class-identity admin surface | Admin gate + audit log; rebind conflicts, orphan reconciliation, identity migration | No | Yes |
 | ReportDetailsResolverService | Analysis report details | Read, set and suggest the client, author, project and custom fields a report prints; one locked write transaction | No | Yes |
+| RiskRegisterResolverService | Risk register | Risks on a model and their evidence; revision-guarded writes; module evidence judged through a hook. See [Risk Register](./RISK_REGISTER.md) | No | Yes |
 
 *\* Caching only for Neo4j database operations, not module responses*
 

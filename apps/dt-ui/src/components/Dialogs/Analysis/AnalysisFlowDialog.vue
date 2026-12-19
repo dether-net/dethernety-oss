@@ -228,7 +228,7 @@
                   <div>
                     <v-icon
                       class="mr-2"
-                      color="primary"
+                      color="tertiary"
                       icon="mdi-message-text-outline"
                       size="x-large"
                     />
@@ -245,7 +245,7 @@
                     <v-icon
                       v-else-if="['idle'].includes(analysis?.status?.status || '')"
                       class="mr-2"
-                      color="primary"
+                      color="secondary"
                       icon="mdi-clock-outline"
                     />
                     <v-progress-circular

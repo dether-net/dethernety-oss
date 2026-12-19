@@ -138,7 +138,7 @@ describe('analysis results page — a lazily loaded view', () => {
     expect(wrapper.find('.report-view').exists()).toBe(true)
   })
 
-  it("draws Retry in the surface's text colour, not the default primary", async () => {
+  it("draws Retry in the surface's text colour, not the default secondary", async () => {
     loader.ensure.mockRejectedValueOnce(new loader.ModuleFrontendError('unavailable'))
     const wrapper = mount(AnalysisResults, { global: { stubs } })
     await flushPromises()

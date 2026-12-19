@@ -160,6 +160,7 @@
         <v-spacer />
         <v-btn
           v-if="dialogState !== 'aligning'"
+          color="medium-emphasis"
           icon="mdi-close"
           size="small"
           variant="text"

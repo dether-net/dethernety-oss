@@ -25,6 +25,8 @@
   import { useIssueStore } from '@/stores/issueStore'
   import { holderTypeOf, useLinkValuesStore, type LinkValuesRequest } from '@/stores/linkValuesStore'
   import LinkValuesDialog from '@/components/Dialogs/DataFlow/LinkValuesDialog.vue'
+  import AddRiskButton from '@/components/Risks/AddRiskButton.vue'
+  import type { RiskSubject } from '@/utils/riskRegister/riskForm'
 
   // Interfaces
   interface FormData {
@@ -165,6 +167,13 @@
   const isFreshlyCreated = computed(() =>
     selectedItem.value?.id != null && selectedItem.value.id === props.freshlyCreatedId,
   )
+
+  // The risk the Add risk button raises: on this element. None for an element not yet saved.
+  const riskSubject = computed<RiskSubject | null>(() => {
+    const item = selectedItem.value
+    if (!item?.id || !flowStore.modelId || isFreshlyCreated.value) return null
+    return { kind: 'element', modelId: flowStore.modelId, elementId: item.id, elementLabel: String(item.data?.label ?? '') }
+  })
 
   // A newly dropped element — or a newly drawn data flow — opens on General.
   //
@@ -1235,7 +1244,7 @@
       <v-row no-gutters>
         <!-- Vertical Tabs -->
         <v-col cols="2">
-          <v-tabs v-model="tab" background-color="primary" direction="vertical">
+          <v-tabs v-model="tab" direction="vertical">
             <v-tab prepend-icon="mdi-cog-outline" value="general">
               General<span v-if="dirtyTabs.has('general')" class="dirty-dot" aria-label="Unsaved changes">●</span>
             </v-tab>
@@ -1358,9 +1367,9 @@
           </v-tabs-window>
 
         </v-col>
-        <v-col class="d-flex flex-column justify-start mt-2" cols="1" no-gutters>
+        <v-col class="settings-actions d-flex flex-column justify-start mt-2" cols="1" no-gutters>
           <v-btn
-            class="mx-8 ma-3"
+            class="my-3"
             color="secondary"
             :disabled="(!isDirty && !isFreshlyCreated) || isBoundarySaving"
             icon="mdi-content-save-outline"
@@ -1368,10 +1377,10 @@
             type="submit"
             variant="outlined"
           />
-          <div>
+          <div class="d-flex flex-column align-center">
             <v-btn
               v-if="isDirty"
-              class="mx-5 ma-2"
+              class="my-2"
               color="warning"
               size="small"
               variant="text"
@@ -1381,7 +1390,7 @@
             </v-btn>
             <v-btn
               v-if="isFreshlyCreated"
-              class="mx-8 ma-3"
+              class="my-3"
               color="warning"
               icon="mdi-close-circle-outline"
               size="x-large"
@@ -1390,7 +1399,7 @@
             />
             <v-btn
               v-else
-              class="mx-8 ma-3"
+              class="my-3"
               :color="flowStore.selectedItem === flowStore.defaultBoundary ? 'grey' : 'error'"
               icon="mdi-trash-can-outline"
               :readonly="flowStore.selectedItem === flowStore.defaultBoundary"
@@ -1399,58 +1408,65 @@
               @click="deleteNode"
             />
           </div>
-          <v-speed-dial
-            id="add-issue"
-            key="add-issue"
-            location="bottom end"
-            transition="scroll-y-reverse-transition"
-          >
-            <template #activator="{ props: activatorProps }">
-              <v-fab
-                v-bind="activatorProps"
-                class="mx-8 ma-3"
-                color="quaternary"
-                elevation="4"
-                icon="mdi-alert-plus-outline"
-                size="x-large"
-                variant="outlined"
-              />
-            </template>
-            <v-sheet
-              key="add-to-issue-sheet"
-              class="d-flex flex-column align-center justify-center pa-2 elevation-4"
-              color="foreground"
+          <v-divider class="settings-actions-divider my-1" />
+          <!-- Issue: its spacing on this wrapper, as the risk control's: v-fab puts a class on both its wrapper and its
+               button, which doubled the margin. -->
+          <div class="d-flex my-3">
+            <v-speed-dial
+              id="add-issue"
+              key="add-issue"
+              location="bottom end"
+              transition="scroll-y-reverse-transition"
             >
-              <v-btn
-                key="add-to-issue"
-                class="issue-class-btn w-100"
-                color="secondary"
-                elevation="4"
-                size="large"
-                variant="plain"
-                @click="onCopyToIssue"
+              <template #activator="{ props: activatorProps }">
+                <v-fab
+                  v-bind="activatorProps"
+                  color="quaternary"
+                  elevation="4"
+                  icon="mdi-alert-plus-outline"
+                  size="x-large"
+                  variant="outlined"
+                />
+              </template>
+              <v-sheet
+                key="add-to-issue-sheet"
+                class="d-flex flex-column align-center justify-center pa-2 elevation-4"
+                color="foreground"
               >
-                <span class="text-color">
-                  Add to Issue
-                </span>
-              </v-btn>
-              <v-divider class="my-3" />
-              <v-btn
-                v-for="cls in issueStore.issueClasses"
-                :key="cls.id"
-                class="issue-class-btn mb-1 w-100"
-                color="secondary"
-                elevation="4"
-                size="large"
-                variant="plain"
-                @click="onAddIssue(cls)"
-              >
-                <span class="text-color">
-                  {{ cls.name }}
-                </span>
-              </v-btn>
-            </v-sheet>
-          </v-speed-dial>
+                <v-btn
+                  key="add-to-issue"
+                  class="issue-class-btn w-100"
+                  color="secondary"
+                  elevation="4"
+                  size="large"
+                  variant="plain"
+                  @click="onCopyToIssue"
+                >
+                  <span class="text-color">
+                    Add to Issue
+                  </span>
+                </v-btn>
+                <v-divider class="my-3" />
+                <v-btn
+                  v-for="cls in issueStore.issueClasses"
+                  :key="cls.id"
+                  class="issue-class-btn mb-1 w-100"
+                  color="secondary"
+                  elevation="4"
+                  size="large"
+                  variant="plain"
+                  @click="onAddIssue(cls)"
+                >
+                  <span class="text-color">
+                    {{ cls.name }}
+                  </span>
+                </v-btn>
+              </v-sheet>
+            </v-speed-dial>
+          </div>
+          <!-- Risk: built as the issue control above it, with no visible label (its hidden text and tooltip name it); not
+               offered before the element is saved. -->
+          <AddRiskButton v-if="riskSubject" class="my-3" look="icon" :subject="riskSubject" />
         </v-col>
       </v-row>
     </v-form>
@@ -1550,6 +1566,16 @@
   .settings-window {
     height: 300px;
     overflow-y: hidden;
+  }
+
+  /* The save, delete, issue and risk buttons: centred in their column, with no side margins, which made the column
+     wider than its share and the whole window scroll sideways. */
+  .settings-actions {
+    align-items: center;
+  }
+  /* The rule between delete and the issue and risk controls: as wide as a button, not the column. */
+  .settings-actions-divider {
+    width: 32px;
   }
 
   /* The panels and, beside them, the button that opens the expanded view. */

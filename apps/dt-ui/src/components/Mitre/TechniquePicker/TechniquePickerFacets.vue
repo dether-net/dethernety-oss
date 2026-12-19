@@ -42,7 +42,7 @@
         v-for="f in facets"
         :key="f.value"
         :class="['facet-chip', { 'facet-chip--selected': selected.includes(f.value) }]"
-        :color="selected.includes(f.value) ? 'primary' : undefined"
+        :color="selected.includes(f.value) ? 'secondary' : undefined"
         size="small"
         :variant="selected.includes(f.value) ? 'flat' : 'tonal'"
         @click="toggleTactic(f.value)"

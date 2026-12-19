@@ -308,6 +308,8 @@ describe('useFindingDisposition.provenanceInfo', () => {
     expect(info.kind).toBe('user')
     expect(info.tooltip).toBe('Authored by you')
     expect(info.iconName).toBe('mdi-account-outline')
+    // Not primary, the dark theme's banner slate: the icon sits in table rows on the dark surface.
+    expect(info.iconColor).toBe('secondary')
   })
 
   it('USER authored by another user names them', () => {

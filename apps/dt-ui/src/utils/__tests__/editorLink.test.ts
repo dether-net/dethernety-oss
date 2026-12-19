@@ -2,8 +2,8 @@ import { describe, it, expect } from 'vitest'
 import type { CanvasEdge as Edge, CanvasNode as Node } from '@/utils/canvasModel'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import {
-  isSettingsTabShown, linkValuesLocation, resolveBackLink, resolveDataLink, resolveEditorLink, resolveHoldingsLink,
-  SETTINGS_TABS,
+  dataItemLandingMessage, isSettingsTabShown, linkValuesLocation, resolveBackLink, resolveDataLink, resolveEditorLink,
+  resolveHoldingsLink, resolveLinkedDataItem, SETTINGS_TABS,
 } from '../editorLink'
 
 const node = (id: string, type: string, parentId = '', dataItems: string[] = []): Node =>
@@ -98,6 +98,31 @@ describe('resolveEditorLink', () => {
     for (const tab of ['__proto__', 'constructor', 'toString']) {
       expect(resolveEditorLink({ element: 'web', tab }, model())?.tab).toBeNull()
     }
+  })
+})
+
+describe('resolveLinkedDataItem: a link to a data item, which is no canvas element', () => {
+  const items = [{ id: 'card', name: 'Card' }, { id: 'mail', name: '  ' }]
+
+  it('finds a data item of the loaded model, by the model’s own name', () => {
+    expect(resolveEditorLink({ element: 'card' }, model())).toBeNull()
+    const withTab: { element: string, tab: string } = { element: 'card', tab: 'exposures' }
+    expect(resolveLinkedDataItem(withTab, items)).toEqual({ id: 'card', name: 'Card' })
+    expect(resolveLinkedDataItem({ element: 'mail' }, items)).toEqual({ id: 'mail', name: null })
+  })
+
+  it('finds nothing for another id, no element, a repeated parameter or no items', () => {
+    expect(resolveLinkedDataItem({ element: 'elsewhere' }, items)).toBeNull()
+    expect(resolveLinkedDataItem({}, items)).toBeNull()
+    expect(resolveLinkedDataItem({ element: ['card', 'card'] }, items)).toBeNull()
+    expect(resolveLinkedDataItem({ element: 'card' }, undefined)).toBeNull()
+  })
+
+  it('says where the item is found, never that it is not in the model', () => {
+    expect(dataItemLandingMessage('Card')).toBe(
+      '“Card” is a data item of this model, so it has no place on the canvas. The Data tab of each element that holds it lists it.',
+    )
+    expect(dataItemLandingMessage(null)).toMatch(/^The linked element is a data item of this model/)
   })
 })
 

@@ -49,6 +49,11 @@
       "require": "./dist/remediation-honesty.js",
       "default": "./dist/remediation-honesty.js"
     },
+    "./risk-register": {
+      "types": "./dist/risk-register.d.ts",
+      "require": "./dist/risk-register.js",
+      "default": "./dist/risk-register.js"
+    },
     "./test-database": {
       "types": "./dist/test-database.d.ts",
       "require": "./dist/test-database.js",
@@ -64,6 +69,11 @@
       "types": "./dist/testing/index.d.ts",
       "require": "./dist/testing/index.js",
       "default": "./dist/testing/index.js"
+    },
+    "./testing/risk-evidence": {
+      "types": "./dist/testing/fixtures/risk-evidence.d.ts",
+      "require": "./dist/testing/fixtures/risk-evidence.js",
+      "default": "./dist/testing/fixtures/risk-evidence.js"
     }
   },
   "typesVersions": {
@@ -92,6 +102,9 @@
       "remediation-honesty": [
         "dist/remediation-honesty.d.ts"
       ],
+      "risk-register": [
+        "dist/risk-register.d.ts"
+      ],
       "test-database": [
         "dist/test-database.d.ts"
       ],
@@ -100,6 +113,9 @@
       ],
       "testing": [
         "dist/testing/index.d.ts"
+      ],
+      "testing/risk-evidence": [
+        "dist/testing/fixtures/risk-evidence.d.ts"
       ]
     }
   },

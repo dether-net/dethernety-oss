@@ -276,13 +276,16 @@ type Folder implements Element @authentication @node {
   "Child folders"
   childrenFolders: [Folder!]! @relationship(type: "FOLDER_CONTAINS", direction: OUT)
   "Models in this folder"
-  models: [Model!]! @relationship(type: "FOLDER_CONTAINS", direction: OUT)
+  models: [Model!]! @relationship(type: "FOLDER_CONTAINS", direction: OUT, nestedOperations: [CREATE, UPDATE, CONNECT, DISCONNECT])
   "Controls in this folder"
   controls: [Control!]! @relationship(type: "FOLDER_CONTAINS", direction: OUT)
 }
 
-"""A threat model containing components, data flows, boundaries, and analysis results."""
-type Model implements Element  @authentication @node {
+"""
+A threat model containing components, data flows, boundaries, and analysis results. Deleted only by deleteModel, which
+removes everything the model owns with it; no generated mutation deletes a model.
+"""
+type Model implements Element  @authentication @mutation(operations: [CREATE, UPDATE]) @node {
   "Unique identifier"
   id: ID! @id
   "Model name"
@@ -350,7 +353,7 @@ type Component implements Element  @authentication @node {
   "Class this component is an instance of"
   componentClass: [ComponentClass!]! @relationship(type: "IS_INSTANCE_OF", direction: OUT)
   "Model represented by this component (for model-in-model composition)"
-  representedModel: [Model!]! @relationship(type: "REPRESENTS_MODEL", direction: OUT)
+  representedModel: [Model!]! @relationship(type: "REPRESENTS_MODEL", direction: OUT, nestedOperations: [CREATE, UPDATE, CONNECT, DISCONNECT])
   "Analyses run against this component"
   analyses: [Analysis!]! @relationship(type: "ANALYZED_BY", direction: OUT)
   "Issues associated with this component"
@@ -408,7 +411,7 @@ type SecurityBoundary implements Element  @authentication @node {
   "Free-text description"
   description: String
   "Model this boundary belongs to"
-  model: [Model!]! @relationship(type: "CONTAINS", direction: IN)
+  model: [Model!]! @relationship(type: "CONTAINS", direction: IN, nestedOperations: [CREATE, UPDATE, CONNECT, DISCONNECT])
   "Dormant/deprecated trust level — replaced by `zone`."
   trustLevel: TrustLevel @deprecated(reason: "Replaced by zone. Slated for removal once the deprecation is fully retired.")
   "Trust/exposure gradient. NULL = inherit from the nearest declaring ancestor."
@@ -436,7 +439,7 @@ type SecurityBoundary implements Element  @authentication @node {
   "Class this boundary is an instance of"
   securityBoundaryClass: [SecurityBoundaryClass!]! @relationship(type: "IS_INSTANCE_OF", direction: OUT)
   "Model represented by this boundary (for model-in-model composition)"
-  representedModel: [Model!]! @relationship(type: "REPRESENTS_MODEL", direction: OUT)
+  representedModel: [Model!]! @relationship(type: "REPRESENTS_MODEL", direction: OUT, nestedOperations: [CREATE, UPDATE, CONNECT, DISCONNECT])
   "Analyses run against this boundary"
   analyses: [Analysis!]! @relationship(type: "ANALYZED_BY", direction: OUT)
   "Issues associated with this boundary"
@@ -521,7 +524,7 @@ type Data implements Element  @authentication @node {
   "Free-text description"
   description: String
   "Model this data element belongs to"
-  model: [Model!]! @relationship(type: "CONTAINS", direction: IN)
+  model: [Model!]! @relationship(type: "CONTAINS", direction: IN, nestedOperations: [CREATE, UPDATE, CONNECT, DISCONNECT])
   "Class this data element is an instance of"
   dataClass: [DataClass!]! @relationship(type: "IS_INSTANCE_OF", direction: OUT)
   "Components that handle this data"
@@ -595,7 +598,7 @@ type Module implements Element  @authentication @node {
   "Free-text description"
   description: String
   "Models this module is loaded in"
-  model: [Model!]! @relationship(type: "HAS_MODULE", direction: IN)
+  model: [Model!]! @relationship(type: "HAS_MODULE", direction: IN, nestedOperations: [CREATE, UPDATE, CONNECT, DISCONNECT])
   "Component classes provided by this module"
   componentClasses: [ComponentClass!]! @relationship(type: "HAS_CLASS", direction: OUT)
   "Component classes retired by this module (still attached to existing instances)"
@@ -1344,7 +1347,7 @@ type Analysis implements Element  @authentication @node {
   "Available value keys for retrieving analysis results (resolved at runtime)"
   valueKeys: [String!]! @customResolver(requires: "id analysisClass { id module { name } }")
   "Model being analyzed"
-  model: [Model!]! @relationship(type: "ANALYZED_BY", direction: IN)
+  model: [Model!]! @relationship(type: "ANALYZED_BY", direction: IN, nestedOperations: [CREATE, UPDATE, CONNECT, DISCONNECT])
   "Components being analyzed"
   component: [Component!]! @relationship(type: "ANALYZED_BY", direction: IN)
   "Data flows being analyzed"
@@ -1456,7 +1459,7 @@ type Issue implements Element  @authentication @node {
   comments: [String!]
   # Explicit per-type relationships (the Element interface can't be used here for performance reasons)
   "Affected models"
-  models: [Model!]! @relationship(type: "HAS_ISSUE", direction: IN)
+  models: [Model!]! @relationship(type: "HAS_ISSUE", direction: IN, nestedOperations: [CREATE, UPDATE, CONNECT, DISCONNECT])
   "Affected components"
   components: [Component!]! @relationship(type: "HAS_ISSUE", direction: IN)
   "Affected data flows"
@@ -1926,6 +1929,54 @@ type Mutation {
   element. Returns the details as stored.
   """
   setReportDetails(analysisId: ID!, details: ReportDetailsInput!): ReportDetails
+    @authentication
+
+  """
+  Create a risk on a model, with its seed evidence, in one transaction. Returns the new risk id, or null when there
+  is no such model. input: { causeText, eventText, impactText, origin, assessedLikelihood?, assessedImpact?, owner?,
+  reviewBy?, notes?, treatment?, treatmentPlan?, treatmentDue?, refIdPrefix?, evidence? }. The reference id, the risk
+  id, the revision and every who/when stamp are set by the server; sending one is refused. Unknown keys are refused.
+  """
+  riskRegisterCreate(modelId: ID!, input: JSON!): String
+    @authentication
+
+  """
+  Edit a risk. Pass the revision you read: true when the risk was updated; false for a stale revision, a write that
+  lost a race, or a risk that does not exist (told apart by no one, by design). null clears an optional field. origin
+  cannot change; refId can, must stay unique within the model, and cannot be cleared.
+  """
+  riskRegisterUpdate(riskId: ID!, expectedRev: Int!, input: JSON!): Boolean
+    @authentication
+
+  """
+  Link evidence to a risk. Keys element:<id> and exposure:<elementId>:<exposureId> are judged by the platform: send
+  the key alone, and the platform reads the name (and an exposure's score) and the anchors from the model. Any other
+  key is judged by the module that declares its kind. A link of a key the risk already carries writes nothing: it
+  answers true for a platform key, and for other evidence on the same anchors; other evidence on any other anchors
+  is refused (RISK_INPUT_INVALID): relink it to change it. A risk carries at most 256 evidence keys; a link of a new
+  key past that is refused (RISK_INPUT_INVALID). false when the risk does not exist.
+  """
+  riskRegisterLink(riskId: ID!, evidence: JSON!): Boolean
+    @authentication
+
+  "Remove every edge carrying the key. false when the risk does not exist or carries no such evidence."
+  riskRegisterUnlink(riskId: ID!, evidenceKey: String!): Boolean
+    @authentication
+
+  """
+  Replace the evidence carrying evidence.evidenceKey with evidence, in one transaction, to take the current values
+  (for a platform key, the model's current name and score). It never adds evidence: false when the risk does not
+  exist, carries no such key, or changed while you relinked.
+  """
+  riskRegisterRelink(riskId: ID!, evidence: JSON!): Boolean
+    @authentication
+
+  "Open or close a risk (status open | closed). Revision-guarded like riskRegisterUpdate."
+  riskRegisterSetStatus(riskId: ID!, status: String!, expectedRev: Int!): Boolean
+    @authentication
+
+  "Delete a risk and its evidence links for good; the linked elements stay. Revision-guarded like riskRegisterUpdate."
+  riskRegisterDelete(riskId: ID!, expectedRev: Int!): Boolean
     @authentication
 
   """
@@ -2526,6 +2577,26 @@ type Query {
 
   "The newest report details among the other analyses of the element(s) this analysis is bound to, with the time they were set, offered as a suggestion; null when there are none"
   suggestReportDetails(analysisId: ID!): ReportDetails
+    @authentication
+
+  """
+  One model's risk register as a JSON array, in a string: every risk with its evidence, ordered by creation time and
+  then risk id, each risk's evidence ordered by key. Each evidence row carries the ids of the elements and exposures
+  it is anchored on. Evidence the platform judges carries its live state (present, gone or dispositioned) and, for
+  an exposure, its score when linked; evidence a module judges carries the values stored when it was linked, as
+  stored. A model that does not exist reads as [].
+  """
+  riskRegister(modelId: ID!): String
+    @authentication
+
+  """
+  Risks across models as a JSON object, in a string: { risks, truncated, limit }. modelIds narrows the read to those
+  models (at most 500); an id that names no model is left out, and an empty list reads no risk. Without modelIds
+  every model is read. Each risk carries its model and a summary of its evidence (counts per source and per live
+  state); read one model's register for the evidence itself. At most `limit` risks are returned, in creation order;
+  `truncated` says whether there were more.
+  """
+  riskRegisterAll(modelIds: [ID!]): String
     @authentication
 
   "Every holder–data-item link of the model, with its values. holderId narrows to one holder."

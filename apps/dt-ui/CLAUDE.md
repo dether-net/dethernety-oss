@@ -8,7 +8,7 @@ Vue 3 + Vuetify + Vite interactive threat modeling UI. Architecture docs: `docs/
 pnpm dev          # Dev server on http://localhost:3005 (HMR)
 pnpm build        # Development build
 pnpm build --mode production  # Production build (minified, no sourcemaps)
-pnpm test         # Vitest (tests in src/utils/__tests__/*.test.ts)
+pnpm test         # Vitest (tests in the __tests__/ folder beside the code they test)
 pnpm lint         # ESLint
 ```
 
@@ -16,8 +16,12 @@ The Vite dev server proxies `/graphql`, `/module-bundles`, `/config` and `/brand
 
 ## Key Directories
 
-- `src/stores/` — 8 Pinia stores: analysisStore, authStore, controlsStore, flowStore, folderStore, issueStore, modelsStore, modulesStore
-- `src/components/DataFlow/` — Vue Flow diagram editor (drag-and-drop threat modeling)
+- `src/stores/` — 18 Pinia stores (`index.ts` creates the Pinia instance):
+  - data: analysisStore, authStore, classIdentityStore, classSuggestionsStore, controlsStore, flowStore, folderStore, issueStore, linkValuesStore, modelsStore, modulesStore, reportDetailsStore, riskRegisterStore (the platform risk register), techniqueSuggestionsStore
+  - app-level dialogs any page or module view can open: classifyDataItemStore, dispositionDialogStore, issueDialogStore, riskDialogStore (the risk dialog, mounted once in `layouts/default.vue`)
+- `src/pages/` + `src/router/index.ts` — pages and their routes: `/` (home), `/browser`, `/dataflow`, `/analysisresults`, `/issues`, `/risks` (the risk register), `/modules`; `/login` and `/auth/*` outside the default layout
+- `src/components/DataFlow/` — Vue Flow diagram editor (drag-and-drop threat modeling); `/dataflow?id=<model>&element=<id>&tab=<name>` deep links resolve in `src/utils/editorLink.ts`
+- `src/components/Risks/` + `src/components/Dialogs/Risks/` — the Risks page's parts, the Add risk button, and the risk dialog; their pure logic and copy live in `src/utils/riskRegister/`
 - `src/composables/` — useHostContext, useModuleManager (module system integration)
 - `src/services/` — ModuleLoader (runtime module loading with host deps), ComponentRegistry
 - `src/plugins/apolloClient.ts` — Apollo Client setup with auth headers

@@ -14,6 +14,7 @@
 - [Platform-served operation fields](#platform-served-operation-fields)
 - [Contributed attribute fields](#contributed-attribute-fields)
 - [Link fields](#link-fields)
+- [Risk evidence](#risk-evidence)
 - [Module frontend](#module-frontend)
 
 ## Overview
@@ -77,6 +78,12 @@ The `DTModule` interface is the core contract that all Dethernety modules must i
 │  ┌─────────────────────────────────────────────────────────────────┐    │
 │  │              Custom Resolvers (Optional)                        │    │
 │  │  • getResolvers(context): ResolverMap                           │    │
+│  └─────────────────────────────────────────────────────────────────┘    │
+│                                                                         │
+│  ┌─────────────────────────────────────────────────────────────────┐    │
+│  │              Risk Evidence (Optional, both or neither)          │    │
+│  │  • getRiskEvidenceDeclaration(): RiskEvidenceDeclaration        │    │
+│  │  • validateRiskEvidence(evidence, ctx): values to store         │    │
 │  └─────────────────────────────────────────────────────────────────┘    │
 │                                                                         │
 │  ┌─────────────────────────────────────────────────────────────────┐    │
@@ -208,6 +215,11 @@ export interface DTModule {
 
   // Optional - Pre-computed class embeddings (install without running the embedder)
   getEmbedding?(className: string, embeddingModel: string): number[] | null;
+
+  // Optional, both or neither - Evidence this module judges in the platform's risk register
+  // (see Risk evidence below). Synchronous; local modules only.
+  getRiskEvidenceDeclaration?(): RiskEvidenceDeclaration;
+  validateRiskEvidence?(evidence: RiskEvidenceInput, ctx: RiskEvidenceContext): Record<string, RiskEvidenceValue>;
 
   // Optional - Lifecycle hooks (see Lifecycle Hooks section below)
   onModelDeleted?(
@@ -1096,6 +1108,7 @@ getSchemaExtension?(): string | Promise<string | undefined> | undefined
 
 **Rules:**
 - Define new types only. Do not redefine existing platform types.
+- Do not declare a field the platform already defines in `extend type Query` or `extend type Mutation`, such as the risk register's `riskRegister*` fields. The duplicate-definition filter does not catch a field in a type extension. With a different return type, composition fails and the platform serves the base schema, without **any** module's types and resolvers. With the same return type, the module's arguments are merged into the platform field's signature without an error. See [Risk Register → Composition](../backend/LLD/RISK_REGISTER.md#composition-a-module-must-not-define-a-platform-field).
 - Invalid fragments (those that fail `graphql.parse()`) are skipped at startup with a warning.
 
 **Example Return Value:**
@@ -1197,7 +1210,7 @@ They split into two kinds by **when** they run relative to the platform's transa
 - **In-transaction hooks** — `onModelDeleted` and `onOrphanSweep`. The platform hands the hook a live `tx` and the module's writes commit or roll back **together** with the platform's.
 - **Post-commit hook** — `afterInstall`. The platform hands the hook the raw `driver` (not a `tx`) **after** its write transaction has committed; the hook opens its own session and the platform does **not** roll back its writes. See [afterInstall(ctx)](#afterinstallctx) for the carve-out that follows from this timing.
 
-The division of responsibility is by **label ownership**. The platform owns the core/structural labels (`Model`, `SecurityBoundary`, `Component`, `DataFlow`, `Data`, `Exposure`) and removes them itself. Each module owns — and is the only participant that removes — the labels *it* defines. A hook is the seam through which the platform tells a module "a model was deleted" or "remove your orphans" without the platform surface ever naming a module's labels.
+The division of responsibility is by **label ownership**. The platform owns the core/structural labels (`Model`, `SecurityBoundary`, `Component`, `DataFlow`, `Data`, `Exposure`) and the risk register's `AnalyzedRisk`, and removes them itself: a model delete removes the model's risks before it dispatches `onModelDeleted` (see [Risk Register → Model delete](../backend/LLD/RISK_REGISTER.md#model-delete-and-the-orphan-sweep)). Each module owns — and is the only participant that removes — the labels *it* defines. A hook is the seam through which the platform tells a module "a model was deleted" or "remove your orphans" without the platform surface ever naming a module's labels.
 
 The **in-transaction** hooks (`onModelDeleted`, `onOrphanSweep`) share the same discipline (`afterInstall` deliberately differs — see its subsection):
 
@@ -1839,6 +1852,207 @@ getAttributeContributions(): AttributeContributions {
   }
 }
 ```
+
+---
+
+## Risk evidence
+
+The platform keeps a **risk register** on each model: risks people state and assess, each with **evidence** linking it to what grounds it. The platform judges two evidence kinds itself, `element:` and `exposure:`. A module can add evidence of its own **key kinds**, such as a finding it produced, and **risk origins** of its own. It does so with two members, implemented together:
+
+- `getRiskEvidenceDeclaration()` names the key kinds the module judges and the origins it adds;
+- `validateRiskEvidence(evidence, ctx)` judges each piece of evidence of those kinds before the platform writes it.
+
+The platform owns everything else: the risk fields, the storage, the anchors, the revision guard and the reads. How it calls the hook, what it checks around it, and the error codes are in [Risk Register → Module evidence](../backend/LLD/RISK_REGISTER.md#module-evidence-the-hook).
+
+**Source files:** `packages/dt-module/src/risk-register.ts` (the contract: types, vocabularies, caps, error codes and the two checks), `packages/dt-module/src/testing/contract/risk-evidence.contract.ts` (the contract suite), `packages/dt-module/src/testing/fixtures/risk-evidence.ts` (a reference judge and its cases), `apps/dt-ws/src/gql/module-management-services/risk-evidence-declarations.ts` (how the registry validates declarations)
+
+### The contract
+
+```typescript
+// @dethernety/dt-module (also the pure subpath @dethernety/dt-module/risk-register)
+
+export type RiskEvidenceValue = string | number | boolean | null
+export type RiskEvidenceOp = 'create' | 'link' | 'relink'
+
+export interface RiskEvidenceDeclaration {
+  keyKinds: readonly string[]   // the kinds this module judges: keys '<kind>:…'. 1 to 32
+  origins: readonly string[]    // the risk origins this module adds. 0 to 16
+}
+
+export interface RiskEvidenceInput {
+  readonly evidenceKey: string
+  readonly kind: string                 // the text before the key's first ':'
+  readonly source: string               // this module's name
+  readonly label: string                // '' when not sent
+  readonly evidenceSentence: string     // '' when not sent
+  readonly anchors: ReadonlyArray<{ readonly label: string; readonly id: string }> // validated, deduplicated
+  readonly values: Readonly<Record<string, unknown>> // every other key the client sent, unvalidated
+}
+
+export interface RiskEvidenceContext {
+  readonly op: RiskEvidenceOp
+  readonly origin: string | null    // create: the requested origin; link, relink: the risk's stored origin
+  readonly treatment: string | null // create: the requested treatment ('undecided' when none); link, relink: the stored one
+  readonly stored: ReadonlyArray<Readonly<Record<string, RiskEvidenceValue>>> | null // relink: the stored edges; else null
+}
+
+interface DTModule {
+  getRiskEvidenceDeclaration?(): RiskEvidenceDeclaration
+  validateRiskEvidence?(evidence: RiskEvidenceInput, ctx: RiskEvidenceContext): Record<string, RiskEvidenceValue>
+}
+```
+
+### Declaring key kinds and origins
+
+The registry reads `getRiskEvidenceDeclaration()` once after the module loads, and again after a reload. It must answer synchronously with a static value; the platform keeps a copy. Then it validates every loaded module's declaration together.
+
+- **A word** (a kind or an origin) is a letter followed by up to 31 letters, digits or `-` (`RISK_WORD`).
+- **The platform's words** `element`, `exposure` and `manual` are reserved, in any case. A module cannot be named `platform`, the source the platform stores on its own evidence.
+- **No word twice** within a list, compared case-insensitively.
+- **No overlap with another module.** A kind or an origin another module also declares, compared case-insensitively, refuses **both** modules (every module in the overlap), whatever order they load in.
+- **Both members or neither.** A module that implements only one is refused.
+
+A refused module stays loaded and healthy, but judges nothing and adds no origin; the registry logs the reason. The platform's remote module classes do not implement the members, so only a local module judges evidence.
+
+**Origins.** `manual`, `element` and `exposure` are the platform's. A risk created with one of **your** origins must be created with seed evidence **your** module judges, in the same `riskRegisterCreate`; otherwise the platform refuses it. Any rule beyond that, such as which kinds go with which origin or the treatment such a risk starts with, is yours to enforce in the hook, from `ctx`.
+
+### Judging evidence: `validateRiskEvidence`
+
+The platform calls the hook for every create (with seed evidence), link and relink of a key of your kinds:
+
+- **After its own checks.** The key, `label`, `evidenceSentence` and `anchors` are already validated: at most 8 anchors, each label one of `Exposure`, `Component`, `DataFlow`, `SecurityBoundary`, `Data`, `Model`. The platform also proves, itself, that every anchor is inside the risk's model, after your hook answers. You need not and cannot check that.
+- **Before the write transaction, once per request.** Never inside it, so a driver retry never calls the hook twice.
+- **On frozen copies.** `evidence` and `ctx` are deep copies with every object frozen (`riskFrozenClone`). A write to them throws, and could not change what the platform writes anyway.
+
+What the hook does:
+
+1. **Check the key and the values** your module owns. `evidence.values` holds every key the client sent outside the shared ones (`evidenceKey`, `source`, `label`, `evidenceSentence`, `anchors`), as sent and unvalidated.
+2. **Use `ctx`** for rules that depend on the risk: `ctx.op`, the risk's `origin` and `treatment`, and on a relink `ctx.stored`, the stored edges' values, to refuse a change your module does not allow.
+3. **Return the values to store**, or **throw** to refuse.
+
+The answer is checked again (`checkRiskEvidenceAnswer`):
+
+- a plain object, returned synchronously (a promise is refused);
+- at most 16 keys, each matching `^[a-z][A-Za-z0-9]{0,47}$`, none of them a platform field (`RISK_EVIDENCE_PLATFORM_FIELDS`: `evidenceKey`, `source`, `label`, `evidenceSentence`, `anchors`, `kind`, `linkedBy`, `linkedAt`, `scoreAtLink`, `live`, `anchorIds`);
+- each value a string of at most 1000 characters with no control character, a finite number, a boolean, or `null`;
+- at most 4096 bytes as UTF-8 JSON;
+- **every value key the client sent is in the answer.** Return each key you accept, even unchanged; a key you leave out is refused as unknown input. That is how unknown keys are refused: the platform never drops a key silently.
+
+You may return keys the client did not send, such as a default or a constant. The platform adds its own fields (`evidenceKey`, `source`, `label`, `evidenceSentence`, `linkedBy`, `linkedAt`) to every edge.
+
+**A refusal.** A throw reaches the caller as `RISK_EVIDENCE_REFUSED`, with your message on one line and clipped to 300 characters. In production only the code reaches the client, so a client cannot tell refusal reasons apart by message. An answer that fails the checks above is also `RISK_EVIDENCE_REFUSED`, and the platform logs a warning naming your module.
+
+**Synchronous and pure.** No database, no network, no clock, no state. The same inputs must give the same answer.
+
+### What a client sends
+
+Evidence of your kind is a JSON object: the shared keys, and your values beside them.
+
+```json
+{
+  "evidenceKey": "ex:item-1",
+  "label": "Item 1",
+  "evidenceSentence": "Item 1 was seen on the checkout service",
+  "anchors": [{ "label": "Component", "id": "<component id>" }],
+  "weight": 3,
+  "note": "seen twice"
+}
+```
+
+`source` may be sent too; it must then be your module's name. A read returns your values flat on the evidence row, as stored, with `source` set to your module's name. dt-ui shows them as *at link* values and offers only **Unlink** on such a row; it never relinks module evidence.
+
+### Example
+
+`@dethernety/dt-module/testing/risk-evidence` ships a reference judge, with fictional names: a module `example-judge` that judges keys `ex:<itemId>` and adds the origin `sample`.
+
+```typescript
+import type {
+  DTModule,
+  RiskEvidenceContext,
+  RiskEvidenceDeclaration,
+  RiskEvidenceInput,
+  RiskEvidenceValue,
+} from '@dethernety/dt-module'
+
+class ExampleJudge implements DTModule {
+  getMetadata() {
+    return { name: 'example-judge', version: '1.0.0' }
+  }
+
+  getRiskEvidenceDeclaration(): RiskEvidenceDeclaration {
+    return { keyKinds: ['ex'], origins: ['sample'] }
+  }
+
+  validateRiskEvidence(evidence: RiskEvidenceInput, ctx: RiskEvidenceContext): Record<string, RiskEvidenceValue> {
+    const item = evidence.evidenceKey.slice('ex:'.length)
+    if (item.length === 0 || item.includes(':')) throw new Error('an ex: key names exactly one item')
+    const { weight, note, pinned } = evidence.values
+    if (typeof weight !== 'number' || !Number.isInteger(weight) || weight < 0 || weight > 10) {
+      throw new Error('weight must be an integer from 0 to 10')
+    }
+    if (note !== undefined && note !== null && (typeof note !== 'string' || note.length > 200)) {
+      throw new Error('note must be text of at most 200 characters')
+    }
+    if (pinned !== undefined && typeof pinned !== 'boolean') throw new Error('pinned must be a boolean')
+    // A rule of this module's origin: a risk born from a sample starts undecided.
+    if (ctx.op === 'create' && ctx.origin === 'sample' && ctx.treatment !== 'undecided') {
+      throw new Error('a risk born from a sample starts undecided')
+    }
+    // A rule that reads the stored evidence: a relink cannot change `pinned`.
+    const isPinned = pinned === true
+    if (ctx.op === 'relink' && (ctx.stored ?? []).some((edge) => (edge.pinned === true) !== isPinned)) {
+      throw new Error('a relink cannot change pinned')
+    }
+    // Every value key this module accepts is returned, so any other key the client sent is refused.
+    return { weight, note: typeof note === 'string' ? note : null, pinned: isPinned, scale: 10 }
+  }
+}
+```
+
+The same judge is exported as `exampleRiskEvidenceModule`, with `exampleRiskEvidenceAccepts` and `exampleRiskEvidenceRefuses` as its cases.
+
+### The contract suite
+
+`runRiskEvidenceContractSuite` runs the hook against your own cases under vitest. It checks what the platform relies on:
+
+- both members are implemented;
+- the declaration is answered synchronously and passes `checkRiskEvidenceDeclaration`;
+- there is at least one accepted case, and every case's key is of a declared kind (and its `kind` matches the key);
+- each accepted case gets a synchronous answer that `checkRiskEvidenceAnswer` accepts, including every value key the case sent;
+- each refused case throws, on unfrozen inputs as well as frozen ones, so a throw that comes only from writing to a frozen input does not count as a refusal;
+- the hook changes none of its inputs;
+- the hook answers the same thing twice for the same inputs.
+
+The accepted cases run on inputs frozen with `riskFrozenClone`, the function the platform freezes them with.
+
+```typescript
+// src/__tests__/risk-evidence.contract.test.ts
+import { runRiskEvidenceContractSuite } from '@dethernety/dt-module/testing'
+import { riskEvidenceContext, riskEvidenceInput } from '@dethernety/dt-module/testing/risk-evidence'
+import { MyModule } from '../my-module'
+
+const input = (overrides: Parameters<typeof riskEvidenceInput>[0] = {}) =>
+  riskEvidenceInput({ evidenceKey: 'ex:item-1', kind: 'ex', source: 'my-module', ...overrides })
+
+runRiskEvidenceContractSuite({
+  module: new MyModule(),
+  accepts: [
+    { name: 'a link with a weight', evidence: input({ values: { weight: 3 } }), ctx: riskEvidenceContext() },
+  ],
+  refuses: [
+    { name: 'no weight', evidence: input({ values: {} }), ctx: riskEvidenceContext() },
+  ],
+})
+```
+
+| Export | Subpath | What it is |
+|--------|---------|------------|
+| `runRiskEvidenceContractSuite`, `RiskEvidenceContractHarness` | `@dethernety/dt-module/testing` | The suite and its harness `{ module, accepts, refuses }`. It imports vitest |
+| `riskEvidenceInput(overrides?)`, `riskEvidenceContext(overrides?)`, `RiskEvidenceCase` | `@dethernety/dt-module/testing/risk-evidence` (also `./testing`) | Builders of a full hook input (an `ex:item-1` key anchored on one component, `weight` 3) and of a context (a link to a `manual`, `undecided` risk), and the case type `{ name, evidence, ctx }` |
+| `exampleRiskEvidenceModule`, `exampleValidateRiskEvidence`, `exampleRiskEvidenceAccepts`, `exampleRiskEvidenceRefuses`, `EXAMPLE_RISK_*` | `@dethernety/dt-module/testing/risk-evidence` (also `./testing`) | The reference judge and its cases |
+| `RISK_*` constants, `evidenceKeyKind`, `checkRiskEvidenceDeclaration`, `checkRiskEvidenceAnswer`, `riskFrozenClone` and the types above | `@dethernety/dt-module/risk-register` (also the package root) | The contract. Pure: it imports nothing. dt-core serves a byte-identical copy as `@dethernety/dt-core/risk-register` for clients |
+
+`./testing/risk-evidence` holds the fixtures alone: unlike `./testing`, it does not import vitest.
 
 ---
 

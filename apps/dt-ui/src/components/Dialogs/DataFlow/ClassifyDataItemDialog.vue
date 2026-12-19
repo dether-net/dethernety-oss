@@ -141,10 +141,8 @@
       </v-card-actions>
     </v-card>
   </v-dialog>
-  <!-- Its own dialog is an overlay; the host element it wraps it in is hidden, so it adds no box to the app's layout. -->
   <ConfirmClassOrModelChangeDialog
     v-if="pendingClassId !== null"
-    class="d-none"
     mode="change"
     :show="true"
     @cancel="pendingClassId = null"

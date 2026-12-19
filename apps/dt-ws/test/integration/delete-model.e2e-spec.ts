@@ -89,6 +89,10 @@ async function runWrite(driver: any, cypher: string, params: any = {}): Promise<
   }
 }
 
+function num(v: any): number {
+  return typeof v?.toNumber === 'function' ? v.toNumber() : Number(v);
+}
+
 async function countByLabel(driver: any, label: string): Promise<number> {
   const r = await runWrite(driver, `MATCH (n:${label}) RETURN count(n) AS cnt`);
   const v = r.records[0].get('cnt');
@@ -372,6 +376,52 @@ describe('ModelResolverService.deleteModel — structural delete + hook dispatch
       `MATCH (ctl:Control {id: 'model-x-ctl'})-[:ANALYZED_BY]->(a:Analysis) RETURN a.id AS id`,
     );
     expect(left.records.map((r: any) => r.get('id'))).toEqual(['an-ctl']);
+  });
+
+  it("deletes the model's risk register with its evidence edges, counted, and leaves another model's", async () => {
+    await seedFullModel(mg.driver, 'model-r');
+    await seedFullModel(mg.driver, 'model-o');
+    const structural = await recountOwned(mg.driver, 'model-r');
+    // Two risks on the model: one with evidence on a component, an exposure and the model itself, one bare.
+    // One risk on the other model, with evidence on its own component.
+    await runWrite(
+      mg.driver,
+      `MATCH (m:Model {id: 'model-r'}), (c:Component {id: 'model-r-comp'}), (x:Exposure {id: 'model-r-excomp'}),
+             (o:Model {id: 'model-o'}), (oc:Component {id: 'model-o-comp'})
+       CREATE (m)-[:HAS_RISK]->(r1:AnalyzedRisk {riskId: 'risk-r1'})
+       CREATE (m)-[:HAS_RISK]->(:AnalyzedRisk {riskId: 'risk-r2'})
+       CREATE (r1)-[:EVIDENCED_BY {evidenceKey: 'ex:1'}]->(c)
+       CREATE (r1)-[:EVIDENCED_BY {evidenceKey: 'ex:1'}]->(x)
+       CREATE (r1)-[:EVIDENCED_BY {evidenceKey: 'ex:2'}]->(m)
+       CREATE (o)-[:HAS_RISK]->(ro:AnalyzedRisk {riskId: 'risk-o'})
+       CREATE (ro)-[:EVIDENCED_BY {evidenceKey: 'ex:1'}]->(oc)`,
+    );
+
+    const stats = await service.deleteModel('model-r', authCtx);
+
+    // Two risk nodes; two HAS_RISK edges and three evidence edges, each counted once.
+    expect(stats).toEqual({
+      nodesDeleted: structural.nodesDeleted + 2,
+      relationshipsDeleted: structural.relationshipsDeleted + 5,
+    });
+    const left = await runWrite(mg.driver, `MATCH (r:AnalyzedRisk) RETURN collect(r.riskId) AS ids`);
+    expect(left.records[0].get('ids')).toEqual(['risk-o']);
+    const edges = await runWrite(
+      mg.driver,
+      `MATCH (:Model {id: 'model-o'})-[:HAS_RISK]->(:AnalyzedRisk)-[e:EVIDENCED_BY]->(:Component {id: 'model-o-comp'})
+       RETURN count(e) AS cnt`,
+    );
+    expect(num(edges.records[0].get('cnt'))).toBe(1);
+  });
+
+  it('a throwing hook rolls back the risk delete too', async () => {
+    await seedFullModel(mg.driver, 'model-rb');
+    await runWrite(mg.driver, `MATCH (m:Model {id: 'model-rb'}) CREATE (m)-[:HAS_RISK]->(:AnalyzedRisk {riskId: 'risk-rb'})`);
+    registry.setModule('bad-mod', { onModelDeleted: jest.fn().mockRejectedValue(new Error('hook exploded')) });
+
+    await expect(service.deleteModel('model-rb', authCtx)).rejects.toThrow();
+
+    expect(await countByLabel(mg.driver, 'AnalyzedRisk')).toBe(1);
   });
 
   it('a throwing onModelDeleted hook rolls back the whole transaction', async () => {

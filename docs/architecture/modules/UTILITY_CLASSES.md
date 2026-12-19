@@ -7,7 +7,7 @@
 - [DtLgDocumentOps - LangGraph Document Operations](#dtlgdocumentops---langgraph-document-operations)
 - [Ad-hoc Rego Evaluation (rego-adhoc)](#ad-hoc-rego-evaluation-rego-adhoc)
 - [Policy Hash (policy-hash)](#policy-hash-policy-hash)
-- [Pure subpaths: `./condition-groups` and `./remediation-honesty`](#pure-subpaths-condition-groups-and-remediation-honesty)
+- [Pure subpaths: `./condition-groups` and `./remediation-honesty`](#pure-subpaths-condition-groups-and-remediation-honesty) (and `./risk-register`)
 - [Graph Engine and Schema Helpers](#graph-engine-and-schema-helpers)
 - [Utility Class Patterns](#utility-class-patterns)
 
@@ -621,6 +621,10 @@ lintRemediationText(doc: string): string[]   // the distinct forbidden terms fou
 ```
 
 `lintRemediationText` matches case-insensitively and at word boundaries: a term may not be preceded or followed by a letter, digit or hyphen, so "prefixes" does not contain "fixes" and "rescheduled" does not contain "scheduled", and the words of a multi-word term may be separated by any white space, a line break included. A caller fails the write on any hit, quoting the terms.
+
+### `./risk-register`
+
+`@dethernety/dt-module/risk-register` (`packages/dt-module/src/risk-register.ts`) is the risk register's contract: vocabularies, caps, error codes, the risk evidence hook's types, and the checks on a declaration and on a hook's answer. It is pure too, imports nothing, and, unlike the two above, is also exported from the package root. A module that judges risk evidence uses it; see [DTModule Interface → Risk evidence](./DT_MODULE_INTERFACE.md#risk-evidence). Its test fixtures are the subpath `./testing/risk-evidence`.
 
 ---
 

@@ -10,12 +10,14 @@
 - [DtDataflow](#dtdataflow)
 - [DtDataItem](#dtdataitem)
 - [DtLinkValues](#dtlinkvalues)
+- [DtRiskRegister](#dtriskregister)
 - [DtClass](#dtclass)
 - [DtModule](#dtmodule)
 - [DtClassIdentity](#dtclassidentity)
 - [DtControl](#dtcontrol)
 - [DtFolder](#dtfolder)
 - [DtAnalysis](#dtanalysis)
+- [DtReportDetails](#dtreportdetails)
 - [DtIssue](#dtissue)
 - [MITRE Framework Classes](#mitre-framework-classes)
 - [DtExposure](#dtexposure)
@@ -197,9 +199,9 @@ one operand per id, since each carries its own edge properties.
 │  │  │DtCounter.│  │DtClassId.│  │ DtMitre  │  │DtCtrlLib.│         │   │
 │  │  └──────────┘  └──────────┘  └──────────┘  └──────────┘         │   │
 │  │                                                                 │   │
-│  │  ┌──────────┐  ┌──────────┐                                     │   │
-│  │  │DtMitreAtl│  │DtLinkVal.│                                     │   │
-│  │  └──────────┘  └──────────┘                                     │   │
+│  │  ┌──────────┐  ┌──────────┐  ┌──────────┐                       │   │
+│  │  │DtMitreAtl│  │DtLinkVal.│  │DtRptDet. │                       │   │
+│  │  └──────────┘  └──────────┘  └──────────┘                       │   │
 │  │                                                                 │   │
 │  └─────────────────────────────────────────────────────────────────┘   │
 │                                                                        │
@@ -209,8 +211,9 @@ one operand per id, since each carries its own edge properties.
 `DtExport` and `DtImport` appear above to place them in the hierarchy, but they — together with
 `DtUpdate` and the `*Split` siblings of all three — are the model file round-trip and are documented in
 [Import & Export](./IMPORT_EXPORT.md) rather than here. `DtControlLibrary` (`DtCtrlLib.` above) has no
-section in this document yet. `DtMitreAt.` is `DtMitreAttack`, `DtMitreAtl` is `DtMitreAtlas`, and `DtLinkVal.` is `DtLinkValues`.
-[`DtGraphTools`](#dtgraphtools) is not drawn: it calls its Apollo client directly, without `DtUtils`.
+section in this document yet. `DtMitreAt.` is `DtMitreAttack`, `DtMitreAtl` is `DtMitreAtlas`, `DtLinkVal.` is `DtLinkValues`, and
+`DtRptDet.` is [`DtReportDetails`](#dtreportdetails). [`DtGraphTools`](#dtgraphtools) and
+[`DtRiskRegister`](#dtriskregister) are not drawn: they call their Apollo client directly, without `DtUtils`.
 
 ---
 
@@ -290,7 +293,7 @@ Manages system components (processes, services, databases, external entities).
 | `createComponentNode` | Create new component in the node's parent boundary (`parentNode`; `''` → `defaultBoundaryId`). Throws (`assertConnectId`) when neither is a usable id | `{ newNode: ModelNode, classId: string, defaultBoundaryId: string }` | `Promise<ModelNode \| null>` |
 | `updateComponent` | Update component properties, parent boundary, and control / data-item links | `{ updatedNode: ModelNodeEdit, defaultBoundaryId: string, baselineLinks?: LinkBaselines }` | `Promise<ComponentData \| null>` |
 | `getComponentRepresentedModel` | Get linked model | `{ componentId }` | `Promise<Model \| null>` |
-| `deleteComponent` | Delete component | `{ componentId }` | `Promise<boolean>` |
+| `deleteComponent` | Delete the component, its data flows (every flow from or to it), and the exposures and analyses of the component and of those flows | `{ componentId }` | `Promise<boolean>` |
 
 > **`updateComponent` takes the node, not a field bag.** There are no `componentId` / `name` / `x` / `y`
 > arguments: the caller passes the component **as a `ModelNodeEdit`** and the writer reads `id`, `data.label`,
@@ -589,6 +592,52 @@ The model file's values go through the same method; see [Import/Export → Link 
 
 ---
 
+## DtRiskRegister
+
+**Source:** `packages/dt-core/src/dt-risk-register/`; types in `packages/dt-core/src/interfaces/risk-register-interface.ts`
+
+The client of the platform's **risk register**: one method per GraphQL field. The platform side, the fields' rules and the refusal codes are in [Risk Register](../backend/LLD/RISK_REGISTER.md).
+
+### Methods
+
+| Method | Description | Parameters | Returns |
+|--------|-------------|------------|---------|
+| `read` | One model's register, every risk with its evidence (`riskRegister`). A model that does not exist reads as `[]` | `modelId` | `Promise<RiskRow[]>` |
+| `readAll` | Risks across models with an evidence summary (`riskRegisterAll`). No `modelIds` reads every model | `modelIds?` | `Promise<RiskRegisterAllAnswer>` |
+| `create` | Creates a risk (`riskRegisterCreate`); `null` when the model does not exist | `modelId, input: RiskCreateInput` | `Promise<string \| null>` |
+| `update` | Changes a risk's fields (`riskRegisterUpdate`) | `riskId, expectedRev, changes: RiskUpdateChanges` | `Promise<boolean>` |
+| `setStatus` | Opens or closes a risk (`riskRegisterSetStatus`) | `riskId, status: 'open' \| 'closed', expectedRev` | `Promise<boolean>` |
+| `delete` | Deletes a risk and its evidence links (`riskRegisterDelete`) | `riskId, expectedRev` | `Promise<boolean>` |
+| `link` | Links evidence (`riskRegisterLink`) | `riskId, evidence` | `Promise<boolean>` |
+| `unlink` | Removes the evidence of one key (`riskRegisterUnlink`) | `riskId, evidenceKey` | `Promise<boolean>` |
+| `relink` | Replaces the evidence of one key (`riskRegisterRelink`) | `riskId, evidence` | `Promise<boolean>` |
+
+**`false` is not an error.** `update`, `setStatus` and `delete` answer `false` for a stale revision, a lost race or a risk that does not exist; reload and show what won. `link`, `unlink` and `relink` answer `false` when the risk or the key is not there, and `relink` also when the evidence changed meanwhile.
+
+**No cache, no retries.** Reads use `fetchPolicy: 'no-cache'`, so a stale answer never hides a revision. Writes are sent once.
+
+**Answers are checked.** `parseRiskRegister` and `parseRiskRegisterAll` (both exported) parse the JSON answers and check the shape: every risk has a string `riskId` and a numeric `rev`; in `read`, every risk has an `evidence` array and every evidence row an `anchorIds` array; `readAll` has `risks`, `truncated` and `limit`. An answer that fails is a `BAD_ANSWER` error.
+
+### Errors
+
+Every failure is a `RiskRegisterRequestError` with a `code` to branch on (`riskRegisterErrorCode`). The message is for the console: in production the server sends only the code.
+
+| `code` | When |
+|--------|------|
+| `RISK_INPUT_INVALID`, `RISK_EVIDENCE_UNJUDGED`, `RISK_EVIDENCE_REFUSED`, `RISK_ANCHOR_NOT_FOUND`, `RISK_REFID_COLLISION` | The register refused the request. See [Risk Register → Errors](../backend/LLD/RISK_REGISTER.md#errors) |
+| `FORBIDDEN`, `UNAUTHENTICATED`, `GRAPHQL_VALIDATION_FAILED` | Kept as the server sent them |
+| `UNKNOWN` | Any other GraphQL error |
+| `NETWORK` | A failure with no GraphQL error: the request did not get an answer |
+| `BAD_ANSWER` | The answer is not the JSON the field returns |
+
+The vocabularies, caps and error codes the client shares with the platform are exported from the package root and from the subpath `@dethernety/dt-core/risk-register` (see [README → Risk register subpath](./README.md#risk-register-subpath)).
+
+### GraphQL Definitions
+
+`RISK_REGISTER`, `RISK_REGISTER_ALL`, `RISK_REGISTER_CREATE`, `RISK_REGISTER_UPDATE`, `RISK_REGISTER_LINK`, `RISK_REGISTER_UNLINK`, `RISK_REGISTER_RELINK`, `RISK_REGISTER_SET_STATUS` and `RISK_REGISTER_DELETE`, in `dt-risk-register-gql.ts`.
+
+---
+
 ## DtClass
 
 **Source:** `packages/dt-core/src/dt-class/`
@@ -882,6 +931,32 @@ const subscription = observable?.subscribe({
 // Later: cleanup
 subscription?.unsubscribe()
 ```
+
+---
+
+## DtReportDetails
+
+**Source:** `packages/dt-core/src/dt-report-details/`; types in `packages/dt-core/src/interfaces/report-details-interface.ts`
+
+An analysis's report details: the client a report is prepared for, its author, its project and the user's custom fields. dt-ui's report kit (`reportDetails.get`) and its Report details dialog read and save them through this class.
+
+### Methods
+
+| Method | Description | Parameters | Returns |
+|--------|-------------|------------|---------|
+| `get` | The analysis's report details, read live (`reportDetails`). `null` when the analysis is bound to no element | `analysisId` | `Promise<ReportDetails \| null>` |
+| `suggest` | The newest report details among the other analyses of the same element(s) (`suggestReportDetails`). `null` when none has any | `analysisId` | `Promise<ReportDetails \| null>` |
+| `set` | Writes the keys given: a value writes it, `null` clears it, a key left out stays as it is; `customFields` replaces the whole list (`setReportDetails`). Returns the details as stored | `analysisId, changes: ReportDetailsChanges` | `Promise<ReportDetails \| null>` |
+
+**Answers are in the shape a report reads.** A key is present only when it holds a non-empty string; a custom field without a text label and value is dropped, and an empty list leaves `customFields` out. Reads use `network-only`, since the details can change in the dialog at any time. Reads retry transport failures through `DtUtils`; `set` is not retried and not deduplicated, and its failure log leaves out the variables (the details are the user's text).
+
+### Errors
+
+Every failure is a `DtRequestError` whose `code` is the server's first `extensions.code` (for example `REPORT_DETAILS_TOO_LARGE`, `ANALYSIS_NOT_BOUND`, `FORBIDDEN`), or `null` when none carries one. Callers choose their text by the code: in production the server sends only the code.
+
+### GraphQL Definitions
+
+`REPORT_DETAILS`, `SUGGEST_REPORT_DETAILS` and `SET_REPORT_DETAILS`, in `dt-report-details-gql.ts`. dt-ws's `dt-core-documents.spec.ts` checks that each sends every argument as the schema types it and selects every field of `ReportDetails` and `ReportDetailField`.
 
 ---
 

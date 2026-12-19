@@ -28,7 +28,8 @@ const refusal = (contract = 1, over: Record<string, unknown> = {}) => ({
   ...over,
 })
 
-const harness = (answer: () => Promise<unknown>) => {
+// The answer takes the query's options, so `mock.calls[n][0]` types as them, not as an index into an empty tuple.
+const harness = (answer: (options: unknown) => Promise<unknown>) => {
   const query = vi.fn(answer)
   const dt = new DtHiddenEdges({ query } as unknown as Apollo.ApolloClient)
   return { dt, query }

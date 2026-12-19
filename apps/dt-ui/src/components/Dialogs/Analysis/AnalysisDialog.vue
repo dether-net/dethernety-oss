@@ -244,7 +244,7 @@
             >
               <template #loading>
                 <div class="d-flex flex-column align-center justify-center pa-8">
-                  <v-progress-circular color="primary" indeterminate :size="48" :width="4" />
+                  <v-progress-circular color="secondary" indeterminate :size="48" :width="4" />
                   <span class="mt-3 text-medium-emphasis">Loading analyses…</span>
                 </div>
               </template>

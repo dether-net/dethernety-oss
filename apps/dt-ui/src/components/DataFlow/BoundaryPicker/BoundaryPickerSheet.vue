@@ -326,7 +326,7 @@
                 :model-value="existsOut || wantOut"
                 :readonly="existsOut"
                 :aria-label="existsOut ? 'Outbound (this → peer) — already approved' : undefined"
-                color="primary"
+                color="secondary"
                 density="compact"
                 hide-details
                 @update:model-value="wantOut = $event === true"
@@ -346,7 +346,7 @@
                 :model-value="existsIn || wantIn"
                 :readonly="existsIn"
                 :aria-label="existsIn ? 'Inbound (peer → this) — already approved' : undefined"
-                color="primary"
+                color="secondary"
                 density="compact"
                 hide-details
                 @update:model-value="wantIn = $event === true"
@@ -407,7 +407,7 @@
               <span v-bind="tipProps">
                 <v-btn
                   class="add-confirm-btn"
-                  color="primary"
+                  color="secondary"
                   :disabled="addDisabled"
                   :aria-describedby="addDisabled ? addReasonId : undefined"
                   variant="flat"

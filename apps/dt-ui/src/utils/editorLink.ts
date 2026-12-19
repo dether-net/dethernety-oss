@@ -71,6 +71,28 @@ export function resolveEditorLink(
   return { ...target, tab }
 }
 
+/**
+ * A data item of the loaded model that `element=<id>` names. A data item is no canvas element, so resolveEditorLink
+ * finds nothing for it; this tells such a link apart from one to an element the model does not have. The name is the
+ * model's own, never the link's text. Null for anything else.
+ */
+export function resolveLinkedDataItem(
+  query: { element?: unknown },
+  dataItems: readonly { id?: unknown, name?: unknown }[] | null | undefined,
+): { id: string, name: string | null } | null {
+  const element = single(query.element)
+  if (!element || !Array.isArray(dataItems)) return null
+  const item = dataItems.find(entry => entry?.id === element)
+  if (!item) return null
+  return { id: element, name: typeof item.name === 'string' && item.name.trim() !== '' ? item.name : null }
+}
+
+/** What the editor says for a link to a data item: where to find it, since it has no place on the canvas to select. */
+export function dataItemLandingMessage(name: string | null): string {
+  const item = name ? `“${name}” is a data item` : 'The linked element is a data item'
+  return `${item} of this model, so it has no place on the canvas. The Data tab of each element that holds it lists it.`
+}
+
 /** The expanded view's one filter a link may ask for. */
 export type LinkFilter = 'not-recorded'
 /** The Data holdings view: grouped by holder or by data item. */

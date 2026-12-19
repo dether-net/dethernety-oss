@@ -146,6 +146,7 @@
         </div>
         <v-spacer />
         <v-btn
+          color="foreground"
           size="small"
           variant="tonal"
           prepend-icon="mdi-refresh"
@@ -169,7 +170,7 @@
     <v-card-text>
       <v-row density="compact" class="pt-2 mb-2 align-center">
         <v-col cols="12" md="auto">
-          <v-chip-group v-model="kindFilter" mandatory selected-class="text-primary">
+          <v-chip-group v-model="kindFilter" mandatory selected-class="text-secondary">
             <v-chip
               v-for="opt in KIND_OPTIONS"
               :key="opt.value"

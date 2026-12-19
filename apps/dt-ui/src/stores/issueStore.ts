@@ -46,11 +46,19 @@ export const useIssueStore = defineStore('issue', () => {
   const dtClass = new DtClass(apolloClient)
 
   // Helper functions
+  // The refusal's code: a DtRequestError's own, or the first GraphQL error's. Production masks the message, so the
+  // code is what tells an authorization refusal apart there.
+  const errorCode = (error: unknown): unknown => {
+    const e = error as { code?: unknown, errors?: { extensions?: { code?: unknown } }[] } | null
+    return e?.code ?? (Array.isArray(e?.errors) ? e.errors[0]?.extensions?.code : undefined)
+  }
+
   const handleApiError = (error: Error, operation: string): string => {
     const errorMessage = error.message || error.toString()
-    
-    if (errorMessage.includes('401')) return 'Please log in again'
-    if (errorMessage.includes('403')) return `You don't have permission to ${operation}`
+    const code = errorCode(error)
+
+    if (code === 'UNAUTHENTICATED' || errorMessage.includes('401')) return 'Please log in again'
+    if (code === 'FORBIDDEN' || errorMessage.includes('403')) return `You don't have permission to ${operation}`
     if (errorMessage.includes('404')) return 'Issue not found'
     if (errorMessage.includes('network') || errorMessage.includes('fetch')) return 'Connection failed. Please try again.'
     if (errorMessage.includes('timeout')) return 'Request timed out. Please try again.'

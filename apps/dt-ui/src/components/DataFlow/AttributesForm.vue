@@ -93,7 +93,7 @@
             <v-progress-linear
               v-if="props.isLoading"
               class="mb-4"
-              color="primary"
+              color="secondary"
               indeterminate
             />
             <json-forms

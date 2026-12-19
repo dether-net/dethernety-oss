@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { VBtnStub, VDialogStub } from '@/components/DataFlow/__tests__/linkValuesHarness'
 import ConfirmDeleteDialog from '../ConfirmDeleteDialog.vue'
+import confirmSource from '../ConfirmDeleteDialog.vue?raw'
 import dataDialogSource from '@/components/Dialogs/DataFlow/DataDialog.vue?raw'
 import exposureDialogSource from '@/components/Dialogs/DataFlow/ExposureDialog.vue?raw'
 import controlDialogSource from '@/components/Dialogs/Control/ControlDialog.vue?raw'
@@ -43,6 +44,14 @@ describe('the confirm dialog', () => {
     const w = mountConfirm({ confirmLabel: 'Discard', cancelLabel: 'Keep Editing' })
     expect(windowClose(w).attributes('aria-label')).toBe('Keep Editing')
     expect(w.findAll('button').map(b => b.text().trim()).filter(Boolean)).toEqual(['Keep Editing', 'Discard'])
+  })
+
+  // The dialog opens over the page: a padded root took 32px wherever it was mounted, and made pages scroll.
+  it('takes no room where it is mounted: a root with no padding or margin, displayed as its contents', () => {
+    const root = mountConfirm({ show: false }).element as HTMLElement
+    expect(root.classList).toContain('confirm-dialog-host')
+    expect([...root.classList].filter(c => /^[pm][atrblxyse]?-/.test(c))).toEqual([])
+    expect(confirmSource.replace(/\s+/g, ' ')).toContain('.confirm-dialog-host { display: contents; }')
   })
 })
 

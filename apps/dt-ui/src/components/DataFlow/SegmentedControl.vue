@@ -45,10 +45,19 @@
   .seg button + button {
     border-left: thin solid rgba(var(--v-border-color), 0.12);
   }
-  /* The one on: tinted in the secondary colour, its text at full emphasis. */
+  /* The one on: in the secondary colour, outlined and lightly tinted with it. Its text is lifted towards white: plain
+     secondary reads about 4.0:1 on the tint over the dark surface, lifted about 4.9:1. The outline is an inset shadow,
+     so the segment keeps its size. */
   .seg button.seg-on {
+    color: color-mix(in srgb, rgb(var(--v-theme-secondary)) 85%, white);
+    font-weight: 600;
+    background: rgba(var(--v-theme-secondary), 0.14);
+    box-shadow: inset 0 0 0 1px rgb(var(--v-theme-secondary));
+  }
+  /* The light theme's secondary is a dark grey on its blue-grey surface (about 1.4:1): the on-surface colour there. */
+  .v-theme--light .seg button.seg-on {
     color: rgb(var(--v-theme-on-surface));
-    background: rgba(var(--v-theme-secondary), 0.28);
+    box-shadow: inset 0 0 0 1px rgb(var(--v-theme-on-surface));
   }
   .seg button:focus-visible {
     outline: 2px solid rgb(var(--v-theme-secondary));

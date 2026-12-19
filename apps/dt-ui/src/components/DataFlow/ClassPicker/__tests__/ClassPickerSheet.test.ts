@@ -563,7 +563,7 @@ describe('ClassPickerSheet — error state', () => {
     expect(wrapper.text()).toContain("Couldn't load classes.")
   })
 
-  it("draws Retry in the surface's text colour, not the default primary", async () => {
+  it("draws Retry in the surface's text colour, not the default secondary", async () => {
     storeState.listError = 'Connection failed'
     const wrapper = mount(ClassPickerSheet, { props: baseProps, global: { stubs } })
     await nextTick()
