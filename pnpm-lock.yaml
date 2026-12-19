@@ -26,7 +26,7 @@ overrides:
 
 patchedDependencies:
   '@neo4j/graphql@7.2.0':
-    hash: 7pgmevst7msoemure4rzgw4yve
+    hash: zjxsvd4dcqyny3wsnf4pnm3zp4
     path: patches/@neo4j__graphql@7.2.0.patch
 
 importers:
@@ -272,7 +272,7 @@ importers:
         version: 1.18.1(@langchain/core@1.1.46(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.8)(zod@4.6.7))(ws@8.23.1))
       '@neo4j/graphql':
         specifier: 7.2.0
-        version: 7.2.0(patch_hash=7pgmevst7msoemure4rzgw4yve)(graphql@16.15.0)(neo4j-driver@5.28.3)
+        version: 7.2.0(patch_hash=zjxsvd4dcqyny3wsnf4pnm3zp4)(graphql@16.15.0)(neo4j-driver@5.28.3)
       '@nestjs/apollo':
         specifier: ^14.2.2
         version: 14.2.2(@apollo/server@5.5.4(graphql@16.15.0))(@apollo/subgraph@2.15.1(graphql@16.15.0))(@as-integrations/express5@1.1.2(@apollo/server@5.5.4(graphql@16.15.0))(express@5.3.0))(@nestjs/common@12.6.3(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@12.6.3)(@nestjs/graphql@14.2.2(@apollo/subgraph@2.15.1(graphql@16.15.0))(@nestjs/common@12.6.3(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@12.6.3)(class-transformer@0.5.1)(class-validator@0.15.1)(graphql@16.15.0)(reflect-metadata@0.2.2)(typescript@6.0.3))(graphql@16.15.0)
@@ -9516,7 +9516,7 @@ snapshots:
 
   '@neo4j/cypher-builder@2.11.0': {}
 
-  '@neo4j/graphql@7.2.0(patch_hash=7pgmevst7msoemure4rzgw4yve)(graphql@16.15.0)(neo4j-driver@5.28.3)':
+  '@neo4j/graphql@7.2.0(patch_hash=zjxsvd4dcqyny3wsnf4pnm3zp4)(graphql@16.15.0)(neo4j-driver@5.28.3)':
     dependencies:
       '@apollo/subgraph': 2.15.1(graphql@16.15.0)
       '@graphql-tools/merge': 9.2.8(graphql@16.15.0)

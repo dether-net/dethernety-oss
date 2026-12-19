@@ -1647,9 +1647,12 @@ arguments, `techniqueLinks`, `cloneContent` and `copyName`; without them it beha
 
 - **Root queries and mutations require an authenticated user.** dt-ws refuses a request without a
   verified user on every `Query` and `Mutation` field, the platform's, the modules' and the
-  generated ones alike, with `UNAUTHENTICATED` and before the field runs. It skips this check only
-  when authentication is off (outside production, with no OIDC configured and
-  `ENABLE_NOAUTH=true`).
+  generated ones alike, with `UNAUTHENTICATED` and before the field runs, as it already did for
+  module resolvers. It skips this check only when authentication is off (outside production, with
+  no OIDC configured and `ENABLE_NOAUTH=true`). The platform's `@neo4j/graphql` 7.2.0 patch
+  (`patches/@neo4j__graphql@7.2.0.patch`) now also makes the library's `@authentication` apply to
+  every root query and mutation the platform resolves itself; the pattern it applied it through
+  matched only some of them.
 - **`@dether.net/dethereal`: the secret guard denies a shell command whose check fails with an
   internal error**, instead of letting it through unless its text named a secret file.
 - **`@dether.net/dethereal`: Codex agent files turn web search off.** Every generated Codex agent

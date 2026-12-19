@@ -61,7 +61,7 @@ These principles are defined in the [Platform Architecture Overview](../README.m
 | **Graph-native** | All services use direct Cypher traversals against the graph database. Gap analysis follows the full `Exposure -> ATT&CK Technique -> Mitigation -> Countermeasure -> Control -> Element` chain as a native graph query. No object-relational mapping, no intermediate data structures. |
 | **Extensibility** | The match_classes service is generalized across all five class types via a single `classLabel` parameter. New class types added by modules are automatically searchable. The embedding pipeline embeds all class labels without code changes. |
 | **Standards-based** | Gap analysis is grounded in MITRE ATT&CK and D3FEND. Recommendations are linked to specific techniques and mitigations, not heuristic rules. |
-| **Secure by design** | Custom resolvers bypass `@neo4j/graphql`'s auto-generated `@authentication` directive, so each resolver explicitly checks authorization via `AuthorizationService`. No exception, no shortcut. |
+| **Secure by design** | Unless authentication is off, custom resolvers run only for a verified user: `@neo4j/graphql` applies the `@authentication` directive on their root field, and dt-ws's root-field gate refuses a request without a verified user before they run. On top of that, each resolver explicitly checks authorization via `AuthorizationService`. No exception, no shortcut. |
 | **Database portability** | Deterministic matching (exact name, name containment, type-filtered heuristic) and gap analysis work on both Neo4j and Memgraph. Vector search is an exact cosine search in Cypher with each engine's own cosine function, so it runs on both engines without a vector index. |
 
 ### Dethereal principles applied
@@ -630,7 +630,7 @@ All backend services are standard GraphQL queries/mutations. The Studio consumes
 
 ### Authentication and authorization
 
-Custom resolvers bypass the `@neo4j/graphql` auto-generated `@authentication` directive. Every resolver method must explicitly:
+Unless authentication is off, custom resolvers are authenticated twice before they run: `@neo4j/graphql` applies the `@authentication` directive on their root field to the resolvers the platform supplies, and dt-ws's root-field gate refuses a request without a verified user on every `Query` and `Mutation` field (see [Security Model](../../../SECURITY_MODEL.md#authorization)). Neither checks authorization. Every resolver method must explicitly:
 
 1. Extract auth context: `authorizationService.extractAuthContext(context)`
 2. Check authorization: `authorizationService.checkAuthorization(authContext, { operationName, resourceType, resourceId })`
@@ -638,7 +638,7 @@ Custom resolvers bypass the `@neo4j/graphql` auto-generated `@authentication` di
 
 This follows the established pattern in `TemplateResolverService` and `AnalysisResolverService`. See [Custom Resolver Services](CUSTOM_RESOLVER_SERVICES_DOCUMENTATION.md) for the full shared services architecture and [TemplateResolverService](TEMPLATE_RESOLVER.md) for the reference implementation.
 
-**Current state:** `AuthorizationService.checkAuthorization()` is currently a pass-through stub -- it always returns `{ allowed: true }` because existing resolvers rely on schema-level `@authentication` directives for actual JWT validation. The new custom resolvers bypass `@authentication` (they use direct Cypher, not auto-generated queries), so they depend on this call for protection. Until `checkAuthorization()` implements real authorization logic, the resolvers are authenticated at the GraphQL context level (JWT is validated when the Apollo context is created) but not authorized at the operation level. This is acceptable for initial implementation since all authenticated users currently have full access, but must be addressed before role-based access control is introduced.
+**Current state:** `AuthorizationService.checkAuthorization()` is currently a pass-through stub -- it always returns `{ allowed: true }` because resolvers rely on the schema-level `@authentication` directives and dt-ws's root-field gate for actual JWT validation. Both apply to the custom resolvers too, although they use direct Cypher rather than auto-generated queries. Until `checkAuthorization()` implements real authorization logic, the resolvers are authenticated before they run but not authorized at the operation level. This is acceptable for initial implementation since all authenticated users currently have full access, but must be addressed before role-based access control is introduced.
 
 ### Cypher injection prevention
 

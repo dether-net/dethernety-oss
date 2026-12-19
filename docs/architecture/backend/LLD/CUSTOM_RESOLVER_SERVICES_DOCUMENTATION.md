@@ -1331,7 +1331,7 @@ Only `setReportDetails` refuses with these codes. Each refusal is a `GraphQLErro
 
 ### Authz model
 
-The resolver checks for a verified user (`context.user`) and refuses with `UNAUTHENTICATED` when there is none. This is the same rule module resolvers follow (see [Resolver Wrapping and Security](./MODULE_CUSTOM_RESOLVERS.md#resolver-wrapping-and-security)); both use `authenticationRequired()` from [`src/gql/services/schema.service.ts`](../../../../apps/dt-ws/src/gql/services/schema.service.ts), whose gate in front of every root field also covers these three. The check is off only where the schema itself runs without authentication: outside production, with OIDC not configured and `ENABLE_NOAUTH` set.
+Each field carries `@authentication` in `schema.graphql`. Besides that, the resolver checks for a verified user itself (`context.user`) and refuses with `UNAUTHENTICATED` when there is none. This is the same rule module resolvers follow (see [Resolver Wrapping and Security](./MODULE_CUSTOM_RESOLVERS.md#resolver-wrapping-and-security)); both use `authenticationRequired()` from [`src/gql/services/schema.service.ts`](../../../../apps/dt-ws/src/gql/services/schema.service.ts), whose gate in front of every root field also covers these three. The check is off only where the schema itself runs without authentication: outside production, with OIDC not configured and `ENABLE_NOAUTH` set.
 
 After the user check, `AuthorizationService.checkAuthorization` runs with resource type `Analysis` and the analysis id. A denial is a `ForbiddenException`.
 

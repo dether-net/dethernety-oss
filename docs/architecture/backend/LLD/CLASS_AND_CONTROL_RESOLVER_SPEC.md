@@ -294,7 +294,7 @@ Follows the pattern of `TemplateResolverService`. Register in `custom-resolver.m
 - Call `authorizationService.extractAuthContext(context)` at the start of every resolver method
 - Call `authorizationService.checkAuthorization(authContext, { operationName, resourceType })` before processing
 - Record operation metrics via `monitoringService.recordOperation({ operationName, duration, success })`
-- Since `match_classes` uses direct Cypher (bypassing `@neo4j/graphql`), the schema-level `@authentication` directive does NOT protect it automatically — the explicit auth check is required
+- Although `match_classes` uses direct Cypher rather than a query `@neo4j/graphql` generates, it is authenticated before it runs (unless authentication is off): the library applies the `@authentication` directive on `Query.matchClasses`, and dt-ws's root-field gate refuses a request without a verified user. Neither checks authorization, so the explicit authorization check is still required
 
 The resolver needs:
 - `AuthorizationService` — injected, for auth context extraction and authorization checks
@@ -520,7 +520,7 @@ This resolver uses direct Cypher via the Bolt driver, not auto-generated GraphQL
 
 **Schema registration:** All new types (`ControlGapsInput`, `ControlGapsResult`, `CoverageSummary`, etc.) are defined in `schema.graphql` alongside existing types. The resolver registers under `Query` in `getResolvers()`.
 
-**Authorization and monitoring:** Same pattern as `match_classes` — inject `AuthorizationService` and `MonitoringService`. Since this resolver uses direct Cypher, `@authentication` does not protect it. The resolver must:
+**Authorization and monitoring:** Same pattern as `match_classes` — inject `AuthorizationService` and `MonitoringService`. As with `match_classes`, the `@authentication` directive on `Query.controlGaps` and dt-ws's root-field gate authenticate the request before the resolver runs (unless authentication is off), although it uses direct Cypher; neither checks authorization. The resolver must:
 - Call `authorizationService.extractAuthContext(context)` and `checkAuthorization(authContext, { operationName: 'controlGaps', resourceType: 'Model', resourceId: modelId })` before executing any Cypher
 - Record operation metrics via `monitoringService.recordOperation()`
 
