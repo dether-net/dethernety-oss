@@ -40,6 +40,10 @@
     "./graph-read": {
       "types": "./dist/dt-graph-read/index.d.ts",
       "import": "./dist/dt-graph-read/index.js"
+    },
+    "./risk-register": {
+      "types": "./dist/dt-risk-register/risk-register.d.ts",
+      "import": "./dist/dt-risk-register/risk-register.js"
     }
   },
   "scripts": {

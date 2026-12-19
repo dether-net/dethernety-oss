@@ -27,6 +27,7 @@ vi.mock('vue-router', () => ({
 }))
 
 import ModelDialog from '../ModelDialog.vue'
+import AddRiskButton from '@/components/Risks/AddRiskButton.vue'
 
 const mountDialog = async (props: Record<string, unknown> = {}) => {
   const w = mount(ModelDialog, {
@@ -85,5 +86,15 @@ describe('the model dialog, settings only', () => {
   it('offers no way back in its header', async () => {
     const w = await mountDialog({ back: { to: { name: 'analysisresults', query: {} }, path: '/analysisresults', title: 'Analysis Results' } })
     expect(w.text()).not.toContain('Back to')
+  })
+})
+
+describe('the model dialog, risks', () => {
+  it('offers Add risk on the model, beside Add Issue', async () => {
+    const w = await mountDialog()
+    const risk = w.findComponent(AddRiskButton)
+    expect(risk.exists()).toBe(true)
+    expect(risk.props('subject')).toEqual({ kind: 'model', modelId: 'm1', modelName: 'Shop' })
+    expect(risk.props('look')).toBe('icon')
   })
 })

@@ -17,6 +17,9 @@
   import { useRouter } from 'vue-router'
   import { Class, Control } from '@dethernety/dt-core'
   import { getPageDisplayName } from '@/utils/dataFlowUtils'
+  import AddRiskButton from '@/components/Risks/AddRiskButton.vue'
+  import { RISK_COPY } from '@/utils/riskRegister/riskCopy'
+  import type { RiskSubject } from '@/utils/riskRegister/riskForm'
 
   interface Props {
     show: boolean
@@ -96,6 +99,12 @@
   const showDialog = ref(props.show)
   const dataId = ref(props.id)
   const action = ref(props.action)
+  // The risk the Add risk button raises: on this data item, once it exists.
+  const riskSubject = computed<RiskSubject | null>(() =>
+    action.value === 'edit' && dataId.value && flowStore.modelId
+      ? { kind: 'element', modelId: flowStore.modelId, elementId: dataId.value, elementLabel: name.value || RISK_COPY.untitledDataItem }
+      : null,
+  )
   const exposures = ref<Exposure[]>([])
   // Per-tab badge counts emitted by the reused <SettingsExposuresTab>.
   const exposureStaleCount = ref(0)
@@ -681,7 +690,8 @@
   const onAddIssue = (data: {issueClass: Class, id: string, name: string, description: string}) => {
     issueClass.value = data.issueClass
     issueExposureId.value = data.id
-    issueName.value = data.name + ' Issue on ' + (name.value as string)
+    // The selector is the data item's own: data.name is the item's name.
+    issueName.value = data.name + ' Issue'
     issueDescription.value =  data.description
     showIssueDialog.value = true
   }
@@ -697,7 +707,7 @@
 
     issueStore.setIssueDataClipboard({
       name: data.name,
-      description: data.name + ' Issue on ' + (name.value as string) + data.description,
+      description: data.description,
       elementIds: [data.id, dataId.value || '', flowStore.selectedItem?.id || '', flowStore.modelId || ''],
       returnTo,
     })
@@ -768,7 +778,7 @@
                 <v-tabs
                   v-model="tab"
                   background-color="transparent"
-                  color="primary"
+                  color="secondary"
                   direction="vertical"
                 >
                   <v-tab prepend-icon="mdi-cog-outline" text="General" value="general" />
@@ -975,16 +985,26 @@
             <v-tooltip activator="parent" location="top" text="Delete this data item from the model" />
           </v-btn>
           <v-spacer />
-          <div>
+          <div class="d-flex align-center">
+            <!-- Only for a data item that exists: an issue or a risk links to its id. -->
             <IssueSelector
-              :id="dataId ?? ''"
-              name="New Data Entity"
-              description="New Data Entity"
+              v-if="action === 'edit' && dataId"
+              :id="dataId"
+              :name="name || RISK_COPY.untitledDataItem"
+              :description="description"
               size="x-large"
               variant="outlined"
               @add:issue="onAddIssue"
               @copy:issue="onCopyToIssue"
             />
+            <AddRiskButton
+              v-if="riskSubject"
+              class="ml-3"
+              look="icon"
+              :subject="riskSubject"
+            />
+            <!-- Apart from the commit buttons after it: the issue and risk controls add to other records. -->
+            <v-divider v-if="action === 'edit' && dataId" class="ml-3" vertical />
             <v-btn
               v-if="isDirty"
               class="ml-3"

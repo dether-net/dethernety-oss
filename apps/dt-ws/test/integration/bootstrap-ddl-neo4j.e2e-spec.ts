@@ -142,6 +142,7 @@ describeWithNeo4j('bootstrap DDL on Neo4j 5 (e2e)', () => {
     expect(plainIndexFor('ComponentClass', 'name')).toBe(true);
     expect(plainIndexFor('Module', 'id')).toBe(true);
     expect(plainIndexFor('Exposure', 'name')).toBe(true);
+    expect(plainIndexFor('AnalyzedRisk', 'riskId')).toBe(true);
     // MITRE key indexes (ATT&CK, D3FEND, ATLAS): startup DDL on both engines.
     for (const [label, property] of [
       ['MitreAttackTechnique', 'attack_id'],

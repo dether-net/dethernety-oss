@@ -207,6 +207,7 @@ Business logic implementation for specialized operations.
 | **DispositionResolverService** | Records user decisions (dispositions) on SYSTEM-generated exposures and countermeasures |
 | **MatchMitreTechniquesResolverService** | Resolves user text to MITRE technique / mitigation candidates via a five-tier cascade |
 | **ReportDetailsResolverService** | Reads, sets and suggests an analysis's report details: the client, author, project and custom fields its reports print |
+| **RiskRegisterResolverService** | The risk register: risks on a model, their evidence, and the hook modules judge evidence through. See [Risk Register](./LLD/RISK_REGISTER.md) |
 
 ---
 

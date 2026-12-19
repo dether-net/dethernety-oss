@@ -51,6 +51,12 @@ The data your system handles, which elements hold it, and how. See the [Data Ite
 |-------|-------------|
 | [Issue Management Guide](ISSUE_MANAGEMENT_GUIDE.md) | Raising issues from findings, exposures, and elements, and what each one links; the query syntax for filtering the board; merging duplicates. Issues are tracked entirely on the platform — no external tracker integration ships |
 
+## Risks
+
+| Guide | Description |
+|-------|-------------|
+| [Managing Risks](MANAGING_RISKS.md) | Record risks on a model from an element, an exposure, a data item or the model; state cause, event and impact; assess likelihood and impact; decide a treatment; and review them on the Risks page and its matrix |
+
 ## Reporting — Threat Report
 
 A read-only, point-in-time report over a model. See the [Threat Report guide](threat-report/README.md):

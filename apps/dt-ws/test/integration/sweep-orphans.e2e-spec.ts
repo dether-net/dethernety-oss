@@ -182,6 +182,37 @@ describe('OrphanSweepResolverService.sweepOrphans', () => {
     expect(report.byLabel.find((b: any) => b.label === 'Exposure')).toBeUndefined();
   });
 
+  it("sweeps a risk no model holds, with its evidence edges, and keeps a model's risk", async () => {
+    await seedCore(mg.driver);
+    await runWrite(
+      mg.driver,
+      `MATCH (m:Model {id: 'live-m'}), (c:Component {id: 'live-c'})
+       CREATE (m)-[:HAS_RISK]->(held:AnalyzedRisk {riskId: 'risk-held'})
+       CREATE (held)-[:EVIDENCED_BY {evidenceKey: 'ex:1'}]->(c)
+       CREATE (orphan:AnalyzedRisk {riskId: 'risk-orphan'})
+       CREATE (orphan)-[:EVIDENCED_BY {evidenceKey: 'ex:1'}]->(c)
+       CREATE (orphan)-[:EVIDENCED_BY {evidenceKey: 'ex:2'}]->(m)`,
+    );
+    const before = await graphSnapshot(mg.driver);
+
+    const dry = await sweep(null, { dryRun: true }, adminCtx);
+    expect(dry.byLabel).toContainEqual({ label: 'AnalyzedRisk', count: 1 });
+    expect(dry.totalNodes).toBe(5); // 2 Data + 2 Exposure + 1 risk
+    expect(await graphSnapshot(mg.driver)).toEqual(before);
+
+    const applied = await sweep(null, { dryRun: false }, adminCtx);
+    expect(applied.byLabel).toContainEqual({ label: 'AnalyzedRisk', count: 1 });
+    const left = await runWrite(mg.driver, `MATCH (r:AnalyzedRisk) RETURN collect(r.riskId) AS ids`);
+    expect(left.records[0].get('ids')).toEqual(['risk-held']);
+    const edges = await runWrite(mg.driver, `MATCH (:AnalyzedRisk)-[e:EVIDENCED_BY]->() RETURN count(e) AS cnt`);
+    expect(num(edges.records[0].get('cnt'))).toBe(1);
+    // The risk's two evidence edges and the core's one HAS_EXPOSURE edge.
+    expect(applied.totalRelationships).toBe(3);
+
+    const again = await sweep(null, { dryRun: false }, adminCtx);
+    expect(again.byLabel.find((b: any) => b.label === 'AnalyzedRisk')).toBeUndefined();
+  });
+
   it('keeps an Exposure owned by a live (model-contained) Data', async () => {
     // Subtle Exposure branch: the sole HAS_EXPOSURE owner is a LIVE Data (under a
     // Model via CONTAINS — not a Component, not an orphan Data). Since not every

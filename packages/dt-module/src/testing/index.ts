@@ -17,3 +17,6 @@ export type { KgContractHarness } from './contract/kg.contract';
  * this package cannot construct — one backed by a real graph, in a host that has one. */
 export { runKgClientSuite } from './contract/kg-client.contract';
 export type { KgClientHarness } from './contract/kg-client.contract';
+/** The risk evidence hook suite, run by a module that judges evidence in the platform's risk register. */
+export { runRiskEvidenceContractSuite } from './contract/risk-evidence.contract';
+export type { RiskEvidenceContractHarness } from './contract/risk-evidence.contract';

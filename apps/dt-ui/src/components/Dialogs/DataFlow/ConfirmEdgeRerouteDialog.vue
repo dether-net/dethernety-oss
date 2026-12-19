@@ -24,7 +24,7 @@
 </script>
 
 <template>
-  <div class="text-center pa-4">
+  <div class="confirm-dialog-host">
     <v-dialog
       v-model="showDialog"
       max-width="520"
@@ -92,3 +92,10 @@
     </v-dialog>
   </div>
 </template>
+
+<style scoped>
+  /* The dialog opens over the page (its content is teleported): where it is mounted, its root takes no room. */
+  .confirm-dialog-host {
+    display: contents;
+  }
+</style>

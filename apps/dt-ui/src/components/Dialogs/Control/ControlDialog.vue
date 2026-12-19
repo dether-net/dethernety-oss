@@ -1201,7 +1201,7 @@
         <v-snackbar v-model="snackBar.show" :color="snackBar.color" :timeout="snackBar.timeout ?? (snackBar.action ? -1 : 5000)" top>
           <span>{{ snackBar.message }}</span>
           <template v-if="snackBar.action" #actions>
-            <v-btn variant="text" @click="snackBar.action?.handler()">{{ snackBar.action.label }}</v-btn>
+            <v-btn color="foreground" variant="text" @click="snackBar.action?.handler()">{{ snackBar.action.label }}</v-btn>
           </template>
         </v-snackbar>
         <AttributesDialog

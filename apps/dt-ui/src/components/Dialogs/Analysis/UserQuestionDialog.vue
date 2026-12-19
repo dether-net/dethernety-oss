@@ -104,7 +104,7 @@
                 <v-card-title>
                   <v-icon
                     class="mr-2"
-                    color="primary"
+                    color="tertiary"
                     icon="mdi-forum-outline"
                     size="x-large"
                   />

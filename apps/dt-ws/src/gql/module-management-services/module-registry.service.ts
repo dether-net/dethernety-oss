@@ -24,6 +24,11 @@ import {
   snapshotAnswer,
   validateContributions,
 } from './attribute-contributions';
+import {
+  RiskEvidenceAnswer,
+  collectRiskEvidenceAnswer,
+  validateRiskEvidenceDeclarations,
+} from './risk-evidence-declarations';
 import { TemplateCacheService } from '../services/template-cache.service';
 import { GqlConfig } from '../gql.config';
 import { extractDeclaredFields } from '../utils/sdl-parser';
@@ -66,6 +71,11 @@ export class ModuleRegistryService implements OnModuleInit {
   /** The accepted link contributions as they are served, recomputed with the accepted answers. */
   private linkFields: readonly LinkFieldContribution[] = Object.freeze([]);
   private linkItemFields: readonly LinkItemField[] = Object.freeze([]);
+  /** Each module's last answer about the risk evidence it judges, before validation. */
+  private readonly riskEvidenceAnswers = new Map<string, RiskEvidenceAnswer>();
+  /** The accepted risk evidence key kinds and origins, each with the module that declared it. */
+  private riskEvidenceKinds: ReadonlyMap<string, string> = new Map();
+  private riskEvidenceOrigins: ReadonlyMap<string, string> = new Map();
 
   constructor(
     @Inject('NEO4J_DRIVER') private readonly neo4jDriver: any,
@@ -451,9 +461,11 @@ export class ModuleRegistryService implements OnModuleInit {
       try {
         this.logger.debug(`Loading module attempt ${attempt}`, { filePath });
 
-        // Create timeout promise
+        // Create timeout promise. Its timer is cleared once the race is decided: a pending one would hold the
+        // process open for the rest of the timeout after every load that finished in time.
+        let loadTimer: NodeJS.Timeout | undefined;
         const timeoutPromise = new Promise<never>((_, reject) => {
-          setTimeout(() => reject(new Error('Module load timeout')), timeout);
+          loadTimer = setTimeout(() => reject(new Error('Module load timeout')), timeout);
         });
 
         // Load module with timeout. If the timeout wins the race, the losing load keeps
@@ -467,10 +479,12 @@ export class ModuleRegistryService implements OnModuleInit {
             if (raceLost) this.disposeModule(late.module, late.metadata?.name ?? filePath);
           })
           .catch(() => { /* already surfaced by the race or the retry loop */ });
-        const moduleData = await Promise.race([loadPromise, timeoutPromise]).catch((err) => {
-          raceLost = true;
-          throw err;
-        });
+        const moduleData = await Promise.race([loadPromise, timeoutPromise])
+          .catch((err) => {
+            raceLost = true;
+            throw err;
+          })
+          .finally(() => clearTimeout(loadTimer));
 
         result.success = true;
         result.module = moduleData.module;
@@ -808,6 +822,9 @@ export class ModuleRegistryService implements OnModuleInit {
         Array.from(this.customModules, ([name, entry]) => this.collectContributions(name, entry.instance)),
       );
       this.applyContributions();
+      this.riskEvidenceAnswers.clear();
+      for (const [name, entry] of this.customModules) this.collectRiskEvidence(name, entry.instance);
+      this.applyRiskEvidence();
 
       this.logger.log('Module loading completed', {
         totalAttempted: loadedCount + failedCount,
@@ -917,6 +934,10 @@ export class ModuleRegistryService implements OnModuleInit {
               await this.collectContributions(moduleName, loadResult.module!);
               this.applyContributions();
               this.templateCache.clear();
+              // The same for the risk evidence it judges: its kinds and origins can change, or start or stop
+              // overlapping another module's.
+              this.collectRiskEvidence(moduleName, loadResult.module!);
+              this.applyRiskEvidence();
 
               this.logger.log('Module reloaded successfully', {
                 moduleName,
@@ -1069,6 +1090,43 @@ export class ModuleRegistryService implements OnModuleInit {
     this.linkItemFields = linkItemFieldContributions(accepted);
   }
 
+  /** Reads one module's risk evidence declaration and keeps the answer; a module without the members is forgotten. */
+  private collectRiskEvidence(moduleName: string, instance: DTModule): void {
+    const answer = collectRiskEvidenceAnswer(instance);
+    if (answer.hasDeclaration || answer.hasValidator) this.riskEvidenceAnswers.set(moduleName, answer);
+    else this.riskEvidenceAnswers.delete(moduleName);
+  }
+
+  /** Validates every module's declaration together and installs what passes; logs each module refused. */
+  private applyRiskEvidence(): void {
+    const { kinds, origins, rejected } = validateRiskEvidenceDeclarations(this.riskEvidenceAnswers);
+    for (const rejection of rejected) {
+      this.logger.warn('Risk evidence declaration rejected', { ...rejection });
+    }
+    this.riskEvidenceKinds = kinds;
+    this.riskEvidenceOrigins = origins;
+  }
+
+  /**
+   * The module that judges risk evidence of `kind` (exact case): loaded, healthy, and with an accepted declaration.
+   * Looked up by name at call time, so a reload takes effect at once. null when there is none.
+   */
+  getRiskEvidenceJudge(kind: string): { moduleName: string; module: DTModule } | null {
+    const moduleName = this.riskEvidenceKinds.get(kind);
+    if (moduleName === undefined) return null;
+    const module = this.getModuleByName(moduleName);
+    return module ? { moduleName, module } : null;
+  }
+
+  /** The risk origins the loaded, healthy modules add, each with its module. */
+  getRiskOrigins(): ReadonlyMap<string, string> {
+    const origins = new Map<string, string>();
+    for (const [origin, moduleName] of this.riskEvidenceOrigins) {
+      if (this.getModuleByName(moduleName)) origins.set(origin, moduleName);
+    }
+    return origins;
+  }
+
   /**
    * Gets a module by name.
    * @param name The name of the module
@@ -1167,14 +1225,15 @@ export class ModuleRegistryService implements OnModuleInit {
         lastHealthCheck: new Date(),
       };
 
+      let healthTimer: NodeJS.Timeout | undefined;
       try {
         // Test module basic functionality
         const metadata = await Promise.race([
           Promise.resolve(entry.instance.getMetadata()),
-          new Promise<never>((_, reject) => 
-            setTimeout(() => reject(new Error('Health check timeout')), 5000)
-          )
-        ]) as DTMetadata;
+          new Promise<never>((_, reject) => {
+            healthTimer = setTimeout(() => reject(new Error('Health check timeout')), 5000);
+          }),
+        ]).finally(() => clearTimeout(healthTimer)) as DTMetadata;
 
         if (!metadata || !metadata.name) {
           throw new Error('Invalid metadata returned');
@@ -1276,14 +1335,15 @@ export class ModuleRegistryService implements OnModuleInit {
       lastHealthCheck: new Date(),
     };
 
+    let healthTimer: NodeJS.Timeout | undefined;
     try {
       // Test module functionality with timeout
       const metadata = await Promise.race([
         Promise.resolve(entry.instance.getMetadata()),
-        new Promise<never>((_, reject) => 
-          setTimeout(() => reject(new Error('Health check timeout')), 5000)
-        )
-      ]) as DTMetadata;
+        new Promise<never>((_, reject) => {
+          healthTimer = setTimeout(() => reject(new Error('Health check timeout')), 5000);
+        }),
+      ]).finally(() => clearTimeout(healthTimer)) as DTMetadata;
 
       if (!metadata || !metadata.name) {
         throw new Error('Invalid metadata returned');

@@ -36,7 +36,7 @@ onMounted(async () => {
         <v-icon color="error" size="64" class="mb-4">mdi-alert-circle</v-icon>
         <h2 class="text-error mb-4">Login Failed</h2>
         <p class="mb-4">{{ authStore.error }}</p>
-        <v-btn color="primary" @click="$router.push('/')">
+        <v-btn color="secondary" @click="$router.push('/')">
           Go Home
         </v-btn>
       </div>

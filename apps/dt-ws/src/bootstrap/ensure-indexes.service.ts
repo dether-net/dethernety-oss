@@ -133,6 +133,8 @@ export class EnsureIndexesService implements OnApplicationBootstrap {
     { label: 'MitreDefendTechnique', property: 'd3fendId' },
     { label: 'MitreAtlasTechnique', property: 'atlas_id' },
     { label: 'MitreAtlasMitigation', property: 'atlas_id' },
+    // The risk register: every register mutation starts from its risk's id.
+    { label: 'AnalyzedRisk', property: 'riskId' },
   ];
 
   private finished?: Promise<void>;

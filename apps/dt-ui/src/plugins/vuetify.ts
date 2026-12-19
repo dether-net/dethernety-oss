@@ -57,13 +57,24 @@ export default createVuetify({
     },
     // The md2 blueprint makes buttons uppercase with a `text-uppercase` class, which a button's own `text-none`
     // cannot undo. $button-text-transform in styles/settings.scss makes them uppercase instead, as in Vuetify 3.
+    // The blueprint also colours buttons, tabs and sliders `primary`: in the dark theme that is the slate meant for
+    // title banners, which barely shows on the dark surfaces. Controls take `secondary`; a button on a title banner
+    // sets `color="foreground"` to take the banner's text colour. A v-fab, and a button in a v-btn-toggle or
+    // v-btn-group with no colour of its own, takes the VBtn default too.
     VBtn: {
       class: null,
+      color: 'secondary',
+    },
+    VTabs: { color: 'secondary' },
+    // A snackbar is coloured (success, error) or Vuetify's light grey, on which teal is 1.1:1 to 2:1. A button in it
+    // with no colour of its own takes the snackbar's text colour, as the blueprint does for buttons in a toolbar.
+    VSnackbar: {
+      VBtn: { color: null },
     },
     // The md2 blueprint indents these controls' hints and messages; Vuetify 3 did not.
     VCheckbox: { indentDetails: false },
     VRadioGroup: { indentDetails: false },
-    VSlider: { indentDetails: false },
+    VSlider: { color: 'secondary', indentDetails: false },
     VRangeSlider: { indentDetails: false },
     VSwitch: { indentDetails: false },
     VField: {
@@ -150,6 +161,8 @@ export default createVuetify({
           // secondary: colors.cyan.darken1,
           primary: '#264653',
           secondary: '#2a9d8f',
+          // Text on a filled secondary button or sheet. Vuetify would pick white, 3.3:1 on this teal; this is 5.6:1.
+          'on-secondary': '#121212',
           tertiary: '#e9c46a',
           quaternary: '#f4a261',
           quinary: '#e76f51',

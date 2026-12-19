@@ -7,6 +7,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import { saveErrorMessage } from '@/utils/reportDetailsInput'
 
 const api = vi.hoisted(() => ({
@@ -89,6 +90,7 @@ enableAutoUnmount(afterEach)
 describe('ReportDetailsDialog', () => {
   beforeEach(() => {
     vi.resetAllMocks()
+    setActivePinia(createPinia())
     api.getReportDetails.mockResolvedValue({ client: 'Example Ltd' })
     api.suggestReportDetails.mockResolvedValue(null)
     api.setReportDetails.mockResolvedValue({})
@@ -216,7 +218,7 @@ describe('ReportDetailsDialog', () => {
     })
 
     it('shows the server\'s refusal by its code, and stays open', async () => {
-      api.setReportDetails.mockRejectedValue({ errors: [{ extensions: { code: 'REPORT_DETAILS_FIELD_CHARACTERS' } }] })
+      api.setReportDetails.mockRejectedValue({ code: 'REPORT_DETAILS_FIELD_CHARACTERS' })
       const wrapper = await open()
       await addRow(wrapper, 'Ref', 'Bad')
       await saveAndSettle(wrapper)
@@ -232,7 +234,7 @@ describe('ReportDetailsDialog', () => {
       ['REPORT_DETAILS_TOO_MANY_FIELDS', 'At most 10 custom fields.'],
       ['REPORT_DETAILS_FIELD_TOO_LONG', 'longer than 40 characters'],
     ])('names the refusal %s', (code, text) => {
-      expect(saveErrorMessage({ errors: [{ extensions: { code } }] })).toContain(text)
+      expect(saveErrorMessage({ code })).toContain(text)
     })
 
     it('cannot save twice at once, from the button or from Enter in a field', async () => {
@@ -348,7 +350,7 @@ describe('ReportDetailsDialog', () => {
   it('stays open while a save is in flight, so a refusal can still show', async () => {
     let refuse!: () => void
     api.setReportDetails.mockImplementation(
-      () => new Promise((_resolve, reject) => { refuse = () => reject({ errors: [{ extensions: { code: 'ANALYSIS_NOT_BOUND' } }] }) }),
+      () => new Promise((_resolve, reject) => { refuse = () => reject({ code: 'ANALYSIS_NOT_BOUND' }) }),
     )
     const wrapper = await open()
     await type(wrapper, 'client', 'X')

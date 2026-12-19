@@ -305,7 +305,8 @@ Implements: `Element`
 
 ### Model
 
-A threat model containing components, data flows, boundaries, and analysis results.
+A threat model containing components, data flows, boundaries, and analysis results. Deleted only by deleteModel, which
+removes everything the model owns with it; no generated mutation deletes a model.
 
 Implements: `Element`
 
@@ -704,6 +705,41 @@ A field the user added to an analysis's report details, printed in its own block
 | `label` | `String!` | At most 40 characters, with at least one visible letter or digit |
 | `value` | `String!` | At most 120 characters |
 
+### LinkValue
+
+The values on the link between a holder (a component or a boundary) and a data item, as one value per key. A link may
+be more than one edge; where its edges disagree, the weakest recorded value is shown and the key is listed in conflicts.
+Read and written only through linkValues and setLinkValues.
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `holderId` | `ID!` |  |
+| `dataItemId` | `ID!` |  |
+| `values` | `JSON!` | Contributed key to the value shown, keys of modules no longer loaded included |
+| `recordedAt` | `JSON!` | Contributed key to when the shown value was recorded on this platform (ISO 8601), where that is known |
+| `conflicts` | `JSON!` | Contributed key to { recorded: the distinct values recorded, shown first; missingOnSome }, for every key whose edges disagree |
+| `edgeCount` | `Int!` | How many edges the link has |
+
+### LinkValueRefusal
+
+One problem with a setLinkValues request. Nothing is written when there is any.
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `index` | `Int!` | The link's place in the request, or -1 for the request as a whole |
+| `code` | `String!` | TOO_MANY, INVALID_INPUT, DUPLICATE_PAIR, BAD_KEY, UNREGISTERED_KEY, INVALID_VALUE, NOT_IN_MODEL, NO_LINK or NOT_A_HOLDER |
+| `keys` | `[String!]!` | The keys concerned, with control and invisible characters replaced; never a value |
+
+### SetLinkValuesResult
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `success` | `Boolean!` |  |
+| `written` | `Int!` | How many links were written |
+| `refusals` | `[LinkValueRefusal!]!` |  |
+| `errorCode` | `String` | Set when the request failed without refusals: INVALID_INPUT or WRITE_MISMATCH |
+| `errorMessage` | `String` |  |
+
 ### OrphanSweepLabelCount
 
 One (label, count) row in an OrphanSweepReport — `count` is the number of nodes of `label` deleted (or, on a dry-run, that would be deleted).
@@ -991,6 +1027,47 @@ refresh pipelines. See CONTROL_LIBRARY.md §7.
 | `controlId` | `ID!` | Control UUID |
 | `classId` | `ID` | ControlClass UUID — null if the Control has no IS_INSTANCE_OF edge to any ControlClass |
 | `attributes` | `JSON` | Edge properties (the per-instance attribute payload). Null when classId is null. |
+
+### LinkFieldContribution
+
+Fields a module adds to the link between a holder and a data item, as the registry accepted them. The contribution
+is the module's declaration: its label, scalar and enum properties, columns, short labels, gap holder types, the
+weakest-first order of each enum, and its optional hints, conditions, templates and guide.
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `prefix` | `String!` | The contributing module's prefix: every key is dtx_<prefix>_<name> |
+| `contribution` | `JSON!` | The contribution, as declared and checked |
+
+### LinkItemField
+
+A data item field the holding views show beside the link fields, from a module's holding fields.
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `key` | `String!` | The field's key, dtx_<prefix>_<name> |
+| `schema` | `JSON!` | Its schema: an enumeration with titled values, or a number with both bounds |
+| `label` | `String!` | The category label of the contribution that declares it |
+
+### LinkItemValues
+
+A classified data item's holding fields.
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `dataItemId` | `ID!` |  |
+| `classId` | `ID!` | The class the item is bound to |
+| `values` | `JSON!` | The declared fields' values the item holds; a field with no value is absent |
+| `writable` | `Boolean!` | False for an item bound to two classes, or to a class no loaded module holds: shown, not edited |
+
+### LinkItemFieldValues
+
+The holding views' item fields, and each classified item's values of them.
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `fields` | `[LinkItemField!]!` |  |
+| `items` | `[LinkItemValues!]!` |  |
 
 ### FrontendModuleManifest
 
@@ -1627,6 +1704,16 @@ A field the user adds to an analysis's report details
 | `label` | `String!` | At most 40 characters, with at least one visible letter or digit and no control or text-direction character |
 | `value` | `String!` | At most 120 characters, with no control or text-direction character |
 
+### LinkValuesInput
+
+The values to set on one link. A key given a value is set; null, or a text that is empty once normalised and trimmed, clears it; a key left out stays as it is.
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `holderId` | `ID!` | At most 128 characters |
+| `dataItemId` | `ID!` | At most 128 characters |
+| `values` | `JSON!` | Contributed key to its value: at most 32 keys. A value is set only on a key a loaded module declares. |
+
 ### MatchElementInput
 
 A single element to match against the class catalog.
@@ -1815,11 +1902,73 @@ The newest report details among the other analyses of the element(s) this analys
 |----------|------|
 | `analysisId` | `ID!` |
 
+### riskRegister
+
+One model's risk register as a JSON array, in a string: every risk with its evidence, ordered by creation time and
+then risk id, each risk's evidence ordered by key. Each evidence row carries the ids of the elements and exposures
+it is anchored on. Evidence the platform judges carries its live state (present, gone or dispositioned) and, for
+an exposure, its score when linked; evidence a module judges carries the values stored when it was linked, as
+stored. A model that does not exist reads as [].
+
+**Returns:** `String`
+
+**Arguments:**
+
+| Argument | Type |
+|----------|------|
+| `modelId` | `ID!` |
+
+### riskRegisterAll
+
+Risks across models as a JSON object, in a string: { risks, truncated, limit }. modelIds narrows the read to those
+models (at most 500); an id that names no model is left out, and an empty list reads no risk. Without modelIds
+every model is read. Each risk carries its model and a summary of its evidence (counts per source and per live
+state); read one model's register for the evidence itself. At most `limit` risks are returned, in creation order;
+`truncated` says whether there were more.
+
+**Returns:** `String`
+
+**Arguments:**
+
+| Argument | Type |
+|----------|------|
+| `modelIds` | `[ID!]` |
+
+### linkValues
+
+Every holder–data-item link of the model, with its values. holderId narrows to one holder.
+
+**Returns:** `[LinkValue!]!`
+
+**Arguments:**
+
+| Argument | Type |
+|----------|------|
+| `modelId` | `ID!` |
+| `holderId` | `ID` |
+
+### linkItemFieldValues
+
+The data item fields the holding views show, and each classified item's values of them; empty when no loaded module declares any.
+
+**Returns:** `LinkItemFieldValues!`
+
+**Arguments:**
+
+| Argument | Type |
+|----------|------|
+| `modelId` | `ID!` |
+
 ### getFrontendModuleManifest
 
 List the module frontends the UI can load: allowed modules with a frontend, sorted by name
 
 **Returns:** `[FrontendModuleManifest!]!`
+### linkFieldContributions
+
+The accepted link-field contributions, prefix order, each with the platform's guide sentence appended.
+
+**Returns:** `[LinkFieldContribution!]!`
 ### matchClasses
 
 Match elements against class catalog nodes: exact-name hits first, merged with vector-similarity hits; name containment, then a type heuristic, only when neither answers
@@ -2213,6 +2362,125 @@ element. Returns the details as stored.
 |----------|------|
 | `analysisId` | `ID!` |
 | `details` | `ReportDetailsInput!` |
+
+### riskRegisterCreate
+
+Create a risk on a model, with its seed evidence, in one transaction. Returns the new risk id, or null when there
+is no such model. input: { causeText, eventText, impactText, origin, assessedLikelihood?, assessedImpact?, owner?,
+reviewBy?, notes?, treatment?, treatmentPlan?, treatmentDue?, refIdPrefix?, evidence? }. The reference id, the risk
+id, the revision and every who/when stamp are set by the server; sending one is refused. Unknown keys are refused.
+
+**Returns:** `String`
+
+**Arguments:**
+
+| Argument | Type |
+|----------|------|
+| `modelId` | `ID!` |
+| `input` | `JSON!` |
+
+### riskRegisterUpdate
+
+Edit a risk. Pass the revision you read: true when the risk was updated; false for a stale revision, a write that
+lost a race, or a risk that does not exist (told apart by no one, by design). null clears an optional field. origin
+cannot change; refId can, must stay unique within the model, and cannot be cleared.
+
+**Returns:** `Boolean`
+
+**Arguments:**
+
+| Argument | Type |
+|----------|------|
+| `riskId` | `ID!` |
+| `expectedRev` | `Int!` |
+| `input` | `JSON!` |
+
+### riskRegisterLink
+
+Link evidence to a risk. Keys element:<id> and exposure:<elementId>:<exposureId> are judged by the platform: send
+the key alone, and the platform reads the name (and an exposure's score) and the anchors from the model. Any other
+key is judged by the module that declares its kind. A link of a key the risk already carries writes nothing: it
+answers true for a platform key, and for other evidence on the same anchors; other evidence on any other anchors
+is refused (RISK_INPUT_INVALID): relink it to change it. A risk carries at most 256 evidence keys; a link of a new
+key past that is refused (RISK_INPUT_INVALID). false when the risk does not exist.
+
+**Returns:** `Boolean`
+
+**Arguments:**
+
+| Argument | Type |
+|----------|------|
+| `riskId` | `ID!` |
+| `evidence` | `JSON!` |
+
+### riskRegisterUnlink
+
+Remove every edge carrying the key. false when the risk does not exist or carries no such evidence.
+
+**Returns:** `Boolean`
+
+**Arguments:**
+
+| Argument | Type |
+|----------|------|
+| `riskId` | `ID!` |
+| `evidenceKey` | `String!` |
+
+### riskRegisterRelink
+
+Replace the evidence carrying evidence.evidenceKey with evidence, in one transaction, to take the current values
+(for a platform key, the model's current name and score). It never adds evidence: false when the risk does not
+exist, carries no such key, or changed while you relinked.
+
+**Returns:** `Boolean`
+
+**Arguments:**
+
+| Argument | Type |
+|----------|------|
+| `riskId` | `ID!` |
+| `evidence` | `JSON!` |
+
+### riskRegisterSetStatus
+
+Open or close a risk (status open | closed). Revision-guarded like riskRegisterUpdate.
+
+**Returns:** `Boolean`
+
+**Arguments:**
+
+| Argument | Type |
+|----------|------|
+| `riskId` | `ID!` |
+| `status` | `String!` |
+| `expectedRev` | `Int!` |
+
+### riskRegisterDelete
+
+Delete a risk and its evidence links for good; the linked elements stay. Revision-guarded like riskRegisterUpdate.
+
+**Returns:** `Boolean`
+
+**Arguments:**
+
+| Argument | Type |
+|----------|------|
+| `riskId` | `ID!` |
+| `expectedRev` | `Int!` |
+
+### setLinkValues
+
+Set or clear values on the model's holder links, on every edge of each link. All or nothing: any refusal writes
+nothing. At most 500 links, each named once.
+
+**Returns:** `SetLinkValuesResult!`
+
+**Arguments:**
+
+| Argument | Type |
+|----------|------|
+| `modelId` | `ID!` |
+| `links` | `[LinkValuesInput!]!` |
 
 ### reindexClassEmbeddings
 

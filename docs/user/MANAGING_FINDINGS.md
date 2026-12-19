@@ -97,6 +97,8 @@ Affirm appears alongside the other finding actions: for an exposure, in the expa
 
 An affirmed finding **stays live**. Unlike the muting kinds, it still counts toward your residual risk — it's just now clearly triaged rather than unreviewed. You'll see a lifecycle cue on the row: a filled **Confirmed risk** badge on affirmed exposures, or a filled **In place** badge on affirmed countermeasures. They are toned differently on purpose — see [Reading the lifecycle badges](#reading-the-lifecycle-badges).
 
+> **A Confirmed risk badge is not an entry on the Risks page.** It marks the exposure. To record a risk you state, assess and treat, click **Add risk** on the exposure; see [Managing Risks](MANAGING_RISKS.md).
+
 ### Add a note or review an affirmation
 
 To revisit an affirmation — to refine the reason you recorded, or simply re-read it — open its **Add note** / **Review** action. This opens the affirm-edit dialog, where **only the reason is editable**. Editing the note never converts the finding into a muting disposition; an affirmed finding stays affirmed and live until you explicitly choose a different kind through the dispose action.
@@ -191,3 +193,4 @@ Deleting your customized copy later flags the superseded original as **stale**, 
 - [Security Analysis Workflow](SECURITY_ANALYSIS_WORKFLOW.md) — running analysis and interpreting findings.
 - [Working with Security Controls](WORKING_WITH_SECURITY_CONTROLS.md) — creating controls and attaching MITRE techniques.
 - [Issue Management Guide](ISSUE_MANAGEMENT_GUIDE.md) — turning findings into tracked work.
+- [Managing Risks](MANAGING_RISKS.md) — recording risks on a model, with an exposure or an element as evidence.

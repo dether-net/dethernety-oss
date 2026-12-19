@@ -102,6 +102,8 @@ describeMemgraphOnly('bootstrap DDL on Memgraph (e2e)', () => {
     // …AND a constraint-covered pair (Memgraph keeps both — shipped behavior).
     expect(flat.some((s) => s.includes('ControlClass') && s.includes('"id"'))).toBe(true);
     expect(flat.some((s) => s.includes('Module') && s.includes('"name"'))).toBe(true);
+    // The risk register's id index.
+    expect(flat.some((s) => s.includes('"AnalyzedRisk"') && s.includes('"riskId"'))).toBe(true);
     // MITRE key indexes (ATT&CK, D3FEND, ATLAS).
     for (const [label, property] of [
       ['MitreAttackTechnique', 'attack_id'],

@@ -1,12 +1,7 @@
 <script setup lang="ts">
   import { computed, ref, watch } from 'vue'
-  import {
-    getReportDetails,
-    setReportDetails,
-    suggestReportDetails,
-    type ReportDetails,
-    type ReportDetailsChanges,
-  } from '@/reporting/reportDetails'
+  import type { ReportDetails, ReportDetailsChanges } from '@/reporting/reportDetails'
+  import { useReportDetailsStore } from '@/stores/reportDetailsStore'
   import {
     AUTHOR_MAX,
     CLIENT_MAX,
@@ -36,6 +31,7 @@
 
   const props = defineProps<Props>()
   const emit = defineEmits<{ (e: 'closed'): void; (e: 'saved'): void }>()
+  const reportDetailsStore = useReportDetailsStore()
 
   // Captured at open.
   const analysisId = props.analysisId
@@ -186,8 +182,8 @@
     loadError.value = ''
     try {
       const [details, suggested] = await Promise.all([
-        getReportDetails(analysisId),
-        suggestReportDetails(analysisId).catch(() => null),
+        reportDetailsStore.load(analysisId),
+        reportDetailsStore.suggest(analysisId).catch(() => null),
       ])
       saved.value = {
         client: details?.client ?? '',
@@ -211,7 +207,7 @@
     saving.value = true
     saveError.value = ''
     try {
-      await setReportDetails(analysisId, changes.value)
+      await reportDetailsStore.save(analysisId, changes.value)
       saving.value = false
       emit('saved')
       close()
@@ -353,7 +349,7 @@
         <v-btn variant="text" @click="close">Cancel</v-btn>
         <v-btn
           class="report-details-save"
-          color="primary"
+          color="secondary"
           :disabled="!canSave"
           :loading="saving"
           variant="flat"

@@ -21,6 +21,8 @@ export type { Dialect, EngineInfo } from './engine';
 export * from './ddl';
 export { ensureSchema, dropSchemaObject } from './schema';
 export { writeLockClause } from './locks';
+// The risk register's contract; also the pure subpath `./risk-register`.
+export * from './risk-register';
 export type {
   ConstraintSpec,
   CypherRunner,

@@ -6,6 +6,12 @@ import { AnalysisSession, AnalysisStatus } from '@dethernety/dt-core';
 import { PubSubEngine } from 'graphql-subscriptions';
 import type { ContributableClassType } from '../contributed-fields';
 import type { LinkAttributeContribution } from '../link-fields';
+import type {
+  RiskEvidenceContext,
+  RiskEvidenceDeclaration,
+  RiskEvidenceInput,
+  RiskEvidenceValue,
+} from '../risk-register';
 
 export interface ExtendedPubSubEngine extends PubSubEngine {
   asyncIterator<T>(triggers: string | string[]): AsyncIterator<T>;
@@ -292,6 +298,24 @@ export interface DTModule {
    * @returns The vector if pre-computed for this model, null otherwise.
    */
   getEmbedding?(className: string, embeddingModel: string): number[] | null;
+
+  /**
+   * Optional, with validateRiskEvidence. The evidence key kinds this module judges in the platform's risk register,
+   * and the risk origins it adds. Read once after loading (and after a reload). Synchronous, static, local modules only.
+   * Refused, with both members ignored, when a kind or an origin is the platform's own or another module's, or when
+   * the module implements only one of the two members.
+   */
+  getRiskEvidenceDeclaration?(): RiskEvidenceDeclaration;
+
+  /**
+   * Optional, with getRiskEvidenceDeclaration. Judges evidence of a declared kind before the platform writes it:
+   * return the values to store with it, or throw to refuse (the message reaches the caller in development).
+   * Synchronous and pure: no database, no network, no clock, no state. It runs before the platform's write
+   * transaction, never inside it, so it runs once per request. The platform has already validated the shared keys
+   * and the anchors; it checks every anchor against the risk's model itself, writes its own copy of them, and
+   * ignores nothing the client sent: a value key this hook does not return is refused as unknown.
+   */
+  validateRiskEvidence?(evidence: RiskEvidenceInput, ctx: RiskEvidenceContext): Record<string, RiskEvidenceValue>;
 
   /** Return a GraphQL SDL fragment to extend the platform schema. Optional. */
   getSchemaExtension?(): string | Promise<string | undefined> | undefined;

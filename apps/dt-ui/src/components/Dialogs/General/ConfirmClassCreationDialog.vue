@@ -29,7 +29,7 @@
 </script>
 
 <template>
-  <div class="text-center pa-4">
+  <div class="confirm-dialog-host">
     <v-dialog
       v-model="showDialog"
       max-width="400"
@@ -68,7 +68,7 @@
         </v-card-text>
         <v-card-actions class="py-6 mx-6 d-flex justify-end">
           <v-btn
-            color="primary"
+            color="secondary"
             icon="mdi-close"
             size="x-large"
             variant="outlined"
@@ -86,3 +86,10 @@
     </v-dialog>
   </div>
 </template>
+
+<style scoped>
+  /* The dialog opens over the page (its content is teleported): where it is mounted, its root takes no room. */
+  .confirm-dialog-host {
+    display: contents;
+  }
+</style>

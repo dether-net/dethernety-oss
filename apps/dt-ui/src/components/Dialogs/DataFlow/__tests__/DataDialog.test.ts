@@ -50,6 +50,7 @@ vi.mock('vue-router', () => ({ useRouter: () => mocks.router }))
 vi.mock('@jsonforms/vue-vuetify', () => ({ extendedVuetifyRenderers: [], ControlWrapper: {}, useVuetifyControl: () => ({}) }))
 
 import DataDialog from '../DataDialog.vue'
+import AddRiskButton from '@/components/Risks/AddRiskButton.vue'
 import dataDialogSource from '../DataDialog.vue?raw'
 
 interface Exposed {
@@ -409,5 +410,26 @@ describe('DataDialog — the item’s holders', () => {
     answer(w).onDiscardConfirmed()
     expect(w.emitted('open-holding')).toEqual([[{ itemId: 'd1', holderId: 'S1' }]])
     expect(w.emitted('data-added')).toBeUndefined()
+  })
+})
+
+describe('DataDialog — issue and risk controls', () => {
+  it('offers them for a data item that exists, named after it', async () => {
+    const w = mountDialog()
+    await flushPromises()
+    const risk = w.findComponent(AddRiskButton)
+    expect(risk.exists()).toBe(true)
+    expect(risk.props('subject')).toEqual({ kind: 'element', modelId: 'm1', elementId: 'd1', elementLabel: 'N' })
+    expect(risk.props('look')).toBe('icon')
+    const issue = w.find('issueselector')
+    expect(issue.exists()).toBe(true)
+    expect(issue.attributes('name')).toBe('N')
+  })
+
+  it('offers neither while the data item is being created', async () => {
+    const w = shallowMount(DataDialog, { props: { show: true, action: 'create', id: '' }, global: { stubs } })
+    await flushPromises()
+    expect(w.findComponent(AddRiskButton).exists()).toBe(false)
+    expect(w.find('issueselector').exists()).toBe(false)
   })
 })

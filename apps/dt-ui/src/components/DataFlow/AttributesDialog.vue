@@ -276,7 +276,7 @@
                         <v-progress-circular
                           v-else-if="props.attributesLoading"
                           class="ma-4"
-                          color="primary"
+                          color="secondary"
                           indeterminate
                         />
                         <v-alert v-else-if="!props.itemId" type="info">

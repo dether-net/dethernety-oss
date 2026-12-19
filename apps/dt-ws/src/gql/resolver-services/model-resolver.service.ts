@@ -5,12 +5,29 @@ import { AuthorizationService } from '../services/authorization.service';
 import { AuthorizationContext } from '../interfaces/authorization.interface';
 import { ResolverMap, ResolverService } from '../interfaces/resolver.interface';
 import { safeErrorMessage } from '../../common/utils/safe-error-message';
+import { writeLockClause } from '@dethernety/dt-module';
+import { DELETE_MODEL_RISKS } from './shared/risk-register/cypher';
 
 /** Node + relationship counts removed by a delete, matching `DeletionStats`. */
 interface DeletionStats {
   nodesDeleted: number;
   relationshipsDeleted: number;
 }
+
+/**
+ * Lock the model: the first statement of the delete's transaction, a statement
+ * of its own. It is the lock a risk create takes on the model before it mints
+ * the risk's refId, so a create and a delete of one model run one after the
+ * other: on Neo4j (read committed) a delete that read the model's risks before
+ * a concurrent create committed would otherwise detach the new risk from the
+ * deleted model and leave it orphaned. Every later statement reads what the
+ * writer it waited for committed. No model: no row, no lock, and the delete
+ * deletes nothing.
+ */
+export const LOCK_MODEL_FOR_DELETE = `
+MATCH (m:Model {id: $modelId})
+${writeLockClause('m')}
+RETURN m.id AS id`;
 
 /**
  * Enumerate the ids of every `Analysis` owned by the model — from the model
@@ -130,8 +147,8 @@ export class ModelResolverService implements ResolverService {
   }
 
   /**
-   * Delete a model, its structural subgraph, and (via module hooks) its
-   * model-scoped module nodes — atomically. Returns the summed
+   * Delete a model, its risk register, its structural subgraph, and (via
+   * module hooks) its model-scoped module nodes — atomically. Returns the summed
    * `DeletionStats`. A non-existent model is a no-op `{0, 0}` (idempotent on
    * retry). Any failure — in a hook or the structural delete — rolls the whole
    * transaction back and propagates as a GraphQL error.
@@ -153,9 +170,19 @@ export class ModelResolverService implements ResolverService {
 
     try {
       const stats = await session.executeWrite(async (tx: any) => {
+        // 0. Lock the model before anything is read (see LOCK_MODEL_FOR_DELETE).
+        await tx.run(LOCK_MODEL_FOR_DELETE, { modelId });
+
         // 1. Enumerate the model's owned analyses (passed to every hook).
         const enumRes = await tx.run(ENUMERATE_MODEL_ANALYSES, { modelId });
         const analysisIds: string[] = enumRes.records[0]?.get('analysisIds') ?? [];
+
+        // 1b. The model's risk register: its risks and their evidence edges. Before the hooks and the
+        //     structural delete, so each evidence edge is counted once, here.
+        const riskRes = await tx.run(DELETE_MODEL_RISKS, { modelId });
+        const riskRow = riskRes.records[0];
+        const riskNodes = toNumber(riskRow?.get('nodesDeleted'));
+        const riskRels = toNumber(riskRow?.get('relationshipsDeleted'));
 
         // 2. Dispatch the model-delete lifecycle hook to every loaded module
         //    that implements it, on this same tx. Order is unspecified; each
@@ -181,8 +208,8 @@ export class ModelResolverService implements ResolverService {
         const structRels = toNumber(structRow?.get('relationshipsDeleted'));
 
         return {
-          nodesDeleted: structNodes + hookNodes,
-          relationshipsDeleted: structRels + hookRels,
+          nodesDeleted: riskNodes + structNodes + hookNodes,
+          relationshipsDeleted: riskRels + structRels + hookRels,
         };
       });
 

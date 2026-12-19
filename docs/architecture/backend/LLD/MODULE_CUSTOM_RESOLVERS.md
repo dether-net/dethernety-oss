@@ -372,7 +372,7 @@ The `validateModuleResolvers()` method enforces these rules before accepting a m
 | **No core type mutation** | Module must use `extend type Query/Mutation` (not bare `type Query`) to resolve root fields | Resolver skipped with warning |
 | **No Subscription resolvers** | Module resolver map must not contain `Subscription` type entries | All `Subscription` entries skipped with warning |
 | **No directive redefinition** | Module SDL must not redefine platform-owned directives | Entire module's resolvers rejected |
-| **No hardcoded collision** | Checked later in `mergeModuleResolvers()` -- hardcoded resolvers always win | Module resolver skipped with warning |
+| **No hardcoded collision** | Checked later in `mergeModuleResolvers()` -- hardcoded resolvers always win. The resolver is skipped, but the module's SDL for the field still reaches composition, so a module must not declare a platform field at all: see [Risk Register → Composition](./RISK_REGISTER.md#composition-a-module-must-not-define-a-platform-field) | Module resolver skipped with warning |
 | **No cross-module collision** | Checked later in `mergeModuleResolvers()` -- first module (alphabetical) wins | Later module's resolver skipped with warning |
 
 ### Implementation

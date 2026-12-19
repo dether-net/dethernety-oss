@@ -81,7 +81,7 @@
       </v-card-text>
       <v-card-actions class="py-2 mx-5 mb-3">
         <v-btn
-          color="primary"
+          color="secondary"
           icon="mdi-check"
           size="x-large"
           variant="outlined"

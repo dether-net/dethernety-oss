@@ -494,7 +494,7 @@
             <span v-bind="tipProps">
               <v-btn
                 class="select-btn"
-                color="primary"
+                color="secondary"
                 :disabled="selectDisabled"
                 variant="flat"
                 @click="onSelect"

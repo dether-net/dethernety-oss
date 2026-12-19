@@ -164,7 +164,7 @@
 
         <div v-else>
           <v-btn
-            :color="dryRunMode ? 'primary' : 'error'"
+            :color="dryRunMode ? 'secondary' : 'error'"
             variant="elevated"
             @click="dryRunMode ? runDryRun() : runApply()"
           >

@@ -5,10 +5,12 @@ import {
   FieldNode,
   getNamedType,
   getVariableValues,
+  GraphQLObjectType,
   GraphQLSchema,
   Kind,
   OperationDefinitionNode,
   parse,
+  print,
   TypeInfo,
   validate,
   visit,
@@ -120,6 +122,75 @@ describe('dt-core GraphQL documents', () => {
     for (const field of queryFields) expect(text).toContain(field);
   });
 });
+
+describe('the risk register documents', () => {
+  const RISK_DOCUMENTS: Record<string, string> = {
+    RISK_REGISTER: 'riskRegister',
+    RISK_REGISTER_ALL: 'riskRegisterAll',
+    RISK_REGISTER_CREATE: 'riskRegisterCreate',
+    RISK_REGISTER_UPDATE: 'riskRegisterUpdate',
+    RISK_REGISTER_LINK: 'riskRegisterLink',
+    RISK_REGISTER_UNLINK: 'riskRegisterUnlink',
+    RISK_REGISTER_RELINK: 'riskRegisterRelink',
+    RISK_REGISTER_SET_STATUS: 'riskRegisterSetStatus',
+    RISK_REGISTER_DELETE: 'riskRegisterDelete',
+  };
+
+  it.each(Object.entries(RISK_DOCUMENTS))('%s sends %s every argument, each typed as the schema types it', (name, field) => {
+    expectSchemaArguments(name, field);
+  });
+
+  it('riskRegisterAll coerces without modelIds and with a list of them', () => {
+    expect(variableErrors('RISK_REGISTER_ALL', {})).toEqual([]);
+    expect(variableErrors('RISK_REGISTER_ALL', { modelIds: ['m-1', 'm-2'] })).toEqual([]);
+  });
+});
+
+describe('the report details documents', () => {
+  const REPORT_DETAILS_DOCUMENTS: Record<string, string> = {
+    REPORT_DETAILS: 'reportDetails',
+    SUGGEST_REPORT_DETAILS: 'suggestReportDetails',
+    SET_REPORT_DETAILS: 'setReportDetails',
+  };
+
+  it.each(Object.entries(REPORT_DETAILS_DOCUMENTS))('%s sends %s every argument, each typed as the schema types it', (name, field) => {
+    expectSchemaArguments(name, field);
+  });
+
+  // dt-core reads every key the type has; a field the schema adds or drops fails here instead of going unread.
+  it.each(Object.keys(REPORT_DETAILS_DOCUMENTS))('%s selects every field of ReportDetails and of its custom fields', (name) => {
+    const op = operations.find((candidate) => candidate.name === name);
+    expect(op).toBeDefined();
+    const definition = parse(op!.source).definitions[0] as OperationDefinitionNode;
+    const root = definition.selectionSet.selections[0] as FieldNode;
+    const names = (node: FieldNode) => (node.selectionSet?.selections ?? []).map((s) => (s as FieldNode).name.value).sort();
+    const fieldsOf = (type: string) => Object.keys((schema.getType(type) as GraphQLObjectType).getFields()).sort();
+    expect(names(root)).toEqual(fieldsOf('ReportDetails'));
+    const custom = root.selectionSet!.selections.find((s) => (s as FieldNode).name.value === 'customFields') as FieldNode;
+    expect(names(custom)).toEqual(fieldsOf('ReportDetailField'));
+  });
+});
+
+/**
+ * The named dt-core operation sends its root field every argument, each through a variable typed as the schema types
+ * the argument: validation lets a variable be stricter than its argument, this does not.
+ */
+function expectSchemaArguments(name: string, field: string): void {
+  const op = operations.find((candidate) => candidate.name === name);
+  expect(op).toBeDefined();
+  const definition = parse(op!.source).definitions[0] as OperationDefinitionNode;
+  const root = definition.operation === 'query' ? schema.getQueryType() : schema.getMutationType();
+  const schemaField = root?.getFields()[field];
+  expect(schemaField).toBeDefined();
+  const selection = definition.selectionSet.selections[0] as FieldNode;
+  expect(selection.name.value).toBe(field);
+  const variableTypes = new Map((definition.variableDefinitions ?? []).map((v) => [v.variable.name.value, print(v.type)]));
+  const sent = (selection.arguments ?? []).map((arg) => {
+    expect(arg.value.kind).toBe(Kind.VARIABLE);
+    return `${arg.name.value}: ${variableTypes.get((arg.value as { name: { value: string } }).name.value)}`;
+  });
+  expect(sent.sort()).toEqual(schemaField!.args.map((arg) => `${arg.name}: ${String(arg.type)}`).sort());
+}
 
 /** The variable errors for `variables` on the named dt-core operation, as the request's coercion reports them. */
 function variableErrors(name: string, variables: Record<string, unknown>): string[] {

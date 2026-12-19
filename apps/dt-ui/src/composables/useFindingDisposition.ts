@@ -291,7 +291,7 @@ export function useFindingDisposition() {
         kind: 'user',
         tooltip: isSelf ? 'Authored by you' : `Authored by ${authoredBy ?? 'a user'}`,
         iconName: 'mdi-account-outline',
-        iconColor: 'primary',
+        iconColor: 'secondary',
       }
     }
     if (createdBy === 'SYSTEM' && authoredBy) {

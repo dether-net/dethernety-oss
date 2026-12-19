@@ -188,7 +188,7 @@
 
         <!-- Loading State -->
         <v-card v-if="modulesStore.isLoading.fetchModules" class="mx-5 mb-2 pa-10 text-center">
-          <v-progress-circular indeterminate color="primary" size="64" />
+          <v-progress-circular indeterminate color="secondary" size="64" />
           <p class="mt-4">Loading modules...</p>
         </v-card>
 

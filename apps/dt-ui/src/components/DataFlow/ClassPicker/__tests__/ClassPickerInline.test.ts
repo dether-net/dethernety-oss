@@ -292,7 +292,7 @@ describe('ClassPickerInline — loading + error', () => {
     expect(matchClassesMock).toHaveBeenCalledTimes(1)
   })
 
-  it("draws Retry in the surface's text colour, not the default primary", async () => {
+  it("draws Retry in the surface's text colour, not the default secondary", async () => {
     storeState.matchError = 'Connection failed'
     const wrapper = mountPicker()
     await wrapper.find('.v-text-field').trigger('focus')

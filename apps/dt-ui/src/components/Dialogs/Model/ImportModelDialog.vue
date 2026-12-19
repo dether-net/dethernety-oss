@@ -209,7 +209,7 @@
         <div class="d-flex align-center mb-4">
           <v-btn
             class="mr-2"
-            color="primary"
+            color="secondary"
             :disabled="isImporting || !!importedModel"
             @click="triggerFileInput"
           >
@@ -279,7 +279,7 @@
         <v-progress-linear
           v-if="isImporting"
           class="mb-3"
-          color="primary"
+          color="secondary"
           :model-value="importProgress.percentage"
         />
 

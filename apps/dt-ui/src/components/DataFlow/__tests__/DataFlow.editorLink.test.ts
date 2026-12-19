@@ -96,6 +96,7 @@ const resetStore = (loaded: boolean | 'overtaken') => {
   Object.assign(store, {
     nodes: [],
     edges: [],
+    dataItems: [],
     defaultBoundary: null,
     defaultBoundaryId: undefined,
     modelId: undefined,
@@ -124,6 +125,7 @@ const resetStore = (loaded: boolean | 'overtaken') => {
       store.edges = edges
       store.defaultBoundary = ROOT
       store.defaultBoundaryId = 'root'
+      store.dataItems = [{ id: 'card', name: 'Card' }]
       return { components: [], boundaries: [], dataFlows: [] }
     }),
   })
@@ -271,6 +273,18 @@ describe('DataFlow — an editor link', () => {
     expect(flow.fitView.mock.calls).toEqual([[MODEL_FRAME]])
     expect(background(w).props('openSettings')).toBe(false)
     expect((w.vm as any).snackBar).toEqual({ show: true, message: 'The linked element is not in this model.', color: 'warning' })
+  })
+
+  it('selects nothing for a data item of the model, and says where it is rather than that it is missing', async () => {
+    const w = await open({ element: 'card', tab: 'exposures' })
+    expect(store.setSelectedItem).not.toHaveBeenCalled()
+    expect(flow.fitView.mock.calls).toEqual([[MODEL_FRAME]])
+    expect(background(w).props('openSettings')).toBe(false)
+    expect((w.vm as any).snackBar).toEqual({
+      show: true,
+      message: '“Card” is a data item of this model, so it has no place on the canvas. The Data tab of each element that holds it lists it.',
+      color: 'warning',
+    })
   })
 
   it('says nothing when the link names no element, or only selects', async () => {

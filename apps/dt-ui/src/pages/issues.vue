@@ -257,14 +257,8 @@
   const fetchIssues = async (remoteParams: FetchIssuesParams = {}) => {
     isSearching.value = true
     try {
-      const result = await issueStore.fetchIssues(remoteParams)
-      if (!result) {
-        snackBar.value.show = true
-        snackBar.value.message = 'Failed to fetch issues'
-        snackBar.value.color = 'error'
-        return []
-      }
-      return result
+      // fetchIssues returns the list or throws; performSearch reports a failure.
+      return await issueStore.fetchIssues(remoteParams)
     } finally {
       isSearching.value = false
     }
@@ -510,7 +504,8 @@
     if (issueStore.getIssueDataClipboard()) {
       snackBar.value.show = true
       snackBar.value.message = 'Select an issue to add the data'
-      snackBar.value.color = 'success'
+      // An instruction, not an outcome: no colour.
+      snackBar.value.color = ''
     }
     // issueStatusFilter defaults to 'open', so effectiveQuery is issueStatus:"open"
     // here — this explicit call is the single mount fetch (no watcher fires on

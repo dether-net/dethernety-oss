@@ -1,5 +1,5 @@
 /**
- * The `./condition-groups` and `./remediation-honesty` entries stay pure: each imports nothing outside its
+ * The `./condition-groups`, `./remediation-honesty` and `./risk-register` entries stay pure: each imports nothing outside its
  * own files, so a consumer that bundles one takes no other dependency with it.
  */
 import { readFileSync } from 'fs';
@@ -30,6 +30,9 @@ const ENTRIES: Record<string, Record<string, string[]>> = {
   './remediation-honesty': {
     'remediation-honesty.ts': [],
   },
+  './risk-register': {
+    'risk-register.ts': [],
+  },
 };
 
 describe('the pure subpath entries', () => {
@@ -50,6 +53,8 @@ describe('the pure subpath entries', () => {
     const pkg = JSON.parse(readFileSync(path.join(SRC, '..', 'package.json'), 'utf8'));
     expect(pkg.exports['./condition-groups']).toMatchObject({ require: './dist/condition-groups.js', types: './dist/condition-groups.d.ts' });
     expect(pkg.exports['./remediation-honesty']).toMatchObject({ require: './dist/remediation-honesty.js', types: './dist/remediation-honesty.d.ts' });
+    expect(pkg.exports['./risk-register']).toMatchObject({ require: './dist/risk-register.js', types: './dist/risk-register.d.ts' });
+    expect(pkg.typesVersions['*']['risk-register']).toEqual(['dist/risk-register.d.ts']);
     const root = readFileSync(path.join(SRC, 'index.ts'), 'utf8');
     expect(root).not.toMatch(/condition-groups|condition-operators|remediation-honesty/);
   });

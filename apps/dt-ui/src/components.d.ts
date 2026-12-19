@@ -11,6 +11,7 @@ export {}
 /* prettier-ignore */
 declare module 'vue' {
   export interface GlobalComponents {
+    AddRiskButton: typeof import('./components/Risks/AddRiskButton.vue')['default']
     AnalysisDialog: typeof import('./components/Dialogs/Analysis/AnalysisDialog.vue')['default']
     AnalysisFlowDialog: typeof import('./components/Dialogs/Analysis/AnalysisFlowDialog.vue')['default']
     AttackMitigationDialog: typeof import('./components/Dialogs/Mitre/AttackMitigationDialog.vue')['default']
@@ -88,6 +89,11 @@ declare module 'vue' {
     ProcessNode: typeof import('./components/DataFlow/Nodes/ProcessNode.vue')['default']
     RecentModelsCard: typeof import('./components/Home/RecentModelsCard.vue')['default']
     ReportDetailsDialog: typeof import('./components/Dialogs/Analysis/ReportDetailsDialog.vue')['default']
+    RiskDetail: typeof import('./components/Risks/RiskDetail.vue')['default']
+    RiskDialog: typeof import('./components/Dialogs/Risks/RiskDialog.vue')['default']
+    RiskEvidenceList: typeof import('./components/Risks/RiskEvidenceList.vue')['default']
+    RiskFilterBar: typeof import('./components/Risks/RiskFilterBar.vue')['default']
+    RiskMatrix: typeof import('./components/Risks/RiskMatrix.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
     SegmentedControl: typeof import('./components/DataFlow/SegmentedControl.vue')['default']

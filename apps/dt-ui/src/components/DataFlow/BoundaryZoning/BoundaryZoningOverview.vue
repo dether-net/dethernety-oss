@@ -340,7 +340,7 @@
                     <v-btn
                       v-bind="menuProps"
                       class="bulk-set-btn"
-                      color="primary"
+                      color="secondary"
                       :loading="bulkBusy"
                       prepend-icon="mdi-shield-edit-outline"
                       variant="flat"
@@ -466,7 +466,7 @@
     <v-snackbar v-model="snackbar.show" :color="snackbar.color" location="bottom" :timeout="snackbar.undo ? 6000 : 2500">
       {{ snackbar.text }}
       <template v-if="snackbar.undo" #actions>
-        <v-btn class="undo-btn" variant="text" @click="undoBulk">Undo</v-btn>
+        <v-btn class="undo-btn" color="foreground" variant="text" @click="undoBulk">Undo</v-btn>
       </template>
     </v-snackbar>
   </v-dialog>

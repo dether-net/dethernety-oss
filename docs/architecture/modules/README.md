@@ -183,7 +183,7 @@ This folder contains the following documentation:
 | **README.md** (this file) | Module system introduction and navigation |
 | [DT_MODULE_INTERFACE.md](./DT_MODULE_INTERFACE.md) | Core DTModule contract and metadata interfaces |
 | [BASE_CLASSES.md](./BASE_CLASSES.md) | Implementation patterns (OPA, LangGraph) |
-| [UTILITY_CLASSES.md](./UTILITY_CLASSES.md) | Helper classes (DbOps, LangGraph ops), ad-hoc Rego, the policy hash, and the pure subpaths `./condition-groups` and `./remediation-honesty` |
+| [UTILITY_CLASSES.md](./UTILITY_CLASSES.md) | Helper classes (DbOps, LangGraph ops), ad-hoc Rego, the policy hash, and the pure subpaths `./condition-groups`, `./remediation-honesty` and `./risk-register` |
 | [DEVELOPMENT_GUIDE.md](./DEVELOPMENT_GUIDE.md) | Step-by-step module development guide |
 | [MODULE_PACKAGE_DESIGN.md](./MODULE_PACKAGE_DESIGN.md) | Module packaging and deployment system |
 
@@ -209,6 +209,8 @@ This folder contains the following documentation:
 | `resumeAnalysis(...)` | No | Resume paused analysis |
 | `getAnalysisStatus(id)` | No | Get analysis execution status |
 | `deleteAnalysis(id)` | No | Delete analysis session |
+| `getRiskEvidenceDeclaration()` | No (with the next) | The risk evidence key kinds and risk origins the module adds. See [Risk evidence](./DT_MODULE_INTERFACE.md#risk-evidence) |
+| `validateRiskEvidence(evidence, ctx)` | No (with the previous) | Judge risk evidence of a declared kind: the values to store, or a throw to refuse |
 
 ### Class Types
 

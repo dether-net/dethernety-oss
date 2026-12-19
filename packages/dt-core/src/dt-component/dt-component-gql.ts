@@ -123,13 +123,29 @@ export const UPDATE_COMPONENT = gql`
   }
 `
 
+// The component's data flows go with it, so their exposures and analyses go too, as DELETE_DATA_FLOW deletes a flow's:
+// each is matched before any node is deleted, by the component or by a flow into or out of it.
 export const DELETE_COMPONENT = gql`
   mutation DeleteComponent($componentId: ID!) {
-    deleteExposures(where: { element: { some: { id: { eq: $componentId }}}}) {
+    deleteExposures(where: { OR: [
+        { element: { some: { id: { eq: $componentId }}}},
+        { dataFlow: { some: { OR: [
+          { source: { some: { id: { eq: $componentId }}}},
+          { target: { some: { id: { eq: $componentId }}}}
+        ]}}}
+      ]}
+    ) {
       nodesDeleted
       relationshipsDeleted
     }
-    deleteAnalyses( where: { element: { some: { id: { eq: $componentId }}}}) {
+    deleteAnalyses(where: { OR: [
+        { element: { some: { id: { eq: $componentId }}}},
+        { dataFlow: { some: { OR: [
+          { source: { some: { id: { eq: $componentId }}}},
+          { target: { some: { id: { eq: $componentId }}}}
+        ]}}}
+      ]}
+    ) {
       nodesDeleted
       relationshipsDeleted
     }

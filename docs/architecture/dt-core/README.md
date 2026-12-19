@@ -96,6 +96,7 @@ Each domain area has a dedicated class:
 | `DtModule` | Module registry operations |
 | `DtControl` | Security control management |
 | `DtAnalysis` | AI analysis workflows |
+| `DtReportDetails` | An analysis's report details (client, author, project, custom fields): read, suggest and set |
 | `DtIssue` | Issue tracking |
 | `DtExport` | Model serialization to JSON |
 | `DtImport` | Model deserialization from JSON |
@@ -152,6 +153,9 @@ dt-core/src/
 ├── dt-analysis/
 │   ├── dt-analysis.ts
 │   └── dt-analysis-gql.ts
+├── dt-report-details/
+│   ├── dt-report-details.ts     # DtReportDetails; types in interfaces/report-details-interface.ts
+│   └── dt-report-details-gql.ts
 ├── dt-issue/
 │   ├── dt-issue.ts
 │   └── dt-issue-gql.ts
@@ -175,6 +179,10 @@ dt-core/src/
 ├── dt-graph-tools/
 │   ├── dt-graph-tools.ts        # DtGraphTools, the client of the graph-tools queries
 │   └── dt-graph-tools-gql.ts
+├── dt-risk-register/
+│   ├── dt-risk-register.ts      # DtRiskRegister, the client of the risk register
+│   ├── dt-risk-register-gql.ts
+│   └── risk-register.ts         # The shared contract (no imports), subpath ./risk-register
 ├── dt-export/
 │   └── dt-export.ts
 └── dt-import/
@@ -198,6 +206,10 @@ Both are ES modules. A CommonJS consumer, such as a backend module, loads them w
 
 - The [graph-tools module](../dethernety-graph-tools/README.md) loads both from the platform's dt-core at run time and answers the query contract with them.
 - The [threat report](../dethernety-threat-report/README.md) reads the model through `./graph-read` in its backend, and bundles `./graph-routes` into its frontend `bundle.js` at build time for the Reachability view.
+
+### Risk register subpath
+
+`@dethernety/dt-core/risk-register` (source `src/dt-risk-register/risk-register.ts`) is the risk register's shared contract: the vocabularies (likelihoods, impacts, treatments, origins), the caps, the error codes, the evidence types and the checks on a module's declaration and answer. It imports nothing. It is a byte-identical copy of `@dethernety/dt-module/risk-register`, which the platform and modules use, so a client can import the contract without dt-module; a test keeps the two identical. Its exports are also in the package root, beside `DtRiskRegister`. See [Risk Register](../backend/LLD/RISK_REGISTER.md) and [GraphQL Operations → DtRiskRegister](./GRAPHQL_OPERATIONS.md#dtriskregister).
 
 The engine's rules (the read's caps and fold, routes, outcomes, choke points, the fingerprint) are specified once, in the graph-tools [query contract](../dethernety-graph-tools/query-contract.md).
 

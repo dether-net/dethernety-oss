@@ -225,7 +225,7 @@ describe('TechniquePickerInline — vector write-back staleness guard', () => {
 })
 
 describe('TechniquePickerInline — error state', () => {
-  it("draws Retry in the surface's text colour, not the default primary", async () => {
+  it("draws Retry in the surface's text colour, not the default secondary", async () => {
     storeState.matchError = 'Connection failed'
     const wrapper = mountPicker()
     await wrapper.find('.v-text-field').trigger('focus')

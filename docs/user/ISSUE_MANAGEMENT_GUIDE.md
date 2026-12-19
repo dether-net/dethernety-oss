@@ -61,7 +61,9 @@ Open a component, security boundary, or data flow's **settings window** (double-
 
 The same sheet is in the expanded Exposures view, at the right end of the selected exposure's action buttons: on an element's **Exposures** tab, click the exposure's name to open that view on it. An issue raised from an exposure is pre-named `<Exposure> Issue on <element>` with the description `Exposure: <exposure description>`.
 
-A data item's **Data** dialog has the alert-plus button too, at its bottom right, for an issue on the data item. An issue raised there is pre-named `New Data Entity Issue on <data item>`, with the description `New Data Entity`; rename it as you create it. These two are the creation paths that pre-fill a name.
+A data item's **Data** dialog has the alert-plus button too, at its bottom right, for an issue on the data item. It shows only for a data item that already exists, not while you create one. An issue raised there is pre-named `<data item> Issue` (`Untitled data item Issue` when the item has no name), with the data item's description; rename it as you create it. These two are the creation paths that pre-fill a name.
+
+> **Issue or risk?** An issue is work to track. A risk is something that may happen, which you state and assess, beside the issue buttons as **Add risk**. See [Managing Risks](MANAGING_RISKS.md).
 
 ### From the Model dialog
 

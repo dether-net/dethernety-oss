@@ -92,7 +92,7 @@
         <v-btn
           :aria-describedby="saveBlockedReason ? reasonId : undefined"
           class="unsaved-save"
-          color="success"
+          color="secondary"
           :disabled="saving || !!saveBlockedReason"
           :loading="saving"
           prepend-icon="mdi-content-save-outline"

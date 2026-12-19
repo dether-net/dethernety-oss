@@ -10,6 +10,7 @@
 - [Analysis Modules](#analysis-modules)
 - [Schema Extensions](#schema-extensions)
 - [Custom Resolvers](#custom-resolvers)
+- [Judging Risk Evidence (Optional)](#judging-risk-evidence-optional)
 - [Testing and Debugging](#testing-and-debugging)
 
 ## Overview
@@ -819,6 +820,7 @@ Your `schema.graphql` must follow these rules when providing custom resolvers:
 | Do not redefine platform directives | _(don't include directive definitions)_ | `directive @authentication on FIELD_DEFINITION` |
 | Do not define `schema` blocks | _(omit entirely)_ | `schema { query: MyQuery }` |
 | No Subscription resolvers | _(Query and Mutation only)_ | `extend type Subscription { ... }` |
+| Do not declare a platform field | _(fields of your own only)_ | `extend type Query { riskRegister(modelId: ID!): String }` |
 
 **Why `@authentication`?** The platform enforces auth on module resolvers as defense-in-depth (even without the directive), but adding `@authentication` is the correct practice. It ensures the field is protected at the Neo4j GraphQL schema level, not just by the resolver wrapper.
 
@@ -872,8 +874,32 @@ query {
 | `MODULE_RESOLVER_TIMEOUT` | Resolver takes > 30 seconds | Optimize the operation or return partial results |
 | Resolver silently skipped | SDL has bare `type Query` instead of `extend type Query` | Change to `extend type Query { ... }` |
 | All resolvers rejected | SDL redefines a protected directive | Remove directive definitions from `schema.graphql` |
+| Every module's types missing; the log shows the schema fell back to the base schema | SDL declares a platform root field with another return type | Remove the field from `schema.graphql` |
 
 For the full architecture and security model, see [MODULE_CUSTOM_RESOLVERS.md](../backend/LLD/MODULE_CUSTOM_RESOLVERS.md).
+
+---
+
+## Judging Risk Evidence (Optional)
+
+The platform's risk register links each risk to evidence. A module can contribute evidence of its own kinds (keys `<kind>:<rest>`, such as `ex:item-1`) and risk origins of its own. Three steps:
+
+1. **Declare** the key kinds and origins: implement `getRiskEvidenceDeclaration()`, returning a static `{ keyKinds, origins }`. Kinds and origins are words (`[A-Za-z][A-Za-z0-9-]{0,31}`), not `element`, `exposure` or `manual`, and not declared by any other loaded module.
+2. **Judge** each piece of evidence: implement `validateRiskEvidence(evidence, ctx)`. Check the module values in `evidence.values` and return every value you accept, or throw to refuse. Synchronous and pure.
+3. **Run the contract suite** with your own accepted and refused cases:
+
+```typescript
+import { runRiskEvidenceContractSuite } from '@dethernety/dt-module/testing'
+import { riskEvidenceContext, riskEvidenceInput } from '@dethernety/dt-module/testing/risk-evidence'
+
+runRiskEvidenceContractSuite({
+  module: new MyModule(),
+  accepts: [{ name: 'a valid link', evidence: riskEvidenceInput({ /* your key, kind, source, values */ }), ctx: riskEvidenceContext() }],
+  refuses: [{ name: 'a missing value', evidence: riskEvidenceInput({ /* … */ values: {} }), ctx: riskEvidenceContext() }],
+})
+```
+
+Implement both members or neither: a module with only one, or with a kind another module also declares, judges nothing. Do not add GraphQL fields for the register: the platform serves them. The full contract, a reference judge and what the platform checks are in [DTModule Interface → Risk evidence](./DT_MODULE_INTERFACE.md#risk-evidence).
 
 ---
 

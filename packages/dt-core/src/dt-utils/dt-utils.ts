@@ -1,6 +1,6 @@
 import { gql } from 'graphql-tag'
 import * as Apollo from '@apollo/client'
-import { CancelledError, DtRequestError } from './errors.js'
+import { CancelledError, DtRequestError, toDtRequestError } from './errors.js'
 import { unflattenFlatKeys } from './flat-keys.js'
 
 export { CancelledError, DtRequestError } from './errors.js'
@@ -163,13 +163,12 @@ export class DtUtils {
 
   /**
    * The error a client resolved alongside empty data (errorPolicy 'all' or
-   * 'ignore'), rebuilt from its message only. Partial data with errors is not
-   * an error here: callers receive the data as before.
+   * 'ignore'), rebuilt from its message and its first `extensions.code` only.
+   * Partial data with errors is not an error here: callers receive the data as
+   * before.
    */
   private requestError(error: Error): DtRequestError {
-    if (Apollo.CombinedGraphQLErrors.is(error)) return new DtRequestError(error.message, false)
-    if (Apollo.ServerError.is(error)) return new DtRequestError(error.message, error.statusCode >= 500)
-    return new DtRequestError(error.message || 'Request failed', true)
+    return toDtRequestError(error)
   }
 
   /**

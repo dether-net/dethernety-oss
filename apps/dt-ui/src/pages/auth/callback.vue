@@ -66,7 +66,7 @@ onMounted(async () => {
         </svg>
         <h2 class="text-error mb-4">Authentication Failed</h2>
         <p class="mb-4">{{ errorMessage }}</p>
-        <v-btn color="primary" @click="$router.push('/login')">
+        <v-btn color="secondary" @click="$router.push('/login')">
           Try Again
         </v-btn>
       </div>

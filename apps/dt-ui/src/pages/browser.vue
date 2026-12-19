@@ -673,7 +673,7 @@
                 >
                   <v-card-title class="ma-0 pa-0">
                     <v-sheet class="pa-1 ma-0" color="secondary" density="compact" variant="plain">
-                      <v-icon color="primary" size="small">mdi-shield-sword-outline</v-icon>
+                      <v-icon color="foreground" size="small">mdi-shield-sword-outline</v-icon>
                       <span class="ml-2 text-body-large">Control</span>
                     </v-sheet>
                   </v-card-title>

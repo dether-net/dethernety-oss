@@ -90,3 +90,29 @@ describe('DTModule content-method contract', () => {
     expect(noTokenModule.evaluatesWithCallerTokenOnly).toBeUndefined();
   });
 });
+
+/** The two risk register members are optional; a module implementing both satisfies DTModule. */
+const riskJudge: DTModule = {
+  getMetadata: () => ({ name: 'risk-judge-fixture' }),
+  getRiskEvidenceDeclaration: () => ({ keyKinds: ['ex'], origins: ['sample'] }),
+  validateRiskEvidence: (evidence, ctx) => ({ weight: Number(evidence.values.weight ?? 0), op: ctx.op }),
+};
+
+describe('DTModule risk evidence members', () => {
+  it('are optional, and answer synchronously when implemented', () => {
+    expect(noTokenModule.getRiskEvidenceDeclaration).toBeUndefined();
+    expect(noTokenModule.validateRiskEvidence).toBeUndefined();
+    expect(riskJudge.getRiskEvidenceDeclaration!()).toEqual({ keyKinds: ['ex'], origins: ['sample'] });
+    const evidence = {
+      evidenceKey: 'ex:1',
+      kind: 'ex',
+      source: 'risk-judge-fixture',
+      label: '',
+      evidenceSentence: '',
+      anchors: [{ label: 'Model', id: 'm' }],
+      values: { weight: 2 },
+    };
+    const ctx = { op: 'link' as const, origin: null, treatment: null, stored: null };
+    expect(riskJudge.validateRiskEvidence!(evidence, ctx)).toEqual({ weight: 2, op: 'link' });
+  });
+});
