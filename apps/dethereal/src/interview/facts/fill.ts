@@ -17,7 +17,7 @@
  * longer justifies is cleared, so a retraction, a demotion, an exception, an un-carry, a deleted confirmation or a
  * changed sign-in coverage needs no trigger of its own.
  */
-import { CONCEPT_ROWS, type ConceptRow } from '../coverage-table/concept-rows.js'
+import { conceptRowsFor, type ConceptRow } from '../coverage-table/concept-rows.js'
 import { factCovers, FILLER_WORDS, normaliseFactWords, phrasesIn, statementWords } from '../coverage-table/types.js'
 import { classKey } from '../../utils/class-key.js'
 import type { ClassTemplates } from '../../utils/gates.js'
@@ -43,7 +43,8 @@ export const factFloorKey = (kind: FactKind): string | null => ROWS[kind]?.key ?
 
 /**
  * An element's concept rows: those of its class, by the class's module and name (the class cache's word over the
- * model file's). An element with no class, or a class no row names, has none.
+ * model file's), each only while the cached class declares its field, and the transit rule where the class asks it as
+ * a choice (`conceptRowsFor`). An element with no class, or a class no row names, has none.
  */
 export function conceptRowsOf(model: FactModel, cache?: Pick<ClassTemplates, 'templates' | 'modules'>): (elementId: string) => readonly ConceptRow[] {
   return (elementId) => {
@@ -54,7 +55,7 @@ export function conceptRowsOf(model: FactModel, cache?: Pick<ClassTemplates, 'te
       name: (id) => cache?.templates.get(id)?.name,
       module: (id) => cache?.modules?.get(id)?.name,
     })
-    return (key && CONCEPT_ROWS[key]) || []
+    return conceptRowsFor(key, cache?.templates.get(classId))
   }
 }
 
@@ -248,16 +249,20 @@ export function computeFills(
   /** An element of a class field's kind: a component or a flow. */
   const partKind = (el: string): 'component' | 'flow' | null => (model.components.has(el) ? 'component' : model.flows.has(el) ? 'flow' : null)
   /**
-   * The class fields a statement answers on an element: `true` where its words literally make a row's field true,
-   * `false` where they state the mechanism's absence. A statement doing both gives two candidates, so neither fills.
+   * The class fields a statement answers on an element: the row's yes value (`true`, or a class's choice) where its
+   * words literally name the mechanism, its no value (`false`, or the choice that says none) where they state the
+   * mechanism's absence. A statement doing both gives two candidates, so neither fills.
    */
-  const classFields = (el: string, kind: FactKind, words: string, absent: boolean, add1: (key: string, value: boolean) => void) => {
+  const classFields = (el: string, kind: FactKind, words: string, absent: boolean, add1: (key: string, value: FieldValue) => void) => {
     for (const row of rowsOf(el)) {
       if (row.fact?.kind !== kind) continue
-      if (factCovers(row, { kind, words })) add1(row.field, true)
-      if (absent) add1(row.field, false)
+      if (factCovers(row, { kind, words })) add1(row.field, row.yes_value)
+      if (absent) add1(row.field, row.no_value ?? false)
     }
   }
+  /** The floor key a row's fill would put "none" on, unless one of the element's class's own rows already answers it. */
+  const floorOf = (el: string, row: { key: string; on: 'process' | 'flow' | 'store' }) =>
+    rowsOf(el).some((r) => r.field === row.key) ? null : fitsRow(model, el, row.on)
 
   for (const f of filling(record)) {
     const row = ROWS[f.kind]
@@ -271,7 +276,7 @@ export function computeFills(
       const source = `fact:${f.id}`
       const kind = partKind(c.elementId)
       if (kind) classFields(c.elementId, f.kind, f.words, value === NONE, (key, v) => add({ elementId: c.elementId, kind, key, value: v, basis: 'fact', source }))
-      const floor = row && value === NONE ? fitsRow(model, c.elementId, row.on) : null
+      const floor = row && value === NONE ? floorOf(c.elementId, row) : null
       if (row && floor) add({ elementId: c.elementId, kind: floor, key: row.key, value: NONE, basis: 'fact', source })
     }
   }
@@ -291,7 +296,7 @@ export function computeFills(
       const source = `turn:${e.turn}`
       const kind = partKind(e.elementId)
       if (kind) classFields(e.elementId, f.kind, e.words, value === NONE, (key, v) => add({ elementId: e.elementId, kind, key, value: v, basis: 'person', source }))
-      const floor = row && value === NONE ? fitsRow(model, e.elementId, row.on) : null
+      const floor = row && value === NONE ? floorOf(e.elementId, row) : null
       if (row && floor) add({ elementId: e.elementId, kind: floor, key: row.key, value: NONE, basis: 'person', source })
     }
   }

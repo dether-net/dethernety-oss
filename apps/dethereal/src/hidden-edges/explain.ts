@@ -2,13 +2,20 @@
  * Contract 2's additions to the module's answer, checked as untrusted input: each candidate's explanation (its
  * parts, their facts and the reasons beside their tier, the remedies), and the envelope's rationale and limits.
  *
+ * Contract 3 is contract 2 with the answers of questions that have several: a remedy's `set` entry names the answer
+ * to give (`value`), an open condition the one that meets it (`needs`), and each part says how the credential
+ * crosses (`transport_state`). Under contract 2 each of these keys is refused, as any unknown key is. A named answer is
+ * held to its question (`answerFits`): one of the class's choices where the run read its schema, never a boolean
+ * spelled out, and for a remedy never an answer that protects nothing.
+ *
  * A candidate whose explanation fails any check is dropped; a malformed `mode` or `limits` refuses the answer; a
  * bad rationale entry is dropped and the answer stands. Every id must name an element this run read, every
  * vocabulary is closed, every list keeps its cap, and every text the module wrote goes through `shown()`.
  */
 import type { ExposureState } from '../triage/exposures.js'
 import { shown } from '../triage/text.js'
-import { ATTACK_ID, KINDS, PLATFORM_ID, ROW_ID, TIERS, type Tier } from './contract.js'
+import { choicesOf } from '../utils/lints.js'
+import { ATTACK_ID, KIND_FIELDS, KINDS, PLATFORM_ID, ROW_ID, TIERS, type Tier } from './contract.js'
 import type { LocalModel } from './local.js'
 
 export const ROLES = ['target', 'source', 'capture', 'credential'] as const
@@ -23,15 +30,19 @@ export const REMEDY_OUTCOMES = ['removes', 'lowers_to:low', 'lowers_to:medium', 
 
 export const EXPLAIN_LIMITS = { parts: 3, facts: 12, at: 8, value: 64, remedies: 5, set: 8, classes: 8, rationale: 200, rationaleChars: 500, gates: 24 } as const
 
-export interface ExplainFact { at: string[]; value: boolean | number | string | null; effect: (typeof FACT_EFFECTS)[number]; gate?: number }
+/** `needs` (contract 3): on an open condition about a question with several answers, the answer that meets it. */
+export interface ExplainFact { at: string[]; value: boolean | number | string | null; effect: (typeof FACT_EFFECTS)[number]; gate?: number; needs?: string }
 export interface Basis { confirmed: boolean; gates: number; gates_stated: number; raises: number; lowers: number; high_reachable: boolean; caps: string[] }
 export interface ExplainPart {
   row: string; role: string; relation: string; exposure: string; anchor: string; matched: string[]; path: string; foothold: string; reached: string
   anchored_end: string | null; shared: string | null; flow: string | null; item: string | null; low: string | null; tier: Tier; basis: Basis
   facts: ExplainFact[]; facts_total: number
+  /** Contract 3: how the credential crosses a capture part's flow, as the module reads the flow's answers; null on any other part */
+  transport_state?: string | null
 }
+/** `value` (contract 3): the answer to give, where it is not simply true. */
 export type Remedy =
-  | { set: Array<{ at: string }>; outcome: (typeof REMEDY_OUTCOMES)[number]; clears_finding?: string }
+  | { set: Array<{ at: string; value?: string }>; outcome: (typeof REMEDY_OUTCOMES)[number]; clears_finding?: string }
   | { control_classes: string[]; attributes_true: string[]; item_classes: string[]; on: string; outcome: (typeof REMEDY_OUTCOMES)[number] }
 export type Explain =
   | { parts: ExplainPart[]; parts_total: number; crown_jewel: { source: boolean; target: boolean }; remedies: Remedy[] | null; remedies_total: number }
@@ -55,6 +66,8 @@ export interface ExplainContext {
   isConfirmed: (e: ExposureState) => boolean
   /** Whether an exposure is disposed for hidden edges */
   isDisposed: (e: ExposureState) => boolean
+  /** The contract the answer is in: 3 may name answers (`needs`, a remedy's `value`, a part's `transport_state`); 2 by default */
+  contract?: 2 | 3
 }
 export interface ExplainedCandidate { id: string; source: string; target: string; rows: string[]; technique_ids: string[]; exposure_ids: string[]; exposure_total: number; tier: Tier; kg_lowered: boolean }
 
@@ -70,6 +83,35 @@ const ATTRIBUTE = /^[A-Za-z0-9_.-]{1,128}$/
 /** A printable string: no control, format or separator characters. */
 const PRINTABLE = /^[^\p{Cc}\p{Cf}\p{Co}\p{Zl}\p{Zp}\p{Cs}]*$/u
 const PRINTABLE_ASCII = /^[\x20-\x7E]+$/
+/** An answer a class's question offers, as contract 3 names one: a choice's value, never free text. */
+const ANSWER = /^[A-Za-z0-9_.-]{1,64}$/
+/** The boolean transport attributes the module reads on a flow of a class that asks the older questions. */
+export const TRANSPORT_ATTRS: ReadonlySet<string> = new Set(['flow_tls_encrypted', 'encryption_in_transit_enabled', 'tls_only_transport', 'service_to_service_mtls_enforced'])
+/** Answers that protect nothing: never the answer a remedy gives. */
+const UNPROTECTED_ANSWERS: ReadonlySet<string> = new Set(['none', 'optional'])
+
+/**
+ * Whether a named answer fits the question it answers. A boolean question is answered true or false, which the
+ * explanation says without a named answer; so is each transport boolean. Where the run read the element's class, the
+ * answer is one of its choices. A remedy's answer is never one that protects nothing (`none`, `optional`). The answer
+ * an open condition needs is the one that meets it, the unprotected one, so `needs` may be such an answer.
+ */
+function answerFits(at: string, answer: unknown, ctx: ExplainContext, role: 'remedy' | 'needs'): boolean {
+  if (typeof answer !== 'string' || !ANSWER.test(answer)) return false
+  const m = /^attributes:([A-Za-z0-9_-]{1,128})#([A-Za-z0-9_.-]{1,128})$/.exec(at)
+  if (!m) return false
+  const [, el, attr] = m as unknown as [string, string, string]
+  const word = answer.toLowerCase()
+  if (TRANSPORT_ATTRS.has(attr) || word === 'true' || word === 'false') return false
+  if (role === 'remedy' && UNPROTECTED_ANSWERS.has(word)) return false
+  const schema = ctx.local.fieldSchemas?.get(el)?.[attr]
+  if (schema === undefined) return true
+  if ((schema as { type?: unknown } | null)?.type === 'boolean') return false
+  const choices = choicesOf(schema)
+  return choices === null || choices.includes(answer)
+}
+/** How a credential crosses a capture part's flow, as the capture class's schema allows it. */
+const TRANSPORT_STATES = KIND_FIELDS['credential-capture']!.transport_state!
 
 /** Whether an id names an element this run read: a component, a boundary, a flow or a data item. */
 const isElement = (local: LocalModel, id: string) => local.components.has(id) || local.boundaries.has(id) || local.flows.has(id) || local.dataItems.has(id)
@@ -90,7 +132,8 @@ const ATTRIBUTE_EFFECTS: ReadonlySet<string> = new Set(['meets_gate', 'gate_unan
 
 function factOf(v: unknown, c: ExplainedCandidate, ctx: ExplainContext, primary: boolean, gates: number): ExplainFact | null {
   const f = obj(v)
-  if (!f || !exactKeys(f, ['at', 'value', 'effect'], ['gate'])) return null
+  const three = ctx.contract === 3
+  if (!f || !exactKeys(f, ['at', 'value', 'effect'], three ? ['gate', 'needs'] : ['gate'])) return null
   if (!Array.isArray(f.at) || f.at.length < 1 || f.at.length > EXPLAIN_LIMITS.at || !f.at.every((l) => locatorOk(l, ctx))) return null
   if (!oneOf(FACT_EFFECTS, f.effect)) return null
   if (own(f, 'gate') && !isInt(f.gate, 0, gates - 1)) return null
@@ -114,7 +157,9 @@ function factOf(v: unknown, c: ExplainedCandidate, ctx: ExplainContext, primary:
   else if (typeof f.value === 'number' && Number.isFinite(f.value)) value = f.value
   else if (typeof f.value === 'string' && [...f.value].length <= EXPLAIN_LIMITS.value && PRINTABLE.test(f.value)) value = shown(f.value)
   else return null
-  return { at: [...at], value, effect: f.effect, ...(own(f, 'gate') ? { gate: f.gate as number } : {}) }
+  // the answer an open condition needs: for one attribute's open condition only
+  if (own(f, 'needs') && !(f.effect === 'gate_unanswered' && single && answerFits(at[0]!, f.needs, ctx, 'needs'))) return null
+  return { at: [...at], value, effect: f.effect, ...(own(f, 'gate') ? { gate: f.gate as number } : {}), ...(own(f, 'needs') ? { needs: f.needs as string } : {}) }
 }
 
 function basisOf(v: unknown): Basis | null {
@@ -130,8 +175,11 @@ const TIER_RANK: Record<Tier, number> = { low: 0, medium: 1, high: 2 }
 
 function partOf(v: unknown, c: ExplainedCandidate, ctx: ExplainContext, primary: boolean): ExplainPart | null {
   const p = obj(v)
+  const three = ctx.contract === 3
   const keys = ['row', 'role', 'relation', 'exposure', 'anchor', 'matched', 'path', 'foothold', 'reached', 'anchored_end', 'shared', 'flow', 'item', 'low', 'tier', 'basis', 'facts', 'facts_total']
-  if (!p || !exactKeys(p, keys)) return null
+  if (!p || !exactKeys(p, three ? [...keys, 'transport_state'] : keys)) return null
+  // only the module's capture pairs set it, and no other key marks a capture: checked by value only
+  if (three && p.transport_state !== null && !oneOf(TRANSPORT_STATES, p.transport_state)) return null
   if (typeof p.row !== 'string' || !ROW_ID.test(p.row) || !c.rows.includes(p.row) || !oneOf(ROLES, p.role) || !oneOf(RELATIONS, p.relation)) return null
   // the finding the part rests on: of this run's read, not disposed and not on an inferred edge; one of the
   // candidate's own when its list was not cut
@@ -169,6 +217,7 @@ function partOf(v: unknown, c: ExplainedCandidate, ctx: ExplainContext, primary:
     row: p.row, role: p.role, relation: p.relation, exposure: p.exposure, anchor: p.anchor as string, matched: [...p.matched], path: p.path,
     foothold: c.source, reached: c.target, anchored_end: p.anchored_end as string | null, shared: p.shared as string | null, flow: p.flow as string | null,
     item: p.item as string | null, low: p.low as string | null, tier: p.tier, basis, facts: facts as ExplainFact[], facts_total: p.facts_total,
+    ...(three ? { transport_state: p.transport_state as string | null } : {}),
   }
 }
 
@@ -181,13 +230,18 @@ function remedyOf(v: unknown, partsRank: number, ctx: ExplainContext): Remedy | 
     if (!exactKeys(r, ['set', 'outcome'], ['clears_finding'])) return null
     if (!Array.isArray(r.set) || r.set.length < 1 || r.set.length > EXPLAIN_LIMITS.set) return null
     const set = r.set.map((x) => obj(x))
-    if (!set.every((x) => x && exactKeys(x, ['at']) && typeof x.at === 'string' && x.at.startsWith('attributes:') && locatorOk(x.at, ctx))) return null
+    // contract 3: an entry may name the answer to give, a choice's value
+    const valueOk = (x: Record<string, unknown>) => !own(x, 'value') || (typeof x.at === 'string' && answerFits(x.at, x.value, ctx, 'remedy'))
+    if (!set.every((x) => x && exactKeys(x, ['at'], ctx.contract === 3 ? ['value'] : []) && valueOk(x) && typeof x.at === 'string' && x.at.startsWith('attributes:') && locatorOk(x.at, ctx))) return null
     // one change on one element: every attribute on it, and the finding it clears sits on it
     const elements = new Set(set.map((x) => (x!.at as string).slice('attributes:'.length).split('#')[0]))
     if (elements.size !== 1) return null
     const [el] = elements
     if (own(r, 'clears_finding') && !(typeof r.clears_finding === 'string' && ctx.exposures.get(r.clears_finding)?.element_id === el)) return null
-    return { set: set.map((x) => ({ at: x!.at as string })), outcome: r.outcome, ...(own(r, 'clears_finding') ? { clears_finding: r.clears_finding as string } : {}) }
+    return {
+      set: set.map((x) => ({ at: x!.at as string, ...(own(x!, 'value') ? { value: x!.value as string } : {}) })),
+      outcome: r.outcome, ...(own(r, 'clears_finding') ? { clears_finding: r.clears_finding as string } : {}),
+    }
   }
   if (!exactKeys(r, ['control_classes', 'attributes_true', 'item_classes', 'on', 'outcome'])) return null
   if (!strList(r.control_classes, CLASS_NAME, 1, EXPLAIN_LIMITS.classes) || !strList(r.attributes_true, ATTRIBUTE, 0, EXPLAIN_LIMITS.classes) || !strList(r.item_classes, CLASS_NAME, 0, EXPLAIN_LIMITS.classes)) return null

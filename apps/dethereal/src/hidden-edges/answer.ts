@@ -11,7 +11,7 @@
 import type { ExposureState, Lifecycle } from '../triage/exposures.js'
 import {
   ATTACK_ID, BASE_FIELDS, CANDIDATE_ID, CAPABILITIES, CONTRACT, KG_ABSENT_REASONS, KINDS, PLATFORM_ID, PRIVILEGES, REFUSAL_CODES, RESERVED_FIELDS, ROW_ID, SHA256_HEX,
-  TIERS, VERSION, candidateId, type BaseValues, type Regime, type Tier,
+  TIERS, VERSION, candidateId, type BaseValues, type Contract, type Regime, type Tier,
 } from './contract.js'
 import { explainOf, limitsOf, rationaleOf, type Explain, type Limits } from './explain.js'
 import type { LocalModel } from './local.js'
@@ -62,8 +62,8 @@ export interface AnswerHeader {
   table_hash: string
   regime: Regime
   /** The contract the answer is in */
-  contract: 1 | 2
-  /** Contract 2: the rules' rationale, row by row, and the limits the caps set */
+  contract: Contract
+  /** Contract 2 and 3: the rules' rationale, row by row, and the limits the caps set */
   rationale?: Record<string, string>
   limits?: Limits
 }
@@ -115,9 +115,9 @@ const FIELD_VALUE = /^[a-z0-9_-]{1,64}$/
 /**
  * Parse and check the module's answer against the run's context, in the contract asked for. A refusal is read
  * first, when it is in contract 1 or the contract asked (a module that cannot parse the options refuses in 1);
- * any other answer must be in the contract asked.
+ * any other answer must be in the contract asked. Contract 3's envelope is contract 2's; only the explanations differ.
  */
-export function validateAnswer(raw: string, ctx: ValidationContext, asked: 1 | 2 = CONTRACT): AnswerResult {
+export function validateAnswer(raw: string, ctx: ValidationContext, asked: Contract = CONTRACT): AnswerResult {
   const refuse = (code: string, detail: string): AnswerResult => ({ status: 'refused', code, detail })
   let parsed: unknown
   try {
@@ -132,9 +132,9 @@ export function validateAnswer(raw: string, ctx: ValidationContext, asked: 1 | 2
     return r && oneOf(REFUSAL_CODES, r.code) ? refuse(`module_${r.code as string}`, 'the module refused the call') : refuse('answer_invalid', 'the refusal is malformed')
   }
   if (a.contract !== asked) return refuse('contract_mismatch', `the answer is not contract ${asked}: update Dethereal or the platform`)
-  if (!exactKeys(a, asked === 2 ? ANSWER_KEYS_2 : ANSWER_KEYS)) return refuse('answer_invalid', 'the answer has missing or unknown keys')
+  if (!exactKeys(a, asked !== 1 ? ANSWER_KEYS_2 : ANSWER_KEYS)) return refuse('answer_invalid', 'the answer has missing or unknown keys')
   let extended: Pick<AnswerHeader, 'rationale' | 'limits'> = {}
-  if (asked === 2) {
+  if (asked !== 1) {
     // the envelope's additions: a malformed one refuses the answer; a bad rationale entry is only dropped
     const limits = limitsOf(a.limits)
     const rationale = rationaleOf(a.rationale)
@@ -188,8 +188,8 @@ export function validateAnswer(raw: string, ctx: ValidationContext, asked: 1 | 2
 }
 
 /** One candidate checked, or null when it is dropped. */
-function checkCandidate(c: Record<string, unknown>, ctx: ValidationContext, asked: 1 | 2): Candidate | null {
-  if (!exactKeys(c, asked === 2 ? [...CANDIDATE_KEYS, 'explain'] : CANDIDATE_KEYS, ['kg'])) return null
+function checkCandidate(c: Record<string, unknown>, ctx: ValidationContext, asked: Contract): Candidate | null {
+  if (!exactKeys(c, asked !== 1 ? [...CANDIDATE_KEYS, 'explain'] : CANDIDATE_KEYS, ['kg'])) return null
   const { id, kind, source, target } = c
   if (typeof id !== 'string' || !CANDIDATE_ID.test(id) || typeof kind !== 'string' || !KINDS.has(kind)) return null
   if (typeof source !== 'string' || !PLATFORM_ID.test(source) || typeof target !== 'string' || !PLATFORM_ID.test(target)) return null
@@ -227,13 +227,13 @@ function checkCandidate(c: Record<string, unknown>, ctx: ValidationContext, aske
   const onHiddenEdgeFlow = (flowId: string, e?: ExposureState) => ctx.classes.has(ctx.local.flows.get(flowId)?.classId ?? e?.element_class?.id ?? '')
   if (exposures.some((e) => e!.element_kind === 'dataFlow' && onHiddenEdgeFlow(e!.element_id, e))) return null
   let explain: Explain | undefined
-  if (asked === 2) {
+  if (asked !== 1) {
     const x = explainOf(
       c.explain,
       { id, source, target, rows: c.rows, technique_ids: c.technique_ids, exposure_ids: c.exposure_ids, exposure_total: totals.exposure_ids as number, tier: c.tier as Tier, kg_lowered: c.kg === 'lowered' },
       {
         local: ctx.local, exposures: ctx.exposures, isHiddenEdgeFlow: (f, e) => onHiddenEdgeFlow(f, e), isDisposed: (e) => edgeLifecycle(e) === 'disposed',
-        isConfirmed: (e) => edgeLifecycle(e) === 'confirmed',
+        isConfirmed: (e) => edgeLifecycle(e) === 'confirmed', contract: asked,
       },
     )
     if (!x) return null

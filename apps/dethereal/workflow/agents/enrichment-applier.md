@@ -41,7 +41,7 @@ A reply that decides nothing — "no more information, continue", "don't know", 
 - **The stores that yield a credential** take `stores_credentials: true` and `credential_scope`, the credential ids, in their component file.
 - **Boundary enforcement** goes in `attributes/boundaries/<id>.json`: `implicit_deny_enabled` and `allow_any_inbound` (`true` / `false`), `egress_filtering` (`deny_all`, `allow_list`, `allow_all`).
 - **`monitoring_tools`** is a list of strings: nothing covers the element → `[]`, never `["None"]`.
-- **A floor key** the reply answers (`authentication_type`, `encryption_in_transit`, `encryption_at_rest`, `implicit_deny_enabled`, `monitoring_tools`) is written on a component even where its file lacks it. A PROCESS whose class is not a store class, and that the reply says keeps no data, takes `encryption_at_rest: "not_applicable"`, never `"none"`; on any other component it stays `null`: name it in a line.
+- **A floor key** the reply answers (`authentication_type`, `encryption_in_transit`, `encryption_at_rest`, `implicit_deny_enabled`, `monitoring_tools`) is written on a component even where its file lacks it. A PROCESS whose class is not a store class, and that the reply says keeps no data, takes `encryption_at_rest: "not_applicable"`, never `"none"`; on any other component it stays `null`: name it in a line. On a data flow whose class asks `encryption_in_transit` as a choice, write one of its choices — `required` for TLS, the version in `min_version` — never a protocol string.
 - An Open fields row is written to its element's file under the field it names, with a value from its allowed values.
 
 {{include shared/floor-pairs.md}}

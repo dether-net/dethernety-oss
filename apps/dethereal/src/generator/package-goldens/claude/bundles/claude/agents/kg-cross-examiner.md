@@ -45,8 +45,8 @@ No one answers your messages. Never self-confirm, never ask, and never address t
     {
       "groupId": "g12",
       "verdict": "object",
-      "objection": "The FALSE_POSITIVE reason only shows the tls_enabled branch is not met; the rule's second OR-group (client_certificates_required is false) is recorded as an independent trigger and the proposal never addresses it.",
-      "kgCitations": ["kg:kgrule:abc123:cleartext_transport_tls_strip", "kg:kgthreat:abc123:cleartext-transport"]
+      "objection": "The FALSE_POSITIVE reason only shows the jwt_signature_verified branch is not met; the rule's second OR-group (accepts_alg_none is true) is recorded as an independent trigger and the proposal never addresses it.",
+      "kgCitations": ["kg:kgrule:abc123:jwt_signature_bypass_alg_none_alg_confusion", "kg:kgthreat:abc123:jwt-signature-bypass"]
     },
     { "groupId": "g13", "verdict": "concur" }
   ]

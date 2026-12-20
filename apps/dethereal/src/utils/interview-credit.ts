@@ -8,9 +8,10 @@
  * Read by the quality score and the surface report's inferred coverage; a model without an interview record keeps the
  * floor-key reading.
  */
-import { CONCEPT_ROWS, CONCEPTS, type Concept } from '../interview/coverage-table/concept-rows.js'
+import { conceptRowsFor, CONCEPTS, TRANSIT_CHOICE_ROW, type Concept, type RowTemplate } from '../interview/coverage-table/concept-rows.js'
 import type { InterviewRecord } from '../interview/record/schema.js'
 import { holds } from '../interview/util.js'
+import { connectionClaim } from './lints.js'
 import type { ModuleRef } from './manifest-modules.js'
 
 /** An element as its class names it: the class id and the class's name, as the model files hold them. */
@@ -30,18 +31,24 @@ export interface ConceptCredit {
  * the secure value itself (by value or by hash, not quarantined) and the model still holds it. Anything else credits
  * nothing: an edit in the editor that took it back; a hand edit of the file to the secure value over a recorded other
  * value or a cleared one; and an editor edit to it (marked `edited`, the record holding the interview's value).
+ *
+ * `templates`: the cached classes by id. A row counts only while its class declares the field, and the transit rule
+ * reads the class's schema (`conceptRowsFor`); its `required` credits only where the whole connection affirms, not
+ * where it accepts null or anonymous ciphers the class asks about.
  */
 export function conceptCredit(
   record: InterviewRecord,
   modules: ReadonlyMap<string, ModuleRef> | undefined,
   current: (el: ClassedElement) => Record<string, unknown>,
+  templates?: ReadonlyMap<string, RowTemplate>,
 ): ConceptCredit {
   const fold = (s: string) => s.toLowerCase()
   const values = new Map(Object.entries(record.values ?? {}).map(([id, fields]) => [fold(id), fields]))
   const rowsOf = (el: ClassedElement) => {
     const classId = el.classData?.id
     const module = classId ? modules?.get(classId)?.name : undefined
-    return module && el.classData?.name ? CONCEPT_ROWS[`${module}/${el.classData.name}`] ?? [] : []
+    const template = classId ? templates?.get(classId) : undefined
+    return conceptRowsFor(module && el.classData?.name ? `${module}/${el.classData.name}` : null, template)
   }
   return {
     credited(el) {
@@ -50,7 +57,9 @@ export function conceptCredit(
       const out = new Set<Concept>()
       for (const row of rowsOf(el)) {
         const v = held[row.field]
-        if (v && !v.quarantined && holds(row.yes_value, v) && Object.hasOwn(now, row.field) && now[row.field] === row.yes_value) out.add(row.concept)
+        if (!v || v.quarantined || !holds(row.yes_value, v) || !Object.hasOwn(now, row.field) || now[row.field] !== row.yes_value) continue
+        if (row === TRANSIT_CHOICE_ROW && connectionClaim(now) !== 'affirms') continue
+        out.add(row.concept)
       }
       return out
     },
@@ -69,10 +78,11 @@ export function recordCredit(
   modules: ReadonlyMap<string, ModuleRef> | undefined,
   attributes: { components?: Record<string, unknown>; dataFlows?: Record<string, unknown> },
   valuesOf: (raw: unknown) => Record<string, unknown>,
+  templates?: ReadonlyMap<string, RowTemplate>,
 ): ConceptCredit | null {
   if (!interview) return null
   if ('unavailable' in interview) return NO_CREDIT
-  return conceptCredit(interview.record, modules, (el) => valuesOf(attributes.components?.[el.id] ?? attributes.dataFlows?.[el.id]))
+  return conceptCredit(interview.record, modules, (el) => valuesOf(attributes.components?.[el.id] ?? attributes.dataFlows?.[el.id]), templates)
 }
 
 /**

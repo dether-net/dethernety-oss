@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "harness": "claude",
   "version": "<VERSION>",
-  "generatedFrom": "b7a0926571c3b5354518acafc7fb043d24278e4b80d8ba1f026721c0c4006678",
-  "contentHash": "c58b7a6bd43e8a3cf0fef943611ce1c39878a700fc9623a6f5df2da0eedd71a7",
+  "generatedFrom": "1f8fe5e952622ef8a4e87220aefb2d247bd22c26f63ab3802849016861559c17",
+  "contentHash": "491924b3c1ce6fc26f44d740933bdf2d9b50b0eb769f56267f2470f220746411",
   "files": [
     {
       "path": ".claude-plugin/plugin.json",
@@ -15,7 +15,7 @@
     },
     {
       "path": "bundles/claude/agents/enrichment-applier.md",
-      "sha256": "5d34cd19b74fe134455cd13e813f83e41e4685c313d5a9a257391c6f90a714b4"
+      "sha256": "fb24c177bc4abaacdabcb19e4b1bf7634035402774834e53f62b8cbd0cfee51d"
     },
     {
       "path": "bundles/claude/agents/hidden-edge-analyst.md",
@@ -31,7 +31,7 @@
     },
     {
       "path": "bundles/claude/agents/kg-cross-examiner.md",
-      "sha256": "7e9fea68c1e5c252ceb7ebb6ac3012f0cbec6024ee65732d083abedba7539445"
+      "sha256": "a06d498918dda060c5769bf370cb955ecea2f2a06db1b23f66a250ca4dfef918"
     },
     {
       "path": "bundles/claude/agents/model-reviewer.md",
@@ -39,7 +39,7 @@
     },
     {
       "path": "bundles/claude/agents/security-enricher.md",
-      "sha256": "7d2566ada89638311b2f2d67ca3fd19b666498658775c896ac62aebc25be1cca"
+      "sha256": "7f2df125929c8f8c9887e734e598cfe05d0ccab0dbcb2a3d76ecea3326afe733"
     },
     {
       "path": "bundles/claude/agents/threat-modeler.md",
@@ -175,7 +175,7 @@
     },
     {
       "path": "bundles/claude/skills/enrich-controls/enrichment-invariants.md",
-      "sha256": "3e19e18d3bd0a4036c53c6f00333e752a1d9ed64ab5cbb2a6603c3c046006141"
+      "sha256": "2fe99e5941a3ac183bfc9c21602177b1ef64867ab97ac28f2546c7f6e3efe762"
     },
     {
       "path": "bundles/claude/skills/enrich-controls/relay.md",
@@ -187,7 +187,7 @@
     },
     {
       "path": "bundles/claude/skills/enrich/SKILL.md",
-      "sha256": "55b6c6911e888914e2d9f7c4cf2a48715033a4becb0706584b5561ddfe621ed3"
+      "sha256": "aaaef58906fce845d75181e2575d9b022eb183cfc5ab60ea8f993f696b744063"
     },
     {
       "path": "bundles/claude/skills/enrich/enrich-skill-asks.md",
@@ -199,7 +199,7 @@
     },
     {
       "path": "bundles/claude/skills/enrich/enrichment-protocol.md",
-      "sha256": "4444ddb5098fd304848376716a0a6982f735d8857056552081b07ca3c6248ad8"
+      "sha256": "a64ef6a86c68bc2b1cc1eb0c22408d393e058505cc2c2f5a21d3f7a60750ac1b"
     },
     {
       "path": "bundles/claude/skills/enrich/relay.md",
@@ -215,7 +215,7 @@
     },
     {
       "path": "bundles/claude/skills/hidden-edges/SKILL.md",
-      "sha256": "f741a67a891380875de93cd4c8ebe2e5426e17af66fc65671fa52a7d6fbaf2ce"
+      "sha256": "c7495dc528163150df52d8b84b8044e88f249f2650db8d5c330462ff0669f99d"
     },
     {
       "path": "bundles/claude/skills/hidden-edges/hidden-edges-publish.md",

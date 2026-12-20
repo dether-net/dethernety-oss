@@ -309,6 +309,33 @@ describe('an exception\'s value', () => {
   })
 })
 
+describe('a flow class that asks the transit question as a choice', () => {
+  const apiCall = cls('API Call', 'Application Traffic').id
+  const cacheWith = (fields: string[], schema: Record<string, unknown>) => ({
+    templates: new Map([[apiCall, { name: 'API Call', fields, schema }]]),
+    modules: new Map([[apiCall, { id: 'm', name: 'dethernety-general' }]]),
+  })
+  const asChoice = cacheWith(['encryption_in_transit', 'mutual_tls'], { encryption_in_transit: { type: 'string', enum: ['none', 'optional', 'required', 'unknown'] } })
+  const transit = (words: string) => fact({ kind: 'transit', words, user_groups: undefined, enforcing_place: undefined, confirmed: [{ elementId: 'f4', how: 'bulk' }] })
+  const fills = (words: string, cache?: ReturnType<typeof cacheWith>) => [...computeFills(recordWith([transit(words)]), model, none, undefined, conceptRowsOf(model, cache)).values()]
+
+  it('writes the class\'s choice: "required" for only over TLS', () => {
+    expect(fills('only over TLS', asChoice)).toEqual([{ elementId: 'f4', kind: 'flow', key: 'encryption_in_transit', value: 'required', basis: 'fact', source: 'fact:f_1' }] satisfies Fill[])
+  })
+
+  it('writes "none" once for no TLS: the floor fill steps aside, so the two never stand off', () => {
+    expect(fills('no TLS', asChoice)).toEqual([{ elementId: 'f4', kind: 'flow', key: 'encryption_in_transit', value: 'none', basis: 'fact', source: 'fact:f_1' }] satisfies Fill[])
+  })
+
+  it('fills no field the class no longer asks', () => {
+    expect(fills('only over TLS', cacheWith(['mutual_tls'], {}))).toEqual([])
+  })
+
+  it('fills the older class\'s boolean as before', () => {
+    expect(fills('only over TLS')).toEqual([{ elementId: 'f4', kind: 'flow', key: 'flow_tls_encrypted', value: true, basis: 'fact', source: 'fact:f_1' }] satisfies Fill[])
+  })
+})
+
 describe('what the review found', () => {
   const kms = fact({ kind: 'at_rest', words: 'encrypted with KMS', user_groups: undefined, enforcing_place: undefined, confirmed: [{ elementId: 'db', how: 'bulk' }] })
 

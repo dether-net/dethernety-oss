@@ -1,7 +1,8 @@
 /**
  * Contract 2 as Dethereal checks it: the module's real answers on its fixed models pass whole, in both contracts;
  * refusals are read before the contract; and each rule of the extended answer drops the candidate (or refuses the
- * answer, for the envelope) when one input breaks it.
+ * answer, for the envelope) when one input breaks it. Contract 3's keys are checked on a contract-2 answer lifted to
+ * 3, and refused under 2.
  */
 import { describe, expect, it } from 'vitest'
 import path from 'node:path'
@@ -279,5 +280,98 @@ describe('each rule of the extended answer', () => {
       expect(Object.keys(r.header.rationale ?? {}).length).toBeGreaterThan(0)
       expect(r.dropped).toBe(0)
     }
+  })
+})
+
+describe('contract 3: the answers of questions that have several', () => {
+  /** A fixed model's contract-2 answer lifted to 3 (each part says how its credential crosses, here nothing), with one change, checked in the contract given. */
+  async function lifted(change: (c: any) => void, asked: 2 | 3 = 3, read?: (ctx: any) => void) {
+    const { answer, ctx } = await fixed('segment', 2)
+    read?.(ctx)
+    const a = JSON.parse(JSON.stringify(answer))
+    if (asked === 3) {
+      a.contract = 3
+      for (const x of a.candidates) for (const p of x.explain.parts ?? []) p.transport_state = null
+    }
+    const c = a.candidates.find((x: any) => x.source === 'A' && x.target === 'B')
+    change(c)
+    return { r: validateAnswer(JSON.stringify(a), ctx, asked), total: a.candidates.length, id: c.id }
+  }
+  const part = (c: any) => c.explain.parts[0]
+  const needsFact = { at: ['attributes:SEG#encryption_in_transit'], value: null, effect: 'gate_unanswered', needs: 'required' }
+  const valueRemedy = { set: [{ at: 'attributes:SEG#encryption_in_transit', value: 'required' }], outcome: 'removes' }
+
+  it('takes a lifted answer whole, and keeps what each new key says', async () => {
+    const plain = await lifted(() => {})
+    expect(plain.r.status === 'ok' && [plain.r.dropped, plain.r.header.contract]).toEqual([0, 3])
+    const { r, id } = await lifted((c) => {
+      part(c).transport_state = 'cleartext'
+      part(c).facts[0] = needsFact
+      c.explain.remedies[0] = valueRemedy
+    })
+    expect(r.status === 'ok' && r.dropped).toBe(0)
+    const kept = r.status === 'ok' ? r.candidates.find((x) => x.id === id) : undefined
+    const x = kept?.explain && 'parts' in kept.explain ? kept.explain : null
+    expect(x?.parts[0]!.transport_state).toBe('cleartext')
+    expect(x?.parts[0]!.facts[0]).toEqual(needsFact)
+    expect(x?.remedies?.[0]).toEqual(valueRemedy)
+  })
+
+  it('holds an answer to the class’s own choices where the run read its schema, and never takes one that protects nothing as a remedy', async () => {
+    const drops = async (why: string, change: (c: any) => void, read?: (ctx: any) => void) => {
+      const { r, total } = await lifted(change, 3, read)
+      expect(r.status, why).toBe('ok')
+      if (r.status === 'ok') expect([why, r.dropped, r.candidates.length]).toEqual([why, 1, total - 1])
+    }
+    const keeps = async (why: string, change: (c: any) => void, read?: (ctx: any) => void) => {
+      const { r } = await lifted(change, 3, read)
+      expect(r.status === 'ok' && r.dropped, why).toBe(0)
+    }
+    const remedy = (attr: string, value: string) => (c: any) => (c.explain.remedies[0] = { set: [{ at: `attributes:SEG#${attr}`, value }], outcome: 'removes' })
+    const needs = (attr: string, value: string) => (c: any) => (part(c).facts[0] = { ...needsFact, at: [`attributes:SEG#${attr}`], needs: value })
+    // the run read SEG's class: it asks the transit question as a choice
+    const schema = (ctx: any) => { ctx.local.fieldSchemas = new Map([['SEG', { encryption_in_transit: { type: 'string', enum: ['none', 'optional', 'required', 'unknown'] }, hardened: { type: 'boolean' } }]]) }
+    // a remedy that would leave the connection unprotected, or turn a boolean off
+    await drops('a remedy of false on a transport boolean', remedy('flow_tls_encrypted', 'false'))
+    await drops('any value on a transport boolean', remedy('tls_only_transport', 'yes'))
+    await drops('a remedy of true or false spelled out', remedy('encryption_in_transit', 'true'))
+    await drops('a remedy of none', remedy('encryption_in_transit', 'none'))
+    await drops('a remedy of optional', remedy('encryption_in_transit', 'optional'))
+    await drops('a remedy of none, the schema read', remedy('encryption_in_transit', 'none'), schema)
+    await drops('a remedy that is not one of the choices', remedy('encryption_in_transit', 'tls13'), schema)
+    await drops('a remedy value on a boolean field', remedy('hardened', 'on'), schema)
+    await keeps('a remedy of required', remedy('encryption_in_transit', 'required'), schema)
+    // the answer an open condition needs is the one that meets it, the unprotected one: a choice of the class
+    await keeps('needs none: what meets the condition', needs('encryption_in_transit', 'none'), schema)
+    await keeps('needs optional, no schema read', needs('encryption_in_transit', 'optional'))
+    await drops('needs that is not one of the choices', needs('encryption_in_transit', 'cleartext'), schema)
+    await drops('needs on a transport boolean', needs('flow_tls_encrypted', 'none'))
+    await drops('needs spelled as a boolean', needs('encryption_in_transit', 'false'))
+  })
+
+  it('drops a candidate whose new keys break their grammar', async () => {
+    const drops = async (why: string, change: (c: any) => void, asked: 2 | 3 = 3) => {
+      const { r, total } = await lifted(change, asked)
+      expect(r.status, why).toBe('ok')
+      if (r.status === 'ok') expect([why, r.dropped, r.candidates.length]).toEqual([why, 1, total - 1])
+    }
+    await drops('a part without its transport', (c) => delete part(c).transport_state)
+    await drops('an unknown transport', (c) => (part(c).transport_state = 'quantum'))
+    await drops('an answer needed that is free text', (c) => (part(c).facts[0] = { ...needsFact, needs: 'one of two' }))
+    await drops('an answer needed on a met condition', (c) => (part(c).facts[0] = { ...needsFact, effect: 'meets_gate' }))
+    await drops('an answer needed for a group', (c) => (part(c).facts[0] = { ...needsFact, at: ['attributes:SEG#a', 'attributes:SEG#b'] }))
+    await drops('an answer to give that is no string', (c) => (c.explain.remedies[0] = { ...valueRemedy, set: [{ at: valueRemedy.set[0]!.at, value: true }] }))
+    await drops('an answer to give that is free text', (c) => (c.explain.remedies[0] = { ...valueRemedy, set: [{ at: valueRemedy.set[0]!.at, value: 'two words' }] }))
+    // under contract 2, every new key is an unknown one
+    await drops('a transport under 2', (c) => (part(c).transport_state = 'cleartext'), 2)
+    await drops('an answer needed under 2', (c) => (part(c).facts[0] = needsFact), 2)
+    await drops('an answer to give under 2', (c) => (c.explain.remedies[0] = valueRemedy), 2)
+  })
+
+  it('refuses an answer in contract 2 where 3 was asked, and reads its refusal in 1', async () => {
+    const { answer, ctx } = await fixed('segment', 2)
+    expect(validateAnswer(JSON.stringify(answer), ctx, 3)).toMatchObject({ status: 'refused', code: 'contract_mismatch' })
+    const refusal = JSON.stringify({ contract: 1, module: 'dethernety-hidden-edges', version: '0.2.0', refusal: { code: 'options_invalid' } })
+    expect(validateAnswer(refusal, ctx, 3)).toMatchObject({ status: 'refused', code: 'module_options_invalid' })
   })
 })

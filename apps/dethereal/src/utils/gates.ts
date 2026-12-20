@@ -49,6 +49,8 @@ import { getProjectRoot, resolveProjectRoot } from './project-root.js'
 // =============================================================================
 
 import { TRANSIT_ALIASES, transitAliasesOnly,
+  choicesOf,
+  notAChoice,
   declaresNoAuthentication,
   isNotApplicable,
   ELEMENT_ID,
@@ -170,9 +172,28 @@ export function isGateStandIn(value: unknown, key: string, schema?: unknown): bo
 const AUTH_FAILURE_MODE = /^(deny|fallback|fail[ _-]?open)$/
 export const isAuthFailureMode = (v: unknown): boolean => typeof v === 'string' && AUTH_FAILURE_MODE.test(normToken(v))
 
+/** A choice short and plain enough to name in a failure detail. */
+const NAMEABLE_CHOICE = /^[A-Za-z0-9_.-]{1,64}$/
+const MAX_NAMED_CHOICES = 16
+
+/**
+ * The class's choices as a failure detail names them: only plain tokens, at
+ * most 16, with "…" when any are left out. The class's enum is not ours, and
+ * the detail repeats on every failing element.
+ */
+function namedChoices(schema: unknown): string {
+  const all = choicesOf(schema) ?? []
+  const named = all.filter((c) => NAMEABLE_CHOICE.test(c)).slice(0, MAX_NAMED_CHOICES)
+  return [...named, ...(named.length < all.length ? ['…'] : [])].join(', ')
+}
+
 /** The failure detail naming missing and placeholder keys separately. */
-function gapDetail(missing: string[], placeholder: string[]): string {
-  return [...(placeholder.length ? [`placeholder: ${placeholder.join(', ')}`] : []), ...(missing.length ? [`missing: ${missing.join(', ')}`] : [])].join('; ')
+function gapDetail(missing: string[], placeholder: string[], notChoice: Array<{ key: string; schema: unknown }> = []): string {
+  return [
+    ...(placeholder.length ? [`placeholder: ${placeholder.join(', ')}`] : []),
+    ...(missing.length ? [`missing: ${missing.join(', ')}`] : []),
+    ...notChoice.map(({ key, schema }) => `not_a_choice: ${key} (one of ${namedChoices(schema)})`),
+  ].join('; ')
 }
 /** Whether a failure is caused (at least in part) by a placeholder value. */
 const hasPlaceholder = (f?: GateFailure): boolean => !!f?.detail && /(^|; )placeholder: /.test(f.detail)
@@ -504,6 +525,8 @@ export interface GateFailure {
   /** Field gaps (C2, C3, C8): the fields not answered, and those holding a stand-in; `detail` says the same in words. */
   missing?: string[]
   placeholder?: string[]
+  /** C3 and C8: the fields answered outside the choices their class offers (`detail` names the choices) */
+  not_a_choice?: string[]
   /** C8 only: transit fields of the flow's class that are set while the floor key `encryption_in_transit` is absent */
   alias_present?: string[]
 }
@@ -1286,7 +1309,7 @@ export function priorityGaps(input: GateInput): PriorityGaps | 'not_computed' | 
   if (c8.verdict !== 'PASS') {
     out.c8 = {
       elements: c8.failing.map((f) => ({
-        id: f.id, ...(f.name ? { name: f.name } : {}), missing: [...(f.missing ?? []), ...(f.placeholder ?? [])],
+        id: f.id, ...(f.name ? { name: f.name } : {}), missing: [...(f.missing ?? []), ...(f.placeholder ?? []), ...(f.not_a_choice ?? [])],
         ...(f.alias_present?.length ? { alias_present: f.alias_present } : {}),
       })),
     }
@@ -1299,8 +1322,11 @@ export interface FloorFieldState {
   kind: 'component' | 'flow'
   id: string
   key: string
-  /** 'missing': absent, null or of the wrong type; 'placeholder': a stand-in C8 refuses. */
-  state: 'ok' | 'missing' | 'placeholder'
+  /**
+   * 'missing': absent, null or of the wrong type; 'placeholder': a stand-in C8 refuses; 'not_a_choice': a string where
+   * the element's class asks for one of its choices, and it is none of them.
+   */
+  state: 'ok' | 'missing' | 'placeholder' | 'not_a_choice'
   /** `encryption_at_rest: "not_applicable"` on a component that may answer it (C8 passes it). */
   notApplicable?: true
 }
@@ -1342,6 +1368,7 @@ function floorFields(m: Model): Omit<FloorPopulation, 'unzoned'> & { byElement: 
       } else {
         const schema = c.classData?.id ? templates.get(c.classData.id)?.schema[k] : undefined
         if (isGateStandIn(a[k], k, schema)) state = 'placeholder'
+        else if (notAChoice(a[k], schema)) state = 'not_a_choice'
       }
       add({ kind: 'component', id: c.id, key: k, state, ...(notApplicable ? { notApplicable: true as const } : {}) })
     }
@@ -1352,7 +1379,9 @@ function floorFields(m: Model): Omit<FloorPopulation, 'unzoned'> & { byElement: 
     if (byElement.has(`flow\u0000${f.id}`)) continue
     const v = m.attrs('dataFlows', f.id).encryption_in_transit
     const schema = f.classData?.id ? templates.get(f.classData.id)?.schema.encryption_in_transit : undefined
-    const state = typeof v !== 'string' ? 'missing' : isGateStandIn(v, 'encryption_in_transit', schema) ? 'placeholder' : 'ok'
+    const state = typeof v !== 'string' ? 'missing'
+      : isGateStandIn(v, 'encryption_in_transit', schema) ? 'placeholder'
+        : notAChoice(v, schema) ? 'not_a_choice' : 'ok'
     add({ kind: 'flow', id: f.id, key: 'encryption_in_transit', state })
   }
   return { components: m.tier12, flows, fields, byElement }
@@ -1406,11 +1435,12 @@ function buildModel(input: GateInput): Model {
   }
 }
 
-const failure = (m: Model, id: string, detail?: string, gaps?: { missing?: string[]; placeholder?: string[] }): GateFailure => {
+const failure = (m: Model, id: string, detail?: string, gaps?: { missing?: string[]; placeholder?: string[]; not_a_choice?: string[] }): GateFailure => {
   const name = m.nameOf(id)
   return {
     id, ...(name ? { name } : {}), ...(detail ? { detail } : {}),
     ...(gaps?.missing?.length ? { missing: gaps.missing } : {}), ...(gaps?.placeholder?.length ? { placeholder: gaps.placeholder } : {}),
+    ...(gaps?.not_a_choice?.length ? { not_a_choice: gaps.not_a_choice } : {}),
   }
 }
 
@@ -1546,15 +1576,23 @@ function gate3(m: Model, waived: Waived = new Map()): {
       // A flow that declares no authentication (no credentials, no credential type) has no failure mode to record.
       const declaresNoAuth = declaresNoAuthentication(a)
       if (!declaresNoAuth && !isAuthFailureMode(a.auth_failure_mode)) gap('auth_failure_mode')
-      const literal = present(a, 'encryption_in_transit') && !isGateStandIn(a.encryption_in_transit, 'encryption_in_transit', template?.schema.encryption_in_transit)
+      const transitSchema = template?.schema.encryption_in_transit
+      // where the class asks a choice, an answer that is no string is no choice either
+      const transit = a.encryption_in_transit
+      const offChoice = notAChoice(transit, transitSchema) || (!!choicesOf(transitSchema) && transit !== null && transit !== undefined && typeof transit !== 'string')
+      const literal = present(a, 'encryption_in_transit') && !isGateStandIn(transit, 'encryption_in_transit', transitSchema) && !offChoice
       const alias = !!template && TRANSIT_ALIASES.some((k) => template.fields.includes(k) && isResolved(a, k, template.schema[k]))
-      if (!literal && !alias) gap('encryption_in_transit')
+      const notChoice = !literal && !alias && offChoice ? [{ key: 'encryption_in_transit', schema: transitSchema }] : []
+      if (!literal && !alias && !offChoice) gap('encryption_in_transit')
       if (!Array.isArray(a.required_credentials)) missing.push('required_credentials')
       else if (isGateStandIn(a.required_credentials, 'required_credentials', template?.schema.required_credentials)) placeholder.push('required_credentials')
-      if (missing.length || placeholder.length) bad.push(failure(m, f.id, gapDetail(missing, placeholder), { missing, placeholder }))
+      if (missing.length || placeholder.length || notChoice.length) {
+        bad.push(failure(m, f.id, gapDetail(missing, placeholder, notChoice), { missing, placeholder, not_a_choice: notChoice.map((n) => n.key) }))
+      }
     }
     finish('C3', bad.length === 0, `${m.cross.length - bad.length}/${m.cross.length} cross-boundary flows reviewed`, bad,
-      `For each listed flow, record encryption_in_transit (or the flow class's own transit field) ${fromSource}. ` +
+      `For each listed flow, record encryption_in_transit (or the flow class's own transit field) ${fromSource}; where ` +
+      'the flow\'s class asks it as a choice, one of its choices (a not_a_choice gap names them), otherwise a string. ' +
       (settlementIsOn
         ? 'auth_failure_mode (deny, fallback or fail_open, only for a flow ' +
           'that authenticates) and required_credentials are the operator\'s: propose them from a source and write them only after ' +
@@ -1694,19 +1732,28 @@ function gate3(m: Model, waived: Waived = new Map()): {
     const { flows, byElement } = floorFields(m)
     const of = (kind: FloorFieldState['kind'], id: string, st: FloorFieldState['state']) =>
       (byElement.get(`${kind}\u0000${id}`) ?? []).filter((f) => f.state === st).map((f) => f.key)
+    const schemaOf = (classId: string | undefined, k: string) => (classId ? templates.get(classId)?.schema[k] : undefined)
     const badComponents = m.tier12.flatMap((c) => {
       const missing = of('component', c.id, 'missing')
       const placeholder = of('component', c.id, 'placeholder')
-      return missing.length || placeholder.length ? [failure(m, c.id, gapDetail(missing, placeholder), { missing, placeholder })] : []
+      const notChoice = of('component', c.id, 'not_a_choice').map((key) => ({ key, schema: schemaOf(c.classData?.id, key) }))
+      return missing.length || placeholder.length || notChoice.length
+        ? [failure(m, c.id, gapDetail(missing, placeholder, notChoice), { missing, placeholder, not_a_choice: notChoice.map((n) => n.key) })]
+        : []
     })
     const badFlows = flows.flatMap((f) => {
       if (of('flow', f.id, 'missing').length) {
         // C3 reads the class's own transit field; C8's floor key is literal, so a flow with only the alias fails here.
-        const aliases = transitAliasesOnly(m.attrs('dataFlows', f.id))
+        // Only the aliases the flow's class still declares: one it no longer asks is an old answer.
+        const template = f.classData?.id ? templates.get(f.classData.id) : undefined
+        const aliases = transitAliasesOnly(m.attrs('dataFlows', f.id), template?.fields)
         return [{
           ...failure(m, f.id, `${gapDetail(['encryption_in_transit'], [])}${aliases.length ? ` (set under ${aliases.join(', ')}: write encryption_in_transit beside it)` : ''}`, { missing: ['encryption_in_transit'] }),
           ...(aliases.length ? { alias_present: aliases } : {}),
         }]
+      }
+      if (of('flow', f.id, 'not_a_choice').length) {
+        return [failure(m, f.id, gapDetail([], [], [{ key: 'encryption_in_transit', schema: schemaOf(f.classData?.id, 'encryption_in_transit') }]), { not_a_choice: ['encryption_in_transit'] })]
       }
       return of('flow', f.id, 'placeholder').length ? [failure(m, f.id, gapDetail([], ['encryption_in_transit']), { placeholder: ['encryption_in_transit'] })] : []
     })
@@ -1715,7 +1762,8 @@ function gate3(m: Model, waived: Waived = new Map()): {
       `${m.tier12.length - badComponents.length}/${m.tier12.length} Tier 1–2 components and ` +
       `${flows.length - badFlows.length}/${flows.length} of their flows carry the floor keys`,
       [...badComponents, ...badFlows],
-      'Record authentication_type, encryption_in_transit, encryption_at_rest (strings), implicit_deny_enabled (boolean) and ' +
+      'Record authentication_type, encryption_in_transit, encryption_at_rest (strings; where the element\'s class asks one ' +
+      'as a choice, one of its choices, as a listed not_a_choice gap names them), implicit_deny_enabled (boolean) and ' +
       `monitoring_tools (list) under exactly these keys, ${fromSource} — "none", false and [] are valid answers when a ` +
       'source says so. encryption_at_rest may be ' +
       '"not_applicable" on a component that stores nothing (never on a store); a not-applicable spelling on any other key is ' +
@@ -1844,10 +1892,11 @@ function report(m: Model, minRate: number | null): Gate3Report {
     const counted = isNotApplicable(values.encryption_at_rest) && !mayAnswerNotApplicable(c, templates) ? { ...values, encryption_at_rest: 'unknown' } : values
     return { values: counted, keys: [...(t?.fields ?? []), ...Object.keys(FLOOR_KEYS)], schema: t?.schema }
   }))
-  const flowKeys = ['auth_failure_mode', 'encryption_in_transit', 'required_credentials', ...TRANSIT_ALIASES]
+  // A class read brings its own transit fields; the aliases are added only where no class is read.
+  const flowKeys = ['auth_failure_mode', 'encryption_in_transit', 'required_credentials']
   const cross_boundary_flows = valueShares(m.cross.map((f) => {
     const t = templateOf(f.classData?.id ?? undefined)
-    return { values: m.attrs('dataFlows', f.id), keys: [...(t?.fields ?? []), ...flowKeys], schema: t?.schema }
+    return { values: m.attrs('dataFlows', f.id), keys: [...(t?.fields ?? []), ...flowKeys, ...(t ? [] : TRANSIT_ALIASES)], schema: t?.schema }
   }))
   const data_items = valueShares(m.input.dataItems.map((i) => {
     const t = templateOf(i.classData?.id ?? undefined)
@@ -1910,7 +1959,12 @@ function gate1(m: Model): Record<string, GateCheck> {
   // Trusted external holds outside parties only: a non-external component or a boundary inside one takes VENDOR with it.
   const vendorHolding = m.boundaries.filter((b) =>
     m.tiers.boundaryZone(b.id) === 'VENDOR' && ((b.boundaries ?? []).length > 0 || (b.components ?? []).some((c) => !m.tiers.externals.has(c.id))))
-  const securityKeys = ['encryption_in_transit', 'auth_failure_mode', 'required_credentials', ...TRANSIT_ALIASES]
+  // A transit alias counts only where the flow's class declares it (or no class is read): one the class no longer asks
+  // is an old answer, not a review.
+  const securityKeysOf = (classId: string | undefined) => {
+    const t = classId ? m.input.classTemplates.templates.get(classId) : undefined
+    return ['encryption_in_transit', 'auth_failure_mode', 'required_credentials', ...TRANSIT_ALIASES.filter((k) => !t || t.fields.includes(k))]
+  }
   // A control counts only once the engines would credit it; with no credit read, any recorded control does.
   const credited = m.input.creditedControls
   const counts = (ref: unknown) => credited === undefined || (!!ref && typeof (ref as { id?: unknown }).id === 'string' && credited.has((ref as { id: string }).id))
@@ -1919,7 +1973,7 @@ function gate1(m: Model): Record<string, GateCheck> {
     const controls: unknown[] = Array.isArray(f.controls) ? f.controls : []
     if (controls.some(counts)) return false
     const a = m.attrs('dataFlows', f.id)
-    if (securityKeys.some((k) => present(a, k) && !isStandIn(a[k]) && !isTypeDefault(a[k]))) return false
+    if (securityKeysOf(f.classData?.id ?? undefined).some((k) => present(a, k) && !isStandIn(a[k]) && !isTypeDefault(a[k]))) return false
     if (controls.length) notCredited.add(f.id)
     return true
   })
@@ -2130,7 +2184,7 @@ function notEnrichableReason(c: Criterion, f: GateFailure): string | null {
 function loopbackFields(c: Criterion, f: GateFailure): string[] {
   if (c === 'C7') return ['sensitivity']
   if (c === 'C9') return ['credential_scope']
-  return [...(f.missing ?? []), ...(f.placeholder ?? [])]
+  return [...(f.missing ?? []), ...(f.placeholder ?? []), ...(f.not_a_choice ?? [])]
 }
 
 /**

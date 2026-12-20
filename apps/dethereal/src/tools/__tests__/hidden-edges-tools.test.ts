@@ -54,6 +54,8 @@ let answer: string
 let moduleMissing = false
 /** What the module answers when asked for contract 2: the released module's refusal, unless a test says otherwise. */
 let contractTwo: string | null = null
+/** What the module answers when asked for contract 3: a module that reads only 1 and 2 refuses it, unless a test says otherwise. */
+let contractThree: string | null = null
 let classesMissing = false
 const queries: Array<{ name: string; variables?: Record<string, unknown> }> = []
 let exposures: { seg: unknown[]; web: unknown[] }
@@ -75,9 +77,11 @@ const query = async (o: { query: { definitions: Array<{ kind: string; name?: { v
   if (name === 'TriageModelExposures') return { data: { models: [platformModel(exposures)] } }
   if (name === 'HiddenEdgeCandidates') {
     if (moduleMissing) throw new CombinedGraphQLErrors({ errors: [{ message: 'Cannot query field "hiddenEdgeCandidates" on type "Query".', extensions: { code: 'GRAPHQL_VALIDATION_FAILED' } }] })
-    if ('contract' in JSON.parse(String(o.variables?.options ?? '{}')) && contractTwo !== null) return { data: { hiddenEdgeCandidates: contractTwo } }
-    // the released module reads no contract option: it refuses it, in contract 1
-    if ('contract' in JSON.parse(String(o.variables?.options ?? '{}'))) {
+    const asked = JSON.parse(String(o.variables?.options ?? '{}')).contract
+    if (asked === 3 && contractThree !== null) return { data: { hiddenEdgeCandidates: contractThree } }
+    if (asked === 2 && contractTwo !== null) return { data: { hiddenEdgeCandidates: contractTwo } }
+    // a module that does not read the contract asked refuses the option, in contract 1
+    if (asked !== undefined) {
       return { data: { hiddenEdgeCandidates: JSON.stringify({ contract: 1, module: 'dethernety-hidden-edges', version: '0.1.2', refusal: { code: 'options_invalid', detail: 'options has an unknown key' } }) } }
     }
     return { data: { hiddenEdgeCandidates: answer } }
@@ -143,6 +147,7 @@ beforeEach(() => {
   answer = answerOf([candidate('remote-service', 'A', 'B', ['e2']), candidate('remote-service', 'B', 'A', ['e1'])])
   moduleMissing = false
   contractTwo = null
+  contractThree = null
   classesMissing = false
   ws = null
   livePrints.mockReset()
@@ -182,23 +187,34 @@ describe('hidden_edges open', () => {
     expect(r.data.header.kg_marker).toBe('[no knowledge-graph evidence]')
     expect(r.data.rows.map((x: any) => [x.n, x.edge, x.in_accept_all])).toEqual([[1, 'api → web', true], [2, 'web → api', false]])
     expect(r.data.ask).toMatch(/^\[prompt: hidden-edges-review\] /)
-    // the extended answer is asked for first; a module that does not read the option is asked once more without it
+    // the newest answer is asked for first; a module that does not read the contract asked is asked for the one before
     expect(queries.filter((q) => q.name === 'HiddenEdgeCandidates').map((q) => JSON.parse(q.variables!.options as string))).toEqual([
+      { excluded: [], include_pending: true, contract: 3 },
       { excluded: [], include_pending: true, contract: 2 },
       { excluded: [], include_pending: true },
     ])
   })
 
-  it('takes the extended answer when the module gives it, with one call', async () => {
+  it('takes contract 3 when the module gives it, with one call', async () => {
     const dir = await syncedModel(repo, `m${seq++}`)
     const limits = { per_kind_budget: 50, max_peers: 20, by_kind: { 'remote-service': { listed: 0, not_listed: 3, pairs_capped: 0, anchors_over_budget: 0 } }, explain_trimmed: 0, remedies_skipped: 0 }
-    contractTwo = JSON.stringify({ ...JSON.parse(answerOf([])), contract: 2, mode: 'candidates', rationale: {}, limits })
+    contractThree = JSON.stringify({ ...JSON.parse(answerOf([])), contract: 3, mode: 'candidates', rationale: {}, limits })
     const r = await open(dir)
     expect(r.success, r.error).toBe(true)
     expect(r.data.header.module.status).toBe('answered')
     // where the caps left the list short, in the header
     expect(r.data.header.limits).toEqual([expect.stringMatching(/^The list is incomplete: Remote service 0 listed, 3 not\./)])
     expect(queries.filter((q) => q.name === 'HiddenEdgeCandidates')).toHaveLength(1)
+  })
+
+  it('takes contract 2 from a module that refuses 3, with two calls', async () => {
+    const dir = await syncedModel(repo, `m${seq++}`)
+    const limits = { per_kind_budget: 50, max_peers: 20, by_kind: {}, explain_trimmed: 0, remedies_skipped: 0 }
+    contractTwo = JSON.stringify({ ...JSON.parse(answerOf([])), contract: 2, mode: 'candidates', rationale: {}, limits })
+    const r = await open(dir)
+    expect(r.success, r.error).toBe(true)
+    expect(r.data.header.module.status).toBe('answered')
+    expect(queries.filter((q) => q.name === 'HiddenEdgeCandidates').map((q) => JSON.parse(q.variables!.options as string).contract)).toEqual([3, 2])
   })
 
   it('shows the same rows from the extended answer, and holds the findings its explanation names to the review', async () => {
@@ -242,6 +258,28 @@ describe('hidden_edges open', () => {
     expect(codes(await prepare(dir, extended.data.review_id))).toEqual(['review_stale'])
   })
 
+  it('keeps the rationale and the limits of a contract-3 answer: show gives the rule’s words, and a capped kind’s remedy says other paths may remain', async () => {
+    const one = candidate('remote-service', 'A', 'B', ['e2'])
+    const explain = {
+      parts: [{
+        row: 'remote-service/rs-1', role: 'target', relation: 'in-zone', exposure: 'e2', anchor: 'SEG', matched: ['T1021'], path: 'T1021', foothold: 'A', reached: 'B',
+        anchored_end: null, shared: 'SEG', flow: null, item: null, low: null, tier: 'medium',
+        basis: { confirmed: true, gates: 1, gates_stated: 0, raises: 0, lowers: 0, high_reachable: true, caps: ['zone_without_own_finding'] }, facts: [], facts_total: 0,
+        transport_state: null,
+      }],
+      parts_total: 1, crown_jewel: { source: false, target: false },
+      remedies: [{ set: [{ at: 'attributes:B#hardened' }], outcome: 'removes' }], remedies_total: 1,
+    }
+    const limits = { per_kind_budget: 50, max_peers: 20, by_kind: { 'remote-service': { listed: 1, not_listed: 0, pairs_capped: 2, anchors_over_budget: 0 } }, explain_trimmed: 0, remedies_skipped: 0 }
+    contractThree = JSON.stringify({ ...JSON.parse(answerOf([{ ...one, explain }])), contract: 3, mode: 'candidates', rationale: { 'remote-service/rs-1': 'a flat tier' }, limits })
+    const dir = await syncedModel(repo, `m${seq++}`)
+    const r = await open(dir)
+    expect(r.success, r.error).toBe(true)
+    expect(r.data.rows[0].removes_if).toBe('The edge goes if the model states hardened = true on "web"; other paths may remain.')
+    const shown = await reply(dir, r.data.review_id, 'show 1')
+    expect(shown.data.row).toMatchObject({ rationale: 'a flat tier', rule: 'remote-service/rs-1' })
+  })
+
   it("takes a registered credential out of the platform text a row's path carries, and the server boundary's redaction finds none left", async () => {
     const secret = `bearer-${'9f'.repeat(12)}`
     registerSecret(secret)
@@ -270,7 +308,7 @@ describe('hidden_edges open', () => {
 
   it('asks only once when the module refuses for another reason than the option', async () => {
     const dir = await syncedModel(repo, `m${seq++}`)
-    contractTwo = JSON.stringify({ contract: 2, module: 'dethernety-hidden-edges', version: '0.2.0', refusal: { code: 'busy' } })
+    contractThree = JSON.stringify({ contract: 3, module: 'dethernety-hidden-edges', version: '0.3.0', refusal: { code: 'busy' } })
     const r = await open(dir)
     expect(r.success, r.error).toBe(true)
     expect(r.data.header.module.status).toBe('module_busy')

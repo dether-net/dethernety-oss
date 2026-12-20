@@ -140,7 +140,7 @@ Data flows can carry security attributes:
 |-----------|---------|
 | `required_credentials` | Which credentials are needed for this flow (drives lateral movement analysis) |
 | `auth_failure_mode` | What happens when authentication fails: `deny`, `fallback`, `fail_open`; left empty when nobody knows |
-| `encryption_in_transit` | TLS version, mTLS, none |
+| `encryption_in_transit` | TLS version, mTLS, none. Where the flow's class asks it as a choice: `required` (TLS), `optional` or `none`, with the version in the class's `min_version` |
 
 The `auth_failure_mode` is particularly important — a flow that appears authenticated but fails open under error conditions provides no security guarantee.
 
@@ -237,7 +237,7 @@ A floor of six security properties that enrichment captures on every in-scope co
 | # | Concept | Attribute key | Written on | Value the scorer accepts |
 |---|---------|---------------|------------|--------------------------|
 | 1 | Authentication | `authentication_type` | component | String — e.g. `oauth2`, `mtls`, `sso`. `none` does not count. `basic`/`digest` count only when `encryption_in_transit` is a non-deprecated string |
-| 2 | Encryption in transit | `encryption_in_transit` | **data flow** (and component where meaningful) | String — e.g. `TLS 1.3`. Rejected: `none`, `sslv3`, `ssl v3`, `tls 1.0`, `tls1.0` |
+| 2 | Encryption in transit | `encryption_in_transit` | **data flow** (and component where meaningful) | String — e.g. `TLS 1.3`. Rejected: `none`, `sslv3`, `ssl v3`, `tls 1.0`, `tls1.0`. On a flow whose class asks it as a choice: `required` for TLS, with the version in the class's `min_version`. Rejected there: `none`, `optional`, and `required` beside `cipher_policy: null_or_anonymous_accepted` with `min_version` recorded as anything but `tls1_3`, `unknown` included |
 | 3 | Encryption at rest | `encryption_at_rest` | component | String — e.g. `AES-256`. Rejected: `none`, `des`, `3des`, `triple-des`, `rc4` |
 | 4 | Logging | *(no scored key)* | — | Captured by the class template; nothing reads a floor-level key for this one |
 | 5 | Access control | `implicit_deny_enabled` | component (boundaries too, but only the component value is scored) | Boolean `true` |
@@ -245,7 +245,7 @@ A floor of six security properties that enrichment captures on every in-scope co
 
 **Write these key names literally.** `control_coverage_rate` (10 points of the quality score) and the attack-surface report's encryption and authentication coverage read these exact keys and no others — a semantically equivalent name that a class template happens to use (`transit_encryption_enforced`, `tls_enabled`, …) does not satisfy the floor. Types are strict too: a boolean `true` for `encryption_at_rest` scores as absent, because that key wants the concrete algorithm string.
 
-Note that `encryption_in_transit` is written in two places. On each **data flow** (the flow's attribute file under `attributes/dataFlows/`), Gate 3's criterion C8 requires it on every flow with a Tier 1–2 end, and the attack-surface report reads it for each cross-boundary flow. On the **component** itself, from the TLS settings of its own listener, C8 requires it on every Tier 1–2 component, and the quality score reads it there. The other four keys (`authentication_type`, `encryption_at_rest`, `implicit_deny_enabled`, `monitoring_tools`) are component attributes, stored in individual files under `attributes/components/`.
+Note that `encryption_in_transit` is written in two places. On each **data flow** (the flow's attribute file under `attributes/dataFlows/`), Gate 3's criterion C8 requires it on every flow with a Tier 1–2 end, and the attack-surface report reads it for each cross-boundary flow. Where the flow's class asks it as a choice (`none`, `optional`, `required`, `unknown`), only one of its choices is an answer: free text such as `TLS 1.3` is a `not_a_choice` gap, and `unknown` a placeholder. On the **component** itself, from the TLS settings of its own listener, C8 requires it on every Tier 1–2 component, and the quality score reads it there. The other four keys (`authentication_type`, `encryption_at_rest`, `implicit_deny_enabled`, `monitoring_tools`) are component attributes, stored in individual files under `attributes/components/`.
 
 These attributes are a floor, not the whole enrichment job: the primary pass resolves every field declared by each element's assigned class template. See [Discovery and Enrichment](DISCOVERY_AND_ENRICHMENT.md).
 

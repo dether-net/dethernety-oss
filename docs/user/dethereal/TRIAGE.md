@@ -9,7 +9,7 @@ tags: ['dethereal', 'triage', 'exposures', 'dispositions', 'analysis']
 
 # Triaging Platform Findings
 
-After the platform analyses your model, its elements carry **exposures**: findings a module derived from each element's class and attributes. Triage works through the ones still waiting for review. It groups them, gathers the evidence for each group, has an AI agent propose a disposition, and puts every proposal to you. You decide, and Dethereal writes only what you approved, after you answer the apply question.
+After the platform analyses your model, its elements carry **exposures**: findings a module derived from each element's class and attributes. A finding about stored data comes from the data item's class and the answers about the copy the element keeps. Triage works through the ones still waiting for review. It groups them, gathers the evidence for each group, has an AI agent propose a disposition, and puts every proposal to you. You decide, and Dethereal writes only what you approved, after you answer the apply question.
 
 This page shows the Claude Code form of the command; see [Running Triage](#running-triage) for the Codex and OpenCode forms.
 
@@ -22,7 +22,7 @@ This page shows the Claude Code form of the command; see [Running Triage](#runni
 A triage run:
 
 1. Reads the model's exposures from the platform and groups the **pending** ones by finding definition.
-2. Builds an evidence dossier for each group: the exposure's platform record, the element's local attributes, the source files discovery found the element in and, when the platform serves the knowledge graph, the rule that raised the finding.
+2. Builds an evidence dossier for each group: the exposure's platform record, the element's local attributes, the source files discovery found the element in and, when the platform serves the knowledge graph, the rule that raised the finding. The dossier of a finding about stored data names none of the data items, and the knowledge graph has no rule for it on the element's class.
 3. Has the **triage-analyst** agent propose a disposition for each group, with a confidence level and citations. When the knowledge graph is available, the **kg-cross-examiner** agent then argues against each proposal that would mute or rewrite a finding the graph covers.
 4. Shows you the proposals and takes your decisions, one command per reply.
 5. Prepares the writes, shows you what each one does, and asks whether to apply them.
@@ -190,8 +190,8 @@ For example, the plan of a different, smaller review, one that accepted group 1 
 ```
 Platform model "Payment API" (6b1f0c52-9e2d-4c1a-8f3e-2a7d5e4b9c10)
 2 write(s): 2 dispose, 0 supersede, 0 clear, 0 reaffirm; 0 replace a disposition; 1 set COMPENSATING_CONTROL or RISK_ACCEPTED; 0 not applied
-Group 1: dispose as AFFIRMED with "Admin API is reachable from the partner network — AI-assisted triage, operator-approved": "Unauthenticated Admin Endpoint" on "Admin API" #…41c2e9a7
-Group 3: dispose as COMPENSATING_CONTROL with "The edge WAF rule set blocks this path (control \"Edge WAF\") — AI-assisted triage, operator-edited": "SQL Injection" on "Orders Service" #…b83d0f16
+Group 1: dispose as AFFIRMED with "Admin API is reachable from the partner network — AI-assisted triage, operator-approved": "Exposed unauthenticated Admin / management API" on "Admin API" #…41c2e9a7
+Group 3: dispose as COMPENSATING_CONTROL with "The edge WAF rule set blocks this path (control \"Edge WAF\") — AI-assisted triage, operator-edited": "Injection (SQLi / NoSQLi / OS command / LDAP)" on "Orders Service" #…b83d0f16
 ```
 
 How to read the lines:
@@ -278,11 +278,11 @@ Triage prepares the publish before any reply, and shows its lines unchanged, in 
 ```
 Publish 2 groups (5 findings) to the Triage workspace of "Payment API", under your name, with the reasons as Dethereal's analysts drafted them. Findings: 3 proposes Not applicable · 2 proposes an edited copy.
 It replaces 1 proposal still waiting there from an earlier publish (yours or another person's).
-Group 1: proposes Not applicable — "TLS Disabled" on "Orders DB" #…7c2e41a9; "TLS Disabled" on "Ledger DB" #…0b83d16f; "TLS Disabled" on "Audit DB" #…e91f4c20
-  Reason: "The flows to these stores run inside the cluster network only"
+Group 1: proposes Not applicable — "Cleartext connection" on "Orders DB queries" #…7c2e41a9; "Cleartext connection" on "Ledger DB queries" #…0b83d16f; "Cleartext connection" on "Audit DB queries" #…e91f4c20
+  Reason: "These database connections run inside the cluster network only"
   Analyst confidence: high (an AI estimate, not a verdict)
-  Citations: attributes:attributes/orders-db.json, source:deploy/network-policy.yaml:12-30
-Group 2: proposes an edited copy — "Weak Password Policy" on "Admin API" #…5d2a7e13; "Weak Password Policy" on "Partner API" #…a46c90b2
+  Citations: attributes:attributes/dataFlows/orders-db-queries.json, source:deploy/network-policy.yaml:12-30
+Group 2: proposes an edited copy — "Weak credential-strength policy" on "Admin API" #…5d2a7e13; "Weak credential-strength policy" on "Partner API" #…a46c90b2
   The copy: score 7.5 → 5; techniques added 3f1c9e2a-6b7d-4e08-9c51-2d8f0a7b4e66
   Analyst confidence: medium (an AI estimate, not a verdict)
 To the model's Triage analysis 3f6c2a10-8e4b-4d17-9a52-7b0e1c9d4f38.
@@ -404,7 +404,7 @@ A disposition change since the review is always caught: such a finding is not se
 > /dethereal:triage --stale
 ```
 
-A disposition goes **stale** when the model changes underneath it (see [When a disposition goes stale](../MANAGING_FINDINGS.md#when-a-disposition-goes-stale)). The stale sweep puts each stale disposition back to you. It runs no analyst and no knowledge-graph check, writes no working files, and has no task list: each row is for you to judge against the current evidence, and there is no bulk re-affirmation.
+A disposition goes **stale** when the model changes underneath it, including when the data items, or the answers about them or their copies, change; a finding the platform's rules no longer raise is deleted, not marked stale (see [When a disposition goes stale](../MANAGING_FINDINGS.md#when-a-disposition-goes-stale)). The stale sweep puts each stale disposition back to you. It runs no analyst and no knowledge-graph check, writes no working files, and has no task list: each row is for you to judge against the current evidence, and there is no bulk re-affirmation.
 
 When nothing is stale, the sweep shows the partition table and stops:
 

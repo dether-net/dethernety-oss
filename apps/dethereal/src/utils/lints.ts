@@ -134,6 +134,19 @@ export function isValidForSchema(value: unknown, schema: unknown): boolean {
   return true
 }
 
+/** A field's choices, where its schema asks for one: the enum's strings other than a stand-in; otherwise null. */
+export function choicesOf(schema: unknown): string[] | null {
+  const e = schema && typeof schema === 'object' ? (schema as { enum?: unknown }).enum : undefined
+  if (!Array.isArray(e) || !e.length || !e.every((x) => typeof x === 'string')) return null
+  return (e as string[]).filter((x) => !isStandIn(x))
+}
+
+/** A string answer to a field that asks for a choice, which is none of its choices (a stand-in is judged elsewhere). */
+export function notAChoice(value: unknown, schema: unknown): boolean {
+  const choices = choicesOf(schema)
+  return !!choices && typeof value === 'string' && !isStandIn(value) && !choices.includes(value)
+}
+
 /** Element ids: the attribute-file name charset, length-capped. */
 export const ELEMENT_ID = /^[A-Za-z0-9_-]{1,256}$/
 
@@ -217,6 +230,12 @@ const ENCRYPTION_NEGATIONS = new Set([
 const AT_REST_NEGATIONS = new Set(['des', '3des', 'triple-des', 'triple des', 'rc4'])
 /** Whole-value answers that affirm encryption for a field that asks about it. */
 const ENCRYPTION_AFFIRMATIONS = new Set(['yes', 'true', 'on', 'enabled'])
+/**
+ * A flow class's transit choices, read for transit only: `required` affirms; `optional` negates, since a connection
+ * that may also run in plaintext can be made to, so it protects nothing. At rest neither names an algorithm.
+ */
+const TRANSIT_CHOICE_NEGATIONS = new Set(['optional'])
+const TRANSIT_CHOICE_AFFIRMATIONS = new Set(['required'])
 /** Terms that name encryption in place. */
 const ENCRYPTION_TERMS = /(^|[^\p{L}])(tls|ssl|https|mtls|ipsec|wireguard|ssh|sftp|vpn|aes|kms|sse|tde|luks|bitlocker|encrypted|encryption)([^\p{L}]|$)/u
 
@@ -229,10 +248,33 @@ const ENCRYPTION_TERMS = /(^|[^\p{L}])(tls|ssl|https|mtls|ipsec|wireguard|ssh|sf
 export function encryptionClaim(value: unknown, kind: 'transit' | 'rest' = 'transit'): 'affirms' | 'negates' | 'indeterminate' {
   if (typeof value !== 'string' || isStandIn(value) || isPlaceholderText(value)) return 'indeterminate'
   const t = normToken(value)
-  if (ENCRYPTION_NEGATIONS.has(t) || (kind === 'rest' && AT_REST_NEGATIONS.has(t))) return 'negates'
-  if (ENCRYPTION_AFFIRMATIONS.has(t)) return 'affirms'
+  if (ENCRYPTION_NEGATIONS.has(t) || (kind === 'rest' && AT_REST_NEGATIONS.has(t)) || (kind === 'transit' && TRANSIT_CHOICE_NEGATIONS.has(t))) return 'negates'
+  if (ENCRYPTION_AFFIRMATIONS.has(t) || (kind === 'transit' && TRANSIT_CHOICE_AFFIRMATIONS.has(t))) return 'affirms'
+  if (kind === 'rest' && (TRANSIT_CHOICE_NEGATIONS.has(t) || TRANSIT_CHOICE_AFFIRMATIONS.has(t))) return 'indeterminate'
   if (isNotApplicable(value)) return 'indeterminate'
   return ENCRYPTION_TERMS.test(t) && !/^(no|not|without)\s/.test(t) ? 'affirms' : 'indeterminate'
+}
+
+/** The minimum versions under which a flow class asks which ciphers the connection accepts; `unknown` counts as one. */
+const CIPHERS_ASKED = new Set(['below_tls1_2', 'tls1_2', 'other_current', 'other_legacy', 'unknown'])
+
+/**
+ * What a flow's answers claim about its connection: its `encryption_in_transit` answer, read by `encryptionClaim`,
+ * except that an encrypted connection which accepts null or anonymous ciphers, where the class asks about them,
+ * negates. Such ciphers do not encrypt or do not authenticate, so the connection can be made to run in the clear.
+ * Only classes that ask `cipher_policy` hold it. Where the flow's class asks `encryption_in_transit` as a choice
+ * (`transitSchema`), only one of its choices claims anything, as the gates read it.
+ */
+export function connectionClaim(values: Record<string, unknown>, transitSchema?: unknown): 'affirms' | 'negates' | 'indeterminate' {
+  const v = values.encryption_in_transit
+  const choices = choicesOf(transitSchema)
+  if (choices && (typeof v !== 'string' || !choices.includes(v))) return 'indeterminate'
+  const claim = encryptionClaim(v)
+  const fold = (x: unknown) => (typeof x === 'string' ? normToken(x) : x)
+  const minVersion = fold(values.min_version)
+  if (claim === 'affirms' && fold(values.cipher_policy) === 'null_or_anonymous_accepted' &&
+    typeof minVersion === 'string' && CIPHERS_ASKED.has(minVersion)) return 'negates'
+  return claim
 }
 
 /**
@@ -260,13 +302,17 @@ export function authenticationClaimed(value: unknown): boolean {
   return typeof value === 'string' && !isStandIn(value) && !isPlaceholderText(value) && !AUTH_NEGATIONS.has(normToken(value))
 }
 
-/** Pairs of fields on one element that disagree, as `flag/field` names. */
-export function contradictions(values: Record<string, unknown>): string[] {
+/**
+ * Pairs of fields on one element that disagree, as `flag/field` names. With `declares`, the element's class's
+ * fields, a pair is judged only where the class declares its flag: a flag the class no longer asks is an old answer,
+ * not a statement about the element. The transit side reads the whole connection (`connectionClaim`).
+ */
+export function contradictions(values: Record<string, unknown>, declares?: ReadonlySet<string>): string[] {
   const out: string[] = []
   for (const { flag, field, direction } of ENCRYPTION_TWINS) {
     const b = values[flag]
-    if (typeof b !== 'boolean') continue
-    const claim = encryptionClaim(values[field], field === 'encryption_at_rest' ? 'rest' : 'transit')
+    if (typeof b !== 'boolean' || (declares && !declares.has(flag))) continue
+    const claim = field === 'encryption_at_rest' ? encryptionClaim(values[field], 'rest') : connectionClaim(values)
     if ((b && claim === 'negates') || (!b && direction === 'both' && claim === 'affirms')) out.push(`${flag}/${field}`)
   }
   const at = values.authentication_type
@@ -329,10 +375,14 @@ export const TRANSIT_ALIASES: readonly string[] = [
   'registry_pull_over_tls',
 ]
 
-/** The transit aliases a flow's attributes set (not null) while its floor key `encryption_in_transit` is absent or null. */
-export function transitAliasesOnly(attrs: Record<string, unknown>): string[] {
+/**
+ * The transit aliases a flow's attributes set (not null) while its floor key `encryption_in_transit` is absent or
+ * null. With `fields`, the flow's class's fields, only the aliases the class declares: one it no longer asks is an old
+ * answer.
+ */
+export function transitAliasesOnly(attrs: Record<string, unknown>, fields?: readonly string[]): string[] {
   if (attrs.encryption_in_transit !== undefined && attrs.encryption_in_transit !== null) return []
-  return TRANSIT_ALIASES.filter((k) => attrs[k] !== undefined && attrs[k] !== null)
+  return TRANSIT_ALIASES.filter((k) => attrs[k] !== undefined && attrs[k] !== null && (!fields || fields.includes(k)))
 }
 
 export interface LintFinding {
@@ -486,7 +536,8 @@ export function computeLints(input: GateInput): LintFinding[] {
         add('mixed_script_value', 'warning', `Values with a word that mixes Latin letters with Cyrillic or Greek look-alikes: ${quote(mixed)}. ` +
           REMEDY.mixedScript, id, file)
       }
-      const disagree = contradictions(values)
+      // A known class: only the flags it declares are judged; with no class read, every pair, as before.
+      const disagree = contradictions(values, templates.has(classOf.get(id) ?? '') ? fields : undefined)
       if (disagree.length) add('contradictory_fields', 'warning', `These fields disagree: ${disagree.join('; ')}. ${REMEDY.contradiction}`, id, file)
       // Only answered values: a null stub or a placeholder is reported elsewhere, never as off-schema.
       const schema = templates.get(classOf.get(id) ?? '')?.schema ?? {}

@@ -52,6 +52,15 @@ describe('the weakest copy', () => {
     expect(w.has('hsts_enforced')).toBe(false)
   })
 
+  it('fills no field the item\'s class no longer asks: a stored copy\'s protection is then the holding\'s', () => {
+    const r = record()
+    const m = model()
+    const asked = (fields: string[]) => new Map([...computeWeakest(r, m, fillsOf(r, m), undefined, conceptRowsOf(m), (id) => (id === PERSONAL.id ? fields : undefined))].map(([, f]) => [f.key, f.value]))
+    expect(asked(['encrypted_at_rest']).get('encrypted_at_rest')).toBe(true)
+    expect(asked(['encrypted_at_rest']).has('keys_managed_in_hsm_or_kms')).toBe(false)
+    expect(asked([]).size).toBe(0)
+  })
+
   it('fills nothing without a confirmed placement, or once its places changed', () => {
     expect(weakest(record(model(), { placements: undefined })).size).toBe(0)
     const grown = model({ components: [comp('backup', 'STORE', DB, { dataItemIds: ['d-orders'] })] })

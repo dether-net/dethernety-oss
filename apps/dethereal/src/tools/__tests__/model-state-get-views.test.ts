@@ -47,6 +47,10 @@ const entry = (extra: Record<string, unknown> = {}) => ({
 })
 const writePending = (dir: string, entries: unknown[]) =>
   fs.writeFile(path.join(dir, PENDING_ENRICHMENT_FILE), JSON.stringify({ version: 1, entries }))
+/** The HTTP/S class asks the transit question as its own boolean too: an alias counts only where the class declares it. */
+const asksTlsFlag = (m: GateModel) => {
+  ;(m.classCache as any)['cls-https'].template.schema.properties.flow_tls_encrypted = { type: 'boolean', default: false }
+}
 const attrs = (m: GateModel, group: 'components' | 'dataFlows', id: string) => (m.attributes as any)[group][id].attributes as Record<string, unknown>
 const enriching = { currentState: 'ENRICHING', completedStates: ['INITIALIZED', 'SCOPE_DEFINED', 'DISCOVERED', 'STRUCTURE_COMPLETE'], staleElements: [] }
 
@@ -139,6 +143,7 @@ describe('priority gaps on quick Step 8', () => {
     const f = attrs(m, 'dataFlows', 'f-render')
     delete f.encryption_in_transit
     f.flow_tls_encrypted = true
+    asksTlsFlag(m)
   }
 
   it('lists what Tier 1–2 lacks when Step 8 is recorded, and again on a re-record and in get', async () => {
@@ -182,6 +187,7 @@ describe('C8 and a transit field under the class\'s own key', () => {
     const f = attrs(m, 'dataFlows', 'f-render')
     delete f.encryption_in_transit
     f.flow_tls_encrypted = true
+    asksTlsFlag(m)
     await writeGateModel(dir, m)
     const g = computeGates(await loadGateInput(dir)) as any
     const failing = g.gate3.criteria.C8.failing

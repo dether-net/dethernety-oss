@@ -859,6 +859,8 @@ The quality score derives `control_coverage_rate` from existing enrichment attri
 
 Placeholders (`unknown`, an empty string and the like) count as absent everywhere.
 
+On a data flow whose class asks `encryption_in_transit` as a choice, the value is the choice, not a protocol string: `required` for TLS, with the version in the class's `min_version`. `required` counts toward the flows' encryption-in-transit coverage unless `cipher_policy` is `null_or_anonymous_accepted` and `min_version` is recorded as anything but `tls1_3`, `unknown` included; `optional` and `none` read as unprotected.
+
 A classified component counts toward `control_coverage_rate` when it has **at least one positive security attribute** from this table, or a `controls[]` reference of its own or on an enclosing boundary. The metric is: covered classified components / total classified components.
 
 **Quality threshold rationale:** A model where every component uses `TLS 1.0` and `basic` auth should not score 100% on control coverage — that is a false confidence signal. The thresholds exclude deprecated protocols and cleartext-credential combinations that a security team would flag as findings, not credit as controls.

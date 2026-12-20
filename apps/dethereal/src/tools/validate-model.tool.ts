@@ -65,7 +65,7 @@ import {
   TRANSIT_ALIASES,
   waiverVerifier,
 } from '../utils/gates.js'
-import { authenticationClaimed, encryptionClaim, flowAuthentication, normToken } from '../utils/lints.js'
+import { authenticationClaimed, connectionClaim, encryptionClaim, flowAuthentication, normToken } from '../utils/lints.js'
 import { hiddenEdgeFlows } from '../hidden-edges/predicate.js'
 import { interviewCounts } from '../utils/interview-counts.js'
 import { recordCredit } from '../utils/interview-credit.js'
@@ -124,7 +124,8 @@ type GuardedGates =
 export function trimGates(r: GuardedGates): GuardedGates {
   const check = (c: GateCheck): GateCheck | Pick<GateCheck, 'verdict' | 'value'> => {
     if (c.verdict === 'PASS' && !c.failing.length && !c.waived?.length) return { verdict: c.verdict, value: c.value }
-    return { ...c, failing: c.failing.map((f: GateFailure) => (f.missing || f.placeholder) ? (({ detail: _detail, ...rest }) => rest)(f) : f) }
+    // the field lists say what the detail says, except the choices a not_a_choice gap names: that detail stays
+    return { ...c, failing: c.failing.map((f: GateFailure) => (f.missing || f.placeholder) && !f.not_a_choice ? (({ detail: _detail, ...rest }) => rest)(f) : f) }
   }
   const checks = (cs: Record<string, GateCheck>) => Object.fromEntries(Object.entries(cs).map(([k, c]) => [k, check(c)]))
   const out = { ...r, gate1: { ...r.gate1, checks: checks(r.gate1.checks) }, gate2: { ...r.gate2, checks: checks(r.gate2.checks) } } as GuardedGates
@@ -873,8 +874,8 @@ export class ValidateModelTool extends ClientFreeTool<ValidateInput, ValidateOut
     // A model the interview built is credited from what it recorded against its classes' concept rows, never from the
     // floor keys; its record refused, nothing is credited that way.
     const interview = await readInterviewRecord(dirPath)
-    const modules = interview && !('unavailable' in interview) ? (await readClassTemplates(dirPath)).modules : undefined
-    const credit = recordCredit(interview, modules, attributes as { components?: Record<string, unknown> }, attributeValues)
+    const cache = interview && !('unavailable' in interview) ? await readClassTemplates(dirPath) : undefined
+    const credit = recordCredit(interview, cache?.modules, attributes as { components?: Record<string, unknown> }, attributeValues, cache?.templates)
     const componentById = new Map(flat.components.map((c) => [c.id, c]))
 
     let coveredCount = 0
@@ -1219,7 +1220,7 @@ export class ValidateModelTool extends ClientFreeTool<ValidateInput, ValidateOut
     }
 
     // A model the interview built: its recorded values against its classes' concept rows; its record refused, nothing.
-    const credit = recordCredit(input.interview ?? null, input.classTemplates.modules, attributes, attributeValues)
+    const credit = recordCredit(input.interview ?? null, input.classTemplates.modules, attributes, attributeValues, input.classTemplates.templates)
 
     let coveredCount = 0
     for (const c of classified) {
@@ -1272,7 +1273,9 @@ export class ValidateModelTool extends ClientFreeTool<ValidateInput, ValidateOut
       const values = (flowAttrs?.attributes ?? flowAttrs ?? {}) as Record<string, unknown>
       const template = flow.classData?.id ? input.classTemplates.templates.get(flow.classData.id) : undefined
       const alias = !!template && TRANSIT_ALIASES.some((k) => template.fields.includes(k) && values[k] === true)
-      const covered = credit ? credit.credited(flow).has('transit') : encryptionClaim(values.encryption_in_transit, 'transit') === 'affirms' || alias
+      // The whole connection: an encrypted one that accepts null or anonymous ciphers, where the class asks, is not covered;
+      // where the class asks a choice, only one of its choices is an answer.
+      const covered = credit ? credit.credited(flow).has('transit') : connectionClaim(values, template?.schema.encryption_in_transit) === 'affirms' || alias
       if (covered) {
         encTransit.covered++
       } else {

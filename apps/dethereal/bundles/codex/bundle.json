@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "harness": "codex",
   "version": "0.11.1",
-  "generatedFrom": "b7a0926571c3b5354518acafc7fb043d24278e4b80d8ba1f026721c0c4006678",
-  "contentHash": "aa1f77149e003b147ebf77c9b22f18a48f816a06e2de486bbfdbbf33568a976e",
+  "generatedFrom": "1f8fe5e952622ef8a4e87220aefb2d247bd22c26f63ab3802849016861559c17",
+  "contentHash": "4f9581ed359661800de03b75d68c19e090d95dcc7555b38afe7f5e978b26f4ef",
   "files": [
     {
       "path": "bundles/codex/.agents/plugins/marketplace.json",
@@ -11,7 +11,7 @@
     },
     {
       "path": "bundles/codex/agents/dethereal-enrichment-applier.toml",
-      "sha256": "196fbddd90f61be8081815ebae4260349ac98f9352a0234b393c365e0f53d190"
+      "sha256": "256da163d2f780e9a33d96e6d308c8564f78b44f5747a7fdd3420a8a5bc5b764"
     },
     {
       "path": "bundles/codex/agents/dethereal-hidden-edge-analyst.toml",
@@ -27,7 +27,7 @@
     },
     {
       "path": "bundles/codex/agents/dethereal-kg-cross-examiner.toml",
-      "sha256": "8cd50e286cef7485fa2e460052cfacbb0eb37fc0f935227b2e9eb70ffd44a33d"
+      "sha256": "f5beb2ae0ec63eaa624eafdcf5367e80c97a1fd55dbf55e95436f7a16b4786d5"
     },
     {
       "path": "bundles/codex/agents/dethereal-model-reviewer.toml",
@@ -35,7 +35,7 @@
     },
     {
       "path": "bundles/codex/agents/dethereal-security-enricher.toml",
-      "sha256": "02235eafc117f37e0482bbd6ee578422b001b16663471ea1c79889c0dcbc1f44"
+      "sha256": "1b1b770058d6d57f6e9d8ce6b7adc65399098f0ee53d39efe1ddd5e264283fe3"
     },
     {
       "path": "bundles/codex/agents/dethereal-threat-modeler.toml",
@@ -207,7 +207,7 @@
     },
     {
       "path": "bundles/codex/plugins/dethereal/skills/enrich-controls/enrichment-invariants.md",
-      "sha256": "3e19e18d3bd0a4036c53c6f00333e752a1d9ed64ab5cbb2a6603c3c046006141"
+      "sha256": "2fe99e5941a3ac183bfc9c21602177b1ef64867ab97ac28f2546c7f6e3efe762"
     },
     {
       "path": "bundles/codex/plugins/dethereal/skills/enrich-controls/relay.md",
@@ -219,7 +219,7 @@
     },
     {
       "path": "bundles/codex/plugins/dethereal/skills/enrich/SKILL.md",
-      "sha256": "e5d88a4dc7bbc0eba0b04b27e4f922170a0ec55cf735a41df23136dd595f9508"
+      "sha256": "37aecc58d6f3f4ebd44e3a10cccbdfa2f724f798c26e8534c762891b62435bd9"
     },
     {
       "path": "bundles/codex/plugins/dethereal/skills/enrich/enrich-skill-asks.md",
@@ -231,7 +231,7 @@
     },
     {
       "path": "bundles/codex/plugins/dethereal/skills/enrich/enrichment-protocol.md",
-      "sha256": "35d4af473e5c1401e9f7e0e2f16a600f92a7dd7a46a647cdc7390f394fdae4c9"
+      "sha256": "d362fc3c18a6cd77edf7a203206343e0275b7a8396e88d1b4e361d037f96f973"
     },
     {
       "path": "bundles/codex/plugins/dethereal/skills/enrich/relay.md",
@@ -247,7 +247,7 @@
     },
     {
       "path": "bundles/codex/plugins/dethereal/skills/hidden-edges/SKILL.md",
-      "sha256": "d6e3c0eb767ab979a220136c74196afb1f2b831b92399d9a0f20a9015972570e"
+      "sha256": "8abc34de5524980343b9b5994f4200b68f06fcbc39337eef7e14c404ed551666"
     },
     {
       "path": "bundles/codex/plugins/dethereal/skills/hidden-edges/hidden-edges-publish.md",

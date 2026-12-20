@@ -109,6 +109,8 @@ export function computeWeakest(
   /** Filled in with each confirmed item's first place that doesn't hold a field: where its weakest copy is. */
   weakestAt?: Map<string, string>,
   rowsOf: (elementId: string) => readonly ConceptRow[] = () => [],
+  /** The fields an item's class declares, by class id, where the class cache holds it: a row counts only while declared */
+  fieldsOf: (classId: string) => readonly string[] | undefined = () => undefined,
 ): Map<string, Fill> {
   const out = new Map<string, Fill>()
   const facts = new Map((record.facts ?? []).map((f) => [f.id, f]))
@@ -116,17 +118,18 @@ export function computeWeakest(
 
   /**
    * The fact a place holds a kind from now: the one fact whose fill gives every class field of that kind on the place
-   * `true`, still the record's value there, unedited. None when the place's class has no such field.
+   * its secure value (`true`, or a class's choice), still the record's value there, unedited. None when the place's
+   * class has no such field.
    */
   const holdingFact = (placeId: string, kind: FactKind) => {
-    const keys = rowsOf(placeId).filter((r) => r.fact?.kind === kind).map((r) => r.field)
-    if (!keys.length) return undefined
+    const rows = rowsOf(placeId).filter((r) => r.fact?.kind === kind)
+    if (!rows.length) return undefined
     const sources = new Set<string>()
-    for (const key of keys) {
+    for (const { field: key, yes_value: yes } of rows) {
       const fill = fills.get(at(placeId, key))
-      if (!fill || fill.basis !== 'fact' || fill.value !== true) return undefined
+      if (!fill || fill.basis !== 'fact' || fill.value !== yes) return undefined
       const v = valueAt(placeId, key)
-      if (!v || v.basis !== 'fact' || v.source !== fill.source || v.value !== true || v.edited || v.quarantined) return undefined
+      if (!v || v.basis !== 'fact' || v.source !== fill.source || v.value !== yes || v.edited || v.quarantined) return undefined
       sources.add(fill.source)
     }
     return sources.size === 1 ? facts.get([...sources][0]!.slice('fact:'.length)) : undefined
@@ -137,8 +140,10 @@ export function computeWeakest(
     const now = placesOf(model, itemId)
     if (!placement || !now || !samePlaces(now, placement[1].places)) continue
     const key = classKey(item.classData)
-    const entries = key ? DATA_CLASSES[key] : undefined
-    if (!entries) continue
+    // A field the item's class no longer asks fills nothing: a stored copy's protection is then the holding's.
+    const declared = item.classData?.id ? fieldsOf(item.classData.id) : undefined
+    const entries = (key ? DATA_CLASSES[key] : undefined)?.filter((e) => !declared || declared.includes(e.field))
+    if (!entries?.length) continue
     const carriers = model.carriers.get(itemId) ?? []
     const stores = carriers.filter((c) => c.kind === 'component' && c.type === 'STORE').map((c) => c.id)
     const flows = carriers.filter((c) => c.kind === 'flow').map((c) => c.id)

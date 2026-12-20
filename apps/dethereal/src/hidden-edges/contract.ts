@@ -6,10 +6,16 @@
 import { createHash } from 'node:crypto'
 
 /**
- * The answer contract a check defaults to: contract 1, which every module answers. A run asks for contract 2 and
- * falls back to this one when the module does not read the option (open.ts).
+ * The answer contract a check defaults to: contract 1, which every module answers. A run asks for contract 3, then 2,
+ * and falls back to this one when the module does not read the option (open.ts).
  */
 export const CONTRACT = 1
+
+/**
+ * The answer contracts Dethereal reads. 2 adds each candidate's explanation; 3 is 2 with the answers of questions
+ * that have several (a remedy's answer to give, an open condition's answer, a capture part's transport).
+ */
+export type Contract = 1 | 2 | 3
 
 /** The platform module that proposes hidden edges and holds their classes: a flow of one of its classes is a hidden-edge flow. */
 export const HIDDEN_EDGES_MODULE = 'dethernety-hidden-edges'

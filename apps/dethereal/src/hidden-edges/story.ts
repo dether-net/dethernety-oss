@@ -10,7 +10,7 @@ import { redactSecrets } from '../auth/redact.js'
 import type { ExposureState } from '../triage/exposures.js'
 import { shown } from '../triage/text.js'
 import type { BaseValues, Tier } from './contract.js'
-import type { Explain, ExplainFact, ExplainPart, Limits, Remedy } from './explain.js'
+import { TRANSPORT_ATTRS, type Explain, type ExplainFact, type ExplainPart, type Limits, type Remedy } from './explain.js'
 import type { LocalModel } from './local.js'
 
 const NAME_CHARS = 60
@@ -128,21 +128,43 @@ const assumption = (key: string, f: string, prep = 'on') => `with ${word(RIGHTS,
 const attrOf = (at: string) => at.replace(/^attributes:/, '').split('#')[1] ?? at
 const elOf = (at: string) => at.replace(/^attributes:/, '').split('#')[0]!
 
-/** The transport attributes the module reads on a flow. */
-const TRANSPORT_ATTRS = new Set(['flow_tls_encrypted', 'encryption_in_transit_enabled', 'tls_only_transport', 'service_to_service_mtls_enforced'])
+/** The module's reading of how a credential crosses a flow, in words; `unstated` settles nothing. */
+const TRANSPORT_STATE: Readonly<Record<string, string>> = { cleartext: 'in cleartext', tls_unverified: 'over unverified TLS' }
 
 /**
- * How the credential crosses this part's flow, from this part's own facts on that flow (as the module reads a flow's
- * transport): any transport attribute stated false is cleartext; one stated true with the certificate stated not
- * validated is unverified TLS; anything else does not settle it.
+ * The module's own reading of this part's flow, ciphers included, where it gives one: the part's `transport_state`
+ * (contract 3); else, under contract 2, the candidate's, where every way in is listed and all cross this one flow
+ * (the candidate's field is the worst over its ways in, so it speaks for a part only then).
  */
-export function transportOf(part: Pick<ExplainPart, 'flow' | 'facts'>): string {
+function moduleTransport(part: Pick<ExplainPart, 'flow' | 'transport_state'>, c?: StoryCandidate): string | null {
+  if (part.transport_state !== undefined) return part.transport_state
+  const x = c?.explain && 'parts' in c.explain ? c.explain : null
+  const one = x !== null && x.parts_total === x.parts.length && x.parts.every((p) => p.flow === part.flow)
+  return one && Object.prototype.hasOwnProperty.call(c!.fields, 'transport_state') ? c!.fields.transport_state! : null
+}
+
+/**
+ * How the credential crosses this part's flow. First the module's own reading where it gives one (`moduleTransport`:
+ * cleartext, or unverified TLS). Then this part's own facts on that flow, as the module reads a flow's transport: a
+ * class's choice `none` or `optional` is cleartext, `required` with the certificate `not_validated` is unverified TLS,
+ * and a fact that lowers the evidence at `required` is TLS as the flow's answer says; on a class that asks the older
+ * questions, any transport attribute stated false is cleartext, and one stated true with the certificate stated not
+ * validated is unverified TLS. Anything else does not settle it.
+ */
+export function transportOf(part: Pick<ExplainPart, 'flow' | 'facts' | 'transport_state'>, c?: StoryCandidate): string {
   if (!part.flow) return 'with transport not stated'
+  const own = moduleTransport(part, c)
+  if (own && TRANSPORT_STATE[own]) return TRANSPORT_STATE[own]!
   const stated = new Map<string, ExplainFact['value']>()
   for (const f of part.facts) if (f.at.length === 1 && f.at[0]!.startsWith('attributes:') && elOf(f.at[0]!) === part.flow) stated.set(attrOf(f.at[0]!), f.value)
+  const choice = stated.get('encryption_in_transit')
+  if (choice === 'none' || choice === 'optional') return 'in cleartext'
+  if (choice === 'required' && stated.get('server_certificate') === 'not_validated') return 'over unverified TLS'
   const transport = [...stated].filter(([a]) => TRANSPORT_ATTRS.has(a)).map(([, v]) => v)
   if (transport.includes(false)) return 'in cleartext'
   if (transport.includes(true) && stated.get('server_certificate_validated') === false) return 'over unverified TLS'
+  const lowersAtRequired = part.facts.some((f) => f.effect === 'lowers' && f.at.length === 1 && f.at[0] === `attributes:${part.flow}#encryption_in_transit` && f.value === 'required')
+  if (lowersAtRequired) return "over TLS, as the flow's answer says"
   return 'with transport not stated'
 }
 
@@ -175,7 +197,7 @@ function storyText(part: ExplainPart, c: StoryCandidate, n: Namer): string {
       // the credential is used past the flow it crosses: the target accepts the same item
       const accepts = item && flow && flow.targetId !== part.reached ? ', which accepts the same item' : ''
       const sees = S ? `members of ${S} see each other's traffic` : `the traffic can be seen from ${f}`
-      return `Code on ${F}${S ? `, in ${S},` : ''} ${verb} ${item ?? 'the credential'}${from}, sent ${transportOf(part)}, and uses it at ${R}${accepts}. Assumes ${sees}, ${assumption(key, f)}.`
+      return `Code on ${F}${S ? `, in ${S},` : ''} ${verb} ${item ?? 'the credential'}${from}, sent ${transportOf(part, c)}, and uses it at ${R}${accepts}. Assumes ${sees}, ${assumption(key, f)}.`
     }
     case 'rs-1f':
     case 'rs-3':
@@ -246,7 +268,7 @@ const conditions = (k: number) => (k === 1 ? 'condition' : 'conditions')
 const ofConditions = (k: number, gates: number, reachable: boolean) => `${k} of the ${gates} ${conditions(gates)}${reachable ? ' High needs' : ''}`
 
 /**
- * One line on the evidence, from the primary part's basis: "Evidence: Medium. The finding is pending (Medium at most);
+ * One line on the evidence, from the primary part's basis: "Evidence: Low. The finding is pending (Medium at most);
  * 0 of the 1 condition High needs is met." What High needs is said only where this rule can reach High on this pair;
  * else the conditions met are counted, and the cap says why.
  */
@@ -283,7 +305,8 @@ export function remedyLine(r: Remedy, c: StoryCandidate, n: Namer, kindLimits: L
   let what: string
   if ('set' in r) {
     const clears = r.clears_finding ? `, which also clears ${quoted(n.finding(r.clears_finding))}` : ''
-    what = `${r.set.map((s) => `${attrOf(s.at)} = true`).join(' and ')} on ${quoted(n.name(elOf(r.set[0]!.at)))}${clears}`
+    // the answer to give: the class's choice where the module names one (contract 3), else true
+    what = `${r.set.map((s) => `${attrOf(s.at)} = ${s.value ?? 'true'}`).join(' and ')} on ${quoted(n.name(elOf(r.set[0]!.at)))}${clears}`
   } else {
     const attrs = r.attributes_true.length ? ` (${r.attributes_true.join(' or ')} true)` : ''
     const items = r.item_classes.length ? `, protecting ${r.item_classes.join(' or ')}` : ''
@@ -311,6 +334,8 @@ function factEffect(f: ExplainFact, gates: number, reachable: boolean): string {
       return `meets ${ofConditions(1, gates, reachable)}`
     case 'gate_unanswered':
       if (!reachable) return f.at.length > 1 ? 'a condition, not answered: one of these stated false would meet it' : 'a condition, not answered'
+      // a question with several answers: the module names the one that meets the condition (contract 3)
+      if (f.needs !== undefined) return `not answered; High needs it answered ${f.needs}`
       return f.at.length > 1 ? 'not answered; High needs one of these stated false' : 'not answered; High needs it stated false'
     case 'context':
       return 'stated; another condition decides'

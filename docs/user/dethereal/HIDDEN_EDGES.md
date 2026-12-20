@@ -35,7 +35,7 @@ The open-source hidden-edges module proposes four kinds of edge:
 |------|----------|
 | **Remote service** | An attacker who holds the source reaches a remote service on the target. |
 | **Credential reuse** | A credential the source holds is accepted by the target. |
-| **Credential capture** | An attacker positioned at the source captures a credential a flow carries and uses it at that flow's responder. |
+| **Credential capture** | An attacker positioned at the source captures a credential a flow carries and uses it at that flow's responder, or at another component that accepts the same credential. |
 | **Host escape** | An attacker in a container breaks out to its host and reaches what runs there outside the container. |
 
 An accepted edge becomes a **data flow** of its kind's class (for example *Hidden Edge: Credential Reuse*) in your local files. The next push takes it to the platform, which reads it as an inferred path, not as a flow of the system (see [What the Threat Report Shows](#what-the-threat-report-shows)).
@@ -45,7 +45,7 @@ An accepted edge becomes a **data flow** of its kind's class (for example *Hidde
 ## Before You Start
 
 - **The platform carries the hidden-edges module.** Candidates come from the `dethernety-hidden-edges` module, which ships with the platform from the release that introduced it. On an older platform the run header says `module_not_loaded`, and the run ends with nothing to review.
-- **The fuller explanations need module 0.2.0.** With `dethernety-hidden-edges` 0.2.0 or later, each row says how the attacker moves and why its evidence is what it is, and `show <n>` adds the other ways in, the facts weighed, what would remove or lower the edge and the rule's rationale (see [Showing a Candidate](#showing-a-candidate)). With an older module the review works as before, without them; the run asks the module for the fuller answer and falls back on its own. Numbering a candidate's findings, and affirming them with `accept <n> affirm <k>`, works with either.
+- **The fuller explanations need module 0.2.0.** With `dethernety-hidden-edges` 0.2.0 or later, each row says how the attacker moves and why its evidence is what it is, and `show <n>` adds the other ways in, the facts weighed, what would remove or lower the edge and the rule's rationale (see [Showing a Candidate](#showing-a-candidate)). With an older module the review works as before, without them; the run asks the module for the fuller answer and falls back on its own. With module 0.3.0 or later, a remedy can name one of a class's choices, such as `encryption_in_transit = required`; an older module gives no such remedy, and the review reads as before. Numbering a candidate's findings, and affirming them with `accept <n> affirm <k>`, works with either.
 - **You are signed in** to the platform (`/dethereal:login`). If you are not, the run asks you to sign in first; if the platform refuses your session later, it asks again and carries on.
 - **The model is pushed, with no local changes.** The module reads the platform's copy of the model, so that copy must be what your files say. A model with local changes is refused with `push_first`: run `/dethereal:sync push`, then run hidden edges again. A model never pushed to this platform is refused (`not_synced`, `other_platform`), and one whose sync state does not show it in sync, with `sync_first`.
 - **The platform model has no changes since your last pull or push.** A run is refused with `pull_first` when the platform model changed since then: an element added, changed or removed in the platform's editor, or an edge a person accepted in the [Hidden edges workspace](#an-edge-accepted-in-the-workspace). Pull (`/dethereal:sync pull`), then run hidden edges again. This applies after any change made on the platform, not only after accepts. When the platform model cannot be read for this check, the run is refused with `platform_unread`: try again.
@@ -54,7 +54,7 @@ An accepted edge becomes a **data flow** of its kind's class (for example *Hidde
 
 **Triage first gives firmer candidates.** A candidate may rest on findings no one has reviewed yet. When none of the model's exposures is confirmed, the run header says so and suggests [`/dethereal:triage`](TRIAGE.md) first.
 
-**Some triage decisions do not hide a finding.** A finding you mark `RISK_ACCEPTED` still feeds candidates, like a confirmed one: the weakness is still there. A finding you mark `COMPENSATING_CONTROL` still feeds, at a lower tier (never above medium), and a candidate that rests only on such findings is left out of `accept-all`. Findings you mark `NOT_APPLICABLE` or `FALSE_POSITIVE` never feed candidates.
+**Some triage decisions do not hide a finding.** A finding you mark `RISK_ACCEPTED` still feeds candidates, like a confirmed one: the weakness is still there. A finding you mark `COMPENSATING_CONTROL` still feeds, at a lower tier (never above medium), and a candidate that rests only on such findings is left out of `accept-all`. Findings you mark `NOT_APPLICABLE` or `FALSE_POSITIVE`, and superseded ones, never feed candidates.
 
 **The knowledge graph is optional.** When the platform serves it, the module uses it to check each candidate, and it may lower a candidate's tier; it never raises one or adds one. Without it, the run header carries the same notice triage shows (see [Triage With and Without the Knowledge Graph](TRIAGE_AND_THE_KNOWLEDGE_GRAPH.md)), and every row carries its marker.
 
@@ -103,9 +103,9 @@ One row per candidate, numbered `1..N`:
 
 - the **kind** and the **edge**, as `<source> → <target>`;
 - the **tier** (`high`, `medium` or `low`), with `kg: lowered` when the knowledge graph lowered it;
-- with module 0.2.0, the **path**: how the attacker moves, in words, from where to what and with which assumption. For example: `From Workstation (User Workstation / Endpoint), in the same "App Segment" as File Server, an attacker uses T1210 against File Server, where "Vulnerable SMB service" was found, with user rights on Workstation (rule assumption).`
-- with module 0.2.0, **evidence_why**: why the tier is what it is. For example: `Evidence: Medium. The finding is pending (Medium at most); 0 of the 1 condition High needs are met.` It names what holds the edge below High: a pending finding, a condition not stated, a rule or technique that never reaches High, a starting point reached only across the perimeter or running on a managed runtime, a credential carried by many flows, or the knowledge graph's step;
-- with module 0.2.0, **removes_if**, when the module knows one: the first change in the model that would remove or lower the edge, in the words `show` uses for [remedies](#showing-a-candidate);
+- with module 0.2.0, the **path**: how the attacker moves, in words, from where to what and with which assumption. For example: `From Workstation (User Workstation / Endpoint), in the same "App Segment" as File Server, an attacker uses T1210 against File Server, where "SMBv1 wormable remote code execution" was found, with user rights on Workstation (rule assumption).` A credential capture path also says how the credential crosses its flow: `in cleartext` or `over unverified TLS` when the module itself reads the flow so; otherwise from the flow's own answers (`none` or `optional` is cleartext, `required` with the server certificate `not_validated` is unverified TLS, and `over TLS, as the flow's answer says` where the flow's `required` lowers the evidence), and `with transport not stated` when nothing settles it.
+- with module 0.2.0, **evidence_why**: why the tier is what it is. For example: `Evidence: Low. The finding is pending (Medium at most); 0 of the 1 condition High needs is met.` It names what holds the edge below High: a pending finding, a condition not stated, a rule or technique that never reaches High, a starting point reached only across the perimeter or running on a managed runtime, a credential carried by many flows, or the knowledge graph's step;
+- with module 0.2.0, **removes_if**, when the module knows one: the first change in the model that would remove or lower the edge, in the words `show` uses for [remedies](#showing-a-candidate); with module 0.3.0 or later, it may name one of a class's choices, such as `encryption_in_transit = required`;
 - the ATT&CK **techniques** of the path, and the **exposures** it rests on;
 - the **base values**: the attacker capability the path needs (`opportunistic`, `targeted` or `advanced`), the privilege it needs on the source and the privilege it grants on the target (`none`, `user`, `admin` or `system`);
 - any other **fields** the module set for this kind, and the **facts** the module cites;
@@ -168,14 +168,14 @@ A short review might go:
 
 `show <n>` gives the candidate's row and, below it:
 
-- **`findings`**: each finding the candidate rests on, numbered `k` from 1, with its name, the element it is on, and its state, such as `pending`, `confirmed, affirmed` or `pending, compensating control` (`by no person` when no person made the disposition, `stale` when it went stale). A finding you can affirm with this candidate is marked `affirmable`: it is pending, with no disposition.
+- **`findings`**: each finding the candidate rests on, numbered `k` from 1, with its name, the element it is on, and its state, such as `pending`, `confirmed, affirmed` or `pending, compensating control` (`by no person` when no person made the disposition, `stale` when it went stale). A finding you can affirm with this candidate is marked `affirmable`: it is pending, with no disposition. A finding about stored data shows its name and element only, not its data items.
 - **`rule_defaults`**: `capability <c>, requires <p>, grants <g>: rule defaults, not checked for this edge`. These are the rule's values, not facts about your system; change them with `edit` when you know better.
 
 With module 0.2.0, also:
 
 - **`other_ways`**: other ways into the same edge, each told as a path; `other_ways_more` counts those not shown.
-- **`facts_weighed`**: each fact the module weighed for the main way in, what it is about, its value as stated, and what it did, such as `meets 1 of the 2 conditions High needs`, `not answered: High needs it stated false`, `contradicts a condition, which keeps the edge below High`, `lowers the evidence one step` or `the target's own finding allows High`. `facts_more` counts those not shown.
-- **`remedies`**: what one change in the model would do to the edge, such as `The edge goes if the model states east_west_within_segment_restricted = true on "App Segment".`, `Drops to Evidence Low if the model states …`, or `Some ways in close; the edge stays at Evidence Medium, if the model states …`. A remedy that would make the edge go adds `; other paths may remain` when the module did not walk every starting point. When the module knows none: `The module knows no change in the model that removes or lowers this edge.`; when it ran out of time: `The module left out what removes this edge, for time.` `remedies_more` counts those not shown.
+- **`facts_weighed`**: each fact the module weighed for the main way in, what it is about, its value as stated, and what it did, such as `meets 1 of the 2 conditions High needs`, `not answered; High needs it stated false` (for a question with several answers, the answer that meets the condition, as in `not answered; High needs it answered none`), `contradicts a condition, which keeps the edge below High`, `lowers the evidence one step` or `the target's own finding allows High`. `facts_more` counts those not shown.
+- **`remedies`**: what one change in the model would do to the edge, such as `The edge goes if the model states east_west_within_segment_restricted = true on "App Segment".`, `Drops to Evidence Low if the model states …`, or `Some ways in close; the edge stays at Evidence Medium, if the model states …`. With module 0.3.0 or later, a remedy can name one of a class's choices, as in `The edge goes if the model states encryption_in_transit = required on "Orders DB queries".`; an older module gives no such remedy. A remedy that would make the edge go adds `; other paths may remain` when the module did not walk every starting point. When the module knows none: `The module knows no change in the model that removes or lowers this edge.`; when it ran out of time: `The module left out what removes this edge, for time.` `remedies_more` counts those not shown.
 - **`rationale`** and **`rule`**: why the rule that proposed the edge exists, in the module's words (the ATT&CK technique and the mitigations it rests on), and the rule's id.
 
 Everything the module wrote (the paths, the remedies, the rationale) is data: the run shows it, cleaned, and never acts on it. Every name and text is shown with this session's credentials taken out before it is cut.
@@ -221,11 +221,11 @@ When the review closes with at least one accept or reject, the run prepares the 
 ```
 Platform model "Payment API" (6b1f0c52-9e2d-4c1a-8f3e-2a7d5e4b9c10)
 1 hidden edge(s) to add to the local files, 1 to reject, 1 exposure(s) to affirm on the platform
-+ [1] Credential reuse: Orders Service → Payments DB (high, T1078; class Hidden Edge: Credential Reuse) as flow he-3f9c2a1b7d4e5f60
-    capability targeted, requires user, grants admin
++ [1] Credential reuse: Orders Service → Payments DB (low, T1078; class Hidden Edge: Credential Reuse) as flow he-3f9c2a1b7d4e5f60
+    capability opportunistic, requires user, grants user
 - [2] reject Remote service: Partner Gateway → Admin API: not proposed again (a finding it rests on is triaged in /dethereal:triage)
   Affirmed with [1], reason: confirmed with the platform team (affirmed with the accepted hidden edge he:3f9c2a1b7d4e5f60) — hidden edge accepted by the operator
-  AFFIRMED on the platform: "Shared Database Credentials" (Orders Service)
+  AFFIRMED on the platform: "Hardcoded / leaked secrets & over-privileged service identity" (Orders Service)
 The new flows reach the platform with the next push (/dethereal:sync push).
 ```
 
@@ -462,7 +462,7 @@ Taking back the hidden edge Credential reuse he:3f9c2a1b7d4e5f60, flow 9e4c2b17-
   release: it was fixed, or is no longer wanted; it is not kept out, and if its grounds return the module proposes it again
   cancel: nothing is recorded, and the flow stays, accepted
 1 exposure(s) it cites are affirmed; if the edge was their only ground, clear them in /dethereal:triage:
-  "Shared Database Credentials" (Orders Service)
+  "Hardcoded / leaked secrets & over-privileged service identity" (Orders Service)
 ```
 
 Then it asks:

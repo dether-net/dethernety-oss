@@ -76,7 +76,7 @@ Gate 1 is `PASS` or `WARN`, Gates 2 and 3 `PASS` or `FAIL`. When waivers change 
 - **C8** — the literal six-attribute floor on Tier 1–2: `authentication_type`, `encryption_in_transit`, `encryption_at_rest`, `implicit_deny_enabled` and `monitoring_tools` on each component, and `encryption_in_transit` on its flows
 - **C9** — no dangling `credential_scope` id: every id is required by some flow
 
-A field gap of C2, C3, or C8 is listed by its fields rather than a one-line detail: `missing` (still empty) and `placeholder` (holding a stand-in value such as `unknown`, `TBD`, or `n/a`). The gate list and the waiver table both show them. A failure with a `placeholder` field can never be waived: replace the stand-in with a real value, or clear it, first.
+A field gap of C2, C3, or C8 is listed by its fields rather than a one-line detail: `missing` (still empty) and `placeholder` (holding a stand-in value such as `unknown`, `TBD`, or `n/a`). The gate list and the waiver table both show them. A failure with a `placeholder` field can never be waived: replace the stand-in with a real value, or clear it, first. On a flow whose class asks `encryption_in_transit` as a choice, only one of its choices is an answer: free text such as `TLS 1.3` fails C3 and C8 as `not_a_choice: encryption_in_transit (one of none, optional, required)`, with the field in a `not_a_choice` list. Write the choice instead (`required` for TLS), with the version in the class's `min_version`.
 
 In the guided workflow you can waive a Gate 3 failure for named elements, only through the waiver questions at Step 9; a waiver counts only on the machine that granted it — see [Waiving a Gate 3 gap](GUIDED_WORKFLOW.md#waiving-a-gate-3-gap). A [quick model](GUIDED_WORKFLOW.md#quick-mode) skips that Gate 3 review and is never REVIEWED; running the guided workflow on it with `--full` deepens it and runs the review.
 
@@ -361,6 +361,8 @@ Computed locally from the attributes you set during enrichment, broken down by p
 | Encryption at rest | 3/4 stores (75%) | session-cache |
 | Monitoring | 6/12 (50%) | scheduler, batch-worker, config-svc, ... |
 ```
+
+A flow whose class asks encryption in transit as a choice is covered only at `required`, and not when it also accepts null or anonymous ciphers (`cipher_policy: null_or_anonymous_accepted`) with `min_version` recorded as anything but `tls1_3`, `unknown` included; `optional` and `none` count as missing.
 
 The report labels this honestly, and so should you: it is **sufficient for a security posture review, insufficient as compliance evidence**. An `authentication: oauth2` attribute is your assertion that the component authenticates — it is not a control anyone has assigned, reviewed, or verified. Run `/dethereal:enrich` to fill the gaps it names.
 

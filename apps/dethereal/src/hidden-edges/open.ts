@@ -13,7 +13,7 @@ import { computeContentHash, localChangeStatus, readSyncJson } from '../utils/sy
 import { platformModelOf } from '../triage/model.js'
 import { readModelExposures, type ExposureState } from '../triage/exposures.js'
 import { validateAnswer, type AnswerHeader, type Candidate, type HiddenEdgeClass } from './answer.js'
-import { HIDDEN_EDGE_CATEGORY, HIDDEN_EDGES_MODULE } from './contract.js'
+import { HIDDEN_EDGE_CATEGORY, HIDDEN_EDGES_MODULE, type Contract } from './contract.js'
 import { readLocalModel, type LocalModel } from './local.js'
 import { callModule } from './platform.js'
 import { decisionsHash, isSigner, readDecisions, signerFor, standing, type ReadDecision } from './records.js'
@@ -129,15 +129,16 @@ export async function openRun(dir: string, client: ApolloClient): Promise<OpenRu
 
   // Every standing decision keeps its candidate out: a verified accept, or any reject.
   const excluded = [...standing(read.decisions).keys()]
-  const options = (contract: 1 | 2) => JSON.stringify({ excluded: excluded.slice(0, 2000), include_pending: true, ...(contract === 2 ? { contract: 2 } : {}) })
+  const options = (contract: Contract) => JSON.stringify({ excluded: excluded.slice(0, 2000), include_pending: true, ...(contract !== 1 ? { contract } : {}) })
   let module: OpenRun['module']
   let header: AnswerHeader | null = null
   let candidates: Candidate[] = []
   const counts: RunCounts = { candidates: 0, dropped_by_caps: 0, excluded_by_decision: 0, dropped_by_validation: 0 }
   let answerHash = ''
-  // Ask for the extended answer; a module that does not read the option refuses it, and is asked once more without.
+  // Ask for the newest answer; a module that does not read the contract asked refuses the option, and is asked for the
+  // one before: 3 (answers that name a choice), then 2 (explanations), then 1.
   let classes: Map<string, HiddenEdgeClass> | null = null
-  const ask = async (contract: 1 | 2) => {
+  const ask = async (contract: Contract) => {
     const call = await callModule(client, modelId, options(contract))
     if (call.status === 'session_refused') throw new OpenRefusal('session_refused', call.detail)
     if (call.status !== 'answer') return { call, v: null }
@@ -145,8 +146,10 @@ export async function openRun(dir: string, client: ApolloClient): Promise<OpenRu
     classes ??= await platformClasses(client).catch(() => new Map<string, HiddenEdgeClass>())
     return { call, v: classes.size > 0 ? validateAnswer(call.raw, { local, components, exposures, excluded: new Set(excluded), classes }, contract) : null }
   }
-  let asked = await ask(2)
-  if (asked.v?.status === 'refused' && asked.v.code === 'module_options_invalid') asked = await ask(1)
+  const optionsRefused = (a: Awaited<ReturnType<typeof ask>>) => a.v?.status === 'refused' && a.v.code === 'module_options_invalid'
+  let asked = await ask(3)
+  if (optionsRefused(asked)) asked = await ask(2)
+  if (optionsRefused(asked)) asked = await ask(1)
   const { call, v } = asked
   if (call.status !== 'answer') module = { status: call.status, detail: call.detail }
   else {
