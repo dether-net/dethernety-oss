@@ -16,11 +16,43 @@ export interface ConceptRow {
   concept: Concept
   /** The value that means the control is in place */
   yes_value: boolean | string
-  /** The fact whose words literally make the field true (`factCovers`); only where `yes_value` is true */
+  /** The value a plain statement of the mechanism's absence writes; `false` when not given */
+  no_value?: boolean | string
+  /** The fact whose words literally give the field `yes_value` (`factCovers`); only where that is the secure value */
   fact?: { kind: FactKind; phrases: readonly string[] }
 }
 
 const TLS_OR_HTTPS_ONLY = ['only over tls', 'only over https']
+
+/**
+ * The transit concept on a class that asks `encryption_in_transit` as a choice holding `required` and `none`: one rule
+ * from the schema, with no row per class.
+ */
+export const TRANSIT_CHOICE_ROW: ConceptRow = {
+  field: 'encryption_in_transit', concept: 'transit', yes_value: 'required', no_value: 'none',
+  fact: { kind: 'transit', phrases: TLS_OR_HTTPS_ONLY },
+}
+
+/** A class as its template gives it: the fields it declares and their schemas. */
+export interface RowTemplate {
+  fields: readonly string[]
+  schema: Record<string, unknown>
+}
+
+/**
+ * The concept rows a class carries: the table's rows for it (`key`, its module and name) whose field the class still
+ * declares, and the transit rule where its schema asks the transit question as a choice. With no template read, the
+ * table's rows as they are.
+ */
+export function conceptRowsFor(key: string | null | undefined, template?: RowTemplate): readonly ConceptRow[] {
+  const table = (key && CONCEPT_ROWS[key]) || []
+  if (!template) return table
+  const rows = table.filter((r) => template.fields.includes(r.field))
+  const t = template.schema.encryption_in_transit
+  const choices = t && typeof t === 'object' && Array.isArray((t as { enum?: unknown }).enum) ? (t as { enum: unknown[] }).enum : []
+  if (choices.includes('required') && choices.includes('none') && !rows.some((r) => r.field === TRANSIT_CHOICE_ROW.field)) rows.push(TRANSIT_CHOICE_ROW)
+  return rows
+}
 const KMS_ENCRYPTED = ['encrypted with kms']
 const SIEM_FORWARDING = ['logs forwarded to siem', 'logs shipped to siem', 'logs sent to siem']
 

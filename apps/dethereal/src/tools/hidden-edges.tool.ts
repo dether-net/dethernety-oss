@@ -98,7 +98,8 @@ function reviewOf(dir: string, run: OpenRun): HiddenEdgeReview {
   return {
     id: newReviewId(), dir, model_id: run.model_id, model_name: run.model_name, opened_at: new Date().toISOString(), candidates, local: run.local, exposures: run.exposures,
     decisions: run.decisions, seen: run.seen, header: headerOf(run), closed: false, touched: 0,
-    ...(run.header?.contract === 2 ? { explained: { rationale: run.header.rationale ?? {}, limits: run.header.limits ?? null } } : {}),
+    // contracts 2 and 3 both carry the rationale and the limits
+    ...(run.header && run.header.contract !== 1 ? { explained: { rationale: run.header.rationale ?? {}, limits: run.header.limits ?? null } } : {}),
   }
 }
 

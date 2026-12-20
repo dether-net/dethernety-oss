@@ -49,6 +49,8 @@ import { getProjectRoot, resolveProjectRoot } from './project-root.js'
 // =============================================================================
 
 import { TRANSIT_ALIASES, transitAliasesOnly,
+  choicesOf,
+  notAChoice,
   declaresNoAuthentication,
   isNotApplicable,
   ELEMENT_ID,
@@ -72,6 +74,7 @@ import { canonicalJson } from './canonical-json.js'
 import { deriveManifestModules, moduleRef, type DerivedModules, type ModuleGap, type ModuleRef } from './manifest-modules.js'
 import { classKey, generalClass, type ClassRefLike } from './class-key.js'
 import { creditedControlIds } from './control-credit.js'
+import { formVisibility, shownFields, type FormVisibility } from './form-visibility.js'
 import { planState, type KeyPart, type PartState } from '../interview/plan/state.js'
 import { isInterviewBuilt } from '../interview/record/built.js'
 import { RECORD_MAX_BYTES, RECORD_REL, validateRecord, type InterviewRecord } from '../interview/record/schema.js'
@@ -170,9 +173,28 @@ export function isGateStandIn(value: unknown, key: string, schema?: unknown): bo
 const AUTH_FAILURE_MODE = /^(deny|fallback|fail[ _-]?open)$/
 export const isAuthFailureMode = (v: unknown): boolean => typeof v === 'string' && AUTH_FAILURE_MODE.test(normToken(v))
 
+/** A choice short and plain enough to name in a failure detail. */
+const NAMEABLE_CHOICE = /^[A-Za-z0-9_.-]{1,64}$/
+const MAX_NAMED_CHOICES = 16
+
+/**
+ * The class's choices as a failure detail names them: only plain tokens, at
+ * most 16, with "…" when any are left out. The class's enum is not ours, and
+ * the detail repeats on every failing element.
+ */
+function namedChoices(schema: unknown): string {
+  const all = choicesOf(schema) ?? []
+  const named = all.filter((c) => NAMEABLE_CHOICE.test(c)).slice(0, MAX_NAMED_CHOICES)
+  return [...named, ...(named.length < all.length ? ['…'] : [])].join(', ')
+}
+
 /** The failure detail naming missing and placeholder keys separately. */
-function gapDetail(missing: string[], placeholder: string[]): string {
-  return [...(placeholder.length ? [`placeholder: ${placeholder.join(', ')}`] : []), ...(missing.length ? [`missing: ${missing.join(', ')}`] : [])].join('; ')
+function gapDetail(missing: string[], placeholder: string[], notChoice: Array<{ key: string; schema: unknown }> = []): string {
+  return [
+    ...(placeholder.length ? [`placeholder: ${placeholder.join(', ')}`] : []),
+    ...(missing.length ? [`missing: ${missing.join(', ')}`] : []),
+    ...notChoice.map(({ key, schema }) => `not_a_choice: ${key} (one of ${namedChoices(schema)})`),
+  ].join('; ')
 }
 /** Whether a failure is caused (at least in part) by a placeholder value. */
 const hasPlaceholder = (f?: GateFailure): boolean => !!f?.detail && /(^|; )placeholder: /.test(f.detail)
@@ -240,6 +262,11 @@ export interface ClassTemplate {
   fields: string[]
   /** Field schemas, by field name. */
   schema: Record<string, unknown>
+  /**
+   * The class form's show rules, read from the cached uischema. Absent when the cache holds none, or none that could
+   * be read, so every field counts. The measures that count answers count `shownFields` of the element's values.
+   */
+  visibility?: FormVisibility
   componentType?: string
   /** The class's guide as the cache holds it (its security_impact already left out) */
   guide?: unknown
@@ -316,15 +343,20 @@ export async function readClassTemplates(dirPath: string): Promise<ClassTemplate
     const module = moduleRef(raw.module)
     if (module) out.modules!.set(classId, module)
     if (typeof raw.category === 'string' && raw.category) out.categories!.set(classId, raw.category)
-    const props = (raw.template as { schema?: { properties?: unknown } } | undefined)?.schema?.properties
+    const template = raw.template as { schema?: { properties?: unknown }; uischema?: unknown } | undefined
+    const props = template?.schema?.properties
     if (!props || typeof props !== 'object' || Array.isArray(props) || Object.keys(props).length === 0) {
       out.refused.push({ file, reason: 'no_fields' })
       continue
     }
+    const fields = Object.keys(props)
+    // An unreadable uischema is no refusal: the fields are good, and with no visibility every one of them counts.
+    const visibility = formVisibility(template?.uischema, fields)
     out.templates.set(classId, {
       name: typeof raw.className === 'string' ? raw.className : 'unknown',
-      fields: Object.keys(props),
+      fields,
       schema: props as Record<string, unknown>,
+      ...(visibility ? { visibility } : {}),
       componentType: typeof raw.componentType === 'string' ? raw.componentType : undefined,
       ...(raw.guide !== undefined ? { guide: raw.guide } : {}),
     })
@@ -432,18 +464,20 @@ export function computeAttributeResidual(
     // residual.
     const entry = attributeEntry(attributes, el.group, el.id)
     const values = (entry?.attributes ?? {}) as Record<string, unknown>
-    const missing = template.fields.filter((f) => !isResolved(values, f, template.schema[f]))
+    // A field the class form hides for these values is not owed: neither declared nor missing.
+    const shown = shownFields(template, values)
+    const missing = shown.filter((f) => !isResolved(values, f, template.schema[f]))
 
     scored++
-    declared += template.fields.length
-    resolved += template.fields.length - missing.length
+    declared += shown.length
+    resolved += shown.length - missing.length
 
     if (missing.length > 0) {
       per.push({
         element: el.name || entry?.elementName || el.id,
         class: template.name,
         unresolved: missing.length,
-        declared: template.fields.length,
+        declared: shown.length,
         fields: missing.slice(0, MAX_RESIDUAL_FIELDS_PER_ELEMENT),
       })
     }
@@ -504,6 +538,8 @@ export interface GateFailure {
   /** Field gaps (C2, C3, C8): the fields not answered, and those holding a stand-in; `detail` says the same in words. */
   missing?: string[]
   placeholder?: string[]
+  /** C3 and C8: the fields answered outside the choices their class offers (`detail` names the choices) */
+  not_a_choice?: string[]
   /** C8 only: transit fields of the flow's class that are set while the floor key `encryption_in_transit` is absent */
   alias_present?: string[]
 }
@@ -1238,15 +1274,19 @@ interface Model {
 /** C2's floor: the share of template fields answered over the Tier 1–2 components. */
 export const C2_FLOOR = 0.8
 
-/** One Tier 1–2 component as C2 counts it: its template fields answered, or why it cannot be counted. */
+/**
+ * One Tier 1–2 component as C2 counts it: the template fields its class form shows for its values (`fields`) and
+ * how many of them are answered, or why it cannot be counted.
+ */
 function c2Count(m: Model, templates: ReadonlyMap<string, ClassTemplate>, c: StructureComponent):
-  { blocked: string } | { template: ClassTemplate; values: Record<string, unknown>; resolved: number } {
+  { blocked: string } | { template: ClassTemplate; values: Record<string, unknown>; fields: string[]; resolved: number } {
   const classId = c.classData?.id
   const template = classId ? templates.get(classId) : undefined
   if (!classId) return { blocked: 'unclassified' }
   if (!template) return { blocked: 'no usable cached class template' }
   const values = m.attrs('components', c.id)
-  return { template, values, resolved: template.fields.filter((f) => isResolved(values, f, template.schema[f])).length }
+  const fields = shownFields(template, values)
+  return { template, values, fields, resolved: fields.filter((f) => isResolved(values, f, template.schema[f])).length }
 }
 
 /** What a quick model still lacks on Tier 1–2 when it records Step 8: C2's unanswered fields and C8's floor keys. */
@@ -1270,23 +1310,26 @@ export function priorityGaps(input: GateInput): PriorityGaps | 'not_computed' | 
   if (c2.verdict !== 'PASS') {
     let declared = 0
     let resolved = 0
+    let scored = 0
     const elements: NonNullable<PriorityGaps['c2']>['elements'] = []
     for (const c of m.tier12) {
       const counted = c2Count(m, templates, c)
       const name = m.nameOf(c.id)
       if ('blocked' in counted) { elements.push({ id: c.id, ...(name ? { name } : {}), null_fields: [], no_template: true }); continue }
-      declared += counted.template.fields.length
+      scored++
+      declared += counted.fields.length
       resolved += counted.resolved
-      const open = counted.template.fields.filter((f) => !isResolved(counted.values, f, counted.template.schema[f]))
+      const open = counted.fields.filter((f) => !isResolved(counted.values, f, counted.template.schema[f]))
       if (open.length) elements.push({ id: c.id, ...(name ? { name } : {}), null_fields: open })
     }
-    out.c2 = { rate: declared ? Math.round((resolved / declared) * 1000) / 1000 : 0, floor: C2_FLOOR, elements }
+    // As the gate reads it: counted components whose forms show no field owe nothing.
+    out.c2 = { rate: declared ? Math.round((resolved / declared) * 1000) / 1000 : scored ? 1 : 0, floor: C2_FLOOR, elements }
   }
   const c8 = g3.criteria.C8
   if (c8.verdict !== 'PASS') {
     out.c8 = {
       elements: c8.failing.map((f) => ({
-        id: f.id, ...(f.name ? { name: f.name } : {}), missing: [...(f.missing ?? []), ...(f.placeholder ?? [])],
+        id: f.id, ...(f.name ? { name: f.name } : {}), missing: [...(f.missing ?? []), ...(f.placeholder ?? []), ...(f.not_a_choice ?? [])],
         ...(f.alias_present?.length ? { alias_present: f.alias_present } : {}),
       })),
     }
@@ -1299,8 +1342,11 @@ export interface FloorFieldState {
   kind: 'component' | 'flow'
   id: string
   key: string
-  /** 'missing': absent, null or of the wrong type; 'placeholder': a stand-in C8 refuses. */
-  state: 'ok' | 'missing' | 'placeholder'
+  /**
+   * 'missing': absent, null or of the wrong type; 'placeholder': a stand-in C8 refuses; 'not_a_choice': a string where
+   * the element's class asks for one of its choices, and it is none of them.
+   */
+  state: 'ok' | 'missing' | 'placeholder' | 'not_a_choice'
   /** `encryption_at_rest: "not_applicable"` on a component that may answer it (C8 passes it). */
   notApplicable?: true
 }
@@ -1342,6 +1388,7 @@ function floorFields(m: Model): Omit<FloorPopulation, 'unzoned'> & { byElement: 
       } else {
         const schema = c.classData?.id ? templates.get(c.classData.id)?.schema[k] : undefined
         if (isGateStandIn(a[k], k, schema)) state = 'placeholder'
+        else if (notAChoice(a[k], schema)) state = 'not_a_choice'
       }
       add({ kind: 'component', id: c.id, key: k, state, ...(notApplicable ? { notApplicable: true as const } : {}) })
     }
@@ -1352,7 +1399,9 @@ function floorFields(m: Model): Omit<FloorPopulation, 'unzoned'> & { byElement: 
     if (byElement.has(`flow\u0000${f.id}`)) continue
     const v = m.attrs('dataFlows', f.id).encryption_in_transit
     const schema = f.classData?.id ? templates.get(f.classData.id)?.schema.encryption_in_transit : undefined
-    const state = typeof v !== 'string' ? 'missing' : isGateStandIn(v, 'encryption_in_transit', schema) ? 'placeholder' : 'ok'
+    const state = typeof v !== 'string' ? 'missing'
+      : isGateStandIn(v, 'encryption_in_transit', schema) ? 'placeholder'
+        : notAChoice(v, schema) ? 'not_a_choice' : 'ok'
     add({ kind: 'flow', id: f.id, key: 'encryption_in_transit', state })
   }
   return { components: m.tier12, flows, fields, byElement }
@@ -1406,11 +1455,12 @@ function buildModel(input: GateInput): Model {
   }
 }
 
-const failure = (m: Model, id: string, detail?: string, gaps?: { missing?: string[]; placeholder?: string[] }): GateFailure => {
+const failure = (m: Model, id: string, detail?: string, gaps?: { missing?: string[]; placeholder?: string[]; not_a_choice?: string[] }): GateFailure => {
   const name = m.nameOf(id)
   return {
     id, ...(name ? { name } : {}), ...(detail ? { detail } : {}),
     ...(gaps?.missing?.length ? { missing: gaps.missing } : {}), ...(gaps?.placeholder?.length ? { placeholder: gaps.placeholder } : {}),
+    ...(gaps?.not_a_choice?.length ? { not_a_choice: gaps.not_a_choice } : {}),
   }
 }
 
@@ -1498,6 +1548,8 @@ function gate3(m: Model, waived: Waived = new Map()): {
   {
     let declared = 0
     let resolved = 0
+    // Components counted against a template, whether or not their form shows any field.
+    let scored = 0
     const blocked: GateFailure[] = []
     const partial: GateFailure[] = []
     const waivedC2: GateFailure[] = []
@@ -1507,22 +1559,26 @@ function gate3(m: Model, waived: Waived = new Map()): {
       if (w2.has(c.id)) { waivedC2.push(failure(m, c.id, 'waived')); continue }
       const counted = c2Count(m, templates, c)
       if ('blocked' in counted) { blocked.push(failure(m, c.id, counted.blocked)); continue }
-      const { template, values, resolved: r } = counted
-      declared += template.fields.length
+      const { template, values, fields, resolved: r } = counted
+      scored++
+      declared += fields.length
       resolved += r
-      const rate = r / template.fields.length
+      // A component whose form shows no field for its values owes nothing: it does not lower the minimum.
+      const rate = fields.length ? r / fields.length : 1
       minRate = minRate === null ? rate : Math.min(minRate, rate)
-      const placeholders = template.fields.filter((f) => present(values, f) && isGateStandIn(values[f], f, template.schema[f]))
-      if (r < template.fields.length) {
-        const unanswered = template.fields.filter((f) => !isResolved(values, f, template.schema[f]) && !placeholders.includes(f))
-        partial.push(failure(m, c.id, `${r}/${template.fields.length} fields answered${placeholders.length ? `; placeholder: ${placeholders.join(', ')}` : ''}`, { missing: unanswered, placeholder: placeholders }))
+      const placeholders = fields.filter((f) => present(values, f) && isGateStandIn(values[f], f, template.schema[f]))
+      if (r < fields.length) {
+        const unanswered = fields.filter((f) => !isResolved(values, f, template.schema[f]) && !placeholders.includes(f))
+        partial.push(failure(m, c.id, `${r}/${fields.length} fields answered${placeholders.length ? `; placeholder: ${placeholders.join(', ')}` : ''}`, { missing: unanswered, placeholder: placeholders }))
       }
     }
-    const ok = declared > 0 && blocked.length === 0 && resolved / declared >= C2_FLOOR
-    if (declared === 0 || blocked.length > 0) {
+    // Counted components whose forms show no field owe nothing: that passes. With none counted there is no basis.
+    const noBasis = scored === 0
+    const ok = !noBasis && blocked.length === 0 && (declared === 0 || resolved / declared >= C2_FLOOR)
+    if (noBasis || blocked.length > 0) {
       structural.C2 = 'C2 fails structurally: classify the Tier 1–2 components without a class, or run generate_attribute_stubs for those without a cached template, first'
     }
-    const basis = declared === 0 ? ' — no template basis' : ''
+    const basis = noBasis ? ' — no template basis' : ''
     finish('C2', ok,
       `${pct(resolved, declared)} (${resolved}/${declared} template fields) over ${m.tier12.length - waivedC2.length} Tier 1–2 components; ` +
       `${blocked.length} without a class or usable template${basis}${waivedC2.length ? `; ${waivedC2.length} waived` : ''}`,
@@ -1531,7 +1587,7 @@ function gate3(m: Model, waived: Waived = new Map()): {
       'a gap that cannot be answered needs a per-element waiver at Gate 3\'s waiver questions ' +
       '(Step 9). Components without a usable ' +
       'template need generate_attribute_stubs. Never write a placeholder in any spelling; replace one with null.',
-      declared === 0 || blocked.length > 0, waivedC2)
+      noBasis || blocked.length > 0, waivedC2)
   }
 
   // C3 — every cross-boundary flow is reviewed.
@@ -1546,15 +1602,23 @@ function gate3(m: Model, waived: Waived = new Map()): {
       // A flow that declares no authentication (no credentials, no credential type) has no failure mode to record.
       const declaresNoAuth = declaresNoAuthentication(a)
       if (!declaresNoAuth && !isAuthFailureMode(a.auth_failure_mode)) gap('auth_failure_mode')
-      const literal = present(a, 'encryption_in_transit') && !isGateStandIn(a.encryption_in_transit, 'encryption_in_transit', template?.schema.encryption_in_transit)
+      const transitSchema = template?.schema.encryption_in_transit
+      // where the class asks a choice, an answer that is no string is no choice either
+      const transit = a.encryption_in_transit
+      const offChoice = notAChoice(transit, transitSchema) || (!!choicesOf(transitSchema) && transit !== null && transit !== undefined && typeof transit !== 'string')
+      const literal = present(a, 'encryption_in_transit') && !isGateStandIn(transit, 'encryption_in_transit', transitSchema) && !offChoice
       const alias = !!template && TRANSIT_ALIASES.some((k) => template.fields.includes(k) && isResolved(a, k, template.schema[k]))
-      if (!literal && !alias) gap('encryption_in_transit')
+      const notChoice = !literal && !alias && offChoice ? [{ key: 'encryption_in_transit', schema: transitSchema }] : []
+      if (!literal && !alias && !offChoice) gap('encryption_in_transit')
       if (!Array.isArray(a.required_credentials)) missing.push('required_credentials')
       else if (isGateStandIn(a.required_credentials, 'required_credentials', template?.schema.required_credentials)) placeholder.push('required_credentials')
-      if (missing.length || placeholder.length) bad.push(failure(m, f.id, gapDetail(missing, placeholder), { missing, placeholder }))
+      if (missing.length || placeholder.length || notChoice.length) {
+        bad.push(failure(m, f.id, gapDetail(missing, placeholder, notChoice), { missing, placeholder, not_a_choice: notChoice.map((n) => n.key) }))
+      }
     }
     finish('C3', bad.length === 0, `${m.cross.length - bad.length}/${m.cross.length} cross-boundary flows reviewed`, bad,
-      `For each listed flow, record encryption_in_transit (or the flow class's own transit field) ${fromSource}. ` +
+      `For each listed flow, record encryption_in_transit (or the flow class's own transit field) ${fromSource}; where ` +
+      'the flow\'s class asks it as a choice, one of its choices (a not_a_choice gap names them), otherwise a string. ' +
       (settlementIsOn
         ? 'auth_failure_mode (deny, fallback or fail_open, only for a flow ' +
           'that authenticates) and required_credentials are the operator\'s: propose them from a source and write them only after ' +
@@ -1694,19 +1758,28 @@ function gate3(m: Model, waived: Waived = new Map()): {
     const { flows, byElement } = floorFields(m)
     const of = (kind: FloorFieldState['kind'], id: string, st: FloorFieldState['state']) =>
       (byElement.get(`${kind}\u0000${id}`) ?? []).filter((f) => f.state === st).map((f) => f.key)
+    const schemaOf = (classId: string | undefined, k: string) => (classId ? templates.get(classId)?.schema[k] : undefined)
     const badComponents = m.tier12.flatMap((c) => {
       const missing = of('component', c.id, 'missing')
       const placeholder = of('component', c.id, 'placeholder')
-      return missing.length || placeholder.length ? [failure(m, c.id, gapDetail(missing, placeholder), { missing, placeholder })] : []
+      const notChoice = of('component', c.id, 'not_a_choice').map((key) => ({ key, schema: schemaOf(c.classData?.id, key) }))
+      return missing.length || placeholder.length || notChoice.length
+        ? [failure(m, c.id, gapDetail(missing, placeholder, notChoice), { missing, placeholder, not_a_choice: notChoice.map((n) => n.key) })]
+        : []
     })
     const badFlows = flows.flatMap((f) => {
       if (of('flow', f.id, 'missing').length) {
         // C3 reads the class's own transit field; C8's floor key is literal, so a flow with only the alias fails here.
-        const aliases = transitAliasesOnly(m.attrs('dataFlows', f.id))
+        // Only the aliases the flow's class still declares: one it no longer asks is an old answer.
+        const template = f.classData?.id ? templates.get(f.classData.id) : undefined
+        const aliases = transitAliasesOnly(m.attrs('dataFlows', f.id), template?.fields)
         return [{
           ...failure(m, f.id, `${gapDetail(['encryption_in_transit'], [])}${aliases.length ? ` (set under ${aliases.join(', ')}: write encryption_in_transit beside it)` : ''}`, { missing: ['encryption_in_transit'] }),
           ...(aliases.length ? { alias_present: aliases } : {}),
         }]
+      }
+      if (of('flow', f.id, 'not_a_choice').length) {
+        return [failure(m, f.id, gapDetail([], [], [{ key: 'encryption_in_transit', schema: schemaOf(f.classData?.id, 'encryption_in_transit') }]), { not_a_choice: ['encryption_in_transit'] })]
       }
       return of('flow', f.id, 'placeholder').length ? [failure(m, f.id, gapDetail([], ['encryption_in_transit']), { placeholder: ['encryption_in_transit'] })] : []
     })
@@ -1715,7 +1788,8 @@ function gate3(m: Model, waived: Waived = new Map()): {
       `${m.tier12.length - badComponents.length}/${m.tier12.length} Tier 1–2 components and ` +
       `${flows.length - badFlows.length}/${flows.length} of their flows carry the floor keys`,
       [...badComponents, ...badFlows],
-      'Record authentication_type, encryption_in_transit, encryption_at_rest (strings), implicit_deny_enabled (boolean) and ' +
+      'Record authentication_type, encryption_in_transit, encryption_at_rest (strings; where the element\'s class asks one ' +
+      'as a choice, one of its choices, as a listed not_a_choice gap names them), implicit_deny_enabled (boolean) and ' +
       `monitoring_tools (list) under exactly these keys, ${fromSource} — "none", false and [] are valid answers when a ` +
       'source says so. encryption_at_rest may be ' +
       '"not_applicable" on a component that stores nothing (never on a store); a not-applicable spelling on any other key is ' +
@@ -1842,16 +1916,20 @@ function report(m: Model, minRate: number | null): Gate3Report {
     const values = m.attrs('components', c.id)
     // "Not applicable" on a component that may not say it is a stand-in, and is counted as one.
     const counted = isNotApplicable(values.encryption_at_rest) && !mayAnswerNotApplicable(c, templates) ? { ...values, encryption_at_rest: 'unknown' } : values
-    return { values: counted, keys: [...(t?.fields ?? []), ...Object.keys(FLOOR_KEYS)], schema: t?.schema }
+    // The template fields as C2 counts them: those the class form shows for the element's values.
+    return { values: counted, keys: [...(t ? shownFields(t, values) : []), ...Object.keys(FLOOR_KEYS)], schema: t?.schema }
   }))
-  const flowKeys = ['auth_failure_mode', 'encryption_in_transit', 'required_credentials', ...TRANSIT_ALIASES]
+  // A class read brings its own transit fields; the aliases are added only where no class is read.
+  const flowKeys = ['auth_failure_mode', 'encryption_in_transit', 'required_credentials']
   const cross_boundary_flows = valueShares(m.cross.map((f) => {
     const t = templateOf(f.classData?.id ?? undefined)
-    return { values: m.attrs('dataFlows', f.id), keys: [...(t?.fields ?? []), ...flowKeys], schema: t?.schema }
+    const values = m.attrs('dataFlows', f.id)
+    return { values, keys: [...(t ? shownFields(t, values) : []), ...flowKeys, ...(t ? [] : TRANSIT_ALIASES)], schema: t?.schema }
   }))
   const data_items = valueShares(m.input.dataItems.map((i) => {
     const t = templateOf(i.classData?.id ?? undefined)
-    return { values: { ...m.attrs('dataItems', i.id), sensitivity: i.sensitivity }, keys: [...(t?.fields ?? []), 'sensitivity'], schema: t?.schema }
+    const values = m.attrs('dataItems', i.id)
+    return { values: { ...values, sensitivity: i.sensitivity }, keys: [...(t ? shownFields(t, values) : []), 'sensitivity'], schema: t?.schema }
   }))
 
   let atFloor = 0
@@ -1910,7 +1988,12 @@ function gate1(m: Model): Record<string, GateCheck> {
   // Trusted external holds outside parties only: a non-external component or a boundary inside one takes VENDOR with it.
   const vendorHolding = m.boundaries.filter((b) =>
     m.tiers.boundaryZone(b.id) === 'VENDOR' && ((b.boundaries ?? []).length > 0 || (b.components ?? []).some((c) => !m.tiers.externals.has(c.id))))
-  const securityKeys = ['encryption_in_transit', 'auth_failure_mode', 'required_credentials', ...TRANSIT_ALIASES]
+  // A transit alias counts only where the flow's class declares it (or no class is read): one the class no longer asks
+  // is an old answer, not a review.
+  const securityKeysOf = (classId: string | undefined) => {
+    const t = classId ? m.input.classTemplates.templates.get(classId) : undefined
+    return ['encryption_in_transit', 'auth_failure_mode', 'required_credentials', ...TRANSIT_ALIASES.filter((k) => !t || t.fields.includes(k))]
+  }
   // A control counts only once the engines would credit it; with no credit read, any recorded control does.
   const credited = m.input.creditedControls
   const counts = (ref: unknown) => credited === undefined || (!!ref && typeof (ref as { id?: unknown }).id === 'string' && credited.has((ref as { id: string }).id))
@@ -1919,7 +2002,7 @@ function gate1(m: Model): Record<string, GateCheck> {
     const controls: unknown[] = Array.isArray(f.controls) ? f.controls : []
     if (controls.some(counts)) return false
     const a = m.attrs('dataFlows', f.id)
-    if (securityKeys.some((k) => present(a, k) && !isStandIn(a[k]) && !isTypeDefault(a[k]))) return false
+    if (securityKeysOf(f.classData?.id ?? undefined).some((k) => present(a, k) && !isStandIn(a[k]) && !isTypeDefault(a[k]))) return false
     if (controls.length) notCredited.add(f.id)
     return true
   })
@@ -2130,7 +2213,7 @@ function notEnrichableReason(c: Criterion, f: GateFailure): string | null {
 function loopbackFields(c: Criterion, f: GateFailure): string[] {
   if (c === 'C7') return ['sensitivity']
   if (c === 'C9') return ['credential_scope']
-  return [...(f.missing ?? []), ...(f.placeholder ?? [])]
+  return [...(f.missing ?? []), ...(f.placeholder ?? []), ...(f.not_a_choice ?? [])]
 }
 
 /**
@@ -2260,7 +2343,7 @@ export function safeErrorMessage(err: unknown, fallback = 'the model could not b
  * trimmed, lists are compared as sets of values, and sensitivity is its rank —
  * the forms a platform round trip is known to rewrite. Anything else that
  * changes — a name, a description, a class, a zone, an attribute value, a
- * control, a conduit, the crown-jewel map, the scope, a template's fields —
+ * control, a conduit, the crown-jewel map, the scope, a template's fields or show rules —
  * changes the hash.
  */
 function canon(value: unknown, key?: string): unknown {
@@ -2576,7 +2659,16 @@ function project(input: GateInput): Projection {
     exclusions: scope.exclusions, trust_assumptions: scope.trust_assumptions,
   }))}`)
   const used = new Set([...boundaries, ...components, ...ordinaryFlows(input), ...input.dataItems].map((e) => e.classData?.id).filter(Boolean) as string[])
-  entries.push(`TEMPLATES\t${JSON.stringify(canon(Object.fromEntries([...used].map((id) => [id, input.classTemplates.templates.get(id)?.fields ?? null]))))}`)
+  // Each used class's fields, and, only for a class whose form has show rules read, those rules: they decide which
+  // fields C2 counts. A class with none reads as it always has, so a recorded review stays current.
+  const templateEntry = (id: string): unknown => {
+    const t = input.classTemplates.templates.get(id)
+    if (!t) return null
+    if (!t.visibility) return t.fields
+    const rules = [...t.visibility].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    return { fields: t.fields, show_rules: JSON.stringify(rules) }
+  }
+  entries.push(`TEMPLATES\t${JSON.stringify(canon(Object.fromEntries([...used].map((id) => [id, templateEntry(id)]))))}`)
   entries.sort()
   return { records, labels, entries }
 }

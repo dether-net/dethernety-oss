@@ -139,6 +139,29 @@ describe('the review hash', () => {
     expect(refusedReads(input)).toEqual([{ file: '.dethereal/class-cache/x.json', code: 'unreadable' }])
   })
 
+  it("changes with a used class's show rules, and not for a form with none", async () => {
+    const pinned = '23ac52bb1b046a9fd9819f59269e4bade7af013f412925aceb0c845009172429'
+    const file = path.join(cache(), 'cls-database.json')
+    const entry = JSON.parse(await fs.readFile(file, 'utf8'))
+    const fields = Object.keys(entry.template.schema.properties)
+    const withForm = async (elements: unknown[]) => {
+      await fs.writeFile(file, JSON.stringify({ ...entry, template: { ...entry.template, uischema: { type: 'Categorization', elements: [{ type: 'Category', label: 'DB', elements }] } } }))
+      return reviewHash(await loadGateInput(dir))
+    }
+    const control = (key: string, rule?: unknown) => ({ type: 'Control', scope: `#/properties/${key}`, ...(rule ? { rule } : {}) })
+    const shownWhen = (value: unknown) => ({ effect: 'SHOW', condition: { scope: '#/properties/encryption_at_rest', schema: { const: value } } })
+    const rest = fields.filter((f) => f !== 'backups_encrypted').map((f) => control(f))
+
+    // A form with no rule reads as before, byte for byte.
+    expect(await withForm(fields.map((f) => control(f)))).toEqual({ hash: pinned })
+    // The same fields under a rule, then under another rule: each changes the hash.
+    const ruled = await withForm([...rest, control('backups_encrypted', shownWhen('AES-256'))])
+    expect(ruled).not.toEqual({ hash: pinned })
+    const other = await withForm([...rest, control('backups_encrypted', shownWhen('none'))])
+    expect(other).not.toEqual(ruled)
+    expect(other).not.toEqual({ hash: pinned })
+  })
+
   it('is unavailable when an attribute file cannot be read', async () => {
     const file = path.join(dir, 'attributes', 'components', 'c-web.json')
     await linked(file)

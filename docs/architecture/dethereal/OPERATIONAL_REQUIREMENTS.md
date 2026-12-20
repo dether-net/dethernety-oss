@@ -78,7 +78,7 @@ For exposure detection to work, the plugin prioritizes these six attributes. Enr
 | 5 | Access control | `implicit_deny_enabled` |
 | 6 | Log telemetry | `monitoring_tools: string[]` (see Monitoring Coverage below) |
 
-The five keyed attributes are Gate 3's C8 floor: each must be answered on every Tier 1–2 component (see [THREAT_MODELING_WORKFLOW.md §Three-Tier Quality Gates](THREAT_MODELING_WORKFLOW.md#three-tier-quality-gates)). A semantically equivalent key a class template happens to use does not satisfy the floor.
+The five keyed attributes are Gate 3's C8 floor: each must be answered on every Tier 1–2 component (see [THREAT_MODELING_WORKFLOW.md §Three-Tier Quality Gates](THREAT_MODELING_WORKFLOW.md#three-tier-quality-gates)). A semantically equivalent key a class template happens to use does not satisfy the floor. On a data flow whose class asks `encryption_in_transit` as a choice, the key holds the choice rather than a protocol string: `required` for TLS, with the version in the class's `min_version`.
 
 Knowing that logging is "enabled" is insufficient for detection engineering. What matters is where logs go and whether they are searchable. A component with `enable_access_logging: true` but logs going to local disk that nobody monitors is invisible to the SOC. The plugin asks this through the monitoring-tools question below; there is no separate log-destination question.
 

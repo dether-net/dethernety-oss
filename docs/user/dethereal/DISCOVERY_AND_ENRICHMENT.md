@@ -212,13 +212,15 @@ After template-driven enrichment, the enricher checks six security concepts on e
 | # | Concept | Attribute key | Written on | Value that counts |
 |---|---------|--------------|------------|-------------------|
 | 1 | Authentication | `authentication_type` | component | String — `oauth2`, `mtls`, `sso`. `none` does not count. `basic`/`digest` count only when `encryption_in_transit` is a current protocol |
-| 2 | Encryption in transit | `encryption_in_transit` | data flow (and component where meaningful) | String — e.g. `TLS 1.3`. Rejected: `none`, `sslv3`, `tls 1.0` |
+| 2 | Encryption in transit | `encryption_in_transit` | data flow (and component where meaningful) | String — e.g. `TLS 1.3`. Rejected: `none`, `sslv3`, `tls 1.0`. On a flow whose class asks it as a choice: `required` for TLS, with the version in the class's `min_version`. Rejected there: `none`, `optional`, and `required` beside `cipher_policy: null_or_anonymous_accepted` with `min_version` recorded as anything but `tls1_3`, `unknown` included |
 | 3 | Encryption at rest | `encryption_at_rest` | component | String — e.g. `AES-256`. Rejected: `none`, `des`, `3des`, `rc4` |
 | 4 | Logging | *(no scored key)* | — | Captured by the class template; nothing reads a floor-level key for this one |
 | 5 | Access control | `implicit_deny_enabled` | component (and boundary, though only the component value is scored) | Boolean `true` |
 | 6 | Log telemetry | `monitoring_tools` | component | Non-empty `string[]` once `none`/`n/a` entries are discarded. Use `[]`, never `["None"]` |
 
 Types are strict as well as names: a boolean `true` for `encryption_at_rest` scores as absent, because that field wants the concrete algorithm string.
+
+On a data flow whose class asks `encryption_in_transit` as a choice (`none`, `optional`, `required`, `unknown`), only one of its choices is an answer. Free text such as `TLS 1.3` fails Gate 3 as `not_a_choice`, a gap that names the choices, and `unknown` is a placeholder. A boolean transit field such as `flow_tls_encrypted` counts for Gate 3's C3 and for the coverage report, never for C8, and only on a flow whose class still declares it: C8 lists the flow's `encryption_in_transit` as missing, with the boolean under `alias_present`.
 
 ### Credential Enrichment
 
@@ -263,6 +265,10 @@ For cross-boundary flows carrying sensitive data, the plugin proposes data items
 | Public | — | Documentation, public APIs |
 
 The item's data class sets a floor too, from whole words in the class name. Credentials, tokens, secrets, passwords, private keys, signing keys, encryption keys, API keys, sessions, cookies, JWTs, payments, cards, cardholders, health, medical or PHI floor the item at Restricted — so session tokens and API keys are Restricted. Personal, customer or PII floor it at Confidential. The proposed sensitivity is never below the higher of the two floors.
+
+**A stored copy's protection.** At rest, the store's encryption (`encrypted_at_rest`) and the item's own unreadability (the class's field for it, such as `pan_rendered_unreadable`) are separate answers: card numbers kept as plaintext in a column of an encrypted database are encrypted at rest and not rendered unreadable. Each is read from what states it — the store's configuration for the first, the code that writes the item for the second — and written where the element's class asks it. Where the class asks neither, the copy's protection is the holding's own answer (`dtx_general_encryption_at_rest`, one of the [holding details](MODEL_CONCEPTS.md#holding-details): `storage`, `application`, `memory_only` or `none`), written only as you state it.
+
+**In memory only** (`memory_only`) is one of the holding's answers: nothing writes the copy to a disk the holder keeps. The plugin proposes it only when a source shows persistence is off. It is wrong wherever the copy reaches a disk anyway — a cache or broker with persistence on (snapshots or an append-only file), unencrypted swap, core or crash dumps, hibernation images — and the answer there is `none`, or `storage` where that disk is encrypted. A replica that persists holds a copy of its own, answered on the replica.
 
 #### Origin and credential flag
 
@@ -483,7 +489,7 @@ The element's identity and class sit at the top; every value sits under `attribu
 - **Six-attribute floor keys** — `authentication_type`, `encryption_in_transit`, `encryption_at_rest`, `implicit_deny_enabled`, `monitoring_tools`. Spelled exactly as above, on every component, regardless of class.
 - **Plugin-enrichment fields** — `asset_criticality`, `stores_credentials`, `credential_scope`.
 
-Flow-level keys such as `auth_failure_mode` and `required_credentials` live in the flow's own file under `attributes/dataFlows/`, not on a component.
+Flow-level keys such as `auth_failure_mode` and `required_credentials` live in the flow's own file under `attributes/dataFlows/`, not on a component. So does the flow's own `encryption_in_transit`: where the flow's class asks it as a choice, the file holds the choice (`"required"` for TLS), with the version in the class's `min_version` (such as `"tls1_3"`), never a protocol string.
 
 Crown-jewel status is not in this file: it is the first-class `crownJewel` field on the component in `structure.json`, which is what the component tiers and the enrichment worklist read.
 

@@ -438,7 +438,7 @@ Enrichment also covers credential mapping and monitoring tools. It does **not** 
 
 Each part has its own question here. After the attribute batches come the data items, then the credentials — the Credentials table, then the Credential mapping — and then boundary enforcement. Credentials follow the data items so that every flow carrying a credential data item gets a credential row. (Step 8 of `/dethereal:threat-model` asks them together in [one relay turn](GUIDED_WORKFLOW.md#one-relay-turn) instead: the credential rows still open, the mapping rows that need you, and the cited boundary pre-fills, with the open fields only after a Gate 3 loop back or on a quick model.)
 
-Because `attribute_completion_rate` (20 points of the quality score) counts resolved **template** fields, answering only the six and stopping leaves the score low — the remaining null fields in each attribute file are the outstanding work.
+Because `attribute_completion_rate` (20 points of the quality score) counts resolved **template** fields, answering only the six and stopping leaves the score low — the remaining null fields in each attribute file are the outstanding work. Only the fields the class form shows for the element's current answers count; a field the form hides counts once the answer that shows it is recorded.
 
 **State after:** ENRICHING (first confirmed batch triggers the transition if not already there)
 

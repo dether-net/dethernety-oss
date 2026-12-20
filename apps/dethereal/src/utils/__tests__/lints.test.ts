@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { promises as fs } from 'fs'
 import path from 'path'
 import { computeGates, loadGateInput } from '../gates.js'
-import { canonicalFlag, isPlaceholderToken, regulatoryFlagFloor, type LintFinding } from '../lints.js'
+import { canonicalFlag, connectionClaim, encryptionClaim, isPlaceholderToken, regulatoryFlagFloor, type LintFinding } from '../lints.js'
 import { validateModelTool } from '../../tools/validate-model.tool.js'
 import { modelStateTool } from '../../tools/model-state.tool.js'
 import { gateModel, writeGateModel, type GateModel } from './fixtures/gate-model.js'
@@ -57,6 +57,47 @@ describe('placeholders and flags', () => {
     expect(canonicalFlag('export controlled')).toBeNull()
     expect(regulatoryFlagFloor('hipaa')).toBe(3)
     expect(regulatoryFlagFloor('gdpr')).toBe(2)
+  })
+})
+
+describe('what a transit answer claims', () => {
+  it('reads a class\'s choices: required affirms, optional and none negate, unknown says nothing', () => {
+    expect(encryptionClaim('required')).toBe('affirms')
+    expect(encryptionClaim('optional')).toBe('negates')
+    expect(encryptionClaim('none')).toBe('negates')
+    expect(encryptionClaim('unknown')).toBe('indeterminate')
+  })
+
+  it('reads a connection that accepts null or anonymous ciphers as unprotected, where the class asks about them', () => {
+    const weak = { encryption_in_transit: 'required', cipher_policy: 'null_or_anonymous_accepted' }
+    expect(connectionClaim({ ...weak, min_version: 'tls1_2' })).toBe('negates')
+    expect(connectionClaim({ ...weak, min_version: 'unknown' })).toBe('negates')
+    // Not asked at TLS 1.3, and not with the version unrecorded: the answer says nothing there.
+    expect(connectionClaim({ ...weak, min_version: 'tls1_3' })).toBe('affirms')
+    expect(connectionClaim(weak)).toBe('affirms')
+    expect(connectionClaim({ encryption_in_transit: 'required', cipher_policy: 'weak_accepted', min_version: 'tls1_2' })).toBe('affirms')
+    expect(connectionClaim({ encryption_in_transit: 'optional', min_version: 'tls1_2' })).toBe('negates')
+    // Free text reads as before.
+    expect(connectionClaim({ encryption_in_transit: 'TLS 1.3' })).toBe('affirms')
+  })
+
+  it('folds the cipher answers as it folds the transit answer', () => {
+    expect(connectionClaim({ encryption_in_transit: 'required', cipher_policy: 'Null_Or_Anonymous_Accepted', min_version: 'TLS1_2' })).toBe('negates')
+  })
+
+  it('reads only a choice where the class asks one: free text or another spelling claims nothing', () => {
+    const schema = { type: 'string', enum: ['none', 'optional', 'required', 'unknown'] }
+    expect(connectionClaim({ encryption_in_transit: 'required' }, schema)).toBe('affirms')
+    expect(connectionClaim({ encryption_in_transit: 'none' }, schema)).toBe('negates')
+    expect(connectionClaim({ encryption_in_transit: 'TLS 1.3' }, schema)).toBe('indeterminate')
+    expect(connectionClaim({ encryption_in_transit: 'Required' }, schema)).toBe('indeterminate')
+    expect(connectionClaim({ encryption_in_transit: true }, schema)).toBe('indeterminate')
+  })
+
+  it('keeps the choice words to transit: at rest, required and optional say nothing', () => {
+    expect(encryptionClaim('required', 'rest')).toBe('indeterminate')
+    expect(encryptionClaim('optional', 'rest')).toBe('indeterminate')
+    expect(encryptionClaim('none', 'rest')).toBe('negates')
   })
 })
 
@@ -362,13 +403,21 @@ describe('where the lints land', () => {
 })
 
 describe('contradictions, off-schema values and aliases', () => {
+  // The database class asks the boolean twin, as the older catalogue's classes do.
+  const declaresTwin = (m: GateModel) => { m.classCache['cls-database']!.template.schema.properties.encrypted_at_rest = { type: 'boolean' } }
+
   it('warns on twin fields that disagree, naming the fields and never the values', async () => {
-    const lints = await lintsOf((m) => Object.assign(cAttrs(m, 'c-db'), { encrypted_at_rest: false, encryption_at_rest: 'AES-256' }))
+    const lints = await lintsOf((m) => { declaresTwin(m); Object.assign(cAttrs(m, 'c-db'), { encrypted_at_rest: false, encryption_at_rest: 'AES-256' }) })
     const found = lints.find((f) => f.rule === 'contradictory_fields')!
     expect(found).toMatchObject({ severity: 'warning', element: { id: 'c-db' } })
     expect(found.message).toContain('encrypted_at_rest/encryption_at_rest')
     expect(found.message).not.toContain('AES-256')
     expect(found.message).toContain('change neither field until confirmed')
+  })
+
+  it('judges no twin whose flag the class no longer asks: it is an old answer', async () => {
+    const lints = await lintsOf((m) => Object.assign(cAttrs(m, 'c-db'), { encrypted_at_rest: false, encryption_at_rest: 'AES-256' }))
+    expect(of(lints, 'contradictory_fields')).toEqual([])
   })
 
   it('stays quiet on a consistent pair', async () => {

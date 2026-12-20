@@ -26,6 +26,8 @@ export interface LocalModel {
   dataItems: Map<string, { id: string; name: string }>
   /** The controls' names, by id, as the elements reference them */
   controls?: Map<string, string>
+  /** The field schemas of each component's, boundary's and flow's class, by element id, where the class cache holds its template */
+  fieldSchemas?: Map<string, Record<string, unknown>>
 }
 
 const classNameOf = (...refs: Array<{ name?: unknown } | null | undefined>): string | null => {
@@ -34,18 +36,25 @@ const classNameOf = (...refs: Array<{ name?: unknown } | null | undefined>): str
 }
 
 export function localModelOf(input: GateInput): LocalModel {
-  const m: LocalModel = { components: new Map(), flows: new Map(), boundaries: new Map(), dataItems: new Map(), controls: new Map() }
+  const m: LocalModel = { components: new Map(), flows: new Map(), boundaries: new Map(), dataItems: new Map(), controls: new Map(), fieldSchemas: new Map() }
   const { components, boundaries, parentMap } = flattenStructure(input.structure)
   const attrs = input.attributes
+  const schemaOf = (id: string, classData: unknown) => {
+    const cls = (classData as { id?: unknown } | null | undefined)?.id
+    const t = typeof cls === 'string' ? input.classTemplates?.templates.get(cls) : undefined
+    if (t) m.fieldSchemas!.set(id, t.schema)
+  }
   const control = (list: unknown) => {
     for (const c of Array.isArray(list) ? list : []) if (typeof c?.id === 'string' && typeof c.name === 'string' && c.name && !m.controls!.has(c.id)) m.controls!.set(c.id, c.name)
   }
   for (const c of components) {
     m.components.set(c.id, { id: c.id, name: c.name ?? '', type: String(c.type ?? ''), className: classNameOf(c.classData, attrs?.components?.[c.id]?.classData), parent: parentMap.get(c.id) ?? null })
+    schemaOf(c.id, c.classData ?? attrs?.components?.[c.id]?.classData)
     control(c.controls)
   }
   for (const b of boundaries) {
     m.boundaries.set(b.id, { id: b.id, name: b.name ?? '', className: classNameOf(b.classData, attrs?.boundaries?.[b.id]?.classData), parent: parentMap.get(b.id) ?? null })
+    schemaOf(b.id, b.classData ?? attrs?.boundaries?.[b.id]?.classData)
     control(b.controls)
   }
   for (const d of input.dataItems) {
@@ -55,6 +64,7 @@ export function localModelOf(input: GateInput): LocalModel {
   for (const f of input.dataFlows) {
     const cls = (f.classData as { id?: unknown } | null | undefined)?.id
     m.flows.set(f.id, { id: f.id, name: f.name ?? '', source: f.source?.id ?? '', target: f.target?.id ?? '', classId: typeof cls === 'string' ? cls : null })
+    schemaOf(f.id, f.classData)
     control((f as { controls?: unknown }).controls)
   }
   return m

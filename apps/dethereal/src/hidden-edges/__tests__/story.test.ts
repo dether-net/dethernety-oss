@@ -9,7 +9,7 @@ import path from 'node:path'
 import type { ExposureState } from '../../triage/exposures.js'
 import type { ExplainPart } from '../explain.js'
 import type { LocalModel } from '../local.js'
-import { CONTAINER_CONFIGURATION, ROW_PRIVILEGE, ROW_TIER_CAP, STORY_ROWS, evidenceLine, factsOf, namerOf, remedyLine, storyOf, type StoryCandidate } from '../story.js'
+import { CONTAINER_CONFIGURATION, ROW_PRIVILEGE, ROW_TIER_CAP, STORY_ROWS, evidenceLine, factsOf, namerOf, remedyLine, storyOf, transportOf, type StoryCandidate } from '../story.js'
 
 const TABLE = JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, '../../../../../modules/dethernety-hidden-edges/src/edge-kinds.json'), 'utf8')) as {
   rows: Array<{ id: string; edge_kind: string; defaults: StoryCandidate['defaults'] }>
@@ -108,6 +108,34 @@ describe('the stories', () => {
     )
   })
 
+  it('tells how a capture crosses its flow by the module’s own reading first, then by the flow’s answers given as a choice', () => {
+    const on = (attr: string, value: boolean | string, effect: 'context' | 'lowers' = 'context') => ({ at: [`attributes:f1#${attr}`], value, effect })
+    const capture = (over: Partial<ExplainPart>) => part('credential-capture/cc-1', { item: 'tok', flow: 'f1', ...over })
+    // the part's own reading wins over its facts; one that settles nothing leaves them to speak
+    expect(transportOf(capture({ transport_state: 'tls_unverified', facts: [on('flow_tls_encrypted', false)] }))).toBe('over unverified TLS')
+    expect(transportOf(capture({ transport_state: 'cleartext' }))).toBe('in cleartext')
+    expect(transportOf(capture({ transport_state: 'unstated', facts: [on('flow_tls_encrypted', false)] }))).toBe('in cleartext')
+    expect(transportOf(capture({ transport_state: null }))).toBe('with transport not stated')
+    // the class asks the question as a choice
+    expect(transportOf(capture({ facts: [on('encryption_in_transit', 'none')] }))).toBe('in cleartext')
+    expect(transportOf(capture({ facts: [on('encryption_in_transit', 'optional')] }))).toBe('in cleartext')
+    expect(transportOf(capture({ facts: [on('encryption_in_transit', 'required'), on('server_certificate', 'not_validated')] }))).toBe('over unverified TLS')
+    expect(transportOf(capture({ facts: [on('encryption_in_transit', 'required', 'lowers')] }))).toBe("over TLS, as the flow's answer says")
+    expect(transportOf(capture({ facts: [on('encryption_in_transit', 'required')] }))).toBe('with transport not stated')
+    expect(transportOf(capture({ facts: [on('encryption_in_transit', 'unknown')] }))).toBe('with transport not stated')
+  })
+
+  it('reads the edge’s transport for a part under contract 2 only where every way in is listed and crosses this one flow', () => {
+    const one = part('credential-capture/cc-1', { item: 'tok', flow: 'f1' })
+    const x = (parts: ExplainPart[], parts_total = parts.length): StoryCandidate['explain'] => ({ parts, parts_total, crown_jewel: { source: false, target: false }, remedies: null, remedies_total: 0 })
+    const cc = (explain: StoryCandidate['explain']) => ({ ...candidate, fields: { transport_state: 'cleartext' }, explain })
+    expect(transportOf(one, cc(x([one, { ...one, foothold: 'out' }])))).toBe('in cleartext')
+    expect(transportOf(one, cc(x([one], 2)))).toBe('with transport not stated')
+    expect(transportOf(one, cc(x([one, { ...one, flow: 'f2' }])))).toBe('with transport not stated')
+    // a part that says its own reading is read alone
+    expect(transportOf({ ...one, transport_state: 'unstated' }, cc(x([one])))).toBe('with transport not stated')
+  })
+
   it('says the zone only of a starting point in it, by the files’ nesting; a zone by name only when its class says so', () => {
     expect(storyOf(part('remote-service/rs-1'), candidate, n)).toContain('From Web (Web Server), in "GKE node pool", an attacker')
     expect(storyOf(part('remote-service/rs-1', { foothold: 'out' }), candidate, n)).toContain("From Out, in API's segment, an attacker")
@@ -179,6 +207,10 @@ describe('the evidence, the remedies and the facts in words', () => {
     expect(remedyLine({ control_classes: ['Endpoint Protection'], attributes_true: ['blocks_lateral'], item_classes: [], on: 'api', outcome: 'lowers_to:low' }, { ...candidate, kg_lowered: true }, n)).toBe(
       'Drops to Evidence Low (from the module\'s own evidence, before the knowledge graph\'s step) if the model states an Endpoint Protection control on "API" (blocks_lateral true).',
     )
+    // the answer to give, where the module names a choice
+    expect(remedyLine({ set: [{ at: 'attributes:api#encryption_in_transit', value: 'required' }], outcome: 'removes' }, candidate, n)).toBe(
+      'The edge goes if the model states encryption_in_transit = required on "API".',
+    )
   })
 
   it('says each fact: what it is about, its value, what it did', () => {
@@ -187,12 +219,14 @@ describe('the evidence, the remedies and the facts in words', () => {
         { at: ['attributes:api#tls_enabled'], value: false, effect: 'meets_gate', gate: 0 },
         { at: ['control:c1'], value: null, effect: 'lowers' },
         { at: ['attributes:web#a', 'attributes:web#b'], value: null, effect: 'gate_unanswered' },
+        { at: ['attributes:web#encryption_in_transit'], value: null, effect: 'gate_unanswered', needs: 'optional' },
       ],
     })
     expect(factsOf(p, n)).toEqual([
       { fact: 'tls_enabled on "API"', value: false, effect: 'meets 1 of the 2 conditions High needs' },
       { fact: 'the control "WAF"', value: null, effect: 'lowers the evidence one step' },
       { fact: 'a on "Web", b on "Web"', value: null, effect: 'not answered; High needs one of these stated false' },
+      { fact: 'encryption_in_transit on "Web"', value: null, effect: 'not answered; High needs it answered optional' },
     ])
   })
 

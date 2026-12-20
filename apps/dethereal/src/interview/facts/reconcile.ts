@@ -95,6 +95,7 @@ export async function reconcileFacts(
   const fills = computeFills(resets.record, model, (el, key, value) => blocked(el, key) || answered(el, key, value), declined, rowsOf)
   const fo = await applyFills(tx, resets.record, model, fills)
   const weakestAt = new Map<string, string>()
-  const wo = await applyFills(tx, fo.record, model, computeWeakest(fo.record, model, fills, weakestAt, rowsOf), 'weakest')
+  const fieldsOf = (classId: string) => cache?.templates.get(classId)?.fields
+  const wo = await applyFills(tx, fo.record, model, computeWeakest(fo.record, model, fills, weakestAt, rowsOf, fieldsOf), 'weakest')
   return { record: wo.record, sayBack: re.sayBack, reset: resets.reset, fills: fo, weakest: wo, declined, weakestAt, voided: vo.voided }
 }

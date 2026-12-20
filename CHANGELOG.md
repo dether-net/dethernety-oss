@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Dethereal: reads classes that ask encryption in transit as a choice.** Where a flow's class asks
+  `encryption_in_transit` as a choice, the gates count only one of its choices as an answer. The coverage credits
+  `required`, unless the connection accepts null or anonymous ciphers, and reads `optional` as unprotected. The
+  interview writes the choice, and the hidden-edge story reads it. A question the class no longer asks no longer
+  counts: in the interview's credit, the crossing check or the lints. The hidden-edge review asks the module for
+  answers that can name a choice, so a change such as `encryption_in_transit = required` is shown; against an older
+  module it reads as before. Classes that ask the older questions read as before. An older Dethereal against such
+  classes accepts free text the class cannot read, and tells hidden-edge stories without their transport.
+- **Dethereal: a field the class form hides is no longer counted as unanswered.** The attribute residual, the quality
+  score's attribute completion and Gate 3's C2 now leave out a class-template field that the class form's show rules
+  hide, read against the element's current values. The field counts again, and is listed while empty, once the answer
+  that shows it is recorded. A rule Dethereal cannot read, including one on an empty or padded value or a very long
+  list, leaves the field counted, as before.
+
 ## [0.21.0] - 2026-12-14
 
 The new open-source module `dethernety-graph-tools` 0.1.0 answers read-only graph questions about a

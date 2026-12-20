@@ -184,6 +184,46 @@ describe('Quality Score', () => {
     expect(data.attribute_residual.resolved).toBe(2)
   })
 
+  it('measures only the template fields the class form shows for the element\'s values', async () => {
+    const manifest = { schemaVersion: '2.0.0', format: 'split', model: { id: null, name: 'S', defaultBoundaryId: 'b-1' } }
+    await writeModel(manifest, {
+      defaultBoundary: { id: 'b-1', name: 'System', components: [{ id: 'c-1', name: 'Records', classData: { id: 'cls-rec', name: 'Records' } }] },
+    }, [], [])
+    const control = (key: string, rule?: unknown) => ({ type: 'Control', scope: `#/properties/${key}`, ...(rule ? { rule } : {}) })
+    const shownWhenGuests = { effect: 'SHOW', condition: { scope: '#/properties/guests_present', schema: { const: true } } }
+    const cache = (uischema?: unknown) => fs.writeFile(path.join(tmpDir, '.dethereal', 'class-cache', 'cls-rec.json'), JSON.stringify({
+      classId: 'cls-rec', className: 'Records',
+      template: {
+        schema: { properties: { encrypted: { type: 'boolean' }, guests_present: { type: 'boolean' }, guest_expiry: { type: 'boolean' } } },
+        ...(uischema ? { uischema } : {}),
+      },
+    }))
+    const attrs = (attributes: Record<string, unknown>) => fs.writeFile(path.join(tmpDir, 'attributes', 'components', 'c-1.json'), JSON.stringify({
+      elementId: 'c-1', elementType: 'component', elementName: 'Records', classData: { id: 'cls-rec', name: 'Records' }, attributes,
+    }))
+    const quality = async () => (await validateModelTool.run({ action: 'quality', directory_path: tmpDir }, context)).data as any
+    await fs.mkdir(path.join(tmpDir, '.dethereal', 'class-cache'), { recursive: true })
+
+    // An old cache entry, with no uischema, counts every field.
+    await cache()
+    await attrs({ encrypted: true, guests_present: null, guest_expiry: null })
+    let data = await quality()
+    expect(data.attribute_residual).toMatchObject({ declared: 3, resolved: 1, unresolved: 2 })
+
+    // The form hides guest_expiry until guests are recorded: it is neither declared nor listed.
+    await cache({ type: 'Categorization', elements: [{ type: 'Category', label: 'R', elements: [control('encrypted'), control('guests_present'), control('guest_expiry', shownWhenGuests)] }] })
+    data = await quality()
+    expect(data.attribute_residual).toMatchObject({ declared: 2, resolved: 1, unresolved: 1 })
+    expect(data.attribute_residual.top_unresolved[0]).toMatchObject({ declared: 2, fields: ['guests_present'] })
+    expect(data.factors.attribute_completion_rate.value).toBeCloseTo(0.5)
+
+    // Once guests are recorded, the shown field counts and is listed while empty.
+    await attrs({ encrypted: true, guests_present: true, guest_expiry: null })
+    data = await quality()
+    expect(data.attribute_residual).toMatchObject({ declared: 3, resolved: 2, unresolved: 1 })
+    expect(data.attribute_residual.top_unresolved[0].fields).toEqual(['guest_expiry'])
+  })
+
   it('does not score an inherited Object.prototype key as a resolved field', async () => {
     // `f in values` walks the prototype chain, so a template field named
     // `toString` would read as present on every element and inflate the rate.

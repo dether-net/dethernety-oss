@@ -59,6 +59,14 @@ describe('gates', () => {
     expect((r.gate3 as any).criteria.C6.failing[0].detail).toBe('no crown jewel is named')
   })
 
+  it('keeps the detail of a failure with a not_a_choice gap: only the detail names the choices', () => {
+    const detail = 'missing: auth_failure_mode; not_a_choice: encryption_in_transit (one of none, optional, required)'
+    const failing = [{ id: 'f-1', detail, missing: ['auth_failure_mode'], not_a_choice: ['encryption_in_transit'] }]
+    const check = { verdict: 'FAIL' as const, value: '0/1', failing_total: 1, failing }
+    const r = trimGates({ lints: [], gate1: { verdict: 'PASS', checks: {} }, gate2: { verdict: 'PASS', checks: {} }, gate3: { criteria: { C3: check } } } as never)
+    expect((r.gate3 as any).criteria.C3.failing[0]).toEqual(failing[0])
+  })
+
   it('summary: verdicts, totals and failing ids, the report, no field lists', async () => {
     const dir = await failingModel()
     const full = await run({ action: 'gates', directory_path: dir })

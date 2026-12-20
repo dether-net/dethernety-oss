@@ -220,11 +220,13 @@ type Bucket = 'stated_built' | 'stated_planned' | 'provider_default' | 'not_know
 
 /**
  * One field's bucket, as the interview's counts define them: a value is stated or a provider default; a null is placed
- * by the sidecar; a placeholder, which C8 refuses whatever the sidecar says, is not reached.
+ * by the sidecar; a placeholder, or a string that is none of the class's choices, which C8 refuses whatever the sidecar
+ * says, is not reached.
  */
 function bucketOf(f: FloorFieldState, lists: Map<FieldList, Entry[]>): Bucket {
   const has = (list: FieldList, test: (e: Entry) => boolean = () => true) => (lists.get(list) ?? []).some(test)
-  if (f.state === 'placeholder') return 'not_reached'
+  // A string that is none of the class's choices is refused by C8 the same way.
+  if (f.state === 'placeholder' || f.state === 'not_a_choice') return 'not_reached'
   if (f.state === 'ok') {
     if (f.notApplicable) return 'does_not_apply'
     if (has('assumptions', (e) => e.written === true)) return 'provider_default'

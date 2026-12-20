@@ -53,15 +53,24 @@ describe('the enrich view of a class', () => {
   it('gives every template field in order, with the whole option description and where to find the value', () => {
     const view = enrichView(https)
     expect(view.map((f) => f.name)).toEqual(Object.keys(https.template.schema.properties))
-    const entry = https.guide.find((e: any) => e.option_name === 'tls_only_transport')
-    const tls = view.find((f) => f.name === 'tls_only_transport')!
-    expect(tls).toMatchObject({ value_type: entry.value_type, description: entry.option_description })
-    expect(Object.keys(tls.how_to_obtain![0]!).sort()).toEqual(['instruction', 'source', 'type'])
+    // a boolean field the shipped guide describes, with a full first step: whichever the catalogue holds
+    const properties = https.template.schema.properties as Record<string, { type?: string }>
+    const entry = https.guide.find((e: any) => properties[e.option_name]?.type === 'boolean' && typeof e.option_description === 'string'
+      && ['instruction', 'source', 'type'].every((k) => typeof e.how_to_obtain?.[0]?.[k] === 'string'))
+    expect(entry, 'the shipped guide describes a boolean field with a full step').toBeDefined()
+    const field = view.find((f) => f.name === entry.option_name)!
+    expect(field).toMatchObject({ value_type: entry.value_type, description: entry.option_description })
+    expect(Object.keys(field.how_to_obtain![0]!).sort()).toEqual(['instruction', 'source', 'type'])
   })
 
   it('leaves out commands, expected outputs and security impact', () => {
-    const text = JSON.stringify(enrichView(https))
-    for (const k of ['command', 'expected_output', 'security_impact']) expect(text).not.toContain(`"${k}"`)
+    const view = enrichView(https)
+    // a step's type may be the word "command": the key is what is left out
+    for (const f of view) {
+      expect(Object.keys(f), f.name).not.toContain('security_impact')
+      for (const step of f.how_to_obtain ?? []) for (const k of ['command', 'expected_output']) expect(Object.keys(step), f.name).not.toContain(k)
+    }
+    const text = JSON.stringify(view)
     expect(text).toContain('"source"')
     expect(text.length).toBeLessThan(JSON.stringify(https.guide).length * 0.75)
   })
@@ -128,7 +137,15 @@ describe('get_classes with fields enrich', () => {
   it('fetches the class and returns the view, never in a default listing', async () => {
     const r = await enrichOf(https)
     expect(r.success, JSON.stringify(r)).toBe(true)
-    expect(r.data.classes[0]).toEqual({ id: https.id, name: https.name, enrich: enrichView(https), enrich_total: enrichView(https).length })
+    expect(r.data.classes[0]).toMatchObject({ id: https.id, name: https.name, enrich_total: enrichView(https).length })
+    // the view, page by page until the last: a longer guide fills a page before the last field
+    const pages = [r.data.classes[0].enrich]
+    for (let next = r.data.classes[0].enrich_next_offset; next !== undefined && pages.length < 20;) {
+      const page = (await enrichOf(https, next)).data.classes[0]
+      pages.push(page.enrich)
+      next = page.enrich_next_offset
+    }
+    expect(pages.flat()).toEqual(enrichView(https))
     held.cls = https
     const all = (await getClassesTool.run({ class_id: https.id } as never, context)) as any
     expect(all.data.classes[0].enrich).toBeUndefined()

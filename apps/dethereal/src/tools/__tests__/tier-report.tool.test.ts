@@ -158,4 +158,43 @@ describe('coverage counts only answers that name encryption', () => {
     const tbd = await run('coverage', s)
     expect(tbd.inferred_coverage.encryption_at_rest.covered).toBe(base.inferred_coverage.encryption_at_rest.covered - 1)
   })
+
+  it('counts a class\'s "required" as covered, unless the connection accepts null or anonymous ciphers where they are asked', async () => {
+    const required = (extra: Record<string, unknown> = {}) => {
+      const m = gateModel()
+      for (const f of m.dataFlows) Object.assign(m.attributes.dataFlows[f.id]!.attributes, { encryption_in_transit: 'required' })
+      Object.assign(m.attributes.dataFlows['f-submit']!.attributes, extra)
+      return m
+    }
+    const all = (await run('coverage', required())).inferred_coverage.encryption_transit
+    expect(all.covered).toBe(all.total)
+    const weak = (await run('coverage', required({ cipher_policy: 'null_or_anonymous_accepted', min_version: 'tls1_2' }))).inferred_coverage.encryption_transit
+    expect(weak.covered).toBe(all.total - 1)
+    expect(weak.missing).toEqual(['Order submit'])
+    const optional = (await run('coverage', required({ encryption_in_transit: 'optional' }))).inferred_coverage.encryption_transit
+    expect(optional.missing).toEqual(['Order submit'])
+  })
+
+  it('counts only a choice where the flow\'s class asks one: free text or another spelling is missing, as the gates read it', async () => {
+    const onChoiceClass = (value: string) => {
+      const m = gateModel()
+      m.classCache['cls-https']!.template.schema.properties.encryption_in_transit = { type: 'string', enum: ['none', 'optional', 'required', 'unknown'] }
+      for (const f of m.dataFlows) Object.assign(m.attributes.dataFlows[f.id]!.attributes, { encryption_in_transit: 'required' })
+      m.attributes.dataFlows['f-submit']!.attributes.encryption_in_transit = value
+      return m
+    }
+    for (const value of ['TLS 1.3', 'Required']) {
+      const t = (await run('coverage', onChoiceClass(value))).inferred_coverage.encryption_transit
+      expect([value, t.missing]).toEqual([value, ['Order submit']])
+    }
+  })
+
+  it('reads "required" at rest as no algorithm: the store is not covered', async () => {
+    const base = await run('coverage')
+    const m = gateModel()
+    m.attributes.components['c-db']!.attributes.encryption_at_rest = 'required'
+    const rest = (await run('coverage', m)).inferred_coverage.encryption_at_rest
+    expect(rest.covered).toBe(base.inferred_coverage.encryption_at_rest.covered - 1)
+    expect(rest.missing).toContain('Orders database')
+  })
 })

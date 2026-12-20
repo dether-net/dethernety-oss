@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync, readdirSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { CONCEPT_ROWS, CONCEPTS } from '../concept-rows.js'
+import { CONCEPT_ROWS, CONCEPTS, TRANSIT_CHOICE_ROW, conceptRowsFor } from '../concept-rows.js'
 import { DATA_CLASSES } from '../data-classes.js'
 import { FILLER_WORDS, GENERIC_PHRASES, MAX_FACT_WORDS, factCovers, normaliseFactWords } from '../types.js'
 
@@ -26,6 +26,18 @@ const partTemplates = new Map<string, Record<string, { type?: string; enum?: unk
     readJson(kind, slug, 'schema.json').schema.properties,
   ])),
 )
+/**
+ * The fields a newer general catalogue no longer asks, the transit and at-rest booleans its connection and holding
+ * answers replace. A row on one of them is read only while its class declares it, so a catalogue may lack it; any
+ * other field a row names must be its class's, so a misspelt one still fails.
+ */
+const REMOVED_FIELDS: ReadonlySet<string> = new Set([
+  'flow_tls_encrypted', 'tls_only_transport', 'encryption_in_transit_enabled', 'hsts_enforced', 'hsts_enabled', 'data_tier_transit_encrypted',
+  'ldap_tls_required', 'scrape_scheme_https', 'service_to_service_mtls_enforced', 'back_end_traffic_reencrypted_after_tls_termination',
+  'connection_encrypted', 'encrypted_at_rest', 'keys_managed_in_hsm_or_kms',
+])
+/** Whether a row's field is missing from its class only because this catalogue no longer asks it. */
+const goneHere = (template: Record<string, unknown> | undefined, field: string) => template !== undefined && !(field in template) && REMOVED_FIELDS.has(field)
 /** Every linked fact the phrase tests hold: the data entries' and the concept rows'. */
 const facts = [
   ...entries,
@@ -44,6 +56,7 @@ describe('the table', () => {
       const fields = list.map((e) => e.field)
       expect(new Set(fields).size, key).toBe(fields.length)
       for (const field of fields) {
+        if (goneHere(templates.get(key), field)) continue
         const p = templates.get(key)?.[field]
         expect(p?.type, `${key}/${field}`).toBe('boolean')
         expect(p?.enum, `${key}/${field}`).toBeUndefined()
@@ -64,8 +77,9 @@ describe('the concept rows', () => {
       expect(new Set(seen).size, key).toBe(seen.length)
       for (const r of rows) {
         const at = `${key}/${r.field}`
-        const p = partTemplates.get(key)?.[r.field]
         expect(CONCEPTS, at).toContain(r.concept)
+        if (goneHere(partTemplates.get(key), r.field)) continue
+        const p = partTemplates.get(key)?.[r.field]
         if (typeof r.yes_value === 'boolean') expect(p?.type, at).toBe('boolean')
         else expect(p?.enum, at).toContain(r.yes_value)
       }
@@ -74,8 +88,27 @@ describe('the concept rows', () => {
 
   it('links a fact only to a boolean whose credited value is true', () => {
     for (const [key, rows] of Object.entries(CONCEPT_ROWS)) {
-      for (const r of rows) if (r.fact) expect([r.yes_value, partTemplates.get(key)?.[r.field]?.type], `${key}/${r.field}`).toEqual([true, 'boolean'])
+      for (const r of rows) {
+        if (!r.fact || goneHere(partTemplates.get(key), r.field)) continue
+        expect([r.yes_value, partTemplates.get(key)?.[r.field]?.type], `${key}/${r.field}`).toEqual([true, 'boolean'])
+      }
     }
+  })
+
+  it('credits the transit choice on every flow class that asks it, by values the choice offers', () => {
+    for (const slug of readdirSync(path.join(MODULE, 'dataFlow'))) {
+      const key = `${moduleName}/${readJson('dataFlow', slug, 'class.json').name as string}`
+      const schema = partTemplates.get(key)!
+      const choices = schema.encryption_in_transit?.enum
+      if (!Array.isArray(choices)) continue
+      expect(choices, key).toEqual(expect.arrayContaining([TRANSIT_CHOICE_ROW.yes_value, TRANSIT_CHOICE_ROW.no_value]))
+      expect(conceptRowsFor(key, { fields: Object.keys(schema), schema }), key).toContain(TRANSIT_CHOICE_ROW)
+    }
+    // the rule itself, on a class of its own: a catalogue need not hold one for it to be checked
+    const choice = (values: string[]) => ({ fields: ['encryption_in_transit'], schema: { encryption_in_transit: { type: 'string', enum: values } } })
+    expect(conceptRowsFor('a-module/A Flow', choice(['none', 'optional', 'required', 'unknown']))).toEqual([TRANSIT_CHOICE_ROW])
+    expect(conceptRowsFor('a-module/A Flow', choice(['optional', 'required']))).toEqual([])
+    expect(conceptRowsFor('a-module/A Flow', { fields: ['encryption_in_transit'], schema: { encryption_in_transit: { type: 'string' } } })).toEqual([])
   })
 })
 

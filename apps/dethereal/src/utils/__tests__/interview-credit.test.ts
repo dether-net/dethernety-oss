@@ -22,8 +22,13 @@ beforeEach(async () => {
   root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'dethereal-credit-')))
   initProjectRoot({ env: { DETHEREAL_PROJECT_ROOT: root } })
   dir = path.join(root, 'model')
-  // The gate model carries every floor key, hardened: built from code it is credited in full.
-  await writeGateModel(dir, gateModel())
+  // The gate model carries every floor key, hardened: built from code it is credited in full. Its gateway class asks the
+  // concept fields the older catalogue's API Gateway asks.
+  const m = gateModel()
+  Object.assign(m.classCache['cls-gateway']!.template.schema.properties, {
+    global_auth_plugin_enabled: { type: 'boolean', default: false }, access_audit_trail_enabled: { type: 'boolean', default: false },
+  })
+  await writeGateModel(dir, m)
 })
 afterEach(async () => {
   resetProjectRoot()
@@ -77,6 +82,24 @@ describe('the credit of a recorded value', () => {
     expect(credited({ tls_only_transport: recorded(false, { edited: true }) })).toEqual([])
     // The secure value recorded, by value or by hash, is credited while the file holds it.
     expect(credited({ access_audit_trail_enabled: recorded(true), tls_only_transport: { basis: 'person', sha256: hashOf(true), source: 'turn:t-1', written_by_server: true } })).toEqual(['monitoring', 'transit'])
+  })
+
+  it('counts a row only while the class declares its field, and reads a transit choice from the schema', () => {
+    const values = { 'c-1': { tls_only_transport: recorded(true), access_audit_trail_enabled: recorded(true), encryption_in_transit: recorded('required') } }
+    const secure = { ...file, encryption_in_transit: 'required' }
+    // The class no longer asks tls_only_transport; it asks the transit question as a choice.
+    const templates = new Map([['cls-cache', {
+      fields: ['access_audit_trail_enabled', 'encryption_in_transit'],
+      schema: { encryption_in_transit: { type: 'string', enum: ['none', 'optional', 'required', 'unknown'] } },
+    }]])
+    const now = conceptCredit(record({ values }), modules, () => secure, templates)
+    expect([...now.carries(cache)].sort()).toEqual(['monitoring', 'transit'])
+    expect([...now.credited(cache)].sort()).toEqual(['monitoring', 'transit'])
+    // An encrypted connection that accepts null or anonymous ciphers, where the class asks about them, earns nothing.
+    const weak = conceptCredit(record({ values }), modules, () => ({ ...secure, cipher_policy: 'null_or_anonymous_accepted', min_version: 'tls1_2' }), templates)
+    expect([...weak.credited(cache)]).toEqual(['monitoring'])
+    // Without the class read, the table's rows as they are.
+    expect([...conceptCredit(record({ values }), modules, () => secure).credited(cache)].sort()).toEqual(['monitoring', 'transit'])
   })
 })
 
