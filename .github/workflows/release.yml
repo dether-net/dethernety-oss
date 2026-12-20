@@ -365,7 +365,7 @@ jobs:
           persist-credentials: false
 
       - name: Download staged payloads
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: module-payloads
           path: staging
@@ -508,7 +508,7 @@ jobs:
 
       # The compose bundle and its installer, built and tested by the bundle job.
       - name: Download the bundle and its installer
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: compose-bundle
           path: bundle
@@ -764,7 +764,7 @@ jobs:
           persist-credentials: false
 
       - name: Download the bundle and its installer
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: compose-bundle
           path: bundle
