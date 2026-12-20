@@ -909,7 +909,7 @@ Either `directory_path` or `data` must be supplied. `directory_path` validates t
 
 ```typescript
 attribute_residual: {
-  declared: number            // template fields seen across scored elements
+  declared: number            // template fields the class form shows, across scored elements
   resolved: number
   unresolved: number
   elements_scored: number             // classified, with a cached template
@@ -922,7 +922,7 @@ attribute_residual: {
 }
 ```
 
-`basis` is load-bearing. It is `template` when the rate was measured against real class template fields, and `file-presence` when no class cache exists (a fresh clone has none: the cache is kept out of git) and the rate fell back to counting attribute *files*. A consumer that reads only `quality_score` cannot tell a `1.0` that means "fully enriched" from a `1.0` that means "no class cache, so we counted files" — run `generate_attribute_stubs` to populate the cache. `blocked` names the classified elements the ratio could not measure; `top_unresolved` is capped so the payload stays usable on a large model.
+`basis` is load-bearing. It is `template` when the rate was measured against real class template fields, and `file-presence` when no class cache exists (a fresh clone has none: the cache is kept out of git) and the rate fell back to counting attribute *files*. A consumer that reads only `quality_score` cannot tell a `1.0` that means "fully enriched" from a `1.0` that means "no class cache, so we counted files" — run `generate_attribute_stubs` to populate the cache. `blocked` names the classified elements the ratio could not measure; `top_unresolved` is capped so the payload stays usable on a large model. A field the class form hides for the element's current values (its show rules, read from the cached template's form layout) is in neither `declared` nor `top_unresolved[].fields` until the answer that shows it is recorded; see [THREAT_MODELING_WORKFLOW.md](THREAT_MODELING_WORKFLOW.md#quality-score-0-100) for the rules read and the fail-safe.
 
 **`gates` / `quality` -> `detail`.** `full` (default) keeps every failing element with its fields, the loop-back worklist (`gate3.loopback`) and `attribute_residual.top_unresolved` with its fields — what Step 9's gap list, a loop back and the enrichment worklist read. `summary` is for a progress check:
 

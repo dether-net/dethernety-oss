@@ -1128,7 +1128,7 @@ A class bigger than one page comes with `enrich_next_offset` (the Enrichment Pro
 A `null` attribute value is the enrichment checklist marker — "this class-template field exists and has no answer yet". It stays `null` while nobody has answered it, and also when the value could not be found or the operator declined it after being asked. It is **not** "not applicable" and **not** "clear this value". Three consequences follow:
 
 - `mcp__plugin_dethereal_dethereal__update_attributes` **withholds** null-valued keys from the push (counted as `withheld_unresolved`) — they never reach the platform. The push cannot clear a platform-side attribute; dropping a key leaves the platform value untouched.
-- `attribute_completion_rate` counts a null as unresolved, and the field is listed in `attribute_residual.top_unresolved` (see the core guidelines).
+- `attribute_completion_rate` counts a null as unresolved, and the field is listed in `attribute_residual.top_unresolved` (see the core guidelines). A field the class form hides for the element's current values is neither counted nor listed (nor counted by Gate 3's C2) until the answer that shows it is recorded.
 - Reclassifying an element deletes its still-`null` template fields; non-null values are preserved.
 
 Resolve every field you can to a concrete value from evidence or the operator's answer; otherwise leave it `null` for the enrichment protocol to ask (its `enrich-attributes` question). `false`, `"none"`, and `[]` are resolutions; `null` is not.

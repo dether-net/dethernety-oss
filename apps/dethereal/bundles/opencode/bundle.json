@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "harness": "opencode",
   "version": "0.11.1",
-  "generatedFrom": "1f8fe5e952622ef8a4e87220aefb2d247bd22c26f63ab3802849016861559c17",
-  "contentHash": "65356b4de16dd86f4c28b8bbb2ed4443983fb76c1b99b1d4484dda70a9b50420",
+  "generatedFrom": "52db1ea71a40846d10b5deed81b72a213702f5dc9fec95fd10b4b9bea5743cf0",
+  "contentHash": "43cdd1e99f05c99078fa25f4b3b18f4747f35bae534cc7316681623f95ae28ad",
   "files": [
     {
       "path": "bundles/opencode/agents/dethereal-enrichment-applier.md",
@@ -31,11 +31,11 @@
     },
     {
       "path": "bundles/opencode/agents/dethereal-security-enricher.md",
-      "sha256": "6d0ad9f0736faca276297b252385702ff6fa24a287ac04a519367488def7a9aa"
+      "sha256": "237ec0a3313cd286df9a9efe1d2724c07f54a36ac4efadbe9c82abef6308428f"
     },
     {
       "path": "bundles/opencode/agents/dethereal-threat-modeler.md",
-      "sha256": "85f6c7bd10d9e422fb9053099da6b545d27a4aa35ec088edd08840a0a25558ea"
+      "sha256": "a2bdf7b66edb5b812de02901e740bebf26a253174f781f8b537f13d70ecd8266"
     },
     {
       "path": "bundles/opencode/agents/dethereal-triage-analyst.md",
@@ -139,7 +139,7 @@
     },
     {
       "path": "bundles/opencode/skills/dethereal-add/guidelines-schema.md",
-      "sha256": "e69d0c8058043e5123090b203f69435f26f742a5cb618731bb030938e1c515aa"
+      "sha256": "d096bde45eb4246828e76ec61094c9d67b3d41c1d7d277721a926d8d1bc2bcf2"
     },
     {
       "path": "bundles/opencode/skills/dethereal-add/secret-files.md",
@@ -191,7 +191,7 @@
     },
     {
       "path": "bundles/opencode/skills/dethereal-create/guidelines-schema.md",
-      "sha256": "e69d0c8058043e5123090b203f69435f26f742a5cb618731bb030938e1c515aa"
+      "sha256": "d096bde45eb4246828e76ec61094c9d67b3d41c1d7d277721a926d8d1bc2bcf2"
     },
     {
       "path": "bundles/opencode/skills/dethereal-create/secret-files.md",
@@ -223,7 +223,7 @@
     },
     {
       "path": "bundles/opencode/skills/dethereal-discover/guidelines-schema.md",
-      "sha256": "e69d0c8058043e5123090b203f69435f26f742a5cb618731bb030938e1c515aa"
+      "sha256": "d096bde45eb4246828e76ec61094c9d67b3d41c1d7d277721a926d8d1bc2bcf2"
     },
     {
       "path": "bundles/opencode/skills/dethereal-discover/secret-files.md",
@@ -299,7 +299,7 @@
     },
     {
       "path": "bundles/opencode/skills/dethereal-interview/guidelines-schema.md",
-      "sha256": "e69d0c8058043e5123090b203f69435f26f742a5cb618731bb030938e1c515aa"
+      "sha256": "d096bde45eb4246828e76ec61094c9d67b3d41c1d7d277721a926d8d1bc2bcf2"
     },
     {
       "path": "bundles/opencode/skills/dethereal-interview/interview-facts.md",
@@ -431,7 +431,7 @@
     },
     {
       "path": "bundles/opencode/skills/dethereal-threat-model/guidelines-schema.md",
-      "sha256": "e69d0c8058043e5123090b203f69435f26f742a5cb618731bb030938e1c515aa"
+      "sha256": "d096bde45eb4246828e76ec61094c9d67b3d41c1d7d277721a926d8d1bc2bcf2"
     },
     {
       "path": "bundles/opencode/skills/dethereal-threat-model/phase-tail.md",

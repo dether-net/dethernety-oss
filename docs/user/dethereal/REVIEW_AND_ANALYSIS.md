@@ -67,7 +67,7 @@ Gate 1 is `PASS` or `WARN`, Gates 2 and 3 `PASS` or `FAIL`. When waivers change 
 **Gate 3 (Analysis, blocking):** Must pass for meaningful analysis. It has nine criteria, C1–C9. "Tier 1–2" means the internet-facing components, and those that hold a crown jewel or sit in a `RESTRICTED` zone (the server computes the tiers; see [Component Tiers](DISCOVERY_AND_ENRICHMENT.md#component-tiers)):
 
 - **C1** — every non-external component is classified
-- **C2** — ≥ 80% of template fields answered on Tier 1–2 components
+- **C2** — ≥ 80% of template fields answered on Tier 1–2 components, counting only the fields the class form shows
 - **C3** — every cross-boundary flow is reviewed: encryption in transit, credentials required, and the authentication failure mode when the flow authenticates
 - **C4** — sensitive flows carry a classified data item with a sensitivity
 - **C5** — at least one cross-boundary flow

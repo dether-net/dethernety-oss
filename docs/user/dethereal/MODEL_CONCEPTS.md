@@ -289,7 +289,7 @@ Three progressive gates enforce increasing strictness:
 - **Gate 2 (Sync, blocking)** — must pass before `/dethereal:sync push`: manifest completeness (including module references the server can derive; see [Gate 2 Pre-Flight](SYNC_AND_VERSION_CONTROL.md#gate-2-pre-flight)), structure validity, reference integrity
 - **Gate 3 (Analysis, blocking)** — must pass for meaningful analysis. Its nine criteria:
   - **C1** — every non-external component is classified
-  - **C2** — ≥ 80% of template fields answered on Tier 1–2
+  - **C2** — ≥ 80% of template fields the class form shows answered on Tier 1–2
   - **C3** — every cross-boundary flow is reviewed
   - **C4** — sensitive flows carry a classified data item with a sensitivity
   - **C5** — at least one cross-boundary flow

@@ -74,6 +74,7 @@ import { canonicalJson } from './canonical-json.js'
 import { deriveManifestModules, moduleRef, type DerivedModules, type ModuleGap, type ModuleRef } from './manifest-modules.js'
 import { classKey, generalClass, type ClassRefLike } from './class-key.js'
 import { creditedControlIds } from './control-credit.js'
+import { formVisibility, shownFields, type FormVisibility } from './form-visibility.js'
 import { planState, type KeyPart, type PartState } from '../interview/plan/state.js'
 import { isInterviewBuilt } from '../interview/record/built.js'
 import { RECORD_MAX_BYTES, RECORD_REL, validateRecord, type InterviewRecord } from '../interview/record/schema.js'
@@ -261,6 +262,11 @@ export interface ClassTemplate {
   fields: string[]
   /** Field schemas, by field name. */
   schema: Record<string, unknown>
+  /**
+   * The class form's show rules, read from the cached uischema. Absent when the cache holds none, or none that could
+   * be read, so every field counts. The measures that count answers count `shownFields` of the element's values.
+   */
+  visibility?: FormVisibility
   componentType?: string
   /** The class's guide as the cache holds it (its security_impact already left out) */
   guide?: unknown
@@ -337,15 +343,20 @@ export async function readClassTemplates(dirPath: string): Promise<ClassTemplate
     const module = moduleRef(raw.module)
     if (module) out.modules!.set(classId, module)
     if (typeof raw.category === 'string' && raw.category) out.categories!.set(classId, raw.category)
-    const props = (raw.template as { schema?: { properties?: unknown } } | undefined)?.schema?.properties
+    const template = raw.template as { schema?: { properties?: unknown }; uischema?: unknown } | undefined
+    const props = template?.schema?.properties
     if (!props || typeof props !== 'object' || Array.isArray(props) || Object.keys(props).length === 0) {
       out.refused.push({ file, reason: 'no_fields' })
       continue
     }
+    const fields = Object.keys(props)
+    // An unreadable uischema is no refusal: the fields are good, and with no visibility every one of them counts.
+    const visibility = formVisibility(template?.uischema, fields)
     out.templates.set(classId, {
       name: typeof raw.className === 'string' ? raw.className : 'unknown',
-      fields: Object.keys(props),
+      fields,
       schema: props as Record<string, unknown>,
+      ...(visibility ? { visibility } : {}),
       componentType: typeof raw.componentType === 'string' ? raw.componentType : undefined,
       ...(raw.guide !== undefined ? { guide: raw.guide } : {}),
     })
@@ -453,18 +464,20 @@ export function computeAttributeResidual(
     // residual.
     const entry = attributeEntry(attributes, el.group, el.id)
     const values = (entry?.attributes ?? {}) as Record<string, unknown>
-    const missing = template.fields.filter((f) => !isResolved(values, f, template.schema[f]))
+    // A field the class form hides for these values is not owed: neither declared nor missing.
+    const shown = shownFields(template, values)
+    const missing = shown.filter((f) => !isResolved(values, f, template.schema[f]))
 
     scored++
-    declared += template.fields.length
-    resolved += template.fields.length - missing.length
+    declared += shown.length
+    resolved += shown.length - missing.length
 
     if (missing.length > 0) {
       per.push({
         element: el.name || entry?.elementName || el.id,
         class: template.name,
         unresolved: missing.length,
-        declared: template.fields.length,
+        declared: shown.length,
         fields: missing.slice(0, MAX_RESIDUAL_FIELDS_PER_ELEMENT),
       })
     }
@@ -1261,15 +1274,19 @@ interface Model {
 /** C2's floor: the share of template fields answered over the Tier 1–2 components. */
 export const C2_FLOOR = 0.8
 
-/** One Tier 1–2 component as C2 counts it: its template fields answered, or why it cannot be counted. */
+/**
+ * One Tier 1–2 component as C2 counts it: the template fields its class form shows for its values (`fields`) and
+ * how many of them are answered, or why it cannot be counted.
+ */
 function c2Count(m: Model, templates: ReadonlyMap<string, ClassTemplate>, c: StructureComponent):
-  { blocked: string } | { template: ClassTemplate; values: Record<string, unknown>; resolved: number } {
+  { blocked: string } | { template: ClassTemplate; values: Record<string, unknown>; fields: string[]; resolved: number } {
   const classId = c.classData?.id
   const template = classId ? templates.get(classId) : undefined
   if (!classId) return { blocked: 'unclassified' }
   if (!template) return { blocked: 'no usable cached class template' }
   const values = m.attrs('components', c.id)
-  return { template, values, resolved: template.fields.filter((f) => isResolved(values, f, template.schema[f])).length }
+  const fields = shownFields(template, values)
+  return { template, values, fields, resolved: fields.filter((f) => isResolved(values, f, template.schema[f])).length }
 }
 
 /** What a quick model still lacks on Tier 1–2 when it records Step 8: C2's unanswered fields and C8's floor keys. */
@@ -1293,17 +1310,20 @@ export function priorityGaps(input: GateInput): PriorityGaps | 'not_computed' | 
   if (c2.verdict !== 'PASS') {
     let declared = 0
     let resolved = 0
+    let scored = 0
     const elements: NonNullable<PriorityGaps['c2']>['elements'] = []
     for (const c of m.tier12) {
       const counted = c2Count(m, templates, c)
       const name = m.nameOf(c.id)
       if ('blocked' in counted) { elements.push({ id: c.id, ...(name ? { name } : {}), null_fields: [], no_template: true }); continue }
-      declared += counted.template.fields.length
+      scored++
+      declared += counted.fields.length
       resolved += counted.resolved
-      const open = counted.template.fields.filter((f) => !isResolved(counted.values, f, counted.template.schema[f]))
+      const open = counted.fields.filter((f) => !isResolved(counted.values, f, counted.template.schema[f]))
       if (open.length) elements.push({ id: c.id, ...(name ? { name } : {}), null_fields: open })
     }
-    out.c2 = { rate: declared ? Math.round((resolved / declared) * 1000) / 1000 : 0, floor: C2_FLOOR, elements }
+    // As the gate reads it: counted components whose forms show no field owe nothing.
+    out.c2 = { rate: declared ? Math.round((resolved / declared) * 1000) / 1000 : scored ? 1 : 0, floor: C2_FLOOR, elements }
   }
   const c8 = g3.criteria.C8
   if (c8.verdict !== 'PASS') {
@@ -1528,6 +1548,8 @@ function gate3(m: Model, waived: Waived = new Map()): {
   {
     let declared = 0
     let resolved = 0
+    // Components counted against a template, whether or not their form shows any field.
+    let scored = 0
     const blocked: GateFailure[] = []
     const partial: GateFailure[] = []
     const waivedC2: GateFailure[] = []
@@ -1537,22 +1559,26 @@ function gate3(m: Model, waived: Waived = new Map()): {
       if (w2.has(c.id)) { waivedC2.push(failure(m, c.id, 'waived')); continue }
       const counted = c2Count(m, templates, c)
       if ('blocked' in counted) { blocked.push(failure(m, c.id, counted.blocked)); continue }
-      const { template, values, resolved: r } = counted
-      declared += template.fields.length
+      const { template, values, fields, resolved: r } = counted
+      scored++
+      declared += fields.length
       resolved += r
-      const rate = r / template.fields.length
+      // A component whose form shows no field for its values owes nothing: it does not lower the minimum.
+      const rate = fields.length ? r / fields.length : 1
       minRate = minRate === null ? rate : Math.min(minRate, rate)
-      const placeholders = template.fields.filter((f) => present(values, f) && isGateStandIn(values[f], f, template.schema[f]))
-      if (r < template.fields.length) {
-        const unanswered = template.fields.filter((f) => !isResolved(values, f, template.schema[f]) && !placeholders.includes(f))
-        partial.push(failure(m, c.id, `${r}/${template.fields.length} fields answered${placeholders.length ? `; placeholder: ${placeholders.join(', ')}` : ''}`, { missing: unanswered, placeholder: placeholders }))
+      const placeholders = fields.filter((f) => present(values, f) && isGateStandIn(values[f], f, template.schema[f]))
+      if (r < fields.length) {
+        const unanswered = fields.filter((f) => !isResolved(values, f, template.schema[f]) && !placeholders.includes(f))
+        partial.push(failure(m, c.id, `${r}/${fields.length} fields answered${placeholders.length ? `; placeholder: ${placeholders.join(', ')}` : ''}`, { missing: unanswered, placeholder: placeholders }))
       }
     }
-    const ok = declared > 0 && blocked.length === 0 && resolved / declared >= C2_FLOOR
-    if (declared === 0 || blocked.length > 0) {
+    // Counted components whose forms show no field owe nothing: that passes. With none counted there is no basis.
+    const noBasis = scored === 0
+    const ok = !noBasis && blocked.length === 0 && (declared === 0 || resolved / declared >= C2_FLOOR)
+    if (noBasis || blocked.length > 0) {
       structural.C2 = 'C2 fails structurally: classify the Tier 1–2 components without a class, or run generate_attribute_stubs for those without a cached template, first'
     }
-    const basis = declared === 0 ? ' — no template basis' : ''
+    const basis = noBasis ? ' — no template basis' : ''
     finish('C2', ok,
       `${pct(resolved, declared)} (${resolved}/${declared} template fields) over ${m.tier12.length - waivedC2.length} Tier 1–2 components; ` +
       `${blocked.length} without a class or usable template${basis}${waivedC2.length ? `; ${waivedC2.length} waived` : ''}`,
@@ -1561,7 +1587,7 @@ function gate3(m: Model, waived: Waived = new Map()): {
       'a gap that cannot be answered needs a per-element waiver at Gate 3\'s waiver questions ' +
       '(Step 9). Components without a usable ' +
       'template need generate_attribute_stubs. Never write a placeholder in any spelling; replace one with null.',
-      declared === 0 || blocked.length > 0, waivedC2)
+      noBasis || blocked.length > 0, waivedC2)
   }
 
   // C3 — every cross-boundary flow is reviewed.
@@ -1890,17 +1916,20 @@ function report(m: Model, minRate: number | null): Gate3Report {
     const values = m.attrs('components', c.id)
     // "Not applicable" on a component that may not say it is a stand-in, and is counted as one.
     const counted = isNotApplicable(values.encryption_at_rest) && !mayAnswerNotApplicable(c, templates) ? { ...values, encryption_at_rest: 'unknown' } : values
-    return { values: counted, keys: [...(t?.fields ?? []), ...Object.keys(FLOOR_KEYS)], schema: t?.schema }
+    // The template fields as C2 counts them: those the class form shows for the element's values.
+    return { values: counted, keys: [...(t ? shownFields(t, values) : []), ...Object.keys(FLOOR_KEYS)], schema: t?.schema }
   }))
   // A class read brings its own transit fields; the aliases are added only where no class is read.
   const flowKeys = ['auth_failure_mode', 'encryption_in_transit', 'required_credentials']
   const cross_boundary_flows = valueShares(m.cross.map((f) => {
     const t = templateOf(f.classData?.id ?? undefined)
-    return { values: m.attrs('dataFlows', f.id), keys: [...(t?.fields ?? []), ...flowKeys, ...(t ? [] : TRANSIT_ALIASES)], schema: t?.schema }
+    const values = m.attrs('dataFlows', f.id)
+    return { values, keys: [...(t ? shownFields(t, values) : []), ...flowKeys, ...(t ? [] : TRANSIT_ALIASES)], schema: t?.schema }
   }))
   const data_items = valueShares(m.input.dataItems.map((i) => {
     const t = templateOf(i.classData?.id ?? undefined)
-    return { values: { ...m.attrs('dataItems', i.id), sensitivity: i.sensitivity }, keys: [...(t?.fields ?? []), 'sensitivity'], schema: t?.schema }
+    const values = m.attrs('dataItems', i.id)
+    return { values: { ...values, sensitivity: i.sensitivity }, keys: [...(t ? shownFields(t, values) : []), 'sensitivity'], schema: t?.schema }
   }))
 
   let atFloor = 0
@@ -2314,7 +2343,7 @@ export function safeErrorMessage(err: unknown, fallback = 'the model could not b
  * trimmed, lists are compared as sets of values, and sensitivity is its rank —
  * the forms a platform round trip is known to rewrite. Anything else that
  * changes — a name, a description, a class, a zone, an attribute value, a
- * control, a conduit, the crown-jewel map, the scope, a template's fields —
+ * control, a conduit, the crown-jewel map, the scope, a template's fields or show rules —
  * changes the hash.
  */
 function canon(value: unknown, key?: string): unknown {
@@ -2630,7 +2659,16 @@ function project(input: GateInput): Projection {
     exclusions: scope.exclusions, trust_assumptions: scope.trust_assumptions,
   }))}`)
   const used = new Set([...boundaries, ...components, ...ordinaryFlows(input), ...input.dataItems].map((e) => e.classData?.id).filter(Boolean) as string[])
-  entries.push(`TEMPLATES\t${JSON.stringify(canon(Object.fromEntries([...used].map((id) => [id, input.classTemplates.templates.get(id)?.fields ?? null]))))}`)
+  // Each used class's fields, and, only for a class whose form has show rules read, those rules: they decide which
+  // fields C2 counts. A class with none reads as it always has, so a recorded review stays current.
+  const templateEntry = (id: string): unknown => {
+    const t = input.classTemplates.templates.get(id)
+    if (!t) return null
+    if (!t.visibility) return t.fields
+    const rules = [...t.visibility].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    return { fields: t.fields, show_rules: JSON.stringify(rules) }
+  }
+  entries.push(`TEMPLATES\t${JSON.stringify(canon(Object.fromEntries([...used].map((id) => [id, templateEntry(id)]))))}`)
   entries.sort()
   return { records, labels, entries }
 }
