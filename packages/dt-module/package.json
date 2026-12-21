@@ -127,7 +127,7 @@
   "dependencies": {
     "@dethernety/dt-core": "workspace:*",
     "@dethernety/regorus-wasm": "workspace:*",
-    "@langchain/langgraph-sdk": "^1.18.1",
+    "@langchain/langgraph-sdk": "^1.18.3",
     "@nestjs/common": "^12.6.3",
     "graphql": "^16.15.0",
     "graphql-subscriptions": "^3.1.0"
