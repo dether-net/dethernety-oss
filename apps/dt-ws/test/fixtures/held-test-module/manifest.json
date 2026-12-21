@@ -1,0 +1,10 @@
+{
+  "name": "held-rules-test",
+  "version": "0.1.0",
+  "displayName": "Held rules test",
+  "description": "Test only: one data class with held rules and one flow class with a rule of its own, to exercise held evaluation in a dedicated test model. Not for production use.",
+  "tags": ["test"],
+  "compatibility": { "dtModule": "^0.21.0" },
+  "dependencies": [],
+  "restarts": ["dethernety.service"]
+}

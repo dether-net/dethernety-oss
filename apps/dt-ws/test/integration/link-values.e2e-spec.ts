@@ -38,6 +38,20 @@ import {
   LOCK_LINK_HOLDERS,
   WRITE_LINK_VALUES,
 } from '../../src/gql/resolver-services/link-values.service';
+import { NO_HELD_EVALUATION, type HeldEvaluationPort } from '../../src/gql/resolver-services/held-evaluation.port';
+
+/** A held-evaluation port that records the pairs each write asks to re-evaluate. */
+const reevaluated: { modelId: string; pairs: unknown }[] = [];
+const recordingPort: HeldEvaluationPort = {
+  ...NO_HELD_EVALUATION,
+  reevaluatePairs: async (modelId, pairs) => {
+    reevaluated.push({ modelId, pairs: [...pairs] });
+  },
+};
+// A judged field with two dependents, each asked only while the state is skipped.
+const AT = 'dtx_example_state';
+const CODE = 'dtx_example_reason_code';
+const REASON = 'dtx_example_reason';
 
 jest.setTimeout(120_000);
 
@@ -77,11 +91,16 @@ const registry: any = {
           },
           [NOTE]: { type: 'string', title: 'Note', maxLength: 200 },
           [SIZE]: { type: 'integer', title: 'Size', minimum: 1, maximum: 10 },
+          [AT]: { type: 'string', title: 'State', oneOf: ['off', 'on', 'skipped'].map((v) => ({ const: v, title: v })) },
+          [CODE]: { type: 'string', title: 'Reason code', oneOf: ['other', 'elsewhere'].map((v) => ({ const: v, title: v })) },
+          [REASON]: { type: 'string', title: 'Reason', maxLength: 200 },
         },
         columns: [LEVEL],
         shortLabels: { [LEVEL]: { low: 'Low', high: 'High' } },
         gapHolderTypes: ['STORE'],
-        weakestFirst: { [LEVEL]: ['low', 'high'] },
+        weakestFirst: { [LEVEL]: ['low', 'high'], [AT]: ['off', 'on', 'skipped'], [CODE]: ['other', 'elsewhere'] },
+        showWhen: { [CODE]: { key: AT, equals: ['skipped'] }, [REASON]: { key: AT, equals: ['skipped'] } },
+        judged: [AT],
       },
     },
   ],
@@ -194,6 +213,16 @@ function engineCases(driver: () => Driver, service: () => LinkValuesService): vo
     expect(edges.map((edge) => edge.note).sort()).toEqual(['kept', null]);
   });
 
+  it('clears the two dependents, with their recorded times, from every edge when the value that asks for them changes', async () => {
+    const stored = { [AT]: 'skipped', [rec(AT)]: BEFORE, [REASON]: 'memory only', [rec(REASON)]: BEFORE, [CODE]: 'elsewhere', [rec(CODE)]: BEFORE };
+    await cypher(driver(), `MATCH (:Component {id: 'c1'})-[r:HANDLES]->(:Data {id: 'd1'}) SET r = $stored`, { stored });
+    await addParallelEdge(driver(), 'c1', 'd1', stored);
+
+    expect(await one({ [AT]: 'off' })).toEqual({ success: true, written: 1, refusals: [], errorCode: null, errorMessage: null });
+    const edges = await edgesOf(driver(), 'c1', 'd1');
+    expect(edges.map((edge) => edge.keys)).toEqual([[AT, rec(AT)].sort(), [AT, rec(AT)].sort()]);
+  });
+
   it('lets concurrent writes to one holder all land', async () => {
     const writes = ['d1', 'd2'].flatMap((dataItemId) =>
       ['low', 'high'].map((level) =>
@@ -235,7 +264,7 @@ describe('link values (e2e)', () => {
 
   beforeAll(async () => {
     mg = await startMemgraph();
-    svc = new LinkValuesService(mg.driver, configService, authorizationService, registry);
+    svc = new LinkValuesService(mg.driver, configService, authorizationService, registry, recordingPort);
     schema = await buildProductionSchema('noauth', mg.driver);
   });
 
@@ -278,6 +307,45 @@ describe('link values (e2e)', () => {
       { dataItemId: 'd1', classId: 'k1', values: { [UNTIL]: 2040 }, writable: true },
       { dataItemId: 'd2', classId: 'k2', values: {}, writable: false },
     ]);
+  });
+
+  it('writes a judged key and its dependents on every parallel edge, reads them weakest first, and re-evaluates the pair', async () => {
+    reevaluated.length = 0;
+    await addParallelEdge(mg.driver, 'c1', 'd1');
+    const result = await set([{ holderId: 'c1', dataItemId: 'd1', values: { [AT]: 'skipped', [CODE]: 'elsewhere', [REASON]: 'memory only' } }]);
+    expect(result).toEqual({ success: true, written: 1, refusals: [], errorCode: null, errorMessage: null });
+    const [link] = (await read('c1')).filter((l) => l.dataItemId === 'd1');
+    expect(link).toMatchObject({ values: { [AT]: 'skipped', [CODE]: 'elsewhere', [REASON]: 'memory only' }, conflicts: {}, edgeCount: 2 });
+    expect(Object.keys(link.recordedAt).sort()).toEqual([AT, CODE, REASON].sort());
+    expect(reevaluated).toEqual([{ modelId: 'm1', pairs: [{ holderId: 'c1', dataItemId: 'd1' }] }]);
+
+    // One edge weaker than the other: the link shows the weaker value, and lists the conflict.
+    await cypher(mg.driver, `MATCH (:Component {id: 'c1'})-[r:HANDLES]->(:Data {id: 'd1'}) WITH r LIMIT 1 SET r.${AT} = 'off'`);
+    const [after] = (await read('c1')).filter((l) => l.dataItemId === 'd1');
+    expect(after.values[AT]).toBe('off');
+    expect(after.conflicts[AT]).toMatchObject({ recorded: ['off', 'skipped'] });
+  });
+
+  it('refuses a reason the stored value does not allow, writing nothing and re-evaluating nothing', async () => {
+    reevaluated.length = 0;
+    await set([{ holderId: 'c1', dataItemId: 'd1', values: { [AT]: 'on' } }]);
+    reevaluated.length = 0;
+    const result = await set([{ holderId: 'c1', dataItemId: 'd1', values: { [REASON]: 'memory only' } }]);
+    expect(result).toEqual({
+      success: false,
+      written: 0,
+      refusals: [{ index: 0, code: 'INCONSISTENT_VALUE', keys: [REASON] }],
+      errorCode: null,
+      errorMessage: null,
+    });
+    expect((await edgesOf(mg.driver, 'c1', 'd1'))[0].keys).not.toContain(REASON);
+    expect(reevaluated).toEqual([]);
+  });
+
+  it('re-evaluates nothing for a write of keys that are not judged', async () => {
+    reevaluated.length = 0;
+    expect((await set([{ holderId: 'c1', dataItemId: 'd1', values: { [LEVEL]: 'low' } }])).written).toBe(1);
+    expect(reevaluated).toEqual([]);
   });
 
   it('reads every holder link of the model, values or not, and only those', async () => {
@@ -368,7 +436,7 @@ describe('link values (e2e)', () => {
         };
       },
     };
-    const racing = new LinkValuesService(driver, configService, authorizationService, registry);
+    const racing = new LinkValuesService(driver, configService, authorizationService, registry, NO_HELD_EVALUATION);
     const result = await racing.setLinkValues(
       'm1',
       [
@@ -454,7 +522,7 @@ describe('link values (e2e)', () => {
 
   beforeAll(async () => {
     neo = await startNeo4j();
-    svc = new LinkValuesService(neo.driver, configService, authorizationService, registry);
+    svc = new LinkValuesService(neo.driver, configService, authorizationService, registry, recordingPort);
   });
 
   afterAll(async () => {

@@ -62,6 +62,8 @@ const ROOT_TYPE_NAMES = new Set(['Query', 'Mutation', 'Subscription']);
 export class ModuleRegistryService implements OnModuleInit {
   private readonly logger = new Logger(ModuleRegistryService.name);
   private customModules = new Map<string, ModuleEntry>();
+  /** Module files (`<directory>/<file>`, or directories) the last full load could not load, allow-list refusals aside. */
+  private moduleFilesFailed: string[] = [];
   private readonly config: GqlConfig;
   private readonly allowedModules: Set<string>;
   /** Each module's last answer to `getAttributeContributions`, as a copy, before validation. */
@@ -71,6 +73,10 @@ export class ModuleRegistryService implements OnModuleInit {
   /** The accepted link contributions as they are served, recomputed with the accepted answers. */
   private linkFields: readonly LinkFieldContribution[] = Object.freeze([]);
   private linkItemFields: readonly LinkItemField[] = Object.freeze([]);
+  /** The modules whose collected answer the last validation rejected. */
+  private rejectedContributions: ReadonlySet<string> = new Set();
+  /** The modules whose answer could not be read: the hook threw, timed out, or answered what is not plain data. */
+  private readonly contributionsUnread = new Set<string>();
   /** Each module's last answer about the risk evidence it judges, before validation. */
   private readonly riskEvidenceAnswers = new Map<string, RiskEvidenceAnswer>();
   /** The accepted risk evidence key kinds and origins, each with the module that declared it. */
@@ -98,6 +104,8 @@ export class ModuleRegistryService implements OnModuleInit {
   async onModuleInit() {
     try {
       this.logger.log('Starting module initialization...');
+      // An install records on each Module node whether the module declares judged link fields.
+      this.moduleManagementService.setJudgedFieldsSource((moduleName) => this.declaresJudgedFields(moduleName));
       await this.loadModules();
       
       const moduleInstances = this.healthyModules();
@@ -114,7 +122,11 @@ export class ModuleRegistryService implements OnModuleInit {
           'MODULE_LOAD_FORCE active — content-hash skip disabled; all modules will reinstall',
         );
       }
-      await this.moduleManagementService.updateAllModules(moduleInstances, { force });
+      // A module file that failed to load is still on disk: the install must not take its module for removed.
+      await this.moduleManagementService.updateAllModules(moduleInstances, {
+        force,
+        ...(this.moduleFilesFailed.length > 0 ? { modulesNotLoaded: [...this.moduleFilesFailed] } : {}),
+      });
       
       this.logger.log('Module initialization completed', {
         totalModules: this.customModules.size,
@@ -696,6 +708,7 @@ export class ModuleRegistryService implements OnModuleInit {
 
       let loadedCount = 0;
       let failedCount = 0;
+      this.moduleFilesFailed = [];
 
       for (const subDir of subDirs) {
         try {
@@ -763,6 +776,8 @@ export class ModuleRegistryService implements OnModuleInit {
                     databaseName: this.configService.get('database.name'),
                     // The platform's own memoized probe; rejects rather than guessing.
                     getEngine: () => this.databaseService.getEngineInfoStrict(),
+                    // A read of what the registry serves, deeply frozen; read at each call, so a reload is seen.
+                    linkFieldContributions: () => this.getLinkFieldContributions(),
                   };
                   const resolverMap = await loadResult.module.getResolvers(resolverContext);
                   if (resolverMap && Object.keys(resolverMap).length > 0) {
@@ -802,6 +817,9 @@ export class ModuleRegistryService implements OnModuleInit {
               });
             } else {
               failedCount++;
+              // A module the allow-list refuses counts as removed; any other failure leaves a module on disk.
+              const refused = this.config.enableModuleSecurityValidation && !this.isModuleAllowed(path.basename(subDir));
+              if (!refused) this.moduleFilesFailed.push(`${path.basename(subDir)}/${file}`);
               this.logger.error('Failed to load module', {
                 filePath,
                 error: loadResult.error,
@@ -815,6 +833,7 @@ export class ModuleRegistryService implements OnModuleInit {
             error: error.message,
           });
           failedCount++;
+          this.moduleFilesFailed.push(path.basename(subDir));
         }
       }
 
@@ -1046,12 +1065,14 @@ export class ModuleRegistryService implements OnModuleInit {
   }
 
   /**
-   * Asks one module for its attribute contributions and keeps a copy of the answer, or none. A throw, a rejection, a
-   * value that is not plain data, or no answer within the module load timeout is logged and leaves the module without
-   * contributions; the module itself stays loaded and healthy. An answer that arrives after the timeout is ignored.
+   * Asks one module for its attribute contributions and keeps a copy of the answer, or none. A null answer is none,
+   * without a warning. A throw, a rejection, a value that is not plain data, or no answer within the module load
+   * timeout is logged and leaves the module without contributions, its answer unread; the module itself stays loaded
+   * and healthy. An answer that arrives after the timeout is ignored.
    */
   private async collectContributions(moduleName: string, instance: DTModule): Promise<void> {
     this.contributionAnswers.delete(moduleName);
+    this.contributionsUnread.delete(moduleName);
     if (typeof instance?.getAttributeContributions !== 'function') return;
 
     const timeoutMs = this.config.moduleLoadTimeout;
@@ -1063,13 +1084,17 @@ export class ModuleRegistryService implements OnModuleInit {
           timer = setTimeout(() => reject(new Error(`no answer within ${timeoutMs} ms`)), timeoutMs);
         }),
       ]);
+      // Null: the module contributes nothing (a file module without its link-fields file), which is not a rejection.
+      if (answer === null) return;
       const snapshot = snapshotAnswer(answer);
       if ('reason' in snapshot) {
+        this.contributionsUnread.add(moduleName);
         this.logger.warn('Attribute contributions rejected', { moduleName, reason: snapshot.reason });
         return;
       }
       this.contributionAnswers.set(moduleName, snapshot.answer);
     } catch (error) {
+      this.contributionsUnread.add(moduleName);
       this.logger.warn('Attribute contributions rejected', {
         moduleName,
         reason: `the hook failed: ${safeErrorMessage(error)}`,
@@ -1086,6 +1111,7 @@ export class ModuleRegistryService implements OnModuleInit {
       this.logger.warn('Attribute contributions rejected', rejection);
     }
     this.acceptedContributions = accepted;
+    this.rejectedContributions = new Set(rejected.map((rejection) => rejection.moduleName));
     this.linkFields = linkFieldContributions(accepted);
     this.linkItemFields = linkItemFieldContributions(accepted);
   }
@@ -1128,6 +1154,23 @@ export class ModuleRegistryService implements OnModuleInit {
   }
 
   /**
+   * Whether the module declares judged link fields, as an install records it on the Module node: true when its last
+   * answer declares judged keys, accepted or not; false when it has no hook, answered null or declares none; undefined
+   * when its answer could not be read (the hook threw, did not answer in time, or answered what is not plain data).
+   */
+  declaresJudgedFields(moduleName: string): boolean | undefined {
+    if (this.contributionsUnread.has(moduleName)) return undefined;
+    const answer = this.contributionAnswers.get(moduleName) as { linkContributions?: unknown } | undefined;
+    const links = answer && typeof answer === 'object' ? answer.linkContributions : undefined;
+    return Array.isArray(links) && links.some((link) => Array.isArray((link as { judged?: unknown })?.judged) && (link as { judged: unknown[] }).judged.length > 0);
+  }
+
+  /** Whether the module answered with contributions and its answer was accepted. */
+  contributionAccepted(moduleName: string): boolean {
+    return this.contributionAnswers.has(moduleName) && !this.rejectedContributions.has(moduleName);
+  }
+
+  /**
    * Gets a module by name.
    * @param name The name of the module
    * @returns The module instance
@@ -1135,6 +1178,18 @@ export class ModuleRegistryService implements OnModuleInit {
   getModuleByName(name: string): DTModule | undefined {
     const entry = this.customModules.get(name);
     return entry?.isHealthy ? entry.instance : undefined;
+  }
+
+  /**
+   * The version of the module this instance has loaded, as its metadata reported it; undefined when the module is not
+   * loaded and healthy, or reported none. What this instance evaluates with, which the graph's `:Module.version` (what
+   * the last install wrote) may not be during a rolling deployment.
+   */
+  getLoadedModuleVersion(name: string): string | undefined {
+    const entry = this.customModules.get(name);
+    const version = entry?.isHealthy ? entry.version : undefined;
+    // A module whose metadata could not be read is registered as 'unknown': no version to vouch for.
+    return typeof version === 'string' && version.length > 0 && version !== 'unknown' ? version : undefined;
   }
 
   /**

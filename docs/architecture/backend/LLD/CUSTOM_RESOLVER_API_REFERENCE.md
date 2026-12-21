@@ -822,7 +822,92 @@ interface SetInstantiationAttributesError {
 
 ---
 
-## 6. Shared Services API
+## 6. HeldFindingsResolverService
+
+The two operations over findings about held data. Behaviour, null cases and known limits are in [Held-Data Evaluation → The two operations](./HELD_EVALUATION.md#the-two-operations).
+
+**Source:** [`held-findings-resolver.service.ts`](../../../../apps/dt-ws/src/gql/resolver-services/held-findings-resolver.service.ts)
+
+### GraphQL Schema
+
+```graphql
+type Mutation {
+  reconcileHeldFindings(modelId: ID!): ReconcileResult!
+    @authentication
+}
+
+type Query {
+  findingEvaluationContext(exposureId: ID!): FindingEvaluationContext
+    @authentication
+}
+
+type ReconcileResult {
+  pairsEvaluated: Int!
+  findingsWritten: Int!
+  findingsDeleted: Int!
+}
+
+enum FindingEvaluationKind {
+  element
+  held
+}
+
+type FindingEvaluationInput {
+  dataItemId: ID
+  input: JSON!
+  stampedHash: String
+}
+
+type FindingEvaluationContext {
+  kind: FindingEvaluationKind!
+  classId: ID!
+  classPolicyHash: String
+  inputs: [FindingEvaluationInput!]!
+}
+```
+
+### TypeScript API
+
+```typescript
+class HeldFindingsResolverService implements ResolverService {
+  getResolvers(): ResolverMap
+
+  // Mutation: authorize on the model, then HeldEvaluationService.reconcileModel(modelId)
+  async reconcileHeldFindings(modelId: unknown, authContext: AuthorizationContext): Promise<HeldEvaluationResult>
+
+  // Query: authorize every model the finding's elements reach, then answer or null
+  async findingEvaluationContext(exposureId: unknown, authContext: AuthorizationContext): Promise<FindingEvaluationContextResult | null>
+}
+
+interface HeldEvaluationResult {
+  pairsEvaluated: number;
+  findingsWritten: number;
+  findingsDeleted: number;
+}
+
+interface FindingEvaluationContextResult {
+  kind: 'element' | 'held';
+  classId: string;
+  classPolicyHash: string | null;
+  inputs: { dataItemId: string | null; input: unknown; stampedHash: string | null }[];
+}
+```
+
+### Errors and access
+
+| Condition | Result |
+|-----------|--------|
+| An id that is not 1 to 128 characters | Bad request |
+| No verified user, when authentication is on | Authentication error |
+| The caller is denied any model concerned | Forbidden |
+| `findingEvaluationContext`: no such finding, a finding written by hand, or a finding with no single class, element or model | `null` |
+| `findingEvaluationContext` on a held finding while held evaluation is held back (see [Judged link fields](./HELD_EVALUATION.md#judged-link-fields)) | Service unavailable: *The evaluation context is not available now* |
+
+`reconcileHeldFindings` runs at most one reconcile per model and queues one behind it; a call made while one runs gets the queued run.
+
+---
+
+## 7. Shared Services API
 
 ### AuthorizationService
 
@@ -1117,5 +1202,6 @@ const success = await setAttributesService.setAttributes({
 
 - [Custom Resolver Services Documentation](./CUSTOM_RESOLVER_SERVICES_DOCUMENTATION.md)
 - [Quick Reference Guide](./CUSTOM_RESOLVER_SERVICES_QUICK_REFERENCE.md)
+- [Held-Data Evaluation](./HELD_EVALUATION.md)
 - [GraphQL Schema](../../../../apps/dt-ws/schema/schema.graphql)
 - [Module Integration Guide](./MODULE_REGISTRY_DOCUMENTATION.md)

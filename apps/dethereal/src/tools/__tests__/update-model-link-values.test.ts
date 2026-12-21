@@ -149,6 +149,10 @@ const client = {
   }),
   mutate: vi.fn(async ({ mutation, variables }: any) => {
     const field = mutation.definitions[0].selectionSet.selections[0].name.value as string
+    // The reconcile after the push writes no element: answered, and kept out of the element writes recorded here.
+    if (field === 'reconcileHeldFindings') {
+      return { data: { [field]: { pairsEvaluated: 0, findingsWritten: 0, findingsDeleted: 0 } } }
+    }
     const respond = RESPONDERS[field]
     if (!respond) {
       h.unknownMutations.push(field)

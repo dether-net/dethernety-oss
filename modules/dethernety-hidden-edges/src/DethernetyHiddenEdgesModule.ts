@@ -186,9 +186,9 @@ class DethernetyHiddenEdgesModule extends DtFileOpaModule {
           else asked.set(id, { ...x, exposure_ids: [...x.exposure_ids] });
         }
         const verdicts = [...asked].map(([id, x]) => verdictOf(model, (s, t) => topology.hasDeclaredFlow(s, t), x, parts.get(id) ?? []));
-        return recheckAnswerOf(this.tableHash, verdicts);
+        return recheckAnswerOf(contract, this.tableHash, verdicts);
       }
-      const matched = await matchCandidates(model, this.table, { ...options, explain: contract === 2 }, deadline);
+      const matched = await matchCandidates(model, this.table, { ...options, explain: contract !== 1 }, deadline);
       phase('match');
       // the answer's candidates are chosen before the knowledge graph runs, so it can lower a tier but never
       // push a candidate out of a budget

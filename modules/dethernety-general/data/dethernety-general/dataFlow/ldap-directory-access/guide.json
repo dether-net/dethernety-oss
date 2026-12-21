@@ -1,5 +1,254 @@
 [
   {
+    "option_name": "encryption_in_transit",
+    "how_to_obtain": [
+      {
+        "type": "network_test",
+        "instruction": "Connect without TLS to the service's port and see whether it answers in plaintext.",
+        "command": "curl -sv http://<host>:<port>/ -o /dev/null",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "A refused connection, a TLS error or a redirect to https:// means plaintext is not served. A normal response in plaintext means Optional (or None, if TLS is not offered at all).",
+        "source": "NIST SP 800-52 Rev. 2"
+      },
+      {
+        "type": "network_test",
+        "instruction": "Check that the same port completes a TLS handshake.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> </dev/null",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "CONNECTED, a certificate chain and a negotiated protocol mean TLS is offered.",
+        "source": "NIST SP 800-52 Rev. 2"
+      },
+      {
+        "type": "network_test",
+        "instruction": "Check whether the directory answers on ldaps:// (636), and whether StartTLS succeeds on 389.",
+        "command": "nmap -p 636 --script ssl-enum-ciphers HOST  # and verify 389 StartTLS via 'ldapsearch -ZZ'",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "ldaps:// answering with TLS, or StartTLS (-ZZ) succeeding on 389, means TLS is offered; the steps below tell Required from Optional. Neither, with the flow binding over ldap://389, means None.",
+        "source": "AWS Managed Microsoft AD client-side LDAPS"
+      },
+      {
+        "type": "config_file",
+        "instruction": "Read olcSecurity for an enforced minimum security strength factor (slapd.conf: 'security ssf=128'), which makes the server refuse a bind that has not been upgraded to TLS.",
+        "command": "ldapsearch -Y EXTERNAL -H ldapi:/// -b cn=config olcSecurity",
+        "file_path": "cn=config / slapd.conf",
+        "navigation": null,
+        "expected_output": "ssf (or simple_bind) of 128 or more, with TLS offered, means Required. No olcSecurity, or ssf=0, while StartTLS is offered means the server still accepts plaintext binds: StartTLS is not enforced, which is Optional. On AD the equivalent is an enforced LDAP signing and channel binding requirement.",
+        "source": "OpenLDAP 2.5 Admin Guide — Security Considerations"
+      },
+      {
+        "type": "network_test",
+        "instruction": "Attempt a plaintext simple bind over port 389, without StartTLS, as an adversary who suppresses the StartTLS upgrade would leave it. Use a throwaway test account, never a real one: if the server accepts, the password crosses the network in clear. -W prompts for it, so it stays out of the shell history.",
+        "command": "ldapwhoami -x -H ldap://HOST:389 -D 'TEST_BIND_DN' -W",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Refused with confidentialityRequired, or nothing listening on 389 while the clients use ldaps:// only, means Required. A successful bind while the server also offers StartTLS or ldaps:// means Optional. A successful bind on a server that offers no TLS means None.",
+        "source": "AWS Managed Microsoft AD client-side LDAPS"
+      },
+      {
+        "type": "config_file",
+        "instruction": "Check the client's directory URL and StartTLS setting: it should use ldaps:// or require StartTLS and refuse to bind when it cannot be negotiated, with no fallback to a plaintext bind.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "The client uses ldaps:// or enforced StartTLS: Required, if the server agrees (above). A client that binds over ldap:// without StartTLS: None. A client that tries StartTLS and falls back to a plaintext bind, on a server that accepts it: Optional.",
+        "source": "AWS Managed Microsoft AD client-side LDAPS"
+      },
+      {
+        "type": "network_test",
+        "instruction": "Capture the bind on the wire and see whether it is TLS or a readable simple bind.",
+        "command": "tcpdump -i any -A 'port 389 or port 636' -c 50",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "A TLS-wrapped bind exchange means the flow is encrypted. A readable bind DN and password in the capture means the flow binds in plaintext: None.",
+        "source": "general-knowledge"
+      }
+    ],
+    "option_description": "Whether the connection encrypts what it carries, for every client. Optional means a client can still connect without encryption; a redirect from HTTP to HTTPS counts as Required. A tunnel or service mesh counts only if it covers the whole path, and a proxy that ends TLS makes two flows.",
+    "security_impact": "None raises \"Cleartext connection\" and nothing else from the connection answers. Optional raises \"Encryption can be avoided\"; the other answers are still judged. Left empty or Unknown, the connection is not assessed and \"Connection answers not recorded\" names it.",
+    "value_type": "enum",
+    "typical_values": [
+      "none",
+      "optional",
+      "required",
+      "unknown"
+    ]
+  },
+  {
+    "option_name": "min_version",
+    "how_to_obtain": [
+      {
+        "type": "network_test",
+        "instruction": "Try a handshake that offers only TLS 1.1.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> -tls1_1 </dev/null",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "A handshake failure means TLS 1.1 is refused. A completed handshake means Below TLS 1.2. Repeat with -tls1_2 to tell TLS 1.2 from TLS 1.3.",
+        "source": "NIST SP 800-52 Rev. 2"
+      },
+      {
+        "type": "config_file",
+        "instruction": "Read olcTLSProtocolMin for the enforced protocol floor (3.3 is TLS 1.2).",
+        "command": "ldapsearch -Y EXTERNAL -H ldapi:/// -b cn=config olcTLSCipherSuite olcTLSProtocolMin",
+        "file_path": "cn=config",
+        "navigation": null,
+        "expected_output": "3.3 or higher means TLS 1.2 or TLS 1.3 (the scan below tells them apart). A lower value that lets TLS 1.0 or 1.1 through means Below TLS 1.2. Unset leaves the floor to the TLS library's defaults, which differ by version: answer from the scan below.",
+        "source": "OpenLDAP 2.5 Admin Guide — Security Considerations / Using TLS"
+      },
+      {
+        "type": "network_test",
+        "instruction": "Enumerate the protocols offered on ldaps:// (636), or with StartTLS on 389, and read the lowest accepted.",
+        "command": "nmap -p 636 --script ssl-enum-ciphers HOST",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Lowest protocol TLS 1.2 means TLS 1.2; TLS 1.3 alone means TLS 1.3; SSLv3, TLS 1.0 or TLS 1.1 offered means Below TLS 1.2.",
+        "source": "general-knowledge"
+      }
+    ],
+    "option_description": "The oldest protocol version the server still accepts on this connection. Asked once encryption is Optional or Required.",
+    "security_impact": "Below TLS 1.2 and Other, legacy raise \"Weak protocol or cipher\". The answer is judged even beside a post-quantum key exchange: the weaker answer counts. With a post-quantum key exchange an empty answer is not counted as missing.",
+    "value_type": "enum",
+    "typical_values": [
+      "below_tls1_2",
+      "tls1_2",
+      "tls1_3",
+      "other_current",
+      "other_legacy",
+      "unknown"
+    ]
+  },
+  {
+    "option_name": "key_exchange",
+    "how_to_obtain": [
+      {
+        "type": "network_test",
+        "instruction": "Look at the key exchange group the server negotiates.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> -brief </dev/null",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "\"Negotiated TLS1.3 group: X25519MLKEM768\" or another ML-KEM group means post-quantum or hybrid; ECDHE or X25519 alone means ephemeral; an RSA key exchange suite (TLS_RSA_WITH_…) means static RSA.",
+        "source": "IETF draft-ietf-tls-ecdhe-mlkem"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "IKE with a pre-shared key still agrees its keys with Diffie-Hellman: record Ephemeral (ECDHE), not Pre-shared key.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      }
+    ],
+    "option_description": "How the two sides agree the keys that protect the connection, for its strongest encrypting layer. Post-quantum or hybrid means an ML-KEM group is negotiated with every client.",
+    "security_impact": "Static RSA raises \"No forward secrecy\". The answer is judged even beside TLS 1.3. With TLS 1.3 an empty answer is not counted as missing here; the quantum readiness assessment still asks for it.",
+    "value_type": "enum",
+    "typical_values": [
+      "classical_static",
+      "classical_ephemeral",
+      "post_quantum",
+      "symmetric_only",
+      "unknown"
+    ]
+  },
+  {
+    "option_name": "server_certificate",
+    "how_to_obtain": [
+      {
+        "type": "config_review",
+        "instruction": "Find the caller's TLS settings and look for verification turned off (verify=False, insecure_skip_verify, -k, rejectUnauthorized: false, sslmode=require without verify-full).",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "No such setting and a trusted CA bundle means Trusted CA; a fixed fingerprint means Pinned; verification off means Self-signed or not validated.",
+        "source": "OWASP Transport Layer Security Cheat Sheet"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "A peer known by a pre-shared key (IKE with a PSK) is Pinned. A certificate accepted after a warning that users click through is Self-signed or not validated.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      }
+    ],
+    "option_description": "How the caller checks the server: the chain up to a CA it trusts with the name and the expiry, a certificate or key known in advance, or no check.",
+    "security_impact": "Self-signed or not validated raises \"Server not authenticated\", whatever the key exchange.",
+    "value_type": "enum",
+    "typical_values": [
+      "trusted_ca",
+      "pinned",
+      "not_validated",
+      "unknown"
+    ]
+  },
+  {
+    "option_name": "cipher_policy",
+    "how_to_obtain": [
+      {
+        "type": "network_test",
+        "instruction": "List the cipher suites the server accepts.",
+        "command": "nmap --script ssl-enum-ciphers -p <port> <host>",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Only grade-A AEAD suites means Strong only; CBC, RC4, 3DES or export suites means Weak accepted; NULL or anonymous suites means Null or anonymous accepted.",
+        "source": "NIST SP 800-52 Rev. 2"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "Also Weak accepted: a Diffie-Hellman group below 2048 bits (IKEv1, IKEv2), a server certificate with an RSA key below 2048 bits or a SHA-1 signature, and insecure renegotiation on TLS 1.2.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      },
+      {
+        "type": "config_file",
+        "instruction": "Read olcTLSCipherSuite and see which suites it leaves in (a HIGH:!aNULL:!eNULL:!MD5:!RC4 form excludes most weak ones).",
+        "command": "ldapsearch -Y EXTERNAL -H ldapi:/// -b cn=config olcTLSCipherSuite olcTLSProtocolMin",
+        "file_path": "cn=config",
+        "navigation": null,
+        "expected_output": "A list that excludes NULL, anonymous, export, RC4, DES, 3DES and MD5 suites means Strong only. One that leaves RC4, DES, 3DES, export or MD5 suites in means Weak accepted; one that leaves NULL, aNULL or eNULL in means Null or anonymous accepted. Unset or permissive: confirm with a cipher scan of port 636.",
+        "source": "OpenLDAP 2.5 Admin Guide — Security Considerations / Using TLS"
+      }
+    ],
+    "option_description": "Which cipher suites the server still accepts. Asked once the minimum version is answered and is not TLS 1.3, which allows strong suites only. SSH and IKEv2 can still accept weak ciphers with a post-quantum key exchange, so the question stays for them.",
+    "security_impact": "Weak accepted raises \"Weak protocol or cipher\". Null or anonymous accepted raises \"Null or anonymous ciphers accepted\": such suites let the session run without encryption or authentication. An answer left from before TLS 1.3 was chosen is not judged.",
+    "value_type": "enum",
+    "typical_values": [
+      "strong_only",
+      "weak_accepted",
+      "null_or_anonymous_accepted",
+      "unknown"
+    ]
+  },
+  {
+    "option_name": "mutual_tls",
+    "how_to_obtain": [
+      {
+        "type": "network_test",
+        "instruction": "Connect without a client certificate.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> </dev/null",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "\"Acceptable client certificate CA names\" followed by a handshake failure means Required; the names with a completed handshake means Optional; neither means No.",
+        "source": "IETF RFC 8446"
+      }
+    ],
+    "option_description": "Whether the server also checks a certificate from the caller. It is about who calls, not about secrecy.",
+    "security_impact": "No and Optional raise \"Caller not authenticated by the connection\" only where service-to-service traffic should authenticate its peers; elsewhere the answer is information only.",
+    "value_type": "enum",
+    "typical_values": [
+      "required",
+      "optional",
+      "no",
+      "unknown"
+    ]
+  },
+  {
     "option_name": "anonymous_bind_disabled",
     "option_description": "Attests the directory server rejects anonymous bind requests (no DN, no credentials), so an unauthenticated client cannot connect and enumerate the DIT.",
     "security_impact": "One of the OR-triggers for \"Anonymous / unauthenticated bind directory disclosure\" — the exposure fires when this attestation is false (anonymous bind accepted), permitting reconnaissance of users/groups/emails (ATT&CK T1087).",
@@ -81,157 +330,6 @@
         "navigation": null,
         "expected_output": "Bind fails with unwillingToPerform/invalidCredentials (secure) vs authenticated as the DN with an empty password (insecure — unauthenticated bind accepted).",
         "source": "RFC 4513 §5.1.2 Unauthenticated Authentication Mechanism of Simple Bind"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
-    ]
-  },
-  {
-    "option_name": "encryption_in_transit_enabled",
-    "option_description": "Whether the LDAP flow is encrypted in transit (ldaps://636 or a successfully negotiated StartTLS on 389), so the bind DN and password do not cross the wire in cleartext.",
-    "security_impact": "One of the OR-triggers for \"Cleartext LDAP bind credential exposure / StartTLS downgrade\" — fires when false; a simple bind over ldap://389 exposes the credential to network sniffing (ATT&CK T1040).",
-    "how_to_obtain": [
-      {
-        "type": "network_test",
-        "instruction": "Confirm ldaps://636 is reachable with TLS, or that StartTLS (-ZZ) succeeds on 389.",
-        "command": "nmap -p 636 --script ssl-enum-ciphers HOST  # and verify 389 StartTLS via 'ldapsearch -ZZ'",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "ldaps:// (636) reachable with TLS, or StartTLS (-ZZ) succeeds; cleartext 389 without StartTLS = insecure.",
-        "source": "AWS Managed Microsoft AD client-side LDAPS (reused corpus)"
-      },
-      {
-        "type": "network_test",
-        "instruction": "Capture the bind on the wire and confirm it is TLS, not a cleartext simple-bind DN/password.",
-        "command": "tcpdump -i any -A 'port 389 or port 636' -c 50",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Bind exchange is TLS-wrapped (secure) vs a readable cleartext simple-bind DN and password in the capture (insecure).",
-        "source": "general-knowledge"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
-    ]
-  },
-  {
-    "option_name": "ldap_tls_required",
-    "option_description": "Whether the server enforces a minimum confidentiality strength so plaintext binds are refused (OpenLDAP olcSecurity ssf/minssf >= 128, or AD LDAP signing/channel-binding requirement).",
-    "security_impact": "One of the OR-triggers for \"Cleartext LDAP bind credential exposure / StartTLS downgrade\" — fires when false; without an enforced SSF the server accepts cleartext ldap://389 binds even when TLS is available (ATT&CK T1040).",
-    "how_to_obtain": [
-      {
-        "type": "config_file",
-        "instruction": "Read olcSecurity for an enforced minimum SSF (slapd.conf: 'security ssf=128').",
-        "command": "ldapsearch -Y EXTERNAL -H ldapi:/// -b cn=config olcSecurity",
-        "file_path": "cn=config / slapd.conf",
-        "navigation": null,
-        "expected_output": "olcSecurity contains ssf>=128 (256 recommended) and/or simple_bind / update_ssf (secure) vs no olcSecurity / ssf=0 (insecure — no confidentiality enforced).",
-        "source": "OpenLDAP 2.5 Admin Guide — Security Considerations"
-      },
-      {
-        "type": "network_test",
-        "instruction": "Attempt a plaintext simple bind over port 389 and verify it is refused with confidentialityRequired.",
-        "command": "ldapwhoami -x -H ldap://HOST:389 -D 'BIND_DN' -w PW",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Bind refused with confidentialityRequired over plaintext 389 (secure — TLS enforced) vs successful plaintext bind (insecure — credentials exposed).",
-        "source": "AWS Managed Microsoft AD client-side LDAPS (reused corpus)"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
-    ]
-  },
-  {
-    "option_name": "starttls_downgrade_prevented",
-    "option_description": "Whether StartTLS on the flow cannot be stripped or downgraded by an active attacker — TLS is mandatory (ldaps://636 or StartTLS required, bind refused without it) rather than opportunistic.",
-    "security_impact": "One of the OR-triggers for \"Cleartext LDAP bind credential exposure / StartTLS downgrade\" — fires when false; a MITM can suppress the StartTLS upgrade and force the bind into cleartext (ATT&CK T1040).",
-    "how_to_obtain": [
-      {
-        "type": "config_file",
-        "instruction": "Confirm olcSecurity enforces an SSF so the server refuses an un-upgraded bind rather than answering it opportunistically.",
-        "command": "ldapsearch -Y EXTERNAL -H ldapi:/// -b cn=config olcSecurity",
-        "file_path": "cn=config / slapd.conf",
-        "navigation": null,
-        "expected_output": "olcSecurity ssf>=128 present so a non-TLS bind is refused (secure) vs no SSF requirement, StartTLS optional/strippable (insecure).",
-        "source": "OpenLDAP 2.5 Admin Guide — Security Considerations"
-      },
-      {
-        "type": "network_test",
-        "instruction": "Simulate StartTLS suppression (or point the client at plaintext 389) and confirm the bind fails rather than proceeding in cleartext; confirm whether the client uses ldaps://636 exclusively.",
-        "command": "ldapwhoami -x -H ldap://HOST:389 -D 'BIND_DN' -w PW   # no -ZZ, i.e. StartTLS suppressed",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Bind refused without TLS / client only uses ldaps://636 (secure — no opportunistic fallback) vs cleartext bind proceeds (insecure — downgradeable).",
-        "source": "AWS Managed Microsoft AD client-side LDAPS (reused corpus)"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
-    ]
-  },
-  {
-    "option_name": "tls_min_version",
-    "option_description": "Minimum TLS protocol version the directory channel negotiates (olcTLSProtocolMin / observable via ssl-enum on ldaps://636 or StartTLS).",
-    "security_impact": "One of the OR-triggers for \"Weak/legacy TLS on the directory channel\" — fires when the floor is SSLv3/TLS1.0/TLS1.1; the recommended TLS1.2/TLS1.3 do not fire. A legacy floor leaves the encrypted bind channel breakable.",
-    "how_to_obtain": [
-      {
-        "type": "config_file",
-        "instruction": "Read olcTLSProtocolMin to confirm the enforced floor (3.3 = TLS 1.2).",
-        "command": "ldapsearch -Y EXTERNAL -H ldapi:/// -b cn=config olcTLSCipherSuite olcTLSProtocolMin",
-        "file_path": "cn=config",
-        "navigation": null,
-        "expected_output": "olcTLSProtocolMin set to 3.3 (TLS 1.2) or higher (secure) vs unset/permissive allowing TLS 1.0 (insecure).",
-        "source": "OpenLDAP 2.5 Admin Guide — Security Considerations / Using TLS"
-      },
-      {
-        "type": "network_test",
-        "instruction": "Enumerate the protocols offered on ldaps://636 (or StartTLS on 389) and read the lowest accepted.",
-        "command": "nmap -p 636 --script ssl-enum-ciphers HOST",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Lowest protocol is TLS 1.2/1.3 (secure) vs SSLv3/TLS1.0/TLS1.1 offered (insecure).",
-        "source": "general-knowledge (TLS cipher enumeration; corroborates olcTLSCipherSuite config)"
-      }
-    ],
-    "value_type": "enum",
-    "typical_values": [
-      "TLS1.2",
-      "TLS1.3",
-      "TLS1.0"
-    ]
-  },
-  {
-    "option_name": "weak_tls_ciphers_disabled",
-    "option_description": "Attestation that the directory channel's cipher list excludes weak/legacy suites (NULL/aNULL/eNULL, RC4, DES/3DES, EXPORT, MD5).",
-    "security_impact": "One of the OR-triggers for \"Weak/legacy TLS on the directory channel\" — fires when false (weak ciphers still negotiable), leaving the encrypted bind channel breakable.",
-    "how_to_obtain": [
-      {
-        "type": "config_file",
-        "instruction": "Read olcTLSCipherSuite and confirm it excludes NULL/export/RC4/DES (e.g. a HIGH:!aNULL:!eNULL:!MD5:!RC4 form).",
-        "command": "ldapsearch -Y EXTERNAL -H ldapi:/// -b cn=config olcTLSCipherSuite olcTLSProtocolMin",
-        "file_path": "cn=config",
-        "navigation": null,
-        "expected_output": "olcTLSCipherSuite excludes NULL/export/RC4/DES (secure) vs unset/permissive (insecure).",
-        "source": "OpenLDAP 2.5 Admin Guide — Security Considerations / Using TLS"
-      },
-      {
-        "type": "network_test",
-        "instruction": "Enumerate negotiable cipher suites on 636 and confirm no weak suites remain.",
-        "command": "nmap -p 636 --script ssl-enum-ciphers HOST",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Only TLS 1.2/1.3 with strong ciphers offered (secure) vs NULL/RC4/DES/3DES/EXPORT/MD5 suites listed (insecure).",
-        "source": "general-knowledge (TLS cipher enumeration; corroborates olcTLSCipherSuite config)"
       }
     ],
     "value_type": "boolean",
@@ -382,6 +480,15 @@
         "navigation": null,
         "expected_output": "userPassword empty/no-access for non-self readers (secure) vs the hash returned (insecure — password disclosure).",
         "source": "OpenLDAP 2.5 Admin Guide — Access Control"
+      },
+      {
+        "type": "config_file",
+        "instruction": "How the directory stores its user passwords is not asked on this flow. Model the directory's user passwords as a User Credentials data item linked to the directory: its Password Hash question asks the scheme. Read it from olcPasswordHash (slapd), or the FreeIPA or AD equivalent, and from the {SCHEME} prefix of a stored userPassword value where an administrator can read one.",
+        "command": "ldapsearch -Y EXTERNAL -H ldapi:/// -b cn=config olcPasswordHash",
+        "file_path": "cn=config / slapd.conf",
+        "navigation": null,
+        "expected_output": "{ARGON2} or {BCRYPT} means Slow; {SSHA} means Fast, salted; {SHA} means Fast, unsalted; {CLEARTEXT}, or a value with no scheme prefix, means Plain text.",
+        "source": "OpenLDAP 2.5 Admin Guide — Security Considerations (password storage)"
       }
     ],
     "value_type": "boolean",
@@ -490,37 +597,6 @@
     "typical_values": [
       true,
       false
-    ]
-  },
-  {
-    "option_name": "userpassword_hash_scheme",
-    "option_description": "Storage scheme used for the userPassword attribute, set by slapd olcPasswordHash (or the FreeIPA/AD equivalent).",
-    "security_impact": "Triggers \"Weak password-hash storage scheme\" — fires when the scheme is one of the weak values (sha, crypt, cleartext); on disclosure the hash is trivially recovered (ATT&CK T1003). Salted strong schemes (argon2/bcrypt/ssha) do not fire.",
-    "how_to_obtain": [
-      {
-        "type": "config_file",
-        "instruction": "Read olcPasswordHash (slapd) or the FreeIPA/AD equivalent.",
-        "command": "ldapsearch -Y EXTERNAL -H ldapi:/// -b cn=config olcPasswordHash",
-        "file_path": "cn=config / slapd.conf",
-        "navigation": null,
-        "expected_output": "olcPasswordHash: {SSHA} (or argon2/bcrypt module) (secure) vs {CLEARTEXT} / unsalted (insecure).",
-        "source": "OpenLDAP 2.5 Admin Guide — Security Considerations (password storage)"
-      },
-      {
-        "type": "command",
-        "instruction": "Where readable to an admin, sample a stored userPassword value and read its {SCHEME} prefix.",
-        "command": "# Where readable to admin: inspect a userPassword value prefix",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Value begins with {SSHA}/{ARGON2}/{BCRYPT} (secure) vs plaintext or {CRYPT} weak hash (insecure).",
-        "source": "OpenLDAP 2.5 Admin Guide — Security Considerations"
-      }
-    ],
-    "value_type": "enum",
-    "typical_values": [
-      "ssha",
-      "bcrypt",
-      "argon2"
     ]
   },
   {

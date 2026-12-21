@@ -59,6 +59,22 @@ When a component is marked as a crown jewel, its node on the canvas receives a *
 
 **Note**: The crown toggle and the AI/classify workflow set the **same** underlying field on a component. Whether a crown jewel is declared during AI scope definition or toggled here by hand, it is the one crown-jewel mark on that component.
 
+## Filling In the Same Connection Answers on Other Flows
+
+Some data flow classes ask on the **Attributes** tab how the connection is protected. Flows to the same server often share those answers, so when you save them on one flow, you can fill them in on the others.
+
+1. Open the flow's settings and its **Attributes** tab, change a connection answer, and save.
+2. If other flows to the same element have no connection answers, an offer appears above the form, for example *2 other flows to Ledger have no connection answers: Query, Import. Fill in the same answers?*
+3. Click **Fill in** to save the answers on those flows, or **Not now** to leave them as they are.
+
+The line then names the flows that were filled in. It also names any that could not be, and any that someone answered in the meantime, which are left as they are.
+
+- **Which flows are offered.** Only flows whose class asks these questions and that have none of them answered. **Unknown** is an answer, so a flow with **Unknown** is not offered.
+- **What is not copied.** An answer that depends on the caller, such as whether it checks the server's certificate. The offer names these questions: answer them on each flow.
+- **When it closes.** The offer closes when you select another element. It comes back only after you change a connection answer and save again.
+
+To compare the flows that carry one data item, see [See the flows that carry the item](data-items/HOLDING_DETAILS.md#see-the-flows-that-carry-the-item). To go from a flow's exposure to the question it comes from, see [Findings about a data flow's connection](MANAGING_FINDINGS.md#findings-about-a-data-flows-connection).
+
 ## Classifying Data Items
 
 A data item can carry four pieces of classification context — **sensitivity**, **regulatory flags**, **origin**, and the **credential** flag — set on the **General** tab of the Data dialog (open a data item's settings and stay on the **General** tab). Sensitivity and regulatory flags feed security and compliance analysis; origin and the credential flag record who can write the content and whether it is a credential.
@@ -151,7 +167,7 @@ A node with no class carries a warning marker on the canvas — hover it for *No
 
 Pick a different class at any time — the new pick replaces the old one, through the same confirmation as above.
 
-To leave a component, boundary, or data flow unclassified, click the **Remove class** button — the broken-link icon at the right of the inheritance-switch row. It confirms first: *Removing the class will delete its auto-generated exposures and clear this element's attributes. Exposures you created yourself are kept.*
+To leave a component, boundary, or data flow unclassified, click the **Remove class** button — the broken-link icon at the right of the inheritance-switch row or, on a data flow, at the right under **Description**. It confirms first: *Removing the class will delete its auto-generated exposures and clear this element's attributes. Exposures you created yourself are kept.*
 
 If a module upgrade withdraws a class that is still in use, the element keeps pointing at it and the picker flags the break: the field shows **Unknown class** with a **retired** chip and the prompt *Pick a replacement.* Choose a live class to repair the binding.
 
@@ -302,11 +318,11 @@ Session Management: [Secure | Standard | Custom]
 **Network Security:**
 
 ```
-Protocol: [HTTP | HTTPS | Both]
-TLS Version: [1.2 | 1.3 | Both]
 CORS Policy: [Restrictive | Permissive | Custom]
 Rate Limiting: [Enabled | Disabled]
 ```
+
+How a connection is encrypted belongs to the data flow that makes it, not to the web application. On the **Attributes** tab of an **HTTP/S Request** flow, answer **Encryption in transit** first. **Optional** or **Required** opens the other questions: **Minimum version**, **Key exchange**, **Server certificate**, **Mutual TLS** and **HSTS**. **Ciphers** opens for any minimum version but TLS 1.3. To reuse the answers, see [Filling In the Same Connection Answers on Other Flows](#filling-in-the-same-connection-answers-on-other-flows).
 
 **Input Handling:**
 
@@ -321,7 +337,7 @@ Content Security Policy: [Strict | Moderate | Disabled]
 
 **Security Headers:**
 Enable these security headers for web applications:
-- **HSTS**: Force HTTPS connections
+- **HSTS**: Force HTTPS connections. Record it on the **HTTP/S Request** flow, not on the component
 - **X-Frame-Options**: Prevent clickjacking
 - **X-Content-Type-Options**: Prevent MIME sniffing
 - **Referrer-Policy**: Control referrer information
@@ -346,62 +362,65 @@ After configuring component attributes, the **Dethernety General** module (`deth
 4. **Real-Time Updates**: Exposures recalculate immediately when attributes change
 5. **Display in UI**: Results appear in the "Exposures" section of the settings dialog
 
-**Example: Web Application Exposure Analysis**
+**Example: Web Server Exposure Analysis**
 
-Consider a web application with these attributes:
+Consider a component with the **Web Server** class and these answers among its attributes:
 ```
-Protocol: HTTP
-Authentication: Basic
-Input_Validation: Disabled
-Session_Timeout: 3600 (1 hour)
-TLS_Version: None
+Request Body Size Capped: No
+Connection / Request Timeouts Hardened: Yes
+Per-IP Rate / Connection Limit Set: No
+Access and Error Logging Enabled: Yes
+Logs Forwarded to SIEM: No
 ```
 
 **Generated Exposures:**
 
+These answers raise two exposures. Their definitions in the class's policy, shortened:
+
 ```rego
-# Module policy evaluates attributes and generates exposures
-unencrypted_web_traffic_def := {
-    "name": "unencrypted_web_traffic",
-    "description": "HTTP traffic allows attackers to intercept sensitive data including credentials and session tokens",
+_request_handling_denial_of_service_def := {
+    "name": "Request-handling denial of service",
     "criticality": "high",
+    "score": 7.5,
     "exploited_by": [
-        {"label": "MitreAttackTechnique", "property": "attack_id", "value": "T1040"},  # Network Sniffing
-        {"label": "MitreAttackTechnique", "property": "attack_id", "value": "T1557"}   # Adversary-in-the-Middle
+        {"label": "MitreAttackTechnique", "property": "attack_id", "value": "T1499.002"}  # Service Exhaustion Flood
     ]
 }
 
-weak_authentication_def := {
-    "name": "weak_authentication",
-    "description": "Basic authentication without MFA allows credential-based attacks",
+_inadequate_access_error_logging_def := {
+    "name": "Inadequate access/error logging",
     "criticality": "medium",
+    "score": 5.3,
     "exploited_by": [
-        {"label": "MitreAttackTechnique", "property": "attack_id", "value": "T1110"},  # Brute Force
-        {"label": "MitreAttackTechnique", "property": "attack_id", "value": "T1078"}   # Valid Accounts
+        {"label": "MitreAttackTechnique", "property": "attack_id", "value": "T1685"},  # Disable or Modify Tools
+        {"label": "MitreAttackTechnique", "property": "attack_id", "value": "T1070"}  # Indicator Removal
     ]
 }
 ```
 
 **Multi-Condition Exposure Logic:**
 
-The same exposure can be triggered by different attribute combinations:
+Different answers can raise the same exposure. Any one of these three is enough for *Request-handling denial of service*:
 
 ```rego
-# Missing input validation exposure can be triggered multiple ways
-missing_input_validation[_missing_input_validation_def] if {
-    input.input_validation == "disabled"
+request_handling_denial_of_service[_request_handling_denial_of_service_def] if {
+    not input.request_body_size_capped
 }
 
-missing_input_validation[_missing_input_validation_def] if {
-    input.input_validation == "partial"
-    count(input.validated_inputs) == 0
+request_handling_denial_of_service[_request_handling_denial_of_service_def] if {
+    not input.slowloris_timeouts_configured  # Connection / Request Timeouts Hardened
 }
 
-missing_input_validation[_missing_input_validation_def] if {
-    input.file_upload_validation == false
-    input.allow_file_uploads == true
+request_handling_denial_of_service[_request_handling_denial_of_service_def] if {
+    not input.request_rate_limiting_enabled  # Per-IP Rate / Connection Limit Set
+}
+
+exposures contains _request_handling_denial_of_service_def if {
+    count(request_handling_denial_of_service) > 0
 }
 ```
+
+Here, `not` is true for **No** and for a question that is not answered.
 
 **Viewing and Understanding Exposures:**
 
@@ -417,18 +436,18 @@ missing_input_validation[_missing_input_validation_def] if {
 
 **Dynamic Exposure Updates:**
 
-Exposures update in real-time as you modify attributes:
+Exposures are worked out again each time you save the attributes:
 
 ```
 Example Improvement Sequence:
-1. Change Protocol: HTTP → HTTPS
-   └── Removes "unencrypted_web_traffic" exposure
+1. Per-IP Rate / Connection Limit Set: No → Yes
+   └── "Request-handling denial of service" stays: the request body size is still not capped
 
-2. Enable MFA: Basic Auth → Basic Auth + MFA
-   └── Reduces "weak_authentication" criticality
+2. Request Body Size Capped: No → Yes
+   └── Removes "Request-handling denial of service"
 
-3. Enable Input Validation: Disabled → Enabled
-   └── Removes "missing_input_validation" exposure
+3. Logs Forwarded to SIEM: No → Yes
+   └── Removes "Inadequate access/error logging"
 ```
 
 **Exposure-to-Graph Integration:**
@@ -437,25 +456,23 @@ Each calculated exposure is stored in the graph database with complete MITRE ATT
 
 ```cypher
 // Component exposures in the graph
-(WebApp:Component {
-  protocol: "HTTP",
-  authentication: "basic"
-})-[:HAS_EXPOSURE]->(UnencryptedTraffic:Exposure {
-  name: "unencrypted_web_traffic",
+(WebServer:Component {
+  name: "Web server"
+})-[:HAS_EXPOSURE]->(DenialOfService:Exposure {
+  name: "Request-handling denial of service",
   criticality: "high"
 })
 
-// Direct links to attack techniques
-(UnencryptedTraffic)-[:EXPLOITED_BY]->(T1040:MitreAttackTechnique {
-  attack_id: "T1040",
-  name: "Network Sniffing"
-})
-
-(UnencryptedTraffic)-[:EXPLOITED_BY]->(T1557:MitreAttackTechnique {
-  attack_id: "T1557",
-  name: "Adversary-in-the-Middle"
+// Direct link to the attack technique
+(DenialOfService)-[:EXPLOITED_BY]->(Technique:MitreAttackTechnique {
+  attack_id: "T1499.002",
+  name: "Service Exhaustion Flood"
 })
 ```
+
+**Exposures About Encryption:**
+
+An exposure appears on the element whose questions raise it. A web connection without encryption is therefore an exposure of the data flow, *Cleartext connection*, and not of the web server. See [Findings about a data flow's connection](MANAGING_FINDINGS.md#findings-about-a-data-flows-connection).
 
 **Module-Specific Exposure Types:**
 
@@ -482,16 +499,17 @@ API components handle business logic and data processing between different syste
 
 **API Properties:**
 - **API Type**: REST, GraphQL, gRPC, SOAP
-- **Protocol**: HTTP, HTTPS, TCP
 - **Documentation**: OpenAPI, schema definitions
 - **Versioning Strategy**: URL path, header, query parameter
+
+Whether a connection to the API is encrypted, and whether it uses mutual TLS, is asked on the data flow that makes it, for example an **API Call** flow.
 
 #### Security Configuration
 
 **Authentication and Authorization:**
 
 ```
-Authentication Method: [API Keys | JWT | OAuth 2.0 | mTLS]
+Authentication Method: [API Keys | JWT | OAuth 2.0]
 Authorization Model: [RBAC | ABAC | Custom]
 Token Validation: [Local | Remote | Cached]
 Scope Management: [Granular | Coarse | None]
@@ -549,26 +567,34 @@ Database components store and process sensitive information, making them critica
 
 ```
 Authentication Method: [Username/Password | Certificate | IAM | LDAP]
-Connection Encryption: [TLS 1.2+ | Native | None]
 Network Access: [Local only | Private network | Public with restrictions]
 Connection Pooling: [Enabled | Disabled]
 Maximum Connections: [Number]
 ```
 
+How a connection to the database is encrypted is asked on the data flow that makes it, for example a **Database Query** flow.
+
 **Example - User Database:**
 - **Authentication**: Username/password with rotation policy
-- **Encryption**: TLS 1.3 for connections, AES-256 for data at rest
 - **Network**: Private network only, no public access
 - **Connection Pool**: Maximum 20 connections, 5-minute timeout
+- **On each data flow to it**: **Encryption in transit** is **Required**, **Minimum version** is **TLS 1.3**
+- **On the holding of each data item it keeps**: **Encryption at rest** is **Storage level (disk, TDE, SSE)**, **Backups** is **Encrypted**
 
 **Data Protection:**
 
+The **Relational Database** class asks who controls the key that encrypts the store, and how backups are protected from loss and misuse:
+
 ```
-Encryption at Rest: [Enabled | Disabled]
-Encryption Algorithm: [AES-256 | AES-128 | Custom]
-Key Management: [Cloud KMS | HSM | File-based | Application-managed]
-Backup Encryption: [Enabled | Disabled]
+Key control: [Customer-managed (your own key, named by its full ID or held by you) |
+              Customer-managed, named by an alias | Provider-managed (default key) |
+              Not encrypted by this service | Unknown]
+Point-in-Time Recovery Enabled: [Yes | No | Not answered]
+Backup Access Restricted: [Yes | No | Not answered]
+Backup Immutability Enabled: [Yes | No | Not answered]
 ```
+
+How the stored data is encrypted is asked for each data item the database keeps, because two items in one database can be protected differently. Attach the item to the database, then answer **Encryption at rest** on its holding, and **Key protection**, **Key location** and **Backups** where they are asked. You reach the holding from the database's **Data** tab or from **Data holdings**: see [Record holding details for an element](data-items/HOLDING_DETAILS.md) and [Review and set holdings across the model](data-items/DATA_HOLDINGS.md).
 
 **Audit and Monitoring:**
 
@@ -582,7 +608,7 @@ Alert Thresholds: [Custom settings]
 #### Database-Specific Configurations
 
 **PostgreSQL Security:**
-- **SSL Mode**: `require` or `verify-full`
+- **SSL Mode**: `verify-full` on the clients, so that they check the server's certificate. Record it on the **Database Query** flow, as **Server certificate**
 - **Row Level Security**: Enable for multi-tenant applications
 - **Connection Limits**: Set `max_connections` appropriately
 - **Logging**: Enable `log_statement = 'all'` for audit requirements
@@ -613,8 +639,9 @@ File system components handle document storage, uploads, and file processing.
 File Permissions: [Restrictive (644/755) | Standard (664/775) | Permissive]
 Directory Structure: [Controlled | Open]
 User Access: [Service account only | Multiple users | Public]
-Encryption: [File-level | Directory-level | Volume-level | None]
 ```
+
+The **File Storage / Shared Volume** class asks about the encryption of its own file-sharing protocols, for example **SMB3 Encryption Required**. How the stored files are encrypted is asked on the holding of each data item, as for [databases](#databases).
 
 **File Upload Security:**
 
@@ -640,14 +667,14 @@ Cache components improve performance but can expose sensitive data if misconfigu
 
 #### Security Configuration
 
-**Data Protection:**
+**Access Control:**
 
 ```
-Encryption in Transit: [TLS | None]
-Encryption at Rest: [Enabled | Disabled]
 Authentication: [Password | Certificate | None]
 Network Binding: [Localhost | Private network | Public]
 ```
+
+As for [databases](#databases), the encryption of a connection is asked on the data flow, and the encryption of a stored copy on the holding of the data item.
 
 **Cache Security:**
 
@@ -707,9 +734,10 @@ External service entities represent integrations with external systems.
 ```
 Security Certification: [SOC 2 | ISO 27001 | PCI DSS | Custom]
 Data Location: [US | EU | Global | Unknown]
-Encryption Standards: [Industry standard | Basic | Unknown]
 Incident Response: [24/7 | Business hours | Limited]
 ```
+
+Record how the connection to the service is encrypted on the data flow. If the service keeps a copy of a data item, you can record how that copy is encrypted on the item's holding.
 
 **Example - Payment Gateway:**
 - **Provider**: Stripe, PayPal, Square
@@ -720,16 +748,16 @@ Incident Response: [24/7 | Business hours | Limited]
 ## Best Practices by Component Type
 
 ### Web Applications
-1. **Always use HTTPS** in production environments
+1. **Always use HTTPS** in production environments, and record it on the data flows to the application
 2. **Implement input validation** for all user inputs
 3. **Use security headers** to prevent common web attacks
 4. **Enable proper session management** with secure cookies
 5. **Implement rate limiting** to prevent abuse
 
 ### Databases
-1. **Use encrypted connections** (TLS 1.2+) for all database communications
-2. **Enable encryption at rest** for sensitive data
-3. **Implement proper backup encryption** and secure storage
+1. **Use encrypted connections** (TLS 1.2+) for all database communications, and record them on the data flows to the database
+2. **Enable encryption at rest** for sensitive data, and record it on the holding of each data item the database keeps
+3. **Implement proper backup encryption** and secure storage: record the encryption on the holding, under **Backups**, and the access to backups on the database
 4. **Use connection pooling** to manage database resources
 5. **Enable audit logging** for compliance requirements
 
@@ -748,7 +776,7 @@ Incident Response: [24/7 | Business hours | Limited]
 5. **Implement secure deletion** for sensitive files
 
 ### Caches
-1. **Encrypt sensitive cached data** in transit and at rest
+1. **Encrypt sensitive cached data** in transit and at rest, and record it on the data flows to the cache and on the holding of each data item it keeps
 2. **Use appropriate TTL values** to minimize data exposure
 3. **Implement cache invalidation** strategies
 4. **Monitor cache hit rates** and performance
@@ -804,36 +832,36 @@ Search, browse, and confirmation work the same as for every other element — se
 Once the data item has a class, the **Attributes** tab shows that class's configuration form. The attributes come from the class, so they differ from class to class. For example, the **Customer & Personal Data** class asks, among others:
 
 ```
-Encrypted At Rest: [Yes | No | Not answered]
-At-Rest Encryption Strength: [none | weak | strong]
-Backups Encrypted: [Yes | No | Not answered]
-Field-Level Protection Method: [none | truncation | one_way_hash | tokenization | field_level_encryption | pseudonymization]
+Least Privilege Access Enforced: [Yes | No | Not answered]
+Shared Admin Accounts: [Yes | No | Not answered]
+Row Or Column Level Restriction: [Yes | No | Not answered]
 Retention Schedule Enforced: [Yes | No | Not answered]
 Secure Deletion Or Crypto-Shred: [Yes | No | Not answered]
+Soft Delete Leaves Recoverable PII: [Yes | No | Not answered]
 ```
 
 When you save the attributes, the class's OPA/Rego policies evaluate them, and the resulting exposures appear on the dialog's **Exposures** tab — the same mechanism as for components (see [Understanding Security Exposures](#understanding-security-exposures)). Two policies from the **Customer & Personal Data** class, shortened:
 
 ```rego
-# Unencrypted PII at rest
-_unencrypted_pii_at_rest_def := {
-    "name": "Unencrypted PII at rest",
+# Over-broad access to PII stores
+_over_broad_access_to_pii_stores_def := {
+    "name": "Over-broad access to PII stores",
     "criticality": "high",
     "exploited_by": [
-        {"label": "MitreAttackTechnique", "property": "attack_id", "value": "T1005"}  # Data from Local System
+        {"label": "MitreAttackTechnique", "property": "attack_id", "value": "T1213.006"}  # Databases
     ]
 }
 
-unencrypted_pii_at_rest[_unencrypted_pii_at_rest_def] if {
-    not input.encrypted_at_rest
+over_broad_access_to_pii_stores[_over_broad_access_to_pii_stores_def] if {
+    not input.least_privilege_access_enforced
 }
 
-unencrypted_pii_at_rest[_unencrypted_pii_at_rest_def] if {
-    input.at_rest_encryption_strength in ["none", "weak"]
+over_broad_access_to_pii_stores[_over_broad_access_to_pii_stores_def] if {
+    input.shared_admin_accounts == true
 }
 
-exposures contains _unencrypted_pii_at_rest_def if {
-    count(unencrypted_pii_at_rest) > 0
+exposures contains _over_broad_access_to_pii_stores_def if {
+    count(over_broad_access_to_pii_stores) > 0
 }
 
 # Indefinite retention and unsafe deletion
@@ -856,7 +884,9 @@ exposures contains _indefinite_retention_and_unsafe_deletion_def if {
 }
 ```
 
-A policy reads only the attributes of the data item it belongs to. Attaching the item to an element does not change that element's exposures, and the element's policies do not read the data item's attributes.
+These policies read only the attributes of the data item they belong to, and the element's own policies do not read them.
+
+**Findings about stored copies appear on the element that keeps the item.** A **Dethernety General** data class also judges each copy of the item, from the answers on its holding: **Encryption at rest**, **Key protection**, **Key location** and **Backups**. For example, a **Customer & Personal Data** item kept in a database with **Encryption at rest** set to **None** raises *Readable from stolen media* (high) on the database, not on the item. Attaching an item can therefore add exposures to the element. A store or boundary shows *Stored copy answers not recorded* (low) until the questions are answered; on a process or an external entity they are optional. See [Findings about held data](MANAGING_FINDINGS.md#findings-about-held-data).
 
 ### Where Data Items Show Up in Analysis
 
@@ -870,7 +900,7 @@ Attaching data items records which elements handle which data. The [Threat Repor
 3. **Review periodically**: Reassess classifications as the system changes
 
 **Attachment:**
-1. **Full coverage**: Attach every relevant data item to the elements that handle it
+1. **Full coverage**: Attach every relevant data item to the elements that handle it. A stored copy that is not attached is not assessed
 2. **Accuracy**: Attachments should reflect how data is actually handled
 3. **Flow consistency**: Data on a component should match the data on the flows that reach it — the **Related** view helps you check
 

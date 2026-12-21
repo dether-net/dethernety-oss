@@ -44,6 +44,13 @@ export class ModuleManagementService {
   private installLeftPending = false;
   // Told, after the fact, which modules an install wrote (see onModulesInstalled).
   private readonly installedListeners: Array<(moduleNames: string[]) => void> = [];
+  // Whether a module declares judged link fields (undefined: unknown); set by the registry, which holds the answers.
+  private judgedFieldsSource: ((moduleName: string) => boolean | undefined) | null = null;
+
+  /** A module's known answer to whether it declares judged link fields, or undefined when it could not be read. */
+  private judgedFieldsOf(moduleName: string): boolean | undefined {
+    return this.judgedFieldsSource ? this.judgedFieldsSource(moduleName) : false;
+  }
   private readonly config: GqlConfig;
   private statistics: ModuleStatistics = {
     totalModules: 0,
@@ -921,8 +928,13 @@ export class ModuleManagementService {
         MODULE_CLASS_CONFIGS.map((c) => c.key)
       );
 
+      // Whether the module declares judged link fields (accepted or not). Held evaluation leaves every held finding as
+      // it is while a module so marked is not loaded as the graph records it. An unknown answer (the module's hook
+      // failed) leaves the recorded one as it is.
+      const judged = this.judgedFieldsOf(metadata.name);
       const nodeProperties = {
         ...moduleData,
+        ...(judged === undefined ? {} : { declaresJudgedFields: judged }),
         // The embedder these classes' vectors are made with; the start-up skip gate compares it. Not while the
         // embedder is pending: the stored vectors are kept, so the node keeps the record of what made them.
         ...(vectors === 'pending' ? {} : { embeddingProfile: this.embedderFingerprint() }),
@@ -1216,6 +1228,16 @@ export class ModuleManagementService {
     } finally {
       await session.close();
     }
+  }
+
+  /**
+   * Where an install reads whether a module declares judged link fields: true, false, or undefined when its answer
+   * could not be read (its hook failed). An install records a known answer as `declaresJudgedFields` on the Module node
+   * and leaves the property as it was for an unknown one; the start-up skip gate reinstalls a module whose known answer
+   * differs from what its node records. Without a source every answer is false.
+   */
+  setJudgedFieldsSource(source: (moduleName: string) => boolean | undefined): void {
+    this.judgedFieldsSource = source;
   }
 
   /**
@@ -1592,13 +1614,13 @@ export class ModuleManagementService {
       // another embedder, or none, is installed too (see readStaleClassKeys).
       const installed = new Map<
         string,
-        { contentHash: string | null; lastInstallStatus: string | null; embeddingProfile: string | null }
+        { contentHash: string | null; lastInstallStatus: string | null; embeddingProfile: string | null; declaresJudgedFields: boolean }
       >();
       const installState = await session.executeRead(async (tx: DatabaseTransaction) =>
         tx.run(
           `MATCH (m:Module)
            RETURN m.name AS name, m.contentHash AS contentHash, m.lastInstallStatus AS lastInstallStatus,
-                  m.embeddingProfile AS embeddingProfile`,
+                  m.embeddingProfile AS embeddingProfile, m.declaresJudgedFields AS declaresJudgedFields`,
         ),
       );
       for (const rec of installState.records) {
@@ -1606,6 +1628,7 @@ export class ModuleManagementService {
           contentHash: rec.get('contentHash') ?? null,
           lastInstallStatus: rec.get('lastInstallStatus') ?? null,
           embeddingProfile: rec.get('embeddingProfile') ?? null,
+          declaresJudgedFields: rec.get('declaresJudgedFields') === true,
         });
       }
       const profile = this.embedderFingerprint();
@@ -1658,7 +1681,17 @@ export class ModuleManagementService {
                 { moduleName, classes: policyDrift },
               );
             }
-            if (unchanged && db!.embeddingProfile === profile && staleClasses === 0 && policyDrift === 0) {
+            // A known answer about judged link fields that differs from the node's mark is recorded by a reinstall, in
+            // both directions (an unknown answer, from a failed hook, is not compared).
+            const judged = this.judgedFieldsOf(moduleName);
+            const judgedDrift = unchanged && judged !== undefined && judged !== db!.declaresJudgedFields;
+            if (judgedDrift) {
+              this.logger.log('Judged link fields are not recorded as the module declares them — reinstalling the module to record it', {
+                moduleName,
+                declares: judged,
+              });
+            }
+            if (unchanged && db!.embeddingProfile === profile && staleClasses === 0 && policyDrift === 0 && !judgedDrift) {
               this.logger.log('Module unchanged — skipping embedding + write', {
                 moduleName,
                 contentHash: metadata.contentHash,
@@ -1715,14 +1748,20 @@ export class ModuleManagementService {
       }
 
       // Obsolescence sweep in its OWN final tx, after every module upsert has
-      // committed. Protect every module PRESENT ON DISK this round (`attempted`),
-      // NOT just the ones that installed: deleteOldModules deletes (DB −
-      // validNames), so passing the on-disk set means "delete only modules that
-      // no longer exist on disk". A module that merely blipped this boot
-      // (getMetadata/resolveVectors/upsert threw) stays in `attempted` and is
-      // never treated as obsolete and DETACH DELETE-d along with its classes.
+      // committed. Protect every module this run was given (`attempted`), NOT
+      // just the ones that installed: deleteOldModules deletes (DB − validNames).
+      // A module that merely blipped this boot (getMetadata/resolveVectors/upsert
+      // threw) stays in `attempted` and is never treated as obsolete and DETACH
+      // DELETE-d along with its classes. The caller gives only the modules it
+      // loaded: when a module file on disk failed to load, it names it
+      // (`modulesNotLoaded`) and nothing is deleted this start.
       const attempted = Array.from(new Set(modules.keys()));
-      if (attempted.length > 0 && !catchUp) {
+      if ((options.modulesNotLoaded?.length ?? 0) > 0 && !catchUp) {
+        this.logger.warn('A module file failed to load: no module is treated as removed at this start', {
+          loaded: attempted.length,
+          failed: options.modulesNotLoaded,
+        });
+      } else if (attempted.length > 0 && !catchUp) {
         // A failed obsolescence sweep must NOT crash boot: every module has
         // already committed, so a DB error here should degrade to "an obsolete
         // module lingers one more boot" (self-heals next sweep), not take the

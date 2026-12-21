@@ -27,6 +27,8 @@ import type {
 } from './structure.schema.js';
 import { flattenStructure } from './structure.schema.js';
 import type { Zone, Plane, Conduit } from '../interfaces/core-types-interface.js';
+import type { SecrecyPeriod } from '../dt-link-values/protection-facts.js';
+import { itemFactsOf, protectionFactWarning } from './protection-facts-file.js';
 import type { DataFlow, DataFlowsFile } from './dataflows.schema.js';
 import type { DataItem, DataItemsFile } from './data-items.schema.js';
 import type {
@@ -123,6 +125,8 @@ export interface MonolithicDataItem {
   origin?: string;
   is_credential?: boolean;
   controls?: ControlReference[];
+  secrecy_period?: SecrecyPeriod;
+  secret_until?: number;
 }
 
 /**
@@ -239,6 +243,8 @@ export function monolithicToSplit(model: MonolithicModel): SplitModel {
     origin: item.origin,
     is_credential: item.is_credential,
     controls: item.controls,
+    secrecy_period: item.secrecy_period,
+    secret_until: item.secret_until,
   }));
 
   // Extract attributes into consolidated format
@@ -668,6 +674,14 @@ export function validateMonolithicModel(model: MonolithicModel): ModelValidation
           elementId: flow.id,
         });
       }
+    }
+  }
+
+  // The protection facts: a value that is not the platform's is left out, and an item's period gives way to its year.
+  // Each is a warning, never an error, and names the item and the field, never the value.
+  for (const item of dataItems) {
+    for (const problem of itemFactsOf(item).problems) {
+      warnings.push({ code: problem.code, message: protectionFactWarning(item.id, problem), elementId: item.id });
     }
   }
 

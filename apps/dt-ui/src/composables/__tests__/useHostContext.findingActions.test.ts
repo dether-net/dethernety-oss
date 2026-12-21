@@ -141,4 +141,13 @@ describe('useHostContext editor links', () => {
   it('builds no link without a model', () => {
     expect(useHostContext().editorLinks.linkValues({ modelId: '' })).toBeNull()
   })
+
+  it('builds a link onto a data item’s dialog, with a way back the editor takes', () => {
+    const { editorLinks } = useHostContext()
+    expect(editorLinks.dataItem({ modelId: 'm1', dataItemId: 'card', back: '/analysisresults?id=a1' })).toEqual({
+      path: '/dataflow',
+      query: { id: 'm1', view: 'item', dataItem: 'card', back: '/analysisresults?id=a1' },
+    })
+    expect(editorLinks.dataItem({ modelId: 'm1', dataItemId: '' })).toBeNull()
+  })
 })

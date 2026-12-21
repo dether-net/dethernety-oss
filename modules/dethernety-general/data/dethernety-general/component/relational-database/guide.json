@@ -423,186 +423,45 @@
     ]
   },
   {
-    "option_name": "tls_only_transport",
-    "option_description": "Whether the server enforces TLS for all client connections so plaintext is rejected — PostgreSQL ssl=on (with pg_hba hostssl) or MySQL require_secure_transport=ON.",
-    "security_impact": "One of the OR-triggers for the \"Missing encryption in transit / MITM\" exposure — fires when false, where the database accepts unencrypted connections and credentials/PII are sniffable and MITM-able on the wire (MITRE T1040).",
+    "option_name": "key_control",
+    "option_description": "Which key encrypts the database's data and who controls it: a customer-managed key named by its full ID or held by the customer, a customer-managed key named by an alias, the provider's default key, or no encryption by the database or its service.",
+    "security_impact": "Provider-managed (default key) raises \"No customer-managed key\", low 3.7. Customer-managed, named by an alias raises \"Customer key named by an alias\", low 3.7. Whether each copy in the database is readable is judged per data item, on its Encryption at rest answer.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Check PostgreSQL TLS enforcement.",
-        "command": "psql -c \"SHOW ssl;\"",
-        "file_path": "postgresql.conf",
+        "instruction": "Amazon RDS: read the instance's KMS key. The same step answers Key location for the copies in the instance.",
+        "command": "aws rds describe-db-instances --db-instance-identifier <id> --query 'DBInstances[0].KmsKeyId'",
+        "file_path": null,
         "navigation": null,
-        "expected_output": "on (secure); off/absent accepts plaintext (insecure).",
-        "source": "PostgreSQL 18 — Secure TCP/IP Connections with SSL"
+        "expected_output": "A key ARN: look the key up in the key service. A customer-managed key means Customer-managed (your own key, named by its full ID or held by you); the AWS-managed default key (alias/aws/rds) means Provider-managed (default key). null means Not encrypted by this service.",
+        "source": "AWS RDS — Encrypting Amazon RDS resources"
       },
       {
-        "type": "command",
-        "instruction": "Check MySQL TLS enforcement.",
-        "command": "mysql -e \"SHOW GLOBAL VARIABLES LIKE 'require_secure_transport';\"",
+        "type": "what_counts",
+        "instruction": "A key alias owned by the provider names a provider-managed key: record Provider-managed (default key), even though the store names it by an alias.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "ON (secure — server rejects unencrypted connections); OFF allows plaintext (insecure).",
-        "source": "MySQL 8.0 Reference Manual — Encrypted Connections"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
-    ]
-  },
-  {
-    "option_name": "server_certificate_validated",
-    "option_description": "Whether clients validate the server certificate AND hostname before sending credentials — PostgreSQL sslmode=verify-full, MySQL VERIFY_IDENTITY / REQUIRE X509.",
-    "security_impact": "One of the OR-triggers for the \"Missing encryption in transit / MITM\" exposure — fires when false (sslmode=require/prefer/allow/disable or no CA pinning), where the connection may be encrypted but the server is unauthenticated, leaving an active MITM able to intercept the session (MITRE T1040).",
-    "how_to_obtain": [
-      {
-        "type": "network_test",
-        "instruction": "Prove the client connects only under full certificate + hostname validation.",
-        "command": "PGSSLMODE=verify-full psql 'host=<db> sslrootcert=ca.crt' -c 'SELECT 1;'",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Connects only when the server cert chains to ca.crt and hostname matches (secure config proven); a connection succeeding with sslmode=disable/allow indicates plaintext/unverified fallback is permitted.",
-        "source": "PostgreSQL 18 — Secure TCP/IP Connections with SSL"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
-    ]
-  },
-  {
-    "option_name": "weak_tls_versions_enabled",
-    "option_description": "Interpreted boolean: whether the server negotiates a deprecated/weak TLS protocol version (TLS 1.0/1.1, SSLv3) or weak cipher suites for database connections.",
-    "security_impact": "One of the OR-triggers for the \"Missing encryption in transit / MITM\" exposure — fires when true, where a downgrade-capable MITM or passive attacker can break the transport encryption (MITRE T1040).",
-    "how_to_obtain": [
-      {
-        "type": "command",
-        "instruction": "Read the PostgreSQL minimum protocol policy.",
-        "command": "psql -c \"SHOW ssl_min_protocol_version;\"",
-        "file_path": "postgresql.conf",
-        "navigation": null,
-        "expected_output": "TLSv1.2 or TLSv1.3 (secure — weak versions not negotiable); TLSv1 / TLSv1.1 floor means weak versions are enabled (insecure).",
-        "source": "PostgreSQL 18 — Secure TCP/IP Connections with SSL"
+        "expected_output": null,
+        "source": "general-knowledge"
       },
       {
-        "type": "command",
-        "instruction": "On MySQL, read the negotiated TLS version policy.",
-        "command": "mysql -e \"SHOW GLOBAL VARIABLES LIKE 'tls_version';\"",
+        "type": "process_audit",
+        "instruction": "Self-managed engine: find out whether the engine or its volume is encrypted (TDE, or an encrypted volume) and who holds that key.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "TLSv1.2,TLSv1.3 only (secure); inclusion of TLSv1/TLSv1.1 means a weak version is negotiable (insecure).",
-        "source": "MySQL 8.0 Reference Manual — Encrypted Connections"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      false,
-      true
-    ]
-  },
-  {
-    "option_name": "min_tls_version",
-    "option_description": "Lowest TLS protocol version the database server will accept for client connections (PG ssl_min_protocol_version, MySQL tls_version). The secure floor is TLSv1.2 or TLSv1.3.",
-    "security_impact": "Contextual evidence for the \"Missing encryption in transit / MITM\" exposure — a value of TLSv1.0/TLSv1.1/SSLv3 indicates a legacy floor exploitable by downgrade/known-cipher attacks (MITRE T1040).",
-    "how_to_obtain": [
-      {
-        "type": "command",
-        "instruction": "Read the PostgreSQL minimum accepted TLS version.",
-        "command": "psql -c \"SHOW ssl_min_protocol_version;\"",
-        "file_path": "postgresql.conf",
-        "navigation": null,
-        "expected_output": "TLSv1.2 or TLSv1.3 (secure floor); TLSv1 / TLSv1.1 is a legacy floor (insecure).",
-        "source": "PostgreSQL 18 — Secure TCP/IP Connections with SSL"
-      },
-      {
-        "type": "command",
-        "instruction": "On MySQL, read the lowest accepted TLS version from the negotiated policy.",
-        "command": "mysql -e \"SHOW GLOBAL VARIABLES LIKE 'tls_version';\"",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Lowest entry is TLSv1.2 (secure floor); TLSv1/TLSv1.1 present is a legacy floor.",
-        "source": "MySQL 8.0 Reference Manual — Encrypted Connections"
+        "expected_output": "Encrypted with a key the customer holds or keeps in its own key service, named by its full ID: Customer-managed (your own key, named by its full ID or held by you). Named in the configuration only by an alias: Customer-managed, named by an alias. Neither the engine nor its volume encrypted: Not encrypted by this service.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "enum",
     "typical_values": [
-      "TLSv1.2",
-      "TLSv1.3"
-    ]
-  },
-  {
-    "option_name": "storage_encryption_enabled",
-    "option_description": "Whether at-rest storage encryption is active for the data files, WAL/binlogs, automated backups and snapshots — RDS StorageEncrypted=true (AES-256 via KMS), TDE for Oracle/SQL Server, or an encrypted volume (LUKS) for self-managed engines.",
-    "security_impact": "One of the OR-triggers for the \"Missing encryption at rest\" exposure — fires when false, where at-rest data is readable from disk/volume/snapshot theft (MITRE T1213). Note RDS encryption is creation-time-only and is retrofitted only by encrypting a snapshot copy.",
-    "how_to_obtain": [
-      {
-        "type": "command",
-        "instruction": "Read RDS at-rest encryption state and KMS key.",
-        "command": "aws rds describe-db-instances --db-instance-identifier <id> --query 'DBInstances[0].[StorageEncrypted,KmsKeyId]'",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "[true, <kms-key-arn>] (secure); [false, null] means at-rest data is unencrypted (insecure).",
-        "source": "AWS RDS — Encrypting Amazon RDS resources"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
-    ]
-  },
-  {
-    "option_name": "encrypted_at_rest",
-    "option_description": "Canonical workspace flag asserting the store's data at rest is encrypted by some mechanism (TDE / RDS StorageEncrypted / encrypted volume). Used as the AND-context for the customer-managed-key gap.",
-    "security_impact": "Contextual evidence (AND-context) for the \"Missing encryption at rest\" exposure — when at-rest encryption is on but not backed by a customer-managed key, the second condition group fires together with customer_managed_key_used=false (MITRE T1213).",
-    "how_to_obtain": [
-      {
-        "type": "command",
-        "instruction": "Confirm some at-rest encryption mechanism is active on RDS.",
-        "command": "aws rds describe-db-instances --db-instance-identifier <id> --query 'DBInstances[0].StorageEncrypted'",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "true means at-rest encryption is active (TDE / RDS StorageEncrypted / encrypted volume on self-managed).",
-        "source": "AWS RDS — Encrypting Amazon RDS resources"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
-    ]
-  },
-  {
-    "option_name": "customer_managed_key_used",
-    "option_description": "Whether the at-rest encryption is backed by a customer-managed KMS key (CMK) rather than the AWS-managed default key, giving independent key policy, scoped principal access, and revocation/rotation control.",
-    "security_impact": "One of the OR-triggers for the \"Missing encryption at rest\" exposure — fires (in AND-context with encrypted_at_rest=true) when false, leaving key custody and access policy outside the data owner's control (MITRE T1213).",
-    "how_to_obtain": [
-      {
-        "type": "command",
-        "instruction": "Confirm the RDS KMS key resolves to a customer-managed CMK.",
-        "command": "aws rds describe-db-instances --db-instance-identifier <id> --query 'DBInstances[0].KmsKeyId'",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "KmsKeyId resolves to a customer-managed CMK ARN (secure); the AWS-managed default key (alias/aws/rds) or null is insecure.",
-        "source": "AWS RDS — Encrypting Amazon RDS resources"
-      },
-      {
-        "type": "command",
-        "instruction": "Confirm the CMK has automatic rotation enabled.",
-        "command": "aws kms get-key-rotation-status --key-id <kms-key-id>",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "KeyRotationEnabled=true (secure); false is a gap.",
-        "source": "AWS Well-Architected Security Pillar — Protecting Data at Rest"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
+      "customer_owned",
+      "customer_alias",
+      "provider",
+      "not_encrypted",
+      "unknown"
     ]
   },
   {
@@ -681,36 +540,6 @@
         "navigation": null,
         "expected_output": "An enforced automated rotation policy (e.g. Secrets Manager rotation lambda / Vault rotation) with evidence of recent rotation (secure); never-rotated static password is insecure.",
         "source": "HashiCorp Vault — Database secrets engine"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
-    ]
-  },
-  {
-    "option_name": "backups_encrypted",
-    "option_description": "Whether database backups/snapshots and dumps are encrypted at rest (RDS automated backups inherit StorageEncrypted=true with a KMS key; self-managed pg_dump/mysqldump output is encrypted).",
-    "security_impact": "One of the OR-triggers for the \"Backup tampering / recovery destruction\" exposure — fires when false (e.g. plaintext dumps in an open bucket), exposing the full dataset to theft of snapshots and enabling exfiltration from recovery copies (MITRE T1485).",
-    "how_to_obtain": [
-      {
-        "type": "command",
-        "instruction": "Confirm RDS automated backups inherit at-rest encryption.",
-        "command": "aws rds describe-db-instances --db-instance-identifier <id> --query 'DBInstances[0].[BackupRetentionPeriod,StorageEncrypted]'",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "StorageEncrypted=true (automated backups inherit KMS encryption) — secure; false means backups are unencrypted.",
-        "source": "AWS RDS — Encrypting Amazon RDS resources"
-      },
-      {
-        "type": "process_audit",
-        "instruction": "For self-managed engines, confirm off-box dumps (pg_dump/mysqldump) are encrypted at rest before storage.",
-        "command": null,
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Dumps encrypted (e.g. via GPG / SSE on the bucket) before storage (secure); plaintext dumps are insecure.",
-        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -934,6 +763,134 @@
     "typical_values": [
       true,
       false
+    ]
+  },
+  {
+    "option_name": "holding.general.encryption_at_rest",
+    "how_to_obtain": [
+      {
+        "type": "command",
+        "instruction": "Amazon RDS: read whether the instance encrypts its storage, and with which key.",
+        "command": "aws rds describe-db-instances --db-instance-identifier <id> --query 'DBInstances[0].[StorageEncrypted,KmsKeyId]'",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "[true, <kms-key-arn>]: Storage level (disk, TDE, SSE) for each copy in the instance that the application does not encrypt itself. [false, null]: None for those copies. RDS encryption is set when the instance is created; an unencrypted instance is encrypted only through an encrypted snapshot copy.",
+        "source": "AWS RDS — Encrypting Amazon RDS resources"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "Self-managed engine: TDE (Oracle, SQL Server) or an encrypted volume (LUKS) under the data files is Storage level (disk, TDE, SSE). Neither, and no encryption by the application: None.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      },
+      {
+        "type": "pitfalls",
+        "instruction": "TLS on the connections to the database is not encryption at rest. It is judged on the Database Query flows to the database.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "What to do about \"Readable through the holder\": encrypt the sensitive columns or fields in the application before they reach the database, with the key kept outside the database (in a key service or the application); that copy is then Application or field level. Store passwords as hashes, not encrypted (Tokenized or hashed). Storage encryption, TDE and disk encryption do not clear the finding: the database decrypts the data for anyone who can query it. Where the database must read the values in clear (to search, join or report on them), dispose of the finding and give the access restriction that limits who can query them as the reason.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      }
+    ]
+  },
+  {
+    "option_name": "holding.general.key_protection",
+    "how_to_obtain": [
+      {
+        "type": "command",
+        "instruction": "Amazon RDS: read the instance's KMS key.",
+        "command": "aws rds describe-db-instances --db-instance-identifier <id> --query 'DBInstances[0].KmsKeyId'",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "A key ARN, whether a key the customer manages or the provider's own default storage key: a symmetric key held in a key service: Symmetric for the copies encrypted at storage level.",
+        "source": "AWS RDS — Encrypting Amazon RDS resources"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "Self-managed engine: for TDE or an encrypted volume, read what wraps the database or volume key: a key in a key service or HSM, a certificate, or a key file or passphrase. For copies the application encrypts, read the algorithm that protects the application's key.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "A symmetric key (such as AES) or a key derived from a passphrase: Symmetric. An RSA or elliptic-curve key or certificate: RSA or elliptic curve. A post-quantum key encapsulation (such as ML-KEM): Post-quantum. A deprecated algorithm (DES or 3DES) or an RSA key below 2048 bits: Weak algorithm or short key. Nothing that says which: Unknown.",
+        "source": "general-knowledge"
+      }
+    ]
+  },
+  {
+    "option_name": "holding.general.key_location",
+    "how_to_obtain": [
+      {
+        "type": "command",
+        "instruction": "Amazon RDS: read the instance's KMS key. The same step answers Key control.",
+        "command": "aws rds describe-db-instances --db-instance-identifier <id> --query 'DBInstances[0].KmsKeyId'",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "A key ARN: the key stays in the key service, apart from the instance, its snapshots and its backups: Separate (KMS, HSM or the application) for the copies encrypted at storage level.",
+        "source": "AWS RDS — Encrypting Amazon RDS resources"
+      },
+      {
+        "type": "pitfalls",
+        "instruction": "Self-managed engine: a key file or passphrase for TDE or the encrypted volume kept on the same host, or in the same backup, unlocks the data for whoever takes them: With the data.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      },
+      {
+        "type": "config_file",
+        "instruction": "Copies the application encrypts: read where the application gets its key. A key stored in a table of the same database is With the data.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      }
+    ]
+  },
+  {
+    "option_name": "holding.general.backup_encryption",
+    "how_to_obtain": [
+      {
+        "type": "command",
+        "instruction": "Amazon RDS: automated backups and snapshots inherit the instance's storage encryption.",
+        "command": "aws rds describe-db-instances --db-instance-identifier <id> --query 'DBInstances[0].[BackupRetentionPeriod,StorageEncrypted]'",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "StorageEncrypted true: Encrypted. false: Not encrypted. BackupRetentionPeriod 0 means no automated backups: record No backups only if no snapshots or dumps are taken another way.",
+        "source": "AWS RDS — Encrypting Amazon RDS resources"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "Self-managed engines and exports: check that dumps (pg_dump, mysqldump) are encrypted before they are stored.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Dumps encrypted before storage (for example with GPG, or by the encryption of the bucket they land in): Encrypted. Plaintext dumps: Not encrypted. Dumps kept in a store that is its own holder in this model: Modelled separately.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "pitfalls",
+        "instruction": "Read replicas and standbys are not backups: they repeat every change and deletion. Answer for the snapshots, dumps and backup copies only.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      }
     ]
   }
 ]

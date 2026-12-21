@@ -19,6 +19,7 @@ const setup = () => {
   dtUpdate.dtControl.getControls = vi.fn(async () => catalog)
   dtUpdate.dtModel.updateModel = vi.fn(async () => ({ id: 'm1' }))
   dtUpdate.dtModel.getModel = vi.fn(async () => ({ id: 'm1', name: 'M' }))
+  dtUpdate.dtLinkValues.reconcileHeldFindings = vi.fn(async () => ({ pairsEvaluated: 0, findingsWritten: 0, findingsDeleted: 0 }))
   dtUpdate.fetchExistingModelStructure = vi.fn(async () => ({ name: 'M', modules: [], controls: [] }))
   dtUpdate.resolveClasses = vi.fn(async (data: unknown) => data)
   for (const m of ['updateDataItems', 'updateDefaultBoundary', 'updateBoundariesRecursive', 'updateComponents',

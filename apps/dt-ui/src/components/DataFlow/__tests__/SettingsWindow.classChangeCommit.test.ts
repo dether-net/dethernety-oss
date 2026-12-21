@@ -20,6 +20,7 @@ const mockFlowStore = reactive<Record<string, any>>({
   defaultBoundaryId: 'b-default',
   controls: [],
   dataItems: [],
+  edges: [],
   allBoundaries: () => [],
   isOperationLoading: () => false,
   isPendingNode: () => false,

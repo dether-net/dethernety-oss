@@ -159,7 +159,7 @@ _endpoint_ransomware_impact_def := {
     "description": "Endpoint ransomware encrypts local drive and mapped shares; flat SMB/RDP between endpoints turns single infection into enterprise outage.",
     "type": "EXPOSURE",
     "category": "NETWORK",
-    "criticality": "high",
+    "criticality": "critical",
     "score": 9.1,
     "exploited_by": [
         {

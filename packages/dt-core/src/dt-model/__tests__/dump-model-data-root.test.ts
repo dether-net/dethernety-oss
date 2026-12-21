@@ -133,3 +133,37 @@ describe('DtModel.dumpModelData — data flows', () => {
     warn.mockRestore();
   });
 });
+
+describe('DtModel.dumpModelData — the protection facts', () => {
+  it('keeps a data item\'s secrecy', async () => {
+    const dtModel = new DtModel({} as any) as any;
+    dtModel.dtUtils.performQuery = vi.fn().mockResolvedValue({
+      models: [{
+        id: 'm1', name: 'M', description: '', controls: [],
+        defaultBoundary: [{
+          id: 'b0', name: 'root', description: '', controls: [], dataItems: [],
+          allDescendantComponents: [],
+          allDescendantBoundaries: [],
+          allDescendantDataFlows: [],
+        }],
+        dataItems: [
+          { id: 'd1', name: 'Cards', description: '', dataClass: [], controls: [], secrecyPeriod: 'up_to_5y', secretUntil: null },
+          { id: 'd2', name: 'Contract', description: '', dataClass: [], controls: [], secrecyPeriod: null, secretUntil: 2040 },
+        ],
+      }],
+    });
+
+    const result = await dtModel.dumpModelData({ modelId: 'm1' });
+
+    expect(result.dataItems.map((d: any) => [d.id, d.secrecyPeriod, d.secretUntil])).toEqual([
+      ['d1', 'up_to_5y', null],
+      ['d2', null, 2040],
+    ]);
+  });
+
+  it('selects the facts in the model query', async () => {
+    const { DUMP_MODEL_DATA } = await import('../dt-model-gql.js');
+    const text = JSON.stringify(DUMP_MODEL_DATA);
+    for (const field of ['secrecyPeriod', 'secretUntil']) expect(text).toContain(`"value":"${field}"`);
+  });
+});

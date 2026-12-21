@@ -32,7 +32,7 @@ describe("the module's Cypher", () => {
   it('reads the module source (a lint that reads nothing passes everything)', () => {
     // One source template per fact type; the per-kind templates each give four reads, checked as READS below.
     expect(strings.length).toBeGreaterThanOrEqual(12);
-    expect(Object.keys(READS).length).toBe(21);
+    expect(Object.keys(READS).length).toBe(22);
   });
 
   it('holds no write clause and no procedure call', () => {

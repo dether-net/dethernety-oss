@@ -2,142 +2,160 @@ package _dt_built_in.exposures.customer_personal_data
 
 
 
-_unencrypted_pii_at_rest_def := {
-    "name": "Unencrypted PII at rest",
-    "description": "Customer records \u2014 including backups, snapshots, and exports \u2014 are stored without storage- or volume-level encryption, letting anyone who reaches the underlying disk, snapshot, or backup artefact read PII directly. Bypasses the data plane entirely.",
+_stored_data_readable_through_holder_def := {
+    "name": "Readable through the holder",
+    "description": "This copy reads in clear to anyone who reads it through the holder: it is not encrypted, or only at storage level, which the holder removes when it reads the data, or it is held in memory only, or its key is weak or kept with the data.",
     "type": "misconfiguration",
     "category": "",
-    "criticality": "high",
-    "score": 7.5,
+    "criticality": "medium",
+    "score": 6.5,
     "exploited_by": [
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
             "value": "T1005",
-            "attributes": {}
-        }
-    ],
-    "attack_vector": "LOCAL"
-}
-
-unencrypted_pii_at_rest[_unencrypted_pii_at_rest_def] if {
-    not input.encrypted_at_rest
-}
-
-unencrypted_pii_at_rest[_unencrypted_pii_at_rest_def] if {
-    input.at_rest_encryption_strength in ["none", "weak"]
-}
-
-unencrypted_pii_at_rest[_unencrypted_pii_at_rest_def] if {
-    not input.backups_encrypted
-}
-
-unencrypted_pii_at_rest[_unencrypted_pii_at_rest_def] if {
-    input.relies_on_disk_encryption_only == true
-}
-
-exposures contains _unencrypted_pii_at_rest_def if {
-    count(unencrypted_pii_at_rest) > 0
-}
-
-_cleartext_or_downgraded_transport_of_pii_def := {
-    "name": "Cleartext or downgraded transport of PII",
-    "description": "PII traverses the network without TLS, or with a downgradeable/legacy TLS version or weak cipher suite, allowing an on-path adversary to sniff or AiTM customer records as they move between services or to clients.",
-    "type": "misconfiguration",
-    "category": "",
-    "criticality": "high",
-    "score": 7.4,
-    "exploited_by": [
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1557"
-        }
-    ],
-    "attack_vector": "NETWORK"
-}
-
-cleartext_or_downgraded_transport_of_pii[_cleartext_or_downgraded_transport_of_pii_def] if {
-    not input.tls_only_transport
-}
-
-cleartext_or_downgraded_transport_of_pii[_cleartext_or_downgraded_transport_of_pii_def] if {
-    input.weak_tls_versions_enabled == true
-}
-
-cleartext_or_downgraded_transport_of_pii[_cleartext_or_downgraded_transport_of_pii_def] if {
-    not input.hsts_enforced
-}
-
-exposures contains _cleartext_or_downgraded_transport_of_pii_def if {
-    count(cleartext_or_downgraded_transport_of_pii) > 0
-}
-
-_unprotected_sensitive_fields_no_masking_tokenization_def := {
-    "name": "Unprotected sensitive fields (no masking/tokenization)",
-    "description": "High-sensitivity fields (PAN, SSN, government IDs) are persisted in clear within otherwise encrypted stores, so a single SQL-injection, read-only DB credential leak, or analytics export discloses regulated data verbatim. Field-level controls (tokenisation, FPE, deterministic hashing) absent.",
-    "type": "misconfiguration",
-    "category": "",
-    "criticality": "high",
-    "score": 7.7,
-    "exploited_by": [],
-    "attack_vector": "NETWORK"
-}
-
-unprotected_sensitive_fields_no_masking_tokenization[_unprotected_sensitive_fields_no_masking_tokenization_def] if {
-    not input.sensitive_fields_field_level_protected
-}
-
-unprotected_sensitive_fields_no_masking_tokenization[_unprotected_sensitive_fields_no_masking_tokenization_def] if {
-    not input.pan_rendered_unreadable
-}
-
-unprotected_sensitive_fields_no_masking_tokenization[_unprotected_sensitive_fields_no_masking_tokenization_def] if {
-    input.field_level_protection_method == "none"
-}
-
-exposures contains _unprotected_sensitive_fields_no_masking_tokenization_def if {
-    count(unprotected_sensitive_fields_no_masking_tokenization) > 0
-}
-
-_weak_key_management_keys_co_located_unrotated_no_hsm_kms_def := {
-    "name": "Weak key management (keys co-located, unrotated, no HSM/KMS)",
-    "description": "Data-encryption keys live next to the ciphertext (same host/volume/config file), are never rotated, and are not backed by an HSM or managed KMS \u2014 so compromising the data tier yields the keys, collapsing at-rest encryption to obfuscation.",
-    "type": "misconfiguration",
-    "category": "",
-    "criticality": "critical",
-    "score": 8.4,
-    "exploited_by": [
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1552",
             "attributes": {
-                "justification": "Data-encryption keys stored on the same host, volume or config file as the ciphertext, with no HSM or KMS separation, let an adversary who compromises the data tier collect the keys and decrypt customer records (Unsecured Credentials, T1552)."
+                "justification": "Anyone who reads the holder's data through its normal access path, a compromised process or account on it, reads the customer records in clear, since the copy is not encrypted, is encrypted only at storage level, which the holder removes when it reads, or has a key that is weak or kept with the data (Data from Local System, T1005)."
+            }
+        },
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1213.006",
+            "attributes": {
+                "justification": "An adversary who reaches the database holding the copy queries the customer records in clear, since nothing protects them below the database's own access (Data from Information Repositories: Databases, T1213.006)."
             }
         }
     ],
-    "attack_vector": "LOCAL"
+    "attack_vector": "NETWORK",
+    "question_key": "dtx_general_encryption_at_rest"
 }
 
-weak_key_management_keys_co_located_unrotated_no_hsm_kms[_weak_key_management_keys_co_located_unrotated_no_hsm_kms_def] if {
-    not input.keys_managed_in_hsm_or_kms
+stored_data_readable_through_holder[_stored_data_readable_through_holder_def] if {
+    input.holding.general.encryption_at_rest in ["none", "storage", "memory_only"]
 }
 
-weak_key_management_keys_co_located_unrotated_no_hsm_kms[_weak_key_management_keys_co_located_unrotated_no_hsm_kms_def] if {
-    input.keys_stored_with_data == true
+stored_data_readable_through_holder[_stored_data_readable_through_holder_def] if {
+    input.holding.general.encryption_at_rest == "application"
+    input.holding.general.key_protection == "weak"
 }
 
-weak_key_management_keys_co_located_unrotated_no_hsm_kms[_weak_key_management_keys_co_located_unrotated_no_hsm_kms_def] if {
-    not input.key_rotation_enabled
+stored_data_readable_through_holder[_stored_data_readable_through_holder_def] if {
+    input.holding.general.encryption_at_rest == "application"
+    input.holding.general.key_location == "with_data"
 }
 
-weak_key_management_keys_co_located_unrotated_no_hsm_kms[_weak_key_management_keys_co_located_unrotated_no_hsm_kms_def] if {
-    input.keys_derived_from_passphrase == true
+held_exposures contains _stored_data_readable_through_holder_def if {
+    count(stored_data_readable_through_holder) > 0
 }
 
-exposures contains _weak_key_management_keys_co_located_unrotated_no_hsm_kms_def if {
-    count(weak_key_management_keys_co_located_unrotated_no_hsm_kms) > 0
+_stored_data_stolen_media_def := {
+    "name": "Readable from stolen media",
+    "description": "This copy reads in clear from the holder's disks, snapshots or files once they are taken: it is not encrypted, or its encryption, at any level, has a weak key or a key kept with the data, which the same theft takes.",
+    "type": "misconfiguration",
+    "category": "",
+    "criticality": "high",
+    "score": 7.5,
+    "exploited_by": [],
+    "attack_vector": "LOCAL",
+    "question_key": "dtx_general_encryption_at_rest"
+}
+
+stored_data_stolen_media[_stored_data_stolen_media_def] if {
+    input.holding.general.encryption_at_rest == "none"
+}
+
+stored_data_stolen_media[_stored_data_stolen_media_def] if {
+    input.holding.general.encryption_at_rest in ["storage", "application"]
+    input.holding.general.key_protection == "weak"
+}
+
+stored_data_stolen_media[_stored_data_stolen_media_def] if {
+    input.holding.general.encryption_at_rest in ["storage", "application"]
+    input.holding.general.key_location == "with_data"
+}
+
+held_exposures contains _stored_data_stolen_media_def if {
+    count(stored_data_stolen_media) > 0
+}
+
+_stored_data_backups_def := {
+    "name": "Backups not encrypted",
+    "description": "The backups of this copy are not encrypted, and the copy itself is not encrypted or only at storage level: every backup is a readable copy wherever it goes.",
+    "type": "misconfiguration",
+    "category": "",
+    "criticality": "high",
+    "score": 7,
+    "exploited_by": [
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1005",
+            "attributes": {
+                "justification": "An adversary on a system that holds a backup of the customer records, such as a backup server, reads them from its files in clear, since the backup is not encrypted and the copy it was taken from is not encrypted or is encrypted only at storage level, which is lifted when the copy is read to take the backup (Data from Local System, T1005)."
+            }
+        }
+    ],
+    "attack_vector": "NETWORK",
+    "question_key": "dtx_general_backup_encryption"
+}
+
+stored_data_backups[_stored_data_backups_def] if {
+    input.holding.general.encryption_at_rest in ["none", "storage"]
+    input.holding.general.backup_encryption == "none"
+}
+
+held_exposures contains _stored_data_backups_def if {
+    count(stored_data_backups) > 0
+}
+
+_stored_data_answers_not_recorded_def := {
+    "name": "Stored copy answers not recorded",
+    "description": "Some answers about how this copy is stored are missing or unknown, so its protection is not assessed.",
+    "type": "misconfiguration",
+    "category": "",
+    "criticality": "low",
+    "score": 2,
+    "exploited_by": []
+}
+
+stored_data_answers_not_recorded[_stored_data_answers_not_recorded_def] if {
+    input.holder.type in ["STORE", "BOUNDARY"]
+    input.holding.general.encryption_at_rest in ["unrecorded", "unknown"]
+}
+
+stored_data_answers_not_recorded[_stored_data_answers_not_recorded_def] if {
+    input.holder.type in ["STORE", "BOUNDARY"]
+    input.holding.general.encryption_at_rest == "application"
+    input.holding.general.key_protection in ["unrecorded", "unknown"]
+}
+
+stored_data_answers_not_recorded[_stored_data_answers_not_recorded_def] if {
+    input.holder.type in ["STORE", "BOUNDARY"]
+    input.holding.general.encryption_at_rest == "application"
+    input.holding.general.key_location in ["unrecorded", "unknown"]
+}
+
+stored_data_answers_not_recorded[_stored_data_answers_not_recorded_def] if {
+    input.holder.type in ["STORE", "BOUNDARY"]
+    input.holding.general.encryption_at_rest in ["storage", "application"]
+    input.holding.general.key_protection in ["unrecorded", "unknown"]
+}
+
+stored_data_answers_not_recorded[_stored_data_answers_not_recorded_def] if {
+    input.holder.type in ["STORE", "BOUNDARY"]
+    input.holding.general.encryption_at_rest in ["storage", "application"]
+    input.holding.general.key_location in ["unrecorded", "unknown"]
+}
+
+stored_data_answers_not_recorded[_stored_data_answers_not_recorded_def] if {
+    input.holder.type in ["STORE", "BOUNDARY"]
+    input.holding.general.encryption_at_rest in ["none", "storage"]
+    input.holding.general.backup_encryption in ["unrecorded", "unknown"]
+}
+
+held_exposures contains _stored_data_answers_not_recorded_def if {
+    count(stored_data_answers_not_recorded) > 0
 }
 
 _over_broad_access_to_pii_stores_def := {
@@ -204,7 +222,7 @@ _bulk_exfiltration_without_dlp_or_egress_monitoring_def := {
     "description": "No egress controls, no anomalous-query detection, no DLP on outbound flows \u2014 an attacker (or insider) drains the customer table to an external endpoint (S3, paste site, web service) at full speed without tripping an alert. Maps to T1567 Exfiltration Over Web Service.",
     "type": "misconfiguration",
     "category": "",
-    "criticality": "critical",
+    "criticality": "high",
     "score": 8.2,
     "exploited_by": [
         {

@@ -134,12 +134,6 @@
         "description": "True when authentication tokens are placed in JavaScript-accessible storage (localStorage or sessionStorage) on the browser, making them reachable by any injected script via DOM APIs. Insecure default is true (localStorage is the common bad pattern); secure value is false (tokens held in HttpOnly cookies or non-persistent in-memory only).",
         "default": false
       },
-      "tls_only_transport": {
-        "type": "boolean",
-        "title": "TLS-Only Token Transport",
-        "description": "Attestation that the authentication token is transmitted exclusively over TLS-protected channels on every leg of its lifecycle (issuance, presentation, refresh, revocation). When false, the token traverses cleartext or mixed-mode transport at some point and can be sniffed off the wire or harvested from intermediate plaintext caches.",
-        "default": false
-      },
       "transmitted_in_url_or_query": {
         "type": "boolean",
         "title": "Token Transmitted in URL or Query",
@@ -170,7 +164,6 @@
       "signing_key_csprng_generated",
       "signing_key_high_entropy",
       "stored_in_js_accessible_storage",
-      "tls_only_transport",
       "transmitted_in_url_or_query"
     ]
   },
@@ -258,21 +251,6 @@
               {
                 "type": "Control",
                 "scope": "#/properties/audience_claim_validated"
-              }
-            ]
-          }
-        ]
-      },
-      {
-        "type": "Category",
-        "label": "Encryption & Data Protection",
-        "elements": [
-          {
-            "type": "HorizontalLayout",
-            "elements": [
-              {
-                "type": "Control",
-                "scope": "#/properties/tls_only_transport"
               }
             ]
           }

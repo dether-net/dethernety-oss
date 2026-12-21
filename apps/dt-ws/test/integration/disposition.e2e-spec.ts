@@ -367,7 +367,9 @@ describe('DispositionResolverService — disposition mutations (e2e)', () => {
         dispositionStale: true,
       };
       const sanitised = sanitiseExposureAttrs(moduleSupplied);
-      expect(sanitised).toEqual({ name: 'Test', description: 'desc' });
+      // questionKey is always present: null when the module names no question, so a re-evaluation clears a stale
+      // stored key (see sanitiseExposureAttrs).
+      expect(sanitised).toEqual({ name: 'Test', description: 'desc', questionKey: null });
       expect(sanitised).not.toHaveProperty('dispositionKind');
       expect(sanitised).not.toHaveProperty('dispositionReason');
       expect(sanitised).not.toHaveProperty('dispositionedBy');

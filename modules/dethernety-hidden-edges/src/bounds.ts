@@ -17,6 +17,7 @@ export const CAPS = {
   instances: 25_000,
   exposures: 20_000,
   exposureTechniques: 40_000,
+  exposureItems: 40_000,
   controls: 5_000,
   controlClasses: 10_000,
   supports: 20_000,

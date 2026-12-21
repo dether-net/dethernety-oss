@@ -323,12 +323,12 @@ exposures contains _webhook_third_party_integration_trust_abuse_def if {
 }
 
 _missing_encryption_audit_logging_gaps_def := {
-    "name": "Missing encryption + audit-logging gaps",
-    "description": "Plaintext HTTP/git protocol or non-enforced TLS 1.2+/1.3 exposes clone/push/pull and API traffic, unencrypted at-rest storage exposes repos and artifacts, and with audit-log streaming off (web-only short retention, Git push events not even visible) anomalous access and admin changes go uncaptured off-host and unalerted \u2014 defeating detection of every other attack path.",
+    "name": "Audit-logging gaps",
+    "description": "With audit-log streaming off (web-only short retention, Git push events not even visible), logs kept only on the repository platform, retention below 90 days, or no alerting on anomalous access, anomalous access and admin changes go uncaptured off-host and unalerted \u2014 defeating detection of every other attack path.",
     "type": "misconfiguration",
     "category": "",
-    "criticality": "high",
-    "score": 7.5,
+    "criticality": "medium",
+    "score": 6.5,
     "exploited_by": [
         {
             "label": "MitreAttackTechnique",
@@ -351,14 +351,6 @@ _missing_encryption_audit_logging_gaps_def := {
 }
 
 missing_encryption_audit_logging_gaps[_missing_encryption_audit_logging_gaps_def] if {
-    not input.tls_only_transport
-}
-
-missing_encryption_audit_logging_gaps[_missing_encryption_audit_logging_gaps_def] if {
-    not input.encrypted_at_rest
-}
-
-missing_encryption_audit_logging_gaps[_missing_encryption_audit_logging_gaps_def] if {
     not input.audit_log_streaming_enabled
 }
 
@@ -374,12 +366,27 @@ missing_encryption_audit_logging_gaps[_missing_encryption_audit_logging_gaps_def
     not input.anomaly_alerting_on_access
 }
 
-missing_encryption_audit_logging_gaps[_missing_encryption_audit_logging_gaps_def] if {
+exposures contains _missing_encryption_audit_logging_gaps_def if {
+    count(missing_encryption_audit_logging_gaps) > 0
+}
+
+_data_region_not_pinned_def := {
+    "name": "Data region not pinned",
+    "description": "Storage of regulated source, artifacts and their logs is not pinned to an approved residency region, so regulated data may be stored or replicated in a non-compliant jurisdiction without anyone deciding it.",
+    "type": "misconfiguration",
+    "category": "",
+    "criticality": "medium",
+    "score": 5.3,
+    "exploited_by": [],
+    "attack_vector": "NETWORK"
+}
+
+data_region_not_pinned[_data_region_not_pinned_def] if {
     not input.data_residency_region_pinned
 }
 
-exposures contains _missing_encryption_audit_logging_gaps_def if {
-    count(missing_encryption_audit_logging_gaps) > 0
+exposures contains _data_region_not_pinned_def if {
+    count(data_region_not_pinned) > 0
 }
 
 _network_exposure_self_hosted_runner_unpatched_instance_def := {

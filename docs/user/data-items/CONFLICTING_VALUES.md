@@ -11,7 +11,7 @@ tags: ['data-items', 'holdings', 'holding-details', 'conflicts', 'troubleshootin
 
 ## What it is
 
-Holding details appear only when an installed module adds them; see [Record holding details for an element](./HOLDING_DETAILS.md).
+Holding details exist only when an installed module asks for them, for example **Encryption at rest** from the **Dethernety General** module. See [Record holding details for an element](./HOLDING_DETAILS.md).
 
 A holding (one data item attached to one element) is usually a single link. Now and then the platform holds **more than one link** for the same element and data item, for example when the same item was attached to the same element twice at the same moment. Each link carries its own holding details, so the links can disagree: one says one thing, another says something else, or says nothing.
 
@@ -38,7 +38,7 @@ In **Data holdings**, the **Values disagree** chip counts these holdings and lis
 2. Choose the right value with its **Make them all …** button. That works for the value shown too, when it is the right one. The line now says *All will be set to …* with the value, *… when you save*; **Undo** takes the choice back.
 3. Click **Save**. The value is written to every link of the holding, and the disagreement is gone.
 
-Typing a different value into the field, or setting one with **Set for ticked** in Data holdings, also writes it to every link when you save.
+Typing a different value into the field, setting one with **Set for ticked** in Data holdings, or replacing it with **Replace … that differ** for all of an element's items, also writes it to every link when you save.
 
 ## With model files
 

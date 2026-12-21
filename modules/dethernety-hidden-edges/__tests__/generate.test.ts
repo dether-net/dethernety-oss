@@ -173,21 +173,46 @@ function captureModel(flowAttrs: Record<string, unknown>) {
     .component('I', 'Identity Provider', 'PROCESS', 'SEG')
     .component('W', 'Web Server', 'PROCESS', 'SEG')
     .flow('f', 'LDAP / Directory Access', 'A', 'I', flowAttrs)
-    .exposure('x', 'f', 'Cleartext LDAP bind credential exposure / StartTLS downgrade', ['T1040', 'T1557']);
+    .exposure('x', 'f', 'Cleartext connection', ['T1040', 'T1557']);
 }
 
 describe('credential-capture', () => {
   it('lets a segment peer capture the bind and use it at the receiver, high when the flow is stated cleartext', async () => {
-    const r = await run(captureModel({ encryption_in_transit_enabled: false }));
+    const r = await run(captureModel({ encryption_in_transit: 'none' }));
     expect(pairs(r)).toEqual(['W->I']);
     expect(r.candidates[0]).toMatchObject({ kind: 'credential-capture', technique_ids: ['T1078'], tier: 'high', rows: ['credential-capture/cc-1', 'credential-capture/cc-2'] });
     expect(r.candidates[0].fields).toMatchObject({ transport_state: 'cleartext' });
   });
 
   it('an encryption-in-transit control removes sniffing and lowers interception', async () => {
-    const r = await run(captureModel({ encryption_in_transit_enabled: false }).control('k', 'Encryption in Transit', ['f'], { tls_only_transport: true }));
+    const r = await run(captureModel({ encryption_in_transit: 'none' }).control('k', 'Encryption in Transit', ['f'], { tls_only_transport: true }));
     expect(r.candidates).toHaveLength(1);
     expect(r.candidates[0]).toMatchObject({ rows: ['credential-capture/cc-2'], tier: 'medium' });
+  });
+
+  describe('how a connection is protected is read on the flow alone', () => {
+    const TLS = { encryption_in_transit: 'required', server_certificate: 'trusted_ca' };
+    /** The captured bind, with TLS stated everywhere but on the flow: on its receiver and on the credential it carries. */
+    const elsewhere = (flow: Record<string, unknown>) =>
+      model()
+        .boundary('SEG', 'Network Segment', null, { east_west_within_segment_restricted: false })
+        .component('A', 'Application Service', 'PROCESS', 'SEG')
+        .component('I', 'Identity Provider', 'PROCESS', 'SEG', TLS)
+        .component('W', 'Web Server', 'PROCESS', 'SEG')
+        .data('u', 'User Credentials', true, TLS)
+        .flow('f', 'LDAP / Directory Access', 'A', 'I', flow, ['u']);
+
+    it('neither the receiver nor the credential closes a capture, or is cited', async () => {
+      const r = await run(elsewhere({ encryption_in_transit: 'none' }).exposure('x', 'f', 'Cleartext connection', ['T1040', 'T1557']));
+      expect(r.candidates.map((c) => [c.rows, c.tier])).toEqual([[['credential-capture/cc-1', 'credential-capture/cc-2'], 'high']]);
+      expect(r.candidates[0].facts.filter((f) => /^attributes:[Iu]#/.test(f))).toEqual([]);
+    });
+
+    it('neither does the element a finding is on: the flow\'s own answer closes it', async () => {
+      const onReceiver = (flow: Record<string, unknown>) => run(elsewhere(flow).exposure('x', 'I', 'Unencrypted IdP transport', ['T1040']));
+      expect(pairs(await onReceiver({}))).toEqual(['W->I']);
+      expect(pairs(await onReceiver({ encryption_in_transit: 'required' }))).toEqual([]);
+    });
   });
 
   it('skips a flow that carries no credential, and counts it', async () => {
@@ -197,7 +222,7 @@ describe('credential-capture', () => {
         .component('A', 'Application Service', 'PROCESS', 'SEG')
         .component('L', 'Monitoring & SIEM Service', 'PROCESS', 'SEG')
         .component('W', 'Web Server', 'PROCESS', 'SEG')
-        .flow('f', 'Log & Telemetry Collection', 'A', 'L', { flow_tls_encrypted: false })
+        .flow('f', 'Log & Telemetry Collection', 'A', 'L', { encryption_in_transit: 'none' })
         .exposure('x', 'f', 'Cleartext log shipping', ['T1040']),
     );
     expect(r.candidates).toEqual([]);
@@ -260,8 +285,8 @@ describe('starting points', () => {
       .component('W', 'Web Server', 'PROCESS', 'SEG')
       .component('O', 'Object Storage', 'STORE', 'SEG')
       .component('U', 'End User', 'EXTERNAL_ENTITY', 'SEG')
-      .flow('f', 'LDAP / Directory Access', 'A', 'I', { encryption_in_transit_enabled: false })
-      .exposure('x', 'f', 'Cleartext LDAP bind credential exposure / StartTLS downgrade', ['T1040', 'T1557']);
+      .flow('f', 'LDAP / Directory Access', 'A', 'I', { encryption_in_transit: 'none' })
+      .exposure('x', 'f', 'Cleartext connection', ['T1040', 'T1557']);
 
   it('a capture needs code running at the starting point: a store or an outside device never captures, and is counted', async () => {
     const r = await run(peers());
@@ -368,8 +393,8 @@ describe('starting points', () => {
         .component('A', 'Application Service', 'PROCESS', 'SEG')
         .component('I', 'Identity Provider', 'PROCESS', 'SEG')
         .component('F', cls, 'PROCESS', 'MR')
-        .flow('f', 'LDAP / Directory Access', 'A', 'I', { encryption_in_transit_enabled: false })
-        .exposure('x', 'f', 'Cleartext LDAP bind credential exposure / StartTLS downgrade', ['T1040', 'T1557'])
+        .flow('f', 'LDAP / Directory Access', 'A', 'I', { encryption_in_transit: 'none' })
+        .exposure('x', 'f', 'Cleartext connection', ['T1040', 'T1557'])
         .exposure('y', 'SEG', FLAT, ['T1021']);
     const r = await run(managed('Application Service'));
     const capture = r.candidates.find((c) => c.kind === 'credential-capture' && c.source === 'F')!;
@@ -551,8 +576,8 @@ describe('tier arithmetic', () => {
         .component('D', 'Relational Database', 'STORE', 'SEG')
         .component('W', 'Web Server', 'PROCESS', 'SEG')
         .data('K', 'User Credentials', true)
-        .flow('q', 'Database Query', 'A', 'D', { flow_tls_encrypted: true, server_certificate_validated: false }, ['K'])
-        .exposure('x', 'q', 'TLS without server certificate validation (AiTM)', ['T1557']),
+        .flow('q', 'Database Query', 'A', 'D', { encryption_in_transit: 'required', server_certificate: 'not_validated' }, ['K'])
+        .exposure('x', 'q', 'Server not authenticated', ['T1557']),
     );
     expect(r.candidates.find((c) => c.source === 'W' && c.target === 'D')?.tier).toBe('medium');
   });

@@ -7,8 +7,11 @@
  * explanation is worked out after the walk, for the listed candidates only, so contract 1 costs what it did. The
  * remedies (remedies.ts) have their own budget; past it, a candidate's are `null`, counted as `remedies_skipped`. The
  * explanation gives the event loop a turn between candidates, and the remedies within one.
+ * Contract 3 is contract 2 with the answers of questions that have several: a remedy names the one to give, and an open
+ * condition the one that meets it (`needs`). Each part also says how the credential crosses (`transport_state`), so a
+ * client never works it out from the facts.
  *
- * A contract-2 answer is held under `ANSWER_CHARS_MAX` characters (the unit clients read in): over it, each
+ * An answer with explanations is held under `ANSWER_CHARS_MAX` characters (the unit clients read in): over it, each
  * candidate keeps only its primary part, then explanations are left out from the lowest-ordered candidate up. The
  * answer is never refused for its size.
  */
@@ -22,7 +25,7 @@ import type { KgRegime } from './kg';
 import { nextTurn, Remedy, RemedyBudget, remediesFor } from './remedies';
 import { EDGE_KINDS, EdgeKind, EdgeKindTable } from './table';
 
-/** A contract-2 answer's size cap, in UTF-16 units: under the 1 MiB a client reads, with room to spare. */
+/** An answer's size cap from contract 2 on, in UTF-16 units: under the 1 MiB a client reads, with room to spare. */
 export const ANSWER_CHARS_MAX = 900 * 1024;
 /** Parts explained per candidate. */
 export const MAX_PARTS = 3;
@@ -49,6 +52,8 @@ export interface ExplainedPart {
   shared: string | null;
   flow: string | null;
   item: string | null;
+  /** Contract 3: how the credential crosses a capture part's flow; null on any other part. */
+  transport_state?: string | null;
   low: string | null;
   tier: string;
   basis: Basis;
@@ -92,6 +97,7 @@ export function primaryOrder(model: FoldedModel, parts: Part[]): Part[] {
 
 async function explainOf(input: AnswerInput, c: Candidate, budget: RemedyBudget): Promise<Explain> {
   const { model, matched } = input;
+  const three = input.contract === 3;
   const ordered = primaryOrder(model, matched.parts?.get(c.id) ?? []);
   const kgFacts: ExplainFact[] = c.kg ? (input.kgEvidence?.get(c.id) ?? []).map((f) => ({ at: [f], value: null, effect: 'kg_lowered' as const })) : [];
   const parts = ordered.slice(0, MAX_PARTS).map((p, i): ExplainedPart => {
@@ -101,7 +107,8 @@ async function explainOf(input: AnswerInput, c: Candidate, budget: RemedyBudget)
     // within its own room
     const kg = i === 0 ? kgFacts : [];
     const shownKg = kg.slice(0, MAX_KG_FACTS);
-    const facts = [...judged.facts.slice(0, MAX_PART_FACTS - shownKg.length), ...shownKg];
+    const own = three ? judged.facts : judged.facts.map(({ needs: _needs, ...f }) => f);
+    const facts = [...own.slice(0, MAX_PART_FACTS - shownKg.length), ...shownKg];
     return {
       row: p.row.id,
       role: p.row.exposed_role,
@@ -116,6 +123,7 @@ async function explainOf(input: AnswerInput, c: Candidate, budget: RemedyBudget)
       shared: p.pair.shared,
       flow: p.pair.flow,
       item: p.pair.item,
+      ...(three ? { transport_state: p.pair.fields.transport_state ?? null } : {}),
       low: p.pair.lowReason,
       tier: judged.tier,
       basis: judged.basis,
@@ -123,7 +131,7 @@ async function explainOf(input: AnswerInput, c: Candidate, budget: RemedyBudget)
       facts_total: judged.facts.length + kg.length,
     };
   });
-  const remedies = await remediesFor(matched.topology!, model, matched.parts?.get(c.id) ?? [], matched.pastCap?.get(c.id) ?? [], budget);
+  const remedies = await remediesFor(matched.topology!, model, matched.parts?.get(c.id) ?? [], matched.pastCap?.get(c.id) ?? [], budget, three);
   return {
     parts,
     parts_total: ordered.length,
@@ -133,9 +141,9 @@ async function explainOf(input: AnswerInput, c: Candidate, budget: RemedyBudget)
   };
 }
 
-/** A recheck's answer (contract 2): one verdict per rechecked edge, in the order asked, and no candidates. */
-export function recheckAnswerOf(tableHash: string, recheck: RecheckResult[]): Record<string, unknown> {
-  return { contract: 2, module: MODULE_NAME, version: MODULE_VERSION, table_hash: tableHash, mode: 'recheck', candidates: [], recheck };
+/** A recheck's answer (from contract 2 on): one verdict per rechecked edge, in the order asked, and no candidates. */
+export function recheckAnswerOf(contract: Contract, tableHash: string, recheck: RecheckResult[]): Record<string, unknown> {
+  return { contract, module: MODULE_NAME, version: MODULE_VERSION, table_hash: tableHash, mode: 'recheck', candidates: [], recheck };
 }
 
 /** The answer in the contract asked for. */

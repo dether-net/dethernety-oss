@@ -102,12 +102,6 @@
         "description": "Attestation that security questions / knowledge-based answers (or an unauthenticated-readable password hint) are used as an authentication or account-recovery factor. Insecure-positive form: true fires this exposure because KBA answers are low-entropy, frequently public or socially harvested, and forbidden as a recovery factor (NIST 800-63B SHALL NOT use KBA; OWASP forbids security questions as a reset mechanism).",
         "default": false
       },
-      "tls_only_transport": {
-        "type": "boolean",
-        "title": "TLS-Only Transport",
-        "description": "Attested true when the login flow and all authenticated pages — and therefore the session secret — travel exclusively over HTTPS/TLS (plain-HTTP redirects to https:// and HSTS is present). When false the session cookie can be observed in plaintext and replayed (session hijacking).",
-        "default": false
-      },
       "cookie_secure_flag": {
         "type": "boolean",
         "title": "Cookie Secure Flag Set",
@@ -197,7 +191,6 @@
       "reset_request_rate_limited",
       "no_auto_login_after_reset",
       "kba_security_questions_used",
-      "tls_only_transport",
       "cookie_secure_flag",
       "cookie_httponly_flag",
       "samesite_attribute_set",
@@ -375,21 +368,6 @@
               {
                 "type": "Control",
                 "scope": "#/properties/least_privilege_authorization_at_crossing"
-              }
-            ]
-          }
-        ]
-      },
-      {
-        "type": "Category",
-        "label": "Encryption & Data Protection",
-        "elements": [
-          {
-            "type": "HorizontalLayout",
-            "elements": [
-              {
-                "type": "Control",
-                "scope": "#/properties/tls_only_transport"
               }
             ]
           }

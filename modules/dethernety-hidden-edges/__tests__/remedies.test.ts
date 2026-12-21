@@ -1,5 +1,5 @@
 /**
- * Contract 2's remedies: each change a part's breakers suggest, judged again over every way into the edge, gives
+ * The remedies of contracts 2 and 3: each change a part's breakers suggest, judged again over every way into the edge, gives
  * `removes`, `lowers_to:<tier>` or `this_path_only`; the strongest five, with their total; their own budget.
  */
 import path from 'node:path';
@@ -8,6 +8,7 @@ import shipped from '../src/edge-kinds.json';
 import { answerOf } from '../src/answer';
 import { Deadline } from '../src/bounds';
 import { readKindClasses } from '../src/classes';
+import type { Contract } from '../src/contract';
 import { boundCandidates, explainPart, matchCandidates, orderCandidates } from '../src/generate';
 import { MAX_REMEDIES, REMEDY_YIELD_EVERY, RemedyBudget, remediesFor } from '../src/remedies';
 import { validateTable } from '../src/table';
@@ -19,16 +20,17 @@ const classes = readKindClasses(path.resolve(__dirname, '..', 'data'));
 const entry = (name: string) => SNAPSHOT_MODELS.find((m) => m.name === name)!;
 const two = async (name: string) => (await answerFor(entry(name), 2)).answer;
 const cand = (a: any, kind: string, source: string, target: string) => a.candidates.find((c: any) => c.kind === kind && c.source === source && c.target === target);
+const three = async (name: string) => (await answerFor(entry(name), 3)).answer;
 const setOf = (r: any) => (r.set ? r.set.map((x: any) => x.at).join('+') : `control ${r.control_classes.join('/')} on ${r.on}`);
 
-async function answerOfModel(b: ReturnType<typeof model>, over: { remedyJudges?: number; deadline?: Deadline } = {}) {
+async function answerOfModel(b: ReturnType<typeof model>, over: { contract?: Contract; remedyJudges?: number; deadline?: Deadline } = {}) {
   const m = b.fold();
   const matched = await matchCandidates(m, table, { include_pending: true, explain: true });
   const candidates = orderCandidates(boundCandidates(matched.candidates, m, matched.counts), m);
   return answerOf({ contract: 2, model: m, table, tableHash: 'h', classes, matched, candidates, regime: { kg: 'kg_absent', reason: 'unavailable' }, classesCapped: 0, ...over }) as any;
 }
 
-/** A credential sent over internal service traffic stated without mutual TLS, intercepted from a segment peer. */
+/** A credential sent over internal service traffic stated unencrypted, intercepted from a segment peer. */
 const intercepted = () =>
   model()
     .boundary('SEG', 'Network Segment', null, { east_west_within_segment_restricted: false })
@@ -36,14 +38,42 @@ const intercepted = () =>
     .component('B', 'Application Service', 'PROCESS', 'SEG')
     .component('W', 'Web Server', 'PROCESS', 'SEG')
     .data('K', 'User Credentials', true)
-    .flow('isc', 'Internal Service Communication', 'A', 'B', { service_to_service_mtls_enforced: false }, ['K'])
-    .exposure('x', 'isc', 'Missing service-to-service mutual TLS', ['T1557']);
+    .flow('isc', 'Internal Service Communication', 'A', 'B', { encryption_in_transit: 'none' }, ['K'])
+    .exposure('x', 'isc', 'Interceptable service traffic', ['T1557']);
+
+describe('a capture\'s remedies', () => {
+  it('say how the connection is protected on the flow itself, never on its ends or on the credential', async () => {
+    const a = await answerOfModel(
+      model()
+        .boundary('SEG', 'Network Segment', null, { east_west_within_segment_restricted: false })
+        .component('A', 'Application Service', 'PROCESS', 'SEG')
+        .component('I', 'Identity Provider', 'PROCESS', 'SEG')
+        .component('W', 'Web Server', 'PROCESS', 'SEG')
+        .data('u', 'User Credentials', true)
+        .flow('f', 'LDAP / Directory Access', 'A', 'I', { encryption_in_transit: 'none' }, ['u'])
+        .exposure('x', 'f', 'Cleartext connection', ['T1040', 'T1557']),
+      { contract: 3 },
+    );
+    const remedies = a.candidates.flatMap((c: any) => c.explain.remedies ?? []);
+    const on = remedies.flatMap((r: any) => (r.set ? r.set.map((x: any) => x.at) : [`control:${r.on}`]));
+    expect(on).toContain('attributes:f#encryption_in_transit');
+    expect(on.filter((at: string) => /^(attributes|control):(A|I|u)\b/.test(at))).toEqual([]);
+  });
+});
 
 describe('what a remedy says', () => {
   it('a finding that fires on other conditions too is not cleared: the edge only drops', async () => {
-    // the cleartext bind finding also fires on ldap_tls_required and starttls_downgrade_prevented
-    const r = cand(await two('capture'), 'credential-capture', 'W', 'I').explain.remedies.find((x: any) => setOf(x) === 'attributes:f#encryption_in_transit_enabled');
-    expect(r).toEqual({ set: [{ at: 'attributes:f#encryption_in_transit_enabled' }], outcome: 'lowers_to:medium' });
+    // the weak authentication finding also fires on weak methods, blank passwords and anonymous accounts
+    const a = await answerOfModel(
+      model()
+        .boundary('SEG', 'Network Segment', null, { east_west_within_segment_restricted: false })
+        .component('W', 'Application Service', 'PROCESS', 'SEG')
+        .component('D', 'Relational Database', 'STORE', 'SEG', { default_accounts_removed_or_changed: false })
+        .exposure('x', 'D', 'Weak or trust authentication', ['T1078.001']),
+    );
+    const c = cand(a, 'credential-reuse', 'W', 'D');
+    expect(c.tier).toBe('high');
+    expect(c.explain.remedies).toContainEqual({ set: [{ at: 'attributes:D#default_accounts_removed_or_changed' }], outcome: 'lowers_to:medium' });
   });
 
   it('a finding that fires only on the attributes clears, and the edge on it goes', async () => {
@@ -55,14 +85,46 @@ describe('what a remedy says', () => {
   it('closes one way in only, when another part keeps the tier', async () => {
     const c = cand(await two('capture'), 'credential-capture', 'F', 'I');
     expect(c.explain.parts_total).toBe(2);
-    expect(c.explain.remedies.find((r: any) => setOf(r) === 'attributes:I#tls_only_transport').outcome).toBe('this_path_only');
+    expect(c.explain.remedies.find((r: any) => setOf(r) === 'control Encryption in Transit on f').outcome).toBe('this_path_only');
   });
 
   it('a gating breaker that lowers keeps the edge below high', async () => {
-    const a = await answerOfModel(intercepted());
+    const a = await answerOfModel(intercepted(), { contract: 3 });
     const c = a.candidates.find((x: any) => x.kind === 'credential-capture' && x.source === 'W');
     expect(c.tier).toBe('high');
-    expect(c.explain.remedies).toContainEqual({ set: [{ at: 'attributes:isc#service_to_service_mtls_enforced' }], outcome: 'lowers_to:medium' });
+    expect(c.explain.remedies).toContainEqual({ set: [{ at: 'attributes:isc#encryption_in_transit', value: 'required' }], outcome: 'lowers_to:medium' });
+  });
+
+  it('leaves out a longer change when it does no more, and keeps it when it closes another way in', async () => {
+    const onFlow = async (answers: Record<string, string>, exposures: Array<[string, string[]]>) => {
+      const b = model()
+        .boundary('SEG', 'Network Segment', null, { east_west_within_segment_restricted: false })
+        .component('A', 'Application Service', 'PROCESS', 'SEG')
+        .component('D', 'Application Service', 'PROCESS', 'SEG')
+        .component('W', 'Web Server', 'PROCESS', 'SEG')
+        .data('K', 'User Credentials', true)
+        .flow('f', 'API Call', 'A', 'D', answers, ['K']);
+      exposures.forEach(([name, techniques], i) => b.exposure(`x${i}`, 'f', name, techniques));
+      const c = (await answerOfModel(b, { contract: 3 })).candidates.find((x: any) => x.source === 'W');
+      return c.explain.remedies.filter((x: any) => x.set?.[0].at.startsWith('attributes:f#')).map((x: any) => [x.set.map((s: any) => `${s.at.split('#')[1]}=${s.value}`).join(' '), x.outcome]);
+    };
+    const open: [string, string[]] = ['Cleartext connection', ['T1040', 'T1557']];
+    // the certificate is checked already: requiring encryption is all there is to do, and mutual TLS on top adds nothing
+    expect(await onFlow({ encryption_in_transit: 'none', server_certificate: 'trusted_ca' }, [open])).toEqual([['encryption_in_transit=required', 'removes']]);
+    // it is not: each step says what it does
+    expect(await onFlow({ encryption_in_transit: 'none', server_certificate: 'not_validated' }, [open])).toEqual([
+      ['encryption_in_transit=required server_certificate=trusted_ca', 'removes'],
+      ['encryption_in_transit=required mutual_tls=required', 'lowers_to:low'],
+      ['encryption_in_transit=required', 'lowers_to:medium'],
+    ]);
+    // the ciphers are null too: no change that leaves them says it removes the edge
+    const all = await onFlow({ encryption_in_transit: 'optional', min_version: 'tls1_2', cipher_policy: 'null_or_anonymous_accepted', server_certificate: 'not_validated' }, [
+      ['Encryption can be avoided', ['T1689', 'T1557', 'T1040']],
+      ['Null or anonymous ciphers accepted', ['T1689', 'T1557', 'T1040']],
+      ['Server not authenticated', ['T1557']],
+    ]);
+    expect(all[0]).toEqual(['encryption_in_transit=required server_certificate=trusted_ca cipher_policy=strong_only', 'removes']);
+    expect(all.slice(1).some(([, outcome]: any) => outcome === 'removes')).toBe(false);
   });
 
   it('a control remedy names its classes, its attributes, the item classes it protects and where it goes', async () => {
@@ -110,14 +172,14 @@ describe('what a remedy says', () => {
         .component('B', 'Application Service', 'PROCESS', 'SEG')
         .component('W', 'Web Server', 'PROCESS', 'SEG')
         .data('K', 'User Credentials', true)
-        .flow('isc', 'Internal Service Communication', 'A', 'B', { service_to_service_mtls_enforced: false }, ['K'])
+        .flow('isc', 'Internal Service Communication', 'A', 'B', { encryption_in_transit: 'none' }, ['K'])
         .exposure(first[0], 'isc', first[1], first[2])
         .exposure(second[0], 'isc', second[1], second[2]);
-    const plaintext = 'Plaintext east-west traffic (no mTLS)';
+    const plaintext = 'Cleartext connection';
     const remedyOf = async (b: ReturnType<typeof build>) =>
-      (await answerOfModel(b)).candidates.find((x: any) => x.source === 'W').explain.remedies.find((r: any) => setOf(r) === 'attributes:isc#service_to_service_mtls_enforced');
-    const one = await remedyOf(build(['a', 'Missing service-to-service mutual TLS', ['T1557']], ['b', plaintext, ['T1040']]));
-    const swapped = await remedyOf(build(['a', plaintext, ['T1040']], ['b', 'Missing service-to-service mutual TLS', ['T1557']]));
+      (await answerOfModel(b, { contract: 3 })).candidates.find((x: any) => x.source === 'W').explain.remedies.find((r: any) => setOf(r) === 'attributes:isc#encryption_in_transit');
+    const one = await remedyOf(build(['a', 'Interceptable service traffic', ['T1557']], ['b', plaintext, ['T1040']]));
+    const swapped = await remedyOf(build(['a', plaintext, ['T1040']], ['b', 'Interceptable service traffic', ['T1557']]));
     expect(one.clears_finding).toBe('b');
     expect(swapped.clears_finding).toBe('a');
     expect(swapped.outcome).toBe(one.outcome);
@@ -134,14 +196,34 @@ describe('one flow named of several', () => {
         .component('I', 'Identity Provider', 'PROCESS', 'SEG')
         .component('W', 'Web Server', 'PROCESS', 'SEG')
         .data('K', 'User Credentials', true)
-        .flow('f1', 'Database Query', 'A', 'I', { flow_tls_encrypted: false }, ['K'])
-        .flow('f2', 'Database Query', 'C', 'I', { flow_tls_encrypted: encrypted }, ['K'])
+        .flow('f1', 'Database Query', 'A', 'I', { encryption_in_transit: 'none' }, ['K'])
+        .flow('f2', 'Database Query', 'C', 'I', { encryption_in_transit: encrypted ? 'required' : 'none' }, ['K'])
         .exposure('x', 'f1', 'Cleartext database protocol', ['T1040']);
     const remedyOf = async (encrypted: boolean) =>
-      (await answerOfModel(two(encrypted))).candidates.find((x: any) => x.source === 'W' && x.target === 'I').explain.remedies.find((r: any) => setOf(r) === 'attributes:f1#flow_tls_encrypted');
+      (await answerOfModel(two(encrypted), { contract: 3 })).candidates.find((x: any) => x.source === 'W' && x.target === 'I').explain.remedies.find((r: any) => setOf(r) === 'attributes:f1#encryption_in_transit');
     expect((await remedyOf(false)).outcome).toBe('this_path_only');
     // with the other flow encrypted, the named one is the only way in left: stating it encrypted lowers the edge
     expect((await remedyOf(true)).outcome).not.toBe('this_path_only');
+  });
+
+  it('keeps a longer change of the same outcome that closes more of the way in', async () => {
+    const a = await answerOfModel(
+      model()
+        .boundary('SEG', 'Network Segment', null, { east_west_within_segment_restricted: false })
+        .component('A', 'Application Service', 'PROCESS', 'SEG')
+        .component('C', 'Application Service', 'PROCESS', 'SEG')
+        .component('I', 'Identity Provider', 'PROCESS', 'SEG')
+        .component('W', 'Web Server', 'PROCESS', 'SEG')
+        .data('K', 'User Credentials', true)
+        .flow('f1', 'API Call', 'A', 'I', { encryption_in_transit: 'none', server_certificate: 'not_validated' }, ['K'])
+        .flow('f2', 'API Call', 'C', 'I', { encryption_in_transit: 'none' }, ['K'])
+        .exposure('x', 'f1', 'Cleartext connection', ['T1040', 'T1557']),
+      { contract: 3 },
+    );
+    const on = a.candidates.find((x: any) => x.source === 'W' && x.target === 'I').explain.remedies.filter((r: any) => r.set?.[0].at.startsWith('attributes:f1#'));
+    // the other flow stays open, so neither removes the edge; only a checked certificate also stops interception on this one
+    expect(on.map((r: any) => [r.set.length, r.outcome])).toContainEqual([1, 'this_path_only']);
+    expect(on.map((r: any) => r.set.map((s: any) => s.value).join(' '))).toContain('required trusted_ca');
   });
 
   it('a capture stays when the credential reaches its end over another flow than the one whose response carried it', async () => {
@@ -155,13 +237,14 @@ describe('one flow named of several', () => {
         .component('A', 'Application Service', 'PROCESS', 'SEG2')
         .component('T', 'Relational Database', 'STORE', 'SEG2')
         .data('K', 'User Credentials', true)
-        .flow('fa', 'Secret Retrieval', 'Y', 'V', { encryption_in_transit_enabled: false }, ['K'])
-        .flow('fb', 'Database Query', 'Y', 'T', { flow_tls_encrypted: false }, ['K'])
+        .flow('fa', 'Secret Retrieval', 'Y', 'V', { encryption_in_transit: 'none' }, ['K'])
+        .flow('fb', 'Database Query', 'Y', 'T', { encryption_in_transit: 'none' }, ['K'])
         .exposure('x', 'Y', 'Credentials captured in transit', ['T1040']),
+      { contract: 3 },
     );
     const c = a.candidates.find((x: any) => x.kind === 'credential-capture' && x.source === 'C' && x.target === 'T');
     expect(c.explain.parts.some((p: any) => p.flow === 'fa')).toBe(true);
-    const r = c.explain.remedies.find((x: any) => setOf(x) === 'attributes:fa#encryption_in_transit_enabled');
+    const r = c.explain.remedies.find((x: any) => setOf(x) === 'attributes:fa#encryption_in_transit');
     expect(r?.outcome).not.toBe('removes');
   });
 
@@ -194,8 +277,8 @@ describe('every way into the edge', () => {
     const id = (await answerFor(e, 2)).answer.candidates.find((c: any) => c.source === 'F' && c.target === 'I').id;
     const [sniff, intercept] = [...matched.parts!.get(id)!].sort((a, b) => (a.row.id < b.row.id ? -1 : 1));
     const outcome = async (kept: any[], pastCap: any[]) =>
-      (await remediesFor(matched.topology!, m, kept, pastCap, new RemedyBudget()))!.remedies.find((r: any) => setOf(r) === 'attributes:I#tls_only_transport')?.outcome;
-    // stating TLS-only at the receiver removes the sniffing way in and leaves the interception one
+      (await remediesFor(matched.topology!, m, kept, pastCap, new RemedyBudget()))!.remedies.find((r: any) => setOf(r) === 'control Encryption in Transit on f')?.outcome;
+    // an encryption control on the flow removes the sniffing way in and leaves the interception one
     expect(await outcome([sniff], [])).toBe('removes');
     expect(await outcome([sniff], [intercept])).not.toBe('removes');
   });

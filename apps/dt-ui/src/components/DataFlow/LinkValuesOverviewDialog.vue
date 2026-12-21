@@ -32,6 +32,7 @@
   const emit = defineEmits<{
     close: []
     'open-holder': [target: { holderId: string, itemId?: string, view: HoldingsView }]
+    'open-flow': [target: { flowId: string, view: HoldingsView }]
     'landing': [outcome: 'shown' | 'unreadable']
     'redirect:issue': []
     'update:snackBar': [payload: { show: boolean; message: string; color: string }]
@@ -81,6 +82,12 @@
       emit('open-holder', target)
       close()
     }, 'Open holder')
+  // A flow's name in the pane: the same way.
+  const onOpenFlow = (target: { flowId: string, view: HoldingsView }) =>
+    holdings.guard(() => {
+      emit('open-flow', target)
+      close()
+    }, 'Open flow')
   // The way back a link gave: true when the leave started at once. The dialog stays until the leave takes the editor
   // away.
   const onBack = (): boolean => holdings.guard(() => {
@@ -148,6 +155,7 @@
           :link-edits="holdings.edits"
           :read-state="holdings.readState"
           @edit-item="onEditItem"
+          @open-flow="onOpenFlow"
           @open-holder="onOpenHolder"
           @retry="holdings.retry"
           @save="holdings.openReview"

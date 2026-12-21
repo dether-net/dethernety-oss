@@ -67,6 +67,8 @@ private async executeWithConcurrencyControl(
 
 `runExclusive(elementId, …)` serialises the writers of one element within one platform instance. Across instances, the database serialises them: every transaction that reads an element's findings or class binding and then writes them takes the element's database lock first (`lockElementInTx`, [`shared/element-db-lock.ts`](../../../../apps/dt-ws/src/gql/resolver-services/shared/element-db-lock.ts), built on dt-module's `writeLockClause`). The attribute write, the exposure and countermeasure upserts and the class-rebind transaction take it. On Neo4j a second transaction waits there and then reads what the first committed, so two writers cannot both find a finding absent and create it twice, or both read the same binding and rewire it. On Memgraph the second transaction conflicts instead, and `executeWrite` retries it.
 
+`runExclusive` refuses a nested call for an element the same async call chain already holds: it throws rather than wait for itself forever. See [The re-entrancy guard](#the-re-entrancy-guard).
+
 ### Authorization
 ```typescript
 // Authorization handled by GraphQL schema directives (@authentication)
@@ -416,6 +418,45 @@ sequenceDiagram
 ```
 
 **First start after the upgrade.** No element has a stamp yet, so the start's sweep re-evaluates every binding to a class with a `policyHash` once, except the [skipped](#re-evaluation-after-a-class-policy-change) bindings of modules that evaluate only with a caller's token. Findings the current policies no longer emit are deleted with their dispositions. A module whose content did not change is still reinstalled once when its class nodes do not hold the hashes it reports (see [Module Management Service → Content-hash skip gate](./MODULE_MANAGEMENT_SERVICE.md#content-hash-skip-gate)), so the sweep covers its elements too.
+
+## Held-data findings and the save
+
+The save path shares the element writers with the [held-data evaluation](./HELD_EVALUATION.md), which writes findings about the data a holder holds (`Exposure.heldData = true`). The rules below keep the two apart and tie them together.
+
+### Stale-flip scope
+
+The attribute-change stale flip (statement 2) leaves held findings out: it matches the element's dispositioned exposures with `coalesce(e.heldData, false) = false`. A held finding follows the held data's input, not the holder's own answers; the held path flags it itself when that input changes (see [Held-Data Evaluation → Review flags](./HELD_EVALUATION.md#review-flags)). The class sweep of `changeElementBinding` (step 3 [above](#tx-bound-helpers-shared-with-changeelementbinding)) leaves them out too: a held finding is bound to a data class, which a holder never instantiates.
+
+### Triggers
+
+After the `setInstantiationAttributes` mutation's `runExclusive` has resolved, `afterAnswersChanged` asks for the held re-evaluation the save calls for:
+
+| The save… | Calls |
+|-----------|-------|
+| Did not commit a changed answer (`valueChanged` false) | Nothing |
+| Changed only platform-owned keys (`dtx_` or `dethernety_`), which every held input strips | Nothing |
+| Changed a data item's answers | `reevaluateElement(item)` |
+| Changed the answers of an element of any other kind | Nothing |
+
+`changeElementBinding` calls `reevaluateElement(element)` after its own `runExclusive` resolves, on success. This re-evaluates the holders of a reclassified data item; for an element of any other kind it does nothing. The element's own findings were already written by the binding change.
+
+The calls go through `reevaluateHeldAfter`, to the `HeldEvaluationService` registered at module init (`registerHeldEvaluation`; this service cannot depend on it directly). A failure is logged as a warning and never changes the save's result; the next reconcile repairs it. What each call covers is in [Held-Data Evaluation → Triggers](./HELD_EVALUATION.md#triggers).
+
+### The re-entrancy guard
+
+`runExclusive` waits for an element's current operation by polling until its record clears, so a call made from inside the operation that holds the element would wait for itself forever. It records the elements the current async call chain holds in an `AsyncLocalStorage`, and a nested call for one of them throws `runExclusive was called again for element … by the operation that holds it`. That is why every trigger above runs after the triggering `runExclusive`, never inside it.
+
+### Result fields
+
+`SetAttributesResult` (internal, not in the GraphQL result) carries what the triggers read:
+
+| Field | Meaning |
+|-------|---------|
+| `valueChanged` | The attribute write committed a changed answer |
+| `changedKeys` | The keys whose value changed |
+| `elementType` | The element's first label (`Data`, `Component`, `SecurityBoundary`, …) |
+
+They are set once the attribute write has committed, and also when the findings write after it failed: the answers changed either way, so the held findings must follow them.
 
 ## Business Logic
 

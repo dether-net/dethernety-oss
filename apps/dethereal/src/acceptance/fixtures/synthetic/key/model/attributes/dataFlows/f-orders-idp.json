@@ -7,7 +7,7 @@
     "name": "API Call"
   },
   "attributes": {
-    "encryption_in_transit": "TLS",
+    "encryption_in_transit": "required",
     "required_credentials": [],
     "credential_type": "none"
   }

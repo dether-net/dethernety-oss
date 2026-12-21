@@ -1,5 +1,5 @@
 <script setup lang="ts">
-  import { ref, computed, nextTick, watch } from 'vue'
+  import { ref, computed, defineAsyncComponent, nextTick, watch } from 'vue'
   import type { CanvasEdge as Edge, CanvasNode as Node } from '@/utils/canvasModel'
   import {
     Class, Exposure,
@@ -26,8 +26,14 @@
   import AttackTechniqueDialog from '@/components/Dialogs/Mitre/AttackTechniqueDialog.vue'
   import ConfirmDeleteDialog from '@/components/Dialogs/General/ConfirmDeleteDialog.vue'
   import IssueDialog from '@/components/Dialogs/Issues/IssueDialog.vue'
+  import type { HeldExposureAbout } from '@dethernety/dt-core'
+  import type { HoldingTarget } from '@/utils/editorLink'
+  import type { NotAssessed } from '@/utils/notAssessed'
   import AddRiskButton from '@/components/Risks/AddRiskButton.vue'
   import type { RiskSubject } from '@/utils/riskRegister/riskForm'
+  import { elementName } from '@/utils/elementName'
+  // Async: the item's dialog shows an item's exposures through this panel.
+  const DataItemEditor = defineAsyncComponent(() => import('@/components/Dialogs/DataFlow/DataItemEditor.vue').then(m => m.default))
 
   // Props. `selectedItem` is the host element the exposures belong to — a canvas
   // Node/Edge (the SettingsWindow canvas selection) OR a minimal { id, data: { label } }
@@ -43,11 +49,26 @@
     variant?: 'compact' | 'expanded';
     /** Expanded only: the exposure to open on, with focus on it; the first when it is not in the list. */
     initialExposureId?: string | null;
+    /**
+     * The rows are the findings about an item, each on its own holder (`holder`): an On column names the holder, an
+     * action on a row acts on its holder, and nothing is created here.
+     */
+    about?: boolean;
+    /** The host can open a holding: a finding about held data offers to record the holding's protection. */
+    recordHoldings?: boolean;
+    /** The host can open the element's own answers: a finding that names one of its questions offers to. */
+    openAnswers?: boolean;
+    /** Compact only: what no check has looked at, said over the findings. */
+    notAssessed?: NotAssessed[];
   }
 
   const props = withDefaults(defineProps<Props>(), {
     variant: 'compact',
     initialExposureId: null,
+    about: false,
+    recordHoldings: false,
+    openAnswers: false,
+    notAssessed: () => [],
   })
 
   // Emits
@@ -62,6 +83,15 @@
     'maximize': [];
     /** Compact-only: an exposure's name was followed; the host opens the maximized dialog on it. */
     'open-exposure': [exposureId: string];
+    /**
+     * Expanded-only: record the protection of the holding a finding is about; the host opens the holding, on the
+     * question the finding names.
+     */
+    'record-holding': [target: HoldingTarget];
+    /** Expanded-only: the question a finding names is the element's own; the host opens its answers on it. */
+    'open-answers': [key: string];
+    /** Compact-only: link a data item to the element. */
+    'link-data': [];
   }>()
 
   // Stores
@@ -88,12 +118,47 @@
   // Data
   // Fixed widths, as the Data tab's: one exposure is one line, nothing scrolls sideways, and Description takes only the
   // room left. Each action is in the expanded view; the name opens it on the exposure.
-  const exposureTableHeaders = [
+  // A finding about held data, on a holder, names the items, and is decided by recording a holding's protection. In the
+  // findings about an item, each row names its holder.
+  const isHeldFinding = (item: Exposure): boolean => item.heldData === true
+  const aboutOf = (item: Exposure): { id: string, name: string }[] => item.aboutData ?? []
+  const holderOf = (item: Exposure): { id: string, name: string } | null =>
+    (props.about ? (item as Partial<HeldExposureAbout>).holder ?? null : null)
+  const anyAbout = computed(() => !props.about && props.exposures.some(item => aboutOf(item).length > 0))
+  const exposureTableHeaders = computed(() => [
     // 260: room for the name beside the widest lifecycle chip ("Confirmed risk").
     { title: 'Name', key: 'name', width: 260 },
+    ...(props.about ? [{ title: 'On', key: 'holder', width: 160 }] : []),
+    ...(anyAbout.value ? [{ title: 'About', key: 'about', width: 160 }] : []),
     { title: 'Description', key: 'description', minWidth: 0 },
     { title: 'Technique', key: 'exploitedBy', width: 130 },
-  ]
+  ])
+
+  // A held finding's first action: record the protection of the holding it is about. On a holder, for each item the
+  // finding is about; in the findings about an item, for that item, on the row's holder.
+  // Each target is the item's name, for the menu, and the holding the action emits. On a holder it opens on the question
+  // the finding names; from an item's findings it leads to the holder's Data tab, which has no question to open on.
+  const questionOf = (item: Exposure): string | undefined => (props.about ? undefined : item.questionKey || undefined)
+  const recordTargets = (item: Exposure): { name: string, holding: HoldingTarget }[] => {
+    const holderId = props.about ? holderOf(item)?.id : props.selectedItem?.id
+    if (!props.recordHoldings || !holderId || !isHeldFinding(item)) return []
+    const items = props.about ? aboutOf(item).filter(data => data.id === props.selectedItem?.id) : aboutOf(item)
+    const key = questionOf(item)
+    return items.map(data => ({ name: data.name, holding: { itemId: data.id, holderId, ...(key && { key }) } }))
+  }
+  const recordLabel = (item: Exposure): string => (questionOf(item) ? 'Open the question' : 'Record protection for this holding')
+  /** The question of the element itself that a finding names, when the host can open it. */
+  const answerKeyOf = (item: Exposure): string | undefined => (props.openAnswers && !isHeldFinding(item) ? questionOf(item) : undefined)
+  const ABOUT_EMPTY = 'No findings about this item on its holders.'
+
+  // An item a finding is about opens in its own dialog, over this view.
+  const itemEditor = ref<{ open: (args: { action: 'edit', itemId: string }) => void } | null>(null)
+  const openItem = (itemId: string) => itemEditor.value?.open({ action: 'edit', itemId })
+  const SNACK_COLORS = ['error', 'info', 'warning', 'success'] as const
+  const onItemSnackBar = (payload: { show: boolean, message: string, color: string }) => {
+    const color = SNACK_COLORS.find(c => c === payload.color) ?? 'info'
+    snackBar.value = { show: payload.show, message: payload.message, color }
+  }
 
   /** An exposure's name as shown. */
   const exposureName = (item: Exposure): string => item.name?.replaceAll('_', ' ') ?? ''
@@ -199,15 +264,29 @@
     sortedExposures.value.find(e => e.id === selectedExposureId.value) ?? null,
   )
 
-  // The risk the expanded view's Add risk button raises: on this exposure of this element.
+  // The selected exposure left the list (deleted, or replaced as its facts changed): nothing is selected until the person
+  // picks one, so no action lands on another exposure that took its place.
+  const selectionGone = ref(false)
+  const listRoot = ref<HTMLElement | null>(null)
+  /** The detail pane's status line: always there, so a screen reader hears its text change. */
+  const goneLine = ref<HTMLElement | null>(null)
+  const selectExposure = (id: string) => {
+    selectionGone.value = false
+    selectedExposureId.value = id
+  }
+
+  // The risk the expanded view's Add risk button raises: on this exposure of the element it hangs off, the row's holder
+  // in the findings about an item, else this element. None on a row whose holder is not known. A flow's name is its label.
   const riskSubject = computed<RiskSubject | null>(() => {
     const x = selectedExposure.value
     if (!x?.id || !props.selectedItem?.id || !flowStore.modelId) return null
+    const holder = holderOf(x)
+    if (props.about && !holder) return null
     return {
       kind: 'exposure',
       modelId: flowStore.modelId,
-      elementId: props.selectedItem.id,
-      elementLabel: String(props.selectedItem.data?.label ?? ''),
+      elementId: holder ? holder.id : props.selectedItem.id,
+      elementLabel: holder ? holder.name : (elementName(props.selectedItem) ?? ''),
       exposure: {
         id: x.id,
         name: x.name || '',
@@ -221,20 +300,26 @@
 
   // Source the selection watch from sortedExposures (not props.exposures) so it runs
   // AFTER sortedExposures is repopulated, and re-resolve by id: keep the current
-  // selection when it still exists (supersede keeps the original, id unchanged),
-  // fall back to the first row only when it's gone (delete).
+  // selection when it still exists (supersede keeps the original, id unchanged).
   watch(() => sortedExposures.value, list => {
-    if (props.variant !== 'expanded') return
-    if (!selectedExposureId.value || !list.some(e => e.id === selectedExposureId.value)) {
-      // The exposure asked for, when it is there; else the first.
-      const asked = props.initialExposureId
-      selectedExposureId.value = asked && list.some(e => e.id === asked) ? asked : (list[0]?.id ?? null)
+    if (props.variant !== 'expanded' || selectionGone.value) return
+    if (selectedExposureId.value) {
+      if (list.some(e => e.id === selectedExposureId.value)) return
+      // Before the detail is taken down: focus in it, or on nothing (its confirmation has closed), goes to the list.
+      const active = document.activeElement
+      const refocus = active === null || active === document.body || goneLine.value?.parentElement?.contains(active) === true
+      selectionGone.value = true
+      selectedExposureId.value = null
+      if (refocus) void nextTick(() => listRoot.value?.querySelector<HTMLElement>('[data-exposure-id]')?.focus())
+      return
     }
+    // As it opens: the exposure asked for, when it is there; else the first.
+    const asked = props.initialExposureId
+    selectedExposureId.value = asked && list.some(e => e.id === asked) ? asked : (list[0]?.id ?? null)
   }, { immediate: true })
 
   // Opened on an exposure: its host calls this once the dialog has entered (after the dialog's own focus capture), so
   // the keyboard starts on the selected item in the list, where the person was.
-  const listRoot = ref<HTMLElement | null>(null)
   const focusSelected = () => {
     const id = selectedExposureId.value
     if (!id) return
@@ -367,10 +452,30 @@
     line?.querySelector<HTMLElement>(opener.kind === 'first' ? '.tech-link' : '.tech-more')?.focus()
   }
 
+  // The element an issue about a finding is on: the row's holder in the findings about an item (the item stays among
+  // the issue's elements), else the host.
+  const issueHostFor = (exposureId: string): { id: string, label: string } => {
+    const exposure = props.exposures.find(e => e.id === exposureId)
+    const holder = exposure ? holderOf(exposure) : null
+    return holder
+      ? { id: holder.id, label: holder.name }
+      : { id: props.selectedItem?.id || '', label: elementName(props.selectedItem) ?? '' }
+  }
+  /** What follows a finding's name in an issue about it: " Issue on <host>", or " Issue" for a host with no name. */
+  const issueOn = (exposureId: string): string => {
+    const label = issueHostFor(exposureId).label
+    return label ? ` Issue on ${label}` : ' Issue'
+  }
+  const issueElementIds = (exposureId: string): string[] => {
+    const host = issueHostFor(exposureId).id
+    const item = props.selectedItem?.id || ''
+    return [host, ...(item && item !== host ? [item] : []), flowStore.selectedItem?.id || '', flowStore.modelId || '']
+  }
+
   const onAddIssue = (data: {issueClass: Class, id: string, name: string, description: string}) => {
     issueClass.value = data.issueClass
     issueExposureId.value = data.id
-    issueName.value = data.name + ' Issue on ' + (props.selectedItem?.data?.label as string)
+    issueName.value = data.name + issueOn(data.id)
     issueDescription.value = 'Exposure: ' + data.description
     showIssueDialog.value = true
   }
@@ -384,12 +489,14 @@
     }
     issueStore.setIssueDataClipboard({
       name: data.name,
-      description: data.name + ' Issue on ' + (props.selectedItem?.data?.label as string) + data.description,
+      // As FindingIssueDialog writes it: the finding's own text after a colon.
+      description: data.name + issueOn(data.id) + (data.description ? ': ' + data.description : ''),
       // Attach the host element (props.selectedItem — the Data entity when this tab is
-      // reused inside DataDialog) as well as the canvas selection, matching the create
-      // path's element set. Sourcing only flowStore.selectedItem dropped the Data
-      // entity from board issues raised off a Data-entity exposure.
-      elementIds: [data.id, props.selectedItem?.id || '', flowStore.selectedItem?.id || '', flowStore.modelId || ''],
+      // reused inside DataDialog; the row's holder, then the item, in the findings about
+      // an item) as well as the canvas selection, matching the create path's element set.
+      // Sourcing only flowStore.selectedItem dropped the Data entity from board issues
+      // raised off a Data-entity exposure.
+      elementIds: [data.id, ...issueElementIds(data.id)],
       returnTo,
     })
     emit('redirect:issue')
@@ -539,7 +646,7 @@
            40px round, a size in pixels, which the app's global density does not shrink. -->
       <div v-if="selectedItem" class="st-tab">
         <div class="st-main">
-          <div class="st-toolbar">
+          <div v-if="!about" class="st-toolbar">
             <v-btn
               aria-label="New exposure"
               class="exposures-add"
@@ -550,6 +657,11 @@
               @click="createExposure"
             />
           </div>
+          <div v-for="line in notAssessed" :key="line.text" class="not-assessed-line text-body-small">
+            <v-icon aria-hidden="true" icon="mdi-eye-off-outline" size="16" />
+            <span>{{ line.text }}</span>
+            <v-btn v-if="line.linkData" class="not-assessed-link text-none" color="secondary" size="small" variant="text" @click="emit('link-data')">Link data</v-btn>
+          </div>
           <v-data-table
             v-model:items-per-page="pageSize"
             v-model:page="page"
@@ -559,6 +671,7 @@
             :headers="exposureTableHeaders"
             hide-default-footer
             :items="sortedExposures"
+            :no-data-text="about ? ABOUT_EMPTY : undefined"
             :row-props="({ item }) => ({ class: rowClass(item) })"
           >
             <!-- One line: provenance, the name (cut, whole in its tooltip), its badge. The name opens the expanded view
@@ -590,6 +703,23 @@
                 </v-tooltip>
                 <span class="ml-2 exposure-badge"><LifecycleBadge finding-type="EXPOSURE" inline :item="item" /></span>
               </div>
+            </template>
+            <template #item.holder="{ item }">
+              <span class="exposure-holder text-truncate">{{ holderOf(item)?.name ?? '' }}</span>
+            </template>
+            <!-- The items a finding about held data is about, each opening its dialog. -->
+            <template #item.about="{ item }">
+              <span class="exposure-about">
+                <template v-for="(data, i) in aboutOf(item)" :key="data.id">
+                  <button
+                    :aria-label="`Open data item ${data.name}`"
+                    class="about-link"
+                    :data-item-id="data.id"
+                    type="button"
+                    @click="openItem(data.id)"
+                  >{{ data.name }}</button><span v-if="i < aboutOf(item).length - 1">, </span>
+                </template>
+              </span>
             </template>
             <template #item.description="{ item }">
               <DescriptionCell :text="item.description" />
@@ -709,7 +839,7 @@
       <v-row v-if="selectedItem && sortedExposures.length" class="exposures-expanded ma-0" no-gutters>
         <!-- List pane -->
         <v-col cols="4" class="exposures-list pa-0 border-e-thin">
-          <div class="d-flex justify-end pa-2">
+          <div v-if="!about" class="d-flex justify-end pa-2">
             <v-tooltip text="Add exposure" location="top">
               <template #activator="{ props: tProps }">
                 <v-btn
@@ -732,7 +862,7 @@
                 :active="ex.id === selectedExposureId"
                 :class="rowClass(ex)"
                 :data-exposure-id="ex.id"
-                @click="selectedExposureId = ex.id"
+                @click="selectExposure(ex.id)"
               >
                 <template #prepend>
                   <v-icon
@@ -743,6 +873,10 @@
                   />
                 </template>
                 <v-list-item-title class="text-capitalize">{{ ex.name?.replaceAll('_', ' ') }}</v-list-item-title>
+                <v-list-item-subtitle v-if="holderOf(ex)" class="exposure-list-holder">On {{ holderOf(ex)!.name }}</v-list-item-subtitle>
+                <v-list-item-subtitle v-else-if="aboutOf(ex).length > 0" class="exposure-list-about">
+                  About {{ aboutOf(ex).map(data => data.name).join(', ') }}
+                </v-list-item-subtitle>
                 <template #append>
                   <LifecycleBadge :item="ex" finding-type="EXPOSURE" />
                   <span
@@ -758,6 +892,11 @@
         <!-- Detail pane. Fully gated on selectedExposure so a refetch null-window
              (or a just-deleted row) can't dereference undefined. -->
         <v-col cols="8" class="exposures-detail">
+          <p
+            ref="goneLine"
+            :class="['exposures-gone', 'text-medium-emphasis', { 'pa-4': selectionGone }]"
+            role="status"
+          >{{ selectionGone ? 'This finding is no longer listed. Select another one.' : '' }}</p>
           <template v-if="selectedExposure">
             <!-- Head: the name and the actions, fixed above the scrolling body so the actions keep their place
                  whatever the exposure's length. -->
@@ -785,10 +924,54 @@
                   class="text-body-small text-medium-emphasis ml-2"
                 >(pending)</span>
               </div>
+              <!-- A finding about held data names its items here too, as the list does. -->
+              <p
+                v-if="!holderOf(selectedExposure) && aboutOf(selectedExposure).length > 0"
+                class="exposures-detail-about text-body-medium text-medium-emphasis mb-2"
+              >About {{ aboutOf(selectedExposure).map(data => data.name).join(', ') }}</p>
 
               <!-- State-gated action bar. Replicates the compact ladder's v-if/v-else-if
                    ORDER exactly (stale before pending, etc.), reusing the same handlers. -->
               <div class="d-flex align-center flex-wrap ga-1 mb-2">
+                <!-- A finding about held data: record the holding's protection first; a menu when it is about several. -->
+                <v-btn
+                  v-if="recordTargets(selectedExposure).length === 1"
+                  class="record-holding"
+                  color="secondary"
+                  prepend-icon="mdi-shield-edit-outline"
+                  variant="text"
+                  @click="emit('record-holding', recordTargets(selectedExposure)[0].holding)"
+                >{{ recordLabel(selectedExposure) }}</v-btn>
+                <v-menu v-else-if="recordTargets(selectedExposure).length > 1" location="bottom start">
+                  <template #activator="{ props: menuProps }">
+                    <v-btn
+                      v-bind="menuProps"
+                      append-icon="mdi-menu-down"
+                      class="record-holding"
+                      color="secondary"
+                      prepend-icon="mdi-shield-edit-outline"
+                      variant="text"
+                    >{{ recordLabel(selectedExposure) }}</v-btn>
+                  </template>
+                  <v-list class="py-0" density="compact">
+                    <v-list-item
+                      v-for="target in recordTargets(selectedExposure)"
+                      :key="target.holding.itemId"
+                      class="record-holding-item"
+                      @click="emit('record-holding', target.holding)"
+                    >
+                      <v-list-item-title>{{ target.name }}</v-list-item-title>
+                    </v-list-item>
+                  </v-list>
+                </v-menu>
+                <v-btn
+                  v-if="answerKeyOf(selectedExposure)"
+                  class="open-answers"
+                  color="secondary"
+                  prepend-icon="mdi-tune-vertical"
+                  variant="text"
+                  @click="emit('open-answers', answerKeyOf(selectedExposure)!)"
+                >Open the connection answers</v-btn>
                 <!-- Lifecycle (leads) -->
                 <v-btn
                   v-if="isUserAuthored(selectedExposure)"
@@ -823,7 +1006,8 @@
                   @click="onDispose(selectedExposure)"
                 >Edit disposition</v-btn>
 
-                <!-- Structural: edit (USER) | supersede (live SYSTEM) -->
+                <!-- Structural: edit (USER) | supersede (live SYSTEM). A finding about held data is never superseded: it
+                     is decided per holding, by recording the holding's protection, and the platform refuses it. -->
                 <v-btn
                   v-if="isUserAuthored(selectedExposure)"
                   prepend-icon="mdi-pencil"
@@ -831,7 +1015,7 @@
                   @click="editExposure(selectedExposure.id)"
                 >Edit</v-btn>
                 <v-btn
-                  v-else-if="lifecycleStatus(selectedExposure) !== 'disposed'"
+                  v-else-if="lifecycleStatus(selectedExposure) !== 'disposed' && !isHeldFinding(selectedExposure)"
                   color="secondary"
                   prepend-icon="mdi-content-duplicate"
                   variant="text"
@@ -955,7 +1139,7 @@
           </template>
         </v-col>
       </v-row>
-      <v-alert v-else type="info">No exposures on this element.</v-alert>
+      <v-alert v-else type="info">{{ about ? ABOUT_EMPTY : 'No exposures on this element.' }}</v-alert>
     </template>
 
     <ExposureDialog
@@ -983,7 +1167,7 @@
     />
     <IssueDialog
       v-if="showIssueDialog"
-      :element-ids="[selectedItem?.id || '', flowStore.selectedItem?.id || '', flowStore.modelId || '', issueExposureId || '']"
+      :element-ids="[...issueElementIds(issueExposureId), issueExposureId || '']"
       :issue-class="issueClass || undefined"
       :issue-description="issueDescription"
       :issue-name="issueName"
@@ -1023,6 +1207,15 @@
         <v-btn color="foreground" variant="text" @click="snackBar.action?.handler()">{{ snackBar.action.label }}</v-btn>
       </template>
     </v-snackbar>
+
+    <!-- An item a finding is about, opened from the About column. Not tied to the list: a save in the item's dialog can
+         leave no finding that names an item, and the dialog must stay. It renders nothing until it is opened. -->
+    <DataItemEditor
+      v-if="!about"
+      ref="itemEditor"
+      @redirect:issue="emit('redirect:issue')"
+      @update:snack-bar="onItemSnackBar"
+    />
   </div>
 </template>
 
@@ -1034,6 +1227,15 @@
   /* Yellow left border for stale dispositioned rows. */
   :deep(.row-stale) {
     border-left: 4px solid rgb(var(--v-theme-warning));
+  }
+  /* Over the table, whose rows give it the room: they scroll. */
+  .not-assessed-line {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 28px;
+    padding: 0 8px;
   }
   .exposure-name-line {
     min-width: 0;
@@ -1068,9 +1270,10 @@
   .tech-link {
     min-width: 0;
   }
-  /* The exposure's name, a technique's id and "+N", links: in the secondary colour at 500, underlined on hover and
-     focus. */
+  /* The exposure's name, an item it is about, a technique's id and "+N", links: in the secondary colour at 500,
+     underlined on hover and focus. */
   .name-link,
+  .about-link,
   .tech-link,
   .tech-more {
     padding: 0;
@@ -1091,6 +1294,8 @@
   }
   .name-link:hover,
   .name-link:focus-visible,
+  .about-link:hover,
+  .about-link:focus-visible,
   .tech-link:hover,
   .tech-link:focus-visible,
   .tech-more:hover,
@@ -1098,6 +1303,7 @@
     text-decoration: underline;
   }
   .name-link:focus-visible,
+  .about-link:focus-visible,
   .tech-link:focus-visible,
   .tech-more:focus-visible {
     outline: 2px solid rgb(var(--v-theme-primary));
@@ -1105,6 +1311,7 @@
   }
   /* The light theme's secondary is a dark grey on a blue-grey surface: the on-surface colour, always underlined. */
   .v-theme--light .name-link,
+  .v-theme--light .about-link,
   .v-theme--light .tech-link,
   .v-theme--light .tech-more {
     color: rgb(var(--v-theme-on-surface));

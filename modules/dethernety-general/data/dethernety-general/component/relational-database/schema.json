@@ -89,51 +89,39 @@
         "description": "Interpreted-secure boolean: a network firewall / security group / NACL restricts ingress to the DB port (5432/3306) to the application tier or known private ranges only, with no 0.0.0.0/0 allow on the DB port. Fires this exposure when the DB sits on a public subnet with no firewall scoping the port.",
         "default": false
       },
-      "tls_only_transport": {
-        "type": "boolean",
-        "title": "TLS-Only Transport Enforced",
-        "description": "Server enforces TLS for all client connections so plaintext is rejected — PostgreSQL ssl=on (with pg_hba hostssl) or MySQL require_secure_transport=ON. When false, the database accepts unencrypted connections and credentials/PII are sniffable and MITM-able on the wire.",
-        "default": false
-      },
-      "server_certificate_validated": {
-        "type": "boolean",
-        "title": "Server Certificate Validated",
-        "description": "Clients validate the server certificate AND hostname before sending credentials — PostgreSQL sslmode=verify-full (cert chains to a trusted CA and hostname matches), MySQL VERIFY_IDENTITY / REQUIRE X509. When false (sslmode=require/prefer/allow/disable or no CA pinning), the connection may be encrypted but the server is unauthenticated, leaving an active MITM able to intercept the session.",
-        "default": false
-      },
-      "weak_tls_versions_enabled": {
-        "type": "boolean",
-        "title": "Weak TLS Versions Enabled",
-        "description": "Interpreted boolean: the server negotiates a deprecated/weak TLS protocol version (TLS 1.0/1.1, SSLv3) or weak cipher suites for database connections. True means a downgrade-capable MITM or passive attacker can break the transport encryption. Modeled as an interpreted boolean rather than substring-matching the raw cipher/version directive to stay polarity-safe.",
-        "default": false
-      },
-      "min_tls_version": {
+      "key_control": {
         "type": "string",
         "enum": [
-          "SSLv3",
-          "TLSv1.0",
-          "TLSv1.1",
-          "TLSv1.2",
-          "TLSv1.3"
+          "customer_owned",
+          "customer_alias",
+          "provider",
+          "not_encrypted",
+          "unknown"
         ],
-        "title": "Minimum TLS Version Accepted",
-        "description": "Lowest TLS protocol version the database server will accept for client connections (canonical shared-workspace attribute). A value of TLSv1.0/TLSv1.1/SSLv3 indicates a legacy floor exploitable by downgrade/known-cipher attacks; the secure floor is TLSv1.2 or TLSv1.3. PG ssl_min_protocol_version, MySQL tls_version."
-      },
-      "storage_encryption_enabled": {
-        "type": "boolean",
-        "title": "At-Rest Storage Encryption Enabled",
-        "description": "Whether at-rest storage encryption is active for the data files, WAL/binlogs, automated backups and snapshots — RDS StorageEncrypted=true (AES-256 via KMS), TDE for Oracle/SQL Server, or an encrypted volume (LUKS) for self-managed engines. False means at-rest data is readable from disk/volume/snapshot theft; note RDS encryption is creation-time-only and is retrofitted only by encrypting a snapshot copy.",
-        "default": false
-      },
-      "encrypted_at_rest": {
-        "type": "boolean",
-        "title": "Data Encrypted at Rest",
-        "description": "Canonical workspace flag asserting the store's data at rest is encrypted by some mechanism (TDE / RDS StorageEncrypted / encrypted volume). Used here as the AND-context for the customer-managed-key gap: when at-rest encryption is on but not backed by a customer-managed key, the second group fires. Reuses the canonical name across the workspace rather than a store-local synonym."
-      },
-      "customer_managed_key_used": {
-        "type": "boolean",
-        "title": "Customer-Managed Key Used",
-        "description": "Whether the at-rest encryption is backed by a customer-managed KMS key (CMK) rather than the AWS-managed default key (or no distinct CMK). A customer-managed CMK gives independent key policy, scoped principal access, and revocation/rotation control. False — when encryption is otherwise enabled — leaves key custody and access policy outside the data owner's control."
+        "oneOf": [
+          {
+            "const": "customer_owned",
+            "title": "Customer-managed (your own key, named by its full ID or held by you)"
+          },
+          {
+            "const": "customer_alias",
+            "title": "Customer-managed, named by an alias"
+          },
+          {
+            "const": "provider",
+            "title": "Provider-managed (default key)"
+          },
+          {
+            "const": "not_encrypted",
+            "title": "Not encrypted by this service"
+          },
+          {
+            "const": "unknown",
+            "title": "Unknown"
+          }
+        ],
+        "title": "Key control",
+        "description": "Which key encrypts the store's data and who controls it. Customer-managed means a key the customer creates and controls in its own key service, or holds itself; Provider-managed means the default key that the service or product creates and manages for it. Not encrypted by this service means the store does not encrypt the data itself."
       },
       "db_credentials_in_secret_manager": {
         "type": "boolean",
@@ -157,12 +145,6 @@
         "type": "boolean",
         "title": "DB Credentials Rotated Regularly",
         "description": "Interpreted attestation: where static credentials cannot be fully eliminated, the DB password is rotated on a regular, enforced schedule (automated rotation policy) rather than left long-lived/unchanged. Secure value is true; fires on false, where a never-rotated static password remains valid indefinitely, maximizing the reuse window for a leaked credential."
-      },
-      "backups_encrypted": {
-        "type": "boolean",
-        "title": "Backups Encrypted",
-        "description": "True when database backups/snapshots and dumps are encrypted at rest (RDS automated backups inherit StorageEncrypted=true with a KMS key; self-managed pg_dump/mysqldump output is encrypted). Insecure (false) when backups are written unencrypted — e.g. plaintext dumps in an open bucket — exposing the full dataset to theft of snapshots and enabling exfiltration from recovery copies.",
-        "default": false
       },
       "point_in_time_recovery_enabled": {
         "type": "boolean",
@@ -233,16 +215,10 @@
       "listen_addresses_restricted",
       "host_access_rules_scoped",
       "network_firewall_restricts_db_port",
-      "tls_only_transport",
-      "server_certificate_validated",
-      "weak_tls_versions_enabled",
-      "storage_encryption_enabled",
-      "customer_managed_key_used",
       "db_credentials_in_secret_manager",
       "dynamic_short_lived_db_credentials_used",
       "db_credentials_not_in_code_or_repo",
       "db_credentials_rotated_regularly",
-      "backups_encrypted",
       "point_in_time_recovery_enabled",
       "backup_access_restricted",
       "backup_immutability_enabled",
@@ -332,60 +308,6 @@
       },
       {
         "type": "Category",
-        "label": "Encryption & Data Protection",
-        "elements": [
-          {
-            "type": "HorizontalLayout",
-            "elements": [
-              {
-                "type": "Control",
-                "scope": "#/properties/backups_encrypted"
-              },
-              {
-                "type": "Control",
-                "scope": "#/properties/server_certificate_validated"
-              }
-            ]
-          },
-          {
-            "type": "HorizontalLayout",
-            "elements": [
-              {
-                "type": "Control",
-                "scope": "#/properties/storage_encryption_enabled"
-              },
-              {
-                "type": "Control",
-                "scope": "#/properties/tls_only_transport"
-              }
-            ]
-          },
-          {
-            "type": "HorizontalLayout",
-            "elements": [
-              {
-                "type": "Control",
-                "scope": "#/properties/weak_tls_versions_enabled"
-              },
-              {
-                "type": "Control",
-                "scope": "#/properties/encrypted_at_rest"
-              }
-            ]
-          },
-          {
-            "type": "HorizontalLayout",
-            "elements": [
-              {
-                "type": "Control",
-                "scope": "#/properties/min_tls_version"
-              }
-            ]
-          }
-        ]
-      },
-      {
-        "type": "Category",
         "label": "Data Handling & Residency",
         "elements": [
           {
@@ -423,15 +345,6 @@
                 "type": "Control",
                 "scope": "#/properties/dynamic_short_lived_db_credentials_used"
               },
-              {
-                "type": "Control",
-                "scope": "#/properties/customer_managed_key_used"
-              }
-            ]
-          },
-          {
-            "type": "HorizontalLayout",
-            "elements": [
               {
                 "type": "Control",
                 "scope": "#/properties/db_credentials_rotated_regularly"
@@ -546,6 +459,21 @@
               {
                 "type": "Control",
                 "scope": "#/properties/log_retention_days"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "Category",
+        "label": "Key Management",
+        "elements": [
+          {
+            "type": "HorizontalLayout",
+            "elements": [
+              {
+                "type": "Control",
+                "scope": "#/properties/key_control"
               }
             ]
           }

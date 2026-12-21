@@ -260,7 +260,7 @@
   {
     "option_name": "authenticated_log_forwarders_required",
     "option_description": "Whether only authenticated, enrolled forwarders/agents may submit events to the ingest channel (e.g. Wazuh authd use_password=yes AND ssl_agent_ca with ssl_verify_host=yes — mutual enrollment authentication).",
-    "security_impact": "One of the OR-triggers for the exposure \"Spoofed / injected or unencrypted log ingestion\" — fires when authenticated_log_forwarders_required is false (open enrollment), letting any host inject forged events to poison detection or bury real alerts.",
+    "security_impact": "One of the OR-triggers for the exposure \"Spoofed or injected log ingestion\" — fires when authenticated_log_forwarders_required is false (open enrollment), letting any host inject forged events to poison detection or bury real alerts.",
     "how_to_obtain": [
       {
         "type": "config_file",
@@ -290,7 +290,7 @@
   {
     "option_name": "log_injection_input_sanitized",
     "option_description": "Whether incoming log events are validated/sanitized at ingest so a malicious or unauthenticated source cannot inject forged or crafted events that corrupt parsing, spoof source identity, or bury real alerts.",
-    "security_impact": "One of the OR-triggers for the exposure \"Spoofed / injected or unencrypted log ingestion\" — fires when log_injection_input_sanitized is false (raw payloads indexed verbatim with no source/content validation), enabling event forgery and noise floods.",
+    "security_impact": "One of the OR-triggers for the exposure \"Spoofed or injected log ingestion\" — fires when log_injection_input_sanitized is false (raw payloads indexed verbatim with no source/content validation), enabling event forgery and noise floods.",
     "how_to_obtain": [
       {
         "type": "config_file",
@@ -309,127 +309,6 @@
         "navigation": null,
         "expected_output": "Evidence that source identity is enforced at ingest and crafted/forged payloads are rejected or quarantined",
         "source": "general-knowledge"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      "true",
-      "false"
-    ]
-  },
-  {
-    "option_name": "tls_only_transport",
-    "option_description": "Whether TLS 1.2+ is enforced on all log-ingest and enrollment channels with operator-supplied (non-default) certificates so events cannot be carried in cleartext; plaintext syslog/UDP 514 refused.",
-    "security_impact": "One of the OR-triggers for BOTH \"Spoofed / injected or unencrypted log ingestion\" and \"Cleartext / weak-TLS ingest transport\" — fires when tls_only_transport is false (plaintext or unencrypted ingest accepted), exposing events to disclosure, modification, and masquerade (RFC 5425).",
-    "how_to_obtain": [
-      {
-        "type": "config_file",
-        "instruction": "Inspect the Splunk server.conf [sslConfig] stanza for splunkd SSL and a non-default certificate.",
-        "command": "grep -A5 '\\[sslConfig\\]' $SPLUNK_HOME/etc/system/local/server.conf",
-        "file_path": "server.conf",
-        "navigation": null,
-        "expected_output": "enableSplunkdSSL = true with operator-supplied serverCert (secure) vs disabled or the bundled demo cert still in place (insecure)",
-        "source": "Splunk About securing the Splunk platform (server.conf [sslConfig] enableSplunkdSSL; replace default certificates)"
-      },
-      {
-        "type": "command",
-        "instruction": "Probe the indexer ingest port and confirm a TLS handshake completes (and that cleartext is refused).",
-        "command": "openssl s_client -connect <indexer>:9997 -tls1_2",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "TLS handshake completes with the operator's certificate (secure) vs connection in cleartext or presenting the SplunkServerDefaultCert demo cert (insecure)",
-        "source": "RFC 5425 TLS Transport Mapping for Syslog"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      "true",
-      "false"
-    ]
-  },
-  {
-    "option_name": "weak_tls_versions_enabled",
-    "option_description": "Whether the ingest/enrollment channel permits legacy downgradeable TLS (SSLv3/TLS1.0/1.1) or weak ciphers (ADH/EXP/MD5/RC4/3DES), e.g. Wazuh ssl_auto_negotiate=yes. Secure value is false (TLS 1.2+ HIGH ciphers only).",
-    "security_impact": "One of the OR-triggers for BOTH \"Spoofed / injected or unencrypted log ingestion\" and \"Cleartext / weak-TLS ingest transport\" — fires when weak_tls_versions_enabled is true (auto-negotiate or legacy protocols/ciphers accepted), allowing an on-path attacker to force a weak negotiation.",
-    "how_to_obtain": [
-      {
-        "type": "config_file",
-        "instruction": "Inspect the Wazuh <auth> block for protocol/cipher negotiation.",
-        "command": "grep -E 'ssl_auto_negotiate|ciphers' /var/ossec/etc/ossec.conf",
-        "file_path": "ossec.conf",
-        "navigation": null,
-        "expected_output": "ssl_auto_negotiate=no (only TLS 1.2 allowed) with a HIGH cipher list excluding ADH/EXP/MD5/RC4/3DES (secure) vs ssl_auto_negotiate=yes (insecure — permits downgrade)",
-        "source": "Wazuh auth (authd) ossec.conf reference"
-      },
-      {
-        "type": "network_test",
-        "instruction": "Enumerate the protocols/ciphers actually offered on the ingest/enrollment ports.",
-        "command": "nmap --script ssl-enum-ciphers -p 1514,1515 <wazuh-manager>",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Only TLSv1.2/1.3 with A-grade ciphers offered (secure) vs TLSv1.0/1.1 or weak ciphers present (insecure)",
-        "source": "Nmap ssl-enum-ciphers NSE script"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      "false",
-      "true"
-    ]
-  },
-  {
-    "option_name": "min_tls_version",
-    "option_description": "The lowest TLS protocol version the ingest/enrollment channel will negotiate. Secure: TLSv1.2 or TLSv1.3 (RFC 5425 mandates TLS 1.2+); insecure: SSLv3/TLSv1.0/TLSv1.1.",
-    "security_impact": "An OR-trigger for the exposure \"Cleartext / weak-TLS ingest transport\" — the condition selects on the individual legacy values SSLv3/TLSv1.0/TLSv1.1, exposing the channel to downgrade and known protocol weaknesses.",
-    "how_to_obtain": [
-      {
-        "type": "config_file",
-        "instruction": "Read the negotiated minimum on the Wazuh enrollment channel — ssl_auto_negotiate=no pins TLS 1.2 as the floor.",
-        "command": "grep -E 'ssl_auto_negotiate|ciphers' /var/ossec/etc/ossec.conf",
-        "file_path": "ossec.conf",
-        "navigation": null,
-        "expected_output": "ssl_auto_negotiate=no (TLS 1.2 floor) (secure) vs ssl_auto_negotiate=yes permitting SSLv3/TLS1.0/1.1 (insecure)",
-        "source": "Wazuh auth (authd) ossec.conf reference"
-      },
-      {
-        "type": "network_test",
-        "instruction": "Confirm on the wire that the lowest negotiable version is TLSv1.2 or TLSv1.3.",
-        "command": "nmap --script ssl-enum-ciphers -p 1514,1515 <wazuh-manager>",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Lowest offered protocol is TLSv1.2 (or TLSv1.3) (secure) vs SSLv3/TLSv1.0/TLSv1.1 offered (insecure)",
-        "source": "Nmap ssl-enum-ciphers NSE script"
-      }
-    ],
-    "value_type": "enum",
-    "typical_values": [
-      "TLSv1.2",
-      "TLSv1.3",
-      "TLSv1.0"
-    ]
-  },
-  {
-    "option_name": "server_certificate_validated",
-    "option_description": "Whether the ingest endpoint presents and the peer validates an operator-supplied certificate rather than accepting bundled demo/default certificates (Splunk replaced SplunkServerDefaultCert; Wazuh ssl_verify_host=yes with ssl_agent_ca).",
-    "security_impact": "An OR-trigger for the exposure \"Cleartext / weak-TLS ingest transport\" — fires when server_certificate_validated is false (default/demo cert or no validation), enabling on-path masquerade despite a TLS wrapper.",
-    "how_to_obtain": [
-      {
-        "type": "command",
-        "instruction": "Connect to the ingest port and inspect the presented certificate — confirm it is not the bundled demo cert.",
-        "command": "openssl s_client -connect <indexer>:9997 -tls1_2",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "TLS handshake completes with the operator's certificate (secure) vs presenting the SplunkServerDefaultCert demo cert (insecure)",
-        "source": "RFC 5425 TLS Transport Mapping for Syslog"
-      },
-      {
-        "type": "config_file",
-        "instruction": "On Wazuh, confirm certificate verification of the peer is mandatory.",
-        "command": "grep -E 'ssl_agent_ca|ssl_verify_host|ssl_manager_cert' /var/ossec/etc/ossec.conf",
-        "file_path": "ossec.conf",
-        "navigation": null,
-        "expected_output": "<ssl_agent_ca> set and <ssl_verify_host>yes</ssl_verify_host> (secure: peer cert validated against CA + CN/IP check) vs no CA / ssl_verify_host=no (insecure)",
-        "source": "Wazuh auth (authd) ossec.conf reference"
       }
     ],
     "value_type": "boolean",
@@ -950,33 +829,26 @@
     ]
   },
   {
-    "option_name": "encrypted_at_rest",
-    "option_description": "Whether the index store volumes / object store are encrypted at rest (AES-256 or cloud-managed KMS keys) so disk/snapshot theft does not disclose the indexed credentials, PII, and sensitive payloads (NIST SP 800-92; OWASP Cryptographic Storage).",
-    "security_impact": "An OR-trigger for the exposure \"Unmasked secrets/PII in the index; coverage and retention gaps\" — fires when encrypted_at_rest is false (indexes on unencrypted volumes).",
+    "option_name": "holding.general.encryption_at_rest",
     "how_to_obtain": [
-      {
-        "type": "process_audit",
-        "instruction": "Confirm the index storage volumes / object store use at-rest encryption with managed keys (KMS/HSM) separate from the data.",
-        "command": null,
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Evidence that the index storage volumes / object store use at-rest encryption with managed keys (KMS/HSM) separate from data; NIST 800-92 notes logs may capture sensitive information and require confidentiality protection",
-        "source": "NIST SP 800-92 Guide to Computer Security Log Management; OWASP Cryptographic Storage Cheat Sheet"
-      },
       {
         "type": "command",
         "instruction": "On a Linux SIEM host, check whether the index volume is on an encrypted block device.",
         "command": "lsblk -o NAME,TYPE,MOUNTPOINT,FSTYPE; cryptsetup status <index-volume>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Index mount sits on a LUKS/crypt device or cloud-encrypted volume (secure) vs plain unencrypted volume (insecure)",
+        "expected_output": "The index mount sits on a LUKS/crypt device: Storage level (disk, TDE, SSE) for each copy in the index. A plain unencrypted volume: None for those copies.",
         "source": "general-knowledge"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "Index on cloud volumes or an object store: confirm the volumes or the store use at-rest encryption with managed keys (KMS or HSM).",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Encrypted volumes or store: Storage level (disk, TDE, SSE) for the copies in the index; the keys kept in a KMS or HSM apart from the data answer Key location as Separate (KMS, HSM or the application). Unencrypted: None.",
+        "source": "NIST SP 800-92 Guide to Computer Security Log Management; OWASP Cryptographic Storage Cheat Sheet"
       }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      "true",
-      "false"
     ]
   }
 ]

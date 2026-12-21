@@ -1101,6 +1101,8 @@ The `kind` is gated against a per-type allowlist passed by the caller — the se
 
 `SUPERSEDED` is accepted on both (the Supersede orchestrator submits it) but hidden in the dialog. `WAIVED` is countermeasure-only; `COMPENSATING_CONTROL` / `RISK_ACCEPTED` are exposure-only.
 
+`SUPERSEDED` is refused on a held-data finding (`heldData = true`) with `VALIDATION_ERROR`, *A finding about held data cannot be superseded*; the generated `updateExposures` path is not guarded. See [Held-Data Evaluation → Superseding a held finding](./HELD_EVALUATION.md#superseding-a-held-finding).
+
 ### Apply semantics
 
 `_applyDisposition` derives the actor from the JWT `sub` claim (`ctx.user.sub`); an absent actor returns `VALIDATION_ERROR` as defence-in-depth (it should be impossible under `@authentication`). `reason` is required, non-empty after trim, and ≤2000 chars. A single `SET` writes all five disposition fields atomically:
@@ -1124,7 +1126,7 @@ Domain errors come back as `success: false` (not thrown). `DispositionErrorCode`
 | Code | Meaning |
 |------|---------|
 | `VALIDATION_ERROR` | Actor absent, id malformed, kind not pickable for the node type, or reason empty / over-length |
-| `EXPOSURE_NOT_FOUND` | No node matched the supplied id (reused for both Exposure and Countermeasure) |
+| `EXPOSURE_NOT_FOUND` | No node matched the supplied id (reused for both Exposure and Countermeasure), or, on Neo4j, the finding was deleted by a transaction whose lock the dispose waited on |
 | `DATABASE_ERROR` | The graph write failed for an infrastructure reason |
 
 ### Authz model

@@ -2,30 +2,6 @@
   "schema": {
     "type": "object",
     "properties": {
-      "encryption_in_transit_enabled": {
-        "type": "boolean",
-        "title": "Telemetry Egress Encrypted in Transit (TLS)",
-        "description": "Whether the monitoring agent encrypts its egress telemetry channel (logs/metrics/syslog) to the backend with TLS. Maps to the agent_to_backend_tls config surface: Fluentd <transport tls> present, Filebeat output hosts using https:// with ssl configured, rsyslog omfwd StreamDriver=gtls. When false the agent forwards over plaintext TCP/UDP, exposing telemetry payload and embedded backend credentials to passive sniffing and active MITM. Fires (is_false) on cleartext forwarding and stays silent on the TLS-enabled secure baseline.",
-        "default": false
-      },
-      "server_certificate_validated": {
-        "type": "boolean",
-        "title": "Backend TLS Certificate Validated",
-        "description": "Whether the agent validates the backend server's TLS certificate. Maps to the tls_verification_mode config surface: Filebeat ssl.verification_mode full (the default) / Fluentd <transport tls> insecure false. Disabling verification (verification_mode: none / insecure true) accepts any certificate, re-enabling MITM despite 'TLS on' — a control bypass of encryption_in_transit_enabled. Fires (is_false) when validation is disabled; silent on the secure baseline where verification is full.",
-        "default": false
-      },
-      "tls_min_version": {
-        "type": "string",
-        "enum": [
-          "SSLv3",
-          "TLS1.0",
-          "TLS1.1",
-          "TLS1.2",
-          "TLS1.3"
-        ],
-        "title": "Minimum Negotiated TLS Version",
-        "description": "Minimum negotiated TLS version on the agent's egress/endpoints (Filebeat ssl, Fluentd transport tls, Prometheus exporter-toolkit tls_server_config.min_version). Maps to the tls_min_version config surface. NIST SP 800-52r2 floor is TLS 1.2. Allowing TLS 1.0/1.1/SSLv3 exposes telemetry to known protocol-downgrade weaknesses even when encryption is nominally on. Positive condition on the insecure complement (in [TLS1.0, TLS1.1, SSLv3]) fires on a downgraded floor and stays silent on the TLS1.2/TLS1.3 secure baseline."
-      },
       "listening_endpoint_authenticated": {
         "type": "boolean",
         "title": "Listening Scrape/Forward Endpoint Authenticated",
@@ -54,11 +30,6 @@
         "title": "Anonymous Forwarder Sources Allowed",
         "description": "Whether the agent's forward receiver accepts telemetry from unauthenticated/anonymous sources (Fluentd allow_anonymous_source, which DEFAULTS true when no <security> block is present). When true, any network peer can push records into the pipeline with no client identity. Fires (is_true) when anonymous sources are permitted. Secure value: false.",
         "default": false
-      },
-      "mutual_tls_client_auth_enabled": {
-        "type": "boolean",
-        "title": "Mutual TLS Client Authentication Enabled",
-        "description": "Whether mutual TLS is in effect so the agent presents a client certificate the backend verifies against a truststore, authenticating the agent by certificate rather than (or in addition to) a shared secret (Fluentd client_cert_auth + ca_path; Filebeat ssl.certificate + ssl.key). Fires (is_false) when only server-side TLS is used with no client-cert auth. Secure value: true."
       },
       "backend_credential_storage_secure": {
         "type": "boolean",
@@ -174,15 +145,11 @@
       }
     },
     "required": [
-      "encryption_in_transit_enabled",
-      "server_certificate_validated",
-      "tls_min_version",
       "listening_endpoint_authenticated",
       "agent_endpoint_bound_loopback_or_internal",
       "metrics_endpoint_internet_reachable",
       "agent_to_backend_authentication_enabled",
       "anonymous_forwarder_source_allowed",
-      "mutual_tls_client_auth_enabled",
       "snmp_version_and_security_level",
       "snmp_default_community_string_in_use",
       "backend_credentials_stored_inline_plaintext",
@@ -245,15 +212,6 @@
                 "scope": "#/properties/embedded_http_endpoint_authenticated"
               }
             ]
-          },
-          {
-            "type": "HorizontalLayout",
-            "elements": [
-              {
-                "type": "Control",
-                "scope": "#/properties/mutual_tls_client_auth_enabled"
-              }
-            ]
           }
         ]
       },
@@ -285,24 +243,7 @@
             "elements": [
               {
                 "type": "Control",
-                "scope": "#/properties/encryption_in_transit_enabled"
-              },
-              {
-                "type": "Control",
-                "scope": "#/properties/server_certificate_validated"
-              }
-            ]
-          },
-          {
-            "type": "HorizontalLayout",
-            "elements": [
-              {
-                "type": "Control",
                 "scope": "#/properties/snmp_version_and_security_level"
-              },
-              {
-                "type": "Control",
-                "scope": "#/properties/tls_min_version"
               }
             ]
           }

@@ -3,6 +3,12 @@
     "name": "All Insecure",
     "description": "All attributes set to insecure values — maximum exposures should fire",
     "input": {
+      "encryption_in_transit": "none",
+      "min_version": "below_tls1_2",
+      "key_exchange": "classical_ephemeral",
+      "server_certificate": "not_validated",
+      "cipher_policy": "null_or_anonymous_accepted",
+      "mutual_tls": "required",
       "exporter_endpoint_authenticated": false,
       "exporter_endpoint_network_restricted": false,
       "metric_labels_free_of_sensitive_data": false,
@@ -12,19 +18,14 @@
       "scrape_body_size_limit_set": false,
       "scrape_config_edit_restricted": false,
       "service_discovery_source_trusted": false,
-      "proxying_exporter_target_allowlisted": false,
-      "scrape_scheme_https": false,
-      "encryption_in_transit_enabled": false,
-      "tls_min_version": "SSLv3",
-      "scrape_target_tls_certificate_verified": false
+      "proxying_exporter_target_allowlisted": false
     },
     "expectedExposures": [
-      "Plaintext scrape transport",
+      "Cleartext connection",
       "Cardinality bomb / TSDB resource exhaustion",
-      "/metrics not network-restricted to the monitoring segment",
       "SSRF via editable scrape config / service discovery",
+      "/metrics not network-restricted to the monitoring segment",
       "Unauthenticated /metrics endpoint exposure",
-      "Unverified target TLS (insecure_skip_verify / MITM)",
       "Sensitive data leaked in metric labels"
     ]
   },
@@ -42,16 +43,55 @@
       "scrape_config_edit_restricted": true,
       "service_discovery_source_trusted": true,
       "proxying_exporter_target_allowlisted": true,
-      "scrape_scheme_https": true,
-      "encryption_in_transit_enabled": true,
-      "tls_min_version": "TLS1.2",
-      "scrape_target_tls_certificate_verified": true
+      "encryption_in_transit": "required",
+      "min_version": "tls1_3",
+      "key_exchange": "post_quantum",
+      "server_certificate": "trusted_ca",
+      "mutual_tls": "required"
     },
     "expectedExposures": []
   },
   {
     "name": "Mixed Typical",
     "description": "Typical deployment: secure booleans, weak enum choices",
+    "input": {
+      "encryption_in_transit": "none",
+      "min_version": "below_tls1_2",
+      "key_exchange": "classical_ephemeral",
+      "server_certificate": "not_validated",
+      "cipher_policy": "null_or_anonymous_accepted",
+      "mutual_tls": "required",
+      "exporter_endpoint_authenticated": true,
+      "exporter_endpoint_network_restricted": true,
+      "metric_labels_free_of_sensitive_data": true,
+      "sensitive_data_masking_enabled": true,
+      "data_minimization_enforced": true,
+      "scrape_sample_and_label_limits_set": true,
+      "scrape_body_size_limit_set": true,
+      "scrape_config_edit_restricted": true,
+      "service_discovery_source_trusted": true,
+      "proxying_exporter_target_allowlisted": true
+    },
+    "expectedExposures": [
+      "Cleartext connection"
+    ]
+  },
+  {
+    "name": "Minimal Input",
+    "description": "Empty input — tests default value handling",
+    "input": {},
+    "expectedExposures": [
+      "Cardinality bomb / TSDB resource exhaustion",
+      "SSRF via editable scrape config / service discovery",
+      "/metrics not network-restricted to the monitoring segment",
+      "Unauthenticated /metrics endpoint exposure",
+      "Sensitive data leaked in metric labels",
+      "Connection answers not recorded"
+    ]
+  },
+  {
+    "name": "Block: All answered, strong",
+    "description": "Every connection answer that counts is given and strong: nothing fires.",
     "input": {
       "exporter_endpoint_authenticated": true,
       "exporter_endpoint_network_restricted": true,
@@ -63,27 +103,424 @@
       "scrape_config_edit_restricted": true,
       "service_discovery_source_trusted": true,
       "proxying_exporter_target_allowlisted": true,
-      "scrape_scheme_https": true,
-      "encryption_in_transit_enabled": true,
-      "tls_min_version": "SSLv3",
-      "scrape_target_tls_certificate_verified": true
+      "encryption_in_transit": "required",
+      "min_version": "tls1_3",
+      "key_exchange": "post_quantum",
+      "server_certificate": "trusted_ca",
+      "mutual_tls": "required",
+      "hsts": "one_year_or_more"
+    },
+    "expectedExposures": []
+  },
+  {
+    "name": "Block: Nothing answered",
+    "description": "An empty block is not assessed: one low finding naming the lead question.",
+    "input": {
+      "exporter_endpoint_authenticated": true,
+      "exporter_endpoint_network_restricted": true,
+      "metric_labels_free_of_sensitive_data": true,
+      "sensitive_data_masking_enabled": true,
+      "data_minimization_enforced": true,
+      "scrape_sample_and_label_limits_set": true,
+      "scrape_body_size_limit_set": true,
+      "scrape_config_edit_restricted": true,
+      "service_discovery_source_trusted": true,
+      "proxying_exporter_target_allowlisted": true
     },
     "expectedExposures": [
-      "Plaintext scrape transport"
+      "Connection answers not recorded"
     ]
   },
   {
-    "name": "Minimal Input",
-    "description": "Empty input — tests default value handling",
-    "input": {},
+    "name": "Block: Encryption unknown",
+    "description": "Unknown counts as not recorded.",
+    "input": {
+      "exporter_endpoint_authenticated": true,
+      "exporter_endpoint_network_restricted": true,
+      "metric_labels_free_of_sensitive_data": true,
+      "sensitive_data_masking_enabled": true,
+      "data_minimization_enforced": true,
+      "scrape_sample_and_label_limits_set": true,
+      "scrape_body_size_limit_set": true,
+      "scrape_config_edit_restricted": true,
+      "service_discovery_source_trusted": true,
+      "proxying_exporter_target_allowlisted": true,
+      "encryption_in_transit": "unknown"
+    },
     "expectedExposures": [
-      "Plaintext scrape transport",
-      "Cardinality bomb / TSDB resource exhaustion",
-      "/metrics not network-restricted to the monitoring segment",
-      "SSRF via editable scrape config / service discovery",
-      "Unauthenticated /metrics endpoint exposure",
-      "Unverified target TLS (insecure_skip_verify / MITM)",
-      "Sensitive data leaked in metric labels"
+      "Connection answers not recorded"
     ]
+  },
+  {
+    "name": "Block: Cleartext, follow-ups left behind",
+    "description": "Encryption none: only the cleartext finding, whatever the hidden follow-ups still store.",
+    "input": {
+      "exporter_endpoint_authenticated": true,
+      "exporter_endpoint_network_restricted": true,
+      "metric_labels_free_of_sensitive_data": true,
+      "sensitive_data_masking_enabled": true,
+      "data_minimization_enforced": true,
+      "scrape_sample_and_label_limits_set": true,
+      "scrape_body_size_limit_set": true,
+      "scrape_config_edit_restricted": true,
+      "service_discovery_source_trusted": true,
+      "proxying_exporter_target_allowlisted": true,
+      "encryption_in_transit": "none",
+      "min_version": "below_tls1_2",
+      "key_exchange": "classical_static",
+      "server_certificate": "not_validated",
+      "cipher_policy": "null_or_anonymous_accepted",
+      "mutual_tls": "no",
+      "hsts": "none"
+    },
+    "expectedExposures": [
+      "Cleartext connection"
+    ]
+  },
+  {
+    "name": "Block: Optional, otherwise strong",
+    "description": "Plaintext still accepted: the other answers are judged and are strong.",
+    "input": {
+      "exporter_endpoint_authenticated": true,
+      "exporter_endpoint_network_restricted": true,
+      "metric_labels_free_of_sensitive_data": true,
+      "sensitive_data_masking_enabled": true,
+      "data_minimization_enforced": true,
+      "scrape_sample_and_label_limits_set": true,
+      "scrape_body_size_limit_set": true,
+      "scrape_config_edit_restricted": true,
+      "service_discovery_source_trusted": true,
+      "proxying_exporter_target_allowlisted": true,
+      "encryption_in_transit": "optional",
+      "min_version": "tls1_3",
+      "key_exchange": "classical_ephemeral",
+      "server_certificate": "trusted_ca",
+      "mutual_tls": "required",
+      "hsts": "one_year_or_more"
+    },
+    "expectedExposures": [
+      "Encryption can be avoided"
+    ]
+  },
+  {
+    "name": "Block: TLS 1.3, weak ciphers left behind",
+    "description": "TLS 1.3 hides the ciphers question; a weak answer it left behind is not judged.",
+    "input": {
+      "exporter_endpoint_authenticated": true,
+      "exporter_endpoint_network_restricted": true,
+      "metric_labels_free_of_sensitive_data": true,
+      "sensitive_data_masking_enabled": true,
+      "data_minimization_enforced": true,
+      "scrape_sample_and_label_limits_set": true,
+      "scrape_body_size_limit_set": true,
+      "scrape_config_edit_restricted": true,
+      "service_discovery_source_trusted": true,
+      "proxying_exporter_target_allowlisted": true,
+      "encryption_in_transit": "required",
+      "min_version": "tls1_3",
+      "key_exchange": "classical_ephemeral",
+      "server_certificate": "trusted_ca",
+      "cipher_policy": "weak_accepted",
+      "mutual_tls": "required",
+      "hsts": "one_year_or_more"
+    },
+    "expectedExposures": []
+  },
+  {
+    "name": "Block: TLS 1.2, weak ciphers",
+    "description": "Below TLS 1.3 the ciphers are judged.",
+    "input": {
+      "exporter_endpoint_authenticated": true,
+      "exporter_endpoint_network_restricted": true,
+      "metric_labels_free_of_sensitive_data": true,
+      "sensitive_data_masking_enabled": true,
+      "data_minimization_enforced": true,
+      "scrape_sample_and_label_limits_set": true,
+      "scrape_body_size_limit_set": true,
+      "scrape_config_edit_restricted": true,
+      "service_discovery_source_trusted": true,
+      "proxying_exporter_target_allowlisted": true,
+      "encryption_in_transit": "required",
+      "min_version": "tls1_2",
+      "key_exchange": "classical_ephemeral",
+      "server_certificate": "trusted_ca",
+      "cipher_policy": "weak_accepted",
+      "mutual_tls": "required",
+      "hsts": "one_year_or_more"
+    },
+    "expectedExposures": [
+      "Weak protocol or cipher"
+    ]
+  },
+  {
+    "name": "Block: TLS 1.2, null or anonymous ciphers",
+    "description": "Cipher suites without encryption or authentication raise their own finding, not a weak cipher.",
+    "input": {
+      "exporter_endpoint_authenticated": true,
+      "exporter_endpoint_network_restricted": true,
+      "metric_labels_free_of_sensitive_data": true,
+      "sensitive_data_masking_enabled": true,
+      "data_minimization_enforced": true,
+      "scrape_sample_and_label_limits_set": true,
+      "scrape_body_size_limit_set": true,
+      "scrape_config_edit_restricted": true,
+      "service_discovery_source_trusted": true,
+      "proxying_exporter_target_allowlisted": true,
+      "encryption_in_transit": "required",
+      "min_version": "tls1_2",
+      "key_exchange": "classical_ephemeral",
+      "server_certificate": "trusted_ca",
+      "cipher_policy": "null_or_anonymous_accepted",
+      "mutual_tls": "required",
+      "hsts": "one_year_or_more"
+    },
+    "expectedExposures": [
+      "Null or anonymous ciphers accepted"
+    ]
+  },
+  {
+    "name": "Block: Post-quantum beside below TLS 1.2",
+    "description": "A contradiction among shown answers: the weaker one, the version, is judged.",
+    "input": {
+      "exporter_endpoint_authenticated": true,
+      "exporter_endpoint_network_restricted": true,
+      "metric_labels_free_of_sensitive_data": true,
+      "sensitive_data_masking_enabled": true,
+      "data_minimization_enforced": true,
+      "scrape_sample_and_label_limits_set": true,
+      "scrape_body_size_limit_set": true,
+      "scrape_config_edit_restricted": true,
+      "service_discovery_source_trusted": true,
+      "proxying_exporter_target_allowlisted": true,
+      "encryption_in_transit": "required",
+      "min_version": "below_tls1_2",
+      "key_exchange": "post_quantum",
+      "server_certificate": "trusted_ca",
+      "cipher_policy": "strong_only",
+      "mutual_tls": "required",
+      "hsts": "one_year_or_more"
+    },
+    "expectedExposures": [
+      "Weak protocol or cipher"
+    ]
+  },
+  {
+    "name": "Block: Static RSA beside TLS 1.3",
+    "description": "A contradiction among shown answers: the weaker one, the key exchange, is judged.",
+    "input": {
+      "exporter_endpoint_authenticated": true,
+      "exporter_endpoint_network_restricted": true,
+      "metric_labels_free_of_sensitive_data": true,
+      "sensitive_data_masking_enabled": true,
+      "data_minimization_enforced": true,
+      "scrape_sample_and_label_limits_set": true,
+      "scrape_body_size_limit_set": true,
+      "scrape_config_edit_restricted": true,
+      "service_discovery_source_trusted": true,
+      "proxying_exporter_target_allowlisted": true,
+      "encryption_in_transit": "required",
+      "min_version": "tls1_3",
+      "key_exchange": "classical_static",
+      "server_certificate": "trusted_ca",
+      "mutual_tls": "required",
+      "hsts": "one_year_or_more"
+    },
+    "expectedExposures": [
+      "No forward secrecy"
+    ]
+  },
+  {
+    "name": "Block: Post-quantum alone",
+    "description": "Post-quantum with the version unanswered: the version is not missing, and the ciphers are not asked until a version is.",
+    "input": {
+      "exporter_endpoint_authenticated": true,
+      "exporter_endpoint_network_restricted": true,
+      "metric_labels_free_of_sensitive_data": true,
+      "sensitive_data_masking_enabled": true,
+      "data_minimization_enforced": true,
+      "scrape_sample_and_label_limits_set": true,
+      "scrape_body_size_limit_set": true,
+      "scrape_config_edit_restricted": true,
+      "service_discovery_source_trusted": true,
+      "proxying_exporter_target_allowlisted": true,
+      "encryption_in_transit": "required",
+      "key_exchange": "post_quantum",
+      "server_certificate": "trusted_ca",
+      "mutual_tls": "required",
+      "hsts": "one_year_or_more"
+    },
+    "expectedExposures": []
+  },
+  {
+    "name": "Block: Post-quantum over another current protocol, weak ciphers",
+    "description": "SSH 2 or IKEv2 with a post-quantum key exchange can still accept weak ciphers: they are asked and judged.",
+    "input": {
+      "exporter_endpoint_authenticated": true,
+      "exporter_endpoint_network_restricted": true,
+      "metric_labels_free_of_sensitive_data": true,
+      "sensitive_data_masking_enabled": true,
+      "data_minimization_enforced": true,
+      "scrape_sample_and_label_limits_set": true,
+      "scrape_body_size_limit_set": true,
+      "scrape_config_edit_restricted": true,
+      "service_discovery_source_trusted": true,
+      "proxying_exporter_target_allowlisted": true,
+      "encryption_in_transit": "required",
+      "min_version": "other_current",
+      "key_exchange": "post_quantum",
+      "server_certificate": "pinned",
+      "cipher_policy": "weak_accepted",
+      "mutual_tls": "required",
+      "hsts": "one_year_or_more"
+    },
+    "expectedExposures": [
+      "Weak protocol or cipher"
+    ]
+  },
+  {
+    "name": "Block: Post-quantum, version unknown",
+    "description": "With post-quantum an unknown version is not missing, and the ciphers count only for a known version.",
+    "input": {
+      "exporter_endpoint_authenticated": true,
+      "exporter_endpoint_network_restricted": true,
+      "metric_labels_free_of_sensitive_data": true,
+      "sensitive_data_masking_enabled": true,
+      "data_minimization_enforced": true,
+      "scrape_sample_and_label_limits_set": true,
+      "scrape_body_size_limit_set": true,
+      "scrape_config_edit_restricted": true,
+      "service_discovery_source_trusted": true,
+      "proxying_exporter_target_allowlisted": true,
+      "encryption_in_transit": "required",
+      "min_version": "unknown",
+      "key_exchange": "post_quantum",
+      "server_certificate": "trusted_ca",
+      "mutual_tls": "required",
+      "hsts": "one_year_or_more"
+    },
+    "expectedExposures": []
+  },
+  {
+    "name": "Block: Classical, version unknown",
+    "description": "An unknown version is named as missing; the ciphers count only once the version is known.",
+    "input": {
+      "exporter_endpoint_authenticated": true,
+      "exporter_endpoint_network_restricted": true,
+      "metric_labels_free_of_sensitive_data": true,
+      "sensitive_data_masking_enabled": true,
+      "data_minimization_enforced": true,
+      "scrape_sample_and_label_limits_set": true,
+      "scrape_body_size_limit_set": true,
+      "scrape_config_edit_restricted": true,
+      "service_discovery_source_trusted": true,
+      "proxying_exporter_target_allowlisted": true,
+      "encryption_in_transit": "required",
+      "min_version": "unknown",
+      "key_exchange": "classical_ephemeral",
+      "server_certificate": "trusted_ca",
+      "mutual_tls": "required",
+      "hsts": "one_year_or_more"
+    },
+    "expectedExposures": [
+      "Connection answers not recorded"
+    ]
+  },
+  {
+    "name": "Block: Required, only the certificate answered",
+    "description": "One low finding names every missing question that counts, in the block's order; the ciphers wait for the version.",
+    "input": {
+      "exporter_endpoint_authenticated": true,
+      "exporter_endpoint_network_restricted": true,
+      "metric_labels_free_of_sensitive_data": true,
+      "sensitive_data_masking_enabled": true,
+      "data_minimization_enforced": true,
+      "scrape_sample_and_label_limits_set": true,
+      "scrape_body_size_limit_set": true,
+      "scrape_config_edit_restricted": true,
+      "service_discovery_source_trusted": true,
+      "proxying_exporter_target_allowlisted": true,
+      "encryption_in_transit": "required",
+      "server_certificate": "trusted_ca",
+      "mutual_tls": "required",
+      "hsts": "one_year_or_more"
+    },
+    "expectedExposures": [
+      "Connection answers not recorded"
+    ]
+  },
+  {
+    "name": "Block: Version unknown",
+    "description": "Unknown counts as not recorded for a follow-up too.",
+    "input": {
+      "exporter_endpoint_authenticated": true,
+      "exporter_endpoint_network_restricted": true,
+      "metric_labels_free_of_sensitive_data": true,
+      "sensitive_data_masking_enabled": true,
+      "data_minimization_enforced": true,
+      "scrape_sample_and_label_limits_set": true,
+      "scrape_body_size_limit_set": true,
+      "scrape_config_edit_restricted": true,
+      "service_discovery_source_trusted": true,
+      "proxying_exporter_target_allowlisted": true,
+      "encryption_in_transit": "required",
+      "min_version": "unknown",
+      "key_exchange": "classical_ephemeral",
+      "server_certificate": "trusted_ca",
+      "cipher_policy": "strong_only",
+      "mutual_tls": "required",
+      "hsts": "one_year_or_more"
+    },
+    "expectedExposures": [
+      "Connection answers not recorded"
+    ]
+  },
+  {
+    "name": "Block: Server not validated",
+    "description": "The server is not authenticated.",
+    "input": {
+      "exporter_endpoint_authenticated": true,
+      "exporter_endpoint_network_restricted": true,
+      "metric_labels_free_of_sensitive_data": true,
+      "sensitive_data_masking_enabled": true,
+      "data_minimization_enforced": true,
+      "scrape_sample_and_label_limits_set": true,
+      "scrape_body_size_limit_set": true,
+      "scrape_config_edit_restricted": true,
+      "service_discovery_source_trusted": true,
+      "proxying_exporter_target_allowlisted": true,
+      "encryption_in_transit": "required",
+      "min_version": "tls1_2",
+      "key_exchange": "classical_ephemeral",
+      "server_certificate": "not_validated",
+      "cipher_policy": "strong_only",
+      "mutual_tls": "required",
+      "hsts": "one_year_or_more"
+    },
+    "expectedExposures": [
+      "Server not authenticated"
+    ]
+  },
+  {
+    "name": "Block: Mutual TLS no, information only",
+    "description": "Without caller authentication, No and an empty answer raise nothing.",
+    "input": {
+      "exporter_endpoint_authenticated": true,
+      "exporter_endpoint_network_restricted": true,
+      "metric_labels_free_of_sensitive_data": true,
+      "sensitive_data_masking_enabled": true,
+      "data_minimization_enforced": true,
+      "scrape_sample_and_label_limits_set": true,
+      "scrape_body_size_limit_set": true,
+      "scrape_config_edit_restricted": true,
+      "service_discovery_source_trusted": true,
+      "proxying_exporter_target_allowlisted": true,
+      "encryption_in_transit": "required",
+      "min_version": "tls1_3",
+      "key_exchange": "classical_ephemeral",
+      "server_certificate": "trusted_ca",
+      "mutual_tls": "no",
+      "hsts": "one_year_or_more"
+    },
+    "expectedExposures": []
   }
 ]

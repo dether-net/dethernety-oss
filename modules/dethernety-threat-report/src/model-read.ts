@@ -60,6 +60,12 @@ export interface LedgerFinding {
   dispositionedBy: string | null;
   dispositionedAt: string | null;
   dispositionStale: boolean | null;
+  /** True on a finding about data its element holds, which the platform marks `heldData`; absent on any other.
+   *  Absent before 2.7.0, read as not held. */
+  heldData?: true;
+  /** On a held finding only: the data items it is about (AFFECTS_DATA) that its element handles, each once, in id
+   *  order, named as the model names them. Absent before 2.7.0. */
+  about?: { id: string; name: string }[];
 }
 
 /** A control supporting an element — shown as muted "controls present" context,
@@ -217,16 +223,21 @@ const LEDGER_LABELS = ['SecurityBoundary', 'Component', 'Data', 'DataFlow'] as c
 //
 // So: `collect(DISTINCT CASE WHEN … IS NULL THEN NULL ELSE [scalars…] END)`, then index the tuple. The tuple is the
 // dedupe key, which is why `toString()` is applied inside the collect.
+//
+// A held finding's data items (AFFECTS_DATA) are collected per finding first, keyed by the element and the finding, so
+// a duplicate HAS_EXPOSURE edge still makes one row per finding; the id list then rides in the tuple, never as a key.
 const ledgerBranch = (label: (typeof LEDGER_LABELS)[number]) => `${elementHead(label)}
     WITH DISTINCT el
     OPTIONAL MATCH (el)-[:HAS_EXPOSURE]->(ex:Exposure)
+    OPTIONAL MATCH (ex)-[:AFFECTS_DATA]->(ad:Data)
+    WITH el, ex, collect(DISTINCT ad.id) AS aboutIds
     WITH el,
       collect(DISTINCT CASE WHEN ex IS NULL THEN NULL ELSE
         [ex.id, ex.name, ex.score, ex.attackVector, ex.description, ex.type,
          ex.category, ex.references, ex.mitigationSuggestions,
          ex.detectionMethods, ex.tags, ex.createdBy, ex.authoredBy,
          ex.dispositionKind, ex.dispositionReason, ex.dispositionedBy,
-         toString(ex.dispositionedAt), ex.dispositionStale] END) AS exs
+         toString(ex.dispositionedAt), ex.dispositionStale, ex.heldData, aboutIds] END) AS exs
     RETURN el.id AS id, el.name AS name, '${label}' AS type, exs`;
 
 const ledgerControlsBranch = (label: (typeof LEDGER_LABELS)[number]) => `${elementHead(label)}
@@ -238,18 +249,21 @@ const ledgerControlsBranch = (label: (typeof LEDGER_LABELS)[number]) => `${eleme
     RETURN el.id AS id, '${label}' AS type, ctrls`;
 
 // The staleness signals of each element: its exposures with their disposition, each exposure's score and category
-// (the band and the set-apart rule read them; scalars, joined in TS), and the Data it handles. `handled` is a list of
-// strings carried into the exposure collects, as `exposureSigs` was carried into `handled` before; should an engine
-// fail to merge on it (trap 2 above), an element only comes back as several rows, and the signatures are Sets.
+// (the band and the set-apart rule read them; scalars, joined in TS), the Data it handles, and each held finding with
+// each data item it is about that the element handles, the items the report names. `handled` is a list of strings carried into the exposure collects, as `exposureSigs` was
+// carried into `handled` before; should an engine fail to merge on it (trap 2 above), an element only comes back as
+// several rows, and the signatures are Sets. The data items add rows, which every DISTINCT collect folds away.
 const elementSigsBranch = (label: (typeof LEDGER_LABELS)[number]) => `${elementHead(label)}
     WITH DISTINCT el
     OPTIONAL MATCH (el)-[:HANDLES]->(hd:Data)
     WITH el, collect(DISTINCT hd.id) AS handled
     OPTIONAL MATCH (el)-[:HAS_EXPOSURE]->(ex:Exposure)
+    OPTIONAL MATCH (ex)-[:AFFECTS_DATA]->(ad:Data)
     WITH el, handled,
       collect(DISTINCT ex.id + '|' + coalesce(ex.dispositionKind, '') + '|' + coalesce(toString(ex.dispositionStale), '')) AS exposureSigs,
-      collect(DISTINCT CASE WHEN ex IS NULL THEN NULL ELSE [ex.id, ex.score, ex.category] END) AS exposureScores
-    RETURN el.id AS id, exposureSigs, exposureScores, handled`;
+      collect(DISTINCT CASE WHEN ex IS NULL THEN NULL ELSE [ex.id, ex.score, ex.category] END) AS exposureScores,
+      collect(DISTINCT CASE WHEN ex.heldData = true AND ad.id IN handled THEN ex.id + '|' + ad.id END) AS heldSigs
+    RETURN el.id AS id, exposureSigs, exposureScores, handled, heldSigs`;
 
 /** Every read of the report besides the shared model read. Each takes the ids the shared read returned. */
 export const REPORT_READS = {
@@ -477,6 +491,8 @@ export interface StructureSigs {
   componentTypeSigs: string[];
   flowClassSigs: string[];
   representsSigs: string[];
+  /** Each held finding with each data item it is about, `exposureId|dataId`. */
+  heldSigs: string[];
 }
 
 /**
@@ -489,8 +505,10 @@ export function structureSigs(rows: GraphRows, reads: StructureReads): Structure
   const exposureSigs = new Set<string>();
   const exposureScoreSigs = new Set<string>();
   const handlesSigs = new Set<string>();
+  const heldSigs = new Set<string>();
   for (const r of reads.elementSigs) {
     for (const s of textList(r.exposureSigs)) exposureSigs.add(s);
+    for (const s of textList(r.heldSigs)) heldSigs.add(s);
     for (const t of tuples(r.exposureScores)) {
       if (typeof t[0] === 'string') exposureScoreSigs.add(`${t[0]}|${cypherText(t[1])}|${cypherText(t[2])}`);
     }
@@ -597,6 +615,7 @@ export function structureSigs(rows: GraphRows, reads: StructureReads): Structure
     componentTypeSigs: [...componentTypeSigs],
     flowClassSigs: [...flowClassSigs],
     representsSigs: [...representsSigs],
+    heldSigs: [...heldSigs],
   };
 }
 
@@ -644,6 +663,9 @@ export function fingerprintOf(s: StructureSigs): string {
     ...(s.componentTypeSigs.length ? { ty: [...s.componentTypeSigs].sort() } : {}),
     ...(s.flowClassSigs.length ? { fc: [...s.flowClassSigs].sort() } : {}),
     ...(s.representsSigs.length ? { rm: [...s.representsSigs].sort() } : {}),
+    // Since 2.7.0, only when the model has any: each held finding with each data item it is about, which the platform
+    // re-evaluates under the same finding id, and which the report names.
+    ...(s.heldSigs.length ? { hd: [...s.heldSigs].sort() } : {}),
   });
   return createHash('sha256').update(digestInput).digest('hex').slice(0, 16);
 }
@@ -667,17 +689,34 @@ export function structureOf(rows: GraphRows, reads: StructureReads): Structure {
 const LEDGER_ORDER: Record<LedgerElementType, number> = { SecurityBoundary: 0, Component: 1, Data: 2, DataFlow: 3 };
 
 /** The residual-risk ledger, from the ledger reads' tuples (findings, and controls joined by element), ordered by
- *  element type and then by id; each element's findings and controls by id. */
-export function ledgerOf(rows: Row[], controlRows: Row[]): LedgerElement[] {
+ *  element type and then by id; each element's findings and controls by id. A held finding is joined to the data
+ *  items it is about that its element handles, by the Data read's rows (`id`, `name`, `handledBy`). */
+export function ledgerOf(rows: Row[], controlRows: Row[], dataRows: Row[] = []): LedgerElement[] {
   const ctrlsOf = new Map<string, unknown[][]>();
   for (const r of controlRows) {
     if (typeof r.id !== 'string') continue;
     const key = `${String(r.type)}:${r.id}`;
     ctrlsOf.set(key, [...(ctrlsOf.get(key) ?? []), ...tuples(r.ctrls)]);
   }
+  // Each data item's name and handlers, as read: every handler, the ones the model graph drops included.
+  const dataById = new Map<string, { name: string; handledBy: Set<string> }>();
+  for (const d of dataRows) {
+    if (typeof d.id !== 'string' || dataById.has(d.id)) continue;
+    dataById.set(d.id, { name: textOrNull(d.name) ?? '', handledBy: new Set(textList(d.handledBy)) });
+  }
+  // The held mark and the items of one finding: only a finding the platform marks heldData carries either.
+  const heldOf = (elementId: string, t: unknown[]): Pick<LedgerFinding, 'heldData' | 'about'> => {
+    if (t[18] !== true) return {};
+    const about = [...new Set(textList(t[19]))]
+      .filter((id) => dataById.get(id)?.handledBy.has(elementId))
+      .sort(codeUnitOrder)
+      .map((id) => ({ id, name: dataById.get(id)!.name }));
+    return { heldData: true, about };
+  };
   const out: LedgerElement[] = [];
   for (const el of rows) {
     if (typeof el.id !== 'string') continue;
+    const elementId = el.id;
     out.push({
       id: el.id,
       name: textOrNull(el.name) ?? '',
@@ -701,6 +740,7 @@ export function ledgerOf(rows: Row[], controlRows: Row[]): LedgerElement[] {
         dispositionedBy: t[15] ?? null,
         dispositionedAt: t[16] ?? null,
         dispositionStale: t[17] ?? null,
+        ...heldOf(elementId, t),
       })),
       supportingControls: [...(ctrlsOf.get(`${String(el.type)}:${el.id}`) ?? [])].sort(byTupleId).map((u: any[]) => ({
         id: u[0],

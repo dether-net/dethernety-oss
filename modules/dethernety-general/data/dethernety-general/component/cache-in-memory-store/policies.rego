@@ -34,48 +34,9 @@ exposures contains _unauthenticated_internet_exposed_instance_def if {
     count(unauthenticated_internet_exposed_instance) > 0
 }
 
-_cleartext_transport_interception_def := {
-    "name": "Cleartext transport interception",
-    "description": "With no tls-port (and the cleartext port open), session IDs and bearer tokens travel as plaintext RESP, readable by any on-path attacker; harvested tokens are then replayed to impersonate users. Weak/legacy TLS (TLSv1.0/1.1) is the downgradeable variant of the same exposure.",
-    "type": "misconfiguration",
-    "category": "",
-    "criticality": "high",
-    "score": 7.4,
-    "exploited_by": [
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1040",
-            "attributes": {}
-        }
-    ],
-    "attack_vector": "ADJACENT"
-}
-
-cleartext_transport_interception[_cleartext_transport_interception_def] if {
-    not input.flow_tls_encrypted
-    not input.tls_only_transport
-}
-
-cleartext_transport_interception[_cleartext_transport_interception_def] if {
-    input.weak_tls_versions_enabled == true
-}
-
-cleartext_transport_interception[_cleartext_transport_interception_def] if {
-    input.min_tls_version in ["TLSv1.0", "TLSv1.1"]
-}
-
-cleartext_transport_interception[_cleartext_transport_interception_def] if {
-    not input.cipher_suites_strong_only
-}
-
-exposures contains _cleartext_transport_interception_def if {
-    count(cleartext_transport_interception) > 0
-}
-
 _sensitive_transient_data_exposed_via_persistence_def := {
-    "name": "Sensitive transient data exposed via persistence",
-    "description": "RDB snapshots and AOF persist in-memory sessions and tokens to disk in cleartext \u2014 the cache has no built-in at-rest encryption. An unencrypted, broadly-readable dump.rdb/appendonly file leaks the very secrets the tier was meant to hold only transiently.",
+    "name": "Persistence files readable by every local user",
+    "description": "RDB snapshots and the append-only file write the cache's in-memory sessions and tokens to disk. When the persistence directory or its dump.rdb/appendonly files are readable by every local user or a broad group, any account on the host can copy the persisted secrets and replay them. Disk encryption does not stop this, because the files are read on the running host; the fix is the file mode: owner-only on the directory and the files.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
@@ -95,11 +56,6 @@ _sensitive_transient_data_exposed_via_persistence_def := {
         }
     ],
     "attack_vector": "LOCAL"
-}
-
-sensitive_transient_data_exposed_via_persistence[_sensitive_transient_data_exposed_via_persistence_def] if {
-    input.persistence_enabled == true
-    not input.encrypted_at_rest
 }
 
 sensitive_transient_data_exposed_via_persistence[_sensitive_transient_data_exposed_via_persistence_def] if {

@@ -1,0 +1,27 @@
+{
+  "prefix": "heldtest",
+  "linkContributions": [
+    {
+      "target": "dataItemHolder",
+      "label": "Test: copy state",
+      "properties": {
+        "dtx_heldtest_copy": {
+          "type": "string",
+          "title": "Test: how this copy is kept",
+          "oneOf": [
+            { "const": "clear", "title": "Test: in clear" },
+            { "const": "sealed", "title": "Test: sealed" },
+            { "const": "unknown", "title": "Test: not known" },
+            { "const": "not_stored", "title": "Test: not stored" }
+          ]
+        }
+      },
+      "columns": ["dtx_heldtest_copy"],
+      "shortLabels": { "dtx_heldtest_copy": { "clear": "Clear", "sealed": "Sealed", "unknown": "Not known", "not_stored": "Not stored" } },
+      "gapHolderTypes": ["STORE"],
+      "weakestFirst": { "dtx_heldtest_copy": ["clear", "unknown", "sealed", "not_stored"] },
+      "judged": ["dtx_heldtest_copy"],
+      "noFinding": { "dtx_heldtest_copy": ["not_stored"] }
+    }
+  ]
+}

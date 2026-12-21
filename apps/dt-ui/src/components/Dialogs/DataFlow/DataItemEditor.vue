@@ -12,12 +12,15 @@
     action: 'edit' | 'create'
     /** The item to edit; null to create one. */
     itemId: string | null
+    /** The dialog's tab to open on, when not its default. */
+    tab?: 'exposures'
   }
   type SnackBar = { show: boolean; message: string; color: string }
 
   // closed: how the dialog went, 'added' after an edit or a create, 'cancelled' when a create was not made.
   // open-holding: a holder's name in the item's holders list was followed; the dialog has gone, and the owner shows
-  // the holding in Data holdings (it is given only to an owner that says it can, by `holdingLinks`).
+  // the holding (in Data holdings, or on the holder's Data tab; it is given only to an owner that says it can, by
+  // `holdingLinks`).
   const props = withDefaults(defineProps<{ holdingLinks?: boolean }>(), { holdingLinks: false })
   const emit = defineEmits<{
     closed: [outcome: 'added' | 'cancelled']
@@ -97,6 +100,7 @@
     :key="current.token"
     :action="current.action"
     :holding-links="props.holdingLinks"
+    :initial-tab="current.tab"
     :show="true"
     @cancel-data="finish('cancelled')"
     @data-added="finish('added')"

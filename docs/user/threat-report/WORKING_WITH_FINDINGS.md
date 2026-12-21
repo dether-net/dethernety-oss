@@ -73,6 +73,8 @@ Each row in the open table has these columns:
 
 > **The band is a sort-aid, not a rating.** The report deliberately uses thin outlined chips, never solid stoplight blocks, and never rolls findings into a single overall risk number. The band orders findings for triage; it does not grade your model.
 
+**Findings about held data.** A finding about data its element holds names the data items it is about in a muted line under its name, for example "about Customer records and Orders" (from four items up, the rest are counted, as in "about A, B, C and 1 more"). Click the name to open its detail, which lists them all. Such a finding has no **Customize** action; **Affirm**, **Dispose**, **Add note** and **Issue** stay. See [Findings about held data](../MANAGING_FINDINGS.md#findings-about-held-data).
+
 ### Technique chips
 
 When a finding maps to one or more MITRE ATT&CK techniques, you'll see small monospace chips (such as `T1190`) beneath the finding name. Click any chip to open a dialog that resolves the technique ID to its ATT&CK name, tactics, and description.

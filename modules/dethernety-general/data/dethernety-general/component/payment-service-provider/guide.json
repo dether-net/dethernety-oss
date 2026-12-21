@@ -162,35 +162,14 @@
         "navigation": null,
         "expected_output": "Webhook route invokes signature verification with the whsec_ endpoint secret (secure) vs no verification call present (insecure).",
         "source": "Stripe — Receive Stripe events in your webhook endpoint"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
-    ]
-  },
-  {
-    "option_name": "webhook_endpoint_https_only",
-    "option_description": "Whether the webhook endpoint is served over HTTPS/TLS only (https:// URL), rejecting plaintext http:// delivery.",
-    "security_impact": "One of the OR-triggers for \"Forged or unverified webhook events\" (T1190) — fires when false (plaintext http:// endpoint), so forged/tampered events can be injected over cleartext and signature material observed in transit.",
-    "how_to_obtain": [
-      {
-        "type": "gui",
-        "instruction": "Open the registered webhook endpoint in the Stripe Dashboard and confirm the configured URL is https://.",
-        "command": null,
-        "file_path": null,
-        "navigation": "Stripe Dashboard > Developers > Webhooks",
-        "expected_output": "Configured webhook URL is https:// (secure) vs http:// (insecure).",
-        "source": "Stripe — Integration security guide (webhooks must use TLS)"
       },
       {
-        "type": "network_test",
-        "instruction": "Probe the webhook endpoint over plaintext HTTP to confirm it does not accept cleartext delivery.",
-        "command": "curl -sv http://<webhook-host>/<webhook-path> -o /dev/null",
+        "type": "what_counts",
+        "instruction": "Draw the provider's webhook callback as its own flow, from the payment provider to the endpoint that receives it. Whether the callback is carried over HTTPS only is answered on that flow, not here; a valid signature is what makes a forged event fail.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Plaintext HTTP is refused or redirected to HTTPS (secure) vs the endpoint accepting POSTs over http:// (insecure).",
+        "expected_output": null,
         "source": "general-knowledge"
       }
     ],
@@ -258,7 +237,7 @@
     "how_to_obtain": [
       {
         "type": "gui",
-        "instruction": "Confirm in the Stripe Dashboard that the endpoint URL is HTTPS and review that the handler design deduplicates on event.id given Stripe's automatic retries.",
+        "instruction": "In the Stripe Dashboard (the callback's transport is answered on its own flow), review that the handler design deduplicates on event.id given Stripe's automatic retries.",
         "command": null,
         "file_path": null,
         "navigation": "Stripe Dashboard > Developers > Webhooks",
@@ -305,7 +284,7 @@
   {
     "option_name": "raw_pan_not_stored",
     "option_description": "Whether full PAN (and CVV/track data) is never persisted at rest — only non-sensitive Stripe-returned data (last4, brand, expiry) is stored.",
-    "security_impact": "One of the OR-triggers for \"Cardholder data exposure / PCI scope creep\" (T1005) — fires when false (full card data stored at rest), violating PCI DSS Req 3.4 and creating a breach target.",
+    "security_impact": "One of the OR-triggers for \"Cardholder data exposure / PCI scope creep\" (T1005) — fires when false (full card data stored at rest). Sensitive authentication data must not be kept after authorisation even encrypted, and a stored full PAN brings the store into PCI scope and creates a breach target. Whether a stored copy is encrypted is judged per data item, on its Encryption at rest answer.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -314,7 +293,7 @@
         "file_path": null,
         "navigation": null,
         "expected_output": "Data inventory shows only tokens + last4/brand/exp stored, with documented retention/residency controls (secure).",
-        "source": "PCI DSS v4.0 Requirement 3 — Protect Stored Account Data (corpus)"
+        "source": "PCI DSS v4.0 — Protect Stored Account Data (corpus)"
       },
       {
         "type": "command",
@@ -322,7 +301,7 @@
         "command": "grep -rE '[0-9]{13,16}' /var/lib/app/data | grep -vE 'masked|\\*{4}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No unmasked full PANs at rest (secure). PCI Req 3.4 requires PAN rendered unreadable.",
+        "expected_output": "No unmasked full PANs at rest (secure). PCI DSS requires PAN to be rendered unreadable wherever it is stored.",
         "source": "general-knowledge"
       }
     ],
@@ -335,7 +314,7 @@
   {
     "option_name": "cardholder_data_not_logged",
     "option_description": "Whether full PAN and sensitive authentication data never appear in application, access, or audit logs (logs masked to last4/****).",
-    "security_impact": "One of the OR-triggers for \"Cardholder data exposure / PCI scope creep\" (T1005) — fires when false (PAN/SAD written to logs), violating PCI DSS Req 3.4 / Req 10.",
+    "security_impact": "One of the OR-triggers for \"Cardholder data exposure / PCI scope creep\" (T1005) — fires when false (PAN/SAD written to logs), against the PCI DSS requirements that PAN be rendered unreadable wherever it is stored and that audit logs do not themselves leak cardholder data.",
     "how_to_obtain": [
       {
         "type": "log_analysis",
@@ -343,158 +322,8 @@
         "command": "grep -rE '[0-9]{13,16}' /var/log/app/ | grep -vE 'masked|\\*{4}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No full PANs in logs (secure). PCI Req 3.4 requires PAN rendered unreadable; Req 10 requires audit logs that themselves must not leak CHD.",
-        "source": "PCI DSS v4.0 Requirement 3 — Protect Stored Account Data (corpus)"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
-    ]
-  },
-  {
-    "option_name": "encrypted_at_rest",
-    "option_description": "Whether persisted account data (tokens plus any stored cardholder metadata) is encrypted at rest via managed KMS/SSE rather than stored in plaintext.",
-    "security_impact": "One of the OR-triggers for \"Cardholder data exposure / PCI scope creep\" (T1005) — secondary trigger reinforcing the PCI data-protection facet; fires when false (stored payment data in plaintext, PCI DSS Req 3).",
-    "how_to_obtain": [
-      {
-        "type": "process_audit",
-        "instruction": "Confirm persisted account data stores use managed encryption at rest (KMS/SSE) and document the key management approach.",
-        "command": null,
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Stored tokens and cardholder metadata encrypted at rest via managed KMS/SSE (secure) vs plaintext storage (insecure).",
-        "source": "PCI DSS v4.0 Requirement 3 — Protect Stored Account Data (corpus)"
-      },
-      {
-        "type": "api",
-        "instruction": "Query the storage backend's encryption configuration (e.g. cloud provider describe call) to confirm encryption-at-rest is enabled.",
-        "command": null,
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Encryption-at-rest reported enabled with a managed/customer-managed key (secure) vs disabled (insecure).",
-        "source": "general-knowledge"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
-    ]
-  },
-  {
-    "option_name": "tls_only_transport",
-    "option_description": "Whether all server-to-PSP API calls and payment pages are made over TLS/HTTPS only, with no plaintext HTTP fallback or downgrade path.",
-    "security_impact": "One of the OR-triggers for \"TLS downgrade / MITM on PSP transport\" (MITRE T1557) — fires when false (any cleartext HTTP call to the PSP API), exposing tokens, credentials, and transaction data in motion.",
-    "how_to_obtain": [
-      {
-        "type": "network_test",
-        "instruction": "Verify the TLS handshake against the PSP API endpoint succeeds over TLS and inspect the certificate validity dates.",
-        "command": "openssl s_client -connect api.stripe.com:443 -tls1_2 </dev/null | openssl x509 -noout -dates",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "TLS 1.2+ handshake succeeds against a valid cert chain (secure). Stripe requires TLS 1.2 or above; verify with Qualys SSL Labs SSL Server Test.",
-        "source": "Stripe — Integration security guide (TLS 1.2 or above)"
-      },
-      {
-        "type": "command",
-        "instruction": "Grep the integration source for any http:// PSP endpoint URLs indicating a plaintext fallback.",
-        "command": "grep -rE 'http://[^\"'\\'' ]*(stripe|adyen|braintree|checkout)' .",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "No plaintext http:// PSP URLs (secure) vs any cleartext HTTP call to the PSP (insecure).",
-        "source": "general-knowledge"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
-    ]
-  },
-  {
-    "option_name": "weak_tls_versions_enabled",
-    "option_description": "Whether the HTTP client / TLS stack negotiating with the PSP permits TLS versions below 1.2 (TLS 1.0/1.1 or SSLv3). Secure value is false.",
-    "security_impact": "One of the OR-triggers for \"TLS downgrade / MITM on PSP transport\" (T1557) — fires when true (a downgrade to weak/deprecated TLS is possible), exposing transaction data to interception.",
-    "how_to_obtain": [
-      {
-        "type": "network_test",
-        "instruction": "Attempt a deprecated-protocol handshake to confirm TLS <1.2 is refused, then confirm TLS 1.2+ succeeds.",
-        "command": "openssl s_client -connect api.stripe.com:443 -tls1_1 </dev/null",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "TLS 1.0/1.1/SSLv3 handshake is refused (secure: weak versions disabled). Stripe requires TLS 1.2 or above.",
-        "source": "Stripe — Integration security guide (TLS 1.2 or above)"
-      },
-      {
-        "type": "config_file",
-        "instruction": "Inspect the HTTP client / TLS stack configuration for the minimum protocol setting permitting sub-1.2 versions.",
-        "command": null,
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Client minimum protocol is TLS 1.2+ (secure, attribute=false) vs config permitting TLS 1.0/1.1/SSLv3 (insecure, attribute=true).",
-        "source": "general-knowledge"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      false,
-      true
-    ]
-  },
-  {
-    "option_name": "min_tls_version",
-    "option_description": "The minimum TLS protocol version the connection to the PSP API will negotiate (SSLv3 / TLSv1.0 / TLSv1.1 / TLSv1.2 / TLSv1.3). PSPs mandate TLS 1.2 or above.",
-    "security_impact": "One of the OR-triggers for \"TLS downgrade / MITM on PSP transport\" (T1557) — fires on a weak floor (SSLv3 / TLSv1.0 / TLSv1.1); TLSv1.2/TLSv1.3 floors stay silent.",
-    "how_to_obtain": [
-      {
-        "type": "config_file",
-        "instruction": "Read the TLS client's configured minimum protocol version for the PSP connection.",
-        "command": null,
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "A floor of SSLv3 / TLSv1.0 / TLSv1.1 is insecure; TLSv1.2 or TLSv1.3 is secure.",
-        "source": "Stripe — Integration security guide (TLS 1.2 or above)"
-      },
-      {
-        "type": "network_test",
-        "instruction": "Enumerate accepted TLS versions against the PSP endpoint to corroborate the negotiated floor.",
-        "command": "nmap --script ssl-enum-ciphers -p 443 api.stripe.com",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Only TLSv1.2/TLSv1.3 offered (secure) vs TLSv1.0/TLSv1.1/SSLv3 present (insecure floor).",
-        "source": "general-knowledge"
-      }
-    ],
-    "value_type": "enum",
-    "typical_values": [
-      "TLSv1.2",
-      "TLSv1.3"
-    ]
-  },
-  {
-    "option_name": "server_certificate_validated",
-    "option_description": "Whether the HTTP client validates the PSP API server's certificate chain and hostname (no verify=False / rejectUnauthorized:false / disabled hostname verification).",
-    "security_impact": "One of the OR-triggers for \"TLS downgrade / MITM on PSP transport\" (T1557) — fires when false: disabled certificate verification lets an adversary-in-the-middle present a forged cert and intercept tokens and transaction data.",
-    "how_to_obtain": [
-      {
-        "type": "process_audit",
-        "instruction": "Review the HTTP client configuration for disabled certificate or hostname verification.",
-        "command": null,
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "HTTP client does not disable certificate verification (no verify=False / rejectUnauthorized:false) (secure) vs verification disabled (insecure).",
-        "source": "Stripe — Integration security guide"
-      },
-      {
-        "type": "command",
-        "instruction": "Grep the integration source for common certificate-verification-disabling flags.",
-        "command": "grep -rE 'verify=False|rejectUnauthorized\\s*:\\s*false|InsecureSkipVerify|CURLOPT_SSL_VERIFYPEER' .",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "No matches (secure) vs any verification-disabling flag present in the PSP client path (insecure).",
-        "source": "general-knowledge"
+        "expected_output": "No full PANs in logs (secure). PCI DSS requires PAN to be rendered unreadable wherever it is stored, and audit logs must not themselves leak cardholder data.",
+        "source": "PCI DSS v4.0 — Protect Stored Account Data (corpus)"
       }
     ],
     "value_type": "boolean",
@@ -724,17 +553,17 @@
   },
   {
     "option_name": "transaction_audit_trail_enabled",
-    "option_description": "Whether a complete, time-synced audit trail of payment operations and PSP webhook events is recorded per PCI DSS Req 10 (without storing CHD).",
+    "option_description": "Whether a complete, time-synced audit trail of payment operations and PSP webhook events is recorded, as the PCI DSS requirement to log and monitor all access to system components and cardholder data asks (without storing CHD).",
     "security_impact": "One of the OR-triggers for \"Transaction-data exfiltration over the PSP channel without audit trail\" (MITRE T1567) — fires when false, so exfiltration over the trusted PSP HTTPS channel leaves no record.",
     "how_to_obtain": [
       {
         "type": "log_analysis",
-        "instruction": "Confirm audit logs record payment operations and webhook event IDs with retention and alerting per PCI Req 10, masked and excluding PAN.",
+        "instruction": "Confirm audit logs record payment operations and webhook event IDs with the retention and alerting PCI DSS asks for, masked and excluding PAN.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Audit logs record payment operations and webhook event IDs with retention and alerting per PCI Req 10 (secure); logs are masked and exclude PAN.",
-        "source": "PCI DSS v4.0 Requirement 10 — Log and Monitor All Access (corpus)"
+        "expected_output": "Audit logs record payment operations and webhook event IDs with the retention and alerting PCI DSS asks for (secure); logs are masked and exclude PAN.",
+        "source": "PCI DSS v4.0 — Log and Monitor All Access (corpus)"
       }
     ],
     "value_type": "boolean",
@@ -755,7 +584,7 @@
         "file_path": null,
         "navigation": null,
         "expected_output": "Active anomaly alerting on PSP API/webhook traffic (secure) vs no detection — exfiltration blends with normal traffic (insecure).",
-        "source": "PCI DSS v4.0 Requirement 10 — Log and Monitor All Access (corpus)"
+        "source": "PCI DSS v4.0 — Log and Monitor All Access (corpus)"
       }
     ],
     "value_type": "boolean",
@@ -766,7 +595,7 @@
   },
   {
     "option_name": "log_retention_days",
-    "option_description": "The retention period (in days) for transaction/audit logs. PCI DSS Req 10 requires audit history retained for at least one year (365 days).",
+    "option_description": "The retention period (in days) for transaction/audit logs. The PCI DSS logging requirement asks for audit history retained for at least one year (365 days).",
     "security_impact": "One of the OR-triggers for \"Transaction-data exfiltration over the PSP channel without audit trail\" (T1567) — fires when < 365, making investigation of slow exfiltration over the PSP channel impossible.",
     "how_to_obtain": [
       {
@@ -775,8 +604,8 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Retention >= 365 days (secure, PCI Req 10); a value below 365 is insecure.",
-        "source": "PCI DSS v4.0 Requirement 10 — Log and Monitor All Access (corpus)"
+        "expected_output": "Retention >= 365 days (secure, as the PCI DSS logging requirement asks); a value below 365 is insecure.",
+        "source": "PCI DSS v4.0 — Log and Monitor All Access (corpus)"
       },
       {
         "type": "api",
@@ -806,13 +635,45 @@
         "file_path": null,
         "navigation": null,
         "expected_output": "Data inventory shows only tokens + last4/brand/exp stored, with documented retention/residency controls (secure).",
-        "source": "PCI DSS v4.0 Requirement 3 — Protect Stored Account Data (corpus) / Stripe Integration security guide"
+        "source": "PCI DSS v4.0 — Protect Stored Account Data (corpus) / Stripe Integration security guide"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
       true,
       false
+    ]
+  },
+  {
+    "option_name": "holding.general.encryption_at_rest",
+    "how_to_obtain": [
+      {
+        "type": "process_audit",
+        "instruction": "Read the provider's attestation of how it stores the data it keeps for you (its compliance report or security documentation).",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Encryption the provider applies to its stores: Storage level (disk, TDE, SSE), unless the attestation says it encrypts the data at application or field level: Application or field level.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "Where only tokens come back and the provider keeps the card data, record the item here at the provider, and our own copy as Tokenized or hashed on our store. Where the provider keeps nothing for you: Not stored.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      },
+      {
+        "type": "pitfalls",
+        "instruction": "Encryption does not make it acceptable to keep sensitive authentication data (CVV, track data) after authorisation: that is answered on Raw PAN Not Stored, whatever this answer is.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      }
     ]
   }
 ]

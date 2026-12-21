@@ -72,9 +72,13 @@ The buttons follow the exposure's state:
 | Disposed | **Edit disposition** |
 | Your own (user-authored) | **Delete** and **Edit** |
 
-A live system-generated exposure also offers **Customize**.
+A live system-generated exposure also offers **Customize**, unless it is a finding about held data.
 
 The exposure now shows a disposition badge beside its name and sorts to the bottom of the list. To change the decision, select it in the expanded view and click **Edit disposition**; to remove it, use **Remove disposition** in the dialog. See [The element settings window → Exposures](ELEMENT_SETTINGS.md#exposures).
+
+If the exposure you have open leaves the list, because it was deleted or a change to the model replaced it, the expanded view says *This finding is no longer listed. Select another one.*
+
+If the tab says *Could not read the findings of this element* (or *of this item*, in the **Data** dialog), click **Try again**.
 
 ## Disposing a countermeasure
 
@@ -173,20 +177,65 @@ The first start after an upgrade to a release with this behaviour re-evaluates e
 
 When you want your own editable version of a system-generated finding — to adjust its content, references, or techniques — **Customize** it. Change techniques and references on the copy: the next save of the element resets a system-generated finding's techniques and references to what the class's policy emits.
 
-1. On any **live** system-generated finding, click **Customize**: for an exposure, in the expanded Exposures view; for a countermeasure, the **Customize as an editable copy** action on its row in the **Control** dialog (the duplicate icon).
+1. On any **live** system-generated finding (except a [finding about held data](#findings-about-held-data)), click **Customize**: for an exposure, in the expanded Exposures view; for a countermeasure, the **Customize as an editable copy** action on its row in the **Control** dialog (the duplicate icon).
 2. The platform creates a user-authored copy (named `… (custom)`) attached to the same element, and marks the original as **Superseded** with a reason that references your copy.
 3. Edit the copy freely. The original stays visible, marked Superseded, as a record of where the copy came from.
 
-**Live** means pending *or* affirmed. An affirmed finding carries a disposition and still offers Customize — confirming a finding as real is exactly the moment you may want your own version of it. Only **disposed** findings hide the action: a muted finding has already been ruled out, so there is nothing to supersede.
+**Live** means pending *or* affirmed. An affirmed finding carries a disposition and still offers Customize — confirming a finding as real is exactly the moment you may want your own version of it. **Disposed** findings hide the action: a muted finding has already been ruled out, so there is nothing to supersede.
 
 If creating the copy succeeds but marking the original as superseded fails, you'll see a notice with a **Retry** option — your copy is already saved; retry only re-attempts the disposition.
 
 Deleting your customized copy later flags the superseded original as **stale**, prompting you to decide what to do with it now that the copy is gone.
 
+## Findings about held data
+
+Some exposures on a store, a process, an external entity or a security boundary are about the data it holds: they concern a data item attached to that element, and how its copy is protected there. Each such finding names the data items it is about. They are disposed and affirmed like any other exposure, but have no **Customize**: you decide one by recording how the copy is protected, or by disposing it.
+
+### On the element's Exposures tab
+
+- **About** names the data items each finding is about. The column appears only when at least one of the element's findings names data items. Click an item's name to open its Data dialog over the tab.
+- **In the expanded view,** the list shows *About* and the item names under each such finding. Its first action closes the expanded view and opens the element's holdings on that item, where you record how the copy is protected (see [Record holding details for an element](data-items/HOLDING_DETAILS.md)). When the finding names the question it comes from, the action is **Open the question**, and the cursor is in that question. Otherwise it is **Record protection for this holding**. When the finding is about several items, the button opens a menu of their names: pick the one to record.
+- **The list follows your changes.** When you act on a finding, record a holding's protection, attach, detach or rename a data item, or move an element, the findings on show are read again. Unsaved edits in the window stay.
+
+### On the data item
+
+A data item held by at least one element has a **Show** control on its **Exposures** tab, in the Data dialog:
+
+| Show | Lists |
+|------|-------|
+| **Own** (the default) | The item's own exposures |
+| **About this item, on holders** | The findings about this item on every element that holds it, with an **On** column naming the element each is on |
+
+In **About this item, on holders**:
+
+- The expanded view is titled **Exposures about** and the item's name, **on its holders**, and the list names each finding's element under it (*On Customer database*).
+- Every action on a finding (affirm, dispose, raise an issue and the rest) acts on the finding on its own element.
+- There is no add button: you add an exposure of your own on the element, not here.
+- **Record protection for this holding** shows when you opened the item from a place that can show holdings: an element's **Data** tab, or Data holdings. It closes the dialog (asking first if you have unsaved changes) and opens that element's holding of the item, the same way an element's name in the dialog's holders line does.
+- If the element a finding is on cannot be named, its **On** cell is empty, the list names no element under it, and it has no **Record protection for this holding**.
+- When there are none, the list says *No findings about this item on its holders.*
+- The findings are read when you choose this view, and again when a change elsewhere may have altered them. If the read fails, the tab says *Could not read the findings about this item*: click **Try again**.
+
+## Findings about a data flow's connection
+
+An exposure on a data flow can name the question it comes from, for example one about encryption in transit on the flow *Query*. Its first action in the expanded view is then **Open the connection answers**:
+
+1. Click **Open the connection answers**. The expanded view closes, and the flow's **Attributes** tab opens with the question's category open and the cursor in the question. Answers you have not saved yet stay.
+2. Change the answer and save. The flow's exposures are worked out again from its answers.
+
+When the question is not asked at the moment, because of how another one is answered, the cursor is in the first question instead.
+
+You affirm, dispose or customize such a finding like any other exposure.
+
+## When something is not assessed
+
+An empty list of exposures is not always a clean one. When something could not be checked, such as a store with no data item, the **Exposures** tab says so above the list. See [The element settings window → What is not assessed](ELEMENT_SETTINGS.md#what-is-not-assessed).
+
 ## What you can't do
 
 - You can't delete or edit a system-generated finding directly from the UI — dispose it, or Customize it and edit the copy.
 - You can't dispose a user-authored finding — edit or delete it directly instead.
+- You can't add an exposure in a data item's **About this item, on holders** view — add it on the element instead.
 
 ## See also
 

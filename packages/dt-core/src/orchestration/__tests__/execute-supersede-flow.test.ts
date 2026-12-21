@@ -70,6 +70,22 @@ describe('executeSupersedeFlow', () => {
     expect(disposeExposure).not.toHaveBeenCalled()
   })
 
+  it('refuses a finding about held data before creating anything: no copy, no dispose', async () => {
+    const { dtExposure, createExposure, disposeExposure, getExposureTechniqueLinks } = buildMockDtExposure()
+
+    await expect(
+      executeSupersedeFlow({
+        systemExposureId: 'sys-exp-1',
+        systemExposure: { ...SYSTEM_EXPOSURE, heldData: true },
+        elementId: 'elem-1',
+        dtExposure,
+      }),
+    ).rejects.toThrow(/held data/)
+    expect(getExposureTechniqueLinks).not.toHaveBeenCalled()
+    expect(createExposure).not.toHaveBeenCalled()
+    expect(disposeExposure).not.toHaveBeenCalled()
+  })
+
   it('clones the SYSTEM exposure with " (custom)" suffix and appends source note to description', async () => {
     const { dtExposure, createExposure, disposeExposure } = buildMockDtExposure()
     createExposure.mockResolvedValueOnce({

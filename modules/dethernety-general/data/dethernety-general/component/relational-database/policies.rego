@@ -176,79 +176,44 @@ exposures contains _public_network_exposure_of_the_db_port_def if {
     count(public_network_exposure_of_the_db_port) > 0
 }
 
-_missing_encryption_in_transit_mitm_def := {
-    "name": "Missing encryption in transit / MITM",
-    "description": "Server not requiring TLS (PostgreSQL ssl=off, MySQL require_secure_transport=OFF) or clients connecting with sslmode=disable/allow/prefer/require (not verify-full) accept plaintext or an unauthenticated server cert, exposing credentials and PII to sniffing and active man-in-the-middle.",
+_no_customer_managed_key_def := {
+    "name": "No customer-managed key",
+    "description": "The data is encrypted with a key that the service or product manages itself, not with a customer-managed key kept in a key service the customer controls. The customer cannot audit or limit the key's use apart from the service, rotate or disable it on its own schedule, or make the data unreadable by withdrawing the key.",
     "type": "misconfiguration",
     "category": "",
-    "criticality": "high",
-    "score": 7.4,
-    "exploited_by": [
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1040",
-            "attributes": {}
-        },
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1557",
-            "attributes": {}
-        }
-    ],
-    "attack_vector": "ADJACENT"
+    "criticality": "low",
+    "score": 3.7,
+    "exploited_by": [],
+    "attack_vector": "NETWORK",
+    "question_key": "key_control"
 }
 
-missing_encryption_in_transit_mitm[_missing_encryption_in_transit_mitm_def] if {
-    not input.tls_only_transport
+no_customer_managed_key[_no_customer_managed_key_def] if {
+    input.key_control == "provider"
 }
 
-missing_encryption_in_transit_mitm[_missing_encryption_in_transit_mitm_def] if {
-    not input.server_certificate_validated
+exposures contains _no_customer_managed_key_def if {
+    count(no_customer_managed_key) > 0
 }
 
-missing_encryption_in_transit_mitm[_missing_encryption_in_transit_mitm_def] if {
-    input.weak_tls_versions_enabled == true
-}
-
-missing_encryption_in_transit_mitm[_missing_encryption_in_transit_mitm_def] if {
-    input.min_tls_version in ["TLSv1.0", "TLSv1.1", "SSLv3"]
-}
-
-exposures contains _missing_encryption_in_transit_mitm_def if {
-    count(missing_encryption_in_transit_mitm) > 0
-}
-
-_missing_encryption_at_rest_def := {
-    "name": "Missing encryption at rest",
-    "description": "Without RDS StorageEncrypted=true backed by a rotated customer-managed KMS CMK (or TDE / encrypted volume), theft of disks, snapshots, or a misconfigured snapshot share exposes the entire dataset; RDS encryption is creation-time-only, so an unencrypted instance is a standing crown-jewel exposure.",
+_customer_key_named_by_alias_def := {
+    "name": "Customer key named by an alias",
+    "description": "The store names its customer-managed key by an alias, which can be pointed to another key without changing the store's configuration. Name the key by its full ID.",
     "type": "misconfiguration",
     "category": "",
-    "criticality": "medium",
-    "score": 6.5,
-    "exploited_by": [
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1005",
-            "attributes": {}
-        }
-    ],
-    "attack_vector": "PHYSICAL"
+    "criticality": "low",
+    "score": 3.7,
+    "exploited_by": [],
+    "attack_vector": "NETWORK",
+    "question_key": "key_control"
 }
 
-missing_encryption_at_rest[_missing_encryption_at_rest_def] if {
-    not input.storage_encryption_enabled
+customer_key_named_by_alias[_customer_key_named_by_alias_def] if {
+    input.key_control == "customer_alias"
 }
 
-missing_encryption_at_rest[_missing_encryption_at_rest_def] if {
-    input.encrypted_at_rest == true
-    not input.customer_managed_key_used
-}
-
-exposures contains _missing_encryption_at_rest_def if {
-    count(missing_encryption_at_rest) > 0
+exposures contains _customer_key_named_by_alias_def if {
+    count(customer_key_named_by_alias) > 0
 }
 
 _exposed_static_database_credentials_def := {
@@ -297,7 +262,7 @@ exposures contains _exposed_static_database_credentials_def if {
 
 _backup_tampering_recovery_destruction_def := {
     "name": "Backup tampering / recovery destruction",
-    "description": "Mutable, unencrypted, or over-accessible backups (BackupRetentionPeriod=0, no PITR, world-readable snapshot bucket, no immutability) let an attacker delete or alter recovery data for anti-forensics/ransomware, or exfiltrate the full dataset from a snapshot copy instead of the live DB.",
+    "description": "Missing, mutable, or over-accessible backups (BackupRetentionPeriod=0, no PITR, world-readable snapshot bucket, no immutability) let an attacker delete or alter recovery data for anti-forensics/ransomware, or copy the full dataset from a readable snapshot instead of the live DB.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
@@ -311,10 +276,6 @@ _backup_tampering_recovery_destruction_def := {
         }
     ],
     "attack_vector": "NETWORK"
-}
-
-backup_tampering_recovery_destruction[_backup_tampering_recovery_destruction_def] if {
-    not input.backups_encrypted
 }
 
 backup_tampering_recovery_destruction[_backup_tampering_recovery_destruction_def] if {

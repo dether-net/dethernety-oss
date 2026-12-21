@@ -8,7 +8,7 @@ _drawn_not_enforced_def := {
     "type": "EXPOSURE",
     "category": "NETWORK",
     "criticality": "high",
-    "score": 9,
+    "score": 8.4,
     "exploited_by": [
         {
             "label": "MitreAttackTechnique",

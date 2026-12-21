@@ -1,8 +1,8 @@
 {
  "contract": 1,
  "module": "dethernety-hidden-edges",
- "version": "0.2.2",
- "table_hash": "d8eaa9c7acae3b4af56c84a4264271647158bb816a089d1054f24ffb22ef0c76",
+ "version": "0.3.0",
+ "table_hash": "a30b7d5ccb22a095071c98cf05e0a97109969678ba83dcf1114fbd98cfcae919",
  "regime": {
   "kg": "kg_absent",
   "reason": "unavailable"
@@ -43,7 +43,7 @@
     "transport_state": "cleartext"
    },
    "facts": [
-    "attributes:f#encryption_in_transit_enabled"
+    "attributes:f#encryption_in_transit"
    ],
    "class": {
     "id": "6b1564a2-ddec-4b60-a1e8-e4338d9332c8",
@@ -85,7 +85,7 @@
     "transport_state": "cleartext"
    },
    "facts": [
-    "attributes:f#encryption_in_transit_enabled"
+    "attributes:f#encryption_in_transit"
    ],
    "class": {
     "id": "6b1564a2-ddec-4b60-a1e8-e4338d9332c8",
@@ -125,7 +125,7 @@
     "transport_state": "tls_unverified"
    },
    "facts": [
-    "attributes:g#flow_tls_encrypted",
+    "attributes:g#encryption_in_transit",
     "control:k"
    ],
    "class": {
@@ -168,7 +168,7 @@
     "transport_state": "cleartext"
    },
    "facts": [
-    "attributes:f#encryption_in_transit_enabled"
+    "attributes:f#encryption_in_transit"
    ],
    "class": {
     "id": "6b1564a2-ddec-4b60-a1e8-e4338d9332c8",
@@ -208,7 +208,7 @@
     "transport_state": "tls_unverified"
    },
    "facts": [
-    "attributes:g#flow_tls_encrypted",
+    "attributes:g#encryption_in_transit",
     "control:k"
    ],
    "class": {
@@ -249,7 +249,7 @@
     "transport_state": "tls_unverified"
    },
    "facts": [
-    "attributes:g#flow_tls_encrypted",
+    "attributes:g#encryption_in_transit",
     "control:k"
    ],
    "class": {
@@ -290,7 +290,7 @@
     "transport_state": "tls_unverified"
    },
    "facts": [
-    "attributes:g#flow_tls_encrypted",
+    "attributes:g#encryption_in_transit",
     "control:k"
    ],
    "class": {

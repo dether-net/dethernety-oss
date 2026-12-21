@@ -9,7 +9,9 @@ import { gql } from 'graphql-tag'
 import * as Apollo from '@apollo/client'
 import type { ModelNode, ModelEdge } from '../interfaces/model-graph-interface.js'
 import { DtUtils } from '../dt-utils/dt-utils.js'
-import { Model, Module, Conduit } from '../interfaces/core-types-interface.js'
+import { Model, Module, Conduit, type ReconcileResult } from '../interfaces/core-types-interface.js'
+import type { StoredItemFacts } from '../schemas/protection-facts-file.js'
+import { writeProtectionFactsFromFile } from '../dt-link-values/protection-facts-writes.js'
 import { DtModel } from '../dt-model/dt-model.js'
 import { DtClass } from '../dt-class/dt-class.js'
 import { DtComponent } from '../dt-component/dt-component.js'
@@ -84,6 +86,8 @@ export interface UpdateResult {
    * also an error, so `success` is false; refused links, and dropped or skipped values, are warnings.
    */
   linkValues?: LinkValuesCounts
+  /** What the reconcile of the model's held-data findings did after the update; absent when it failed (a warning says so). */
+  reconcile?: ReconcileResult
 }
 
 export interface UpdateOptions {
@@ -138,6 +142,9 @@ export class DtUpdate {
   // links whose values the file may set.
   private writtenLinks: Map<string, Set<string>> = new Map()
   private linkValues: LinkValuesCounts | undefined
+  private reconcile: ReconcileResult | undefined
+  /** Each existing data item's protection facts as the platform holds them, read at the start of the run. */
+  private storedFacts: Map<string, StoredItemFacts> = new Map()
   private errors: UpdateError[] = []
   private warnings: string[] = []
   private unresolvedClasses: UnresolvedClass[] = []
@@ -215,6 +222,8 @@ export class DtUpdate {
     this.idMapping = new Map()
     this.writtenLinks = new Map()
     this.linkValues = undefined
+    this.reconcile = undefined
+    this.storedFacts = new Map()
     this.errors = []
     this.warnings = []
     this.unresolvedClasses = []
@@ -446,6 +455,9 @@ export class DtUpdate {
       await DtUtils.runWithConcurrency(this.attributeWrites, ATTRIBUTE_WRITE_CONCURRENCY)
       this.attributeWrites = []
 
+      // The protection facts, once every element has its platform id: a sync, written only where they differ.
+      await this.syncProtectionFacts(jsonData)
+
       // The values on holder links, once every link they sit on is written, and before an orphan's links go.
       await this.writeLinkValues(jsonData)
 
@@ -455,6 +467,9 @@ export class DtUpdate {
       if (deleteOrphaned) {
         await this.deleteOrphanedElements()
       }
+
+      // The model's held-data findings last, after the orphans and their holdings are gone. A failure is a warning.
+      await this.reconcileHeldFindings()
 
       this.updateProgress(9, 'Update completed')
 
@@ -478,6 +493,7 @@ export class DtUpdate {
         progress: this.progress,
         stats: this.stats,
         ...(this.linkValues ? { linkValues: this.linkValues } : {}),
+        ...(this.reconcile ? { reconcile: this.reconcile } : {}),
         ...(this.strict && this.errors.length === 0 ? { resolvedControls: this.strict.resolved() } : {})
       }
 
@@ -544,6 +560,10 @@ export class DtUpdate {
             this.existingDataitemIds.add(dataitem.id)
             this.idMapping.set(dataitem.id, dataitem.id)
             this.attachedControlIds.set(dataitem.id, writtenLinkIds(dataitem.controls))
+            this.storedFacts.set(dataitem.id, {
+              secrecyPeriod: dataitem.secrecyPeriod ?? null,
+              secretUntil: typeof dataitem.secretUntil === 'number' ? dataitem.secretUntil : null,
+            })
           }
         }
       }
@@ -647,6 +667,35 @@ export class DtUpdate {
   private rememberWritten = (elementId: string, written: { controls?: unknown, dataItems?: unknown }): void => {
     if (written.controls !== undefined) this.attachedControlIds.set(elementId, writtenLinkIds(written.controls))
     if (written.dataItems !== undefined) this.attachedDataItemIds.set(elementId, writtenLinkIds(written.dataItems))
+  }
+
+  /**
+   * The file's protection facts, synced with the platform's: the push is a full sync, so a fact the file leaves out or
+   * gives as null is cleared, and a fact it gives is set. A value that is not the platform's is warned about, and so is
+   * a period given beside a year. A period and a year exclude each other on the platform: a valid year is written (the
+   * period goes with it), else a valid period (the year goes with it); with neither valid, a field the file gave a bad
+   * value for keeps its stored value, and an absent or null one clears. An item whose facts already match is not written,
+   * so a pulled file pushed back writes none. Every warning names the item and the field, never the value; a refused or
+   * failed write is one too.
+   */
+  private syncProtectionFacts = async (jsonData: any): Promise<void> => {
+    const warnings = await writeProtectionFactsFromFile({ dataItems: this.dtDataitem }, jsonData, {
+      serverId: (fileId) => this.idMapping.get(fileId),
+      stored: (serverId) => this.storedFacts.get(serverId),
+      // update runs no file validation, so its warnings are given here
+      warnProblems: true,
+      concurrency: ATTRIBUTE_WRITE_CONCURRENCY,
+    })
+    this.warnings.push(...warnings)
+  }
+
+  /** The model's held-data findings, reconciled after everything the update wrote and removed; a failure is a warning. */
+  private reconcileHeldFindings = async (): Promise<void> => {
+    try {
+      this.reconcile = await this.dtLinkValues.reconcileHeldFindings(this.currentModelId)
+    } catch {
+      this.warnings.push('The held-data findings were not reconciled after the update; the next reconcile of the model repairs them')
+    }
   }
 
   /**

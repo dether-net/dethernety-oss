@@ -396,7 +396,7 @@ export const EDGE_KIND_TABLE: unknown = {
       "tier_cap": "high",
       "provenance": "ATT&CK v19 T1021 Remote Services: valid accounts used to log in to a service that accepts remote connections (mitigations M1035, M1032).",
       "emitters": [
-        "dethernety-general/dataFlow/secure-remote-access/policies.rego:185"
+        "dethernety-general/dataFlow/secure-remote-access/policies.rego:425"
       ]
     },
     {
@@ -627,10 +627,10 @@ export const EDGE_KIND_TABLE: unknown = {
       "tier_cap": "high",
       "provenance": "ATT&CK v19 T1210 Exploitation of Remote Services: a vulnerable internal service is exploited from another host (mitigations M1030, M1051).",
       "emitters": [
-        "dethernety-general/component/cache-in-memory-store/policies.rego:114",
+        "dethernety-general/component/cache-in-memory-store/policies.rego:70",
         "dethernety-general/component/email-server/policies.rego:267",
         "dethernety-general/component/file-storage-shared-volume/policies.rego:5",
-        "dethernety-general/component/monitoring-agent/policies.rego:214",
+        "dethernety-general/component/monitoring-agent/policies.rego:170",
         "dethernety-general/component/user-workstation-endpoint/policies.rego:280"
       ]
     },
@@ -739,7 +739,7 @@ export const EDGE_KIND_TABLE: unknown = {
       "tier_cap": "medium",
       "provenance": "ATT&CK v19 T1210 Exploitation of Remote Services: a vulnerable internal service is exploited from another host (mitigations M1030, M1051).",
       "emitters": [
-        "dethernety-general/dataFlow/internal-service-communication/policies.rego:85"
+        "dethernety-general/dataFlow/internal-service-communication/policies.rego:346"
       ]
     },
     {
@@ -789,7 +789,12 @@ export const EDGE_KIND_TABLE: unknown = {
               "exposure": "East-west lateral movement on flat app-tier trust"
             }
           ],
-          "clears": [],
+          "clears": [
+            {
+              "class": "Application Layer",
+              "exposure": "East-west lateral movement on flat app-tier trust"
+            }
+          ],
           "techniques": [],
           "strength": "removes"
         },
@@ -920,7 +925,7 @@ export const EDGE_KIND_TABLE: unknown = {
       "tier_cap": "medium",
       "provenance": "ATT&CK v19 T1021: an admitted VPN session reaches the internal network it lands in.",
       "emitters": [
-        "dethernety-general/component/vpn-gateway/policies.rego:190"
+        "dethernety-general/component/vpn-gateway/policies.rego:170"
       ]
     },
     {
@@ -1398,8 +1403,8 @@ export const EDGE_KIND_TABLE: unknown = {
       "emitters": [
         "dethernety-general/component/application-service/policies.rego:321",
         "dethernety-general/component/relational-database/policies.rego:91",
-        "dethernety-general/data/user-credentials/policies.rego:5",
-        "dethernety-general/data/authentication-tokens/policies.rego:84"
+        "dethernety-general/data/user-credentials/policies.rego:170",
+        "dethernety-general/data/authentication-tokens/policies.rego:249"
       ]
     },
     {
@@ -1646,7 +1651,7 @@ export const EDGE_KIND_TABLE: unknown = {
       "tier_cap": "medium",
       "provenance": "A credential exposure on a zone boundary anchors on the credential items its components carry; coarser than one component, so capped at medium.",
       "emitters": [
-        "dethernety-general/securityBoundary/application-layer/policies.rego:115",
+        "dethernety-general/securityBoundary/application-layer/policies.rego:111",
         "dethernety-general/securityBoundary/saas-tenant/policies.rego:5"
       ]
     },
@@ -1788,7 +1793,7 @@ export const EDGE_KIND_TABLE: unknown = {
       "provenance": "ATT&CK v19 T1552 Unsecured Credentials, T1555 Credentials from Password Stores and T1003 OS Credential Dumping obtain a credential; T1078 Valid Accounts and T1550 Use Alternate Authentication Material use it where it is accepted.",
       "emitters": [
         "dethernety-general/component/user-workstation-endpoint/policies.rego:141",
-        "dethernety-general/data/user-credentials/policies.rego:317"
+        "dethernety-general/data/user-credentials/policies.rego:445"
       ]
     },
     {
@@ -2384,9 +2389,9 @@ export const EDGE_KIND_TABLE: unknown = {
       "tier_cap": "medium",
       "provenance": "A credential exposure on a flow anchors on the credential items the flow carries: the holders and acceptors of the same item are paired, wherever the leak sits.",
       "emitters": [
-        "dethernety-general/dataFlow/database-query/policies.rego:96",
-        "dethernety-general/dataFlow/authentication-exchange/policies.rego:5",
-        "dethernety-general/dataFlow/secret-retrieval/policies.rego:155"
+        "dethernety-general/dataFlow/database-query/policies.rego:317",
+        "dethernety-general/dataFlow/authentication-exchange/policies.rego:285",
+        "dethernety-general/dataFlow/secret-retrieval/policies.rego:401"
       ]
     },
     {
@@ -2501,7 +2506,7 @@ export const EDGE_KIND_TABLE: unknown = {
       "emitters": [
         "dethernety-general/component/message-queue/policies.rego:5",
         "dethernety-general/component/firewall/policies.rego:79",
-        "dethernety-general/component/vpn-gateway/policies.rego:222"
+        "dethernety-general/component/vpn-gateway/policies.rego:202"
       ]
     },
     {
@@ -2764,8 +2769,8 @@ export const EDGE_KIND_TABLE: unknown = {
       "tier_cap": "medium",
       "provenance": "ATT&CK v19 T1552.005 and T1552.007: a workload that can be made to fetch the metadata or container API yields the instance or workload credential (T1078.004).",
       "emitters": [
-        "dethernety-general/dataFlow/api-call/policies.rego:220",
-        "dethernety-general/dataFlow/internal-service-communication/policies.rego:197"
+        "dethernety-general/dataFlow/api-call/policies.rego:386",
+        "dethernety-general/dataFlow/internal-service-communication/policies.rego:458"
       ]
     },
     {
@@ -3005,192 +3010,294 @@ export const EDGE_KIND_TABLE: unknown = {
       "attribute_breakers": [
         {
           "attributes": [
-            "flow_tls_encrypted"
+            "encryption_in_transit"
           ],
+          "answers": {
+            "encryption_in_transit": {
+              "true": [
+                "required"
+              ],
+              "false": [
+                "none"
+              ]
+            }
+          },
           "read_from": "flow",
           "classes": [
             "API Call",
+            "Authentication Exchange",
+            "Certificate Enrollment",
             "Database Query",
+            "Deployment & Update Flow",
+            "HTTP/S Request",
+            "Inter-Broker Replication",
+            "Internal Service Communication",
+            "LDAP / Directory Access",
             "Log & Telemetry Collection",
-            "Deployment & Update Flow"
+            "Message Publish/Consume",
+            "Metrics Scrape",
+            "Secret Retrieval",
+            "Secure Remote Access"
           ],
           "polarity": "true_breaks",
           "high_when": "all_false",
           "own_condition": [
             {
               "class": "API Call",
-              "exposure": "Cleartext transport / TLS strip"
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "API Call",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Authentication Exchange",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Authentication Exchange",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Certificate Enrollment",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Certificate Enrollment",
+              "exposure": "Encryption can be avoided"
             },
             {
               "class": "Database Query",
-              "exposure": "Cleartext DB transport sniffing"
+              "exposure": "Cleartext connection"
             },
             {
-              "class": "Log & Telemetry Collection",
-              "exposure": "Cleartext log transport (sniffing and disclosure)"
-            }
-          ],
-          "clears": [
+              "class": "Database Query",
+              "exposure": "Encryption can be avoided"
+            },
             {
-              "class": "Log & Telemetry Collection",
-              "exposure": "Cleartext log transport (sniffing and disclosure)"
-            }
-          ],
-          "techniques": [],
-          "strength": "removes"
-        },
-        {
-          "attributes": [
-            "encryption_in_transit_enabled"
-          ],
-          "read_from": "flow",
-          "classes": [
-            "LDAP / Directory Access",
-            "Message Publish/Consume",
-            "Secret Retrieval",
-            "Inter-Broker Replication",
-            "Certificate Enrollment",
-            "Metrics Scrape"
-          ],
-          "polarity": "true_breaks",
-          "high_when": "all_false",
-          "own_condition": [
+              "class": "Deployment & Update Flow",
+              "exposure": "Cleartext connection"
+            },
             {
-              "class": "Certificate Enrollment",
-              "exposure": "Cleartext enrollment transport"
+              "class": "Deployment & Update Flow",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "HTTP/S Request",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "HTTP/S Request",
+              "exposure": "Encryption can be avoided"
             },
             {
               "class": "Inter-Broker Replication",
-              "exposure": "Cleartext inter-broker / replication channel"
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Inter-Broker Replication",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Internal Service Communication",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Internal Service Communication",
+              "exposure": "Encryption can be avoided"
             },
             {
               "class": "LDAP / Directory Access",
-              "exposure": "Cleartext LDAP bind credential exposure / StartTLS downgrade"
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "LDAP / Directory Access",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Log & Telemetry Collection",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Log & Telemetry Collection",
+              "exposure": "Encryption can be avoided"
             },
             {
               "class": "Message Publish/Consume",
-              "exposure": "Plaintext transport sniffing / unverified-TLS MITM"
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Message Publish/Consume",
+              "exposure": "Encryption can be avoided"
             },
             {
               "class": "Metrics Scrape",
-              "exposure": "Plaintext scrape transport"
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Metrics Scrape",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Secret Retrieval",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Secret Retrieval",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Secure Remote Access",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Secure Remote Access",
+              "exposure": "Encryption can be avoided"
             }
           ],
           "clears": [
+            {
+              "class": "API Call",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "API Call",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Authentication Exchange",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Authentication Exchange",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Certificate Enrollment",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Certificate Enrollment",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Database Query",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Database Query",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Deployment & Update Flow",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Deployment & Update Flow",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "HTTP/S Request",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "HTTP/S Request",
+              "exposure": "Encryption can be avoided"
+            },
             {
               "class": "Inter-Broker Replication",
-              "exposure": "Cleartext inter-broker / replication channel"
-            }
-          ],
-          "techniques": [],
-          "strength": "removes"
-        },
-        {
-          "attributes": [
-            "tls_only_transport"
-          ],
-          "read_from": "flow",
-          "classes": [
-            "HTTP/S Request"
-          ],
-          "polarity": "true_breaks",
-          "high_when": "all_false",
-          "own_condition": [],
-          "clears": [],
-          "techniques": [],
-          "strength": "removes"
-        },
-        {
-          "attributes": [
-            "service_to_service_mtls_enforced"
-          ],
-          "read_from": "flow",
-          "classes": [
-            "Internal Service Communication"
-          ],
-          "polarity": "true_breaks",
-          "high_when": "all_false",
-          "own_condition": [
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Inter-Broker Replication",
+              "exposure": "Encryption can be avoided"
+            },
             {
               "class": "Internal Service Communication",
-              "exposure": "Plaintext east-west traffic (no mTLS)"
-            }
-          ],
-          "clears": [
+              "exposure": "Cleartext connection"
+            },
             {
               "class": "Internal Service Communication",
-              "exposure": "Plaintext east-west traffic (no mTLS)"
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "LDAP / Directory Access",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "LDAP / Directory Access",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Log & Telemetry Collection",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Log & Telemetry Collection",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Message Publish/Consume",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Message Publish/Consume",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Metrics Scrape",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Metrics Scrape",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Secret Retrieval",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Secret Retrieval",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Secure Remote Access",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Secure Remote Access",
+              "exposure": "Encryption can be avoided"
             }
           ],
-          "techniques": [],
-          "strength": "removes"
-        },
-        {
-          "attributes": [
-            "service_to_service_mtls_enforced"
+          "bypassed_when": [
+            {
+              "answers": {
+                "min_version": [
+                  "below_tls1_2",
+                  "tls1_2",
+                  "other_current",
+                  "other_legacy",
+                  "unknown"
+                ],
+                "cipher_policy": [
+                  "null_or_anonymous_accepted"
+                ]
+              },
+              "instead": {
+                "cipher_policy": "strong_only"
+              }
+            },
+            {
+              "answers": {
+                "min_version": [
+                  "other_legacy"
+                ]
+              },
+              "instead": {
+                "min_version": "other_current"
+              }
+            }
           ],
-          "read_from": "flow",
-          "classes": [
-            "Log & Telemetry Collection"
-          ],
-          "polarity": "true_breaks",
-          "high_when": "ignored",
-          "own_condition": [],
-          "clears": [],
-          "techniques": [],
-          "strength": "removes"
-        },
-        {
-          "attributes": [
-            "tls_only_transport"
-          ],
-          "read_from": "flow_responder",
-          "classes": [
-            "Cache / In-Memory Store",
-            "End User",
-            "Identity Provider",
-            "Message Queue",
-            "Mobile Device",
-            "Monitoring & SIEM Service",
-            "Object Storage",
-            "Payment Service Provider",
-            "Relational Database",
-            "Source Code & Artifact Repository"
-          ],
-          "polarity": "true_breaks",
-          "high_when": "ignored",
-          "own_condition": [],
-          "clears": [],
-          "techniques": [],
-          "strength": "removes"
-        },
-        {
-          "attributes": [
-            "tls_only_transport"
-          ],
-          "read_from": "credential_item",
-          "classes": [
-            "User Credentials"
-          ],
-          "polarity": "true_breaks",
-          "high_when": "ignored",
-          "own_condition": [],
-          "clears": [],
-          "techniques": [],
-          "strength": "removes"
-        },
-        {
-          "attributes": [
-            "service_to_service_mtls_enforced"
-          ],
-          "read_from": "shared_ancestor",
-          "classes": [
-            "Application Layer"
-          ],
-          "polarity": "true_breaks",
-          "high_when": "ignored",
-          "own_condition": [],
-          "clears": [],
           "techniques": [],
           "strength": "removes"
         },
@@ -3243,8 +3350,8 @@ export const EDGE_KIND_TABLE: unknown = {
       "tier_cap": "high",
       "provenance": "ATT&CK v19 T1040 Network Sniffing and T1557 Adversary-in-the-Middle: a credential crossing the flow is read or intercepted next to it and used where it is accepted.",
       "emitters": [
-        "dethernety-general/dataFlow/database-query/policies.rego:37",
-        "dethernety-general/dataFlow/ldap-directory-access/policies.rego:41"
+        "dethernety-general/dataFlow/database-query/policies.rego:5",
+        "dethernety-general/dataFlow/ldap-directory-access/policies.rego:5"
       ]
     },
     {
@@ -3279,154 +3386,729 @@ export const EDGE_KIND_TABLE: unknown = {
       "attribute_breakers": [
         {
           "attributes": [
-            "flow_tls_encrypted"
+            "encryption_in_transit"
           ],
+          "answers": {
+            "encryption_in_transit": {
+              "true": [
+                "required"
+              ],
+              "false": [
+                "none"
+              ]
+            }
+          },
           "read_from": "flow",
           "classes": [
             "API Call",
-            "Database Query",
-            "Log & Telemetry Collection",
-            "Deployment & Update Flow"
-          ],
-          "polarity": "true_breaks",
-          "high_when": "all_false",
-          "own_condition": [
-            {
-              "class": "API Call",
-              "exposure": "Cleartext transport / TLS strip"
-            },
-            {
-              "class": "Deployment & Update Flow",
-              "exposure": "Cleartext or downgraded TLS on registry/apiserver channel"
-            }
-          ],
-          "clears": [],
-          "techniques": [],
-          "strength": "lowers"
-        },
-        {
-          "attributes": [
-            "encryption_in_transit_enabled"
-          ],
-          "read_from": "flow",
-          "classes": [
-            "LDAP / Directory Access",
-            "Message Publish/Consume",
-            "Secret Retrieval",
-            "Inter-Broker Replication",
+            "Authentication Exchange",
             "Certificate Enrollment",
-            "Metrics Scrape"
-          ],
-          "polarity": "true_breaks",
-          "high_when": "all_false",
-          "own_condition": [
-            {
-              "class": "LDAP / Directory Access",
-              "exposure": "Cleartext LDAP bind credential exposure / StartTLS downgrade"
-            },
-            {
-              "class": "Message Publish/Consume",
-              "exposure": "Plaintext transport sniffing / unverified-TLS MITM"
-            },
-            {
-              "class": "Secret Retrieval",
-              "exposure": "Unverified TLS to secrets manager (MITM)"
-            }
-          ],
-          "clears": [],
-          "techniques": [],
-          "strength": "lowers"
-        },
-        {
-          "attributes": [
-            "tls_only_transport"
-          ],
-          "read_from": "flow",
-          "classes": [
-            "HTTP/S Request"
-          ],
-          "polarity": "true_breaks",
-          "high_when": "all_false",
-          "own_condition": [
-            {
-              "class": "HTTP/S Request",
-              "exposure": "Cleartext HTTP downgrade / missing HSTS"
-            }
-          ],
-          "clears": [],
-          "techniques": [],
-          "strength": "lowers"
-        },
-        {
-          "attributes": [
-            "service_to_service_mtls_enforced"
-          ],
-          "read_from": "flow",
-          "classes": [
-            "Internal Service Communication"
-          ],
-          "polarity": "true_breaks",
-          "high_when": "all_false",
-          "own_condition": [],
-          "clears": [],
-          "techniques": [],
-          "strength": "lowers"
-        },
-        {
-          "attributes": [
-            "service_to_service_mtls_enforced"
-          ],
-          "read_from": "flow",
-          "classes": [
-            "Log & Telemetry Collection"
-          ],
-          "polarity": "true_breaks",
-          "high_when": "ignored",
-          "own_condition": [],
-          "clears": [],
-          "techniques": [],
-          "strength": "lowers"
-        },
-        {
-          "attributes": [
-            "flow_tls_encrypted",
-            "server_certificate_validated"
-          ],
-          "read_from": "flow",
-          "classes": [
-            "API Call",
             "Database Query",
             "Deployment & Update Flow",
-            "Log & Telemetry Collection"
+            "HTTP/S Request",
+            "Inter-Broker Replication",
+            "Internal Service Communication",
+            "LDAP / Directory Access",
+            "Log & Telemetry Collection",
+            "Message Publish/Consume",
+            "Metrics Scrape",
+            "Secret Retrieval",
+            "Secure Remote Access"
           ],
           "polarity": "true_breaks",
-          "high_when": "ignored",
+          "high_when": "all_false",
           "own_condition": [
             {
               "class": "API Call",
-              "exposure": "Adversary-in-the-Middle via skipped certificate validation"
+              "exposure": "Cleartext connection"
             },
             {
               "class": "API Call",
-              "exposure": "Cleartext transport / TLS strip"
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Authentication Exchange",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Authentication Exchange",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Certificate Enrollment",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Certificate Enrollment",
+              "exposure": "Encryption can be avoided"
             },
             {
               "class": "Database Query",
-              "exposure": "TLS without server certificate validation (AiTM)"
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Database Query",
+              "exposure": "Encryption can be avoided"
             },
             {
               "class": "Deployment & Update Flow",
-              "exposure": "Cleartext or downgraded TLS on registry/apiserver channel"
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Deployment & Update Flow",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "HTTP/S Request",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "HTTP/S Request",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Inter-Broker Replication",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Inter-Broker Replication",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Internal Service Communication",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Internal Service Communication",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "LDAP / Directory Access",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "LDAP / Directory Access",
+              "exposure": "Encryption can be avoided"
             },
             {
               "class": "Log & Telemetry Collection",
-              "exposure": "MITM modification of events in transit"
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Log & Telemetry Collection",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Message Publish/Consume",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Message Publish/Consume",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Metrics Scrape",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Metrics Scrape",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Secret Retrieval",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Secret Retrieval",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Secure Remote Access",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Secure Remote Access",
+              "exposure": "Encryption can be avoided"
             }
           ],
           "clears": [
             {
+              "class": "API Call",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "API Call",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Authentication Exchange",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Authentication Exchange",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Certificate Enrollment",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Certificate Enrollment",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Database Query",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Database Query",
+              "exposure": "Encryption can be avoided"
+            },
+            {
               "class": "Deployment & Update Flow",
-              "exposure": "Cleartext or downgraded TLS on registry/apiserver channel"
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Deployment & Update Flow",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "HTTP/S Request",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "HTTP/S Request",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Inter-Broker Replication",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Inter-Broker Replication",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Internal Service Communication",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Internal Service Communication",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "LDAP / Directory Access",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "LDAP / Directory Access",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Log & Telemetry Collection",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Log & Telemetry Collection",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Message Publish/Consume",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Message Publish/Consume",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Metrics Scrape",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Metrics Scrape",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Secret Retrieval",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Secret Retrieval",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Secure Remote Access",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Secure Remote Access",
+              "exposure": "Encryption can be avoided"
+            }
+          ],
+          "bypassed_when": [
+            {
+              "answers": {
+                "min_version": [
+                  "below_tls1_2",
+                  "tls1_2",
+                  "other_current",
+                  "other_legacy",
+                  "unknown"
+                ],
+                "cipher_policy": [
+                  "null_or_anonymous_accepted"
+                ]
+              },
+              "instead": {
+                "cipher_policy": "strong_only"
+              }
+            },
+            {
+              "answers": {
+                "min_version": [
+                  "other_legacy"
+                ]
+              },
+              "instead": {
+                "min_version": "other_current"
+              }
+            },
+            {
+              "answers": {
+                "hsts": [
+                  "shorter",
+                  "none"
+                ]
+              },
+              "instead": {
+                "hsts": "one_year_or_more"
+              }
+            }
+          ],
+          "techniques": [],
+          "strength": "lowers"
+        },
+        {
+          "attributes": [
+            "encryption_in_transit",
+            "server_certificate"
+          ],
+          "answers": {
+            "encryption_in_transit": {
+              "true": [
+                "required"
+              ],
+              "false": [
+                "none"
+              ]
+            },
+            "server_certificate": {
+              "true": [
+                "trusted_ca",
+                "pinned"
+              ],
+              "false": [
+                "not_validated"
+              ]
+            }
+          },
+          "read_from": "flow",
+          "classes": [
+            "API Call",
+            "Authentication Exchange",
+            "Certificate Enrollment",
+            "Database Query",
+            "Deployment & Update Flow",
+            "HTTP/S Request",
+            "Inter-Broker Replication",
+            "Internal Service Communication",
+            "LDAP / Directory Access",
+            "Log & Telemetry Collection",
+            "Message Publish/Consume",
+            "Metrics Scrape",
+            "Secret Retrieval",
+            "Secure Remote Access"
+          ],
+          "polarity": "true_breaks",
+          "high_when": "ignored",
+          "own_condition": [
+            {
+              "class": "API Call",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "API Call",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "API Call",
+              "exposure": "Server not authenticated"
+            },
+            {
+              "class": "Authentication Exchange",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Authentication Exchange",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Authentication Exchange",
+              "exposure": "Server not authenticated"
+            },
+            {
+              "class": "Certificate Enrollment",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Certificate Enrollment",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Certificate Enrollment",
+              "exposure": "Server not authenticated"
+            },
+            {
+              "class": "Database Query",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Database Query",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Database Query",
+              "exposure": "Server not authenticated"
+            },
+            {
+              "class": "Deployment & Update Flow",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Deployment & Update Flow",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Deployment & Update Flow",
+              "exposure": "Server not authenticated"
+            },
+            {
+              "class": "HTTP/S Request",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "HTTP/S Request",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "HTTP/S Request",
+              "exposure": "Server not authenticated"
+            },
+            {
+              "class": "Inter-Broker Replication",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Inter-Broker Replication",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Inter-Broker Replication",
+              "exposure": "Server not authenticated"
+            },
+            {
+              "class": "Internal Service Communication",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Internal Service Communication",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Internal Service Communication",
+              "exposure": "Server not authenticated"
+            },
+            {
+              "class": "LDAP / Directory Access",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "LDAP / Directory Access",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "LDAP / Directory Access",
+              "exposure": "Server not authenticated"
+            },
+            {
+              "class": "Log & Telemetry Collection",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Log & Telemetry Collection",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Log & Telemetry Collection",
+              "exposure": "Server not authenticated"
+            },
+            {
+              "class": "Message Publish/Consume",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Message Publish/Consume",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Message Publish/Consume",
+              "exposure": "Server not authenticated"
+            },
+            {
+              "class": "Metrics Scrape",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Metrics Scrape",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Metrics Scrape",
+              "exposure": "Server not authenticated"
+            },
+            {
+              "class": "Secret Retrieval",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Secret Retrieval",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Secret Retrieval",
+              "exposure": "Server not authenticated"
+            },
+            {
+              "class": "Secure Remote Access",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Secure Remote Access",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Secure Remote Access",
+              "exposure": "Server not authenticated"
+            }
+          ],
+          "clears": [
+            {
+              "class": "API Call",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "API Call",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "API Call",
+              "exposure": "Server not authenticated"
+            },
+            {
+              "class": "Authentication Exchange",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Authentication Exchange",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Authentication Exchange",
+              "exposure": "Server not authenticated"
+            },
+            {
+              "class": "Certificate Enrollment",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Certificate Enrollment",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Certificate Enrollment",
+              "exposure": "Server not authenticated"
+            },
+            {
+              "class": "Database Query",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Database Query",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Database Query",
+              "exposure": "Server not authenticated"
+            },
+            {
+              "class": "Deployment & Update Flow",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Deployment & Update Flow",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Deployment & Update Flow",
+              "exposure": "Server not authenticated"
+            },
+            {
+              "class": "HTTP/S Request",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "HTTP/S Request",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "HTTP/S Request",
+              "exposure": "Server not authenticated"
+            },
+            {
+              "class": "Inter-Broker Replication",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Inter-Broker Replication",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Inter-Broker Replication",
+              "exposure": "Server not authenticated"
+            },
+            {
+              "class": "Internal Service Communication",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Internal Service Communication",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Internal Service Communication",
+              "exposure": "Server not authenticated"
+            },
+            {
+              "class": "LDAP / Directory Access",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "LDAP / Directory Access",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "LDAP / Directory Access",
+              "exposure": "Server not authenticated"
+            },
+            {
+              "class": "Log & Telemetry Collection",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Log & Telemetry Collection",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Log & Telemetry Collection",
+              "exposure": "Server not authenticated"
+            },
+            {
+              "class": "Message Publish/Consume",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Message Publish/Consume",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Message Publish/Consume",
+              "exposure": "Server not authenticated"
+            },
+            {
+              "class": "Metrics Scrape",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Metrics Scrape",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Metrics Scrape",
+              "exposure": "Server not authenticated"
+            },
+            {
+              "class": "Secret Retrieval",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Secret Retrieval",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Secret Retrieval",
+              "exposure": "Server not authenticated"
+            },
+            {
+              "class": "Secure Remote Access",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Secure Remote Access",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Secure Remote Access",
+              "exposure": "Server not authenticated"
+            }
+          ],
+          "bypassed_when": [
+            {
+              "answers": {
+                "min_version": [
+                  "below_tls1_2",
+                  "tls1_2",
+                  "other_current",
+                  "other_legacy",
+                  "unknown"
+                ],
+                "cipher_policy": [
+                  "null_or_anonymous_accepted"
+                ]
+              },
+              "instead": {
+                "cipher_policy": "strong_only"
+              }
+            },
+            {
+              "answers": {
+                "min_version": [
+                  "other_legacy"
+                ]
+              },
+              "instead": {
+                "min_version": "other_current"
+              }
+            },
+            {
+              "answers": {
+                "hsts": [
+                  "shorter",
+                  "none"
+                ]
+              },
+              "instead": {
+                "hsts": "one_year_or_more"
+              }
             }
           ],
           "techniques": [],
@@ -3434,57 +4116,316 @@ export const EDGE_KIND_TABLE: unknown = {
         },
         {
           "attributes": [
-            "tls_only_transport"
+            "encryption_in_transit",
+            "mutual_tls"
           ],
-          "read_from": "flow_responder",
+          "answers": {
+            "encryption_in_transit": {
+              "true": [
+                "required"
+              ],
+              "false": [
+                "none"
+              ]
+            },
+            "mutual_tls": {
+              "true": [
+                "required"
+              ],
+              "false": [
+                "no"
+              ]
+            }
+          },
+          "read_from": "flow",
           "classes": [
-            "Cache / In-Memory Store",
-            "End User",
-            "Identity Provider",
-            "Message Queue",
-            "Mobile Device",
-            "Monitoring & SIEM Service",
-            "Object Storage",
-            "Payment Service Provider",
-            "Relational Database",
-            "Source Code & Artifact Repository"
+            "API Call",
+            "Authentication Exchange",
+            "Certificate Enrollment",
+            "Database Query",
+            "Deployment & Update Flow",
+            "HTTP/S Request",
+            "Inter-Broker Replication",
+            "Internal Service Communication",
+            "LDAP / Directory Access",
+            "Log & Telemetry Collection",
+            "Message Publish/Consume",
+            "Metrics Scrape",
+            "Secret Retrieval",
+            "Secure Remote Access"
           ],
           "polarity": "true_breaks",
           "high_when": "ignored",
-          "own_condition": [],
-          "clears": [],
+          "own_condition": [
+            {
+              "class": "API Call",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "API Call",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Authentication Exchange",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Authentication Exchange",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Certificate Enrollment",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Certificate Enrollment",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Database Query",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Database Query",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Deployment & Update Flow",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Deployment & Update Flow",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "HTTP/S Request",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "HTTP/S Request",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Inter-Broker Replication",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Inter-Broker Replication",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Internal Service Communication",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Internal Service Communication",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "LDAP / Directory Access",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "LDAP / Directory Access",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Log & Telemetry Collection",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Log & Telemetry Collection",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Message Publish/Consume",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Message Publish/Consume",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Metrics Scrape",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Metrics Scrape",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Secret Retrieval",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Secret Retrieval",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Secure Remote Access",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Secure Remote Access",
+              "exposure": "Encryption can be avoided"
+            }
+          ],
+          "clears": [
+            {
+              "class": "API Call",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "API Call",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Authentication Exchange",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Authentication Exchange",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Certificate Enrollment",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Certificate Enrollment",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Database Query",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Database Query",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Deployment & Update Flow",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Deployment & Update Flow",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "HTTP/S Request",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "HTTP/S Request",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Inter-Broker Replication",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Inter-Broker Replication",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Internal Service Communication",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Internal Service Communication",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "LDAP / Directory Access",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "LDAP / Directory Access",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Log & Telemetry Collection",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Log & Telemetry Collection",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Message Publish/Consume",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Message Publish/Consume",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Metrics Scrape",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Metrics Scrape",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Secret Retrieval",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Secret Retrieval",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Secure Remote Access",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Secure Remote Access",
+              "exposure": "Encryption can be avoided"
+            }
+          ],
+          "bypassed_when": [
+            {
+              "answers": {
+                "min_version": [
+                  "below_tls1_2",
+                  "tls1_2",
+                  "other_current",
+                  "other_legacy",
+                  "unknown"
+                ],
+                "cipher_policy": [
+                  "null_or_anonymous_accepted"
+                ]
+              },
+              "instead": {
+                "cipher_policy": "strong_only"
+              }
+            },
+            {
+              "answers": {
+                "min_version": [
+                  "other_legacy"
+                ]
+              },
+              "instead": {
+                "min_version": "other_current"
+              }
+            },
+            {
+              "answers": {
+                "hsts": [
+                  "shorter",
+                  "none"
+                ]
+              },
+              "instead": {
+                "hsts": "one_year_or_more"
+              }
+            }
+          ],
           "techniques": [],
           "strength": "lowers"
-        },
-        {
-          "attributes": [
-            "tls_only_transport"
-          ],
-          "read_from": "credential_item",
-          "classes": [
-            "User Credentials"
-          ],
-          "polarity": "true_breaks",
-          "high_when": "ignored",
-          "own_condition": [],
-          "clears": [],
-          "techniques": [],
-          "strength": "lowers"
-        },
-        {
-          "attributes": [
-            "service_to_service_mtls_enforced"
-          ],
-          "read_from": "shared_ancestor",
-          "classes": [
-            "Application Layer"
-          ],
-          "polarity": "true_breaks",
-          "high_when": "ignored",
-          "own_condition": [],
-          "clears": [],
-          "techniques": [],
-          "strength": "removes"
         },
         {
           "attributes": [
@@ -3535,8 +4476,8 @@ export const EDGE_KIND_TABLE: unknown = {
       "tier_cap": "high",
       "provenance": "ATT&CK v19 T1040 Network Sniffing and T1557 Adversary-in-the-Middle: a credential crossing the flow is read or intercepted next to it and used where it is accepted.",
       "emitters": [
-        "dethernety-general/dataFlow/api-call/policies.rego:89",
-        "dethernety-general/dataFlow/ldap-directory-access/policies.rego:81"
+        "dethernety-general/dataFlow/api-call/policies.rego:178",
+        "dethernety-general/dataFlow/ldap-directory-access/policies.rego:178"
       ]
     },
     {
@@ -3548,18 +4489,6 @@ export const EDGE_KIND_TABLE: unknown = {
       "anchors": [
         {
           "kind": "component",
-          "classes": []
-        },
-        {
-          "kind": "securityBoundary",
-          "classes": [
-            "Application Layer",
-            "Data Layer",
-            "Managed Runtime"
-          ]
-        },
-        {
-          "kind": "data",
           "classes": []
         }
       ],
@@ -3583,287 +4512,68 @@ export const EDGE_KIND_TABLE: unknown = {
       "attribute_breakers": [
         {
           "attributes": [
-            "flow_tls_encrypted"
+            "encryption_in_transit"
           ],
+          "answers": {
+            "encryption_in_transit": {
+              "true": [
+                "required"
+              ],
+              "false": [
+                "none"
+              ]
+            }
+          },
           "read_from": "flow",
           "classes": [
             "API Call",
-            "Database Query",
-            "Log & Telemetry Collection",
-            "Deployment & Update Flow"
-          ],
-          "polarity": "true_breaks",
-          "high_when": "all_false",
-          "own_condition": [],
-          "clears": [],
-          "techniques": [],
-          "strength": "removes"
-        },
-        {
-          "attributes": [
-            "encryption_in_transit_enabled"
-          ],
-          "read_from": "flow",
-          "classes": [
-            "LDAP / Directory Access",
-            "Message Publish/Consume",
-            "Secret Retrieval",
-            "Inter-Broker Replication",
+            "Authentication Exchange",
             "Certificate Enrollment",
-            "Metrics Scrape"
+            "Database Query",
+            "Deployment & Update Flow",
+            "HTTP/S Request",
+            "Inter-Broker Replication",
+            "Internal Service Communication",
+            "LDAP / Directory Access",
+            "Log & Telemetry Collection",
+            "Message Publish/Consume",
+            "Metrics Scrape",
+            "Secret Retrieval",
+            "Secure Remote Access"
           ],
           "polarity": "true_breaks",
           "high_when": "all_false",
           "own_condition": [],
           "clears": [],
-          "techniques": [],
-          "strength": "removes"
-        },
-        {
-          "attributes": [
-            "tls_only_transport"
-          ],
-          "read_from": "flow",
-          "classes": [
-            "HTTP/S Request"
-          ],
-          "polarity": "true_breaks",
-          "high_when": "all_false",
-          "own_condition": [],
-          "clears": [],
-          "techniques": [],
-          "strength": "removes"
-        },
-        {
-          "attributes": [
-            "service_to_service_mtls_enforced"
-          ],
-          "read_from": "flow",
-          "classes": [
-            "Internal Service Communication"
-          ],
-          "polarity": "true_breaks",
-          "high_when": "all_false",
-          "own_condition": [],
-          "clears": [],
-          "techniques": [],
-          "strength": "removes"
-        },
-        {
-          "attributes": [
-            "service_to_service_mtls_enforced"
-          ],
-          "read_from": "flow",
-          "classes": [
-            "Log & Telemetry Collection"
-          ],
-          "polarity": "true_breaks",
-          "high_when": "ignored",
-          "own_condition": [],
-          "clears": [],
-          "techniques": [],
-          "strength": "removes"
-        },
-        {
-          "attributes": [
-            "tls_only_transport"
-          ],
-          "read_from": "flow_responder",
-          "classes": [
-            "Cache / In-Memory Store",
-            "End User",
-            "Identity Provider",
-            "Message Queue",
-            "Mobile Device",
-            "Monitoring & SIEM Service",
-            "Object Storage",
-            "Payment Service Provider",
-            "Relational Database",
-            "Source Code & Artifact Repository"
-          ],
-          "polarity": "true_breaks",
-          "high_when": "ignored",
-          "own_condition": [
+          "bypassed_when": [
             {
-              "class": "Cache / In-Memory Store",
-              "exposure": "Cleartext transport interception"
+              "answers": {
+                "min_version": [
+                  "below_tls1_2",
+                  "tls1_2",
+                  "other_current",
+                  "other_legacy",
+                  "unknown"
+                ],
+                "cipher_policy": [
+                  "null_or_anonymous_accepted"
+                ]
+              },
+              "instead": {
+                "cipher_policy": "strong_only"
+              }
             },
             {
-              "class": "Identity Provider",
-              "exposure": "Unencrypted IdP transport"
-            },
-            {
-              "class": "Message Queue",
-              "exposure": "Cleartext transport interception / MITM"
-            },
-            {
-              "class": "Mobile Device",
-              "exposure": "Cleartext transport / no certificate pinning"
-            },
-            {
-              "class": "Monitoring & SIEM Service",
-              "exposure": "Cleartext / weak-TLS ingest transport"
-            },
-            {
-              "class": "Object Storage",
-              "exposure": "Cleartext / weak-TLS transport"
-            },
-            {
-              "class": "Relational Database",
-              "exposure": "Missing encryption in transit / MITM"
+              "answers": {
+                "min_version": [
+                  "other_legacy"
+                ]
+              },
+              "instead": {
+                "min_version": "other_current"
+              }
             }
           ],
-          "clears": [],
-          "techniques": [],
-          "strength": "removes"
-        },
-        {
-          "attributes": [
-            "tls_only_transport"
-          ],
-          "read_from": "anchor",
-          "classes": [
-            "Authentication Tokens",
-            "Cache / In-Memory Store",
-            "Customer & Personal Data",
-            "End User",
-            "Identity Provider",
-            "Managed Runtime",
-            "Message Queue",
-            "Mobile Device",
-            "Monitoring & SIEM Service",
-            "Object Storage",
-            "Payment Service Provider",
-            "Relational Database",
-            "Security Logs",
-            "Source Code & Artifact Repository",
-            "System Configuration",
-            "User Credentials"
-          ],
-          "polarity": "true_breaks",
-          "high_when": "ignored",
-          "own_condition": [
-            {
-              "class": "Cache / In-Memory Store",
-              "exposure": "Cleartext transport interception"
-            },
-            {
-              "class": "Identity Provider",
-              "exposure": "Unencrypted IdP transport"
-            },
-            {
-              "class": "Managed Runtime",
-              "exposure": "Plaintext HTTP accepted on a public endpoint"
-            },
-            {
-              "class": "Message Queue",
-              "exposure": "Cleartext transport interception / MITM"
-            },
-            {
-              "class": "Mobile Device",
-              "exposure": "Cleartext transport / no certificate pinning"
-            },
-            {
-              "class": "Monitoring & SIEM Service",
-              "exposure": "Cleartext / weak-TLS ingest transport"
-            },
-            {
-              "class": "Object Storage",
-              "exposure": "Cleartext / weak-TLS transport"
-            },
-            {
-              "class": "Relational Database",
-              "exposure": "Missing encryption in transit / MITM"
-            },
-            {
-              "class": "Security Logs",
-              "exposure": "Logs unencrypted in transit / at rest"
-            },
-            {
-              "class": "System Configuration",
-              "exposure": "Config and secrets unencrypted at rest or in transit"
-            },
-            {
-              "class": "User Credentials",
-              "exposure": "Credentials transmitted in cleartext"
-            }
-          ],
-          "clears": [
-            {
-              "class": "Managed Runtime",
-              "exposure": "Plaintext HTTP accepted on a public endpoint"
-            }
-          ],
-          "techniques": [],
-          "strength": "removes"
-        },
-        {
-          "attributes": [
-            "flow_tls_encrypted"
-          ],
-          "read_from": "anchor",
-          "classes": [
-            "API Gateway",
-            "Cache / In-Memory Store",
-            "External Cloud Service",
-            "Message Queue"
-          ],
-          "polarity": "true_breaks",
-          "high_when": "ignored",
-          "own_condition": [
-            {
-              "class": "API Gateway",
-              "exposure": "Cleartext or weak TLS termination and unverified upstream re-encryption"
-            },
-            {
-              "class": "Cache / In-Memory Store",
-              "exposure": "Cleartext transport interception"
-            },
-            {
-              "class": "External Cloud Service",
-              "exposure": "Connectivity over the public internet instead of private link"
-            },
-            {
-              "class": "Message Queue",
-              "exposure": "Cleartext transport interception / MITM"
-            }
-          ],
-          "clears": [],
-          "techniques": [],
-          "strength": "removes"
-        },
-        {
-          "attributes": [
-            "tls_only_transport"
-          ],
-          "read_from": "credential_item",
-          "classes": [
-            "User Credentials"
-          ],
-          "polarity": "true_breaks",
-          "high_when": "ignored",
-          "own_condition": [
-            {
-              "class": "User Credentials",
-              "exposure": "Credentials transmitted in cleartext"
-            }
-          ],
-          "clears": [],
-          "techniques": [],
-          "strength": "removes"
-        },
-        {
-          "attributes": [
-            "service_to_service_mtls_enforced"
-          ],
-          "read_from": "shared_ancestor",
-          "classes": [
-            "Application Layer"
-          ],
-          "polarity": "true_breaks",
-          "high_when": "ignored",
-          "own_condition": [],
-          "clears": [],
           "techniques": [],
           "strength": "removes"
         },
@@ -3916,9 +4626,7 @@ export const EDGE_KIND_TABLE: unknown = {
       "tier_cap": "medium",
       "provenance": "ATT&CK v19 T1040 Network Sniffing and T1557 Adversary-in-the-Middle: a credential crossing the flow is read or intercepted next to it and used where it is accepted.",
       "emitters": [
-        "dethernety-general/component/message-queue/policies.rego:93",
-        "dethernety-general/securityBoundary/application-layer/policies.rego:177",
-        "dethernety-general/data/user-credentials/policies.rego:113"
+        "dethernety-general/component/email-server/policies.rego:123"
       ]
     },
     {
@@ -3930,10 +4638,6 @@ export const EDGE_KIND_TABLE: unknown = {
       "anchors": [
         {
           "kind": "component",
-          "classes": []
-        },
-        {
-          "kind": "data",
           "classes": []
         }
       ],
@@ -3957,278 +4661,256 @@ export const EDGE_KIND_TABLE: unknown = {
       "attribute_breakers": [
         {
           "attributes": [
-            "flow_tls_encrypted"
+            "encryption_in_transit"
           ],
+          "answers": {
+            "encryption_in_transit": {
+              "true": [
+                "required"
+              ],
+              "false": [
+                "none"
+              ]
+            }
+          },
           "read_from": "flow",
           "classes": [
             "API Call",
-            "Database Query",
-            "Log & Telemetry Collection",
-            "Deployment & Update Flow"
-          ],
-          "polarity": "true_breaks",
-          "high_when": "all_false",
-          "own_condition": [],
-          "clears": [],
-          "techniques": [],
-          "strength": "lowers"
-        },
-        {
-          "attributes": [
-            "encryption_in_transit_enabled"
-          ],
-          "read_from": "flow",
-          "classes": [
-            "LDAP / Directory Access",
-            "Message Publish/Consume",
-            "Secret Retrieval",
-            "Inter-Broker Replication",
+            "Authentication Exchange",
             "Certificate Enrollment",
-            "Metrics Scrape"
-          ],
-          "polarity": "true_breaks",
-          "high_when": "all_false",
-          "own_condition": [],
-          "clears": [],
-          "techniques": [],
-          "strength": "lowers"
-        },
-        {
-          "attributes": [
-            "tls_only_transport"
-          ],
-          "read_from": "flow",
-          "classes": [
-            "HTTP/S Request"
-          ],
-          "polarity": "true_breaks",
-          "high_when": "all_false",
-          "own_condition": [],
-          "clears": [],
-          "techniques": [],
-          "strength": "lowers"
-        },
-        {
-          "attributes": [
-            "service_to_service_mtls_enforced"
-          ],
-          "read_from": "flow",
-          "classes": [
-            "Internal Service Communication"
-          ],
-          "polarity": "true_breaks",
-          "high_when": "all_false",
-          "own_condition": [],
-          "clears": [],
-          "techniques": [],
-          "strength": "lowers"
-        },
-        {
-          "attributes": [
-            "service_to_service_mtls_enforced"
-          ],
-          "read_from": "flow",
-          "classes": [
-            "Log & Telemetry Collection"
-          ],
-          "polarity": "true_breaks",
-          "high_when": "ignored",
-          "own_condition": [],
-          "clears": [],
-          "techniques": [],
-          "strength": "lowers"
-        },
-        {
-          "attributes": [
-            "flow_tls_encrypted",
-            "server_certificate_validated"
-          ],
-          "read_from": "flow",
-          "classes": [
-            "API Call",
             "Database Query",
             "Deployment & Update Flow",
-            "Log & Telemetry Collection"
+            "HTTP/S Request",
+            "Inter-Broker Replication",
+            "Internal Service Communication",
+            "LDAP / Directory Access",
+            "Log & Telemetry Collection",
+            "Message Publish/Consume",
+            "Metrics Scrape",
+            "Secret Retrieval",
+            "Secure Remote Access"
+          ],
+          "polarity": "true_breaks",
+          "high_when": "all_false",
+          "own_condition": [],
+          "clears": [],
+          "bypassed_when": [
+            {
+              "answers": {
+                "min_version": [
+                  "below_tls1_2",
+                  "tls1_2",
+                  "other_current",
+                  "other_legacy",
+                  "unknown"
+                ],
+                "cipher_policy": [
+                  "null_or_anonymous_accepted"
+                ]
+              },
+              "instead": {
+                "cipher_policy": "strong_only"
+              }
+            },
+            {
+              "answers": {
+                "min_version": [
+                  "other_legacy"
+                ]
+              },
+              "instead": {
+                "min_version": "other_current"
+              }
+            },
+            {
+              "answers": {
+                "hsts": [
+                  "shorter",
+                  "none"
+                ]
+              },
+              "instead": {
+                "hsts": "one_year_or_more"
+              }
+            }
+          ],
+          "techniques": [],
+          "strength": "lowers"
+        },
+        {
+          "attributes": [
+            "encryption_in_transit",
+            "server_certificate"
+          ],
+          "answers": {
+            "encryption_in_transit": {
+              "true": [
+                "required"
+              ],
+              "false": [
+                "none"
+              ]
+            },
+            "server_certificate": {
+              "true": [
+                "trusted_ca",
+                "pinned"
+              ],
+              "false": [
+                "not_validated"
+              ]
+            }
+          },
+          "read_from": "flow",
+          "classes": [
+            "API Call",
+            "Authentication Exchange",
+            "Certificate Enrollment",
+            "Database Query",
+            "Deployment & Update Flow",
+            "HTTP/S Request",
+            "Inter-Broker Replication",
+            "Internal Service Communication",
+            "LDAP / Directory Access",
+            "Log & Telemetry Collection",
+            "Message Publish/Consume",
+            "Metrics Scrape",
+            "Secret Retrieval",
+            "Secure Remote Access"
           ],
           "polarity": "true_breaks",
           "high_when": "ignored",
           "own_condition": [],
           "clears": [],
+          "bypassed_when": [
+            {
+              "answers": {
+                "min_version": [
+                  "below_tls1_2",
+                  "tls1_2",
+                  "other_current",
+                  "other_legacy",
+                  "unknown"
+                ],
+                "cipher_policy": [
+                  "null_or_anonymous_accepted"
+                ]
+              },
+              "instead": {
+                "cipher_policy": "strong_only"
+              }
+            },
+            {
+              "answers": {
+                "min_version": [
+                  "other_legacy"
+                ]
+              },
+              "instead": {
+                "min_version": "other_current"
+              }
+            },
+            {
+              "answers": {
+                "hsts": [
+                  "shorter",
+                  "none"
+                ]
+              },
+              "instead": {
+                "hsts": "one_year_or_more"
+              }
+            }
+          ],
           "techniques": [],
           "strength": "removes"
         },
         {
           "attributes": [
-            "tls_only_transport"
+            "encryption_in_transit",
+            "mutual_tls"
           ],
-          "read_from": "flow_responder",
-          "classes": [
-            "Cache / In-Memory Store",
-            "End User",
-            "Identity Provider",
-            "Message Queue",
-            "Mobile Device",
-            "Monitoring & SIEM Service",
-            "Object Storage",
-            "Payment Service Provider",
-            "Relational Database",
-            "Source Code & Artifact Repository"
-          ],
-          "polarity": "true_breaks",
-          "high_when": "ignored",
-          "own_condition": [
-            {
-              "class": "Identity Provider",
-              "exposure": "Unencrypted IdP transport"
+          "answers": {
+            "encryption_in_transit": {
+              "true": [
+                "required"
+              ],
+              "false": [
+                "none"
+              ]
             },
-            {
-              "class": "Mobile Device",
-              "exposure": "Cleartext transport / no certificate pinning"
-            },
-            {
-              "class": "Monitoring & SIEM Service",
-              "exposure": "Cleartext / weak-TLS ingest transport"
-            },
-            {
-              "class": "Object Storage",
-              "exposure": "Cleartext / weak-TLS transport"
-            },
-            {
-              "class": "Payment Service Provider",
-              "exposure": "TLS downgrade / MITM on PSP transport"
-            },
-            {
-              "class": "Relational Database",
-              "exposure": "Missing encryption in transit / MITM"
+            "mutual_tls": {
+              "true": [
+                "required"
+              ],
+              "false": [
+                "no"
+              ]
             }
-          ],
-          "clears": [],
-          "techniques": [],
-          "strength": "lowers"
-        },
-        {
-          "attributes": [
-            "tls_only_transport"
-          ],
-          "read_from": "anchor",
+          },
+          "read_from": "flow",
           "classes": [
-            "Authentication Tokens",
-            "Cache / In-Memory Store",
-            "Customer & Personal Data",
-            "End User",
-            "Identity Provider",
-            "Message Queue",
-            "Mobile Device",
-            "Monitoring & SIEM Service",
-            "Object Storage",
-            "Payment Service Provider",
-            "Relational Database",
-            "Security Logs",
-            "Source Code & Artifact Repository",
-            "System Configuration",
-            "User Credentials"
-          ],
-          "polarity": "true_breaks",
-          "high_when": "ignored",
-          "own_condition": [
-            {
-              "class": "Customer & Personal Data",
-              "exposure": "Cleartext or downgraded transport of PII"
-            },
-            {
-              "class": "Identity Provider",
-              "exposure": "Unencrypted IdP transport"
-            },
-            {
-              "class": "Mobile Device",
-              "exposure": "Cleartext transport / no certificate pinning"
-            },
-            {
-              "class": "Monitoring & SIEM Service",
-              "exposure": "Cleartext / weak-TLS ingest transport"
-            },
-            {
-              "class": "Object Storage",
-              "exposure": "Cleartext / weak-TLS transport"
-            },
-            {
-              "class": "Payment Service Provider",
-              "exposure": "TLS downgrade / MITM on PSP transport"
-            },
-            {
-              "class": "Relational Database",
-              "exposure": "Missing encryption in transit / MITM"
-            },
-            {
-              "class": "User Credentials",
-              "exposure": "Credentials transmitted in cleartext"
-            }
-          ],
-          "clears": [],
-          "techniques": [],
-          "strength": "lowers"
-        },
-        {
-          "attributes": [
-            "flow_tls_encrypted"
-          ],
-          "read_from": "anchor",
-          "classes": [
-            "API Gateway",
-            "Cache / In-Memory Store",
-            "External Cloud Service",
-            "Message Queue"
-          ],
-          "polarity": "true_breaks",
-          "high_when": "ignored",
-          "own_condition": [
-            {
-              "class": "API Gateway",
-              "exposure": "Cleartext or weak TLS termination and unverified upstream re-encryption"
-            },
-            {
-              "class": "External Cloud Service",
-              "exposure": "Connectivity over the public internet instead of private link"
-            }
-          ],
-          "clears": [],
-          "techniques": [],
-          "strength": "lowers"
-        },
-        {
-          "attributes": [
-            "tls_only_transport"
-          ],
-          "read_from": "credential_item",
-          "classes": [
-            "User Credentials"
-          ],
-          "polarity": "true_breaks",
-          "high_when": "ignored",
-          "own_condition": [
-            {
-              "class": "User Credentials",
-              "exposure": "Credentials transmitted in cleartext"
-            }
-          ],
-          "clears": [],
-          "techniques": [],
-          "strength": "lowers"
-        },
-        {
-          "attributes": [
-            "service_to_service_mtls_enforced"
-          ],
-          "read_from": "shared_ancestor",
-          "classes": [
-            "Application Layer"
+            "API Call",
+            "Authentication Exchange",
+            "Certificate Enrollment",
+            "Database Query",
+            "Deployment & Update Flow",
+            "HTTP/S Request",
+            "Inter-Broker Replication",
+            "Internal Service Communication",
+            "LDAP / Directory Access",
+            "Log & Telemetry Collection",
+            "Message Publish/Consume",
+            "Metrics Scrape",
+            "Secret Retrieval",
+            "Secure Remote Access"
           ],
           "polarity": "true_breaks",
           "high_when": "ignored",
           "own_condition": [],
           "clears": [],
+          "bypassed_when": [
+            {
+              "answers": {
+                "min_version": [
+                  "below_tls1_2",
+                  "tls1_2",
+                  "other_current",
+                  "other_legacy",
+                  "unknown"
+                ],
+                "cipher_policy": [
+                  "null_or_anonymous_accepted"
+                ]
+              },
+              "instead": {
+                "cipher_policy": "strong_only"
+              }
+            },
+            {
+              "answers": {
+                "min_version": [
+                  "other_legacy"
+                ]
+              },
+              "instead": {
+                "min_version": "other_current"
+              }
+            },
+            {
+              "answers": {
+                "hsts": [
+                  "shorter",
+                  "none"
+                ]
+              },
+              "instead": {
+                "hsts": "one_year_or_more"
+              }
+            }
+          ],
           "techniques": [],
-          "strength": "removes"
+          "strength": "lowers"
         },
         {
           "attributes": [
@@ -4279,8 +4961,7 @@ export const EDGE_KIND_TABLE: unknown = {
       "tier_cap": "medium",
       "provenance": "ATT&CK v19 T1040 Network Sniffing and T1557 Adversary-in-the-Middle: a credential crossing the flow is read or intercepted next to it and used where it is accepted.",
       "emitters": [
-        "dethernety-general/component/web-server/policies.rego:5",
-        "dethernety-general/data/user-credentials/policies.rego:113"
+        "dethernety-general/component/file-storage-shared-volume/policies.rego:121"
       ]
     },
     {

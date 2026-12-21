@@ -5,9 +5,9 @@
     "input": {
       "unpatched_known_rce_cve": true,
       "firmware_end_of_support": true,
-      "days_since_last_firmware_update": 0,
+      "days_since_last_firmware_update": 91,
       "session_idle_timeout_minutes": 86400,
-      "max_session_lifetime_hours": 0,
+      "max_session_lifetime_hours": 25,
       "session_monitoring_enabled": false,
       "concurrent_session_limit_enforced": false,
       "mfa_enforced_for_vpn_login": false,
@@ -15,10 +15,6 @@
       "failed_auth_alerting_enabled": false,
       "vpn_auth_source": "local_appliance_accounts",
       "vpn_ikev1_aggressive_mode_disabled": false,
-      "vpn_cipher_suites_strong_only": false,
-      "perfect_forward_secrecy_enabled": false,
-      "strong_dh_group_enforced": false,
-      "min_tls_version": "tls1_0_or_tls1_1_or_sslv3_accepted",
       "least_privilege_access_enforced": false,
       "permit_any_from_vpn_pool": true,
       "vpn_pool_to_trust_segmentation_enforced": false,
@@ -35,10 +31,10 @@
       "Session token theft bypassing MFA",
       "Unpatched KEV appliance exploit (auth-bypass / RCE chain)",
       "Internet-exposed management interface / default credentials",
-      "Weak cryptography / downgrade",
       "Valid-account abuse / missing MFA",
       "Flat internal access after admission",
       "No connection / auth logging to SIEM",
+      "IKEv1 aggressive mode exposes the pre-shared key",
       "No client posture / device-compliance gating"
     ]
   },
@@ -58,10 +54,6 @@
       "failed_auth_alerting_enabled": true,
       "vpn_auth_source": "central_idp_radius_saml",
       "vpn_ikev1_aggressive_mode_disabled": true,
-      "vpn_cipher_suites_strong_only": true,
-      "perfect_forward_secrecy_enabled": true,
-      "strong_dh_group_enforced": true,
-      "min_tls_version": "tls1_2_or_higher",
       "least_privilege_access_enforced": true,
       "permit_any_from_vpn_pool": false,
       "vpn_pool_to_trust_segmentation_enforced": true,
@@ -92,10 +84,6 @@
       "failed_auth_alerting_enabled": true,
       "vpn_auth_source": "local_appliance_accounts",
       "vpn_ikev1_aggressive_mode_disabled": true,
-      "vpn_cipher_suites_strong_only": true,
-      "perfect_forward_secrecy_enabled": true,
-      "strong_dh_group_enforced": true,
-      "min_tls_version": "tls1_0_or_tls1_1_or_sslv3_accepted",
       "least_privilege_access_enforced": true,
       "permit_any_from_vpn_pool": false,
       "vpn_pool_to_trust_segmentation_enforced": true,
@@ -109,7 +97,6 @@
       "managed_certificate_required_for_admission": true
     },
     "expectedExposures": [
-      "Weak cryptography / downgrade",
       "Valid-account abuse / missing MFA"
     ]
   },
@@ -120,10 +107,10 @@
     "expectedExposures": [
       "Session token theft bypassing MFA",
       "Internet-exposed management interface / default credentials",
-      "Weak cryptography / downgrade",
       "Valid-account abuse / missing MFA",
       "Flat internal access after admission",
       "No connection / auth logging to SIEM",
+      "IKEv1 aggressive mode exposes the pre-shared key",
       "No client posture / device-compliance gating"
     ]
   }

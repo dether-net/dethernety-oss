@@ -149,7 +149,7 @@ class DethernetyThreatReportModule implements DTModule {
     return {
       name: MODULE_NAME,
       description: 'Query-based threat reporting with interactive dashboards.',
-      version: '2.6.0',
+      version: '2.7.0',
       author: 'Dethernety',
       analysisClasses: [
         {
@@ -278,7 +278,7 @@ class DethernetyThreatReportModule implements DTModule {
     const name = reads.modelName;
     return {
       structure: structureOf(rows, reads),
-      ledger: ledgerOf(reads.ledger, reads.ledgerControls),
+      ledger: ledgerOf(reads.ledger, reads.ledgerControls, reads.dataNodes),
       modelGraph: modelGraphOf(graph, reads),
       operationRows: reads.operationRows,
       modelName: typeof name === 'string' && name.trim() !== '' ? name : null,

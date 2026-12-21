@@ -7,7 +7,7 @@ _bypass_dmz_data_def := {
     "description": "A misconfigured firewall/security-group, shared subnet, or forgotten failover path lets DMZ/presentation hosts reach the data tier directly, skipping the application boundary's authn/authz and audit entirely.",
     "type": "EXPOSURE",
     "category": "NETWORK",
-    "criticality": "high",
+    "criticality": "critical",
     "score": 9.1,
     "exploited_by": [],
     "attack_vector": "NETWORK"
@@ -30,7 +30,7 @@ _exploit_public_facing_to_app_tier_def := {
     "description": "A vulnerability in the internet-facing edge is exploited to land attacker traffic on app-tier processes that implicitly trust calls from the presentation tier instead of re-authenticating at the internal interface.",
     "type": "EXPOSURE",
     "category": "NETWORK",
-    "criticality": "high",
+    "criticality": "critical",
     "score": 9,
     "exploited_by": [
         {
@@ -59,7 +59,7 @@ exposures contains _exploit_public_facing_to_app_tier_def if {
 
 _trusted_relationship_at_internal_interface_def := {
     "name": "Trusted-relationship abuse at the internal interface",
-    "description": "The boundary accepts unsigned identity headers, IP-based allow-lists, or shared service credentials from the presentation tier, so an attacker reaching the internal interface forges the principal and acts as any user.",
+    "description": "The boundary accepts unsigned identity headers, IP-based allow-lists, or shared service credentials from the presentation tier or between services inside the tier, so an attacker reaching the internal interface forges the principal and acts as any user.",
     "type": "EXPOSURE",
     "category": "NETWORK",
     "criticality": "high",
@@ -82,7 +82,7 @@ exposures contains _trusted_relationship_at_internal_interface_def if {
 
 _east_west_lateral_on_flat_trust_def := {
     "name": "East-west lateral movement on flat app-tier trust",
-    "description": "After landing on one app service, the attacker pivots to peers because the tier is a flat trust zone with no mTLS, no per-peer authorization, and overly permissive NetworkPolicy.",
+    "description": "After landing on one app service, the attacker pivots to peers because the tier is a flat trust zone without microsegmentation: overly permissive network policy lets any service reach any other.",
     "type": "EXPOSURE",
     "category": "NETWORK",
     "criticality": "high",
@@ -93,7 +93,7 @@ _east_west_lateral_on_flat_trust_def := {
             "property": "attack_id",
             "value": "T1210",
             "attributes": {
-                "justification": "Once on one app service, a flat app tier with no mTLS and permissive NetworkPolicy lets the adversary reach peer services and exploit their weaknesses to move laterally (Exploitation of Remote Services, T1210)."
+                "justification": "Once on one app service, a flat app tier without microsegmentation lets the adversary reach peer services and exploit their weaknesses to move laterally (Exploitation of Remote Services, T1210)."
             }
         }
     ],
@@ -102,10 +102,6 @@ _east_west_lateral_on_flat_trust_def := {
 
 east_west_lateral_on_flat_trust[_east_west_lateral_on_flat_trust_def] if {
     not input.east_west_microsegmentation_enforced
-}
-
-east_west_lateral_on_flat_trust[_east_west_lateral_on_flat_trust_def] if {
-    not input.service_to_service_mtls_enforced
 }
 
 exposures contains _east_west_lateral_on_flat_trust_def if {
@@ -174,38 +170,12 @@ exposures contains _unrestricted_egress_ssrf_c2_def if {
     count(unrestricted_egress_ssrf_c2) > 0
 }
 
-_cleartext_on_backend_post_termination_def := {
-    "name": "Cleartext on the back end after TLS termination",
-    "description": "The edge proxy terminates TLS and forwards plaintext to app or data services, assuming the internal network is trusted; any attacker with an internal foothold reads credentials and sensitive payloads off the wire.",
-    "type": "EXPOSURE",
-    "category": "NETWORK",
-    "criticality": "high",
-    "score": 7.5,
-    "exploited_by": [
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1040",
-            "attributes": {}
-        }
-    ],
-    "attack_vector": "ADJACENT"
-}
-
-cleartext_on_backend_post_termination[_cleartext_on_backend_post_termination_def] if {
-    not input.back_end_traffic_reencrypted_after_tls_termination
-}
-
-exposures contains _cleartext_on_backend_post_termination_def if {
-    count(cleartext_on_backend_post_termination) > 0
-}
-
 _management_plane_bridging_def := {
     "name": "Management-plane compromise bridging the boundary",
     "description": "A management interface of the boundary itself is reachable from user-traffic networks or guarded by weak credentials; compromise lets the attacker rewrite policy and bridge zones.",
     "type": "EXPOSURE",
     "category": "NETWORK",
-    "criticality": "high",
+    "criticality": "critical",
     "score": 9.3,
     "exploited_by": [
         {

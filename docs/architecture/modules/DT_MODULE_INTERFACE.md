@@ -7,6 +7,7 @@
 - [Class Identity Contract](#class-identity-contract)
 - [Class Metadata Interfaces](#class-metadata-interfaces)
 - [Exposure and Countermeasure Interfaces](#exposure-and-countermeasure-interfaces)
+- [Held-data rules](#held-data-rules)
 - [Analysis Interfaces](#analysis-interfaces)
 - [Asset-context fields exposed to modules](#asset-context-fields-exposed-to-modules)
 - [Method Details](#method-details)
@@ -48,6 +49,7 @@ The `DTModule` interface is the core contract that all Dethernety modules must i
 │  │                  Security Evaluation (Optional)                 │    │
 │  │  • getExposures(id, classId, token): Exposure[]                 │    │
 │  │  • getCountermeasures(id, classId, token): Countermeasure[]     │    │
+│  │  • getHeldExposures(input, classId, token): Exposure[]          │    │
 │  │  • getPolicyHash(classId): string | undefined                   │    │
 │  │  • evaluatesWithCallerTokenOnly(): boolean                      │    │
 │  └─────────────────────────────────────────────────────────────────┘    │
@@ -149,12 +151,16 @@ export interface DTModule {
   isContentCallerVariant?(): boolean;
 
   // Optional - Attribute fields this module adds to other modules' classes.
-  // Static per loaded module version; local modules only.
-  getAttributeContributions?(): AttributeContributions | Promise<AttributeContributions>;
+  // Static per loaded module version; local modules only. Null: no contributions.
+  getAttributeContributions?(): AttributeContributions | null | Promise<AttributeContributions | null>;
 
   // Optional - Security evaluation
   getExposures?(id: string, classId: string, token?: string): Promise<Exposure[]>;
   getCountermeasures?(id: string, classId: string, token?: string): Promise<Countermeasure[]>;
+
+  // Optional - Held-data rules of data class classId, for one data item held by one
+  // component or boundary (see Held-data rules below)
+  getHeldExposures?(input: HeldInput, classId: string, token?: string): Promise<Exposure[]>;
 
   // Optional - The policyHash this instance evaluates classId with right now
   getPolicyHash?(classId: string): Promise<string | undefined>;
@@ -560,8 +566,14 @@ export interface Exposure {
   // → EXPLOITED_BY edges to the MITRE node(s) that exploit this exposure.
   // MitreRef form may carry edge `attributes`; the bare-string fallback is preserved.
   exploitedBy?: MitreRef[] | string[];
+
+  // The full key of the class attribute or link field whose answer caused the finding
+  // (a definition's `question_key`), so an editor can open that field. Read-only once stored.
+  questionKey?: string;
 }
 ```
+
+**`question_key`** (also accepted as `questionKey`) in a policy output names the question whose answer caused the finding: the full key of a class attribute or of a link field, for example `dtx_example_state`. The mapping (`mapExposureFinding`) keeps it only when it matches `^[A-Za-z_][A-Za-z0-9_]{0,127}$`; any other value is dropped and the finding is kept. The platform stores it as `Exposure.questionKey`, a read-only field, and checks its shape again when it writes the finding (`isQuestionKey`, exported by `@dethernety/dt-module`). Each write sets it: a stored key is cleared (`null`) when the rule no longer names one, or names one of another shape. It is optional, on exposures only, and applies to element rules and [held rules](#held-data-rules) alike.
 
 ### Countermeasure
 
@@ -658,6 +670,100 @@ export interface Countermeasure {
 │                                                                         │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
+
+---
+
+## Held-data rules
+
+A data class can carry **held rules**: findings about one copy of a data item, held by one component or boundary. The platform evaluates them once per holder and data item (a **pair**), merges the results per holder and data class, and writes them as **held findings** on the holder: `Exposure.heldData = true`, related to the items each is about (`Exposure.aboutData`, an `AFFECTS_DATA` relationship). How the platform plans, writes, stamps and reconciles them is in [Held-Data Evaluation](../backend/LLD/HELD_EVALUATION.md).
+
+**Source files:** `packages/dt-module/src/policy-input.ts` (the held input and its exports), `packages/dt-module/src/dt-file-opa-module.ts` (`getHeldExposures`).
+
+### The `held_exposures` rule
+
+In a `DtFileOpaModule`, a data class's held rules are the `held_exposures` rule of its own `policies.rego`, beside its `exposures` rule. Each output has the shape of an `exposures` output (`name`, `description`, `type`, `category`, `score`, `attack_vector`, `exploited_by`, and an optional [`question_key`](#exposure)) and is mapped the same way.
+
+```rego
+held_exposures contains finding if {
+    input.holding.example.state == "PLAIN"
+    finding := {
+        "name": "Copy readable through the holder",
+        "description": "The copy held here is kept in plain form, so whoever reads the holder reads the item.",
+        "type": "weakness",
+        "category": "Data protection",
+        "score": 6.5,
+        "attack_vector": "NETWORK",
+        "question_key": "dtx_example_state"
+    }
+}
+```
+
+`input.holding.example.state` is a [judged link field](#judged-link-fields), here `dtx_example_state` of a module with the prefix `example`.
+
+**Pairs the platform decides itself.** A pair has no held finding, and `getHeldExposures` is **not called** for it, when either of these holds:
+
+- the item's `secrecy_period` is `not_secret`: there is nothing secret to expose;
+- a [judged link field](#judged-link-fields)'s value is one of that field's `noFinding` answers. This holds for every data class at that holding, whichever module declared the field.
+
+This is the platform's decision, not a condition a rule must repeat. A rule may still test these values; it does no harm, but the rule is never asked about such a pair. So a module cannot rely on seeing every holding: only the pairs left after this check reach it. The values are still in the input of every pair that does reach it.
+
+**Conventions:**
+
+- **Test values, never absence.** Every key in the [field table](#the-held-input-heldinput) is present; a module's judged fields are present while that module is loaded. A fact nobody recorded is `"unrecorded"`, or `null` where the table says so. Test the value (`input.holding.example.state == "unrecorded"`), never its absence (`not input.holding.example.state`).
+- **One finding per name.** All items of one holder and data class that return the same name become one finding. It takes the definition of the output with the highest score (a tie goes to the smallest item id), the union of the techniques, and the list of those items. Give a finding the same name and meaning whichever item fires it.
+- **No ids, no caller.** The input carries no ids. The rule is evaluated without a caller's token, and its result must never vary by caller.
+- **No rule, no findings.** A data class without a `held_exposures` rule, or without a policy, gives none.
+- **Name the question, optionally.** `question_key` takes the full key of the field whose answer caused the finding (for a judged link field, `dtx_<prefix>_<name>`), so an editor can open it. When several items return the same name, the merged finding keeps the `question_key` of the highest-scored output.
+
+### The held input (`HeldInput`)
+
+The input of one evaluation: one data item, held by one holder. It has three parts: `holding` (what modules recorded about this copy), `item` and `holder`. `holding` is an empty object when no loaded module declares judged fields.
+
+| Field | Values | Meaning |
+|-------|--------|---------|
+| `holding.<prefix>.<name>` | one of the field's answers, `unrecorded`, or `null` | A loaded module's [judged link field](#judged-link-fields): present for every loaded module that declares judged fields |
+| `item.attributes` | object | The item's answers for this data class, with list and object keys rebuilt from their flat form, and without platform-owned keys (`dethernety_`, `dtx_`). The only free text in the input |
+| `item.sensitivity` | `public`, `internal`, `confidential`, `restricted`, `unrecorded` | The item's sensitivity, lower-cased |
+| `item.is_credential` | `true`, `false`, or `null` | Whether the item is a credential; `null` when unanswered |
+| `item.regulatory_flags` | list of strings | The item's regulatory flags; `[]` when none |
+| `item.secrecy_period` | `not_secret`, `up_to_1y`, `up_to_5y`, `up_to_10y`, `up_to_25y`, `over_25y`, `unrecorded` | How long the item must stay secret ([A Data Item's Secrecy](../dt-core/PROTECTION_FACTS.md#a-data-items-secrecy)) |
+| `item.secret_until` | integer or `null` | The last year the item must stay secret, 2000 to 2100; `null` when absent or out of range. Exclusive with a recorded `secrecy_period` |
+| `holder.type` | `STORE`, `PROCESS`, `EXTERNAL_ENTITY`, `BOUNDARY` | The holder's kind. A component of any other type is not evaluated |
+
+**Exactly these keys reach the policy.** `DtFileOpaModule` rebuilds the input key by key and strips the item's attributes again before it evaluates, so a key a caller adds, such as an id, never reaches a policy. Under `holding` it passes only keys of prefix shape holding objects whose keys are of name shape and whose values are strings or `null`. It also refuses a `classId` that is not one of its own data classes.
+
+### Judged link fields
+
+A module can let held rules read some of its [link fields](#link-fields): it lists their keys in the link contribution's `judged` member. Every other contributed key never reaches a rule.
+
+- **Where a rule reads it.** `input.holding.<prefix>.<name>`, where `<name>` is the key without `dtx_<prefix>_`. For `dtx_example_state`, a rule reads `input.holding.example.state`.
+- **Its value.** One of the field's declared answers. `"unrecorded"` when nothing is recorded, or when the stored value is not one of its answers. `null` when the field does not count on the link (its `showWhen` is not met; see [Keys that do not count](#keys-that-do-not-count)). Parallel edges are read weakest first by the contribution's `weakestFirst` order.
+- **Present for every loaded module that declares judged fields,** whatever the data class, so test the value, never its absence.
+- **`noFinding`** maps a judged key to answers that mean there is nothing to judge: a pair whose value is one of them gets no held finding, and no rule is asked about it (see [above](#the-held_exposures-rule)).
+- **What the registry checks** is in [What the registry accepts on a link](#what-the-registry-accepts-on-a-link): enumeration keys only, a name that starts with a letter and is not a Rego keyword, no answer named `unrecorded`, a `showWhen` controlling key that is judged too, and `noFinding` answers at the strongest end of `weakestFirst`. The prefix itself may not be `constructor` or a Rego keyword.
+
+The platform's side, including what holds held evaluation back while a declaring module is not loaded as installed (a failed `getAttributeContributions()` included), is in [Held-Data Evaluation → Judged link fields](../backend/LLD/HELD_EVALUATION.md#judged-link-fields).
+
+### Policy input exports
+
+`@dethernety/dt-module` exports these from its package barrel:
+
+| Export | Meaning |
+|--------|---------|
+| `HeldInput` (type) | The [held input](#the-held-input-heldinput) |
+| `HeldJudgedValues` (type) | The values of one module's judged link fields on a holding, by name: a string or `null` |
+| `canonicalInputHash(input)` | The sha256 hex of `input` as canonical JSON: the input as the policy engine serialises it (`JSON.stringify` of `input ?? {}`), then object keys sorted at every depth and array order kept. Equal inputs hash equal whatever their key order. The platform stamps each held pair with the hash of its input |
+| `HELD_EVALUATION_REVISION` | The revision of the platform's held evaluation (now `3`: since revision 2 the platform decides that a `not_secret` item has no held finding, without calling the rules; since revision 3 judged link fields reach the held input, and a `noFinding` answer is decided the same way). Every held stamp names it, so raising it re-evaluates every held finding once, and an instance on an older platform leaves alone what a newer revision stamped. Raised with a platform change to how the held input is built, the rules are called or the findings are written that no module version shows |
+
+### Module versions
+
+Every held stamp names the version of the module that evaluated it, as the loaded module reports it. A new module version therefore re-evaluates the module's held findings once. An instance running another version than the one the last install recorded (during a rolling deployment) leaves the module's held findings as they are, for an instance on the recorded version. A module that reports no version is evaluated again at every reconcile, so report one. Every held stamp also names a hash of the loaded judged link field declarations, so changing any module's judged fields re-evaluates every held finding once.
+
+### Remote modules and held rules
+
+`DtRemoteModule` has no `getHeldExposures` in this version. The platform evaluates its data classes' pairs to no findings, as for a class without held rules.
+
+A module that implements `getHeldExposures` and declares [`evaluatesWithCallerTokenOnly()`](#evaluateswithcallertokenonly) is not evaluated for held rules: the platform evaluates without a caller, and leaves that module's held findings as they are.
 
 ---
 
@@ -851,7 +957,7 @@ async getClassTemplate(id: string, token?: string): Promise<string>
 - `id` - The class instance ID (component, dataflow, boundary, etc.)
 - `token?` - The **raw bearer token** of the calling request: an opaque credential to forward to an upstream service on the caller's behalf. **Never decode it for identity, and never log it.** Absent (`undefined`) in dev/NOAUTH or when the request carries no bearer — the implementation must tolerate absence.
 
-**Returns:** JSON string with `schema` and `uischema` for class configuration
+**Returns:** JSON string with `schema` and `uischema` for class configuration. A data flow class can mark its connection questions in the `uischema`: see [Connection questions of a data flow class](./DEVELOPMENT_GUIDE.md#connection-questions-of-a-data-flow-class).
 
 For a component or security-boundary class, the base implementations append the [platform-served operation fields](#platform-served-operation-fields) to the class's own template. The platform's template resolver then adds the fields other modules contribute to the class type, after the module answers (see [Contributed attribute fields](#contributed-attribute-fields)).
 
@@ -872,6 +978,8 @@ async getClassGuide(id: string, token?: string): Promise<string>
 **Returns:** YAML or JSON string with configuration guidance
 
 For a component or security-boundary class, the base implementations append one entry per [platform-served operation field](#platform-served-operation-fields) to a JSON guide array. The template resolver then appends the guide entries of the [contributed attribute fields](#contributed-attribute-fields).
+
+**Guidance on a data item's secrecy.** A data class's guide can add its own guidance to the platform's [secrecy fields](../dt-core/PROTECTION_FACTS.md#a-data-items-secrecy) with an entry whose `option_name` is `secrecyPeriod` or `secretUntil`. The editor shows such an entry after the platform's text, under `For <class name>`. For guidance on a module's link field, see [A class's own guidance on a link field](#the-contract).
 
 ---
 
@@ -906,6 +1014,25 @@ async getCountermeasures(id: string, classId: string, token?: string): Promise<C
 - `token?` - The raw bearer token to forward upstream; opaque, never decoded for identity, never logged; `undefined` when absent. As with `getExposures`, results persist to the shared graph and must **not** vary by caller.
 
 **Returns:** Array of `Countermeasure` objects
+
+---
+
+### getHeldExposures(input, classId, token?)
+
+Optional. Evaluates the held rules of data class `classId` on one held item's input.
+
+```typescript
+async getHeldExposures(input: HeldInput, classId: string, token?: string): Promise<Exposure[]>
+```
+
+**Parameters:**
+- `input` - The [held input](#the-held-input-heldinput) of one pair, built by the platform; it carries no ids
+- `classId` - The data class whose rules to evaluate
+- `token?` - Not passed by the platform, which evaluates held rules with no caller. The result must **not** vary by caller
+
+**Returns:** Array of `Exposure` objects; `[]` for a class without held rules. A module without the method is treated the same way.
+
+`DtFileOpaModule` implements it over the `held_exposures` rule of the class's `policies.rego` (see [Held-data rules](#held-data-rules)). An evaluation error must throw: the platform then keeps the unit's held findings as they were, as it does for an element evaluation that throws.
 
 ---
 
@@ -973,15 +1100,16 @@ licenses per-caller *template/guide* content and nothing else.
 Optional. Returns the attribute fields this module adds to the classes of every loaded module, its own included, for the class types it names.
 
 ```typescript
-getAttributeContributions?(): AttributeContributions | Promise<AttributeContributions>
+getAttributeContributions?(): AttributeContributions | null | Promise<AttributeContributions | null>
 ```
 
 **Called by:** Module Registry Service, once for each loaded module after the module load loop, and again for a module when it is reloaded
 
-**Returns:** `{ prefix, contributions, linkContributions? }`, where each contribution names its class types, its JSON Schema properties, one JSONForms `Category`, optional guide entries and an optional `holdingFields` flag, and each link contribution declares fields on the link between a holder and a data item (see [Link fields](#link-fields))
+**Returns:** `{ prefix, contributions, linkContributions? }`, where each contribution names its class types, its JSON Schema properties, one JSONForms `Category`, optional guide entries and an optional `holdingFields` flag, and each link contribution declares fields on the link between a holder and a data item (see [Link fields](#link-fields)). Or `null`: the module contributes nothing, and the registry logs nothing for it.
 
 **Contract rules:**
 - The answer may be synchronous or a Promise.
+- `DtFileOpaModule` implements it from an optional file in its data, for link fields only (see [Link fields from a file module's data](#link-fields-from-a-file-modules-data)). A subclass that overrides it must keep its Promise return type (declare the override `async`), and must call it (`super.getAttributeContributions()`) and merge the answers, or the file is ignored.
 - It must be static for the loaded module version and the same for every caller: the platform reads it once and serves it to everyone.
 - Local modules only. `DtRemoteModule` does not implement it, so a remote module contributes no fields.
 - An answer the registry rejects is logged and leaves the module without contributions; the module itself still loads.
@@ -1178,8 +1306,22 @@ export interface ModuleResolverContext {
    * `resolveEngine(context)`, which probes the driver when it is absent.
    */
   getEngine?: () => Promise<EngineInfo>;
+  /**
+   * The link-field contributions the platform accepted from its loaded modules, each
+   * with its module's prefix, as the platform serves them to clients. Read-only and
+   * deeply frozen. Optional because older platforms do not supply it.
+   */
+  linkFieldContributions?: () => readonly LinkFieldContributionEntry[];
+}
+
+/** One accepted link-field contribution: its module's prefix and the contribution. */
+export interface LinkFieldContributionEntry {
+  readonly prefix: string;
+  readonly contribution: LinkAttributeContribution;
 }
 ```
+
+**`linkFieldContributions`** answers the list the `linkFieldContributions` query serves: the accepted [link contributions](#link-fields), in prefix order, each guide entry ending with the platform's sentence. It is deeply frozen, so it is read-only. The platform reads it at each call, so call it when you need it rather than once at `getResolvers()`: a module reload changes it. A module reads another module's link values with it, passing the entries' `contribution` to `aggregateLinkEdges` and `hiddenLinkKeys` (see [Keys that do not count](#keys-that-do-not-count)). A platform that predates it does not supply it, so check for it before calling.
 
 ### ResolverMap / ResolverFunction
 
@@ -1372,6 +1514,7 @@ export default class MyRemoteModule extends DtRemoteModule {
 - A content service that does not answer within `REMOTE_MODULE_CALL_TIMEOUT_MS` (15 s), or cannot be reached, also yields the read-only fallback; a host that limits how long it waits for a template or guide must allow longer than that. Fallbacks served are logged as a warning naming the reason (`no-credential`, `denied` or `unavailable`), at most once a minute for each reason, with a count of those not logged.
 - Evaluation reads the element's attributes locally, sends only the class-schema-declared keys to the service (payload minimization), and returns the findings. A denied or unavailable evaluation **throws a typed error** — never an empty result, which would masquerade as evaluated-clean and overwrite prior findings. A recalled content version (`410`) surfaces the operator reason and stops serving that pin's cached content.
 - Evaluation needs the caller's token, so `evaluatesWithCallerTokenOnly()` returns `true` (see [evaluatesWithCallerTokenOnly()](#evaluateswithcallertokenonly)).
+- **No held rules in this version.** It has no `getHeldExposures`, so its data classes give no held findings (see [Remote modules and held rules](#remote-modules-and-held-rules)).
 
 ### Policy hashes
 
@@ -1508,7 +1651,7 @@ export interface AttributeContributions {
 | `guide` | Optional entries for this contribution's keys, in the class guide shape (`option_name`, `option_description`, `security_impact`, `how_to_obtain`, `typical_values`, `value_type`) |
 | `holdingFields` | Optional, only `true`, only on a contribution whose `classTypes` include `'data'`: the data holding views show its fields beside the link fields (see [A data item's own fields in the holding views](#a-data-items-own-fields-in-the-holding-views)) |
 
-The hook may answer synchronously or with a Promise. Its answer must be static for the loaded module version and the same for every caller. Only local modules contribute: `DtRemoteModule` does not implement the hook.
+The hook may answer synchronously or with a Promise, or answer `null` for no contributions. Its answer must be static for the loaded module version and the same for every caller. Only local modules contribute: `DtRemoteModule` does not implement the hook. `DtFileOpaModule` implements it from its data, for link fields only (see [Link fields from a file module's data](#link-fields-from-a-file-modules-data)); class contributions need code.
 
 ### Keys and the prefix
 
@@ -1519,7 +1662,7 @@ The hook may answer synchronously or with a Promise. Its answer must be static f
 
 ### What the registry accepts
 
-**Collection.** After the module load loop, the registry calls the hook on every loaded module at once, each call raced against the module load timeout. It keeps a JSON copy of each answer, taken when the hook returns (`snapshotAnswer`), so a module cannot change its answer afterwards. A throw, a rejected Promise, an answer that is not plain JSON data, an answer over the size limits, or no answer within the timeout is logged and leaves that module without contributions. An answer that arrives after the timeout is ignored. The module itself stays loaded and healthy.
+**Collection.** After the module load loop, the registry calls the hook on every loaded module at once, each call raced against the module load timeout. It keeps a JSON copy of each answer, taken when the hook returns (`snapshotAnswer`), so a module cannot change its answer afterwards. A `null` answer leaves the module without contributions and is not logged. A throw, a rejected Promise, an answer that is not plain JSON data, an answer over the size limits, or no answer within the timeout is logged and leaves that module without contributions. An answer that arrives after the timeout is ignored. The module itself stays loaded and healthy.
 
 **Size limits.** An answer is refused when it holds more than 10000 values (objects, lists and primitives; a shared subobject counts each time it is reached) or more than 262144 characters (its strings and keys as the walk reaches them, then its JSON text). The walk stops as soon as it passes either limit, so its cost is bounded whatever the answer's shape. The reasons are `not plain JSON data: more than 10000 values` and `not plain JSON data: larger than 262144 characters`. The same limits apply at collection and again in validation.
 
@@ -1529,7 +1672,7 @@ The hook may answer synchronously or with a Promise. Its answer must be static f
 |-------|---------------|
 | Plain data | The answer holds anything but `null`, booleans, strings, finite numbers, arrays and plain objects, holds a cycle, nests deeper than 32 levels, holds more than 10000 values, or takes more than 262144 characters (see [Size limits](#what-the-registry-accepts)) |
 | Shape | The answer is not an object; `linkContributions` is present and not a list; or `contributions` is not a list, or is empty while `linkContributions` is absent or empty |
-| Prefix | `prefix` is not a string matching `CONTRIBUTION_PREFIX_PATTERN` |
+| Prefix | `prefix` is not a string matching `CONTRIBUTION_PREFIX_PATTERN`, or is `constructor` or a Rego keyword (`prefix "<prefix>" is reserved`) |
 | Class types | `classTypes` is empty, or names a type outside `CONTRIBUTABLE_CLASS_TYPES` |
 | Keys | `properties` is empty; a key is not `dtx_<prefix>_` followed by `[a-z0-9_]{1,64}`; a property is not an object; or a property holds, at any depth, a key named `default`, `$ref`, `$dynamicRef`, `$recursiveRef`, `$id`, `$anchor`, `$dynamicAnchor`, `$schema`, `$defs` or `definitions` (`REFUSED_KEYS`). The check matches the key's name at any position, schema keyword or not, so a nested property *named* `default` or `definitions` is rejected too. The reason says which: `has a default value`, `has a schema reference (<key>)` or `has a schema identity keyword (<key>)` |
 | Schema keywords | Read at the property itself and at every subschema position under `properties`, `patternProperties`, `dependentSchemas`, `items`, `prefixItems`, `additionalItems`, `additionalProperties`, `contains`, `propertyNames`, `not`, `if`, `then`, `else`, `allOf`, `anyOf`, `oneOf`, `unevaluatedItems` and `unevaluatedProperties` (`schemaMistake`). Rejected there: a subschema that is neither an object nor a boolean; a `type` outside JSON Schema's seven (`string`, `number`, `integer`, `boolean`, `object`, `array`, `null`), an empty `type` list, or a list holding one outside the seven; a `minLength`, `maxLength`, `minItems`, `maxItems`, `minProperties` or `maxProperties` that is not a non-negative integer; a `required` that is not a list of strings; an `enum` that is not a list; an `items` that is neither a schema object nor a boolean, so a list-valued `items` too; a `pattern` that is not a string compiling as a JavaScript `RegExp` with the `u` flag; a `patternProperties` key that does not compile so. Only schema positions are read, so a property named `type` or `required` is not taken for the keyword. The checks target the mistakes the schema compiler JSONForms uses (AJV, through JSONForms' `createAjv`) throws on, which would break the form. The reason names the keyword and its position from the property's root, for example `contribution 0: property "dtx_example_level" has a schema the form cannot compile (pattern at #/properties/sub)` |
@@ -1647,7 +1790,7 @@ Both merges leave out a module whose prefix is invalid or is claimed twice in th
 
 ## Link fields
 
-A module can also declare fields on the **link between a holder and a data item**, through `linkContributions` in the same [`getAttributeContributions()`](#getattributecontributions) answer. A holder is a component of type `STORE`, `PROCESS` or `EXTERNAL_ENTITY`, or a security boundary. One holder–data-item link is a **holding**. A link field records something about how one holder holds one data item, so its value, a **link value** (the UI calls them *holding details*), belongs to the holding, not to either element. The registry validates link contributions with the rest of the answer. dt-ui shows the values as columns on a holder's Data tab and edits them in the holding views (see [Element Settings Window → Link columns](../frontend/LLD/SETTINGS_WINDOW.md#link-columns)), and a module page can link into those views (see [Module System → Editor links](../frontend/LLD/MODULE_SYSTEM.md#editor-links)).
+A module can also declare fields on the **link between a holder and a data item**, through `linkContributions` in the same [`getAttributeContributions()`](#getattributecontributions) answer, or, for a file module, in a [file in its data](#link-fields-from-a-file-modules-data). A holder is a component of type `STORE`, `PROCESS` or `EXTERNAL_ENTITY`, or a security boundary. One holder–data-item link is a **holding**. A link field records something about how one holder holds one data item, so its value, a **link value** (the UI calls them *holding details*), belongs to the holding, not to either element. The registry validates link contributions with the rest of the answer. dt-ui shows the values as columns on a holder's Data tab and edits them in the holding views (see [Element Settings Window → Link columns](../frontend/LLD/SETTINGS_WINDOW.md#link-columns)), and a module page can link into those views (see [Module System → Editor links](../frontend/LLD/MODULE_SYSTEM.md#editor-links)).
 
 **Source files:** `packages/dt-module/src/link-fields.ts` (the contract and the shared read rules), `apps/dt-ws/src/gql/module-management-services/attribute-contributions.ts` (validation), `apps/dt-ws/src/gql/resolver-services/link-values.service.ts` (read and write), `packages/dt-core/src/dt-link-values/dt-link-values.ts` (client)
 
@@ -1665,10 +1808,12 @@ export interface LinkAttributeContribution {
   gapHolderTypes: LinkHolderType[]
   optionalHint?: string
   weakestFirst: Record<string, string[]>
-  incompleteWhen?: { key: string; equals: string[]; missing: string; note: string }[]
+  incompleteWhen?: { key: string; equals: string[]; missing?: string; note: string }[]
   showWhen?: Record<string, { key: string; equals: string[] }>
   suggestions?: Record<string, { codeKey: string; otherCode: string; items: { text: string; code: string }[] }>
   guide?: object[]
+  judged?: string[]
+  noFinding?: Record<string, string[]>
 }
 ```
 
@@ -1682,10 +1827,16 @@ export interface LinkAttributeContribution {
 | `gapHolderTypes` | Yes | The holder types on which a missing column value counts as a gap |
 | `optionalHint` | No | Shown where a value is optional: the tooltip of the cell's dashed *Not recorded*, and the form's note on other holders |
 | `weakestFirst` | Yes | For every enumeration key, its values from weakest to strongest; decides which value is shown when a link's edges disagree |
-| `incompleteWhen` | No | A value of `key` that counts as incomplete until `missing` is filled, with the note shown for it |
-| `showWhen` | No | A field shown only while another key holds one of the given values |
+| `incompleteWhen` | No | A value of `key` that counts as incomplete until `missing` is filled, with the note shown for it. Without `missing`, the value itself counts as incomplete, whatever else is recorded |
+| `showWhen` | No | A field shown only while another key holds one of the given values. Rules are one level deep: the key a rule names has no rule of its own (see [Keys that do not count](#keys-that-do-not-count)) |
 | `suggestions` | No | Text templates for a string key, each with the code it sets on an enumeration key; `otherCode` marks typed text |
 | `guide` | No | Guide entries for the same keys, in the class guide shape |
+| `judged` | No | Keys of this contribution that data classes' held rules read, as `input.holding.<prefix>.<name>` (see [Judged link fields](#judged-link-fields)) |
+| `noFinding` | No | For judged keys, the answers that mean there is nothing to judge: a pair with such a value gets no held finding (see [Judged link fields](#judged-link-fields)) |
+
+**A question with follow-ups.** List only the first question in `columns`: an empty column is a gap on a `gapHolderTypes` holder whatever its `showWhen` rule says. Declare a missing follow-up with an `incompleteWhen` entry instead: `key` and `equals` name the first question's answers that ask it, `missing` names the follow-up.
+
+**A class's own guidance on a link field.** A holder's class or a data class can add guidance to a module's link field with a guide entry named `holding.<prefix>.<name>`, the path a held rule reads a judged field by (`holding.example.level` for `dtx_example_level`). The editor shows it after the field's own guide, under `For <class name>`. An entry named after the key itself is dropped, as any class entry under `dtx_` is.
 
 ### Keys and where values live
 
@@ -1709,8 +1860,10 @@ A link contribution is part of its module's answer, so one problem in it rejects
 | Short labels | `shortLabels` does not have exactly the columns' keys, or a column's labels do not cover exactly its values |
 | Weakest first | `weakestFirst` does not have exactly the contribution's enumeration keys, or a key's list does not order exactly its values |
 | Gap holder types | An entry is not a `LinkHolderType`, or is given twice |
-| `incompleteWhen` | An entry is not exactly `{ key, equals, missing, note }`; `key` is not an enumeration key with `equals` a non-empty list of its values; `missing` is not a key of this contribution, or is `key` itself |
-| `showWhen` | An entry is not exactly `{ key, equals }`; the field it hides is not a key of this contribution; `key` is not an enumeration key with `equals` a non-empty list of its values; or the field depends on itself |
+| `incompleteWhen` | An entry has a member outside `{ key, equals, missing, note }`, or lacks `key`, `equals` or `note`; `key` is not an enumeration key with `equals` a non-empty list of its values; `missing`, when present, is not a string naming a key of this contribution other than `key` |
+| `showWhen` | An entry is not exactly `{ key, equals }`; the field it hides is not a key of this contribution; `key` is not an enumeration key with `equals` a non-empty list of its values; or `key` has a rule of its own, with the reason `showWhen "<key>" names "<other>", which has a rule of its own: rules are one level deep`. That last check also refuses a field that depends on itself, and every cycle. Several rules may name the same key |
+| `judged` | It is not a non-empty list of distinct enumeration keys of this contribution; a key's name (the key without `dtx_<prefix>_`) does not start with a letter or is a Rego keyword (`REGO_KEYWORDS`), with the reason `judged "<key>" must have a name that starts with a letter and is not a Rego keyword`; one of those keys has a value named `unrecorded`; or a judged key has a `showWhen` rule whose controlling key is not judged (`judged "<key>" depends on "<other>", which is not judged`) |
+| `noFinding` | It is not an object mapping keys to lists; it names a key that is not in `judged`; a key's list is empty, repeats a value, or holds a value that is not one of the key's values; or its answers are not the strongest end of the key's `weakestFirst` (`noFinding of "<key>" must be the strongest answers in its weakestFirst`), since disagreeing parallel links read as the weakest value |
 | `suggestions` | An entry is not exactly `{ codeKey, otherCode, items }` with items exactly `{ text, code }`; the target is not a string key of this contribution; `codeKey` is not an enumeration key; `otherCode` or an item's `code` is not one of its values; or an item's text fails the display-text check within the target's `maxLength` |
 | Guide | `guide` is not a list, or an entry is not an object whose `option_name` is one of this contribution's keys |
 
@@ -1727,9 +1880,33 @@ The accepted link contributions are served in prefix order by the `linkFieldCont
 | `linkItemFieldValues(modelId)` | Query | A data item's own fields for the holding views (see [A data item's own fields in the holding views](#a-data-items-own-fields-in-the-holding-views)) |
 | `setLinkValues(modelId, links)` | Mutation | Sets or clears link values on the model's holdings, all or nothing |
 
-`setLinkValues` takes at most 500 links, each with a `holderId`, a `dataItemId` (at most 128 characters each) and at most 32 keys. A value is set only on a key a loaded module declares, and must fit its field after text normalisation. `null`, or text that is empty once normalised and trimmed, clears the key; a key left out stays as it is. Any problem refuses the whole request, with one refusal per link and code (`TOO_MANY`, `INVALID_INPUT`, `DUPLICATE_PAIR`, `BAD_KEY`, `UNREGISTERED_KEY`, `INVALID_VALUE`, `NOT_IN_MODEL`, `NO_LINK`, `NOT_A_HOLDER`), naming keys but never values. `linkValues`, `linkItemFieldValues` and `setLinkValues` check the caller's access to the model.
+`setLinkValues` takes at most 500 links, each with a `holderId`, a `dataItemId` (at most 128 characters each) and at most 32 keys. A value is set only on a key a loaded module declares, and must fit its field after text normalisation. The `showWhen` rules of every loaded contribution hold on every write: a key set while it does not [count](#keys-that-do-not-count) is refused, and a stored one that no longer counts is cleared when the write names its rule's key (see [Link Values → Cross-field rules](../backend/LLD/LINK_VALUES.md#cross-field-rules)). `null`, or text that is empty once normalised and trimmed, clears the key; a key left out stays as it is. Any problem refuses the whole request, with one refusal per link and code (`TOO_MANY`, `INVALID_INPUT`, `DUPLICATE_PAIR`, `BAD_KEY`, `UNREGISTERED_KEY`, `INVALID_VALUE`, `NOT_IN_MODEL`, `NO_LINK`, `NOT_A_HOLDER`, `INCONSISTENT_VALUE`), naming keys but never values. `linkValues`, `linkItemFieldValues` and `setLinkValues` check the caller's access to the model.
 
 How the platform checks and writes them is in [Link Values](../backend/LLD/LINK_VALUES.md). From TypeScript, `DtLinkValues` in `@dethernety/dt-core` wraps the four operations and splits a large write into requests the platform takes; see [GraphQL Operations → DtLinkValues](../dt-core/GRAPHQL_OPERATIONS.md#dtlinkvalues).
+
+### Keys that do not count
+
+A key with a `showWhen` rule **counts** on a link only while the key its rule names holds one of the rule's values. A key without a rule always counts. Whatever a key that does not count stores is not an answer.
+
+`hiddenLinkKeys(values, contribution): Set<string>`, exported by both `@dethernety/dt-module` and `@dethernety/dt-core`, gives the keys of a contribution that do not count on a link with these values. A reader is meant to show such a key as hidden. `setLinkValues` uses it to decide its cross-field refusals and clears.
+
+### Link fields from a file module's data
+
+A `DtFileOpaModule` declares link fields without code, in an optional file `data/<module name>/link-fields.json` (`LINK_FIELDS_FILE`):
+
+```json
+{
+  "prefix": "example",
+  "linkContributions": [ { "target": "dataItemHolder", "label": "Example handling", "...": "as in the Example above" } ]
+}
+```
+
+- **Exactly two members,** `prefix` and `linkContributions`. `getAttributeContributions()` serves them as `{ prefix, contributions: [], linkContributions }`, which the registry then validates like any answer.
+- **No file:** only a missing file (`ENOENT`) makes the hook answer `null`, and the module contributes nothing. Any other read error throws `link-fields.json cannot be read (<error code>)`.
+- **Read at each call,** so a reload of the module serves a changed file.
+- **A file that cannot be read, does not parse (`link-fields.json does not parse`), or has any other member,** makes the hook throw. The registry logs it as `Attribute contributions rejected`, and the module contributes nothing.
+- **Link fields only.** Class contributions cannot come from this file; a module that needs them overrides the hook in code. The override must call `super.getAttributeContributions()` and merge the answers, or the file is ignored.
+- **Part of the content hash.** The file sits under `data/<module name>/`, which `scripts/hash-module.mjs` hashes, so changing it changes the module's content hash (`module.json`'s `contentHash`, once the script is run again), and the module is installed again rather than skipped (see [Module Management Service → Content-hash skip gate](../backend/LLD/MODULE_MANAGEMENT_SERVICE.md#content-hash-skip-gate)).
 
 ### Example
 

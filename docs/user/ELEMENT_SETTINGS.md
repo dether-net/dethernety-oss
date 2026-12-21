@@ -25,7 +25,7 @@ Double-click an element on the canvas, or the arrow of a data flow. The window o
 |-----|-------------------|-----------|
 | **General** | Name, description and class; for a component, the crown-jewel mark | [Component Configuration Guide](COMPONENT_CONFIGURATION_GUIDE.md) |
 | **Zoning** | A boundary's trust zone and channels. Shown for boundaries other than the model's default one | [Boundary Trust Zones](BOUNDARY_TRUST_ZONES.md) |
-| **Attributes** | The questions the element's class asks | [Component Configuration Guide](COMPONENT_CONFIGURATION_GUIDE.md) |
+| **Attributes** | The questions the element's class asks; for a data flow, also [the same connection answers on other flows](COMPONENT_CONFIGURATION_GUIDE.md#filling-in-the-same-connection-answers-on-other-flows) | [Component Configuration Guide](COMPONENT_CONFIGURATION_GUIDE.md) |
 | **Data** | The data items the element handles, and, when a module asks for them, their holding details | [Data Items](data-items/README.md) |
 | **Controls** | The controls that protect the element | [Working with Security Controls](WORKING_WITH_SECURITY_CONTROLS.md) |
 | **Exposures** | The weaknesses its class and attributes raise | [Managing Findings](MANAGING_FINDINGS.md) |
@@ -50,7 +50,7 @@ The three tables work the same way:
 
 ## Data
 
-The Data tab lists the model's data items and ticks those the element handles. Ticking one attaches it and saves at once. Clicking its name opens it. When an installed module adds holding details, columns for them appear after **Class**, with a button that opens the element's holdings.
+The Data tab lists the model's data items and ticks those the element handles. Ticking one attaches it and saves at once. Clicking its name opens it. When an installed module asks for holding details, columns for them appear after **Class** on a store, a process, an external entity or a boundary, with a button that opens the element's holdings.
 
 - [Add and attach data items](data-items/ATTACHING_DATA_ITEMS.md)
 - [Edit, classify and delete a data item](data-items/EDITING_DATA_ITEMS.md)
@@ -81,7 +81,21 @@ See [Working with Security Controls](WORKING_WITH_SECURITY_CONTROLS.md).
 
 - **Add an exposure** of your own with **+**. **Open expanded view**, beside it, opens the same view on the first exposure.
 
+- **About** appears when some of the element's findings are about the data it holds, and names those data items. See [Managing Findings → Findings about held data](MANAGING_FINDINGS.md#findings-about-held-data).
+
 See [Managing Findings](MANAGING_FINDINGS.md) for what each action does.
+
+### What is not assessed
+
+A line above the list says what has not been checked, so that an empty list does not read as a clean one:
+
+| The line reads | Shown on | What to do |
+|----------------|----------|------------|
+| *Stored data is not assessed: no data item is linked to this store.* | A store | Click **Link data** beside the line. The **Data** tab opens, where you tick the items the store holds |
+| *Connections are not assessed: no flow leads to this element.* | A store or a process | Draw the data flows that lead to it. A flow that only leaves it does not count |
+| *Not assessed: no class found.* | Any element or data flow | Pick a class on the **General** tab |
+
+An element that represents a model, and the model's default boundary, never show the last line.
 
 ## Troubleshooting
 

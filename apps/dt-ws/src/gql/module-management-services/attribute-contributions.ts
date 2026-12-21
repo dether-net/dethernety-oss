@@ -232,6 +232,8 @@ function problem(answer: unknown): string | null {
   if (!isRecord(answer)) return 'the answer is not a record';
   const prefix = answer.prefix;
   if (typeof prefix !== 'string' || !CONTRIBUTION_PREFIX_PATTERN.test(prefix)) return 'invalid prefix';
+  // A prefix names a property of the held input and a Rego reference (`input.holding.<prefix>`).
+  if (prefix === 'constructor' || REGO_KEYWORDS.has(prefix)) return `prefix "${prefix}" is reserved`;
   const links = answer.linkContributions;
   if (links !== undefined && !Array.isArray(links)) return 'linkContributions must be a list';
   const hasLinks = Array.isArray(links) && links.length > 0;
@@ -323,6 +325,16 @@ const LINK_MEMBERS = new Set([
   'showWhen',
   'suggestions',
   'guide',
+  'judged',
+  'noFinding',
+]);
+/** The value a held input gives a judged key nobody recorded: no judged key may declare it as an answer. */
+const UNRECORDED_VALUE = 'unrecorded';
+/** A judged key's name (the key without `dtx_<prefix>_`): a Rego identifier, so a rule reads it with a dot. */
+const JUDGED_NAME = /^[a-z][a-z0-9_]*$/;
+/** Rego's keywords: none can follow a dot in a reference, so none may be a judged name. */
+const REGO_KEYWORDS: ReadonlySet<string> = new Set([
+  'as', 'contains', 'default', 'else', 'every', 'false', 'if', 'import', 'in', 'not', 'null', 'package', 'some', 'true', 'with',
 ]);
 const LINK_REQUIRED = ['target', 'label', 'properties', 'columns', 'shortLabels', 'gapHolderTypes', 'weakestFirst'];
 const LINK_HOLDERS: ReadonlySet<string> = new Set(LINK_HOLDER_TYPES);
@@ -476,10 +488,10 @@ function descriptorShapeProblem(c: Record<string, unknown>): string | null {
         typeof entry.key !== 'string' ||
         !isStringList(entry.equals) ||
         entry.equals.length === 0 ||
-        typeof entry.missing !== 'string' ||
+        (hasOwn(entry, 'missing') && typeof entry.missing !== 'string') ||
         typeof entry.note !== 'string'
       ) {
-        return `incompleteWhen entry ${j} must be exactly { key, equals, missing, note }, equals a non-empty list`;
+        return `incompleteWhen entry ${j} must be exactly { key, equals, note } with an optional missing, equals a non-empty list`;
       }
     }
   }
@@ -509,6 +521,10 @@ function descriptorShapeProblem(c: Record<string, unknown>): string | null {
     }
   }
   if (hasOwn(c, 'guide') && !Array.isArray(c.guide)) return 'the guide must be a list';
+  if (hasOwn(c, 'judged') && !(isStringList(c.judged) && c.judged.length > 0)) return 'judged must be a non-empty list of keys';
+  if (hasOwn(c, 'noFinding') && !(isRecord(c.noFinding) && Object.values(c.noFinding).every(isStringList))) {
+    return 'noFinding must map keys to lists of values';
+  }
   return null;
 }
 
@@ -604,19 +620,56 @@ function linkProblem(c: unknown, at: string, own: string, seen: Set<string>): st
     const values = enumValues(key);
     return values !== undefined && equals.every((value) => values.includes(value));
   };
-  for (const [j, entry] of ((c.incompleteWhen ?? []) as { key: string; equals: string[]; missing: string; note: string }[]).entries()) {
+  for (const [j, entry] of ((c.incompleteWhen ?? []) as { key: string; equals: string[]; missing?: string; note: string }[]).entries()) {
     if (!namesEnumValues(entry.key, entry.equals)) return `${at}: incompleteWhen entry ${j} must name an enum key and its values`;
-    if (!fields.has(entry.missing)) return `${at}: incompleteWhen entry ${j} names a missing key outside this contribution`;
-    // A value can never be missing while that same key holds one of the values: the rule could never apply.
-    if (entry.missing === entry.key) return `${at}: incompleteWhen entry ${j} names its own key as missing`;
+    // Without `missing`, the value itself is incomplete; with it, it must be another key of this contribution.
+    if (entry.missing !== undefined) {
+      if (!fields.has(entry.missing)) return `${at}: incompleteWhen entry ${j} names a missing key outside this contribution`;
+      // A value can never be missing while that same key holds one of the values: the rule could never apply.
+      if (entry.missing === entry.key) return `${at}: incompleteWhen entry ${j} names its own key as missing`;
+    }
     const note = textProblem(entry.note, NOTE_MAX);
     if (note !== null) return `${at}: the note of incompleteWhen entry ${j} ${note}`;
   }
   for (const [key, rule] of Object.entries((c.showWhen ?? {}) as Record<string, { key: string; equals: string[] }>)) {
     if (!fields.has(key)) return `${at}: showWhen names ${shown(key)}, outside this contribution`;
     if (!namesEnumValues(rule.key, rule.equals)) return `${at}: showWhen ${shown(key)} must name an enum key and its values`;
-    // A hidden field cannot hold the value that would show it: the rule could never apply.
-    if (rule.key === key) return `${at}: showWhen ${shown(key)} depends on itself`;
+    // Rules are one level deep: the key a rule names is always shown. This also refuses a key that depends on itself
+    // (a hidden field could never hold the value that shows it) and every cycle.
+    if (hasOwn(c.showWhen as object, rule.key)) {
+      return `${at}: showWhen ${shown(key)} names ${shown(rule.key)}, which has a rule of its own: rules are one level deep`;
+    }
+  }
+
+  // Judged keys reach the held rules: enum keys only, none with a value the input uses for "not recorded".
+  const judged = (c.judged ?? []) as string[];
+  for (const [j, key] of judged.entries()) {
+    if (judged.indexOf(key) !== j) return `${at}: judged names ${shown(key)} twice`;
+    const values = enumValues(key);
+    if (values === undefined) return `${at}: judged ${shown(key)} is not an enum key of this contribution`;
+    // A rule reads it as input.holding.<prefix>.<name>: the name must be a Rego identifier that is not a keyword.
+    const name = key.slice(own.length);
+    if (!JUDGED_NAME.test(name) || REGO_KEYWORDS.has(name)) {
+      return `${at}: judged ${shown(key)} must have a name that starts with a letter and is not a Rego keyword`;
+    }
+    if (values.includes(UNRECORDED_VALUE)) return `${at}: judged ${shown(key)} has a value named "${UNRECORDED_VALUE}"`;
+    // A write of the controlling key must re-evaluate, and its order must be in the declarations' hash.
+    const rule = ((c.showWhen ?? {}) as Record<string, { key: string }>)[key];
+    if (rule !== undefined && hasOwn(c.showWhen as object, key) && !judged.includes(rule.key)) {
+      return `${at}: judged ${shown(key)} depends on ${shown(rule.key)}, which is not judged`;
+    }
+  }
+  for (const [key, list] of Object.entries((c.noFinding ?? {}) as Record<string, string[]>)) {
+    if (!judged.includes(key)) return `${at}: noFinding names ${shown(key)}, which is not judged`;
+    const values = enumValues(key) as string[];
+    if (list.length === 0 || new Set(list).size !== list.length || !list.every((value) => values.includes(value))) {
+      return `${at}: noFinding of ${shown(key)} must be distinct values of the key`;
+    }
+    // Parallel links that disagree read as the weakest value: a no-finding answer must never hide a weaker one.
+    const order = (c.weakestFirst as Record<string, string[]>)[key];
+    if (!list.every((value) => order.indexOf(value) >= order.length - list.length)) {
+      return `${at}: noFinding of ${shown(key)} must be the strongest answers in its weakestFirst`;
+    }
   }
   for (const [key, suggestion] of Object.entries(
     (c.suggestions ?? {}) as Record<string, { codeKey: string; otherCode: string; items: { text: string; code: string }[] }>,
@@ -717,7 +770,7 @@ export function validateContributions(answers: ReadonlyMap<string, unknown>): Co
     }
   }
   // A save sends one holding's keys in one entry, which takes at most MAX_KEYS_PER_LINK of them: the link keys of every
-  // loaded module together stay within it, so no save or import of every field can be refused for its key count. In
+  // loaded module together stay within that, so no save or import of every field can be refused for its key count. In
   // prefix order (`kept` is sorted by prefix), so which answer is left out does not depend on the order modules load in.
   const accepted: { moduleName: string; answer: AttributeContributions }[] = [];
   let linkKeys = 0;

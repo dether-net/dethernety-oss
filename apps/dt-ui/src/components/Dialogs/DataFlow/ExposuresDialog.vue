@@ -3,6 +3,8 @@
   import type { CanvasEdge as Edge, CanvasNode as Node } from '@/utils/canvasModel'
   import { Exposure } from '@dethernety/dt-core'
   import ExposuresPanel from '@/components/DataFlow/ExposuresPanel.vue'
+  import type { HoldingTarget } from '@/utils/editorLink'
+  import { elementName } from '@/utils/elementName'
 
   // Maximized master-detail view of an element's exposures. A thin 90vw×85vh shell
   // (modeled on AttributesDialog) around <ExposuresPanel variant="expanded">. The panel
@@ -17,9 +19,15 @@
     exposures: Exposure[];
     /** The exposure to open on, with focus on it; the first when it is not in the list. */
     initialExposureId?: string | null;
+    /** The findings about an item, each on its holder (as the panel's `about`). */
+    about?: boolean;
+    /** The host can open a holding (as the panel's `recordHoldings`). */
+    recordHoldings?: boolean;
+    /** The host can open the element's own answers (as the panel's `openAnswers`). */
+    openAnswers?: boolean;
   }
 
-  const props = withDefaults(defineProps<Props>(), { initialExposureId: null })
+  const props = withDefaults(defineProps<Props>(), { initialExposureId: null, about: false, recordHoldings: false, openAnswers: false })
 
   // Once the dialog has entered, after its own focus capture, focus goes to the exposure it was opened on.
   const panel = ref<InstanceType<typeof ExposuresPanel> | null>(null)
@@ -31,6 +39,10 @@
     'close': [];
     'updateForm': [];
     'redirect:issue': [];
+    /** Record the protection of a held finding's holding: the host closes this dialog and opens the holding. */
+    'record-holding': [target: HoldingTarget];
+    /** Open the element's answers on a question: the host closes this dialog first. */
+    'open-answers': [key: string];
   }>()
 
   const showDialog = ref(props.show)
@@ -68,9 +80,9 @@
               icon="mdi-bug-outline"
               size="small"
             />
-            <!-- Defensive title: an Edge host may lack data.label — fall back rather
-                 than render "Exposures of ". -->
-            <span class="ml-2 text-body-large">Exposures of {{ selectedItem?.data?.label || 'this element' }}</span>
+            <!-- A flow keeps its name elsewhere than a node; without a name, a word rather than "Exposures of ". -->
+            <span v-if="about" class="ml-2 text-body-large">Exposures about {{ elementName(selectedItem) || 'this item' }}, on its holders</span>
+            <span v-else class="ml-2 text-body-large">Exposures of {{ elementName(selectedItem) || 'this element' }}</span>
           </div>
           <v-btn
             color="foreground"
@@ -90,8 +102,13 @@
             :initial-exposure-id="initialExposureId"
             :selected-item="selectedItem"
             :exposures="exposures"
+            :about="about"
+            :open-answers="openAnswers"
+            :record-holdings="recordHoldings"
+            @open-answers="emit('open-answers', $event)"
             @update-form="emit('updateForm')"
             @redirect:issue="emit('redirect:issue')"
+            @record-holding="emit('record-holding', $event)"
           />
         </v-card>
       </v-card-text>

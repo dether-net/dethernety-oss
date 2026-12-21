@@ -31,28 +31,45 @@ export const m = {
   setInstantiationAttributesWithStaleCount: vi.fn(),
   updateDataItem: vi.fn(),
   updateComponent: vi.fn(),
+  updateBoundaryNode: vi.fn(),
   deleteComponent: vi.fn(),
   deleteBoundary: vi.fn(),
   getDescendants: vi.fn(),
   deleteDataItem: vi.fn(),
+  createDataItem: vi.fn(),
   changeElementBinding: vi.fn(),
   dumpModelData: vi.fn(),
+  getAttributesFromClassRelationship: vi.fn(),
+  reconcileHeldFindings: vi.fn(),
+  updateDataFlow: vi.fn(),
+  setDataProtectionFacts: vi.fn(),
+  getExposures: vi.fn(),
+  getHeldExposuresAbout: vi.fn(),
+  getComponentClass: vi.fn(),
+  getBoundaryClass: vi.fn(),
+  getComponentRepresentedModel: vi.fn(),
+  getDataFlowClass: vi.fn(),
+  getDataClass: vi.fn(),
 }
 
+// A default given below (`m.x.mockResolvedValue(...)` in a field) is set when a store builds its client: a spec sets its
+// own answer for that call after the store exists.
 export const dtCoreMock = async () => {
   // The pure link-field rules, unmocked: they come from their own subpath.
   const actual = await vi.importActual<typeof import('@dethernety/dt-core')>('@dethernety/dt-core/link-fields')
   return {
     DtBoundary: class {
-      updateBoundaryNode = vi.fn()
+      updateBoundaryNode = m.updateBoundaryNode
       deleteBoundary = m.deleteBoundary
       getDescendants = m.getDescendants
+      getBoundaryRepresentedModel = vi.fn().mockResolvedValue(null)
     },
     DtClass: class {
-      getComponentClass = vi.fn().mockResolvedValue(null)
-      getBoundaryClass = vi.fn().mockResolvedValue(null)
-      getDataFlowClass = vi.fn().mockResolvedValue(null)
-      getAttributesFromClassRelationship = vi.fn().mockResolvedValue({})
+      getComponentClass = m.getComponentClass.mockResolvedValue(null)
+      getBoundaryClass = m.getBoundaryClass.mockResolvedValue(null)
+      getDataFlowClass = m.getDataFlowClass.mockResolvedValue(null)
+      getDataClass = m.getDataClass.mockResolvedValue(null)
+      getAttributesFromClassRelationship = m.getAttributesFromClassRelationship
       changeElementBinding = m.changeElementBinding
       setInstantiationAttributes = m.setInstantiationAttributes
       setInstantiationAttributesWithStaleCount = m.setInstantiationAttributesWithStaleCount
@@ -60,15 +77,22 @@ export const dtCoreMock = async () => {
     DtComponent: class {
       updateComponent = m.updateComponent
       deleteComponent = m.deleteComponent
-      getComponentRepresentedModel = vi.fn().mockResolvedValue(null)
+      getComponentRepresentedModel = m.getComponentRepresentedModel.mockResolvedValue(null)
     },
     DtControl: class { getControls = vi.fn().mockResolvedValue([]) },
-    DtDataflow: class { updateDataFlow = vi.fn() },
+    DtDataflow: class {
+      updateDataFlow = m.updateDataFlow
+    },
     DtDataItem: class {
       deleteDataItem = m.deleteDataItem
       updateDataItem = m.updateDataItem
+      createDataItem = m.createDataItem
+      setDataProtectionFacts = m.setDataProtectionFacts
     },
-    DtExposure: class { getExposures = vi.fn().mockResolvedValue([]) },
+    DtExposure: class {
+      getExposures = m.getExposures.mockResolvedValue([])
+      getHeldExposuresAbout = m.getHeldExposuresAbout
+    },
     DtMitreAttack: class {},
     DtModel: class { dumpModelData = m.dumpModelData },
     DtModule: class {},
@@ -83,6 +107,7 @@ export const dtCoreMock = async () => {
       getLinkValues = m.getLinkValues
       setLinkValues = m.setLinkValues
       getLinkItemFieldValues = m.getLinkItemFieldValues
+      reconcileHeldFindings = m.reconcileHeldFindings
     },
     linkHolderTypeOf: actual.linkHolderTypeOf,
     linkValueAbsent: actual.linkValueAbsent,
@@ -391,6 +416,26 @@ export const VTextFieldStub = defineComponent({
   },
 })
 
+/**
+ * A field as Vuetify's v-select renders one with a chosen value: a hidden input for the value, before the field's own
+ * input. A hidden input takes no focus in a browser; a spec registers this as `VTextField` to see focus pass it by.
+ */
+export const HiddenFirstFieldStub = defineComponent({
+  name: 'VTextField',
+  inheritAttrs: false,
+  props: {
+    modelValue: { type: null, default: undefined },
+    label: { type: String, default: '' },
+  },
+  setup (props, { attrs }) {
+    return () => h('label', { class: 'stub-text-field' }, [
+      h('span', { class: 'stub-label' }, props.label),
+      h('input', { type: 'hidden', value: props.modelValue ?? '' }),
+      h('input', { ...attrs, class: 'stub-visible', value: props.modelValue ?? '' }),
+    ])
+  },
+})
+
 /** The stubs a link values dialog spec needs. */
 export const dialogStubs = {
   ...vuetifyStubs,
@@ -468,3 +513,53 @@ export const rich = {
 }
 
 export const RICH_CONTRIBUTIONS = [{ prefix: 'rich', contribution: rich }]
+
+export const COVER = 'dtx_sample_cover'
+export const STRENGTH = 'dtx_sample_strength'
+export const PLACE = 'dtx_sample_place'
+export const SPARE = 'dtx_sample_spare'
+
+const choice = (title: string, values: Record<string, string>) =>
+  ({ type: 'string', title, oneOf: Object.entries(values).map(([value, label]) => ({ const: value, title: label })) })
+
+/**
+ * One question with follow-ups, each asked only after some of its answers. Only the first question is a column; an asked
+ * follow-up left empty, and any question answered Unknown, is incomplete.
+ */
+export const sample = {
+  target: 'dataItemHolder',
+  label: 'Sample',
+  properties: {
+    [COVER]: choice('Cover', { none: 'None', outer: 'Outer', inner: 'Inner', unknown: 'Unknown', absent: 'Not kept' }),
+    [STRENGTH]: choice('Strength', { weak: 'Weak', strong: 'Strong', unknown: 'Unknown' }),
+    [PLACE]: choice('Place', { near: 'Near', far: 'Far', unknown: 'Unknown' }),
+    [SPARE]: choice('Spare', { open: 'Open', closed: 'Closed', unknown: 'Unknown' }),
+  },
+  columns: [COVER],
+  shortLabels: { [COVER]: { none: 'None', outer: 'Outer', inner: 'Inner', unknown: 'Unknown', absent: 'Not kept' } },
+  gapHolderTypes: ['STORE', 'BOUNDARY'],
+  optionalHint: 'Optional here',
+  weakestFirst: {
+    [COVER]: ['none', 'outer', 'unknown', 'inner', 'absent'],
+    [STRENGTH]: ['weak', 'unknown', 'strong'],
+    [PLACE]: ['near', 'unknown', 'far'],
+    [SPARE]: ['open', 'unknown', 'closed'],
+  },
+  incompleteWhen: [
+    { key: COVER, equals: ['outer', 'inner'], missing: STRENGTH, note: 'Strength is not recorded.' },
+    { key: COVER, equals: ['outer', 'inner'], missing: PLACE, note: 'Place is not recorded.' },
+    { key: COVER, equals: ['none', 'outer'], missing: SPARE, note: 'Spare is not recorded.' },
+    { key: COVER, equals: ['unknown'], note: 'Cover is not known.' },
+    { key: STRENGTH, equals: ['unknown'], note: 'Strength is not known.' },
+    { key: PLACE, equals: ['unknown'], note: 'Place is not known.' },
+    { key: SPARE, equals: ['unknown'], note: 'Spare is not known.' },
+  ],
+  showWhen: {
+    [STRENGTH]: { key: COVER, equals: ['outer', 'inner'] },
+    [PLACE]: { key: COVER, equals: ['outer', 'inner'] },
+    [SPARE]: { key: COVER, equals: ['none', 'outer'] },
+  },
+  guide: [{ option_name: COVER, option_description: 'What covers the copy.', value_type: 'enum', security_impact: 'Some.', how_to_obtain: [] }],
+}
+
+export const SAMPLE_CONTRIBUTIONS = [{ prefix: 'sample', contribution: sample }]

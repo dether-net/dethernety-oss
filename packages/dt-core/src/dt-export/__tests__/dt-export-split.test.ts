@@ -199,3 +199,30 @@ describe('DtExportSplit — data-item controls', () => {
     expect(split.dataItems[0]).not.toHaveProperty('controls');
   });
 });
+
+describe('DtExportSplit — the protection facts', () => {
+  const model = (dataItems: unknown[]): ExportedModel =>
+    ({
+      id: 'm1', name: 'M', description: '',
+      defaultBoundary: { id: 'b0', name: 'root', description: '', components: [] },
+      dataFlows: [],
+      dataItems,
+    }) as unknown as ExportedModel;
+
+  it('writes an item\'s secrecy when recorded', () => {
+    const split = convert(model([
+      { id: 'd1', name: 'Cards', description: '', secrecyPeriod: 'not_secret', secretUntil: null },
+      { id: 'd2', name: 'Deal', description: '', secrecyPeriod: null, secretUntil: 2040 },
+    ]));
+    expect(split.dataItems[0]).toMatchObject({ secrecy_period: 'not_secret' });
+    expect(split.dataItems[0]).not.toHaveProperty('secret_until');
+    expect(split.dataItems[1]).toMatchObject({ secret_until: 2040 });
+    expect(split.dataItems[1]).not.toHaveProperty('secrecy_period');
+  });
+
+  it('writes a fact that is not recorded as absent, never as null', () => {
+    const split = convert(model([{ id: 'd1', name: 'D', description: '', secrecyPeriod: null, secretUntil: null }]));
+    expect(split.dataItems[0]).not.toHaveProperty('secrecy_period');
+    expect(split.dataItems[0]).not.toHaveProperty('secret_until');
+  });
+});

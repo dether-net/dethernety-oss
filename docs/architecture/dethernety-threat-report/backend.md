@@ -179,7 +179,7 @@ Each of the report's statements takes ids from the shared read; only `dataNodes`
 | `flowDetails` | folded flow ids | description, `dataItemCount`, classes |
 | `dataNodes` | the model (`CONTAINS`), capped | sensitivity, regulatory flags, class, `handledBy` |
 | `conduits` | raw boundary ids | declared `CONDUIT` edges, `OUTBOUND`-canonical |
-| `elementSigs` | raw ids, and the model's Data | `HANDLES` pairs, exposure disposition signatures, and each exposure's score and category, for the fingerprint |
+| `elementSigs` | raw ids, and the model's Data | `HANDLES` pairs, exposure disposition signatures, each exposure's score and category, and each held finding's data items, for the fingerprint |
 | `ledger` | raw ids, and the model's Data | findings per element |
 | `ledgerControls` | raw ids, and the model's Data | supporting controls per element, and the fingerprint's control term |
 | `operationRows` | raw boundary and component ids | operator and product pairs from class edges (see [Who-runs-it computation](#who-runs-it-computation)) |
@@ -201,6 +201,8 @@ In 2.6.0 the digest changes:
 
 So every report generated before 2.6.0 on a model with components reads stale once after the upgrade; **Recreate** clears it.
 
+In 2.7.0 one term is new, the held-data term (`hd`), present only when the model has a finding about held data. A model with none hashes exactly as before; a model with one reads stale once after the upgrade, and **Recreate** shows the items.
+
 What the digest folds in determines what counts as a meaningful change:
 
 | Signal folded in | Effect on the fingerprint |
@@ -216,12 +218,13 @@ What the digest folds in determines what counts as a meaningful change:
 | **Component type signature** — `componentId\|type` for every component, under a `ty` key | **Type-aware.** Retyping any component flips it: the DFD type decides which components are external entry-points, the origins of crown-jewel reachability. Before 2.6.0 only an unclassified component's type was signed. |
 | **Flow class signature** — `flowId\|<class tuple>` for each class of each flow, the tuple as canonical JSON: `[classId, category, kind, tier, grantedPrivilege, proposedBy, techniqueIds, sourceExposureIds]`, the last six the Hidden Edge facts on the class edge. Under an `fc` key present only when a flow has a class | **Inferred-edge-aware.** Re-classing a flow, or changing a Hidden Edge fact, flips it: they decide what is an inferred edge and how it is labelled. |
 | **Stand-in signature** — `elementId\|modelId` for each `REPRESENTS_MODEL` link from a component or boundary, under an `rm` key present only when something stands in for another model | **Stand-in-aware.** Linking or unlinking a stand-in flips it. |
+| **Held-data signature** — `exposureId\|dataId` for each data item (`AFFECTS_DATA`) of each finding the platform marks `heldData` that its element handles, under an `hd` key present only when the model has any | **Held-item-aware.** The platform re-evaluates which items a held finding is about under the same finding id, and the report names those its element handles, so a change of those items flips it. An `AFFECTS_DATA` edge to an item the element does not handle is not signed. |
 
 Names and descriptions stay unsigned by design, beyond an unclassified component's name in the zoning term, so renaming an element does not flip the fingerprint.
 
 The design intent is **accurate staleness**: a re-disposition, re-classification, or re-wiring changes the live fingerprint so an open snapshot correctly reads stale, while a no-op model save leaves the fingerprint unchanged so the snapshot stays "fresh". The same method also returns `componentCount` and `boundaryCount`, which the snapshot carries as headline figures.
 
-> `elementSigs` collects each element's handled Data ids first, then both exposure lists (the disposition signatures and the `[id, score, category]` tuples) in one aggregation. The module builds the `"<elId>|<dataId>"` pairs and the score signatures from them. An element with no `HANDLES` edge contributes nothing, so the signature set holds exactly the real handler-to-data edges, no spurious entries.
+> `elementSigs` collects each element's handled Data ids first, then the exposure lists (the disposition signatures, the `[id, score, category]` tuples, and `heldSigs`, `exposureId|dataId` for each held finding's `AFFECTS_DATA` item that its element handles, `ad.id IN handled`) in one aggregation. The data items add rows, which every `DISTINCT` collect folds away. The module builds the `"<elId>|<dataId>"` pairs and the score signatures from them. An element with no `HANDLES` edge contributes nothing, so the signature set holds exactly the real handler-to-data edges, no spurious entries.
 
 ### The ledger
 
@@ -229,7 +232,7 @@ The residual-risk ledger comes from **two statements**, `ledger` (each element's
 
 For each element it collects:
 
-- **Findings** — every `Exposure` (`HAS_EXPOSURE`) with the fields a residual-risk reviewer needs: `score`, `attackVector`, the descriptive set (`description`, `type`, `category`, `references`, `mitigationSuggestions`, `detectionMethods`, `tags`) that drives the exposure detail dialog, provenance (`createdBy`, `authoredBy`), and the full disposition block (`dispositionKind`, `dispositionReason`, `dispositionedBy`, `dispositionedAt`, `dispositionStale`). The list-valued properties (`mitigationSuggestions` / `detectionMethods` / `tags`) are normalised to arrays; the descriptive fields are baked into the snapshot point-in-time and sit deliberately **outside** the structural fingerprint above.
+- **Findings** — every `Exposure` (`HAS_EXPOSURE`) with the fields a residual-risk reviewer needs: `score`, `attackVector`, the descriptive set (`description`, `type`, `category`, `references`, `mitigationSuggestions`, `detectionMethods`, `tags`) that drives the exposure detail dialog, provenance (`createdBy`, `authoredBy`), the full disposition block (`dispositionKind`, `dispositionReason`, `dispositionedBy`, `dispositionedAt`, `dispositionStale`), and, since 2.7.0, the platform's `heldData` mark with the ids of the finding's `AFFECTS_DATA` items. Those ids are collected per element and finding first (`OPTIONAL MATCH (ex)-[:AFFECTS_DATA]->(ad:Data)`, then `collect(DISTINCT ad.id) AS aboutIds`), so a duplicate `HAS_EXPOSURE` edge still makes one row per finding, and they ride in the tuple as its last two fields (20 in all), never as a key. The list-valued properties (`mitigationSuggestions` / `detectionMethods` / `tags`) are normalised to arrays; the descriptive fields are baked into the snapshot point-in-time and sit deliberately **outside** the structural fingerprint above.
 - **Supporting controls** — every `(:Control)-[:SUPPORTS]->(element)`, captured as muted "controls present" context (id, name, type, category), never as a coverage claim.
 
 Both statements are written for **JSON-safe, engine-portable** output, and their shape is load-bearing (the comment above `ledgerBranch` records the engine behaviours it avoids):
@@ -238,6 +241,8 @@ Both statements are written for **JSON-safe, engine-portable** output, and their
 - Each list is collected in a `WITH` keyed by the element alone, never by a collected list.
 - Neither statement builds **a map at all**: it collects scalar tuples (`collect(DISTINCT CASE WHEN … IS NULL THEN NULL ELSE [scalars…] END)`), and `ledgerOf` builds the finding and control objects from them by index.
 - Timestamps are `toString()`-ed in Cypher; graph `Integer` scores are normalized to JS numbers application-side — so the assembled document `JSON.stringify`s cleanly.
+
+`ledgerOf(rows, controlRows, dataRows)` also takes the `dataNodes` rows. A finding marked `heldData` gains `heldData: true` and `about`: its `AFFECTS_DATA` items that its element handles, by the Data read's raw `handledBy` (so it includes elements the model graph drops), each once, in id order, with the model's name (a blank name kept as `''`). Any other finding gets neither key.
 
 The ledger keeps every element the raw read returned, including a flow the fold leaves out of the model graph, so a finding on a malformed flow is still listed. The exact field shapes are documented in [`./data-model.md`](./data-model.md).
 

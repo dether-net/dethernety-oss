@@ -1,0 +1,7 @@
+[
+  {
+    "attribute_name": "test_secret",
+    "option_name": "Test marker",
+    "how_to_obtain": ["Test only: set it freely; no rule reads it."]
+  }
+]

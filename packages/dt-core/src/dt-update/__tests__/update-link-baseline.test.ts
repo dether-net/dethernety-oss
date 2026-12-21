@@ -92,6 +92,10 @@ function recordingClient(catalogueError?: Error) {
     }),
     mutate: vi.fn(async ({ mutation, variables }: any) => {
       const field = mutation.definitions[0].selectionSet.selections[0].name.value as string
+      // The reconcile after the push writes no element: answered, and kept out of the element writes recorded here.
+      if (field === 'reconcileHeldFindings') {
+        return { data: { [field]: { pairsEvaluated: 0, findingsWritten: 0, findingsDeleted: 0 } } }
+      }
       const respond = RESPONDERS[field]
       if (!respond) {
         unknown.push(field)
@@ -170,6 +174,7 @@ describe('a push of the model it pulled writes no link', () => {
 
     expect(unknown).toEqual([])
     expect(result.errors).toEqual([])
+    expect(result.reconcile).toEqual({ pairsEvaluated: 0, findingsWritten: 0, findingsDeleted: 0 })
     expect(mutations.length).toBeGreaterThan(0)
     for (const { field, input } of inputs(mutations)) {
       for (const key of HANDLES_KEYS) expect({ field, key, has: key in input }).toEqual({ field, key, has: false })

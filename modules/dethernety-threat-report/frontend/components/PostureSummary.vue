@@ -154,6 +154,7 @@
             <button type="button" class="trd-residual" @click="emitDrill(r.elementId)" :title="`Open ${r.elementName} profile`">
               <span class="trd-band" :class="`trd-band--${r.band}`">{{ r.band }}</span>
               <span class="trd-residual-name">{{ r.findingName }}</span>
+              <span v-if="r.findingAbout" class="trd-residual-about">{{ r.findingAbout }}</span>
               <span v-if="r.attackVector" class="trd-residual-vec">{{ r.attackVector }}</span>
               <span class="trd-residual-el">on {{ r.elementName }}</span>
               <span v-if="r.uncovered" class="trd-residual-flag" title="no supporting control present on this element">⛉ uncovered</span>
@@ -296,6 +297,7 @@
     padding: 0 7px; font-size: 0.7rem; text-transform: capitalize; background: transparent;
   }
   .trd-residual-name { font-weight: 600; }
+  .trd-residual-about { font-size: 0.74rem; opacity: 0.75; }
   .trd-residual-vec { font-size: 0.7rem; opacity: 0.6; text-transform: lowercase; border: 1px solid currentColor; border-radius: 3px; padding: 0 4px; }
   .trd-residual-el { opacity: 0.7; font-size: 0.82rem; }
   .trd-residual-flag { font-size: 0.74rem; color: #e8a838; }

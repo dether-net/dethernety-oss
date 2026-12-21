@@ -215,7 +215,7 @@
   {
     "option_name": "private_link_for_managed_services",
     "option_description": "Attestation that traffic to the consumed managed service traverses private connectivity (PrivateLink / Private Service Connect / a service-specific private endpoint) and stays on the provider backbone rather than the public internet.",
-    "security_impact": "OR-trigger of the exposure \"Connectivity over the public internet instead of private link\" — fires when private_link_for_managed_services is false; the consumer-to-service channel crosses the public internet, enlarging the interception/AiTM surface (T1557 / T1040).",
+    "security_impact": "False raises \"Reached over the public internet, not a private link\", medium 5.3: the consumer-to-service channel leaves the provider backbone and the service's endpoint accepts connections from the public internet. Whether the channel is encrypted and the service's certificate checked is judged on the connection to the service (an API Call flow), not here.",
     "how_to_obtain": [
       {
         "type": "api",
@@ -243,165 +243,45 @@
     ]
   },
   {
-    "option_name": "flow_tls_encrypted",
-    "option_description": "Attestation that all connections to the managed service enforce TLS (TLS 1.2+) so the channel carrying data and credentials is encrypted in transit; object stores deny non-TLS requests.",
-    "security_impact": "OR-trigger of the exposure \"Connectivity over the public internet instead of private link\" — fires when flow_tls_encrypted is false; data and credentials on the consumer-to-service channel are exposed to interception (T1040 / T1557).",
+    "option_name": "key_control",
+    "option_description": "Which key encrypts the data the service stores for the organisation and who controls it: a customer-managed key named by its full ID or held by the customer, a customer-managed key named by an alias, the provider's default key, or no encryption by the service.",
+    "security_impact": "Provider-managed (default key) raises \"No customer-managed key\", low 3.7. Customer-managed, named by an alias raises \"Customer key named by an alias\", low 3.7. Whether each copy the service stores is readable is judged per data item, on its Encryption at rest answer.",
     "how_to_obtain": [
       {
-        "type": "api",
-        "instruction": "Read the bucket policy to confirm it denies non-TLS requests.",
-        "command": "aws s3api get-bucket-policy --bucket <b>  # deny when aws:SecureTransport=false",
+        "type": "command",
+        "instruction": "Amazon RDS: read the instance's KMS key.",
+        "command": "aws rds describe-db-instances --db-instance-identifier <id> --query 'DBInstances[0].KmsKeyId'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Bucket policy denies requests where aws:SecureTransport is false (CIS S3.5 'buckets should require requests to use SSL').",
-        "source": "CIS AWS Foundations Benchmark (Security Hub control mapping) — S3.5"
+        "expected_output": "A key ARN: look the key up in the key service. A customer-managed key means Customer-managed (your own key, named by its full ID or held by you); the AWS-managed default key (alias/aws/rds) means Provider-managed (default key). null means Not encrypted by this service.",
+        "source": "AWS RDS — Encrypting Amazon RDS resources"
       },
       {
-        "type": "network_test",
-        "instruction": "Probe the service endpoint's negotiated TLS versions and ciphers.",
-        "command": "testssl.sh <service-endpoint>:443  # or nmap --script ssl-enum-ciphers",
+        "type": "command",
+        "instruction": "AWS S3: read the bucket's default encryption and the key it names.",
+        "command": "aws s3api get-bucket-encryption --bucket <bucket>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Endpoint negotiates TLS 1.2/1.3 only, AEAD/ECDHE ciphers; SSL/early-TLS disabled; certificate chain and hostname validate.",
-        "source": "OWASP ASVS V9 — Communications"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
-    ]
-  },
-  {
-    "option_name": "server_certificate_validated",
-    "option_description": "Attestation that the consumer validates the managed service's TLS server certificate (chain and hostname) on every connection rather than disabling verification.",
-    "security_impact": "OR-trigger of the exposure \"Connectivity over the public internet instead of private link\" — fires when server_certificate_validated is false; an adversary-in-the-middle can present a substituted certificate and decrypt/relay traffic, defeating TLS (T1557 / T1040).",
-    "how_to_obtain": [
-      {
-        "type": "network_test",
-        "instruction": "Verify the endpoint presents a valid chain and hostname, then audit the client for any disabled/skip-verify setting.",
-        "command": "testssl.sh <service-endpoint>:443  # or nmap --script ssl-enum-ciphers",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Endpoint negotiates TLS 1.2/1.3 only, AEAD/ECDHE ciphers; SSL/early-TLS disabled; certificate chain and hostname validate.",
-        "source": "OWASP ASVS V9 — Communications"
+        "expected_output": "SSEAlgorithm aws:kms with a KMSMasterKeyID that is a key ID or key ARN of a key the customer manages: Customer-managed (your own key, named by its full ID or held by you). A KMSMasterKeyID that is an alias of such a key: Customer-managed, named by an alias. AES256 (SSE-S3, the provider's own storage key, no KMSMasterKeyID), aws:kms with no KMSMasterKeyID (the provider-managed key), or a key the provider manages: Provider-managed (default key). ServerSideEncryptionConfigurationNotFoundError: Not encrypted by this service.",
+        "source": "AWS CLI s3api get-bucket-encryption command reference"
       },
       {
-        "type": "process_audit",
-        "instruction": "Review client/SDK configuration for any TLS verification bypass (insecureSkipVerify, --no-verify-ssl, disabled cert checks).",
+        "type": "what_counts",
+        "instruction": "A key alias owned by the provider names a provider-managed key: record Provider-managed (default key), even though the service names it by an alias. A customer-managed key (CMEK/BYOK) means one the organisation creates and controls in its own key service, kept apart from the data.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "No client code or SDK config disables certificate chain/hostname verification; verification is on for every connection to the service.",
-        "source": "general-knowledge"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
-    ]
-  },
-  {
-    "option_name": "encrypted_at_rest",
-    "option_description": "Attestation that data stored in the consumed managed service is encrypted at rest (e.g. StorageEncrypted=true on managed DBs, KMS/EBS/EFS at-rest encryption).",
-    "security_impact": "OR-trigger of the exposure \"Missing encryption at rest / no customer-managed key\" — fires when encrypted_at_rest is false; data sits unencrypted at rest, exposed to anyone reading the underlying storage.",
-    "how_to_obtain": [
-      {
-        "type": "api",
-        "instruction": "Read StorageEncrypted on managed DBs and confirm EBS/EFS at-rest encryption.",
-        "command": "aws rds describe-db-instances --query 'DBInstances[].StorageEncrypted'; aws kms get-key-rotation-status --key-id <id>",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "StorageEncrypted=true (CIS RDS.3); EBS/EFS encrypted with KMS (CIS EC2.7 / EFS.1); KMS key rotation enabled (CIS KMS.4).",
-        "source": "CIS AWS Foundations Benchmark (Security Hub control mapping) — RDS.3 / EC2.7 / EFS.1 / KMS.4"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
-    ]
-  },
-  {
-    "option_name": "keys_managed_in_hsm_or_kms",
-    "option_description": "Attestation that at-rest encryption uses a customer-managed key held in an HSM-backed KMS (CMEK/BYOK) so key custody stays with the org.",
-    "security_impact": "OR-trigger of the exposure \"Missing encryption at rest / no customer-managed key\" — fires when keys_managed_in_hsm_or_kms is false; reliance on a provider-default key leaves the org unable to control rotation, revocation, or cryptographic deletion (AWS WA SEC08-BP01).",
-    "how_to_obtain": [
-      {
-        "type": "api",
-        "instruction": "Confirm consumed stores are bound to a customer-managed KMS key rather than a provider-default key.",
-        "command": "aws rds describe-db-instances --query 'DBInstances[].StorageEncrypted'; aws kms get-key-rotation-status --key-id <id>",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "StorageEncrypted=true (CIS RDS.3); EBS/EFS encrypted with KMS (CIS EC2.7 / EFS.1); KMS key rotation enabled (CIS KMS.4).",
-        "source": "CIS AWS Foundations Benchmark (Security Hub control mapping) — RDS.3 / EC2.7 / EFS.1 / KMS.4"
-      },
-      {
-        "type": "process_audit",
-        "instruction": "Verify a customer-managed key (CMEK/BYOK) is used for sensitive data with custody held by the org.",
-        "command": null,
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "For sensitive data, a customer-managed KMS key (CMEK/BYOK) is used so key custody/rotation/revocation stay with the org, with keys managed separately from data (SEC08-BP01).",
+        "expected_output": null,
         "source": "AWS Well-Architected Security Pillar — Protecting Data at Rest"
       }
     ],
-    "value_type": "boolean",
+    "value_type": "enum",
     "typical_values": [
-      true,
-      false
-    ]
-  },
-  {
-    "option_name": "key_rotation_enabled",
-    "option_description": "Attestation that automatic rotation is enabled on the customer-managed key protecting the data (CIS KMS.4) and any residual IAM-user access keys are rotated within the CIS IAM.3 window.",
-    "security_impact": "OR-trigger of two exposures: \"Missing encryption at rest / no customer-managed key\" and \"Long-lived static credentials instead of federation\" — fires when key_rotation_enabled is false; a static, never-rotated key has an unbounded compromise window.",
-    "how_to_obtain": [
-      {
-        "type": "api",
-        "instruction": "Read KMS key rotation status; also confirm any residual IAM-user keys rotate within 90 days.",
-        "command": "aws kms get-key-rotation-status --key-id <id>; aws iam list-access-keys --user-name <u>",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "KMS key rotation enabled (CIS KMS.4); any residual IAM-user access keys rotated <=90 days (CIS IAM.3).",
-        "source": "CIS AWS Foundations Benchmark (Security Hub control mapping) — RDS.3 / EC2.7 / EFS.1 / KMS.4"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
-    ]
-  },
-  {
-    "option_name": "envelope_encryption_kek_dek_split",
-    "option_description": "Attestation that the service uses envelope encryption with a key-encryption-key / data-encryption-key split (the KEK in KMS/HSM wraps per-object DEKs), enabling KEK revocation/rotation to invalidate data access and support cryptographic deletion.",
-    "security_impact": "OR-trigger of the exposure \"Missing encryption at rest / no customer-managed key\" — fires when envelope_encryption_kek_dek_split is false; data keys are not separated from the master key, weakening revocation and crypto-shredding guarantees.",
-    "how_to_obtain": [
-      {
-        "type": "process_audit",
-        "instruction": "Confirm a KEK in KMS/HSM wraps per-object DEKs so KEK rotation/revocation invalidates data access.",
-        "command": null,
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "For sensitive data, a customer-managed KMS key (CMEK/BYOK) is used so key custody/rotation/revocation stay with the org, with keys managed separately from data (SEC08-BP01) — i.e. a KEK wraps per-object DEKs.",
-        "source": "AWS Well-Architected Security Pillar — Protecting Data at Rest"
-      },
-      {
-        "type": "api",
-        "instruction": "Confirm the at-rest encryption is bound to a KMS key (the KEK) rather than inline unmanaged keys.",
-        "command": "aws kms get-key-rotation-status --key-id <id>",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "A KMS-held key (KEK) protects the store; provider envelope encryption wraps per-object DEKs under it.",
-        "source": "general-knowledge"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
+      "customer_owned",
+      "customer_alias",
+      "provider",
+      "not_encrypted",
+      "unknown"
     ]
   },
   {
@@ -858,6 +738,29 @@
     "typical_values": [
       true,
       false
+    ]
+  },
+  {
+    "option_name": "holding.general.encryption_at_rest",
+    "how_to_obtain": [
+      {
+        "type": "command",
+        "instruction": "Amazon RDS: read whether the managed database encrypts its storage.",
+        "command": "aws rds describe-db-instances --query 'DBInstances[].StorageEncrypted'",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "StorageEncrypted=true (CIS RDS.3): Storage level (disk, TDE, SSE) for each copy in the database that the application does not encrypt itself. false: None for those copies.",
+        "source": "CIS AWS Foundations Benchmark (Security Hub control mapping) — RDS.3"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "EBS volumes and EFS file systems the service keeps the data on: confirm they are encrypted with KMS (CIS EC2.7 / EFS.1).",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Encrypted with KMS: Storage level (disk, TDE, SSE) for the copies the application does not encrypt itself. Not encrypted: None for those copies.",
+        "source": "CIS AWS Foundations Benchmark (Security Hub control mapping) — EC2.7 / EFS.1"
+      }
     ]
   }
 ]

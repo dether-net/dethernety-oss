@@ -120,184 +120,132 @@ export class DtClass {
       action: string
     }
   ): Promise<Class | undefined> => {
-    try {
-      const variables = { [idVariableName]: id }
-      const response = await this.dtUtils.performQuery<any>({
-        query,
-        variables,
-        action,
-        fetchPolicy: 'network-only'
-      })
+    // A read that fails rejects: it is not "no class". A class whose module is not loaded still reads, with its
+    // identity and an empty template, since the server answers an unavailable template as empty.
+    const variables = { [idVariableName]: id }
+    const response = await this.dtUtils.performQuery<any>({
+      query,
+      variables,
+      action,
+      fetchPolicy: 'network-only'
+    })
 
-      let data = this.dtUtils.getValueFromPath({ obj: response, path: classPath })
-      if (data) {
-        // Parse template JSON with error handling
-        let templateValue = {}
-        if (data.template) {
-          try {
-            templateValue = JSON.parse(data.template)
-          } catch (jsonError) {
-            console.warn(`Failed to parse template JSON for class ${id}:`, jsonError)
-          }
-        }
+    const data = this.dtUtils.getValueFromPath({ obj: response, path: classPath })
+    if (!data) return undefined
 
-        // Parse guide YAML with error handling for malformed data
-        // Guide may be base64 encoded to preserve newlines through Memgraph's LOAD CSV
-        let guideValue: object | undefined = undefined
-        if (data.guide) {
-          try {
-            const decodedGuide = decodeGuide(data.guide)
-            guideValue = loadYaml(decodedGuide) as object
-          } catch (yamlError) {
-            console.warn(`Failed to parse guide YAML for class ${id}:`, yamlError)
-            // Guide data is malformed - leave as undefined
-          }
-        }
-
-        return {
-          id: data.id,
-          name: data.name,
-          description: data.description,
-          type: data.type,
-          category: data.category,
-          template: templateValue,
-          guide: guideValue,
-          module: data.module as Module | undefined,
-        }
+    // Parse template JSON with error handling
+    let templateValue = {}
+    if (data.template) {
+      try {
+        templateValue = JSON.parse(data.template)
+      } catch (jsonError) {
+        console.warn(`Failed to parse template JSON for class ${id}:`, jsonError)
       }
-      return undefined
-    } catch (error) {
-      console.error(`Failed to get class ${id}:`, error)
-      return undefined
+    }
+
+    // Parse guide YAML with error handling for malformed data
+    // Guide may be base64 encoded to preserve newlines through Memgraph's LOAD CSV
+    let guideValue: object | undefined = undefined
+    if (data.guide) {
+      try {
+        const decodedGuide = decodeGuide(data.guide)
+        guideValue = loadYaml(decodedGuide) as object
+      } catch (yamlError) {
+        console.warn(`Failed to parse guide YAML for class ${id}:`, yamlError)
+        // Guide data is malformed - leave as undefined
+      }
+    }
+
+    return {
+      id: data.id,
+      name: data.name,
+      description: data.description,
+      type: data.type,
+      category: data.category,
+      template: templateValue,
+      guide: guideValue,
+      module: data.module as Module | undefined,
     }
   }
 
+  /** A class as read, with its module relation's first entry as `module`. */
+  private withFirstModule = (result: Class | undefined): Class | undefined =>
+    result
+      ? {
+          ...result,
+          module: result.module && Array.isArray(result.module) && result.module.length > 0 ? result.module[0] : result.module,
+        }
+      : undefined
+
   /**
-   * Get a component class by ID
+   * Get a component's class
    * @param componentId - The ID of the component
-   * @returns The component class or undefined if an error occurs
+   * @returns The component's class, or undefined when it has none. Rejects when the read fails.
    */
-  getComponentClass = async ({ componentId }: { componentId: string }): Promise<Class | undefined> => {
-    try {
-      const result = await this.getClass({
+  getComponentClass = async ({ componentId }: { componentId: string }): Promise<Class | undefined> =>
+    this.withFirstModule(
+      await this.getClass({
         id: componentId,
         query: GET_COMPONENT_CLASS,
         idVariableName: 'componentId',
         classPath: 'components[0].componentClass[0]',
         action: 'getComponentClass',
-      })
-      if (result) {
-        return {
-          ...result,
-          module: result.module && Array.isArray(result.module) && result.module.length > 0 
-            ? result.module[0]
-            : result.module,
-        }
-      }
-      return undefined
-    } catch (error) {
-      throw error
-    }
-  }
+      }),
+    )
 
   /**
-   * Get a boundary class by ID
+   * Get a boundary's class
    * @param boundaryId - The ID of the boundary
-   * @returns The boundary class or undefined if an error occurs
+   * @returns The boundary's class, or undefined when it has none. Rejects when the read fails.
    */
-  getBoundaryClass = async ({ boundaryId }: { boundaryId: string }): Promise<Class | undefined> => {
-    const mutexKey = `getBoundaryClass_${boundaryId}`
-    return this.dtUtils.withMutex(mutexKey, async () => {
-      try {
-        const result = await this.getClass({
+  getBoundaryClass = async ({ boundaryId }: { boundaryId: string }): Promise<Class | undefined> =>
+    this.dtUtils.withMutex(`getBoundaryClass_${boundaryId}`, async () =>
+      this.withFirstModule(
+        await this.getClass({
           id: boundaryId,
           query: GET_BOUNDARY_CLASS,
           idVariableName: 'boundaryId',
           classPath: 'securityBoundaries[0].securityBoundaryClass[0]',
           action: 'getBoundaryClass',
-        })
-        if (result) {
-          return {
-            ...result,
-            module: result.module && Array.isArray(result.module) && result.module.length > 0
-              ? result.module[0]
-              : result.module,
-          }
-        } else {
-          return undefined
-        }
-      } catch (error) {
-        this.dtUtils.handleError({ action: 'getBoundaryClass', error })
-        return undefined
-      }
-    })
-  }
+        }),
+      ),
+    )
 
   /**
-   * Get a data flow class by ID
+   * Get a data flow's class
    * @param dataFlowId - The ID of the data flow
-   * @returns The data flow class or undefined if an error occurs
+   * @returns The data flow's class, or undefined when it has none. Rejects when the read fails.
    */
-  getDataFlowClass = async ({ dataFlowId }: { dataFlowId: string }): Promise<Class | undefined> => {
-    const mutexKey = `getDataFlowClass_${dataFlowId}`
-    return this.dtUtils.withMutex(mutexKey, async () => {
-      try {
-        const result = await this.getClass({
+  getDataFlowClass = async ({ dataFlowId }: { dataFlowId: string }): Promise<Class | undefined> =>
+    this.dtUtils.withMutex(`getDataFlowClass_${dataFlowId}`, async () =>
+      this.withFirstModule(
+        await this.getClass({
           id: dataFlowId,
           query: GET_DATA_FLOW_CLASS,
           idVariableName: 'dataFlowId',
           classPath: 'dataFlows[0].dataFlowClass[0]',
           action: 'getDataFlowClass',
-        })
-        if (result) {
-          return {
-            ...result,
-            module: result.module && Array.isArray(result.module) && result.module.length > 0
-              ? result.module[0]
-              : result.module,
-          }
-        } else {
-          return undefined
-        }
-      } catch (error) {
-        this.dtUtils.handleError({ action: 'getDataFlowClass', error })
-        return undefined
-      }
-    })
-  }
+        }),
+      ),
+    )
 
   /**
    * Get a data class by ID
    * @param dataClassId - The ID of the data class
-   * @returns The data class or undefined if an error occurs
+   * @returns The data class, or undefined when there is none. Rejects when the read fails.
    */
-  getDataClass = async ({ dataClassId }: { dataClassId: string }): Promise<Class | undefined> => {
-    const mutexKey = `getDataClass_${dataClassId}`
-    return this.dtUtils.withMutex(mutexKey, async () => {
-      try {
-        const result = await this.getClass({
+  getDataClass = async ({ dataClassId }: { dataClassId: string }): Promise<Class | undefined> =>
+    this.dtUtils.withMutex(`getDataClass_${dataClassId}`, async () =>
+      this.withFirstModule(
+        await this.getClass({
           id: dataClassId,
           query: GET_DATA_CLASS_BY_ID,
           idVariableName: 'dataClassId',
           classPath: 'dataClasses[0]',
           action: 'getDataClass',
-        })
-        if (result) {
-          return {
-            ...result,
-            module: result.module && Array.isArray(result.module) && result.module.length > 0
-              ? result.module[0]
-              : result.module,
-          }
-        } else {
-          return undefined
-        }
-      } catch (error) {
-        this.dtUtils.handleError({ action: 'getDataClass', error })
-        return undefined
-      }
-    })
-  }
+        }),
+      ),
+    )
 
   /**
    * Get any class by its ID and type.
@@ -316,23 +264,21 @@ export class DtClass {
     const config = queryConfig[classType]
     if (!config) return undefined
 
-    const result = await this.getClass({
-      id: classId,
-      query: config.query,
-      idVariableName: config.idVar,
-      classPath: config.path,
-      action: `getClassById(${classType})`,
-    })
-
-    if (result) {
-      return {
-        ...result,
-        module: result.module && Array.isArray(result.module) && result.module.length > 0
-          ? result.module[0]
-          : result.module,
-      }
+    try {
+      return this.withFirstModule(
+        await this.getClass({
+          id: classId,
+          query: config.query,
+          idVariableName: config.idVar,
+          classPath: config.path,
+          action: `getClassById(${classType})`,
+        }),
+      )
+    } catch (error) {
+      // Its callers treat a class they cannot read as one they cannot find.
+      console.error(`Failed to get class ${classId}:`, error)
+      return undefined
     }
-    return undefined
   }
 
   /**

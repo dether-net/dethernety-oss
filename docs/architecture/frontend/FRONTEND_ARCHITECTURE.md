@@ -737,11 +737,12 @@ Routes auto-generated from `pages/` directory:
 `&tab=<name>` also opens the element's settings window on that tab. The names are the settings window's own: `general`, `zoning`, `attributes`, `data`, `controls`, `exposures`. Zoning shows only for a boundary other than the default one. The window itself is described in [Element Settings Window](./LLD/SETTINGS_WINDOW.md).
 
 - An unknown tab, or a tab the element does not show, only selects, without a message.
-- An id that is not one of the loaded model's components, boundaries or data flows (another model's element, a data item, a deleted one) selects nothing and shows a short warning: "The linked element is not in this model."
+- An id that is one of the loaded model's data items opens that item's **Data** dialog over the model, with nothing selected, as the item link `view=item&dataItem=<id>` does (see [Editor links](./LLD/MODULE_SYSTEM.md#editor-links)). With `&tab=exposures` the dialog opens on its **Exposures** tab; any other tab opens it on its default tab, **General**.
+- An id that is not one of the loaded model's components, boundaries, data flows or data items (another model's element, a deleted one) selects nothing and shows a short warning: "The linked element is not in this model."
 - Each parameter must appear once, as a plain string; a repeated parameter is ignored. An `element` that is missing, repeated, empty or not a plain string shows no warning.
 - The link is read when the editor page opens, as `id` is, and is one attempt, on the first load of the linked model. If that load fails or is overtaken by another, the link is dropped, and a later load of the model does not apply it.
 
-**Source:** `apps/dt-ui/src/utils/editorLink.ts` (`resolveEditorLink`, `isSettingsTabShown`), applied in `components/DataFlow/DataFlow.vue`.
+**Source:** `apps/dt-ui/src/utils/editorLink.ts` (`resolveEditorLink`, `resolveLinkedDataItem`, `isSettingsTabShown`), applied in `components/DataFlow/DataFlow.vue`.
 
 **A link survives the sign-in.** A link opened in a tab that is not signed in goes to `/login`, and once the tab is signed in it returns to the linked address, not the home page:
 

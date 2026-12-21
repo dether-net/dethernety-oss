@@ -119,6 +119,15 @@ components are flagged as unseen by reachability until it is regenerated. An unc
 the upgrade, except that a model with a flow that has several sources or targets
 reads stale once; recreating the report clears it.
 
+Since 2.7.0 a finding about data its element holds (one the platform marks
+`heldData`) carries the data items it is about that the element handles. The
+Residual Risk table, the Component Profile, the Posture Summary and the HTML export
+name them under the finding's name, the exposure detail lists them all, and the JSON
+export carries them. Such a finding offers no Customize. Any other finding is stored
+as before. A model with no such finding keeps its fingerprint across the upgrade; a
+model with one reads stale once, and recreating the report shows the items. See
+[`data-model.md`](../../docs/architecture/dethernety-threat-report/data-model.md).
+
 The richer **Coverage & Gaps** facts come from the sibling
 [`dethernety-coverage-tools`](../dethernety-coverage-tools/) module (a manifest
 dependency), fetched live and joined to the snapshot ledger by exposure id. When

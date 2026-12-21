@@ -62,7 +62,7 @@ exposures contains _leaked_or_over_privileged_api_key_def if {
 
 _forged_or_unverified_webhook_events_def := {
     "name": "Forged or unverified webhook events",
-    "description": "An attacker POSTs fabricated events (e.g. payment_intent.succeeded) to an endpoint that does not verify the Stripe-Signature v1 HMAC-SHA256 over the raw body with the whsec_ endpoint secret (no constructEvent/construct_event call, or verification over a parsed/modified body), fulfilling orders without payment. Mitigated by signature verification with the endpoint signing secret over the unmodified raw request body before any handling.",
+    "description": "An attacker POSTs fabricated events (e.g. payment_intent.succeeded) to an endpoint that does not verify the Stripe-Signature v1 HMAC-SHA256 over the raw body with the whsec_ endpoint secret (no constructEvent/construct_event call, or verification over a parsed/modified body), fulfilling orders without payment; an endpoint that accepts POSTs from any source IP widens the surface for such delivery. Mitigated by signature verification with the endpoint signing secret over the unmodified raw request body before any handling, with the endpoint restricted to the PSP's published source IP ranges as defence in depth.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "critical",
@@ -85,10 +85,6 @@ forged_or_unverified_webhook_events[_forged_or_unverified_webhook_events_def] if
 }
 
 forged_or_unverified_webhook_events[_forged_or_unverified_webhook_events_def] if {
-    not input.webhook_endpoint_https_only
-}
-
-forged_or_unverified_webhook_events[_forged_or_unverified_webhook_events_def] if {
     not input.webhook_source_ip_allowlisted
 }
 
@@ -98,7 +94,7 @@ exposures contains _forged_or_unverified_webhook_events_def if {
 
 _webhook_replay_attack_def := {
     "name": "Webhook replay attack",
-    "description": "A captured legitimate event with its valid Stripe-Signature is re-sent to re-trigger side effects; setting the timestamp tolerance to 0 (disabling the ~5-minute recency check), serving the endpoint over non-HTTPS, or omitting event.id deduplication enables it. Mitigated by keeping the default 5-minute tolerance, HTTPS-only endpoints, and idempotent event handling keyed on event.id.",
+    "description": "A captured legitimate event with its valid Stripe-Signature is re-sent to re-trigger side effects; setting the timestamp tolerance to 0 (disabling the ~5-minute recency check) or omitting event.id deduplication enables it. Mitigated by keeping the default 5-minute tolerance and idempotent event handling keyed on event.id; the callback's transport is judged on its own flow.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
@@ -130,7 +126,7 @@ exposures contains _webhook_replay_attack_def if {
 
 _cardholder_data_exposure_pci_scope_creep_def := {
     "name": "Cardholder data exposure / PCI scope creep",
-    "description": "Accepting raw PAN server-side instead of tokenizing client-side via Stripe.js/Elements (or Checkout/hosted fields), letting raw PAN cross our server, or writing full PAN to application/access logs brings our environment fully into PCI scope (SAQ-D, 300+ controls) and creates a high-value breach target. Mitigated by client-side tokenization (server only sees pm_/tok_), never storing or logging PAN (PCI DSS Req 3.4 / Req 10), keeping SAQ-A scope.",
+    "description": "Accepting raw PAN server-side instead of tokenizing client-side via Stripe.js/Elements (or Checkout/hosted fields), keeping full PAN or sensitive authentication data at rest, or writing full PAN to application/access logs brings our environment fully into PCI scope (SAQ-D, 300+ controls) and creates a high-value breach target. Sensitive authentication data must not be kept after authorisation even encrypted, so encryption of the store does not clear this. Mitigated by client-side tokenization (server only sees pm_/tok_) and never storing or logging PAN or sensitive authentication data (the PCI DSS requirements on protecting stored account data and on audit logs that do not leak it), keeping SAQ-A scope.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "critical",
@@ -160,58 +156,8 @@ cardholder_data_exposure_pci_scope_creep[_cardholder_data_exposure_pci_scope_cre
     not input.cardholder_data_not_logged
 }
 
-cardholder_data_exposure_pci_scope_creep[_cardholder_data_exposure_pci_scope_creep_def] if {
-    not input.encrypted_at_rest
-}
-
 exposures contains _cardholder_data_exposure_pci_scope_creep_def if {
     count(cardholder_data_exposure_pci_scope_creep) > 0
-}
-
-_tls_downgrade_mitm_on_psp_transport_def := {
-    "name": "TLS downgrade / MITM on PSP transport",
-    "description": "Plaintext HTTP, TLS below 1.2, or disabled certificate verification (verify=False / rejectUnauthorized:false) on calls to the PSP API or payment pages lets an adversary-in-the-middle intercept tokens, credentials, and transaction data. Mitigated by TLS 1.2+ with a validated certificate chain and HTTPS-only resources for all server-to-PSP and webhook traffic.",
-    "type": "misconfiguration",
-    "category": "",
-    "criticality": "high",
-    "score": 7.4,
-    "exploited_by": [
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1557",
-            "attributes": {
-                "justification": "Disabled certificate validation or a TLS downgrade lets an adversary-in-the-middle intercept and relay server-to-PSP traffic, capturing payment tokens and credentials in motion."
-            }
-        },
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1689",
-            "attributes": {}
-        }
-    ],
-    "attack_vector": "NETWORK"
-}
-
-tls_downgrade_mitm_on_psp_transport[_tls_downgrade_mitm_on_psp_transport_def] if {
-    not input.tls_only_transport
-}
-
-tls_downgrade_mitm_on_psp_transport[_tls_downgrade_mitm_on_psp_transport_def] if {
-    input.weak_tls_versions_enabled == true
-}
-
-tls_downgrade_mitm_on_psp_transport[_tls_downgrade_mitm_on_psp_transport_def] if {
-    input.min_tls_version in ["TLSv1.0", "TLSv1.1", "SSLv3"]
-}
-
-tls_downgrade_mitm_on_psp_transport[_tls_downgrade_mitm_on_psp_transport_def] if {
-    not input.server_certificate_validated
-}
-
-exposures contains _tls_downgrade_mitm_on_psp_transport_def if {
-    count(tls_downgrade_mitm_on_psp_transport) > 0
 }
 
 _double_charge_amount_tampering_via_missing_integrity_controls_def := {
@@ -326,7 +272,7 @@ exposures contains _trusted_relationship_abuse_of_the_psp_integration_def if {
 
 _transaction_data_exfiltration_over_the_psp_channel_without_audit_trail_def := {
     "name": "Transaction-data exfiltration over the PSP channel without audit trail",
-    "description": "Stolen API credentials or a compromised integration pull customer and transaction data out over the legitimate HTTPS PSP API/webhook channel, blending with normal traffic, while the absence of a PCI Req 10 audit trail, webhook event log, alerting, or documented data residency/retention controls leaves the exfiltration undetected and residency obligations unmet. Mitigated by least-privilege keys, complete time-synced audit logging of payment ops and webhook event IDs (no CHD in logs), anomaly alerting, and documented residency/minimization (tokens + last4/brand/exp only).",
+    "description": "Stolen API credentials or a compromised integration pull customer and transaction data out over the legitimate HTTPS PSP API/webhook channel, blending with normal traffic, while the absence of the audit trail PCI DSS asks for, webhook event log, alerting, or documented data residency/retention controls leaves the exfiltration undetected and residency obligations unmet. Mitigated by least-privilege keys, complete time-synced audit logging of payment ops and webhook event IDs (no CHD in logs), anomaly alerting, and documented residency/minimization (tokens + last4/brand/exp only).",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
@@ -337,7 +283,7 @@ _transaction_data_exfiltration_over_the_psp_channel_without_audit_trail_def := {
             "property": "attack_id",
             "value": "T1567",
             "attributes": {
-                "justification": "Stolen PSP credentials or a compromised integration pull customer/transaction data out over the legitimate HTTPS PSP API/webhook (web service) channel; absence of PCI Req 10 audit trail and anomaly alerting lets it go undetected."
+                "justification": "Stolen PSP credentials or a compromised integration pull customer/transaction data out over the legitimate HTTPS PSP API/webhook (web service) channel; absence of the PCI DSS audit trail and anomaly alerting lets it go undetected."
             }
         }
     ],

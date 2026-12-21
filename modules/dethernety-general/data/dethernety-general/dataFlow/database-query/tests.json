@@ -3,12 +3,14 @@
     "name": "All Insecure",
     "description": "All attributes set to insecure values — maximum exposures should fire",
     "input": {
+      "encryption_in_transit": "none",
+      "min_version": "below_tls1_2",
+      "key_exchange": "classical_ephemeral",
+      "server_certificate": "not_validated",
+      "cipher_policy": "null_or_anonymous_accepted",
+      "mutual_tls": "required",
       "parameterized_or_safe_query_construction": false,
       "untrusted_input_concatenated_into_query_or_command": true,
-      "flow_tls_encrypted": false,
-      "data_tier_transit_encrypted": false,
-      "server_certificate_validated": false,
-      "tls_root_trust_managed": false,
       "per_workload_db_identity_used": false,
       "data_tier_credentials_short_lived": false,
       "least_privilege_db_account": false,
@@ -20,14 +22,13 @@
       "data_tier_ingress_scoped_per_workload_identity": false
     },
     "expectedExposures": [
-      "Cleartext DB transport sniffing",
-      "TLS without server certificate validation (AiTM)",
+      "Cleartext connection",
       "PII leakage via query / audit logs",
       "Query/command injection enabling bulk exfiltration",
-      "Long-lived shared DB credentials reused indefinitely",
       "Mass-data egress through legitimate flow (no LIMIT / no quota)",
+      "Publicly reachable DB listener scanned and brute-forced",
       "Over-privileged DB account turns small bug into database-wide breach",
-      "Publicly reachable DB listener scanned and brute-forced"
+      "Long-lived shared DB credentials reused indefinitely"
     ]
   },
   {
@@ -36,10 +37,6 @@
     "input": {
       "parameterized_or_safe_query_construction": true,
       "untrusted_input_concatenated_into_query_or_command": false,
-      "flow_tls_encrypted": true,
-      "data_tier_transit_encrypted": true,
-      "server_certificate_validated": true,
-      "tls_root_trust_managed": true,
       "per_workload_db_identity_used": true,
       "data_tier_credentials_short_lived": true,
       "least_privilege_db_account": true,
@@ -48,7 +45,12 @@
       "pii_excluded_from_logs": true,
       "secrets_masked_in_logs": true,
       "data_store_publicly_routable": false,
-      "data_tier_ingress_scoped_per_workload_identity": true
+      "data_tier_ingress_scoped_per_workload_identity": true,
+      "encryption_in_transit": "required",
+      "min_version": "tls1_3",
+      "key_exchange": "post_quantum",
+      "server_certificate": "trusted_ca",
+      "mutual_tls": "required"
     },
     "expectedExposures": []
   },
@@ -56,12 +58,14 @@
     "name": "Mixed Typical",
     "description": "Typical deployment: secure booleans, weak enum choices",
     "input": {
+      "encryption_in_transit": "none",
+      "min_version": "below_tls1_2",
+      "key_exchange": "classical_ephemeral",
+      "server_certificate": "not_validated",
+      "cipher_policy": "null_or_anonymous_accepted",
+      "mutual_tls": "required",
       "parameterized_or_safe_query_construction": true,
       "untrusted_input_concatenated_into_query_or_command": false,
-      "flow_tls_encrypted": true,
-      "data_tier_transit_encrypted": true,
-      "server_certificate_validated": true,
-      "tls_root_trust_managed": true,
       "per_workload_db_identity_used": true,
       "data_tier_credentials_short_lived": true,
       "least_privilege_db_account": true,
@@ -72,21 +76,474 @@
       "data_store_publicly_routable": false,
       "data_tier_ingress_scoped_per_workload_identity": true
     },
-    "expectedExposures": []
+    "expectedExposures": [
+      "Cleartext connection"
+    ]
   },
   {
     "name": "Minimal Input",
     "description": "Empty input — tests default value handling",
     "input": {},
     "expectedExposures": [
-      "Cleartext DB transport sniffing",
-      "TLS without server certificate validation (AiTM)",
       "PII leakage via query / audit logs",
       "Query/command injection enabling bulk exfiltration",
-      "Long-lived shared DB credentials reused indefinitely",
       "Mass-data egress through legitimate flow (no LIMIT / no quota)",
+      "Publicly reachable DB listener scanned and brute-forced",
       "Over-privileged DB account turns small bug into database-wide breach",
-      "Publicly reachable DB listener scanned and brute-forced"
+      "Long-lived shared DB credentials reused indefinitely",
+      "Connection answers not recorded"
     ]
+  },
+  {
+    "name": "Block: All answered, strong",
+    "description": "Every connection answer that counts is given and strong: nothing fires.",
+    "input": {
+      "parameterized_or_safe_query_construction": true,
+      "untrusted_input_concatenated_into_query_or_command": false,
+      "per_workload_db_identity_used": true,
+      "data_tier_credentials_short_lived": true,
+      "least_privilege_db_account": true,
+      "bulk_read_volume_anomaly_alerted": true,
+      "bulk_export_monitored_and_alerted": true,
+      "pii_excluded_from_logs": true,
+      "secrets_masked_in_logs": true,
+      "data_store_publicly_routable": false,
+      "data_tier_ingress_scoped_per_workload_identity": true,
+      "encryption_in_transit": "required",
+      "min_version": "tls1_3",
+      "key_exchange": "post_quantum",
+      "server_certificate": "trusted_ca",
+      "mutual_tls": "required",
+      "hsts": "one_year_or_more"
+    },
+    "expectedExposures": []
+  },
+  {
+    "name": "Block: Nothing answered",
+    "description": "An empty block is not assessed: one low finding naming the lead question.",
+    "input": {
+      "parameterized_or_safe_query_construction": true,
+      "untrusted_input_concatenated_into_query_or_command": false,
+      "per_workload_db_identity_used": true,
+      "data_tier_credentials_short_lived": true,
+      "least_privilege_db_account": true,
+      "bulk_read_volume_anomaly_alerted": true,
+      "bulk_export_monitored_and_alerted": true,
+      "pii_excluded_from_logs": true,
+      "secrets_masked_in_logs": true,
+      "data_store_publicly_routable": false,
+      "data_tier_ingress_scoped_per_workload_identity": true
+    },
+    "expectedExposures": [
+      "Connection answers not recorded"
+    ]
+  },
+  {
+    "name": "Block: Encryption unknown",
+    "description": "Unknown counts as not recorded.",
+    "input": {
+      "parameterized_or_safe_query_construction": true,
+      "untrusted_input_concatenated_into_query_or_command": false,
+      "per_workload_db_identity_used": true,
+      "data_tier_credentials_short_lived": true,
+      "least_privilege_db_account": true,
+      "bulk_read_volume_anomaly_alerted": true,
+      "bulk_export_monitored_and_alerted": true,
+      "pii_excluded_from_logs": true,
+      "secrets_masked_in_logs": true,
+      "data_store_publicly_routable": false,
+      "data_tier_ingress_scoped_per_workload_identity": true,
+      "encryption_in_transit": "unknown"
+    },
+    "expectedExposures": [
+      "Connection answers not recorded"
+    ]
+  },
+  {
+    "name": "Block: Cleartext, follow-ups left behind",
+    "description": "Encryption none: only the cleartext finding, whatever the hidden follow-ups still store.",
+    "input": {
+      "parameterized_or_safe_query_construction": true,
+      "untrusted_input_concatenated_into_query_or_command": false,
+      "per_workload_db_identity_used": true,
+      "data_tier_credentials_short_lived": true,
+      "least_privilege_db_account": true,
+      "bulk_read_volume_anomaly_alerted": true,
+      "bulk_export_monitored_and_alerted": true,
+      "pii_excluded_from_logs": true,
+      "secrets_masked_in_logs": true,
+      "data_store_publicly_routable": false,
+      "data_tier_ingress_scoped_per_workload_identity": true,
+      "encryption_in_transit": "none",
+      "min_version": "below_tls1_2",
+      "key_exchange": "classical_static",
+      "server_certificate": "not_validated",
+      "cipher_policy": "null_or_anonymous_accepted",
+      "mutual_tls": "no",
+      "hsts": "none"
+    },
+    "expectedExposures": [
+      "Cleartext connection"
+    ]
+  },
+  {
+    "name": "Block: Optional, otherwise strong",
+    "description": "Plaintext still accepted: the other answers are judged and are strong.",
+    "input": {
+      "parameterized_or_safe_query_construction": true,
+      "untrusted_input_concatenated_into_query_or_command": false,
+      "per_workload_db_identity_used": true,
+      "data_tier_credentials_short_lived": true,
+      "least_privilege_db_account": true,
+      "bulk_read_volume_anomaly_alerted": true,
+      "bulk_export_monitored_and_alerted": true,
+      "pii_excluded_from_logs": true,
+      "secrets_masked_in_logs": true,
+      "data_store_publicly_routable": false,
+      "data_tier_ingress_scoped_per_workload_identity": true,
+      "encryption_in_transit": "optional",
+      "min_version": "tls1_3",
+      "key_exchange": "classical_ephemeral",
+      "server_certificate": "trusted_ca",
+      "mutual_tls": "required",
+      "hsts": "one_year_or_more"
+    },
+    "expectedExposures": [
+      "Encryption can be avoided"
+    ]
+  },
+  {
+    "name": "Block: TLS 1.3, weak ciphers left behind",
+    "description": "TLS 1.3 hides the ciphers question; a weak answer it left behind is not judged.",
+    "input": {
+      "parameterized_or_safe_query_construction": true,
+      "untrusted_input_concatenated_into_query_or_command": false,
+      "per_workload_db_identity_used": true,
+      "data_tier_credentials_short_lived": true,
+      "least_privilege_db_account": true,
+      "bulk_read_volume_anomaly_alerted": true,
+      "bulk_export_monitored_and_alerted": true,
+      "pii_excluded_from_logs": true,
+      "secrets_masked_in_logs": true,
+      "data_store_publicly_routable": false,
+      "data_tier_ingress_scoped_per_workload_identity": true,
+      "encryption_in_transit": "required",
+      "min_version": "tls1_3",
+      "key_exchange": "classical_ephemeral",
+      "server_certificate": "trusted_ca",
+      "cipher_policy": "weak_accepted",
+      "mutual_tls": "required",
+      "hsts": "one_year_or_more"
+    },
+    "expectedExposures": []
+  },
+  {
+    "name": "Block: TLS 1.2, weak ciphers",
+    "description": "Below TLS 1.3 the ciphers are judged.",
+    "input": {
+      "parameterized_or_safe_query_construction": true,
+      "untrusted_input_concatenated_into_query_or_command": false,
+      "per_workload_db_identity_used": true,
+      "data_tier_credentials_short_lived": true,
+      "least_privilege_db_account": true,
+      "bulk_read_volume_anomaly_alerted": true,
+      "bulk_export_monitored_and_alerted": true,
+      "pii_excluded_from_logs": true,
+      "secrets_masked_in_logs": true,
+      "data_store_publicly_routable": false,
+      "data_tier_ingress_scoped_per_workload_identity": true,
+      "encryption_in_transit": "required",
+      "min_version": "tls1_2",
+      "key_exchange": "classical_ephemeral",
+      "server_certificate": "trusted_ca",
+      "cipher_policy": "weak_accepted",
+      "mutual_tls": "required",
+      "hsts": "one_year_or_more"
+    },
+    "expectedExposures": [
+      "Weak protocol or cipher"
+    ]
+  },
+  {
+    "name": "Block: TLS 1.2, null or anonymous ciphers",
+    "description": "Cipher suites without encryption or authentication raise their own finding, not a weak cipher.",
+    "input": {
+      "parameterized_or_safe_query_construction": true,
+      "untrusted_input_concatenated_into_query_or_command": false,
+      "per_workload_db_identity_used": true,
+      "data_tier_credentials_short_lived": true,
+      "least_privilege_db_account": true,
+      "bulk_read_volume_anomaly_alerted": true,
+      "bulk_export_monitored_and_alerted": true,
+      "pii_excluded_from_logs": true,
+      "secrets_masked_in_logs": true,
+      "data_store_publicly_routable": false,
+      "data_tier_ingress_scoped_per_workload_identity": true,
+      "encryption_in_transit": "required",
+      "min_version": "tls1_2",
+      "key_exchange": "classical_ephemeral",
+      "server_certificate": "trusted_ca",
+      "cipher_policy": "null_or_anonymous_accepted",
+      "mutual_tls": "required",
+      "hsts": "one_year_or_more"
+    },
+    "expectedExposures": [
+      "Null or anonymous ciphers accepted"
+    ]
+  },
+  {
+    "name": "Block: Post-quantum beside below TLS 1.2",
+    "description": "A contradiction among shown answers: the weaker one, the version, is judged.",
+    "input": {
+      "parameterized_or_safe_query_construction": true,
+      "untrusted_input_concatenated_into_query_or_command": false,
+      "per_workload_db_identity_used": true,
+      "data_tier_credentials_short_lived": true,
+      "least_privilege_db_account": true,
+      "bulk_read_volume_anomaly_alerted": true,
+      "bulk_export_monitored_and_alerted": true,
+      "pii_excluded_from_logs": true,
+      "secrets_masked_in_logs": true,
+      "data_store_publicly_routable": false,
+      "data_tier_ingress_scoped_per_workload_identity": true,
+      "encryption_in_transit": "required",
+      "min_version": "below_tls1_2",
+      "key_exchange": "post_quantum",
+      "server_certificate": "trusted_ca",
+      "cipher_policy": "strong_only",
+      "mutual_tls": "required",
+      "hsts": "one_year_or_more"
+    },
+    "expectedExposures": [
+      "Weak protocol or cipher"
+    ]
+  },
+  {
+    "name": "Block: Static RSA beside TLS 1.3",
+    "description": "A contradiction among shown answers: the weaker one, the key exchange, is judged.",
+    "input": {
+      "parameterized_or_safe_query_construction": true,
+      "untrusted_input_concatenated_into_query_or_command": false,
+      "per_workload_db_identity_used": true,
+      "data_tier_credentials_short_lived": true,
+      "least_privilege_db_account": true,
+      "bulk_read_volume_anomaly_alerted": true,
+      "bulk_export_monitored_and_alerted": true,
+      "pii_excluded_from_logs": true,
+      "secrets_masked_in_logs": true,
+      "data_store_publicly_routable": false,
+      "data_tier_ingress_scoped_per_workload_identity": true,
+      "encryption_in_transit": "required",
+      "min_version": "tls1_3",
+      "key_exchange": "classical_static",
+      "server_certificate": "trusted_ca",
+      "mutual_tls": "required",
+      "hsts": "one_year_or_more"
+    },
+    "expectedExposures": [
+      "No forward secrecy"
+    ]
+  },
+  {
+    "name": "Block: Post-quantum alone",
+    "description": "Post-quantum with the version unanswered: the version is not missing, and the ciphers are not asked until a version is.",
+    "input": {
+      "parameterized_or_safe_query_construction": true,
+      "untrusted_input_concatenated_into_query_or_command": false,
+      "per_workload_db_identity_used": true,
+      "data_tier_credentials_short_lived": true,
+      "least_privilege_db_account": true,
+      "bulk_read_volume_anomaly_alerted": true,
+      "bulk_export_monitored_and_alerted": true,
+      "pii_excluded_from_logs": true,
+      "secrets_masked_in_logs": true,
+      "data_store_publicly_routable": false,
+      "data_tier_ingress_scoped_per_workload_identity": true,
+      "encryption_in_transit": "required",
+      "key_exchange": "post_quantum",
+      "server_certificate": "trusted_ca",
+      "mutual_tls": "required",
+      "hsts": "one_year_or_more"
+    },
+    "expectedExposures": []
+  },
+  {
+    "name": "Block: Post-quantum over another current protocol, weak ciphers",
+    "description": "SSH 2 or IKEv2 with a post-quantum key exchange can still accept weak ciphers: they are asked and judged.",
+    "input": {
+      "parameterized_or_safe_query_construction": true,
+      "untrusted_input_concatenated_into_query_or_command": false,
+      "per_workload_db_identity_used": true,
+      "data_tier_credentials_short_lived": true,
+      "least_privilege_db_account": true,
+      "bulk_read_volume_anomaly_alerted": true,
+      "bulk_export_monitored_and_alerted": true,
+      "pii_excluded_from_logs": true,
+      "secrets_masked_in_logs": true,
+      "data_store_publicly_routable": false,
+      "data_tier_ingress_scoped_per_workload_identity": true,
+      "encryption_in_transit": "required",
+      "min_version": "other_current",
+      "key_exchange": "post_quantum",
+      "server_certificate": "pinned",
+      "cipher_policy": "weak_accepted",
+      "mutual_tls": "required",
+      "hsts": "one_year_or_more"
+    },
+    "expectedExposures": [
+      "Weak protocol or cipher"
+    ]
+  },
+  {
+    "name": "Block: Post-quantum, version unknown",
+    "description": "With post-quantum an unknown version is not missing, and the ciphers count only for a known version.",
+    "input": {
+      "parameterized_or_safe_query_construction": true,
+      "untrusted_input_concatenated_into_query_or_command": false,
+      "per_workload_db_identity_used": true,
+      "data_tier_credentials_short_lived": true,
+      "least_privilege_db_account": true,
+      "bulk_read_volume_anomaly_alerted": true,
+      "bulk_export_monitored_and_alerted": true,
+      "pii_excluded_from_logs": true,
+      "secrets_masked_in_logs": true,
+      "data_store_publicly_routable": false,
+      "data_tier_ingress_scoped_per_workload_identity": true,
+      "encryption_in_transit": "required",
+      "min_version": "unknown",
+      "key_exchange": "post_quantum",
+      "server_certificate": "trusted_ca",
+      "mutual_tls": "required",
+      "hsts": "one_year_or_more"
+    },
+    "expectedExposures": []
+  },
+  {
+    "name": "Block: Classical, version unknown",
+    "description": "An unknown version is named as missing; the ciphers count only once the version is known.",
+    "input": {
+      "parameterized_or_safe_query_construction": true,
+      "untrusted_input_concatenated_into_query_or_command": false,
+      "per_workload_db_identity_used": true,
+      "data_tier_credentials_short_lived": true,
+      "least_privilege_db_account": true,
+      "bulk_read_volume_anomaly_alerted": true,
+      "bulk_export_monitored_and_alerted": true,
+      "pii_excluded_from_logs": true,
+      "secrets_masked_in_logs": true,
+      "data_store_publicly_routable": false,
+      "data_tier_ingress_scoped_per_workload_identity": true,
+      "encryption_in_transit": "required",
+      "min_version": "unknown",
+      "key_exchange": "classical_ephemeral",
+      "server_certificate": "trusted_ca",
+      "mutual_tls": "required",
+      "hsts": "one_year_or_more"
+    },
+    "expectedExposures": [
+      "Connection answers not recorded"
+    ]
+  },
+  {
+    "name": "Block: Required, only the certificate answered",
+    "description": "One low finding names every missing question that counts, in the block's order; the ciphers wait for the version.",
+    "input": {
+      "parameterized_or_safe_query_construction": true,
+      "untrusted_input_concatenated_into_query_or_command": false,
+      "per_workload_db_identity_used": true,
+      "data_tier_credentials_short_lived": true,
+      "least_privilege_db_account": true,
+      "bulk_read_volume_anomaly_alerted": true,
+      "bulk_export_monitored_and_alerted": true,
+      "pii_excluded_from_logs": true,
+      "secrets_masked_in_logs": true,
+      "data_store_publicly_routable": false,
+      "data_tier_ingress_scoped_per_workload_identity": true,
+      "encryption_in_transit": "required",
+      "server_certificate": "trusted_ca",
+      "mutual_tls": "required",
+      "hsts": "one_year_or_more"
+    },
+    "expectedExposures": [
+      "Connection answers not recorded"
+    ]
+  },
+  {
+    "name": "Block: Version unknown",
+    "description": "Unknown counts as not recorded for a follow-up too.",
+    "input": {
+      "parameterized_or_safe_query_construction": true,
+      "untrusted_input_concatenated_into_query_or_command": false,
+      "per_workload_db_identity_used": true,
+      "data_tier_credentials_short_lived": true,
+      "least_privilege_db_account": true,
+      "bulk_read_volume_anomaly_alerted": true,
+      "bulk_export_monitored_and_alerted": true,
+      "pii_excluded_from_logs": true,
+      "secrets_masked_in_logs": true,
+      "data_store_publicly_routable": false,
+      "data_tier_ingress_scoped_per_workload_identity": true,
+      "encryption_in_transit": "required",
+      "min_version": "unknown",
+      "key_exchange": "classical_ephemeral",
+      "server_certificate": "trusted_ca",
+      "cipher_policy": "strong_only",
+      "mutual_tls": "required",
+      "hsts": "one_year_or_more"
+    },
+    "expectedExposures": [
+      "Connection answers not recorded"
+    ]
+  },
+  {
+    "name": "Block: Server not validated",
+    "description": "The server is not authenticated.",
+    "input": {
+      "parameterized_or_safe_query_construction": true,
+      "untrusted_input_concatenated_into_query_or_command": false,
+      "per_workload_db_identity_used": true,
+      "data_tier_credentials_short_lived": true,
+      "least_privilege_db_account": true,
+      "bulk_read_volume_anomaly_alerted": true,
+      "bulk_export_monitored_and_alerted": true,
+      "pii_excluded_from_logs": true,
+      "secrets_masked_in_logs": true,
+      "data_store_publicly_routable": false,
+      "data_tier_ingress_scoped_per_workload_identity": true,
+      "encryption_in_transit": "required",
+      "min_version": "tls1_2",
+      "key_exchange": "classical_ephemeral",
+      "server_certificate": "not_validated",
+      "cipher_policy": "strong_only",
+      "mutual_tls": "required",
+      "hsts": "one_year_or_more"
+    },
+    "expectedExposures": [
+      "Server not authenticated"
+    ]
+  },
+  {
+    "name": "Block: Mutual TLS no, information only",
+    "description": "Without caller authentication, No and an empty answer raise nothing.",
+    "input": {
+      "parameterized_or_safe_query_construction": true,
+      "untrusted_input_concatenated_into_query_or_command": false,
+      "per_workload_db_identity_used": true,
+      "data_tier_credentials_short_lived": true,
+      "least_privilege_db_account": true,
+      "bulk_read_volume_anomaly_alerted": true,
+      "bulk_export_monitored_and_alerted": true,
+      "pii_excluded_from_logs": true,
+      "secrets_masked_in_logs": true,
+      "data_store_publicly_routable": false,
+      "data_tier_ingress_scoped_per_workload_identity": true,
+      "encryption_in_transit": "required",
+      "min_version": "tls1_3",
+      "key_exchange": "classical_ephemeral",
+      "server_certificate": "trusted_ca",
+      "mutual_tls": "no",
+      "hsts": "one_year_or_more"
+    },
+    "expectedExposures": []
   }
 ]

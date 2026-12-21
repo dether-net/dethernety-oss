@@ -273,7 +273,7 @@
 
 <style scoped>
   .zoning-tab {
-    max-height: 290px;
+    max-height: calc(var(--settings-tab-height, 300px) - 10px);
     overflow-y: auto;
   }
   /* Ghosted (inherited/default) zone placeholder: muted + italic, never a hue cue. */

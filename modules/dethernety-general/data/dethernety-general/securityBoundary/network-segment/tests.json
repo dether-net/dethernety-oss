@@ -1,7 +1,7 @@
 [
   {
     "name": "All Insecure",
-    "description": "All attributes insecure",
+    "description": "All attributes set to insecure values — maximum exposures should fire",
     "input": {
       "segment_boundary_enforced": false,
       "vlan_hopping_prevention": false,
@@ -25,7 +25,7 @@
   },
   {
     "name": "All Secure",
-    "description": "All secure - no fires",
+    "description": "All attributes set to secure values — no exposures should fire",
     "input": {
       "segment_boundary_enforced": true,
       "vlan_hopping_prevention": true,
@@ -40,7 +40,7 @@
   },
   {
     "name": "Mixed Typical",
-    "description": "Typical deployment",
+    "description": "Typical deployment: secure booleans, weak enum choices",
     "input": {
       "segment_boundary_enforced": true,
       "vlan_hopping_prevention": true,
@@ -55,7 +55,7 @@
   },
   {
     "name": "Minimal Input",
-    "description": "Empty input",
+    "description": "Empty input — tests default value handling",
     "input": {},
     "expectedExposures": [
       "VLAN hopping / L2 trust bypass",

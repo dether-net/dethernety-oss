@@ -9,13 +9,16 @@
  * 4. a value that is not a string, number, boolean or null is dropped and counted;
  * 5. a text is normalised as the platform stores it, and a text left empty is null;
  * 6. a key is kept only when its value differs from the one the platform shows, "not recorded" counting as null;
- * 7. of the keys left, a value for a key no loaded module declares is dropped, with one warning per prefix. A null
+ * 7. a value for a key that a show rule hides on the link as it will be after the write (the file's values over the
+ *    shown ones) is dropped and counted, with one warning per run: the platform would refuse the whole entry for it.
+ *    A null for such a key is still sent;
+ * 8. of the keys left, a value for a key no loaded module declares is dropped, with one warning per prefix. A null
  *    for such a key is sent: the platform clears it where it is stored.
  * A link with no key left is not sent. Warnings name ids only when they are safe to show, keys only once they are
  * contributed keys, and values never.
  */
 
-import { CONTRIBUTED_KEY_PATTERN, FORBIDDEN_DISPLAY_CHARS, normalizeLinkText } from './link-fields.js'
+import { CONTRIBUTED_KEY_PATTERN, FORBIDDEN_DISPLAY_CHARS, hiddenLinkKeys, normalizeLinkText, type LinkAttributeContribution } from './link-fields.js'
 import type { LinkScalar } from '../schemas/common.schema.js'
 import type { DtLinkValues, LinkValuesEntry, LinkValuesRunResult } from './dt-link-values.js'
 
@@ -27,7 +30,10 @@ export interface LinkValuesCounts {
   written: number
   /** Links refused, by the platform or before sending. */
   refused: number
-  /** Values left out: a key of the wrong shape, a value that is not a scalar, or a value for a key no module declares. */
+  /**
+   * Values left out: a key of the wrong shape, a value that is not a scalar, a value for a question the link's other
+   * answers hide, or a value for a key no module declares.
+   */
   dropped: number
   /** Item entries left out: their holder or item is not on the platform, is not an object, or was not linked by this run. */
   skipped: number
@@ -57,13 +63,29 @@ export function recordWrittenLinks(
   writtenLinks.set(holderId, new Set(writtenLinkIds(written.dataItems)))
 }
 
-/** The platform's read as a map, keeping only links that show a value (the export uses it too). */
-export function shownLinkValues(links: { holderId: string; dataItemId: string; values: Record<string, unknown> }[]): ShownLinkValuesMap {
+/** The keys some show rule hides on a link with these values: a stored value for one of them is not an answer. */
+function hiddenUnder(values: Record<string, unknown>, showRules: readonly LinkAttributeContribution[]): Set<string> {
+  const hidden = new Set<string>()
+  for (const rules of showRules) for (const key of hiddenLinkKeys(values, rules)) hidden.add(key)
+  return hidden
+}
+
+/**
+ * The platform's read as a map, keeping only links that show a value (the export uses it too). A value whose key the
+ * given show rules hide is left out, since the platform would refuse it if it were sent back.
+ */
+export function shownLinkValues(
+  links: { holderId: string; dataItemId: string; values: Record<string, unknown> }[],
+  showRules: readonly LinkAttributeContribution[] = []
+): ShownLinkValuesMap {
   const shown: ShownLinkValuesMap = new Map()
   for (const link of links) {
-    if (!isPlainObject(link.values) || Object.keys(link.values).length === 0) continue
+    if (!isPlainObject(link.values)) continue
+    const hidden = hiddenUnder(link.values, showRules)
+    const values = hidden.size === 0 ? link.values : Object.fromEntries(Object.entries(link.values).filter(([key]) => !hidden.has(key)))
+    if (Object.keys(values).length === 0) continue
     const byItem = shown.get(link.holderId) ?? new Map<string, Record<string, unknown>>()
-    byItem.set(link.dataItemId, link.values)
+    byItem.set(link.dataItemId, values)
     shown.set(link.holderId, byItem)
   }
   return shown
@@ -87,6 +109,12 @@ export interface LinkValuesFromFileInput {
   shown: ShownLinkValuesMap | null
   /** The keys the loaded modules declare. */
   declaredKeys: { has(key: string): boolean }
+  /**
+   * The show rules of the loaded modules' contributions. A value for a key they hide on the
+   * link as it will be after the write (the file's values over the shown ones) is not sent: the platform would refuse
+   * the whole link entry for it. None given: nothing is hidden.
+   */
+  showRules?: readonly LinkAttributeContribution[]
 }
 
 export interface LinkValuesFromFile {
@@ -120,6 +148,13 @@ export const safeIdLabel = (id: unknown): string =>
 const isScalar = (value: unknown): value is LinkScalar =>
   value === null || typeof value === 'string' || typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value))
 
+/** A file's scalar as the platform stores it: a text normalised, and a text left empty null. */
+function normalizedValue(fileValue: LinkScalar): LinkScalar {
+  if (typeof fileValue !== 'string') return fileValue
+  const text = normalizeLinkText(fileValue)
+  return text.trim() === '' ? null : text
+}
+
 /** The prefix of a contributed key. */
 const prefixOf = (key: string): string => key.split('_')[1]
 
@@ -139,6 +174,8 @@ export function linkValuesFromFile(input: LinkValuesFromFileInput): LinkValuesFr
   const result: LinkValuesFromFile = { links: [], labels: [], warnings: [], dropped: 0, skipped: 0 }
   const seenHolders = new Set<string>()
   const unregisteredPrefixes = new Map<string, number>()
+  const showRules = input.showRules ?? []
+  let hiddenDropped = 0
 
   const visit = (holder: unknown, isRoot: boolean): void => {
     if (!isPlainObject(holder)) return
@@ -194,9 +231,17 @@ export function linkValuesFromFile(input: LinkValuesFromFileInput): LinkValuesFr
       }
 
       const shown = shownByItem?.get(itemId)
+      // The link as it will be after the write: the file's values over the shown ones. A key a show rule hides on it
+      // is not sent.
+      const after: Record<string, unknown> = { ...(shown ?? {}) }
+      for (const [key, fileValue] of Object.entries(raw)) {
+        if (CONTRIBUTED_KEY_PATTERN.test(key) && isScalar(fileValue)) after[key] = normalizedValue(fileValue)
+      }
+      const hidden = showRules.length > 0 ? hiddenUnder(after, showRules) : new Set<string>()
       const values: Record<string, LinkScalar> = Object.create(null)
       let kept = 0
       for (const [key, fileValue] of Object.entries(raw)) {
+        // A key of any other shape than a contributed one is dropped unnamed.
         if (!CONTRIBUTED_KEY_PATTERN.test(key)) {
           malformedKeys++
           continue
@@ -205,14 +250,16 @@ export function linkValuesFromFile(input: LinkValuesFromFileInput): LinkValuesFr
           nonScalars++
           continue
         }
-        let value: LinkScalar = fileValue
-        if (typeof value === 'string') {
-          value = normalizeLinkText(value)
-          if (value.trim() === '') value = null
-        }
+        const value = normalizedValue(fileValue)
         if (input.shown !== null) {
           const shownValue = shown !== undefined && Object.prototype.hasOwnProperty.call(shown, key) ? shown[key] : null
           if (value === (shownValue ?? null)) continue
+        }
+        // A clear of a hidden key is still sent: the platform accepts a null whatever the show rules say.
+        if (value !== null && hidden.has(key)) {
+          hiddenDropped++
+          result.dropped++
+          continue
         }
         if (value !== null && !input.declaredKeys.has(key)) {
           const prefix = prefixOf(key)
@@ -249,6 +296,11 @@ export function linkValuesFromFile(input: LinkValuesFromFileInput): LinkValuesFr
   }
 
   visit(input.root, true)
+  if (hiddenDropped > 0) {
+    result.warnings.push(
+      `${hiddenDropped} link values were not sent: the questions they answer are hidden by the other answers on their links`
+    )
+  }
   for (const [prefix, count] of unregisteredPrefixes) {
     result.warnings.push(`No loaded module declares the link fields of prefix "${prefix}": ${count} changed values were not sent`)
   }
@@ -296,9 +348,13 @@ const unsentRun = (planned: LinkValuesFromFile): LinkValuesRunResult => ({
 /** Every key, for a run whose links will not be sent anyway: they are counted as they would have gone. */
 const EVERY_KEY = { has: (): boolean => true }
 
-/** The keys the loaded modules declare, from their contributions. */
+/** The keys a value may be sent on: those the loaded modules declare, from their contributions. */
 const declaredLinkKeys = (contributions: { contribution: { properties?: Record<string, object> } }[]): Set<string> =>
   new Set(contributions.flatMap(({ contribution }) => Object.keys(contribution?.properties ?? {})))
+
+/** The show rules a link's values are read under: each loaded module's. */
+export const linkShowRules = (contributions: { contribution: unknown }[]): LinkAttributeContribution[] =>
+  contributions.map(({ contribution }) => contribution as LinkAttributeContribution).filter((c) => c !== null && typeof c === 'object')
 
 /** Where a file's link values go: the client, and the ids this run gave the file's holders and items. */
 export type LinkValuesFileTarget = Omit<LinkValuesFromFileInput, 'shown' | 'declaredKeys'>
@@ -330,17 +386,19 @@ export async function writeLinkValuesFromFile(
 
   let declaredKeys: { has(key: string): boolean } = EVERY_KEY
   let shown: ShownLinkValuesMap | null = readShown ? null : new Map()
+  let showRules: LinkAttributeContribution[] = []
   let readFailed = false
   try {
     const contributions = await client.getLinkFieldContributions()
     const links = readShown ? await client.getLinkValues(modelId) : undefined
     declaredKeys = declaredLinkKeys(contributions)
+    showRules = linkShowRules(contributions)
     if (links !== undefined) shown = shownLinkValues(links)
   } catch {
     readFailed = true
   }
 
-  const planned = linkValuesFromFile({ ...target, shown, declaredKeys })
+  const planned = linkValuesFromFile({ ...target, shown, declaredKeys, showRules })
   let run: LinkValuesRunResult
   if (readFailed) {
     run = unsentRun(planned)

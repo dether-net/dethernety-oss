@@ -28,6 +28,7 @@
     "storage_encryption_enabled": true,
     "encrypted_at_rest": true,
     "customer_managed_key_used": true,
+    "key_control": "customer_owned",
     "db_credentials_in_secret_manager": false,
     "dynamic_short_lived_db_credentials_used": false,
     "db_credentials_not_in_code_or_repo": false,

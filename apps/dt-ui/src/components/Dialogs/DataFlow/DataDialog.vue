@@ -2,7 +2,7 @@
   import { useFlowStore } from '@/stores/flowStore'
   import { useIssueStore } from '@/stores/issueStore'
   import DataItemHolders from '@/components/Dialogs/DataFlow/DataItemHolders.vue'
-  import { computed, onMounted, onUnmounted, ref, shallowRef, watch, nextTick } from 'vue'
+  import { computed, onMounted, onUnmounted, ref, shallowRef, useId, watch, nextTick } from 'vue'
   import type { UISchemaElement } from '@jsonforms/core'
   import { flattenProperties, unflattenProperties, withClearedAttributes } from '@/utils/dataFlowUtils'
   import { Exposure, ORIGIN_LEVELS, RECOMMENDED_REGULATORY_FLAGS } from '@dethernety/dt-core'
@@ -17,6 +17,11 @@
   import { useRouter } from 'vue-router'
   import { Class, Control } from '@dethernety/dt-core'
   import { getPageDisplayName } from '@/utils/dataFlowUtils'
+  import { SECRECY_PERIOD_FACT, SECRET_UNTIL_FACT, type SecrecyPeriod } from '@dethernety/dt-core/protection-facts'
+  import { factGuideLayers, type GuideEntry } from '@/utils/guide'
+  import { NO_CLASS } from '@/utils/notAssessed'
+  import FactGuideMenu from '@/components/DataFlow/FactGuideMenu.vue'
+  import SegmentedControl from '@/components/DataFlow/SegmentedControl.vue'
   import AddRiskButton from '@/components/Risks/AddRiskButton.vue'
   import { RISK_COPY } from '@/utils/riskRegister/riskCopy'
   import type { RiskSubject } from '@/utils/riskRegister/riskForm'
@@ -27,6 +32,8 @@
     id: string | null
     /** Whoever opened the dialog can show Data holdings: a holder's name in the holders list opens it there. */
     holdingLinks?: boolean
+    /** The tab to open on, when not General: a link may ask for the item's Exposures. Read once, as the dialog opens. */
+    initialTab?: 'exposures'
   }
 
   const flowStore = useFlowStore()
@@ -76,6 +83,41 @@
     RECOMMENDED_REGULATORY_FLAGS.map(f => [f.flag, f.framework])
   )
 
+  // How long the content must stay secret: a period or a last year, one or the other, each cleared by setting the other.
+  // Written apart from the item's other fields (`setDataProtectionFacts`), after them.
+  const secrecyPeriod = ref<SecrecyPeriod | null>(null)
+  const secretUntilText = ref('')
+  const secrecyOptions = SECRECY_PERIOD_FACT.values.map(({ value, title }) => ({ value, title }))
+  const factsRefusal = ref<string | null>(null)
+  const factsRefusalId = `data-facts-refusal-${useId()}`
+  // Each secrecy field keeps its own hint and messages (`<id>-messages`, as the field names them) linked, and adds the
+  // refusal while one shows.
+  const secrecyPeriodId = `data-secrecy-period-${useId()}`
+  const secretUntilId = `data-secret-until-${useId()}`
+  const factsDescribedBy = (inputId: string): string =>
+    [`${inputId}-messages`, factsRefusal.value ? factsRefusalId : null].filter(Boolean).join(' ')
+  // A year is four digits: `Number` alone would read `2e3` or `0x7D0` as 2000.
+  const secretUntil = computed((): number | null => {
+    const text = secretUntilText.value.trim()
+    if (text === '') return null
+    return /^\d{4}$/.test(text) ? Number(text) : Number.NaN
+  })
+  const secretUntilError = computed((): string | null => {
+    const year = secretUntil.value
+    if (year === null) return null
+    return Number.isInteger(year) && year >= SECRET_UNTIL_FACT.minimum && year <= SECRET_UNTIL_FACT.maximum
+      ? null
+      : `A year from ${SECRET_UNTIL_FACT.minimum} to ${SECRET_UNTIL_FACT.maximum}`
+  })
+  const onSecrecyPeriod = (value: SecrecyPeriod | null) => {
+    secrecyPeriod.value = value ?? null
+    if (value) secretUntilText.value = ''
+  }
+  const onSecretUntil = (value: string | number | null) => {
+    secretUntilText.value = value === null || value === undefined ? '' : String(value)
+    if (secretUntilText.value.trim() !== '') secrecyPeriod.value = null
+  }
+
   // Attributes — buffered model matching SettingsWindow's pattern.
   // lastLoadedAttributes is the backend snapshot; pendingAttributes is the UI buffer that
   // AttributesForm / AttributesDialog bind to; commits flow back into lastLoadedAttributes
@@ -91,11 +133,11 @@
   const attributesLoading = ref(false)
   const attributesTemplateWarning = ref(false)
 
-  const tab = ref('general')
   // `delete-data`: the item's Delete; the host confirms, deletes the item from the model, and closes the dialog.
   const emit = defineEmits(['update:show', 'data-added', 'cancel-data', 'redirect:issue', 'update:snackBar', 'delete-data', 'open-holding'])
 
   const props = defineProps<Props>()
+  const tab = ref<string>(props.initialTab ?? 'general')
   const showDialog = ref(props.show)
   const dataId = ref(props.id)
   const action = ref(props.action)
@@ -106,9 +148,90 @@
       : null,
   )
   const exposures = ref<Exposure[]>([])
+  // The item's own findings. An answer is dropped when a newer read overtook it, or when the dialog shows another item;
+  // a failed read leaves the list as it is, or, when the findings were never read, says so in its place.
+  let ownRead = 0
+  let ownLoaded = false
+  const ownFailed = ref(false)
+  const readOwnExposures = async () => {
+    const id = dataId.value
+    if (!id) return
+    const read = ++ownRead
+    const current = () => read === ownRead && dataId.value === id
+    try {
+      const rows = await flowStore.getExposures({ elementId: id })
+      if (!current()) return
+      exposures.value = rows
+      ownLoaded = true
+      ownFailed.value = false
+    } catch (error) {
+      console.error('Could not read the findings of this item', error)
+      if (current()) ownFailed.value = !ownLoaded
+    }
+  }
+  // Try again goes with its line once the list is there: focus goes to the list's first control.
+  const ownRoot = ref<HTMLElement | null>(null)
+  const retryOwn = async () => {
+    await readOwnExposures()
+    if (ownFailed.value) return
+    await nextTick()
+    ownRoot.value?.querySelector<HTMLElement>('button')?.focus()
+  }
   // Per-tab badge counts emitted by the reused <SettingsExposuresTab>.
   const exposureStaleCount = ref(0)
   const exposurePendingCount = ref(0)
+  // The Exposures tab shows the item's own findings, or, for an item some element holds, the findings about it on its
+  // holders: read when asked for, and again on Try again.
+  const SHOW_OPTIONS = [{ value: 'own', title: 'Own' }, { value: 'about', title: 'About this item, on holders' }]
+  const exposuresShow = ref<'own' | 'about'>('own')
+  const isHeld = computed(() => {
+    const id = dataId.value
+    return !!id && [flowStore.defaultBoundary, ...(flowStore.nodes ?? [])]
+      .some(node => ((node?.data?.dataItems ?? []) as string[]).includes(id))
+  })
+  // Once read, the rows stay shown while they are read again (after an action on one, or Try again), so the list, its
+  // expanded view and their snackbars are not torn down; a failed read keeps what was shown, under the error line.
+  const aboutExposures = ref<Exposure[]>([])
+  const aboutLoading = ref(false)
+  const aboutLoaded = ref(false)
+  const aboutFailed = ref(false)
+  let aboutRead = 0
+  const readAbout = async () => {
+    const id = dataId.value
+    if (!id) return
+    const read = ++aboutRead
+    aboutLoading.value = true
+    try {
+      const rows = await flowStore.getExposuresAboutItem({ dataItemId: id })
+      if (read !== aboutRead || dataId.value !== id) return
+      aboutExposures.value = rows
+      aboutLoaded.value = true
+      aboutFailed.value = false
+    } catch (error) {
+      if (read !== aboutRead) return
+      console.error('Could not read the findings about this item', error)
+      aboutFailed.value = true
+    } finally {
+      if (read === aboutRead) aboutLoading.value = false
+    }
+  }
+  // Try again keeps its line while it reads, so focus stays on it; once read, focus goes to the Show control's choice.
+  const exposuresShowRoot = ref<HTMLElement | null>(null)
+  const retryAbout = async () => {
+    await readAbout()
+    if (aboutFailed.value) return
+    await nextTick()
+    exposuresShowRoot.value?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus()
+  }
+  const onExposuresShow = (value: string) => {
+    exposuresShow.value = value === 'about' ? 'about' : 'own'
+    if (exposuresShow.value === 'about') void readAbout()
+  }
+  // A change made elsewhere can alter the item's findings, or those about it: what shows is read again, the fields stay.
+  watch(() => flowStore.findingsRevision, () => {
+    void readOwnExposures()
+    if (exposuresShow.value === 'about') void readAbout()
+  })
   const showAttributesDialog = ref(false)
   const showIssueDialog = ref(false)
   const issueClass = ref<Class | null>(null)
@@ -129,6 +252,8 @@
     origin: null,
     isCredential: null,
   })
+  /** The secrecy as stored, apart from `initialState`: it is written apart. */
+  const initialFacts = ref<{ secrecyPeriod: SecrecyPeriod | null; secretUntil: number | null }>({ secrecyPeriod: null, secretUntil: null })
   const showDiscardChangesDialog = ref(false)
 
   // Class-change confirm — pendingClassId holds the picker's new selection while the confirm
@@ -165,9 +290,27 @@
     ...(isCredential.value !== initialState.value.isCredential && { isCredential: isCredential.value }),
   })
 
+  /** The secrecy to write, when it differs from what is stored; null when it does not. */
+  const factsEdit = () =>
+    (secrecyPeriod.value !== initialFacts.value.secrecyPeriod || secretUntil.value !== initialFacts.value.secretUntil
+      ? { secrecyPeriod: secrecyPeriod.value, secretUntil: secretUntil.value }
+      : null)
+
   const isDirty = computed(() =>
-    Object.keys(generalEdit()).length > 0 || attributesDirty.value
+    Object.keys(generalEdit()).length > 0 || factsEdit() !== null || attributesDirty.value
   )
+
+  /** Writes the item's secrecy; a refusal is shown under the fields and the form keeps what was entered. */
+  const saveFacts = async (dataItemId: string, facts: { secrecyPeriod: SecrecyPeriod | null; secretUntil: number | null }) => {
+    factsRefusal.value = null
+    const result = await flowStore.setDataProtectionFacts({ dataItemId, ...facts })
+    if (result.success) {
+      initialFacts.value = { ...facts }
+      return true
+    }
+    factsRefusal.value = result.errorMessage || 'Could not save how long the item stays secret'
+    return false
+  }
 
   const router = useRouter()
 
@@ -271,12 +414,8 @@
         storedAttributeKeys.value = sentFlat
       }
       if (pendingAttributes.value === sent) attributesDirty.value = false
-      // Refetch exposures so the row-level stale flags propagate to the
-      // exposures table. The staleFlippedCount is the *count*, not the *which*
-      // — refetch tells SettingsExposuresTab which rows to mark stale.
-      flowStore.getExposures({ elementId: dataId.value }).then(exp => {
-        exposures.value = exp
-      })
+      // Which rows are stale comes with the findings, read again as the store raises `findingsRevision` for this save (the
+      // link values store, which every opener of an item sets up: the holders line uses it).
 
       const staleCount = result?.staleFlippedCount ?? 0
       if (staleCount > 0) {
@@ -307,6 +446,9 @@
     regulatoryFlags.value = [...initialState.value.regulatoryFlags]
     origin.value = initialState.value.origin
     isCredential.value = initialState.value.isCredential
+    secrecyPeriod.value = initialFacts.value.secrecyPeriod
+    secretUntilText.value = initialFacts.value.secretUntil === null ? '' : String(initialFacts.value.secretUntil)
+    factsRefusal.value = null
     // Attributes: authoritative re-fetch via the debounced init. If dataClass changed,
     // the watcher coalesces with this call (single initializeAttributes run after 100 ms).
     debouncedInitializeAttributes()
@@ -327,6 +469,11 @@
   // Reactive reference to store the full class object — consumed by initializeAttributes
   // (template) and currentItemClass-driven children (AttributesForm, AttributesDialog).
   const currentItemClass = ref<any>(null)
+  // The secrecy fields' guides: the platform's text, then the data class's entry for each.
+  const secrecyGuide = computed(() =>
+    factGuideLayers(SECRECY_PERIOD_FACT.field, SECRECY_PERIOD_FACT.guide as GuideEntry, [currentItemClass.value]))
+  const secretUntilGuide = computed(() =>
+    factGuideLayers(SECRET_UNTIL_FACT.field, SECRET_UNTIL_FACT.guide as GuideEntry, [currentItemClass.value]))
 
   // Single dataClass watcher — fetches the class object once, sets currentItemClass,
   // schema/uischema, and triggers attributes re-init. Previously two watchers + a third
@@ -387,14 +534,16 @@
             origin: currentDataItem.origin ?? null,
             isCredential: currentDataItem.isCredential ?? null,
           }
+          initialFacts.value = {
+            secrecyPeriod: currentDataItem.secrecyPeriod ?? null,
+            secretUntil: currentDataItem.secretUntil ?? null,
+          }
+          secrecyPeriod.value = initialFacts.value.secrecyPeriod
+          secretUntilText.value = initialFacts.value.secretUntil === null ? '' : String(initialFacts.value.secretUntil)
         } catch (error) {
           console.error('Failed to get attributes from class relationship', error)
         }
-        if (dataId.value) {
-          flowStore.getExposures({ elementId: dataId.value }).then(exp => {
-            exposures.value = exp
-          })
-        }
+        void readOwnExposures()
       }
     }
   }
@@ -406,6 +555,9 @@
   const dataExposureHost = computed(() =>
     dataId.value ? { id: dataId.value, data: { label: name.value } } : null,
   )
+
+  /** Said over both lists of findings: the item's class asks what its own findings and those on its holders rest on. */
+  const notAssessed = computed(() => (dataId.value && !initialState.value.dataClass ? [NO_CLASS] : []))
 
   // Controls. The cached item is the baseline, as an element panel's selection is: the store replaces it with the
   // server's answer after every save, so it holds what this client last loaded. A pick from the picker and a confirmed
@@ -491,16 +643,19 @@
   }
 
   const onSubmit = async () => {
-    if (!name.value || flowStore.selectedItem === null) {
+    if (!name.value) {
       return
     }
-    
+    // An edit needs no element on the canvas (Data holdings and links open an item with none selected); a create puts
+    // the new item on the selected element.
+
     if (action.value === 'edit' && dataId.value) {
       // The same rule as the Controls tab: a save while another of this item is in flight could answer first and be
       // overwritten by the older answer. The edits stay in the form, so Save can be pressed again.
       if (itemSaving()) return refuseWhileSaving()
       try {
         const edit = generalEdit()
+        let saved = false
 
         if (Object.keys(edit).length > 0) {
           const success = await flowStore.updateDataItem({
@@ -521,8 +676,15 @@
             origin: origin.value,
             isCredential: isCredential.value,
           }
-          emit('update:snackBar', { show: true, message: 'Data entity updated successfully', color: 'success' })
+          saved = true
         }
+
+        // Save is disabled while the year is out of range, but a class change saves the item without it: such a year
+        // is not sent, and its message stays under the field.
+        const facts = factsEdit()
+        if (facts && !secretUntilError.value && await saveFacts(dataId.value, facts)) saved = true
+        // One message for the item's fields and its secrecy; a refused secrecy says so under its fields.
+        if (saved) emit('update:snackBar', { show: true, message: 'Data entity updated successfully', color: 'success' })
 
         if (attributesDirty.value) {
           await saveAttributes()
@@ -531,7 +693,7 @@
         console.error('Failed to update data entity', error)
         emit('update:snackBar', { show: true, message: 'Failed to update data entity', color: 'error' })
       }
-    } else if (action.value === 'create') {
+    } else if (action.value === 'create' && flowStore.selectedItem !== null) {
       // Create new DataItem first (without attributes)
       try {
         const newDataItem = await flowStore.createDataItem({
@@ -561,9 +723,18 @@
         }
         
         emit('update:snackBar', { show: true, message: 'Data entity created successfully - now in edit mode', color: 'success' })
-        
+
+        // The secrecy is not written on create: it follows, once the item exists (Save is disabled while the year is
+        // out of range). Refused, it is put back in the form after the refresh, with the refusal under it.
+        const entered = factsEdit()
+        const factsSaved = entered ? await saveFacts(newDataItem.id, entered) : true
+
         // Refresh the data to ensure we have the latest information
         await getCurrentDataItem()
+        if (entered && !factsSaved) {
+          secrecyPeriod.value = entered.secrecyPeriod
+          secretUntilText.value = entered.secretUntil === null ? '' : String(entered.secretUntil)
+        }
         
         // Don't emit 'data-added' for create action to keep dialog open
         // The parent will be notified when the dialog is finally closed or when editing is done
@@ -734,6 +905,7 @@
     focusDelete,
     onClassChangeDiscard, onSubmit, name, description, dataClass,
     sensitivity, regulatoryFlags, origin, isCredential, attributesDirty, pendingClassId, initialState,
+    secrecyPeriod, secretUntilText, secretUntilError, factsRefusal, initialFacts, isDirty, onSecrecyPeriod, onSecretUntil, revertPending, secrecyOptions,
     lastLoadedAttributes, storedAttributeKeys, pendingAttributes, saveAttributes, onAttributesChanged,
     tab, selectedControlIds, showRemoveControlDialog, onAddControls, onSelectedControlIds,
     onRemoveControlConfirmed, onRemoveControlCanceled,
@@ -804,8 +976,8 @@
                 <v-tabs-window v-model="tab" class="data-window elevation-3">
 
                   <v-tabs-window-item value="general">
-                    <v-container>
-                      <v-row>
+                    <v-container class="data-general">
+                      <v-row class="data-general-row">
                         <v-col cols="7">
                           <v-text-field
                             v-model="name"
@@ -886,8 +1058,46 @@
                               class="flex-grow-1"
                             />
                           </div>
+                          <!-- How long the content must stay secret: a period or a last year, one clearing the other. -->
+                          <div class="d-flex ga-4 align-start" data-fact="secrecy">
+                            <div class="d-flex ga-1 align-start" style="flex: 0 0 56%">
+                              <v-select
+                                :id="secrecyPeriodId"
+                                :aria-describedby="factsDescribedBy(secrecyPeriodId)"
+                                class="secrecy-period"
+                                clearable
+                                :hint="SECRECY_PERIOD_FACT.description"
+                                :items="secrecyOptions"
+                                :label="SECRECY_PERIOD_FACT.title"
+                                :model-value="secrecyPeriod"
+                                persistent-placeholder
+                                placeholder="Not recorded"
+                                @update:model-value="onSecrecyPeriod"
+                              />
+                              <FactGuideMenu class="mt-2" :layers="secrecyGuide" :title="SECRECY_PERIOD_FACT.title" />
+                            </div>
+                            <div class="d-flex ga-1 align-start flex-grow-1">
+                              <v-text-field
+                                :id="secretUntilId"
+                                :aria-describedby="factsDescribedBy(secretUntilId)"
+                                class="secret-until flex-grow-1"
+                                :error-messages="secretUntilError ?? undefined"
+                                :hint="SECRET_UNTIL_FACT.description"
+                                inputmode="numeric"
+                                :label="SECRET_UNTIL_FACT.title"
+                                :model-value="secretUntilText"
+                                persistent-placeholder
+                                placeholder="Not recorded"
+                                @update:model-value="onSecretUntil"
+                              />
+                              <FactGuideMenu class="mt-2" :layers="secretUntilGuide" :title="SECRET_UNTIL_FACT.title" />
+                            </div>
+                          </div>
+                          <div v-if="factsRefusal" :id="factsRefusalId" class="facts-refusal text-body-small text-error" role="alert">
+                            {{ factsRefusal }}
+                          </div>
                         </v-col>
-                        <v-col cols="5">
+                        <v-col class="data-general-class" cols="5">
                           <ClassPicker
                             class-label="DATA"
                             :current-class-name="currentItemClass?.name ?? null"
@@ -948,19 +1158,61 @@
                     />
                   </v-tabs-window-item>
 
-                  <v-tabs-window-item value="exposures">
+                  <v-tabs-window-item value="exposures" :class="{ 'exposures-held': isHeld }">
                     <!-- Reuse the shared exposures component so a Data entity's
                          exposures get the same disposition / affirmation lifecycle
                          (provenance, affirm, dispose, supersede, lifecycle badge,
                          2×2 actions, pending/stale badges) as component exposures. -->
-                    <SettingsExposuresTab
-                      :selected-item="dataExposureHost"
-                      :exposures="exposures"
-                      @updateForm="getCurrentDataItem"
-                      @redirect:issue="emit('redirect:issue')"
-                      @update:staleCount="exposureStaleCount = $event"
-                      @update:pendingCount="exposurePendingCount = $event"
-                    />
+                    <div v-if="isHeld" ref="exposuresShowRoot" class="d-flex align-center ga-2 mb-2 exposures-show">
+                      <SegmentedControl
+                        label="Show"
+                        :model-value="exposuresShow"
+                        :options="SHOW_OPTIONS"
+                        @update:model-value="onExposuresShow"
+                      />
+                    </div>
+                    <div v-if="exposuresShow === 'own'" ref="ownRoot">
+                      <div v-if="ownFailed" class="own-error d-flex align-center ga-2 text-body-small" role="alert">
+                        <span class="text-error">Could not read the findings of this item</span>
+                        <v-btn color="secondary" size="small" variant="text" @click="retryOwn">Try again</v-btn>
+                      </div>
+                      <!-- An action on a finding changes findings only: the list is read again, and the fields, with any
+                           unsaved edit, are left alone. -->
+                      <SettingsExposuresTab
+                        v-else
+                        :selected-item="dataExposureHost"
+                        :exposures="exposures"
+                        :not-assessed="notAssessed"
+                        @updateForm="readOwnExposures"
+                        @redirect:issue="emit('redirect:issue')"
+                        @update:staleCount="exposureStaleCount = $event"
+                        @update:pendingCount="exposurePendingCount = $event"
+                      />
+                    </div>
+                    <template v-else>
+                      <div v-if="aboutFailed" class="about-error d-flex align-center ga-2 text-body-small" role="alert">
+                        <span class="text-error">Could not read the findings about this item</span>
+                        <v-btn class="about-retry" :loading="aboutLoading" size="small" variant="text" @click="retryAbout">Try again</v-btn>
+                      </div>
+                      <v-progress-linear
+                        v-if="aboutLoading && !aboutLoaded && !aboutFailed"
+                        aria-label="Reading the findings about this item"
+                        indeterminate
+                      />
+                      <!-- An action here is on a holder's finding, which the holder's own list may be showing under the dialog:
+                           every view reads again through the store's counter, this one included. -->
+                      <SettingsExposuresTab
+                        v-if="aboutLoaded"
+                        about
+                        :exposures="aboutExposures"
+                        :not-assessed="notAssessed"
+                        :record-holdings="holdingLinks"
+                        :selected-item="dataExposureHost"
+                        @open-holding="openHolding($event.holderId)"
+                        @redirect:issue="emit('redirect:issue')"
+                        @updateForm="flowStore.noteFindingsChanged()"
+                      />
+                    </template>
                   </v-tabs-window-item>
                 </v-tabs-window>
               </v-col>
@@ -1018,7 +1270,7 @@
             <v-btn
               class="ml-3"
               color="secondary"
-              :disabled="action === 'edit' && !isDirty"
+              :disabled="(action === 'edit' && !isDirty) || secretUntilError !== null"
               icon="mdi-content-save"
               size="x-large"
               type="submit"
@@ -1090,9 +1342,50 @@
 </template>
 
 <style scoped>
+  /* As high as the window leaves room for, up to the General tab's whole content; 360px is the rest of the dialog and
+     its margins. One number sets every tab: the shared Controls and Exposures tables take it through
+     --settings-tab-height, and the Attributes form and the General tab's class card from --data-window-height. */
   .data-window {
-    height: 260pt;
+    --data-window-height: clamp(260pt, calc(100vh - 360px), 460px);
+    --settings-tab-height: var(--data-window-height);
+    height: var(--data-window-height);
     overflow-y: auto;
+  }
+
+  /* General: at least the pane's height, so the class card on the right reaches its foot and its description scrolls
+     inside the card. The card is the shared ClassPicker's, capped at 200px elsewhere; here it fills the column. Fields
+     taller than the pane scroll it, as before, and the card stretches with them. */
+  .data-general {
+    min-height: var(--data-window-height);
+    display: flex;
+    flex-direction: column;
+  }
+  .data-general-row {
+    flex: 1 1 auto;
+  }
+  .data-general-class {
+    display: flex;
+    flex-direction: column;
+  }
+  .data-general-class :deep(.class-picker),
+  .data-general-class :deep(.current-class-preview) {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  /* Basis 0: the description's length adds nothing to the column's height, so a long one scrolls inside the card
+     instead of growing the row and scrolling the pane. */
+  .data-general-class :deep(.current-class-preview__box) {
+    flex: 1 1 0;
+    min-height: 0;
+    max-height: none;
+  }
+
+  /* A held item's Exposures tab has the Show row over its table: the control's 30px buttons inside a 1px border top
+     and bottom, and the row's 8px margin. */
+  .exposures-held {
+    --settings-tab-height: calc(var(--data-window-height) - 40px);
   }
 
   /* The holders line over the pane, apart from it by a little; with no holder, it takes no room. Its height is capped
@@ -1109,10 +1402,11 @@
   .attributes-row {
     display: flex;
   }
+  /* The panels fill the pane; their inner caps keep the same distances below its height as before. */
   .attributes-form {
     flex: 1 1 auto;
     min-width: 0;
-    height: 310px !important;
+    height: var(--data-window-height) !important;
     overflow-y: auto;
   }
   .attributes-expand {
@@ -1120,17 +1414,17 @@
   }
 
   .attributes-form :deep(.json-forms) {
-    max-height: 270px !important;
+    max-height: calc(var(--data-window-height) - 40px) !important;
     overflow-y: auto;
   }
 
   .attributes-form :deep(.v-col) {
-    max-height: 260px !important;
+    max-height: calc(var(--data-window-height) - 50px) !important;
     overflow-y: auto;
-  } 
+  }
 
   .attributes-form :deep(.v-container) {
-    max-height: 270px !important;
+    max-height: calc(var(--data-window-height) - 40px) !important;
     overflow-y: hidden;
   }
 

@@ -287,7 +287,7 @@
   {
     "option_name": "label_encryption_mode",
     "option_description": "How rights-management encryption protects the records so protection travels with a copied file: administrator-defined permissions, user-defined permissions, or no encryption. Protection applied directly with rights-management templates, without a label, is recorded here too.",
-    "security_impact": "Participates in two exposures. In \"Records stored without encryption\" it is an OR-trigger on its own when label_encryption_mode = no_encryption. In \"Over-broad access and decryption authority\" it brings the super-user check into scope: when it is admin_defined_permissions or user_defined_permissions, that OR-group fires if rights_management_super_user_restricted is false (T1078.004).",
+    "security_impact": "Participates in two exposures. In \"Records readable once copied out\" it is the trigger when label_encryption_mode = no_encryption. In \"Over-broad access and decryption authority\" it brings the super-user check into scope: when it is admin_defined_permissions or user_defined_permissions, that OR-group fires if rights_management_super_user_restricted is false (T1078.004).",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -451,45 +451,6 @@
     ]
   },
   {
-    "option_name": "encrypted_at_rest",
-    "option_description": "Whether every store holding the records (object store, file share, repository, backup target) encrypts them at rest.",
-    "security_impact": "One of the OR-triggers of \"Records stored without encryption\": fires on its own when encrypted_at_rest is false, so any copy taken from storage or backup media is readable in clear.",
-    "how_to_obtain": [
-      {
-        "type": "command",
-        "instruction": "Read the default server-side encryption of the records bucket.",
-        "command": "aws s3api get-bucket-encryption --bucket <records-bucket>",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "ServerSideEncryptionConfiguration.Rules[].ApplyServerSideEncryptionByDefault.SSEAlgorithm = aws:kms, aws:kms:dsse or AES256 (supports true; key custody is assessed separately); no encryption configuration returned (false).",
-        "source": "AWS CLI reference - s3api get-bucket-encryption"
-      },
-      {
-        "type": "command",
-        "instruction": "On Azure, read the storage account's encryption settings.",
-        "command": "az storage account show --name <storage-account> --query encryption",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "services.blob.enabled true with a keySource (supports true; Storage service encryption is always on for Azure Storage).",
-        "source": "general-knowledge"
-      },
-      {
-        "type": "process_audit",
-        "instruction": "For every other store holding the records (file shares, document repositories, finance system databases, backup targets) obtain volume, database or backup encryption evidence.",
-        "command": null,
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Encryption evidence for every store (true); any store, such as an on-premises file server or tape set, with no at-rest encryption (false).",
-        "source": "general-knowledge"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      "true",
-      "false"
-    ]
-  },
-  {
     "option_name": "least_privilege_access_reviewed",
     "option_description": "Whether access to every repository holding the records is need-to-know, admin accounts are separate, guest and third-party access is scoped, and access is periodically re-certified with leavers and stale guests removed.",
     "security_impact": "One of the OR-triggers of \"Over-broad access and decryption authority\": fires on its own when least_privilege_access_reviewed is false, so any member of a broad group or a stale leaver/guest account can bulk-collect records (T1078.004, T1213).",
@@ -565,55 +526,6 @@
     "typical_values": [
       "true",
       "false"
-    ]
-  },
-  {
-    "option_name": "encryption_key_custody",
-    "option_description": "Who controls the key protecting the records at rest, answered for the encrypted store with the weakest custody: a customer-managed key referenced by its immutable identifier, a customer-managed key resolved by a name or alias that can resolve outside the owner's control, or the provider's default key. Stores with no at-rest encryption are assessed by encrypted_at_rest.",
-    "security_impact": "One of the OR-triggers of \"Over-broad access and decryption authority\": fires on its own when encryption_key_custody is provider_managed_key or customer_managed_key_by_reference, leaving key custody outside the records owner's control (T1078.004).",
-    "how_to_obtain": [
-      {
-        "type": "command",
-        "instruction": "Read the KMSMasterKeyID of the records bucket's default encryption.",
-        "command": "aws s3api get-bucket-encryption --bucket <records-bucket>",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "KMSMasterKeyID is a fully qualified arn:aws:kms:...:key/... in the records owner's account (customer_managed_key_pinned); an alias/... value or alias ARN (customer_managed_key_by_reference); SSEAlgorithm AES256 (SSE-S3), or aws:kms with no KMSMasterKeyID so the AWS managed key is used (provider_managed_key).",
-        "source": "AWS CLI reference - s3api get-bucket-encryption"
-      },
-      {
-        "type": "command",
-        "instruction": "Describe the referenced key to confirm it is customer-managed and in the owner's account.",
-        "command": "aws kms describe-key --key-id <KMSMasterKeyID>",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "KeyMetadata.KeyManager = CUSTOMER and the Arn's account id is the records owner's account (customer_managed_key_pinned if the bucket names the key by this ARN); KeyManager = AWS (provider_managed_key).",
-        "source": "general-knowledge"
-      },
-      {
-        "type": "command",
-        "instruction": "On Azure, read the storage account's encryption key source and key reference.",
-        "command": "az storage account show --name <storage-account> --query encryption",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "keySource Microsoft.Keyvault with keyVaultProperties naming a key and key version in the records owner's vault (customer_managed_key_pinned); keySource Microsoft.Storage (provider_managed_key).",
-        "source": "general-knowledge"
-      },
-      {
-        "type": "command",
-        "instruction": "On Google Cloud Storage, describe the records bucket and read its default KMS key.",
-        "command": "gcloud storage buckets describe gs://<records-bucket>",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "A default KMS key given as a full projects/.../locations/.../keyRings/.../cryptoKeys/... resource name in the records owner's project (customer_managed_key_pinned); no default KMS key, so Google-managed encryption applies (provider_managed_key).",
-        "source": "general-knowledge"
-      }
-    ],
-    "value_type": "enum",
-    "typical_values": [
-      "customer_managed_key_pinned",
-      "customer_managed_key_by_reference",
-      "provider_managed_key"
     ]
   },
   {

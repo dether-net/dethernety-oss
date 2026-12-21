@@ -377,35 +377,6 @@ exposures contains _unbounded_workload_scaling_def if {
     count(unbounded_workload_scaling) > 0
 }
 
-_plaintext_http_on_public_endpoint_def := {
-    "name": "Plaintext HTTP accepted on a public endpoint",
-    "description": "The workload's internet-reachable endpoint serves requests over plain HTTP instead of refusing them or redirecting them to HTTPS. Credentials, tokens and data in any request a client sends to an http:// address therefore cross the network unencrypted, and anyone on the network path can read them.",
-    "type": "misconfiguration",
-    "category": "",
-    "criticality": "medium",
-    "score": 6.3,
-    "exploited_by": [
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1040",
-            "attributes": {
-                "justification": "Network Sniffing depends on this condition. ATT&CK says captured data 'may include user credentials, especially those sent over an insecure, unencrypted protocol'. Plain HTTP on the public endpoint is that protocol for every bearer token, cookie or API key a client sends to it."
-            }
-        }
-    ],
-    "attack_vector": "ADJACENT"
-}
-
-plaintext_http_on_public_endpoint[_plaintext_http_on_public_endpoint_def] if {
-    input.public_endpoint_exposed == true
-    not input.tls_only_transport
-}
-
-exposures contains _plaintext_http_on_public_endpoint_def if {
-    count(plaintext_http_on_public_endpoint) > 0
-}
-
 _deployment_site_internet_reachable_def := {
     "name": "Deployment and management site reachable from the internet",
     "description": "The platform's deployment and management site (the advanced-tools site) accepts connections from the internet. Any caller still needs a credential, but a publishing password or a deploy-capable identity then reaches the site's console, file browser and deployment API from any network. Closing the site has two limits. A deploy-capable identity can still deploy and change the site's restrictions through the management API. FTP, which access restrictions cannot close, still accepts publishing passwords while basic credentials are enabled. Disabling basic credentials and limiting deploy roles remain the primary controls.",

@@ -395,54 +395,6 @@ exposures contains _over_broad_client_scopes_over_privileged_clients_def if {
     count(over_broad_client_scopes_over_privileged_clients) > 0
 }
 
-_unencrypted_idp_transport_def := {
-    "name": "Unencrypted IdP transport",
-    "description": "With SSL not required (Keycloak's default), login credentials, authorization codes, and tokens transit the login/token/admin endpoints in cleartext and are sniffable or MITM-able on the network path.",
-    "type": "misconfiguration",
-    "category": "",
-    "criticality": "high",
-    "score": 7.4,
-    "exploited_by": [
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1040",
-            "attributes": {
-                "justification": "Data captured via this technique may include user credentials, especially those sent over an insecure, unencrypted protocol."
-            }
-        },
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1557",
-            "attributes": {
-                "justification": "Adversaries may also manipulate DNS and leverage their position in order to intercept user credentials, including access tokens ([Steal Application Access Token](https://attack.mitre.org/techniques/T1528)) and session cookies ([Steal Web Session Cookie](https://attack.mitre.org/techniques/T1539))."
-            }
-        }
-    ],
-    "attack_vector": "ADJACENT"
-}
-
-unencrypted_idp_transport[_unencrypted_idp_transport_def] if {
-    input.ssl_required == "none"
-}
-
-unencrypted_idp_transport[_unencrypted_idp_transport_def] if {
-    not input.tls_only_transport
-}
-
-unencrypted_idp_transport[_unencrypted_idp_transport_def] if {
-    input.weak_tls_versions_enabled == true
-}
-
-unencrypted_idp_transport[_unencrypted_idp_transport_def] if {
-    not input.hsts_enforced
-}
-
-exposures contains _unencrypted_idp_transport_def if {
-    count(unencrypted_idp_transport) > 0
-}
-
 _idp_software_exploitation_unpatched_cve_def := {
     "name": "IdP software exploitation (unpatched CVE)",
     "description": "An internet-facing IdP running an unpatched release is exploited directly for redirect-validation bypass, auth bypass, info disclosure, or RCE \u2014 a prime T1190 target. Real Keycloak advisories (e.g. CVE-2024-8883) require staying at/above the fixed release.",

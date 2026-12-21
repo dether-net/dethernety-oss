@@ -2,17 +2,194 @@
   "schema": {
     "type": "object",
     "properties": {
-      "encryption_in_transit_enabled": {
-        "type": "boolean",
-        "title": "Inter-Broker Channel Encrypted in Transit (TLS)",
-        "description": "Workspace-shared transit-encryption attestation: the inter-broker / replication (east-west) channel carries traffic over TLS rather than cleartext (Kafka security.inter.broker.protocol=SSL/SASL_SSL with the inter.broker.listener mapped to SSL; MSK EncryptionInfo.EncryptionInTransit.InCluster=true; Pulsar replicationTlsEnabled=true + brokerClientTlsEnabled=true; RabbitMQ inter-node -proto_dist inet_tls; NATS cluster{}/gateway{} tls{} block; Redis tls-replication yes + tls-cluster yes). Secure value true. Fires (is_false) when the replication listener is PLAINTEXT / InCluster=false / inet_tcp default / no route tls — exposing replicated payloads and SASL credentials to on-path sniffing. Reuses the canonical workspace name so this flow's transit-encryption posture lines up with sibling flows and gateway components.",
-        "default": false
+      "encryption_in_transit": {
+        "type": "string",
+        "enum": [
+          "none",
+          "optional",
+          "required",
+          "unknown"
+        ],
+        "oneOf": [
+          {
+            "const": "none",
+            "title": "None"
+          },
+          {
+            "const": "optional",
+            "title": "Optional (plaintext still accepted)"
+          },
+          {
+            "const": "required",
+            "title": "Required"
+          },
+          {
+            "const": "unknown",
+            "title": "Unknown"
+          }
+        ],
+        "title": "Encryption in transit",
+        "description": "Whether the connection encrypts what it carries. Record what every client agrees: if any client can still connect in plaintext, the answer is Optional. A redirect from HTTP to HTTPS counts as Required. A tunnel or service mesh counts only if it covers the whole path; a proxy that ends TLS makes two flows, each with its own answer."
       },
-      "mutual_tls_client_auth_enabled": {
-        "type": "boolean",
-        "title": "Inter-Broker Mutual TLS (Peer Cert) Required",
-        "description": "Attested: the inter-broker / replication join path enforces mutual TLS, requiring each peer to present a CA-signed broker identity before joining replication (Kafka ssl.client.auth=required on the inter.broker.listener; RabbitMQ inter_node_tls.config verify_peer + fail_if_no_peer_cert; NATS cluster/gateway tls verify_and_map). Secure value true; fires (is_false) when peer certs are not enforced (none/requested/verify_none), so a rogue node can join as a peer and read/forge replicated partitions. Reuses the canonical workspace mutual-TLS attribute name.",
-        "default": false
+      "min_version": {
+        "type": "string",
+        "enum": [
+          "below_tls1_2",
+          "tls1_2",
+          "tls1_3",
+          "other_current",
+          "other_legacy",
+          "unknown"
+        ],
+        "oneOf": [
+          {
+            "const": "below_tls1_2",
+            "title": "Below TLS 1.2"
+          },
+          {
+            "const": "tls1_2",
+            "title": "TLS 1.2"
+          },
+          {
+            "const": "tls1_3",
+            "title": "TLS 1.3"
+          },
+          {
+            "const": "other_current",
+            "title": "Other, current (SSH 2, IKEv2, WireGuard, SMB 3)"
+          },
+          {
+            "const": "other_legacy",
+            "title": "Other, legacy"
+          },
+          {
+            "const": "unknown",
+            "title": "Unknown"
+          }
+        ],
+        "title": "Minimum version",
+        "description": "The oldest protocol version the server accepts on this connection. Below TLS 1.2 means TLS 1.1, TLS 1.0 or SSL is still accepted. Other, current covers SSH 2, IKEv2, WireGuard and SMB 3; Other, legacy covers older protocols such as SSH 1, PPTP and SMB 1 or 2 without encryption. IKEv1 in main mode: choose Other, current, and answer Ciphers, which judges the proposals and groups. It is deprecated: plan the move to IKEv2. Aggressive mode is asked on the gateway."
+      },
+      "key_exchange": {
+        "type": "string",
+        "enum": [
+          "classical_static",
+          "classical_ephemeral",
+          "post_quantum",
+          "symmetric_only",
+          "unknown"
+        ],
+        "oneOf": [
+          {
+            "const": "classical_static",
+            "title": "Static RSA"
+          },
+          {
+            "const": "classical_ephemeral",
+            "title": "Ephemeral (ECDHE)"
+          },
+          {
+            "const": "post_quantum",
+            "title": "Post-quantum or hybrid"
+          },
+          {
+            "const": "symmetric_only",
+            "title": "Pre-shared key"
+          },
+          {
+            "const": "unknown",
+            "title": "Unknown"
+          }
+        ],
+        "title": "Key exchange",
+        "description": "How the two sides agree the keys that protect the connection, for its strongest encrypting layer. Static RSA lets anyone who later obtains the server's private key decrypt recorded traffic. Ephemeral (ECDHE) does not. Post-quantum or hybrid means an ML-KEM group (such as X25519MLKEM768) is negotiated with every client, which for TLS means TLS 1.3. Pre-shared key means no public-key exchange at all."
+      },
+      "server_certificate": {
+        "type": "string",
+        "enum": [
+          "trusted_ca",
+          "pinned",
+          "not_validated",
+          "unknown"
+        ],
+        "oneOf": [
+          {
+            "const": "trusted_ca",
+            "title": "Trusted CA (public or your own)"
+          },
+          {
+            "const": "pinned",
+            "title": "Pinned certificate or key"
+          },
+          {
+            "const": "not_validated",
+            "title": "Self-signed or not validated"
+          },
+          {
+            "const": "unknown",
+            "title": "Unknown"
+          }
+        ],
+        "title": "Server certificate",
+        "description": "How the caller checks the server it connects to. Trusted CA means the caller checks the chain up to a CA it trusts, the name and the expiry; a private CA counts when the callers trust it. A self-signed certificate or key the callers know in advance is Pinned, as are SSH host keys known in advance. One the callers accept without checking is Self-signed or not validated."
+      },
+      "cipher_policy": {
+        "type": "string",
+        "enum": [
+          "strong_only",
+          "weak_accepted",
+          "null_or_anonymous_accepted",
+          "unknown"
+        ],
+        "oneOf": [
+          {
+            "const": "strong_only",
+            "title": "Strong only"
+          },
+          {
+            "const": "weak_accepted",
+            "title": "Weak accepted"
+          },
+          {
+            "const": "null_or_anonymous_accepted",
+            "title": "Null or anonymous accepted"
+          },
+          {
+            "const": "unknown",
+            "title": "Unknown"
+          }
+        ],
+        "title": "Ciphers",
+        "description": "Which cipher suites the server still accepts. Weak means CBC with SHA-1, RC4, 3DES or export suites; null or anonymous means suites without encryption or without authentication. Asked once the minimum version is answered and is not TLS 1.3, which allows strong suites only. SSH and IKEv2 can still accept weak ciphers with a post-quantum key exchange, so the question stays."
+      },
+      "mutual_tls": {
+        "type": "string",
+        "enum": [
+          "required",
+          "optional",
+          "no",
+          "unknown"
+        ],
+        "oneOf": [
+          {
+            "const": "required",
+            "title": "Required"
+          },
+          {
+            "const": "optional",
+            "title": "Optional"
+          },
+          {
+            "const": "no",
+            "title": "No"
+          },
+          {
+            "const": "unknown",
+            "title": "Unknown"
+          }
+        ],
+        "title": "Mutual TLS",
+        "description": "Whether the server also checks a certificate from the caller. This is about who calls, not about secrecy: No is normal for a browser, or for a client that sends a token."
       },
       "unauthenticated_cluster_join_allowed": {
         "type": "boolean",
@@ -68,8 +245,8 @@
       },
       "remote_peer_endpoint_verified": {
         "type": "boolean",
-        "title": "Remote Federation/Replication Endpoint Verified",
-        "description": "Each registered remote federation/replication endpoint is verified (TLS-secure service URLs, peer identity bound to the expected named cluster) rather than accepted unverified. Secure value true; fires (is_false) on unverified remote cluster endpoints, where a spoofed endpoint can substitute for a legitimate peer and participate in replication."
+        "title": "Remote Peer Verified as the Named Cluster",
+        "description": "Each registered remote federation/replication peer is verified to be the cluster it is registered as: the identity it presents (certificate subject or SAN, broker-client principal) is bound to that named cluster, not merely to any cluster the trust store accepts. Whether the peer's certificate is validated at all is the connection's server certificate question. Secure value true; fires (is_false) when a remote endpoint is accepted without checking it is the expected named cluster, so a spoofed or wrong cluster can substitute for a legitimate peer and participate in replication."
       },
       "replication_credentials_embedded_in_uri": {
         "type": "boolean",
@@ -112,8 +289,6 @@
       }
     },
     "required": [
-      "encryption_in_transit_enabled",
-      "mutual_tls_client_auth_enabled",
       "unauthenticated_cluster_join_allowed",
       "cluster_route_authorization_enforced",
       "replication_broker_auth_plugin_enabled",
@@ -138,18 +313,33 @@
     "elements": [
       {
         "type": "Category",
-        "label": "Authentication & Access",
+        "label": "Connection encryption",
+        "options": {
+          "block": "connection"
+        },
         "elements": [
           {
             "type": "HorizontalLayout",
             "elements": [
               {
                 "type": "Control",
-                "scope": "#/properties/mutual_tls_client_auth_enabled"
+                "scope": "#/properties/encryption_in_transit"
               },
               {
                 "type": "Control",
-                "scope": "#/properties/unauthenticated_cluster_join_allowed"
+                "scope": "#/properties/min_version",
+                "rule": {
+                  "effect": "SHOW",
+                  "condition": {
+                    "scope": "#/properties/encryption_in_transit",
+                    "schema": {
+                      "enum": [
+                        "optional",
+                        "required"
+                      ]
+                    }
+                  }
+                }
               }
             ]
           },
@@ -158,8 +348,187 @@
             "elements": [
               {
                 "type": "Control",
-                "scope": "#/properties/remote_peer_endpoint_verified"
+                "scope": "#/properties/key_exchange",
+                "rule": {
+                  "effect": "SHOW",
+                  "condition": {
+                    "scope": "#/properties/encryption_in_transit",
+                    "schema": {
+                      "enum": [
+                        "optional",
+                        "required"
+                      ]
+                    }
+                  }
+                }
               },
+              {
+                "type": "Control",
+                "scope": "#/properties/server_certificate",
+                "options": {
+                  "perCaller": true
+                },
+                "rule": {
+                  "effect": "SHOW",
+                  "condition": {
+                    "scope": "#/properties/encryption_in_transit",
+                    "schema": {
+                      "enum": [
+                        "optional",
+                        "required"
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "type": "HorizontalLayout",
+            "elements": [
+              {
+                "type": "Control",
+                "scope": "#/properties/cipher_policy",
+                "rule": {
+                  "effect": "SHOW",
+                  "condition": {
+                    "type": "AND",
+                    "conditions": [
+                      {
+                        "scope": "#/properties/encryption_in_transit",
+                        "schema": {
+                          "enum": [
+                            "optional",
+                            "required"
+                          ]
+                        }
+                      },
+                      {
+                        "scope": "#/properties/min_version",
+                        "schema": {
+                          "enum": [
+                            "below_tls1_2",
+                            "tls1_2",
+                            "other_current",
+                            "other_legacy",
+                            "unknown"
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "Control",
+                "scope": "#/properties/mutual_tls",
+                "rule": {
+                  "effect": "SHOW",
+                  "condition": {
+                    "scope": "#/properties/encryption_in_transit",
+                    "schema": {
+                      "enum": [
+                        "optional",
+                        "required"
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "type": "Label",
+            "text": "Post-quantum needs TLS 1.3: check the minimum version.",
+            "rule": {
+              "effect": "SHOW",
+              "condition": {
+                "type": "AND",
+                "conditions": [
+                  {
+                    "scope": "#/properties/encryption_in_transit",
+                    "schema": {
+                      "enum": [
+                        "optional",
+                        "required"
+                      ]
+                    }
+                  },
+                  {
+                    "scope": "#/properties/key_exchange",
+                    "schema": {
+                      "const": "post_quantum"
+                    }
+                  },
+                  {
+                    "scope": "#/properties/min_version",
+                    "schema": {
+                      "enum": [
+                        "below_tls1_2",
+                        "tls1_2",
+                        "other_legacy"
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "type": "Label",
+            "text": "TLS 1.3 has no static RSA key exchange: check the key exchange.",
+            "rule": {
+              "effect": "SHOW",
+              "condition": {
+                "type": "AND",
+                "conditions": [
+                  {
+                    "scope": "#/properties/encryption_in_transit",
+                    "schema": {
+                      "enum": [
+                        "optional",
+                        "required"
+                      ]
+                    }
+                  },
+                  {
+                    "scope": "#/properties/key_exchange",
+                    "schema": {
+                      "const": "classical_static"
+                    }
+                  },
+                  {
+                    "scope": "#/properties/min_version",
+                    "schema": {
+                      "const": "tls1_3"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      {
+        "type": "Category",
+        "label": "Authentication & Access",
+        "elements": [
+          {
+            "type": "HorizontalLayout",
+            "elements": [
+              {
+                "type": "Control",
+                "scope": "#/properties/unauthenticated_cluster_join_allowed"
+              },
+              {
+                "type": "Control",
+                "scope": "#/properties/remote_peer_endpoint_verified"
+              }
+            ]
+          },
+          {
+            "type": "HorizontalLayout",
+            "elements": [
               {
                 "type": "Control",
                 "scope": "#/properties/replication_broker_auth_plugin_enabled"
@@ -203,10 +572,6 @@
           {
             "type": "HorizontalLayout",
             "elements": [
-              {
-                "type": "Control",
-                "scope": "#/properties/encryption_in_transit_enabled"
-              },
               {
                 "type": "Control",
                 "scope": "#/properties/federation_ca_trust_scoped"

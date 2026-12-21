@@ -184,15 +184,6 @@
         "title": "Least-Privilege Service Identity",
         "description": "Whether the workload identity and downstream credentials are least-privilege and scoped per workload (scoped_per_workload, secure) versus a shared superuser/root/standing-admin credential reused across services (shared_admin_or_root, insecure). A shared admin identity turns any foothold into broad downstream compromise."
       },
-      "downstream_tls_enforced_and_validated": {
-        "type": "string",
-        "enum": [
-          "tls_validated",
-          "plaintext_or_skip_verify"
-        ],
-        "title": "Downstream TLS Enforced And Validated",
-        "description": "Whether calls to data stores and downstream services use TLS 1.2+ with certificate validation (tls_validated, secure) versus cleartext or insecure_skip_verify / rejectUnauthorized:false / sslmode=disable (plaintext_or_skip_verify, insecure). Cleartext or skip-verify downstream TLS lets harvested or in-flight credentials be intercepted, compounding the secrets exposure."
-      },
       "debug_and_verbose_errors_disabled_in_prod": {
         "type": "boolean",
         "title": "Debug And Verbose Errors Disabled In Prod",
@@ -266,7 +257,6 @@
       "csp_allows_unsafe_inline_or_eval",
       "secrets_hardcoded_in_config_or_iac",
       "least_privilege_service_identity",
-      "downstream_tls_enforced_and_validated",
       "debug_and_verbose_errors_disabled_in_prod",
       "default_accounts_removed_or_changed",
       "unnecessary_services_disabled",
@@ -369,21 +359,6 @@
               {
                 "type": "Control",
                 "scope": "#/properties/object_level_authz_ownership_enforced"
-              }
-            ]
-          }
-        ]
-      },
-      {
-        "type": "Category",
-        "label": "Encryption & Data Protection",
-        "elements": [
-          {
-            "type": "HorizontalLayout",
-            "elements": [
-              {
-                "type": "Control",
-                "scope": "#/properties/downstream_tls_enforced_and_validated"
               }
             ]
           }

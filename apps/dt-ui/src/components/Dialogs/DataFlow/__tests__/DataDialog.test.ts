@@ -11,7 +11,7 @@
  * Harness mirrors ControlDialog.test.ts: no Pinia, stores mocked directly, shallowMount
  * auto-stubs children, internals reached via DataDialog's defineExpose seam.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { shallowMount, flushPromises } from '@vue/test-utils'
 
 const DATA_ITEM = {
@@ -126,6 +126,46 @@ describe('DataDialog — discard-and-change-class reverts every edited field', (
  * The negative assertions carry the finding. Without them every test here is satisfied by a dialog that
  * still sends all five fields, since all five includes the one being asserted.
  */
+// Data holdings, or a link, open an item's dialog with nothing selected on the canvas: an edit needs no element, only a
+// create does (the new item goes on it).
+describe('DataDialog — an attribute save', () => {
+  it('leaves reading the findings again to the store\'s counter, so one save gives one read', async () => {
+    const w = mountDialog()
+    await flushPromises()
+    vm(w).dataClass = 'classA'
+    vm(w).onAttributesChanged({ encrypted: true })
+    mocks.flow.getExposures.mockClear()
+    mocks.flow.setInstantiationAttributesWithStaleCount.mockResolvedValueOnce({ success: true, staleFlippedCount: 0 })
+    await vm(w).saveAttributes()
+    await flushPromises()
+    expect(mocks.flow.setInstantiationAttributesWithStaleCount).toHaveBeenCalledTimes(1)
+    expect(mocks.flow.getExposures).not.toHaveBeenCalled()
+  })
+})
+
+describe('DataDialog — with nothing selected on the canvas', () => {
+  afterEach(() => { mocks.flow.selectedItem = { id: 'el1' } })
+
+  it('saves an edit', async () => {
+    mocks.flow.selectedItem = null
+    const w = mountDialog()
+    await flushPromises()
+    mocks.flow.updateDataItem.mockClear()
+    vm(w).name = 'renamed'
+    await vm(w).onSubmit()
+    expect(mocks.flow.updateDataItem).toHaveBeenCalledWith({ dataItemId: 'd1', name: 'renamed' })
+  })
+
+  it('creates nothing', async () => {
+    mocks.flow.selectedItem = null
+    const w = shallowMount(DataDialog, { props: { show: true, action: 'create', id: null } as any, global: { stubs } })
+    await flushPromises()
+    vm(w).name = 'New'
+    await vm(w).onSubmit()
+    expect(mocks.flow.createDataItem).not.toHaveBeenCalled()
+  })
+})
+
 describe('DataDialog — a save carries only what changed', () => {
   const lastSave = () => mocks.flow.updateDataItem.mock.calls.at(-1)![0]
 
@@ -410,6 +450,16 @@ describe('DataDialog — the item’s holders', () => {
     answer(w).onDiscardConfirmed()
     expect(w.emitted('open-holding')).toEqual([[{ itemId: 'd1', holderId: 'S1' }]])
     expect(w.emitted('data-added')).toBeUndefined()
+  })
+})
+
+describe('DataDialog — the tab it opens on', () => {
+  const pane = (initialTab?: 'exposures') =>
+    shallowMount(DataDialog, { props: { show: true, action: 'edit', id: 'd1', initialTab }, global: { stubs } }).find('.data-window')
+
+  it('opens on Exposures when asked, else on General', () => {
+    expect(pane('exposures').attributes('modelvalue')).toBe('exposures')
+    expect(pane().attributes('modelvalue')).toBe('general')
   })
 })
 

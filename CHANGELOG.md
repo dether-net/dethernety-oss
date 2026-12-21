@@ -7,6 +7,306 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+**Before you upgrade: this release deletes findings, with the decisions people recorded on them.** The
+`dethernety-general` classes now ask about encryption in another place (see *Changed*). Most of their findings about
+encryption, on components, boundaries, data items and data flows, are deleted the first time the new version starts.
+
+To keep a record of the decisions, do this **on the version you run now**, for each model where people recorded
+decisions on findings, such as *Risk accepted*:
+
+1. Run a **Threat Report**.
+2. Click **Export HTML** or **Export JSON**, and keep the file. It has each decision with its reason.
+
+The saved report is not enough: a new run after the upgrade replaces it, without these decisions.
+
+This release asks about encryption where it happens, and reports on each stored copy of a data item. A data flow's class
+asks how the connection is protected. Each holding, the link between a data item and an element that keeps it, has
+questions about the stored copy. The answers give findings that name the data items they are about. A data item can also
+record how long its content must stay secret. `dethernety-general` 2.0.0 brings the questions and a new class, *Secret
+and Key Service*; `dethernety-hidden-edges` 0.3.0 reads the new answers and says which answer removes an attack path.
+
+The platform now has a risk register. People record risks on a model, from the model itself or from an element, a data
+item or an exposure, and review them across models on the new **Risks** page with a risk matrix. The model delete and
+the orphan sweep cover risks too. See *Added*, *Changed* and *Fixed*.
+
+**Upgrading:** from 0.14.0, 0.15.0, 0.16.0, 0.17.0, 0.18.0, 0.19.0, 0.19.2, 0.20.0 or 0.21.0, `./byodt upgrade` does it
+(see the operator guide's Operations, *Upgrade with `./byodt upgrade`*). A deployment whose upgrade to 0.19.1 stopped
+drops that upgrade first, as 0.19.2's *Operators* note says. A 0.13.0 or 0.12.x deployment upgrades once with this
+release's installer, naming the deployment's folder (see Operations, *Upgrading from 0.13.0* and *Upgrading from
+0.12.x*):
+
+```sh
+curl --proto '=https' --tlsv1.2 -fsSL https://github.com/dether-net/dethernety-oss/releases/download/v0.22.0/get-byodt.sh \
+  | sh -s -- --upgrade --dir /path/to/your/deployment
+```
+
+A deployment that skips releases reads the notes at the head of each skipped release in this changelog, so 0.20.0 to
+0.22.0 also reads 0.21.0's. The deployment's compose files and settings do not change in this release. The upgrade moves
+`dethernety-general` to 2.0.0 and `dethernety-hidden-edges` to 0.3.0; it adds no module. After it, the new questions are
+open on existing models: *Changed*, "`dethernety-general`: encryption is asked where it happens", lists what to answer,
+in order.
+
+**Module authors:** `@dethernety/dt-module` is 0.22.0. A module whose manifest declares `compatibility.dtModule` must
+move it to `^0.22.0` to be packaged against it: a caret on a 0.x version pins the minor, so `scripts/package-module.js`
+refuses `^0.21.0`. The host API stays 2, so a module frontend built for 0.21.0 loads without a rebuild; `editorLinks`
+gains an optional `dataItem`, which a bundle checks for before use. Some changes can need an edit:
+
+- `DtFileOpaModule` now has an `async` `getAttributeContributions()`. A subclass that overrides it declares it `async`
+  too, and calls `super` and merges the answers if the module has a `link-fields.json`.
+- The platform now refuses a module's contributions when a link field's `showWhen` names a key that has a `showWhen` of
+  its own, or when the module's prefix is `constructor` or a Rego keyword.
+- dt-core's reads of an element's class (`getComponentClass`, `getBoundaryClass`, `getDataFlowClass`, `getDataClass`)
+  reject when the read fails. They used to answer `undefined`, as for an element with no class.
+- The entries `linkValueIncomplete` returns may have no `missing`.
+- If your policy or query names a `dethernety-general` finding or attribute, check it against 2.0.0: many are gone or
+  renamed.
+- The risk register's fields, `riskRegister`, `riskRegisterAll` and the `riskRegister…` mutations, are now the
+  platform's. A module that declares one of them in its schema extension must drop it: with another return type, the
+  schema falls back to the platform's own, without any module's fields. With the same type, the platform's resolver
+  answers and the module's is skipped. Evidence kinds and risk origins of a module's own are accepted only when the
+  module declares them through the new risk evidence hook.
+- The generated mutations no longer delete a `Model` (see *API callers*). Use `deleteModel`.
+
+See *Added* and *Changed*.
+
+**Operators:** after the upgrade, the first start evaluates the models again in the background, so findings change for
+some time after the platform answers. On a platform with the knowledge graph, one updated from an earlier version keeps
+the rules, threats and attributes that the new version no longer has, until a later release removes them. Until then,
+the reasoning shown for a finding can list a question that is no longer asked, a read of all the rules of a class can
+list rules that were removed, and one threat keeps two techniques it no longer has. No score, verdict or count of
+findings is affected. A platform that loads the new version into an empty knowledge graph is not affected.
+
+**API callers:** the GraphQL schema adds `setDataProtectionFacts`, `reconcileHeldFindings` and
+`findingEvaluationContext`, the queries `riskRegister` and `riskRegisterAll`, the mutations `riskRegisterCreate`,
+`riskRegisterUpdate`, `riskRegisterSetStatus`, `riskRegisterDelete`, `riskRegisterLink`, `riskRegisterUnlink` and
+`riskRegisterRelink`, the fields `Data.secrecyPeriod` and `Data.secretUntil`, and on `Exposure` the read-only
+`heldData`, `aboutData`, `questionKey` and `ofClassId` (see *Added*). Five things behave differently:
+
+- An element's exposures now include the findings about the data it holds, with `heldData: true`.
+- `disposeExposure` refuses the kind `SUPERSEDED` on such a finding, with `VALIDATION_ERROR`.
+- `setLinkValues` refuses a value for a question that the link's other answers hide, with the new code
+  `INCONSISTENT_VALUE`. When a write hides a question, the answer stored for it is cleared.
+- The generated mutations that create or delete a `Module` are gone, and the fields an install records are read-only.
+- The generated mutation `deleteModels` is gone, and so is the nested `delete` on every relationship that leads to a
+  `Model`. Both left the model's data behind. Call `deleteModel(modelId)`, which removes everything the model owns.
+
+### Added
+
+- **Findings about stored data.** A store, a process, an external entity or a boundary can now show findings about the
+  data it holds: how its copy of a data item is protected. Each names the items it is about, under **About** on the
+  **Exposures** tab. A data item's own **Exposures** tab has a **Show** control: **About this item, on holders** lists
+  the findings about the item on every element that holds it. Such a finding is affirmed and disposed of like any
+  other, but has no **Customize**. `dethernety-general`'s data classes bring the first ones (see *Changed*). The
+  platform evaluates them again when the item, its class, the holding or the module changes, and after an import. See
+  the user guide, *Managing Findings*, *Findings about held data*.
+- **How long a data item must stay secret.** The item's **General** tab records **Must stay secret for**, a period from
+  **Not secret (public)** to **More than 25 years**, or **Secret until**, a year for a single document. An item recorded
+  as not secret gets no finding about its stored copies. Model files carry the two as `secrecy_period` and
+  `secret_until`. Updating a model from a file that leaves both out clears what is recorded; when a file has both, the
+  year is kept.
+- **A finding opens the question behind it,** from the expanded view of the **Exposures** tab. On an element, **Open
+  the question** goes to the holding's question. On a data flow, **Open the connection answers** goes to the question
+  on the **Attributes** tab. Both appear when the finding names its question.
+- **The Exposures tab says what is not assessed,** so an empty list does not read as a clean one: a store with no data
+  item, a store or process that no flow leads to, and an element with no class.
+- **The same connection answers on other flows.** After you save a flow's connection answers, the editor offers to fill
+  them in on the flows to the same element that have none. An answer that depends on the caller, such as *Server
+  certificate*, is not copied.
+- **Holdings: answer for all items, follow-up questions, and the flows.** An element's holdings have an **All …
+  items** row that answers a question for all of them together. **Set for ticked** also sets the follow-up questions
+  of a value, and says what it will clear or replace. Saving more than one item of an element lists every change
+  first. Under each holding, **Flows that carry this item** lists every flow that carries the item, with how it
+  protects it.
+- **`@dethernety/dt-module`: held-data rules.** A data class's policy can have a `held_exposures` rule, evaluated once
+  for each element that holds an item of the class. Its input names what is recorded about the copy, the item and the
+  holder's type, and carries no ids. `DtFileOpaModule` evaluates it through the new optional
+  `getHeldExposures(input, classId)`. Remote modules give no such findings yet. See the architecture docs, *DTModule
+  Interface*, *Held-data rules*.
+- **Judged link fields reach held-data rules.** A link contribution can list keys in `judged`: a data class's
+  `held_exposures` rule then reads each as `input.holding.<prefix>.<name>`, the name being the key without
+  `dtx_<prefix>_`. The value is one of the field's answers, `"unrecorded"` when nothing (or no known answer) is
+  recorded, or `null` while the field's `showWhen` is not met. `noFinding` names answers that mean there is nothing to
+  judge: a holding with such a value gets no held finding and no rule is asked about it. Other contributed keys never
+  reach a rule. A `setLinkValues` write of a judged key re-evaluates the holding. See the architecture docs,
+  *DTModule Interface*, *Judged link fields*.
+- **Held-data evaluation waits for a module that did not load.** When a module that declares judged link fields is not
+  loaded on its installed version, or the platform refused its contributions, the platform changes no held-data finding,
+  in any model. It catches up on every model once the module loads again.
+- **A module can ship its link fields as a file.** `DtFileOpaModule` implements `getAttributeContributions()`, reading
+  `data/<name>/link-fields.json`, and the hook may answer `null` for no contributions. A subclass that overrides it must
+  declare it `async`, call `super.getAttributeContributions()` and merge the answers, or the file is ignored. An
+  `incompleteWhen` entry may now leave out `missing`: the value itself then counts as incomplete.
+- **A finding can name the question behind it.** An exposure definition may set `question_key` (or `questionKey`):
+  the full key of the class attribute or link field whose answer caused the finding. The platform stores it as the
+  read-only `Exposure.questionKey`, and dt-core's element and data-item exposure reads select it. A value that is not a
+  plain key is dropped and the finding is kept. Every write of a class-derived finding sets it, so a stored key is
+  cleared when the rule no longer names one.
+- **`@dethernety/dt-module`: a module's resolvers can read the platform's link fields.** `ModuleResolverContext`
+  gains an optional `linkFieldContributions()`, answering the accepted link-field contributions with their prefixes
+  (`LinkFieldContributionEntry`), as the `linkFieldContributions` query serves them: read-only, and read at each
+  call, so a module reload is seen. With `aggregateLinkEdges` and `hiddenLinkKeys`, a module can read another
+  module's link values. Older platforms do not supply it.
+- **New exports.** dt-core adds the subpath `./protection-facts`, the platform's secrecy question as data, which
+  dt-module also exports, with `getHeldExposuresAbout`, `setDataProtectionFacts` and `reconcileHeldFindings`. Both
+  packages add `hiddenLinkKeys`.
+- **A module page can link to a data item.** `editorLinks.dataItem({ modelId, dataItemId, back })` in the host context
+  opens the model with the item's dialog on top, and a way back to the module's page.
+- **GraphQL: held-data findings.** `Exposure.heldData` marks one, and `Exposure.aboutData` is a read-only relationship
+  (`AFFECTS_DATA`) to the data items it is about, those that still exist. Filter by item with
+  `aboutData: { some: { id: { eq: $dataItemId } } }`, as dt-core's `getHeldExposuresAbout` does. `Exposure.ofClassId` is
+  the class any finding comes from. `findingEvaluationContext` answers how a finding was evaluated: its class, the
+  policy's hash and the inputs.
+- **GraphQL: `setDataProtectionFacts` and `reconcileHeldFindings`.** The first writes how long a data item must stay
+  secret; no other mutation writes it. The second brings a model's held-data findings up to date. Call it after changes
+  made through the generated mutations, such as attaching an item or deleting a holder. It also removes the findings
+  whose data class is gone, or whose items are all gone while their holder holds no other item of that class. A finding
+  whose items are gone while its holder still holds an item of its class is evaluated again. If it stays, its decision
+  is kept and flagged for review. A holder in more than one model is left alone. dt-core wraps both, and its import and
+  update call the second at the end.
+- **`dethernety-hidden-edges`: contract 3 says which answer to give.** The module now reads questions with several
+  answers, not only yes/no ones. With `"contract": 3`, `hiddenEdgeCandidates` answers contract 2 with three keys more:
+  a remedy names the answer to give (`value`), an open condition the answer that would meet it (`needs`), and each
+  part of an explanation says how the credential crosses (`transport_state`). Contract 2 has no key for such an
+  answer, so it leaves those remedies out, and `remedies_total` does not count them. See the hidden-edges module's
+  query contract.
+- **A risk register.** A risk is something that may happen: a cause, an event and an impact, with the likelihood and
+  impact a person judges, a treatment, an owner, dates and notes. The platform computes no risk score. **Add risk** is
+  in an element's settings window, in the actions of an exposure, in the **Data** dialog of a saved data item and in
+  the **Model** dialog. Started from an element, a data item or an exposure, it links that as evidence, on a new risk
+  or on one already recorded. Each risk gets a reference id, such as `DT-CS-250314-3`, which can be edited. A change
+  made to a risk that someone else changed meanwhile is not saved over theirs: the dialog offers **Reload**. See the
+  user guide, *Managing Risks*.
+- **The Risks page,** before **Issues** in the navigation, lists the risks of every model. It filters by model, status,
+  treatment and owner, by what is unassessed or overdue, and by text, and groups by model, impact, likelihood or matrix
+  cell. The risk matrix counts the risks by likelihood and impact, and a click on a cell filters the table. A risk's
+  evidence says whether the element or exposure is still in the model, and whether the exposure has a disposition. A
+  risk stays as it is when its evidence goes: closing it is a person's decision. The page reads up to 2000 risks at
+  once; choose models to see the rest.
+- **GraphQL: the risk register.** `riskRegister` reads one model's risks with their evidence, and `riskRegisterAll`
+  reads risks across models, at most 2000, with a summary of their evidence. Both answer JSON in a string. Seven
+  mutations create, update, open or close, and delete a risk, and link, unlink and relink its evidence. Update, status
+  and delete take the revision the caller read, and answer `false` when it is stale. Refusals carry the codes
+  `RISK_INPUT_INVALID`, `RISK_EVIDENCE_UNJUDGED`, `RISK_EVIDENCE_REFUSED`, `RISK_ANCHOR_NOT_FOUND` and
+  `RISK_REFID_COLLISION`, in production too. See the architecture docs, *Risk Register*.
+- **`@dethernety/dt-module`: a module can add its own evidence to risks.** Two optional members go together:
+  `getRiskEvidenceDeclaration()` names the evidence kinds the module judges and the risk origins it adds, and
+  `validateRiskEvidence(evidence, ctx)` returns the values to store, or throws to refuse. The platform checks that the
+  evidence is in the risk's model and does every write. A kind or an origin that two modules declare is refused for
+  both. The contract is the new subpath `./risk-register`, and `./testing` has a contract suite for the hook. See the
+  architecture docs, *DTModule Interface*, *Risk evidence*.
+- **dt-core: `DtRiskRegister` and `DtReportDetails`.** The first is the risk register's client, with its contract as
+  the subpath `./risk-register`. The second reads, suggests and saves a report's details. `DtRequestError` now carries
+  the server's error code as `code`.
+
+### Changed
+
+- **`dethernety-general`: encryption is asked where it happens.** How a connection is protected is now asked on the data
+  flow that makes it. How a stored copy is protected is asked on the holding, the link between a data item and the
+  element that keeps it. Most components, boundaries and data items no longer ask either. A few still ask about their
+  own protocol or disk: *Email Server*, *Firewall*, *File Storage / Shared Volume*, *Certificate Authority*, *Network
+  Router*, and the host and endpoint classes.
+
+  **What you see after the upgrade:** once the new version is loaded, the platform evaluates existing models again by
+  itself, in the background. You don't have to save anything.
+  - Most findings about encryption on components, boundaries and data items are gone, with any decision recorded on them
+    (see *Before you upgrade*). Where a finding also covered another weakness, that part stays under a new name,
+    sometimes with a lower score. For example, *Audit-logging gaps* on *Source Code & Artifact Repository* is
+    medium 6.5; it was part of a high 7.5 finding.
+  - The data flows' earlier findings about encryption are gone too, with their decisions. New ones replace them once
+    the new questions are answered. Until then, the only finding about a flow's encryption is *Connection answers
+    not recorded* (low, 2.0), even where it had a critical one, such as an API call without encryption. **Unknown**
+    counts as not answered. All data flow classes of this module ask the questions except *Kerberos Authentication*
+    and *SNMP Monitoring*, which keep their own.
+  - The **Data** tab of a store, process, external entity or boundary has a new column, *Encryption at rest*, and so has
+    *Data holdings*. On stores and boundaries, a copy with no answer counts as not recorded.
+  - A store or boundary linked to a data item with a `dethernety-general` class shows *Stored copy answers not recorded*
+    (low, 2.0) until the questions about that copy are answered. On processes and external entities the questions are
+    optional, so this finding is not shown there.
+  - Every *User Credentials* data item shows *Plaintext or reversibly-encrypted password storage* (critical, 9.8) until
+    its new question *Password Hash* is answered, even if the old password questions were.
+  - Earlier answers to the removed questions are not carried over. They stay stored on the element and in exported model
+    files, but no rule of these classes reads them any more, and the element's form no longer shows them.
+
+  **What to do after it:**
+  1. On each *User Credentials* data item, answer *Password Hash*.
+  2. On each data flow, answer *Encryption in transit*. **Optional** or **Required** opens *Minimum version*, *Key
+     exchange*, *Server certificate*, *Mutual TLS* and, on *HTTP/S Request*, *HSTS*. *Ciphers* opens for any minimum
+     version but TLS 1.3. When you save, you can fill in the same answers on unanswered flows to the same element,
+     except *Server certificate*, which depends on the caller.
+  3. Link each data item to the stores that keep it: a copy that is not linked is not judged. Then, in *Data
+     holdings*, answer *Encryption at rest* for each copy, and *Key protection*, *Key location* and *Backups* where
+     they are asked. You can set one value on many holdings at once. **In memory only** is for a copy that nothing
+     writes to a disk, such as a cache with persistence, swap and core dumps off. Credentials, tokens, configuration
+     and customer data still show *Readable through the holder*. There is no finding about stolen media or backups,
+     and no question about keys or backups. The answer's help lists what makes a copy not only in memory; the platform
+     cannot check it.
+  4. On *Relational Database*, *Object Storage* and *External Cloud Service*, answer *Key control*: who controls the key
+     that encrypts the store. On *Data Layer*, answer *Key administrators* again: it is now a choice, not yes
+     or no. An earlier **No** raised a finding with a score of 9.1; until you choose *Same people*, only *Key
+     administrators not recorded* (low, 2.0) is shown.
+  5. If the model has a key or secrets service of its own, use the new class *Secret and Key Service*. It asks about key
+     administrators, access, logging, deletion, key storage and rotation.
+
+  **Scores for the same weakness**, where they moved most:
+
+  | Weakness | Before | Now |
+  |---|---|---|
+  | An API call without encryption | critical 9.1 | high 8.1 |
+  | An API call that doesn't check the server's certificate | critical 9.0 | high 8.1 |
+  | A metrics scrape that doesn't check the server's certificate | high 7.4 | medium 5.9 |
+  | LDAP without encryption, or secret retrieval that doesn't check the server's certificate | high 7.4 | high 8.1 |
+  | Old TLS versions or weak ciphers | high 7.4 | medium 5.9 on most flows |
+  | No forward secrecy on a VPN | high 7.4 | low 3.7 |
+  | No HSTS | high 7.4 to critical 9.1 | medium 5.4, on *HTTP/S Request* only |
+  | Internal service traffic without mutual TLS | high 7.5 | medium 5.3 |
+  | A cloud service reached without a private link | high 7.4 | medium 5.3 |
+  | No customer-managed key | medium 5.9 to 6.5 | low 3.7 |
+  | Customer and personal data whose key is kept with the data | critical 8.4 | high 7.5 |
+  | Security logs stored without encryption | high 7.4 | medium 5.0 |
+
+  **Severity labels now fit their scores.** 21 findings that stay get the label of their score's CVSS band; their scores
+  don't change. Eleven rise from high to critical, on *Application Layer*, *Data Layer*, *Endpoint / Office
+  Environment*, *Management & Monitoring Plane* and *Network Perimeter*. Nine fall from critical to high, and one from
+  high to medium. Two other findings get a lower score and stay high: *Cloud IAM over-permission abuse*, from 9.3 to
+  8.4, and *Drawn-but-not-enforced segmentation*, from 9.0 to 8.4.
+
+- **Link fields: a hidden question takes no value.** A contribution's `showWhen` now counts when values are written, not
+  only when they are shown. `setLinkValues` refuses a value for a question that the link's other answers hide, with
+  `INCONSISTENT_VALUE`, and clears the stored answer of a question that the write hides. A model export leaves hidden
+  values out, and an import or update does not send them. `showWhen` is one level deep: the platform refuses a module's
+  contributions when the key a rule names has a rule of its own. It also refuses the prefixes `constructor` and Rego's
+  keywords.
+- **dt-core: a class that could not be read is an error, not "no class".** The reads of an element's class
+  (`getComponentClass`, `getBoundaryClass`, `getDataFlowClass` and `getDataClass`) reject when the read fails, and
+  answer `undefined` only for an element with no class. A model export stops and names the element, where it used to
+  write it without its class or its answers.
+- **The `Module` type no longer offers create or delete.** The generated API keeps `updateModules` only, and the
+  fields the install records (`name`, `version`, `description`, `path`, `idRebindPolicy`, `lastInstallStatus`,
+  `lastInstallClassIds`, `lastAttemptedInstall` and `lastAuthoritativeInstall`) are read-only. `attributes` stays
+  settable.
+- **Hidden edges read how a connection is protected from the flow's connection questions.** A credential capture is
+  now judged on the captured flow's *Encryption in transit*, *Server certificate* and *Mutual TLS*, on every flow
+  class that asks them. Required encryption removes a sniffing path and lowers an interception one, which a checked
+  server certificate removes. Some answers leave a way past this protection. The path then stays, at medium or lower:
+  null or anonymous ciphers, a legacy protocol other than TLS and, for interception, HSTS missing or shorter than a
+  year. TLS stated on the receiver, on the credential or on the element a finding is on no longer counts, nor does
+  mutual TLS stated on an Application Layer. A capture starts from a finding on a flow or a component, no longer on a
+  data item or a boundary. **Upgrading:** the flows' earlier yes/no answers about encryption are no longer read. Until
+  a flow's *Encryption in transit* is answered, a capture path that an old answer removed can be proposed again, and
+  one it lowered can rise, to medium at most. The flow's own findings about encryption also wait for that answer, so a
+  path that rests on them alone is not proposed until then. Answer the flows' connection questions, then run the
+  hidden-edge review again.
+- **Hidden edges leave out a remedy that only adds to another.** When one remedy asks for everything another asks for on
+  the same element, and more, with no greater effect, only the shorter one is listed and counted in `remedies_total`.
+- **A holding's guide follows the question you are on.** Where the guide sits beside a holding's questions, the entry
+  for the question that has focus scrolls into view.
+- **The generated API no longer deletes models.** `deleteModels` and the nested `delete` on relationships to a `Model`
+  are gone, because they skipped the steps of `deleteModel` and left the model's data behind. `deleteModel` also
+  deletes the model's risks, and the admin `sweepOrphans` counts and removes risks that no model holds.
+- **Buttons, tabs and sliders are readable on the dark theme.** Those with no colour of their own were dark slate on a
+  dark surface. They are now teal, in module pages too, and a filled teal button has dark text. A button in a toolbar
+  or a message keeps the colour of the text around it.
+
 ### Fixed
 
 - **Dethereal: reads classes that ask encryption in transit as a choice.** Where a flow's class asks
@@ -22,6 +322,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   hide, read against the element's current values. The field counts again, and is listed while empty, once the answer
   that shows it is recorded. A rule Dethereal cannot read, including one on an empty or padded value or a very long
   list, leaves the field counted, as before.
+- **A module file that fails to load at start no longer loses its module.** The start-up install used to treat a
+  module whose file failed to load as removed, and deleted its node, its classes and with them the stored answers
+  of every element bound to those classes. It now deletes no module node at
+  a start where a module file failed to load, and logs a warning. A module the allow-list refuses still counts as
+  removed.
+- **Hidden edges: a protected flow no longer hides an open one.** When several flows carried the same credential to the
+  same component and the first was protected, the others were never looked at, so a capture or reuse path over an open
+  one was missing. Such paths can now appear.
+- **Hidden edges: a service that hands out a secret is not signed in to with it.** The target of a Secret Retrieval flow
+  was taken as accepting the secret, so anyone holding it was proposed as reusing it there.
+- **The expanded attributes view keeps unsaved answers.** In the settings window, opening the expanded view of the
+  **Attributes** tab read the answers from the platform again. It showed answers you hadn't saved as empty, and after
+  you closed it, the tab had lost them without a word. This was in every earlier release. The view's title also names
+  a data flow now.
+- **A data item's edit is saved with nothing selected on the canvas.** The **Data** dialog, opened from Data holdings
+  with no element selected, saved nothing on **Save** and did not say so.
+- **An action on a finding keeps your unsaved edits in the Data dialog.** Affirming or disposing of a data item's
+  finding used to reset the dialog's other fields.
+- **Findings that could not be read are not shown as none.** The **Exposures** tab now says so and offers **Try again**.
+- **The settings window says when a class could not be read.** An element whose class could not be read looked like one
+  with no class. The window now says so and offers **Try again**, which keeps unsaved edits.
+- **A class question whose answers have titles shows the titles.** The attributes form showed the stored values when a
+  question listed its answers both ways.
+- **Focus goes into a question that already has an answer.** Opening a holding on one of its questions, from a cell in
+  Data holdings or in the **Data** tab, did not put focus in the question when it had an answer. Nor did a save that
+  refused an answer to a question with choices: focus went to the page. This was in earlier releases too.
+- **An issue raised on a data flow's finding is named for the flow.** Its name, and the description of a finding copied
+  to an issue, ended "Issue on undefined". An issue raised from the attributes guide of an element with no name ended
+  "Issue on null"; it now ends "Issue".
+- **A finding copied to an issue keeps its own text apart.** The issue's description ran the element's name into the
+  finding's text; a colon now sets them apart.
+- **Deleting a component deletes the findings of its data flows.** The flows into and out of the component went with
+  it, but their exposures and analyses stayed in the database with nothing to belong to.
+- **An issue raised from a data item's dialog is named for the item,** with the item's description. Its name began "New
+  Data Entity Issue on", and its description was "New Data Entity". The issue button now shows only for a data item
+  that is saved.
+- **Pages are no longer taller than the window.** Confirmation dialogs that were not open still took up room on the
+  page they belong to.
+- **A chosen row is highlighted again** in the dialogs that select models or controls.
 
 ## [0.21.0] - 2026-12-14
 

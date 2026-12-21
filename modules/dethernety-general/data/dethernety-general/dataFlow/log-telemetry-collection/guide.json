@@ -1,107 +1,284 @@
 [
   {
-    "option_name": "flow_tls_encrypted",
-    "option_description": "Attestation that the log/telemetry channel from source to collector/SIEM is wrapped in TLS end-to-end (e.g. syslog-over-TLS on 6514 per RFC 5425, or OTLP with a configured tls block).",
-    "security_impact": "Sole OR-trigger of \"Cleartext log transport (sniffing and disclosure)\" — fires when flow_tls_encrypted is false, mapping to ATT&CK T1040. Also supporting context for \"MITM modification of events in transit\" (RFC 5425 §5 disclosure/modification threats; NIST SP 800-92 §4.5 mandates protection of audit information in transit; PCI DSS Req 10 / Req 4 require encryption of audit transport).",
+    "option_name": "encryption_in_transit",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Probe the collector's syslog/OTLP ingest port with openssl s_client to confirm a TLS handshake completes and that cleartext on the same port is refused.",
-        "command": "openssl s_client -connect <collector_host>:6514 -showcerts </dev/null",
+        "instruction": "Connect without TLS to the service's port and see whether it answers in plaintext.",
+        "command": "curl -sv http://<host>:<port>/ -o /dev/null",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Successful TLS handshake on the syslog/OTLP ingest port; cleartext connect to the same host:port should fail or be refused.",
-        "source": "RFC 5425 (Syslog over TLS, default port 6514)"
+        "expected_output": "A refused connection, a TLS error or a redirect to https:// means plaintext is not served. A normal response in plaintext means Optional (or None, if TLS is not offered at all).",
+        "source": "NIST SP 800-52 Rev. 2"
       },
       {
         "type": "network_test",
-        "instruction": "Sweep the canonical syslog/OTLP ports to confirm plaintext variants are closed and only TLS-wrapped ingress answers.",
+        "instruction": "Check that the same port completes a TLS handshake.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> </dev/null",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "CONNECTED, a certificate chain and a negotiated protocol mean TLS is offered.",
+        "source": "NIST SP 800-52 Rev. 2"
+      },
+      {
+        "type": "network_test",
+        "instruction": "Sweep the syslog and OTLP ports of the collector to see which plaintext and TLS ingress ports answer.",
         "command": "nmap -p 514,601,6514,4317,4318 --script ssl-enum-ciphers <collector_host>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Plaintext syslog ports (514 UDP/TCP, 601) closed; only TLS-wrapped ingress (6514 syslog-TLS, 4317/4318 OTLP w/ TLS) is open and answers a TLS handshake.",
+        "expected_output": "Only TLS-wrapped ingress open (6514 syslog over TLS, 4317/4318 OTLP answering a TLS handshake) means Required. Plaintext syslog (514 UDP/TCP, 601) or OTLP without TLS open beside the TLS ports means Optional (plaintext still accepted); plaintext ports only means None.",
         "source": "RFC 5425 + OpenTelemetry Collector security config best practices"
       },
       {
         "type": "config_file",
-        "instruction": "Grep the OpenTelemetry Collector config for tls blocks on every receiver and exporter that crosses a trust boundary.",
+        "instruction": "Read the tls blocks of the OpenTelemetry Collector receivers and exporters that carry this flow.",
         "command": "yq '.receivers.*.protocols.*.tls' otelcol-config.yaml; yq '.exporters.*.tls' otelcol-config.yaml",
         "file_path": "otelcol-config.yaml",
         "navigation": null,
-        "expected_output": "Every receiver and exporter that crosses a trust boundary has a tls: block with cert_file/key_file/ca_file set; no exporter sets insecure: true in production.",
+        "expected_output": "A tls block with cert_file/key_file (receiver) or ca_file (exporter) on every hop of the flow means Required. An exporter with insecure: true, or a receiver without a tls block, sends or takes the flow in plaintext: None, or Optional if a TLS path is also open.",
         "source": "OpenTelemetry Collector — Security Configuration Best Practices"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
-    ]
-  },
-  {
-    "option_name": "min_tls_version",
-    "option_description": "TLS floor on the log flow — the lowest protocol version the forwarder/collector/SIEM endpoints will negotiate.",
-    "security_impact": "Contextual evidence for \"MITM modification of events in transit\" — not its load-bearing OR-trigger, but a weak floor (TLS 1.0/1.1/SSLv3 accepted) widens the cert/integrity gap and enables downgrade-then-rewrite. RFC 5425 mandates TLS 1.2 support; NIST SP 800-52r2 bars TLS <1.2 for federal use.",
-    "how_to_obtain": [
-      {
-        "type": "network_test",
-        "instruction": "Enumerate the protocols offered by the collector's TLS ingest with testssl.sh.",
-        "command": "testssl.sh --protocols <collector_host>:6514",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "TLSv1.2 and/or TLSv1.3 offered; TLSv1.0, TLSv1.1, SSLv3 are 'not offered' (good).",
-        "source": "RFC 5425 + NIST SP 800-52r2"
       },
       {
         "type": "config_file",
-        "instruction": "Read the min_version field on every Collector receiver/exporter tls block.",
+        "instruction": "Fluentd as the sender or receiver: look for a <transport tls> block in each forward <source> or <match> of this flow.",
+        "command": "grep -RniE 'transport[[:space:]]+tls|@type forward' /etc/fluent*/ /etc/td-agent/",
+        "file_path": "/etc/fluent/fluentd.conf (or /etc/td-agent/td-agent.conf)",
+        "navigation": null,
+        "expected_output": "Every forward block of this flow has <transport tls> with cert_path/private_key_path, and the receiver has no plaintext forward input left: Required. A TLS input beside a plaintext one: Optional (plaintext still accepted). No transport tls: None.",
+        "source": "Fluentd forward input plugin (security & transport tls)"
+      },
+      {
+        "type": "config_file",
+        "instruction": "Filebeat as the sender: read the output hosts and the ssl block.",
+        "command": "grep -nE 'hosts:|protocol:|ssl' /etc/filebeat/filebeat.yml",
+        "file_path": "/etc/filebeat/filebeat.yml",
+        "navigation": null,
+        "expected_output": "output hosts all https://: Required, unless the receiver still accepts plain HTTP from other clients (then Optional (plaintext still accepted)). Any http:// host: None.",
+        "source": "Filebeat Configure SSL / Elasticsearch output"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "An agent's enrollment or registration with its manager is a connection of its own: model it as its own flow and answer it there, not on this log flow.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      }
+    ],
+    "option_description": "Whether the connection encrypts what it carries, for every client. Optional means a client can still connect without encryption; a redirect from HTTP to HTTPS counts as Required. A tunnel or service mesh counts only if it covers the whole path, and a proxy that ends TLS makes two flows.",
+    "security_impact": "None raises \"Cleartext connection\" and nothing else from the connection answers. Optional raises \"Encryption can be avoided\"; the other answers are still judged. Left empty or Unknown, the connection is not assessed and \"Connection answers not recorded\" names it.",
+    "value_type": "enum",
+    "typical_values": [
+      "none",
+      "optional",
+      "required",
+      "unknown"
+    ]
+  },
+  {
+    "option_name": "min_version",
+    "how_to_obtain": [
+      {
+        "type": "network_test",
+        "instruction": "Try a handshake that offers only TLS 1.1.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> -tls1_1 </dev/null",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "A handshake failure means TLS 1.1 is refused. A completed handshake means Below TLS 1.2. Repeat with -tls1_2 to tell TLS 1.2 from TLS 1.3.",
+        "source": "NIST SP 800-52 Rev. 2"
+      },
+      {
+        "type": "config_file",
+        "instruction": "Read the min_version field on every Collector receiver and exporter tls block of this flow.",
         "command": "yq '.receivers.*.protocols.*.tls.min_version, .exporters.*.tls.min_version' otelcol-config.yaml",
         "file_path": "otelcol-config.yaml",
         "navigation": null,
-        "expected_output": "min_version: \"1.2\" or \"1.3\" set explicitly on every receiver/exporter tls block (per configtls README).",
+        "expected_output": "min_version: \"1.3\" means TLS 1.3; \"1.2\" means TLS 1.2; \"1.0\" or \"1.1\" means Below TLS 1.2. Where it is unset, check the collector's port with the handshake test.",
         "source": "OpenTelemetry Collector configtls README"
       }
     ],
+    "option_description": "The oldest protocol version the server still accepts on this connection. Asked once encryption is Optional or Required.",
+    "security_impact": "Below TLS 1.2 and Other, legacy raise \"Weak protocol or cipher\". The answer is judged even beside a post-quantum key exchange: the weaker answer counts. With a post-quantum key exchange an empty answer is not counted as missing.",
     "value_type": "enum",
     "typical_values": [
-      "tls1_2_or_higher",
-      "tls1_0_or_tls1_1_or_sslv3_accepted"
+      "below_tls1_2",
+      "tls1_2",
+      "tls1_3",
+      "other_current",
+      "other_legacy",
+      "unknown"
     ]
   },
   {
-    "option_name": "server_certificate_validated",
-    "option_description": "Attestation that forwarders validate the collector's certificate chain AND hostname end-to-end — no insecure_skip_verify, no insecure: true, no pinning to a self-signed cert without verification.",
-    "security_impact": "One OR-trigger of \"MITM modification of events in transit\" — fires when server_certificate_validated is false, mapping to ATT&CK T1565.002 (Transmitted Data Manipulation) and T1557 (AiTM). RFC 5425 §5 names modification as a primary syslog-transport threat; OWASP ASVS V7 requires authenticated transport for audit data.",
+    "option_name": "key_exchange",
     "how_to_obtain": [
       {
+        "type": "network_test",
+        "instruction": "Look at the key exchange group the server negotiates.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> -brief </dev/null",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "\"Negotiated TLS1.3 group: X25519MLKEM768\" or another ML-KEM group means post-quantum or hybrid; ECDHE or X25519 alone means ephemeral; an RSA key exchange suite (TLS_RSA_WITH_…) means static RSA.",
+        "source": "IETF draft-ietf-tls-ecdhe-mlkem"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "IKE with a pre-shared key still agrees its keys with Diffie-Hellman: record Ephemeral (ECDHE), not Pre-shared key.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      }
+    ],
+    "option_description": "How the two sides agree the keys that protect the connection, for its strongest encrypting layer. Post-quantum or hybrid means an ML-KEM group is negotiated with every client.",
+    "security_impact": "Static RSA raises \"No forward secrecy\". The answer is judged even beside TLS 1.3. With TLS 1.3 an empty answer is not counted as missing here; the quantum readiness assessment still asks for it.",
+    "value_type": "enum",
+    "typical_values": [
+      "classical_static",
+      "classical_ephemeral",
+      "post_quantum",
+      "symmetric_only",
+      "unknown"
+    ]
+  },
+  {
+    "option_name": "server_certificate",
+    "how_to_obtain": [
+      {
+        "type": "config_review",
+        "instruction": "Find the caller's TLS settings and look for verification turned off (verify=False, insecure_skip_verify, -k, rejectUnauthorized: false, sslmode=require without verify-full).",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "No such setting and a trusted CA bundle means Trusted CA; a fixed fingerprint means Pinned; verification off means Self-signed or not validated.",
+        "source": "OWASP Transport Layer Security Cheat Sheet"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "A peer known by a pre-shared key (IKE with a PSK) is Pinned. A certificate accepted after a warning that users click through is Self-signed or not validated.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      },
+      {
         "type": "config_file",
-        "instruction": "Grep the OpenTelemetry exporter tls blocks for the verification-disabling fields and confirm a real CA bundle is pinned.",
-        "command": "yq '.exporters.*.tls.insecure, .exporters.*.tls.insecure_skip_verify, .exporters.*.tls.ca_file, .exporters.*.tls.server_name_override' otelcol-config.yaml",
+        "instruction": "Read the verification fields of the OpenTelemetry exporter tls blocks that send this flow.",
+        "command": "yq '.exporters.*.tls.insecure_skip_verify, .exporters.*.tls.ca_file, .exporters.*.tls.server_name_override' otelcol-config.yaml",
         "file_path": "otelcol-config.yaml",
         "navigation": null,
-        "expected_output": "insecure: false (or absent), insecure_skip_verify: false (or absent), ca_file points to a real trust bundle.",
+        "expected_output": "insecure_skip_verify: true means Self-signed or not validated. insecure_skip_verify false or absent, with ca_file pointing at a CA bundle the collector's certificate chains to, means Trusted CA (public or your own).",
         "source": "OpenTelemetry Collector — Security Configuration Best Practices"
       },
       {
-        "type": "network_test",
-        "instruction": "Interpose a MITM proxy with an untrusted cert between forwarder and collector and observe the forwarder's behaviour.",
-        "command": "Stand up a MITM proxy with an untrusted cert between forwarder and collector and observe the forwarder's behavior.",
+        "type": "config_file",
+        "instruction": "Filebeat as the sender: read Filebeat's ssl.verification_mode.",
+        "command": "grep -nE 'ssl.verification_mode' /etc/filebeat/filebeat.yml",
+        "file_path": "/etc/filebeat/filebeat.yml",
+        "navigation": null,
+        "expected_output": "ssl.verification_mode: full, or the key absent (full is the default): Trusted CA (public or your own). ssl.verification_mode: none: Self-signed or not validated.",
+        "source": "Filebeat Configure SSL / Elasticsearch output"
+      },
+      {
+        "type": "command",
+        "instruction": "Splunk as the receiver: connect to the receiving port and look at the certificate it presents.",
+        "command": "openssl s_client -connect <indexer>:9997 -tls1_2",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Forwarder refuses to send (cert validation failure logged); does NOT silently deliver to the proxy.",
-        "source": "RFC 5425 §5 (modification threat) + OpenTelemetry guidance"
+        "expected_output": "The bundled demo certificate (SplunkServerDefaultCert) is still presented: the forwarders are not checking a certificate of your own: Self-signed or not validated. An operator-supplied certificate that the forwarders check: Trusted CA (public or your own).",
+        "source": "general-knowledge"
       }
     ],
-    "value_type": "boolean",
+    "option_description": "How the caller checks the server: the chain up to a CA it trusts with the name and the expiry, a certificate or key known in advance, or no check.",
+    "security_impact": "Self-signed or not validated raises \"Server not authenticated\", whatever the key exchange.",
+    "value_type": "enum",
     "typical_values": [
-      true,
-      false
+      "trusted_ca",
+      "pinned",
+      "not_validated",
+      "unknown"
+    ]
+  },
+  {
+    "option_name": "cipher_policy",
+    "how_to_obtain": [
+      {
+        "type": "network_test",
+        "instruction": "List the cipher suites the server accepts.",
+        "command": "nmap --script ssl-enum-ciphers -p <port> <host>",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Only grade-A AEAD suites means Strong only; CBC, RC4, 3DES or export suites means Weak accepted; NULL or anonymous suites means Null or anonymous accepted.",
+        "source": "NIST SP 800-52 Rev. 2"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "Also Weak accepted: a Diffie-Hellman group below 2048 bits (IKEv1, IKEv2), a server certificate with an RSA key below 2048 bits or a SHA-1 signature, and insecure renegotiation on TLS 1.2.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      }
+    ],
+    "option_description": "Which cipher suites the server still accepts. Asked once the minimum version is answered and is not TLS 1.3, which allows strong suites only. SSH and IKEv2 can still accept weak ciphers with a post-quantum key exchange, so the question stays for them.",
+    "security_impact": "Weak accepted raises \"Weak protocol or cipher\". Null or anonymous accepted raises \"Null or anonymous ciphers accepted\": such suites let the session run without encryption or authentication. An answer left from before TLS 1.3 was chosen is not judged.",
+    "value_type": "enum",
+    "typical_values": [
+      "strong_only",
+      "weak_accepted",
+      "null_or_anonymous_accepted",
+      "unknown"
+    ]
+  },
+  {
+    "option_name": "mutual_tls",
+    "how_to_obtain": [
+      {
+        "type": "network_test",
+        "instruction": "Connect without a client certificate.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> </dev/null",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "\"Acceptable client certificate CA names\" followed by a handshake failure means Required; the names with a completed handshake means Optional; neither means No.",
+        "source": "IETF RFC 8446"
+      },
+      {
+        "type": "config_file",
+        "instruction": "Read the client-certificate settings of every Collector receiver that takes this flow.",
+        "command": "yq '.receivers.*.protocols.*.tls.client_ca_file' otelcol-config.yaml",
+        "file_path": "otelcol-config.yaml",
+        "navigation": null,
+        "expected_output": "client_ca_file set on every receiver of the flow means Required: the Collector then requires and verifies a client certificate. client_ca_file absent on any of them means No.",
+        "source": "OpenTelemetry Collector configtls README"
+      },
+      {
+        "type": "config_file",
+        "instruction": "Fluentd as the receiver: look for client_cert_auth and ca_path in the forward input's <transport tls>. On a Filebeat sender, ssl.certificate and ssl.key only show that the agent can present a certificate; whether one is required is read on the receiver.",
+        "command": "grep -niE 'client_cert_auth|ca_path|ssl.certificate:|ssl.key:' /etc/fluent*/ /etc/filebeat/filebeat.yml -r",
+        "file_path": "/etc/fluent/fluentd.conf, /etc/filebeat/filebeat.yml",
+        "navigation": null,
+        "expected_output": "client_cert_auth true with a ca_path on the receiver: Required. Absent: No.",
+        "source": "Fluentd forward input plugin (security & transport tls)"
+      }
+    ],
+    "option_description": "Whether the server also checks a certificate from the caller. It is about who calls, not about secrecy.",
+    "security_impact": "No and Optional raise \"Caller not authenticated by the connection\" only where service-to-service traffic should authenticate its peers; elsewhere the answer is information only.",
+    "value_type": "enum",
+    "typical_values": [
+      "required",
+      "optional",
+      "no",
+      "unknown"
     ]
   },
   {
     "option_name": "log_pipeline_integrity_protected",
     "option_description": "Attestation that events crossing this flow carry per-event or per-batch integrity protection (HMAC, signed envelope, hash-chained batch, or equivalent) and the SIEM verifies it.",
-    "security_impact": "One OR-trigger of \"MITM modification of events in transit\" — fires when log_pipeline_integrity_protected is false, mapping to ATT&CK T1565.002. NIST AU-9 explicitly requires audit information be protected from unauthorized modification (defence-in-depth beyond TLS, so a stripped/terminated session cannot silently rewrite events).",
+    "security_impact": "Sole trigger of \"MITM modification of events in transit\" — fires when log_pipeline_integrity_protected is false, mapping to ATT&CK T1565.002. NIST AU-9 explicitly requires audit information be protected from unauthorized modification (defence-in-depth beyond TLS, so a stripped/terminated session cannot silently rewrite events).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -129,39 +306,9 @@
     ]
   },
   {
-    "option_name": "service_to_service_mtls_enforced",
-    "option_description": "Attestation that the log-forwarder-to-collector channel enforces mutual TLS — both peers present and validate X.509 certificates per RFC 5425 §4.2.",
-    "security_impact": "One OR-trigger of \"Forwarder masquerade / spoofed log source\" — fires when service_to_service_mtls_enforced is false, mapping to ATT&CK T1565.001 (Stored Data Manipulation via spoofed events). RFC 5425 §4.2 makes certificate-based authentication of both peers a MUST; OWASP ASVS V7 names non-repudiation of log sources as a core requirement.",
-    "how_to_obtain": [
-      {
-        "type": "network_test",
-        "instruction": "Attempt a TLS handshake to the collector without presenting a client cert and confirm it is rejected.",
-        "command": "openssl s_client -connect <collector_host>:6514 -showcerts </dev/null  # without a client cert",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Handshake fails / certificate_required alert when no client cert is presented (collector requires mTLS).",
-        "source": "RFC 5425 §4.2 + OpenTelemetry mTLS guidance"
-      },
-      {
-        "type": "config_file",
-        "instruction": "Confirm every external-facing Collector receiver has client_ca_file set and require_client_certificate: true.",
-        "command": "yq '.receivers.*.protocols.*.tls.client_ca_file, .receivers.*.protocols.*.tls.require_client_certificate' otelcol-config.yaml",
-        "file_path": "otelcol-config.yaml",
-        "navigation": null,
-        "expected_output": "client_ca_file is set AND require_client_certificate: true on every external-facing receiver.",
-        "source": "OpenTelemetry Collector configtls README"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
-    ]
-  },
-  {
     "option_name": "identity_propagated_cryptographically",
     "option_description": "Attestation that each emitting workload presents its own cryptographic identity (SPIFFE SVID, per-pod client cert, or unique API key) — not a shared cluster-wide secret.",
-    "security_impact": "One OR-trigger of \"Forwarder masquerade / spoofed log source\" — fires when identity_propagated_cryptographically is false, mapping to ATT&CK T1565.001. A shared/static credential destroys non-repudiation (OWASP ASVS V7) — a compromised pod can impersonate any other workload's logs at the SIEM.",
+    "security_impact": "Sole trigger of \"Forwarder masquerade / spoofed log source\" — fires when identity_propagated_cryptographically is false, mapping to ATT&CK T1565.001. A shared/static credential destroys non-repudiation (OWASP ASVS V7) — a compromised pod can impersonate any other workload's logs at the SIEM.",
     "how_to_obtain": [
       {
         "type": "process_audit",

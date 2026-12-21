@@ -2,7 +2,7 @@
 
 Dethernety Hidden Edges turns a model's exposures into proposed attack paths. Its design has three parts: a fixed set of read-only Cypher reads that return flat rows, a pure fold that builds an in-memory model from them, and a pure matching core that applies the **edge-kind table** to that model. An optional knowledge-graph step can then lower a candidate's tier. This document explains how a candidate comes to exist, what decides its tier, what bounds the work, and why each step is shaped the way it is.
 
-**What this document covers:** the module's shape; one call end to end; the reads and the fold; the edge-kind table, with the footholds each row acts from; which exposures feed the matching; anchors, roles and peer relations; the exclusions; breakers; tiers; the merge; the budgets and the order; the knowledge-graph regime; the bounds; determinism and read-only discipline; and contract 2's explanations, remedies and recheck. For the answer's field-level shape, see [query-contract.md](./query-contract.md); for what analyses see once an edge is accepted, see [analysis-contract.md](./analysis-contract.md).
+**What this document covers:** the module's shape; one call end to end; the reads and the fold; the edge-kind table, with the footholds each row acts from; which exposures feed the matching; anchors, roles and peer relations; the exclusions; breakers; tiers; the merge; the budgets and the order; the knowledge-graph regime; the bounds; determinism and read-only discipline; and the explanations, remedies and recheck of contracts 2 and 3. For the answer's field-level shape, see [query-contract.md](./query-contract.md); for what analyses see once an edge is accepted, see [analysis-contract.md](./analysis-contract.md).
 
 ---
 
@@ -33,13 +33,13 @@ flowchart TD
     G --> H["boundCandidates: 50 per kind, unused share passed on"]
     H --> I["readKg + applyKg: lower a tier by one step, or not"]
     I --> J["orderCandidates; each names its kind's class"]
-    J --> L{"contract 2?"}
+    J --> L{"contract 2 or 3?"}
     L -- no --> K["answer: contract, module, version, table_hash,<br/>regime, candidates, counts"]
     L -- yes --> M["answerOf: explain each listed candidate,<br/>its remedies within their budget;<br/>rationale and limits; the size trim"]
     F -- "options.recheck" --> N["recheckWalk + verdictOf:<br/>one verdict per rechecked edge"]
 ```
 
-A contract-2 call takes the same path to the listed candidates, so its candidates are contract 1's, each with an explanation (see [Explanations](#14-explanations-contract-2)). A call with `recheck` leaves the path after the fold (see [The recheck](#16-the-recheck-contract-2)).
+A call in contract 2 or 3 takes the same path to the listed candidates, so its candidates are contract 1's, each with an explanation (see [Explanations](#14-explanations-contracts-2-and-3)). A call with `recheck` leaves the path after the fold (see [The recheck](#16-the-recheck-contracts-2-and-3)).
 
 A read over its cap answers `model_too_large`; a deadline passed between reads or while matching answers `deadline`. Any other failure is a fault: it is logged without the query, its parameters or its message, and thrown with a generic message, which the platform reports as a module error.
 
@@ -62,6 +62,7 @@ A read over its cap answers `model_too_large`; a deadline passed between reads o
 | Class instances (`IS_INSTANCE_OF`) of every element, with the relation's whole property map | 25,000 |
 | Exposures on every element, with their disposition facts | 20,000 |
 | The exposures' ATT&CK techniques, from `EXPLOITED_BY` | 40,000 |
+| The data items of the exposures about stored data (`heldData`) that name a technique, from `AFFECTS_DATA` | 40,000 |
 | Controls supporting the elements (`SUPPORTS`), and the controls' classes | 20,000 supports; 5,000 controls; 10,000 control classes |
 
 Each read asks for at most its cap plus one row, and one row over the cap refuses the call as `model_too_large`, naming the read. The caps are module constants, written into the Cypher as integer literals. The attribute data one call may hold is capped as well: 32 MiB of class-relation property maps, which any user who can edit a model can grow.
@@ -99,7 +100,7 @@ The table (`src/edge-kinds.json`, compiled into the build) says which exposure t
 | `attribute_breakers`, `control_breakers` | What breaks or weakens the path (see [Breakers](#7-breakers)) |
 | `defaults` | The base-field defaults: `required_capability`, `required_privilege`, `granted_privilege` |
 | `tier_cap` | The highest tier the row may give |
-| `provenance` | Why the row exists, 1 to 500 printable ASCII characters: the ATT&CK technique and the mitigations it rests on. A contract-2 answer passes it on as the row's `rationale` |
+| `provenance` | Why the row exists, 1 to 500 printable ASCII characters: the ATT&CK technique and the mitigations it rests on. An answer in contract 2 or 3 passes it on as the row's `rationale` |
 | `emitters` | The policy locators of the open-source classes that emit the row's techniques; the table lint checks each against the repository |
 
 ### Selection
@@ -112,7 +113,7 @@ For each technique an exposure cites, a row is chosen by the technique, the elem
 |---|---|---|---|
 | `remote-service` | 9 | T1021 (and .001, .004), T1210 | Network segments and management planes, hosts, application layers, the office environment; secure remote access and internal service flows; listed service components; VPN gateways and administrators |
 | `credential-reuse` | 13 | T1078, T1550, T1552, T1555, T1003, T1558 and listed sub-techniques of each | Components, data items, boundaries, flows; SNMP monitoring flows; hosts and application services (instance metadata); Kerberos authentication flows |
-| `credential-capture` | 4 | T1040, T1557 | Flows, components, boundaries, data items |
+| `credential-capture` | 4 | T1040, T1557 | Flows, components |
 | `host-escape` | 1 | T1611 | Containers |
 
 `edge-kinds.json` (table format version 3) is the source of truth for the exact rows; the table lint test pins each against the open-source catalogue, and a committed snapshot records the row every catalogue finding selects.
@@ -139,7 +140,7 @@ A row's **role** says which end the anchor is, and its **peer relation** how the
 | `kerberos-realm` | The realm: the initiators of Kerberos Authentication flows to the anchored flow's responder |
 | `same-host-outside-container` | Footholds: the components in the anchoring container. Reached: the components on the same host outside it |
 | `capture-footholds` | Footholds: the same-segment peers of either end of a credential-bearing flow, apart from both ends. Reached: the flow's responder |
-| `shared-credential` | Holder → acceptor pairs of the same credential item, from the declared flows that carry it |
+| `shared-credential` | Holder → acceptor pairs of the same credential item, from the declared flows that carry it. The target of a Secret Retrieval flow hands the item out and does not accept it, unless another flow brings the item there too |
 
 ### Footholds: the types a row acts from, and managed footholds
 
@@ -159,6 +160,8 @@ The validator refuses a `zone-egress` row that names a foothold type other than 
 
 A **credential item** is a data item whose `isCredential` answer is true; when the author has not answered, its class decides (User Credentials, Authentication Tokens). A **credential-bearing flow** carries a credential item, or its class is in the category Identity & Access. For a flow whose credential travels in the response (Secret Retrieval, Certificate Enrollment, Authentication Exchange), a capture also reaches the item's other acceptors. A credential item carried by more than five flows is generic and caps its pairs at low.
 
+**An exposure about stored data** sits on the element that holds the data, and the platform relates it to the data items it is about. It exposes those items only: `shared-credential` makes pairs of the credentials among them, whatever other credentials the element handles. When none of them is a credential, or none is in the model any more, it makes no pair and is counted in `items_not_credential`. It makes no pair in any other relation, whatever technique it names, and a lint keeps the open-source catalogue's to rows of this one.
+
 ---
 
 ## 5. Which exposures feed the matching
@@ -177,7 +180,7 @@ A component anchor of a target row must itself be a type the row reaches: an adm
 
 For each (exposure, row), the relation generates **pairs** (foothold → reached end), round-robin over the reached ends, so a budget is shared fairly. A pair whose foothold is not a component of the folded model is dropped at once, with no count; one whose foothold is of a type the row cannot act from is skipped (`excluded_foothold_type`, see [Footholds](#footholds-the-types-a-row-acts-from-and-managed-footholds)). Neither spends the budget. One rule (`footholdOk` in `src/generate.ts`) decides which types a row acts from, the processes-only rule of `zone-egress` included, for the matching and the recheck alike. Work is bounded: at most **1,000 pairs** are considered per (exposure, row), and at most **10,000 distinct pairs** drawn, skipped ones included, so a walk where most of what a relation offers is skipped still ends (either is counted in `pairs_over_anchor_budget`); and at most **200,000** are judged per call, over which the call is refused as `model_too_large`, never answered in part. The matching yields to the event loop every 2,000 pairs and checks the deadline.
 
-Each pair is then dropped, and counted, by the first exclusion that applies, in this order. Exclusions 1 to 4, and the tier of a pair that passes them, are one step, `judgePair`, which the [recheck](#16-the-recheck-contract-2) shares, so the two cannot drift apart:
+Each pair is then dropped, and counted, by the first exclusion that applies, in this order. Exclusions 1 to 4, and the tier of a pair that passes them, are one step, `judgePair`, which the [recheck](#16-the-recheck-contracts-2-and-3) shares, so the two cannot drift apart:
 
 | Order | Exclusion | Count |
 |---|---|---|
@@ -187,6 +190,10 @@ Each pair is then dropped, and counted, by the first exclusion that applies, in 
 | 4 | A breaker removes the pair | `excluded_by_breaker` |
 | 5 | The pair's candidate id is in the call's `excluded` option | `excluded_by_decision` |
 
+**A pair and its flows.** A relation offers a pair over one flow: a capture over a flow it takes the credential from, a reuse over the first flow that brings the item to the acceptor. What protects that flow says nothing about the next, so a pair a breaker removes is judged over its other flows, in id order, until one leaves it open (`overOtherFlows` in `src/generate.ts`, which the recheck and the remedies share). It is removed, and counted in `excluded_by_breaker`, once, when every flow closes it. These further looks have bounds of their own (see [the bounds](#12-the-bounds)), so they take no turn from a new pair. Past them, the matching counts the pair as removed and the anchor as over budget; the recheck refuses the call, since a verdict on part of the flows could call an open path removed.
+
+**Known limits.** When several flows leave the same pair open, the one it is offered over first decides its tier. For a finding on a component, that can say low where another flow would give medium, such as when the first requires mutual TLS. Closing that first flow then shows the path at the other one's tier, which can be higher. And a path found over a further flow counts like any other toward the 20 peers kept, so on a crowded segment it can take the place of another one of the same tier.
+
 A pair whose end is not a component of the folded model, or whose two ends are the same component, is dropped first without a count. `excluded` is directional: excluding A → B does not hide B → A.
 
 ---
@@ -195,14 +202,55 @@ A pair whose end is not a component of the folded model, or whose two ends are t
 
 A **breaker** is a fact that breaks or weakens the path. It applies to all of a row's techniques or only to those it names.
 
-The breakers' facts drive contract 2's explanation as well: each gating breaker is one of the conditions high needs, and its attributes are reported as meeting it, leaving it unanswered or contradicting it (see [Explanations](#14-explanations-contract-2)).
+The breakers' facts drive the explanation of contracts 2 and 3 as well: each gating breaker is one of the conditions high needs, and its attributes are reported as meeting it, leaving it unanswered or contradicting it (see [Explanations](#14-explanations-contracts-2-and-3)).
 
-**Attribute breakers** read one attribute, or a group, on a named element of the pair: the shared boundary, the nearest common ancestor of named classes, the reached end or its ancestor, the foothold or its ancestor, the anchor or its ancestor, the flow, the flow's responder, or the credential item. An attribute breaker reads only on the classes it lists, so "absent" never means "this class has no such attribute". Each has a polarity:
+**Attribute breakers** read one attribute, or a group, on a named element of the pair: the shared boundary, the nearest common ancestor of named classes, the reached end or its ancestor, the foothold or its ancestor, the anchor or its ancestor, the flow, or the credential item. An attribute breaker reads only on the classes it lists, so "absent" never means "this class has no such attribute". Each has a polarity:
 
-- **`true_breaks`**, with a strength: **`removes`** (all its attributes `true` drops the pair) or **`lowers`** (lowers the tier by one). It also says how it gates the high tier, through `high_when`: `all_false` (every attribute explicitly `false`), `any_false` (a group any member of which is enough on its own, so one explicit `false` counts) or `ignored` (it only lowers).
+- **`true_breaks`**, with a strength: **`removes`** (all its attributes `true` drops the pair) or **`lowers`** (lowers the tier by one). It also says how it gates the high tier, through `high_when`: `all_false` (every attribute explicitly `false`), `any_false` (a group any member of which is enough on its own, so one explicit `false` counts) or `ignored` (it has no say in the high tier).
 - **`true_enables`**: all its attributes `true` raises the tier by one, up to the cap; `false` or absent never counts toward high.
 
-A breaker lists as `own_condition` the findings that fire on its own attribute being absent or false. When the cited exposure is one of them and the attribute is read on the element it sits on, the attribute cannot be true there, so the breaker gates the tier but never removes. Of those, it lists as `clears` the findings that fire **only** on its attributes (every rule body of the finding tests one of them as false or absent): stating the attributes true clears such a finding, which a [remedy](#15-remedies-contract-2) reports. The validator refuses a `clears` entry its `own_condition` does not name.
+**Questions with several answers.** A breaker reads an attribute as a yes/no question unless its `answers` names it. There, the attribute's entry lists the answers, by code, that count as `true` and those that count as `false`:
+
+```json
+{ "attributes": ["encryption_in_transit"],
+  "answers": { "encryption_in_transit": { "true": ["required"], "false": ["none"] } } }
+```
+
+Any other answer (here, say, `optional`), or a value that is not a string, says nothing, as no answer does: it neither breaks the path nor counts toward high. Wherever this document has a breaker read an attribute as `true` or `false`, an answer that counts so is meant too. A group may mix both kinds of question.
+
+The validator refuses an `answers` that is empty or names an attribute the breaker does not read, an attribute with no answer that counts as true, an answer on both sides, and, on a breaker that gates high, an attribute with no answer that counts as false. It refuses `answers` on a group where one member is enough (`any_false`).
+
+**How the capture rows read a connection.** The four `credential-capture` rows read the flow's connection questions this way, on every data flow class of `dethernety-general` that asks them (all but Kerberos Authentication and SNMP Monitoring):
+
+| Answers on the flow | Sniffing (T1040) | Interception (T1557) |
+|---|---|---|
+| `encryption_in_transit`: `required` | Removes | Lowers: the path cannot be high |
+| `required`, and `server_certificate`: `trusted_ca` or `pinned` | Removes | Removes |
+| `required`, and `mutual_tls`: `required` | Removes | Lowers by one step more |
+| `encryption_in_transit`: `none` | Meets the condition high needs | Meets the condition high needs |
+
+With `encryption_in_transit` at `optional` or `unknown`, or not answered, none of these breakers holds and high is out of reach.
+
+**When true attributes do not close the path.** In two cases a breaker neither removes nor lowers, although its attributes are true. It still gates the tier, so the path is medium at most.
+
+- **`own_condition`** lists the findings that fire on the breaker's own attributes not being true (absent, `false`, or an answer that does not count as true). When the cited exposure is one of them, and the breaker is read on the element the exposure sits on, the attributes cannot be true there.
+- **`bypassed_when`** (optional) lists ways past the breaker. One is met when every question in its `answers` has one of the codes listed, on the element the breaker reads. It holds whichever finding the path starts from, on the flow or on a component. `instead` is the answer that ends it, which a [remedy](#15-remedies-contracts-2-and-3) states beside the breaker's own.
+
+```json
+"bypassed_when": [{ "answers": { "min_version": ["other_legacy"] }, "instead": { "min_version": "other_current" } }]
+```
+
+The capture rows' breakers on the flow's connection have these ways past them:
+
+| Answers on the flow | Rows | `instead` |
+|---|---|---|
+| `cipher_policy`: `null_or_anonymous_accepted`, with `min_version` answered and not `tls1_3` | All four | `cipher_policy`: `strong_only` |
+| `min_version`: `other_legacy` (such as SSH 1, PPTP, or SMB without encryption) | All four | `min_version`: `other_current` |
+| `hsts`: `shorter` or `none`, which only HTTP/S Request asks | The two interception rows | `hsts`: `one_year_or_more` |
+
+The validator refuses a `bypassed_when` on a `true_enables` breaker, an empty one or one of more than 8 ways, and a way that has no question, a question without codes or no `instead`. It also refuses an `instead` on a question not in the way's `answers` or with a code that itself gets past, and a way that asks a question the breaker reads itself.
+
+Of its `own_condition`, a breaker lists as `clears` the findings that fire **only** on its attributes (every rule body of the finding tests one of them as not true): stating the attributes true clears such a finding, which a [remedy](#15-remedies-contracts-2-and-3) reports. The validator refuses a `clears` entry its `own_condition` does not name.
 
 **Control breakers** count a control of named control classes that `SUPPORTS` the reached end (or an ancestor), the flow or the anchor, optionally only when one of named attributes is `true` on the control, and optionally only for named credential item classes (MFA protects a person's password, not a machine credential). They remove or lower. One control class set counts once, and one control counts once.
 
@@ -277,7 +325,7 @@ The module applies the knowledge graph through the deployment's knowledge-graph 
 
 **What it can change.** The knowledge graph can **lower a tier by one step, never raise it and never drop a candidate.** A candidate is lowered, and marked `kg: "lowered"`, when:
 
-- **anchor side:** every anchoring part at the candidate's tier fails its check. A part is checked only when the platform's evaluation created the finding (a user's own assertion is not checked), against the rules of the finding's own class with the same name and, when both are known, the same policy hash. It fails when such a rule has threats but its condition groups do not hold on the element's attributes, or its threats cite none of the row's technique families. A part with no checkable rule is unknown, which is not a failure.
+- **anchor side:** every anchoring part at the candidate's tier fails its check. A part is checked only when the platform's evaluation created the finding (a user's own assertion is not checked), against the rules of the finding's own class with the same name and, when both are known, the same policy hash. It fails when such a rule has threats but its condition groups do not hold on the element's attributes, or its threats cite none of the row's technique families. A part with no checkable rule is unknown, which is not a failure. So is a finding whose class differs from its element's class, such as a finding about stored data, which has the data item's class: its rules do not read that element's attributes.
 - **peer side,** only when every anchoring part is a `source` row: the reached component's class is covered by the knowledge graph, its rules have threats, and none cites the kind's technique families.
 
 A low candidate stays low. The rules that failed are added to `facts` as `kg:<rule id>`, and a failed peer class as `kg-class:<class id>`.
@@ -297,6 +345,8 @@ The platform's resolver timeout (30 s) cancels nothing, so the work is bounded b
 | Boundary nesting followed | 50 levels | Deeper boundaries left out; `boundaryDepthCut: true` |
 | Pairs considered per (exposure, row) | 1,000 | The rest not considered; `pairs_over_anchor_budget` |
 | Distinct pairs drawn per (exposure, row), skipped footholds included | 10,000 | The rest not drawn; `pairs_over_anchor_budget` |
+| Further flows judged for removed pairs, matching | 10,000 per (exposure, row), 200,000 per call | The rest not judged; `pairs_over_anchor_budget` |
+| Further flows judged for removed pairs, recheck | 1,000,000 per call | `model_too_large` (`matching`) |
 | Pairs judged per call | 200,000 | `model_too_large` (`matching`) |
 | Pairs kept per (exposure, row) | 20 | `peers_capped` |
 | Candidates per answer | 50 per kind, 200 in all | `kind_budget_dropped` |
@@ -305,9 +355,9 @@ The platform's resolver timeout (30 s) cancels nothing, so the work is bounded b
 | Knowledge-graph reads | 15 s in all | `kg_absent`, `failed` |
 | Calls in flight | One per caller (the verified user's subject; one shared key when authentication is off), per process | `busy` |
 | `options` | 128 KiB; `excluded` at most 2,000 ids; `recheck` at most 200 edges of at most 50 findings each | `options_invalid` |
-| Parts explained per candidate (contract 2) | 3, each with at most 12 facts | `parts_total`, `facts_total` give the full counts |
-| Remedies (contract 2) | 100,000 pairs judged again per call; none once less than 5 s of the deadline is left; 5 kept per candidate | `remedies: null`; `limits.remedies_skipped`; `remedies_total` |
-| A contract-2 answer's size | 900 KiB (UTF-16 units) | Explanations cut to the primary part, then left out; `limits.explain_trimmed` |
+| Parts explained per candidate (contracts 2 and 3) | 3, each with at most 12 facts | `parts_total`, `facts_total` give the full counts |
+| Remedies (contracts 2 and 3) | 100,000 pairs judged again per call; none once less than 5 s of the deadline is left; 5 kept per candidate | `remedies: null`; `limits.remedies_skipped`; `remedies_total` |
+| The size of an answer with explanations (contracts 2 and 3) | 900 KiB (UTF-16 units) | Explanations cut to the primary part, then left out; `limits.explain_trimmed` |
 | Ways in and facts per rechecked edge | 10 ways in, 12 removing facts | The rest not listed |
 
 ---
@@ -322,44 +372,51 @@ The platform's resolver timeout (30 s) cancels nothing, so the work is bounded b
 
 ---
 
-## 14. Explanations (contract 2)
+## 14. Explanations (contracts 2 and 3)
 
-A contract-2 answer (`answerOf` in `src/answer.ts`, asynchronous) explains each listed candidate after the matching and the knowledge graph have run, so contract 1 does no more work than it did. It gives the event loop a turn between candidates, so a long explanation never holds the process. With `explain` set, `matchCandidates` keeps each candidate's parts and the topology; `explainPart` in `src/generate.ts` judges a part again, recording each fact it weighs and the reasons beside its tier (`basis`), and gives the same tier the matching gave.
+In contracts 2 and 3 the answer (`answerOf` in `src/answer.ts`, asynchronous) explains each listed candidate after the matching and the knowledge graph have run, so contract 1 does no more work than it did. It gives the event loop a turn between candidates, so a long explanation never holds the process. With `explain` set, `matchCandidates` keeps each candidate's parts and the topology; `explainPart` in `src/generate.ts` judges a part again, recording each fact it weighs and the reasons beside its tier (`basis`), and gives the same tier the matching gave.
 
 - **Which parts.** The parts at the candidate's tier before the knowledge graph (the parts the merge kept), confirmed findings first, then by exposure, row and credential item; at most 3. The first is the **primary part**.
 - **What a part says.** Its row, role and relation, the exposure and element it anchors on, the techniques that selected the row, the path technique, the boundary the relation was computed under, the flow and the credential item, its low reason, its tier, its `basis` (confirmed or pending; how many conditions high needs and how many are stated; what raised or lowered it; what caps it, and whether high is reachable at all) and its facts, each with the stated value and its effect.
+- **How the credential crosses** (contract 3). A capture part carries `transport_state`, the value the matching set when it generated the pair; any other part carries `null`. The candidate's own `transport_state` merges its parts', and the facts hold only what the breakers weighed, so neither tells a client the state of one part's flow.
 - **The knowledge graph's step** is the candidate's: its evidence is said once, on the primary part, after the model's facts, at most two of them.
 - **The rationale** of each row a listed candidate uses is the row's `provenance`.
 - **The limits** say where the caps left the answer short: per kind, the candidates listed and not listed for the budget, the pairs past the peer cap and the selections past their pair budget.
 
-**The size trim.** A contract-2 answer is held under 900 KiB (UTF-16 units). Each explanation is measured once in each form it can take; over the limit, every candidate keeps only its primary part, and then explanations are replaced by `{ "omitted": "size" }` from the lowest-ordered candidate up. The answer is never refused for its size.
+**The size trim.** An answer with explanations is held under 900 KiB (UTF-16 units). Each explanation is measured once in each form it can take; over the limit, every candidate keeps only its primary part, and then explanations are replaced by `{ "omitted": "size" }` from the lowest-ordered candidate up. The answer is never refused for its size.
 
-The field-by-field shape is in [query-contract.md](./query-contract.md#explain-contract-2).
+The field-by-field shape is in [query-contract.md](./query-contract.md#explain-contracts-2-and-3).
 
 ---
 
-## 15. Remedies (contract 2)
+## 15. Remedies (contracts 2 and 3)
 
 A remedy answers: what one statement in the model would remove or lower this edge (`src/remedies.ts`)? A candidate is the merge of several parts, and a breaker on one part says nothing about the edge, so a remedy is judged over the whole edge:
 
-1. **The changes.** Each `true_breaks` attribute breaker of a part, on an element the pair has, whose attributes are not all stated `true` yet, suggests stating them `true` there; each control breaker the part's own judging finds unmet suggests a control of its class on the element it reads its controls on. The same change suggested by several parts is judged once.
-2. **The judging.** Each change is applied to a copy of the topology that states that one thing more (and, for an attribute change, drops the findings the breaker `clears`, which then anchor nothing). Every part of the edge is judged again on it, the parts the peer cap set aside included.
+1. **The changes.** Each `true_breaks` attribute breaker of a part, on an element the pair has, whose attributes do not all count as `true` yet, or with a way past it that is met, suggests stating them so there, with the `instead` of each way past that is met (see [the answer to give](#the-answer-to-give) for a question with several); each control breaker the part's own judging finds unmet suggests a control of its class on the element it reads its controls on. The same change suggested by several parts is judged once.
+2. **The judging.** Each change is applied to a copy of the topology that states that one thing more, and every part of the edge is judged again on it, the parts the peer cap set aside included. An attribute change also drops the findings the breaker `clears`. For yes/no attributes, a part such a finding anchors closes. For a breaker on questions with several answers, that part is judged again on the stated answers, because a new answer can let other findings fire: requiring encryption brings the certificate question into play. So on a high interception path, requiring encryption alone gives `lowers_to:medium` unless the certificate is checked already, and with a checked certificate it gives `removes`.
 3. **The outcome.** `removes` when no part survives; `lowers_to:low` or `lowers_to:medium` when the best surviving part is lower than the candidate's tier as its kept parts give it (before the knowledge graph); `this_path_only` when some parts close but the tier stays. A change that does neither is not a remedy.
-4. **One flow is not every flow.** A part names one flow carrying the credential. When another credential-bearing flow carries the same credential to the reached end (for a capture, one beside the foothold's segment that the model does not state encrypted), a change on the named flow closes that way in only.
+4. **One flow is not every flow.** A part names one flow carrying the credential. When another credential-bearing flow carries the same credential to the reached end (for a capture, one beside the foothold's segment that the model does not state encrypted), a change on the named flow closes that way in only. Beside that, a way in the change closes is judged over its other flows, as the matching does, so a remedy never says `removes` of a path the matching would still propose over one of them.
 
-At most 5 remedies are kept per candidate, the strongest first; `remedies_total` counts all. The work has its own budget: 100,000 pairs judged again per call, and it stops when less than 5 seconds of the call's deadline is left. Reading a candidate's ways in for their changes is part of that work: it, too, stops when the deadline leaves no room. Past either, the candidates left get `remedies: null`, counted in `limits.remedies_skipped`, and the answer still arrives. The remedies give the event loop a turn every 2,000 steps (a way in read for its changes, or a pair judged again).
+**A remedy that only adds to another is left out,** and `remedies_total` does not count it: it states everything the other states on the same element, and more, and does no more to any way into the edge. One that does more to a single way in is kept, even when both have the same `outcome`.
+
+At most 5 remedies are kept per candidate, the strongest first; `remedies_total` counts all that are left. The work has its own budget: 100,000 pairs judged again per call, and it stops when less than 5 seconds of the call's deadline is left. Reading a candidate's ways in for their changes is part of that work: it, too, stops when the deadline leaves no room. Past either, the candidates left get `remedies: null`, counted in `limits.remedies_skipped`, and the answer still arrives. The remedies give the event loop a turn every 2,000 steps (a way in read for its changes, or a pair judged again).
+
+### The answer to give
+
+For a yes/no attribute the change states `true`. For a question with several answers, it keeps the model's answer when that counts as true already, and otherwise takes the first the breaker's `answers` counts so. Contract 3 names that answer in the remedy, as the entry's `value`. Contract 2 has no key for it, and its reader would take the entry for `true`, so a change that needs any answer but `true` is left out there before it is judged, and `remedies_total` does not count it. The capture rows read only questions with several answers on the flow, so in contract 2 the one remedy left on a captured flow is an Encryption in Transit control.
 
 ---
 
-## 16. The recheck (contract 2)
+## 16. The recheck (contracts 2 and 3)
 
-A recheck (`options.recheck`, contract 2 only) judges edges a person already decided, accepted, rejected or took back, instead of proposing candidates. A missing candidate does not tell whether an edge still holds: an accepted edge's own flow is never a declared flow, so the edge is still generated, but a budget, a cap or an exclusion may each leave it out of an answer. So `recheckWalk` in `src/generate.ts` walks again:
+A recheck (`options.recheck`, in contract 2 or 3, answered in the one asked) judges edges a person already decided, accepted, rejected or took back, instead of proposing candidates. A missing candidate does not tell whether an edge still holds: an accepted edge's own flow is never a declared flow, so the edge is still generated, but a budget, a cap or an exclusion may each leave it out of an answer. So `recheckWalk` in `src/generate.ts` walks again:
 
 - only the rows of the rechecked edges' kinds, over every exposure that is not disposed, pending included, with no peer cap, no kind budget, no exclusions and no knowledge graph;
 - only the pairs of the rechecked edges: each relation is offered the rechecked footholds and reached ends, and a pair of another edge is passed over;
 - each pair with why it was or was not kept, judged by the same per-pair step as the matching (`judgePair`, with `footholdOk` for the foothold): `kept` (with its tier from the model's facts, and whether its finding is pending), `removed` (with the facts that removed it), `end_type` (the reached end, the foothold, or a target row's anchor of a type the row does not take; unlike the matching, the recheck draws footholds of every type, so it can name one the row cannot act from) or `declared_flow`.
 
-Every pair drawn counts against the call's 200,000-pair budget and yields to the deadline, as the matching does. `verdictOf` in `src/recheck.ts` then gives each edge the first verdict that matches: `end_gone`, `declared_flow`, `holds`, `removed`, `end_type`, `mixed`, `grounds_disposed` or `not_derived`. A verdict that is not `holds` carries a positive reason, so a client can tell an edge whose grounds a person disposed (`grounds_disposed`) from one whose findings stopped firing (`not_derived`). The answer's shape and each verdict's condition are in [query-contract.md](./query-contract.md#the-recheck-contract-2).
+Every pair drawn counts against the call's 200,000-pair budget and yields to the deadline, as the matching does. `verdictOf` in `src/recheck.ts` then gives each edge the first verdict that matches: `end_gone`, `declared_flow`, `holds`, `removed`, `end_type`, `mixed`, `grounds_disposed` or `not_derived`. A verdict that is not `holds` carries a positive reason, so a client can tell an edge whose grounds a person disposed (`grounds_disposed`) from one whose findings stopped firing (`not_derived`). The answer's shape and each verdict's condition are in [query-contract.md](./query-contract.md#the-recheck-contracts-2-and-3).
 
 ---
 

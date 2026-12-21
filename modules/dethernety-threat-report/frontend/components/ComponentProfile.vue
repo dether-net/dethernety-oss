@@ -142,6 +142,7 @@
                   <span v-if="f.attackVector" class="trd-vec">{{ f.attackVector }}</span>
                   <span v-if="chipFor(f)" class="trd-confirmed" :title="chipFor(f).title">{{ chipFor(f).text }}</span>
                   <span v-if="profile.ownExposures.uncovered" class="trd-uncovered" title="no supporting control present on this element">⛉ uncovered</span>
+                  <div v-if="f.aboutText" class="trd-finding-about">{{ f.aboutText }}</div>
                   <div v-if="techsFor(f.id).length" class="trd-tech-row">
                     <span class="trd-tech-label">ATT&amp;CK</span>
                     <TechniqueChips :techniques="techsFor(f.id)" @show="infoTech = $event" />
@@ -174,6 +175,7 @@
                   <td class="trd-c-name">
                     <button type="button" class="trd-finding-name" @click="openDetail(f)" :title="`Open ${f.name} detail`">{{ f.name }}</button>
                     <span class="trd-disp">{{ kindLabel(f.dispositionKind) }}<span v-if="f.stale" class="trd-stale"> · ⚠ stale</span></span>
+                    <div v-if="f.aboutText" class="trd-finding-about">{{ f.aboutText }}</div>
                     <div v-if="techsFor(f.id).length" class="trd-tech-row">
                       <span class="trd-tech-label">ATT&amp;CK</span>
                       <TechniqueChips :techniques="techsFor(f.id)" @show="infoTech = $event" />
@@ -438,6 +440,7 @@
   .trd-none { opacity: 0.7; font-size: 0.85rem; margin: 0; }
   .trd-inconsistent { font-size: 0.8rem; color: #c77700; margin: 0.2rem 0; }
   .trd-note { font-size: 0.76rem; opacity: 0.7; margin: 0.2rem 0; line-height: 1.4; }
+  .trd-finding-about { font-size: 0.74rem; opacity: 0.75; margin-top: 0.1rem; }
   .trd-vec { font-size: 0.68rem; opacity: 0.6; text-transform: lowercase; border: 1px solid currentColor; border-radius: 3px; padding: 0 4px; margin-left: 0.3rem; }
   /* Finding name → opens the Exposure Detail dialog; styled as a text link. */
   .trd-finding-name {

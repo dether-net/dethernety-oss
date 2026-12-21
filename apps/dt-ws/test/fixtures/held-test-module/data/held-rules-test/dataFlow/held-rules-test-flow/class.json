@@ -1,0 +1,9 @@
+{
+  "id": "35afb30c-ced6-47ea-8ea5-79df8dee496d",
+  "name": "Held rules test flow",
+  "classType": "dataFlow",
+  "type": "dataFlow",
+  "description": "Test only: a data flow whose rule fires when it is recorded as not encrypted. Use only in a dedicated test model.",
+  "category": "Test",
+  "status": "draft"
+}

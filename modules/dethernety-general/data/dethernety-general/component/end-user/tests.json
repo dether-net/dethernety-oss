@@ -19,7 +19,6 @@
       "reset_request_rate_limited": false,
       "no_auto_login_after_reset": false,
       "kba_security_questions_used": true,
-      "tls_only_transport": false,
       "cookie_secure_flag": false,
       "cookie_httponly_flag": false,
       "samesite_attribute_set": false,
@@ -36,12 +35,12 @@
     },
     "expectedExposures": [
       "Credential stuffing / password spraying",
-      "Insecure account recovery / KBA",
-      "Phishing / AiTM credential and session theft",
-      "Session hijacking / fixation",
       "Undetected account takeover (no anomaly alerting)",
-      "Consumer PII over-collection without consent",
-      "Weak password policy without breach screening"
+      "Insecure account recovery / KBA",
+      "Session hijacking / fixation",
+      "Phishing / AiTM credential and session theft",
+      "Weak password policy without breach screening",
+      "Consumer PII over-collection without consent"
     ]
   },
   {
@@ -64,7 +63,6 @@
       "reset_request_rate_limited": true,
       "no_auto_login_after_reset": true,
       "kba_security_questions_used": false,
-      "tls_only_transport": true,
       "cookie_secure_flag": true,
       "cookie_httponly_flag": true,
       "samesite_attribute_set": true,
@@ -101,7 +99,6 @@
       "reset_request_rate_limited": true,
       "no_auto_login_after_reset": true,
       "kba_security_questions_used": false,
-      "tls_only_transport": true,
       "cookie_secure_flag": true,
       "cookie_httponly_flag": true,
       "samesite_attribute_set": true,
@@ -127,12 +124,12 @@
     "input": {},
     "expectedExposures": [
       "Credential stuffing / password spraying",
-      "Insecure account recovery / KBA",
-      "Phishing / AiTM credential and session theft",
-      "Session hijacking / fixation",
       "Undetected account takeover (no anomaly alerting)",
-      "Consumer PII over-collection without consent",
-      "Weak password policy without breach screening"
+      "Insecure account recovery / KBA",
+      "Session hijacking / fixation",
+      "Phishing / AiTM credential and session theft",
+      "Weak password policy without breach screening",
+      "Consumer PII over-collection without consent"
     ]
   }
 ]

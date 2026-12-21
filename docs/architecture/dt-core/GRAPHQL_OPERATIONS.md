@@ -278,6 +278,9 @@ DELETE_MODEL                 // Delete by ID
 `dt-model-gql.ts` also exports `GET_MODEL_BOUNDARIES`, `GET_MODEL_DATAFLOWS`, and `GET_MODEL_DATAITEMS`. No
 `DtModel` method issues them today.
 
+`DUMP_MODEL_DATA` selects each data item's [secrecy](./PROTECTION_FACTS.md#a-data-items-secrecy): `secrecyPeriod`
+and `secretUntil`.
+
 ---
 
 ## DtComponent
@@ -513,6 +516,16 @@ Manages data classification entities.
 | `createDataItem` | Create new data item, attached to an element and a model, optionally with controls (connect only) | `{ name, description, elementId, classId: string \| null, modelId, sensitivity?, regulatoryFlags?, origin?, isCredential?, controls? }` | `Promise<DataItem \| null>` |
 | `updateDataItem` | Update data item — bundled binding + residual write. When `classId` is supplied the call routes the binding portion through `DtClass.changeElementBinding` and the residual property update through the auto-generated `updateData` mutation. `controls` follow the [link-delta](#link-deltas--controls-and-dataitems) contract against `baselineLinks`. | `{ dataItemId, name?, description?, classId?, sensitivity?, regulatoryFlags?, origin?, isCredential?, attributes?, controls?, baselineLinks? }` | `Promise<UpdateDataItemResult>` |
 | `deleteDataItem` | Delete data item | `{ dataItemId }` | `Promise<boolean>` |
+| `setDataProtectionFacts` | Record how long the item must stay secret, as a period or as the last year (`setDataProtectionFacts`) | `{ dataItemId, secrecyPeriod?: SecrecyPeriod \| null, secretUntil?: number \| null }` | `Promise<ProtectionFactsResult>` |
+
+> **`setDataProtectionFacts` sends what it is given, and logs no value.** An argument left out is left out of
+> the request, and the platform leaves that field as it is; `null` is sent, and clears it. The platform
+> keeps the two exclusive: setting one clears the other, and a value for both is refused
+> (`INCONSISTENT_VALUE`). The request is sent with no deduplication, and a failure's log line leaves the
+> variables out. A refusal comes back as `{ success: false, errorCode, errorMessage }`
+> (`ProtectionFactsResult`); a failure to reach the platform is thrown. The values and the platform's rules
+> are in [Protection Facts → A Data Item's Secrecy](./PROTECTION_FACTS.md#a-data-items-secrecy) and
+> [Link Values → A data item's secrecy](../backend/LLD/LINK_VALUES.md#a-data-items-secrecy).
 
 > **`updateDataItem` return shape.** `UpdateDataItemResult` is `{ dataItem: DataItem \| null, bindingResult: ChangeElementBindingResult \| null, residualOk: boolean }`. The bundled return surfaces both halves so callers can render partial-failure UX: if the class binding committed but the residual property update failed, `bindingResult.success` is `true`, `dataItem` is `null`, and `residualOk` is `false`. The frontend uses this to fire a separate "settings could not be saved" toast in addition to the class-change delta-receipt snackbar.
 
@@ -551,7 +564,8 @@ Manages data classification entities.
 > `UPDATE_DATA_FLOW`, and the model `dataItems` of `DUMP_MODEL_DATA`; `DataItem.controls` is typed
 > `Control[]`. A client cache that replaces a data item wholesale with whatever a response returned
 > would otherwise strip the item's controls whenever the response came from a selection that left the
-> field out — an element save returns its data items too.
+> field out — an element save returns its data items too. An exposure's `aboutData` (in `GET_EXPOSURES`
+> and `GET_HELD_EXPOSURES_ABOUT`) carries its items' controls as ids only, `controls { id }`.
 
 ---
 
@@ -569,8 +583,11 @@ Reads and writes **link values**: the values of the link fields modules declare 
 | `getLinkValues` | Every holding of the model, or of one holder, each read as one value per key, with its recorded times, conflicts and edge count (`linkValues`) | `modelId, holderId?` | `Promise<LinkValue[]>` |
 | `getLinkItemFieldValues` | The data item fields the holding views show, and each classified item's values of them (`linkItemFieldValues`) | `modelId` | `Promise<LinkItemFieldValues>` |
 | `setLinkValues` | Sets or clears values on many links, in requests of at most 500 links and 900,000 bytes, sent one after another (`setLinkValues`) | `modelId, links: LinkValuesEntry[]` | `Promise<LinkValuesRunResult>` |
+| `reconcileHeldFindings` | Asks the platform to reconcile the model's held-data findings: every holding whose evaluation stamp is missing or old is evaluated, and the findings about items no longer held are deleted (`reconcileHeldFindings`) | `modelId` | `Promise<ReconcileResult>` (`{ pairsEvaluated, findingsWritten, findingsDeleted }`) |
 
 The three reads use `fetchPolicy: 'network-only'`. `setLinkValues` sends each request with no deduplication and without its variables in a failure's log line, so no value is logged.
+
+`reconcileHeldFindings` throws when it fails, for the caller to decide what that means: a model file import or update reports it as a warning (see [Import/Export → Held-data findings](./IMPORT_EXPORT.md#held-data-findings)).
 
 `LinkValuesRunResult` is `{ written, refused, unsent, stopCode? }`:
 - **`refused`:** each refused link by its index in the caller's list, with its ids, its code and its keys. A link refused for several reasons appears once per reason.
@@ -588,7 +605,7 @@ The model file's values go through the same method; see [Import/Export → Link 
 
 ### GraphQL Definitions
 
-`GET_LINK_FIELD_CONTRIBUTIONS`, `GET_LINK_VALUES`, `GET_LINK_ITEM_FIELD_VALUES` and `SET_LINK_VALUES`, in `dt-link-values-gql.ts`.
+`GET_LINK_FIELD_CONTRIBUTIONS`, `GET_LINK_VALUES`, `GET_LINK_ITEM_FIELD_VALUES`, `SET_LINK_VALUES` and `RECONCILE_HELD_FINDINGS`, in `dt-link-values-gql.ts`.
 
 ---
 
@@ -1052,6 +1069,7 @@ Manages exposures (security weaknesses) attached to model elements, plus their d
 |--------|-------------|------------|---------|
 | `getExposures` | Get all exposures for an element | `{ elementId }` | `Promise<Exposure[]>` |
 | `getExposure` | Get exposure by ID | `{ exposureId }` | `Promise<Exposure>` |
+| `getHeldExposuresAbout` | The held-data findings about one data item, at every holder of it, each with the holder it is attached to (a component or a boundary) as `holder: { id, name }` | `{ dataItemId }` | `Promise<HeldExposureAbout[]>` |
 | `getExposureTechniqueLinks` | The ATT&CK and ATLAS techniques that exploit an exposure, with each `EXPLOITED_BY` edge's `justification` (what a supersede copies) | `{ exposureId }` | `Promise<{ exploitedBy, exploitedByAtlas } \| null>` (`ExposureTechniqueLinks`; null when the exposure does not exist) |
 | `createExposure` | Create exposure on an element. `attackTechniqueLinks`, when given, replaces `attackTechniqueIds` and carries each edge's justification; `atlasTechniqueLinks` connects ATLAS techniques (`exploitedByAtlas`) | `{ exposure, elementId, attackTechniqueIds, attackTechniqueLinks?, atlasTechniqueLinks? }` | `Promise<Exposure>` |
 | `updateExposure` | Update exposure properties + technique links (written as a delta, see below) | `{ exposureId, exposure, attackTechniqueIds, atlasTechniqueIds? }` | `Promise<Exposure>` |
@@ -1061,6 +1079,8 @@ Manages exposures (security weaknesses) attached to model elements, plus their d
 | `reAffirmDisposition` | Thin alias for `disposeExposure` (caller-narrative clarity; identical wire call) | `{ exposureId, kind, reason }` | `Promise<DispositionMutationResult>` |
 
 > **Technique links are written as a delta.** `updateExposure` reads the exposure's current links and writes only the change: an id that left a list is disconnected and a new id is connected, so a link the user kept keeps its edge and the `justification` on it. `attackTechniqueIds` is the full ATT&CK list. `atlasTechniqueIds` is the full ATLAS list; when it is omitted, the ATLAS links are left as they are. `updateExposure` throws when the exposure does not exist.
+
+> **Held-data findings.** `getHeldExposuresAbout` reads the exposures with `heldData: true` related to the item, filtering by `aboutData: { some: { id: { eq: $dataItemId } } }` (the variable is an `ID!`), with `fetchPolicy: 'network-only'`. Each row carries the `GET_EXPOSURES` fields and `ofClassId`, the class the finding comes from. `holder` is the finding's component, else its boundary, else `null`.
 
 > **Disposition return contract.** `disposeExposure` / `clearDisposition` resolve a [`DispositionMutationResult`](#disposition-operations) envelope. Domain errors (validation, not-found, database) return `success: false` with `errorCode` + `errorMessage` set rather than throwing; only transport / network errors propagate as exceptions.
 
@@ -1094,6 +1114,7 @@ await dtExposure.deleteExposure({ exposureId: 'exp-456', exposureName: 'SQL Inje
 // dt-exposure-gql.ts exports:
 GET_EXPOSURES         // Exposures for an element (incl. 5 disposition fields)
 GET_EXPOSURE          // Single exposure by ID (incl. 5 disposition fields)
+GET_HELD_EXPOSURES_ABOUT // Held-data findings about one data item, with their component or boundary
 ADD_EXPOSURE          // createExposures
 UPDATE_EXPOSURE       // updateExposures (selection includes disposition fields)
 DELETE_EXPOSURE       // deleteExposures
@@ -1103,7 +1124,7 @@ FLIP_SUPERSEDED_STALE // updateExposures companion (staleness flip by name)
 GET_EXPOSURE_TECHNIQUE_LINKS // exploitedBy + exploitedByAtlas connections with edge justification
 ```
 
-The `GET_*` / `UPDATE_EXPOSURE` selections include `dispositionKind`, `dispositionReason`, `dispositionedBy`, `dispositionedAt`, and `dispositionStale` so post-save refetches render disposition state correctly without a second round trip. The `GET_*`, `ADD_EXPOSURE` and `UPDATE_EXPOSURE` selections read both `exploitedBy` (ATT&CK, `attack_id`) and `exploitedByAtlas` (ATLAS, `atlas_id`).
+The `GET_*` / `UPDATE_EXPOSURE` selections include `dispositionKind`, `dispositionReason`, `dispositionedBy`, `dispositionedAt`, and `dispositionStale` so post-save refetches render disposition state correctly without a second round trip. The `GET_*`, `ADD_EXPOSURE` and `UPDATE_EXPOSURE` selections read both `exploitedBy` (ATT&CK, `attack_id`) and `exploitedByAtlas` (ATLAS, `atlas_id`). `GET_EXPOSURES`, `GET_EXPOSURE` and `GET_HELD_EXPOSURES_ABOUT` (the element and data-item reads, which share one field list) also select the held-data fields: `heldData` (`true` for a finding about data a holder holds) and `aboutData { id name controls { id } }` (the items the finding is related to, `AFFECTS_DATA`, in no set order). They also select `questionKey`, the key of the question whose answer caused the finding (`null` when its rule names none). `LIST_MODEL_EXPOSURES` (`listModelExposures`) selects neither. `aboutData` carries each item's controls, as every data item selection does, so a client that caches data items keeps them (see [DtDataItem](#dtdataitem)).
 
 ---
 
@@ -1287,5 +1308,7 @@ Pure helpers (no Vue / Pinia dependency) that compose the two backend mutations 
 **Two-step composition.** Step 1 creates the USER copy (`createExposure` / `createCountermeasure`); step 2 disposes the SYSTEM original with `kind: 'SUPERSEDED'` and reason `Superseded by user-authored {exposure|countermeasure} '<cloneName>'`. The clone defaults its name to `<sourceName> (custom)` and annotates its description with a `(custom of '<sourceName>')` backreference. The copy keeps every MITRE link of the original, ATT&CK and ATLAS, with each edge's `justification`: the exposure flow reads `getExposureTechniqueLinks` and passes `attackTechniqueLinks` and `atlasTechniqueLinks`; the countermeasure flow reads `getCountermeasureTechniqueLinks` and passes `techniqueLinks`.
 
 **Partial-failure handling.** If step 2 returns `success: false`, the USER copy already exists — the helper does **not** roll it back (the copy is a legitimate authoring artefact) and returns both halves so the caller can surface a Retry affordance. Step 1 transport failures throw before step 2 runs, so no orphaned disposition is possible.
+
+**A finding about held data is refused.** When the exposure passed as `systemExposure` has `heldData: true`, `executeSupersedeFlow` throws before it reads or creates anything: the platform refuses to dispose such a finding, so a copy would be left behind.
 
 **Load-bearing quote wrapping.** The single-quote wrap around `<cloneName>` in the disposition reason is the match anchor for the [USER-copy-delete companion](#dtexposure): `flipSupersededStaleByName` filters on `dispositionReason CONTAINS "'<name>'"` (with the quotes). The two sites must agree byte-for-byte.

@@ -1,102 +1,382 @@
 [
   {
-    "option_name": "tls_only_transport",
-    "option_description": "Attests that the HTTP/S flow refuses plaintext HTTP at the edge — plaintext requests are either refused outright or 301/308-redirected to HTTPS, so credentials, cookies, and request bodies are never observable in transit.",
-    "security_impact": "References \"Cleartext HTTP downgrade / missing HSTS\" — one of its OR-conditions — firing when tls_only_transport is false, leaving the flow exposed to SSL-strip / active-MITM downgrade (ATT&CK T1557).",
+    "option_name": "encryption_in_transit",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Probe the plaintext HTTP scheme on the public hostname and observe whether the edge serves the application or redirects to HTTPS.",
-        "command": "curl -sSI http://EDGE_HOST/ -o /dev/null -w '%{http_code} %{redirect_url}\\n'",
+        "instruction": "Connect without TLS to the service's port and see whether it answers in plaintext.",
+        "command": "curl -sv http://<host>:<port>/ -o /dev/null",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Status 301/308 to https://EDGE_HOST/... (secure) or 200 with response body served over HTTP (insecure).",
-        "source": "OWASP HTTP Strict Transport Security Cheat Sheet"
+        "expected_output": "A refused connection, a TLS error or a redirect to https:// means plaintext is not served. A normal response in plaintext means Optional (or None, if TLS is not offered at all).",
+        "source": "NIST SP 800-52 Rev. 2"
       },
       {
         "type": "network_test",
-        "instruction": "Scan ports 80 and 443 on the edge host to confirm that port 80 is either closed or only used to redirect, not to serve the live application.",
-        "command": "nmap -p 80,443 EDGE_HOST",
+        "instruction": "Check that the same port completes a TLS handshake.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> </dev/null",
         "file_path": null,
         "navigation": null,
-        "expected_output": "80/tcp closed/redirect-only, 443/tcp open (secure) vs 80/tcp open serving live application (insecure).",
-        "source": "OWASP HTTP Strict Transport Security Cheat Sheet"
+        "expected_output": "CONNECTED, a certificate chain and a negotiated protocol mean TLS is offered.",
+        "source": "NIST SP 800-52 Rev. 2"
       },
       {
         "type": "config_file",
-        "instruction": "Inspect the edge (CDN or reverse-proxy) configuration for the forced-HTTPS rule that performs the redirect or refusal.",
+        "instruction": "Inspect the edge (CDN or reverse proxy) configuration for the rule that sends every plain HTTP request to HTTPS.",
         "command": null,
-        "file_path": "/etc/nginx/nginx.conf or CDN edge ruleset (e.g. Cloudflare Always Use HTTPS, AWS CloudFront ViewerProtocolPolicy=redirect-to-https)",
+        "file_path": "/etc/nginx/nginx.conf or the CDN edge ruleset (e.g. Cloudflare Always Use HTTPS, AWS CloudFront ViewerProtocolPolicy=redirect-to-https)",
         "navigation": null,
-        "expected_output": "A return 301 https://$host$request_uri; (nginx) or equivalent CDN setting that mandates HTTPS for every request.",
+        "expected_output": "A redirect for every request (nginx return 301 https://$host$request_uri; or the CDN setting) means Required. The application served over plain HTTP beside HTTPS, without the redirect, means Optional (plaintext still accepted).",
         "source": "Mozilla Web Security Guidelines"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
-    ]
-  },
-  {
-    "option_name": "hsts_enforced",
-    "option_description": "Attests that the flow's HTTPS responses carry a Strict-Transport-Security header (RFC 6797) instructing browsers to refuse plaintext HTTP for this origin, defeating SSL-strip and downgrade attempts on subsequent visits.",
-    "security_impact": "References \"Cleartext HTTP downgrade / missing HSTS\" — one of its OR-conditions — firing when hsts_enforced is false, leaving browsers willing to follow a downgrade onto HTTP (ATT&CK T1557).",
-    "how_to_obtain": [
+      },
       {
-        "type": "network_test",
-        "instruction": "Fetch HEAD on the apex over HTTPS and confirm a Strict-Transport-Security response header is present.",
-        "command": "curl -sSI https://EDGE_HOST/ | grep -i '^strict-transport-security'",
+        "type": "config_file",
+        "instruction": "A load balancer or reverse proxy that ends TLS makes its hop to the backend a flow of its own. For that hop, read the nginx upstream scheme.",
+        "command": "grep -RE 'proxy_pass|proxy_ssl_verify|proxy_ssl_trusted_certificate' /etc/nginx/",
+        "file_path": "/etc/nginx/nginx.conf",
+        "navigation": null,
+        "expected_output": "proxy_pass https://... means Required for the hop to the backend; proxy_pass http://... means None.",
+        "source": "nginx ngx_http_proxy_module"
+      },
+      {
+        "type": "command",
+        "instruction": "For an AWS Application Load Balancer, read the protocol of its target groups: it is the protocol of the hop from the load balancer to the targets.",
+        "command": "aws elbv2 describe-target-groups --load-balancer-arn <arn> --query 'TargetGroups[].Protocol'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "strict-transport-security: max-age=31536000; includeSubDomains; preload (secure) vs header absent or short max-age (insecure).",
-        "source": "RFC 6797 (HSTS) / OWASP HTTP Strict Transport Security Cheat Sheet"
+        "expected_output": "HTTPS means Required for the hop to the targets; HTTP means None.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "command",
+        "instruction": "Azure Container Apps: read the ingress allowInsecure flag. Empty output means the property is unset, which defaults to false.",
+        "command": "az containerapp show --name <APPNAME> --resource-group <RESOURCEGROUP> --query properties.configuration.ingress.allowInsecure",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "false or empty (HTTP requests to port 80 are redirected to HTTPS on 443) means Required. true (HTTP requests to port 80 reach the app in plaintext; the portal Ingress blade shows 'Insecure connections' selected) means Optional (plaintext still accepted).",
+        "source": "Azure Container Apps - Configure ingress"
+      },
+      {
+        "type": "command",
+        "instruction": "Azure App Service (use az functionapp show for a function app): read the HTTPS Only flag on the app, and repeat with --slot <SLOT> for every deployment slot. Do not assume a default; the documentation differs on it.",
+        "command": "az webapp show --resource-group <RESOURCEGROUP> --name <APPNAME> --query httpsOnly",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "true (all HTTP traffic is redirected to HTTPS; portal Configuration > General settings > HTTPS Only = On) means Required. false (the app also answers plain HTTP on http://<app>.azurewebsites.net and on custom domains) means Optional (plaintext still accepted). Record the weakest slot.",
+        "source": "Azure App Service - Configure an App Service App"
       },
       {
         "type": "process_audit",
-        "instruction": "Check the Chromium HSTS preload submission list for the apex domain to confirm preload enrolment.",
+        "instruction": "Google Cloud Run: the run.app URL requires HTTPS, and Cloud Run redirects plain HTTP requests to HTTPS before they reach the container. A load balancer the organization put in front makes a flow of its own and is answered there.",
         "command": null,
         "file_path": null,
-        "navigation": "https://hstspreload.org/?domain=EDGE_HOST",
-        "expected_output": "Apex domain present on the hstspreload.org submission list, with includeSubDomains + preload (secure).",
-        "source": "OWASP HTTP Strict Transport Security Cheat Sheet"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
-    ]
-  },
-  {
-    "option_name": "hsts_max_age_seconds",
-    "option_description": "The max-age directive (in seconds) on the Strict-Transport-Security response header. The Mozilla / OWASP / hstspreload.org baseline is at least one year (31536000s); shorter values weaken the protection because the browser forgets to enforce HTTPS-only sooner.",
-    "security_impact": "References \"Cleartext HTTP downgrade / missing HSTS\" — one of its OR-conditions — firing when hsts_max_age_seconds is less than 31536000, the documented one-year minimum below which HSTS does not survive long enough between visits to be effective (RFC 6797).",
-    "how_to_obtain": [
+        "navigation": null,
+        "expected_output": "The service reached on its run.app URL means Required; no Cloud Run setting serves it in plaintext.",
+        "source": "Google Cloud Run - Invoke with an HTTPS request; Google Cloud Run - Security design overview"
+      },
       {
-        "type": "network_test",
-        "instruction": "Parse the max-age token from the Strict-Transport-Security response header on the HTTPS endpoint.",
-        "command": "curl -sSI https://EDGE_HOST/ | grep -i '^strict-transport-security'",
+        "type": "command",
+        "instruction": "AWS Lambda function URL: first test only whether port 80 accepts a TCP connection, which sends no request to the function. If the connection is refused, record Required. A timeout proves nothing: retry from an unfiltered network before recording an answer. If it is accepted and the URL's auth type is AWS_IAM, send one unsigned HEAD request over plain HTTP (curl -sS -o /dev/null -I --max-time 10 -w '%{http_code} %{redirect_url}' http://<url-id>.lambda-url.<region>.on.aws/), and only then: the URL's IAM authentication rejects it before the function runs. If the auth type is NONE, send no request (it would run the function). Never send credentials over plain HTTP. Lambda Web Function endpoints are documented HTTPS-only: record Required for them.",
+        "command": "nc -z -w 5 <url-id>.lambda-url.<region>.on.aws 80; aws lambda get-function-url-config --function-name <FUNCTION> --query AuthType",
         "file_path": null,
         "navigation": null,
-        "expected_output": "max-age=31536000 or higher (secure baseline) vs max-age under 31536000 / missing (insecure).",
-        "source": "RFC 6797 (HSTS) / OWASP HTTP Strict Transport Security Cheat Sheet"
+        "expected_output": "Port 80 refusing the connection, an AWS_IAM function URL answering the unsigned plain HTTP request with a redirect to https, or a Lambda Web Function endpoint means Required. Port 80 open on an auth-type NONE function URL, or an AWS_IAM function URL answering over plain HTTP (for example 403) instead of redirecting, means Optional (plaintext still accepted).",
+        "source": "AWS Lambda - Select a method to invoke your Lambda Event Function using an HTTP request; AWS Lambda - Control access to Lambda function URLs; AWS Lambda - Lambda Web Function runtimes"
       },
       {
         "type": "process_audit",
-        "instruction": "Cross-check the value against the hstspreload.org minimum: max-age must be at least 31536000 and the header must include includeSubDomains and preload for preload-list eligibility.",
+        "instruction": "Amazon Bedrock AgentCore Runtime: client-to-runtime traffic is TLS 1.2 or higher by default and plaintext WebSocket is not supported.",
         "command": null,
         "file_path": null,
-        "navigation": "https://hstspreload.org/",
-        "expected_output": "Submission accepted (max-age>=31536000; includeSubDomains; preload) — confirms the integer meets the preload threshold.",
-        "source": "OWASP HTTP Strict Transport Security Cheat Sheet"
+        "navigation": null,
+        "expected_output": "Invocation through the AgentCore endpoint over TLS 1.2 or higher (WebSocket only as wss://) means Required; no AgentCore Runtime setting serves it in plaintext.",
+        "source": "Amazon Bedrock AgentCore - Security best practices for AgentCore Runtime"
+      },
+      {
+        "type": "network_test",
+        "instruction": "Request the plain-HTTP login URL, the page that carries the session secret.",
+        "command": "curl -s -I http://<app-host>/login",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "A 301 or 302 to https:// means Required. A 200 served over plain HTTP for the login page means Optional (plaintext still accepted).",
+        "source": "OWASP Authentication Cheat Sheet"
       }
     ],
-    "value_type": "integer",
+    "option_description": "Whether the connection encrypts what it carries, for every client. Optional means a client can still connect without encryption; a redirect from HTTP to HTTPS counts as Required. A tunnel or service mesh counts only if it covers the whole path, and a proxy that ends TLS makes two flows.",
+    "security_impact": "None raises \"Cleartext connection\" and nothing else from the connection answers. Optional raises \"Encryption can be avoided\"; the other answers are still judged. Left empty or Unknown, the connection is not assessed and \"Connection answers not recorded\" names it.",
+    "value_type": "enum",
     "typical_values": [
-      31536000,
-      63072000,
-      0
+      "none",
+      "optional",
+      "required",
+      "unknown"
+    ]
+  },
+  {
+    "option_name": "min_version",
+    "how_to_obtain": [
+      {
+        "type": "network_test",
+        "instruction": "Try a handshake that offers only TLS 1.1.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> -tls1_1 </dev/null",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "A handshake failure means TLS 1.1 is refused. A completed handshake means Below TLS 1.2. Repeat with -tls1_2 to tell TLS 1.2 from TLS 1.3.",
+        "source": "NIST SP 800-52 Rev. 2"
+      },
+      {
+        "type": "config_file",
+        "instruction": "On nginx, read the ssl_protocols directive of the listener that serves this flow, from the running configuration.",
+        "command": "nginx -T 2>/dev/null | grep -i 'ssl_protocols'",
+        "file_path": "nginx.conf",
+        "navigation": null,
+        "expected_output": "ssl_protocols TLSv1.3; means TLS 1.3. ssl_protocols TLSv1.2 TLSv1.3; (the default since nginx 1.23.4) means TLS 1.2. Any of SSLv3, TLSv1 or TLSv1.1 in the list means Below TLS 1.2.",
+        "source": "nginx ngx_http_ssl_module"
+      },
+      {
+        "type": "command",
+        "instruction": "On an AWS Application Load Balancer, read the security policy (SslPolicy) of the HTTPS listener.",
+        "command": "aws elbv2 describe-listeners --load-balancer-arn <arn> --query 'Listeners[?Protocol==`HTTPS`].SslPolicy'",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "A TLS13-1-2-* policy (TLS 1.2 and 1.3) means TLS 1.2. ELBSecurityPolicy-2016-08 or ELBSecurityPolicy-TLS-1-0-2015-04 still allows TLS 1.0 and 1.1: Below TLS 1.2.",
+        "source": "AWS ALB security policies (describe-ssl-policies)"
+      },
+      {
+        "type": "network_test",
+        "instruction": "Run testssl.sh against the server and read the protocols it reports as offered.",
+        "command": "testssl.sh <host>:443",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "TLS 1.3 only: TLS 1.3. TLS 1.2 as the oldest offered (with or without TLS 1.3): TLS 1.2. TLS 1.1, TLS 1.0 or SSL offered: Below TLS 1.2.",
+        "source": "NIST SP 800-52 Rev. 2 — Guidelines for TLS Implementations"
+      }
+    ],
+    "option_description": "The oldest protocol version the server still accepts on this connection. Asked once encryption is Optional or Required.",
+    "security_impact": "Below TLS 1.2 and Other, legacy raise \"Weak protocol or cipher\". The answer is judged even beside a post-quantum key exchange: the weaker answer counts. With a post-quantum key exchange an empty answer is not counted as missing.",
+    "value_type": "enum",
+    "typical_values": [
+      "below_tls1_2",
+      "tls1_2",
+      "tls1_3",
+      "other_current",
+      "other_legacy",
+      "unknown"
+    ]
+  },
+  {
+    "option_name": "key_exchange",
+    "how_to_obtain": [
+      {
+        "type": "network_test",
+        "instruction": "Look at the key exchange group the server negotiates.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> -brief </dev/null",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "\"Negotiated TLS1.3 group: X25519MLKEM768\" or another ML-KEM group means post-quantum or hybrid; ECDHE or X25519 alone means ephemeral; an RSA key exchange suite (TLS_RSA_WITH_…) means static RSA.",
+        "source": "IETF draft-ietf-tls-ecdhe-mlkem"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "IKE with a pre-shared key still agrees its keys with Diffie-Hellman: record Ephemeral (ECDHE), not Pre-shared key.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      }
+    ],
+    "option_description": "How the two sides agree the keys that protect the connection, for its strongest encrypting layer. Post-quantum or hybrid means an ML-KEM group is negotiated with every client.",
+    "security_impact": "Static RSA raises \"No forward secrecy\". The answer is judged even beside TLS 1.3. With TLS 1.3 an empty answer is not counted as missing here; the quantum readiness assessment still asks for it.",
+    "value_type": "enum",
+    "typical_values": [
+      "classical_static",
+      "classical_ephemeral",
+      "post_quantum",
+      "symmetric_only",
+      "unknown"
+    ]
+  },
+  {
+    "option_name": "server_certificate",
+    "how_to_obtain": [
+      {
+        "type": "config_review",
+        "instruction": "Find the caller's TLS settings and look for verification turned off (verify=False, insecure_skip_verify, -k, rejectUnauthorized: false, sslmode=require without verify-full).",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "No such setting and a trusted CA bundle means Trusted CA; a fixed fingerprint means Pinned; verification off means Self-signed or not validated.",
+        "source": "OWASP Transport Layer Security Cheat Sheet"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "A peer known by a pre-shared key (IKE with a PSK) is Pinned. A certificate accepted after a warning that users click through is Self-signed or not validated.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      },
+      {
+        "type": "network_test",
+        "instruction": "Fetch the certificate the server presents to browsers and read its dates, subject and issuer.",
+        "command": "openssl s_client -connect <host>:443 -servername <host> </dev/null 2>/dev/null | openssl x509 -noout -dates -subject -issuer",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "An issuer the browsers trust, a subject matching the host and a notAfter in the future: browsers check it, so Trusted CA (public or your own). A self-signed or expired certificate, or one for another name, that users reach only through a browser warning means Self-signed or not validated.",
+        "source": "Mozilla Server Side TLS - Recommended Configurations"
+      },
+      {
+        "type": "config_file",
+        "instruction": "For the hop from an nginx reverse proxy or load balancer to the backend, read whether nginx checks the backend's certificate.",
+        "command": "grep -RE 'proxy_ssl_verify|proxy_ssl_trusted_certificate|proxy_ssl_name' /etc/nginx/",
+        "file_path": "/etc/nginx/nginx.conf",
+        "navigation": null,
+        "expected_output": "proxy_ssl_verify on; with a proxy_ssl_trusted_certificate means Trusted CA (public or your own), or Pinned certificate or key where that file holds the backend's own certificate. proxy_ssl_verify off, or no proxy_ssl_verify at all (the default is off), means Self-signed or not validated.",
+        "source": "nginx ngx_http_proxy_module"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "For an AWS Application Load Balancer with an HTTPS target group, the hop from the load balancer to the targets is Self-signed or not validated: an Application Load Balancer encrypts to its targets but does not validate their certificates (self-signed and expired ones are accepted).",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "AWS Elastic Load Balancing: target groups for Application Load Balancers"
+      }
+    ],
+    "option_description": "How the caller checks the server: the chain up to a CA it trusts with the name and the expiry, a certificate or key known in advance, or no check.",
+    "security_impact": "Self-signed or not validated raises \"Server not authenticated\", whatever the key exchange.",
+    "value_type": "enum",
+    "typical_values": [
+      "trusted_ca",
+      "pinned",
+      "not_validated",
+      "unknown"
+    ]
+  },
+  {
+    "option_name": "cipher_policy",
+    "how_to_obtain": [
+      {
+        "type": "network_test",
+        "instruction": "List the cipher suites the server accepts.",
+        "command": "nmap --script ssl-enum-ciphers -p <port> <host>",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Only grade-A AEAD suites means Strong only; CBC, RC4, 3DES or export suites means Weak accepted; NULL or anonymous suites means Null or anonymous accepted.",
+        "source": "NIST SP 800-52 Rev. 2"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "Also Weak accepted: a Diffie-Hellman group below 2048 bits (IKEv1, IKEv2), a server certificate with an RSA key below 2048 bits or a SHA-1 signature, and insecure renegotiation on TLS 1.2.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      },
+      {
+        "type": "config_file",
+        "instruction": "On nginx, read the ssl_ciphers directive from the running configuration. A suite named after '!' is excluded, not offered.",
+        "command": "nginx -T 2>/dev/null | grep -i 'ssl_ciphers'",
+        "file_path": "nginx.conf",
+        "navigation": null,
+        "expected_output": "A list matching the Mozilla intermediate or modern profile (ECDHE with AES-GCM or CHACHA20) means Strong only. RC4, 3DES, DES, EXPORT or CBC suites with SHA-1 in the list means Weak accepted. NULL or aNULL suites in the list (not excluded with '!') means Null or anonymous accepted.",
+        "source": "Mozilla SSL Configuration Generator (nginx)"
+      },
+      {
+        "type": "command",
+        "instruction": "On an AWS Application Load Balancer, the listener's security policy also fixes the cipher suites: list the suites of the policy the listener names.",
+        "command": "aws elbv2 describe-ssl-policies --names <policy> --query 'SslPolicies[].Ciphers[].Name'",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Only ECDHE suites with GCM means Strong only; any CBC suite with SHA-1 (a name ending in -SHA) means Weak accepted.",
+        "source": "AWS ALB security policies (describe-ssl-policies)"
+      }
+    ],
+    "option_description": "Which cipher suites the server still accepts. Asked once the minimum version is answered and is not TLS 1.3, which allows strong suites only. SSH and IKEv2 can still accept weak ciphers with a post-quantum key exchange, so the question stays for them.",
+    "security_impact": "Weak accepted raises \"Weak protocol or cipher\". Null or anonymous accepted raises \"Null or anonymous ciphers accepted\": such suites let the session run without encryption or authentication. An answer left from before TLS 1.3 was chosen is not judged.",
+    "value_type": "enum",
+    "typical_values": [
+      "strong_only",
+      "weak_accepted",
+      "null_or_anonymous_accepted",
+      "unknown"
+    ]
+  },
+  {
+    "option_name": "mutual_tls",
+    "how_to_obtain": [
+      {
+        "type": "network_test",
+        "instruction": "Connect without a client certificate.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> </dev/null",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "\"Acceptable client certificate CA names\" followed by a handshake failure means Required; the names with a completed handshake means Optional; neither means No.",
+        "source": "IETF RFC 8446"
+      }
+    ],
+    "option_description": "Whether the server also checks a certificate from the caller. It is about who calls, not about secrecy.",
+    "security_impact": "No and Optional raise \"Caller not authenticated by the connection\" only where service-to-service traffic should authenticate its peers; elsewhere the answer is information only.",
+    "value_type": "enum",
+    "typical_values": [
+      "required",
+      "optional",
+      "no",
+      "unknown"
+    ]
+  },
+  {
+    "option_name": "hsts",
+    "how_to_obtain": [
+      {
+        "type": "network_test",
+        "instruction": "Read the Strict-Transport-Security header.",
+        "command": "curl -sI https://<host>/ | grep -i strict-transport-security",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "max-age=31536000 or more means One year or more; a smaller max-age means Shorter; no header means None.",
+        "source": "IETF RFC 6797"
+      },
+      {
+        "type": "config_file",
+        "instruction": "On nginx, read the Strict-Transport-Security add_header directive from the running configuration. Without the 'always' flag nginx leaves the header off error responses.",
+        "command": "nginx -T 2>/dev/null | grep -i 'add_header Strict-Transport-Security'",
+        "file_path": "nginx.conf",
+        "navigation": null,
+        "expected_output": "add_header Strict-Transport-Security \"max-age=63072000; includeSubDomains\" always; with a max-age of 31536000 or more means One year or more; a smaller max-age means Shorter; no directive means None, unless a proxy or CDN in front adds the header (read the live header to be sure).",
+        "source": "nginx ngx_http_headers_module"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "Check whether the domain is on the browsers' HSTS preload list, which makes them use HTTPS for it even on the first visit.",
+        "command": null,
+        "file_path": null,
+        "navigation": "https://hstspreload.org/?domain=<host>",
+        "expected_output": "A preloaded domain was accepted with max-age of at least 31536000, includeSubDomains and preload. The answer is still the live header's: One year or more, Shorter or None.",
+        "source": "OWASP HTTP Strict Transport Security Cheat Sheet"
+      },
+      {
+        "type": "gui",
+        "instruction": "Inspect the document response headers in the browser's developer tools for the Strict-Transport-Security header and its max-age.",
+        "command": null,
+        "file_path": null,
+        "navigation": "Browser DevTools > Network tab > document request > Response Headers > strict-transport-security",
+        "expected_output": "max-age=31536000 or more means One year or more; a smaller max-age means Shorter; no header, or max-age=0, which switches HSTS off, means None.",
+        "source": "RFC 6797 HTTP Strict Transport Security (HSTS); OWASP Secure Headers Project"
+      }
+    ],
+    "option_description": "Whether the server tells browsers to use HTTPS only (Strict-Transport-Security), and for how long. It covers the first request, which a redirect leaves open.",
+    "security_impact": "Shorter and None raise \"Browser can be sent to plain HTTP first\".",
+    "value_type": "enum",
+    "typical_values": [
+      "one_year_or_more",
+      "shorter",
+      "none",
+      "unknown"
     ]
   },
   {

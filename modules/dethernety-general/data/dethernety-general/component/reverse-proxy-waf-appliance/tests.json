@@ -3,11 +3,6 @@
     "name": "All Insecure",
     "description": "All attributes set to insecure values — maximum exposures should fire",
     "input": {
-      "min_tls_version": "SSLv3",
-      "weak_tls_versions_enabled": true,
-      "strong_cipher_suite_enforced": false,
-      "hsts_enabled": false,
-      "server_certificate_validated": false,
       "waf_blocking_mode_enabled": false,
       "waf_request_body_inspection_enabled": false,
       "waf_anomaly_threshold_effective": false,
@@ -16,7 +11,6 @@
       "http_parsing_strict_consistent": false,
       "http2_downgrade_desync_mitigated": false,
       "affected_by_published_smuggling_cve": true,
-      "upstream_tls_verification_enabled": false,
       "backend_only_reachable_via_proxy": false,
       "ssrf_protection_on_proxied_requests": false,
       "forwarded_headers_sanitized": false,
@@ -48,26 +42,20 @@
     },
     "expectedExposures": [
       "WAF disabled / detection-only / fail-open",
-      "Exposed admin/status surface & excess privilege",
-      "Forwarded-header spoofing / Host attacks",
+      "Backend reachable around the proxy & SSRF",
       "HTTP request smuggling / desync",
       "L7 rate-limit & DoS gaps",
+      "Forwarded-header spoofing / Host attacks",
       "Unpatched / EoL proxy or WAF engine",
-      "Unverified upstream trust & SSRF",
-      "Weak TLS termination",
-      "Information leakage & missing response hardening",
-      "Logging gaps & blinded detection"
+      "Exposed admin/status surface & excess privilege",
+      "Logging gaps & blinded detection",
+      "Information leakage & missing response hardening"
     ]
   },
   {
     "name": "All Secure",
     "description": "All attributes set to secure values — no exposures should fire",
     "input": {
-      "min_tls_version": "TLSv1.2",
-      "weak_tls_versions_enabled": false,
-      "strong_cipher_suite_enforced": true,
-      "hsts_enabled": true,
-      "server_certificate_validated": true,
       "waf_blocking_mode_enabled": true,
       "waf_request_body_inspection_enabled": true,
       "waf_anomaly_threshold_effective": true,
@@ -76,7 +64,6 @@
       "http_parsing_strict_consistent": true,
       "http2_downgrade_desync_mitigated": true,
       "affected_by_published_smuggling_cve": false,
-      "upstream_tls_verification_enabled": true,
       "backend_only_reachable_via_proxy": true,
       "ssrf_protection_on_proxied_requests": true,
       "forwarded_headers_sanitized": true,
@@ -110,13 +97,8 @@
   },
   {
     "name": "Mixed Typical",
-    "description": "Typical deployment: secure booleans, weak TLS enum choice",
+    "description": "Typical deployment: secure booleans, weak enum choices",
     "input": {
-      "min_tls_version": "SSLv3",
-      "weak_tls_versions_enabled": false,
-      "strong_cipher_suite_enforced": true,
-      "hsts_enabled": true,
-      "server_certificate_validated": true,
       "waf_blocking_mode_enabled": true,
       "waf_request_body_inspection_enabled": true,
       "waf_anomaly_threshold_effective": true,
@@ -125,7 +107,6 @@
       "http_parsing_strict_consistent": true,
       "http2_downgrade_desync_mitigated": true,
       "affected_by_published_smuggling_cve": false,
-      "upstream_tls_verification_enabled": true,
       "backend_only_reachable_via_proxy": true,
       "ssrf_protection_on_proxied_requests": true,
       "forwarded_headers_sanitized": true,
@@ -155,9 +136,7 @@
       "crs_ruleset_updated": true,
       "edge_appliance_patched_within_sla": true
     },
-    "expectedExposures": [
-      "Weak TLS termination"
-    ]
+    "expectedExposures": []
   },
   {
     "name": "Minimal Input",
@@ -165,15 +144,14 @@
     "input": {},
     "expectedExposures": [
       "WAF disabled / detection-only / fail-open",
-      "Exposed admin/status surface & excess privilege",
-      "Forwarded-header spoofing / Host attacks",
+      "Backend reachable around the proxy & SSRF",
       "HTTP request smuggling / desync",
       "L7 rate-limit & DoS gaps",
+      "Forwarded-header spoofing / Host attacks",
       "Unpatched / EoL proxy or WAF engine",
-      "Unverified upstream trust & SSRF",
-      "Weak TLS termination",
-      "Information leakage & missing response hardening",
-      "Logging gaps & blinded detection"
+      "Exposed admin/status surface & excess privilege",
+      "Logging gaps & blinded detection",
+      "Information leakage & missing response hardening"
     ]
   }
 ]

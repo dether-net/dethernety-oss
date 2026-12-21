@@ -11,11 +11,11 @@
       "edr_av_present": false,
       "realtime_protection_enabled": false,
       "edr_tamper_protection_enabled": false,
-      "antivirus_signature_age_days": 0,
+      "antivirus_signature_age_days": 4,
       "removable_media_control_enabled": false,
       "os_patch_current": false,
       "automatic_updates_enabled": false,
-      "days_since_last_security_patch": 0,
+      "days_since_last_security_patch": 31,
       "credential_guard_enabled": false,
       "lsa_protection_enabled": false,
       "endpoint_runs_as_least_privileged_user": false,
@@ -36,8 +36,8 @@
       "Phishing-driven user execution (initial access)",
       "Unmanaged / unmonitored endpoint with network exposure",
       "Exploitation of unpatched OS / third-party client software",
-      "Lost or stolen device data exposure",
-      "Boot-level persistence / firmware bootkit"
+      "Boot-level persistence / firmware bootkit",
+      "Lost or stolen device data exposure"
     ]
   },
   {
@@ -116,8 +116,8 @@
       "Phishing-driven user execution (initial access)",
       "Unmanaged / unmonitored endpoint with network exposure",
       "Exploitation of unpatched OS / third-party client software",
-      "Lost or stolen device data exposure",
-      "Boot-level persistence / firmware bootkit"
+      "Boot-level persistence / firmware bootkit",
+      "Lost or stolen device data exposure"
     ]
   }
 ]

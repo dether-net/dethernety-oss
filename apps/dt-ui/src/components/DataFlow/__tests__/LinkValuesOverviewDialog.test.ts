@@ -57,6 +57,7 @@ beforeEach(async () => {
     defaultBoundaryId: 'B0',
     defaultBoundary: node('B0', 'BOUNDARY', 'Root') as any,
     dataItems: [{ id: 'd1', name: 'Card' }, { id: 'd2', name: 'Mail' }] as any,
+    edges: [{ id: 'F1', source: 'P1', target: 'S1', label: 'Query', data: { dataItems: ['d2'] } }] as any,
     nodes: [node('S1', 'STORE', 'Ledger', ['d1', 'd2']), node('P1', 'PROCESS', 'Payments', ['d1'])] as any,
   })
   router = createRouter({
@@ -242,6 +243,13 @@ describe('every way out while holding details are unsaved', () => {
   const exits: Exit[] = [
     ['the header’s Back', () => dialog().find('.holdings-back').trigger('click'), () => router.currentRoute.value.path === '/elsewhere', { back: BACK }],
     ['a holder’s name', () => wrapper!.findAll('.mlv-holder-link')[0].trigger('click'), () => !!dialog().emitted('open-holder') && closed()],
+    ['a flow’s name', async () => {
+      if (!wrapper!.find('.ifl-open').exists()) {
+        await wrapper!.find(`tr.mlv-row[data-holder="S1"][data-item="d2"] .link-cell[data-key="${LEVEL}"]`).trigger('click')
+        await flushPromises()
+      }
+      await wrapper!.find('.ifl-open').trigger('click')
+    }, () => dialog().emitted('open-flow')?.length === 1 && closed()],
     ['the close button', () => dialog().find('.holdings-close').trigger('click'), closed],
     ['an outside click', async () => dialog().findComponent({ name: 'VDialog' }).vm.$emit('click:outside'), closed],
     ['Esc', () => dialog().find('[role="dialog"]').trigger('keydown', { key: 'Escape' }), closed],
@@ -398,7 +406,7 @@ describe('a text and its code in the list of what a save writes', () => {
     await flushPromises()
     expect(wrapper!.find('.lvr-title').text()).toBe('Save 1 holding (2 changes)?')
     expect(wrapper!.findAll('.lvr-group-toggle').map(g => g.text())).toEqual([
-      'State: Not recorded → Skip · 1 holding',
+      'State: Not recorded → Skipped · 1 holding',
       'Reason: Not recorded → Handled upstream · 1 holding',
     ])
     await wrapper!.findAll('.lvr-group-toggle')[1].trigger('click')
@@ -749,15 +757,31 @@ describe('a data item\'s own fields', () => {
     await wrapper!.find('.mlv-save').trigger('click')
     await flushPromises()
     expect(wrapper!.find('.lvr-title').text()).toBe('Save 2 items (2 changes)?')
+    // In the order the item's fields are listed.
     expect(wrapper!.findAll('.lvr-group-toggle').map(g => g.text())).toEqual([
-      'Secret until: 2040 → 2050 · 1 item',
       'Kept secret for: Not set → Over a year · 1 item',
+      'Secret until: 2040 → 2050 · 1 item',
     ])
-    await wrapper!.findAll('.lvr-group-toggle')[0].trigger('click')
+    await wrapper!.findAll('.lvr-group-toggle')[1].trigger('click')
     await wrapper!.find('.lvr-keep').trigger('click')
     await flushPromises()
     expect(wrapper!.find('.lvr-title').text()).toBe('Save 1 item (1 change)?')
     expect((year('d1').element as HTMLInputElement).value).toBe('2040')
+  })
+
+  it('lists one item field\'s changes together, in the fields\' order', async () => {
+    await mountDialog()
+    await byItem()
+    // Card: Secret until, then Kept secret for; Mail: Secret until again, to another year.
+    await setYear('d1', '2050')
+    await select('d1').setValue('long')
+    await setYear('d2', '2060')
+    await flushPromises()
+    await wrapper!.find('.mlv-save').trigger('click')
+    await flushPromises()
+    const groups = wrapper!.findAll('.lvr-group-toggle').map(g => g.text().split(':')[0])
+    expect(groups.filter(g => g === 'Secret until')).toHaveLength(2)
+    expect(groups.indexOf('Secret until') + 1).toBe(groups.lastIndexOf('Secret until'))
   })
 
   it('writes the items first, then the links, each once, and runs the way out after both', async () => {

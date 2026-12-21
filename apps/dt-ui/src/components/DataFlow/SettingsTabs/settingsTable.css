@@ -1,6 +1,6 @@
 /*
  * The settings tabs' table layout, shared by the Data, Controls and Exposures tabs, each including it as a scoped
- * style. The tab is 300px high and a row: its main column (a toolbar over the table) and, when it has an expanded
+ * style. The tab is as high as the settings window gives it (--settings-tab-height), 300px at least and a row: its main column (a toolbar over the table) and, when it has an expanded
  * view, a column of its own for that view's button, so the button never covers the table. Only the table's rows
  * scroll: the toolbar, the column headers and the pager stay in view. 46 (toolbar) + 40 (header) + 4 × 40 (rows)
  * + 38 (pager) fits.
@@ -9,7 +9,7 @@
  */
 .st-tab {
   display: flex;
-  height: 300px;
+  height: var(--settings-tab-height, 300px);
   min-width: 0;
 }
 .st-main {

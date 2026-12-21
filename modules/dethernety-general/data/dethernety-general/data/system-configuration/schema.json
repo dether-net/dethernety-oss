@@ -64,24 +64,6 @@
         "title": "Secret Access Audited",
         "description": "Access to secrets + config changes recorded in an audit trail (who/what/when); fires is_false."
       },
-      "encrypted_at_rest": {
-        "type": "boolean",
-        "title": "Encrypted at Rest",
-        "description": "Secrets+sensitive config encrypted at rest with strong managed-key crypto (AES-256, KMS/HSM separate from data); fires is_false.",
-        "default": false
-      },
-      "tls_only_transport": {
-        "type": "boolean",
-        "title": "TLS-Only Transport",
-        "description": "All secret/config retrieval only over TLS, never plaintext HTTP; fires is_false.",
-        "default": false
-      },
-      "iac_state_secrets_encrypted": {
-        "type": "boolean",
-        "title": "IaC State Secrets Encrypted",
-        "description": "IaC state (can hold plaintext secrets) in an encrypted access-controlled remote backend, not in VCS; fires is_false.",
-        "default": false
-      },
       "hardened_baseline_documented": {
         "type": "boolean",
         "title": "Hardened Baseline Documented",
@@ -186,9 +168,6 @@
       "least_privilege_access_enforced",
       "per_secret_access_scoping",
       "secret_access_audited",
-      "encrypted_at_rest",
-      "tls_only_transport",
-      "iac_state_secrets_encrypted",
       "hardened_baseline_documented",
       "default_accounts_removed_or_changed",
       "unnecessary_services_disabled",
@@ -224,34 +203,6 @@
               {
                 "type": "Control",
                 "scope": "#/properties/per_secret_access_scoping"
-              }
-            ]
-          }
-        ]
-      },
-      {
-        "type": "Category",
-        "label": "Encryption & Data Protection",
-        "elements": [
-          {
-            "type": "HorizontalLayout",
-            "elements": [
-              {
-                "type": "Control",
-                "scope": "#/properties/encrypted_at_rest"
-              },
-              {
-                "type": "Control",
-                "scope": "#/properties/iac_state_secrets_encrypted"
-              }
-            ]
-          },
-          {
-            "type": "HorizontalLayout",
-            "elements": [
-              {
-                "type": "Control",
-                "scope": "#/properties/tls_only_transport"
               }
             ]
           }

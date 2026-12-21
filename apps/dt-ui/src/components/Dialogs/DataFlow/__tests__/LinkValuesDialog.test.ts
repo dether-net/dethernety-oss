@@ -3,11 +3,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+import { defineComponent, h, nextTick, onMounted, ref } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import {
   m, example, LEVEL, MODE, link, node, deferred, dialogStubs, rich,
   RICH_CONTRIBUTIONS, RICH_STATE, RICH_REASON, RICH_REASON_CODE,
-  input, choose, type, button, datePlugin,
+  input, choose, type, button, datePlugin, field, HiddenFirstFieldStub,
 } from '@/components/DataFlow/__tests__/linkValuesHarness'
 
 /**
@@ -108,8 +109,12 @@ const pick = async (w: VueWrapper, id: string) => {
   await itemOf(w, id).trigger('click')
   await flushPromises()
 }
+/** Saves, through the list of changes that a save of more than one item shows first. */
 const save = async (w: VueWrapper) => {
   await w.find('.lv-save').trigger('click')
+  await flushPromises()
+  if (!w.find('.lvr-save').exists()) return
+  await w.find('.lvr-save').trigger('click')
   await flushPromises()
 }
 const closeX = async (w: VueWrapper) => {
@@ -265,6 +270,107 @@ describe('opening', () => {
   it('from the maximise, puts focus on the selected item of the list', async () => {
     await mountDialog([], { opener: 'expand' })
     expect(document.activeElement).toBe(itemOf(wrapper!, 'd1').element)
+  })
+
+  it('asked for a question, puts focus in it, however it was opened; in the first one when it is not asked here', async () => {
+    const w = await mountDialog([], { opener: 'expand', initialItemId: 'd2', initialKey: MODE })
+    expect(itemOf(w, 'd2').attributes('aria-current')).toBe('true')
+    expect(document.activeElement).toBe(input(w, MODE).element)
+    w.unmount()
+    wrapper = null
+    await mountDialog([], { opener: 'expand', initialItemId: 'd2', initialKey: 'dtx_other_key' })
+    expect(document.activeElement).toBe(input(wrapper!, LEVEL).element)
+  })
+
+  it('asked for a question, puts focus in it when the dialog shows its content late, with focus outside it before', async () => {
+    // As Vuetify's dialog: its content comes after the mount, then afterEnter, and then it focuses its own container
+    // unless focus is already inside it.
+    const LateDialog = defineComponent({
+      name: 'VDialog',
+      props: { modelValue: { type: Boolean, default: false } },
+      emits: ['afterEnter', 'update:modelValue'],
+      setup (props, { slots, emit }) {
+        const shown = ref(false)
+        const container = ref<HTMLElement | null>(null)
+        onMounted(() => setTimeout(async () => {
+          shown.value = true
+          await nextTick()
+          emit('afterEnter')
+          if (container.value && !container.value.contains(document.activeElement)) container.value.focus()
+        }, 0))
+        return () => props.modelValue && shown.value
+          ? h('div', { class: 'stub-dialog', role: 'dialog', tabindex: -1, ref: container }, slots.default?.())
+          : null
+      },
+    })
+    const opener = document.createElement('button')
+    document.body.append(opener)
+    opener.focus()
+    server = []
+    await store.ensure('M1')
+    await flushPromises()
+    wrapper = mount(LinkValuesDialog, {
+      props: { holder: flow.nodes.find(n => n.id === 'P1'), opener: 'expand', initialItemId: 'd2', initialKey: MODE } as any,
+      global: { components: { ...dialogStubs, VDialog: LateDialog }, plugins: [datePlugin] },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    await new Promise(resolve => setTimeout(resolve, 10))
+    await flushPromises()
+    opener.remove()
+    expect(document.activeElement).toBe(input(wrapper, MODE).element)
+  })
+
+  it('asked for a question, puts focus in it once the values are read, after the dialog focused its own container', async () => {
+    // As Vuetify's: the content in an overlay container, focused by the dialog after afterEnter.
+    const OwnOverlay = defineComponent({
+      name: 'VDialog',
+      props: { modelValue: { type: Boolean, default: false } },
+      emits: ['afterEnter', 'update:modelValue'],
+      setup (props, { slots, emit }) {
+        const container = ref<HTMLElement | null>(null)
+        onMounted(() => setTimeout(async () => {
+          await nextTick()
+          emit('afterEnter')
+          if (container.value && !container.value.contains(document.activeElement)) container.value.focus()
+        }, 0))
+        return () => props.modelValue
+          ? h('div', { class: 'v-overlay-container' }, [
+            h('div', { class: 'v-overlay__content', role: 'dialog', tabindex: -1, ref: container }, slots.default?.()),
+          ])
+          : null
+      },
+    })
+    const values = deferred<unknown[]>()
+    m.getLinkValues.mockReturnValueOnce(values.promise)
+    void store.ensure('M1')
+    await flushPromises()
+    wrapper = mount(LinkValuesDialog, {
+      props: { holder: flow.nodes.find(n => n.id === 'P1'), opener: 'expand', initialItemId: 'd2', initialKey: MODE } as any,
+      global: { components: { ...dialogStubs, VDialog: OwnOverlay }, plugins: [datePlugin] },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    await new Promise(resolve => setTimeout(resolve, 10))
+    await flushPromises()
+    expect(document.activeElement?.classList.contains('v-overlay__content')).toBe(true)
+    values.resolve([])
+    await flushPromises()
+    expect(document.activeElement).toBe(input(wrapper, MODE).element)
+  })
+
+  it('asked for a question, puts focus in its own input, not in the hidden one a chosen value adds before it', async () => {
+    server = [link('P1', 'd2', { [MODE]: 'on' })]
+    await store.ensure('M1')
+    await flushPromises()
+    wrapper = mount(LinkValuesDialog, {
+      props: { holder: flow.nodes.find(n => n.id === 'P1'), opener: 'expand', initialItemId: 'd2', initialKey: MODE } as any,
+      global: { components: { ...dialogStubs, VTextField: HiddenFirstFieldStub }, plugins: [datePlugin] },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    expect(field(wrapper, MODE).find('input[type="hidden"]').exists()).toBe(true)
+    expect(document.activeElement).toBe(field(wrapper, MODE).find('input.stub-visible').element)
   })
 
   it('is named by its title', async () => {
@@ -847,6 +953,47 @@ describe('closing', () => {
     expect(w.text()).not.toContain('Unsaved changes to holding details')
     expect(document.activeElement).toBe(input(w, LEVEL).element)
     expect(w.emitted('close')).toBeUndefined()
+  })
+
+  describe('a flow’s name', () => {
+    const follow = async () => {
+      flow.$patch({ edges: [{ id: 'F1', source: 'P1', target: 'P3', label: 'Query', data: { dataItems: ['d1'] } }] as any })
+      const w = await mountDialog([])
+      return { w, click: async () => { await w.find('.ifl-open').trigger('click'); await flushPromises() } }
+    }
+
+    it('is told to the owner, which closes the dialog', async () => {
+      const { w, click } = await follow()
+      await click()
+      await click()
+      expect(w.emitted('open-flow')).toEqual([['F1']])
+      expect(w.emitted('close')).toBeUndefined()
+      expect(w.emitted('leave')).toBeUndefined()
+    })
+
+    it('asks first while dirty; after Keep editing a plain close no longer follows it', async () => {
+      const { w, click } = await follow()
+      await type(w, LEVEL, 'high')
+      await click()
+      expect(w.emitted('open-flow')).toBeUndefined()
+      await button(w, 'Keep Editing')!.trigger('click')
+      await flushPromises()
+      await closeX(w)
+      await button(w, 'Discard')!.trigger('click')
+      await flushPromises()
+      expect(w.emitted('open-flow')).toBeUndefined()
+      expect(w.emitted('close')).toHaveLength(1)
+    })
+
+    it('is followed after a save that wrote everything', async () => {
+      const { w, click } = await follow()
+      await type(w, LEVEL, 'high')
+      await click()
+      await button(w, 'Save & Close')!.trigger('click')
+      await flushPromises()
+      expect(m.setLinkValues).toHaveBeenCalledTimes(1)
+      expect(w.emitted('open-flow')).toEqual([['F1']])
+    })
   })
 
   it('closes on Discard', async () => {

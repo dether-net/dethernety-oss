@@ -72,6 +72,8 @@ export interface SimModel {
   /** Exposure signatures (`id|kind|stale`) and ledger tuples, per element id. */
   exposureSigs?: Record<string, string[]>;
   exposureScores?: Record<string, unknown[][]>;
+  /** Held-finding signatures (`exposureId|dataId`) per element id, as the fingerprint's read builds them. */
+  heldSigs?: Record<string, string[]>;
   findings?: Record<string, unknown[][]>;
   /** Supporting-control tuples, per element id. */
   controls?: Record<string, unknown[][]>;
@@ -202,7 +204,7 @@ export function answer(m: SimModel, cypher: string, params: Record<string, unkno
         ...data.map((d) => [d.id, d.name, 'Data'] as [unknown, unknown, string]),
         ...m.flows.filter((f) => inList(params, 'flowIds').has(f.id)).map((f) => [f.id, f.name, 'DataFlow'] as [unknown, unknown, string]),
       ];
-      if (name === 'elementSigs') return els.map(([id]) => ({ id, exposureSigs: m.exposureSigs?.[id as string] ?? [], exposureScores: m.exposureScores?.[id as string] ?? [], handled: handled(id) }));
+      if (name === 'elementSigs') return els.map(([id]) => ({ id, exposureSigs: m.exposureSigs?.[id as string] ?? [], exposureScores: m.exposureScores?.[id as string] ?? [], handled: handled(id), heldSigs: m.heldSigs?.[id as string] ?? [] }));
       if (name === 'ledgerControls') return els.map(([id, , type]) => ({ id, type, ctrls: m.controls?.[id as string] ?? [] }));
       return els.map(([id, elName, type]) => ({ id, name: elName ?? null, type, exs: m.findings?.[id as string] ?? [] }));
     }

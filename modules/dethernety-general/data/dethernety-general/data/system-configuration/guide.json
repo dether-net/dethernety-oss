@@ -285,69 +285,6 @@
     ]
   },
   {
-    "option_name": "encrypted_at_rest",
-    "option_description": "Whether secrets and sensitive config are encrypted at rest (AES-256-GCM minimum) with envelope encryption and keys stored separately from the data they protect.",
-    "security_impact": "Protective property; its absence (false) is an OR-trigger for \"Config and secrets unencrypted at rest or in transit\" — plaintext secrets at rest or keys co-located with data expose credentials directly.",
-    "how_to_obtain": [
-      {
-        "type": "command",
-        "instruction": "Confirm the secret store encrypts with a managed CMK / Vault seal backend.",
-        "command": "aws secretsmanager describe-secret --secret-id <id> --query KmsKeyId   # confirm CMK encryption; Vault: confirm seal/transit backend",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "A KMS key id present / Vault seal configured (secure). No encryption / default plaintext storage (insecure).",
-        "source": "OWASP Cryptographic Storage Cheat Sheet"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
-    ]
-  },
-  {
-    "option_name": "tls_only_transport",
-    "option_description": "Whether all retrieval of secrets and config from their store is over TLS, with no plaintext (HTTP) transport of credentials.",
-    "security_impact": "Protective property; its absence (false) is an OR-trigger for \"Config and secrets unencrypted at rest or in transit\" — any http:// secret-store endpoint exposes credentials on the wire.",
-    "how_to_obtain": [
-      {
-        "type": "network_test",
-        "instruction": "Confirm a valid TLS handshake to the secret-store endpoint and that clients use https only.",
-        "command": "openssl s_client -connect <secret-store-host>:443 </dev/null   # confirm TLS; verify clients use https:// endpoints only",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Valid TLS handshake; clients configured with https endpoints (secure). Any http:// secret-store endpoint (insecure).",
-        "source": "OWASP Key Management Cheat Sheet"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
-    ]
-  },
-  {
-    "option_name": "iac_state_secrets_encrypted",
-    "option_description": "Whether IaC state (e.g. Terraform state), which can contain plaintext secrets, is stored in an encrypted, access-controlled backend and not committed to VCS.",
-    "security_impact": "Protective property bridging two exposures; its absence (false) is an OR-trigger for \"Config and secrets unencrypted at rest or in transit\" and relates to \"Publicly exposed config / IaC and embedded secrets\" — unencrypted or VCS-committed state leaks the plaintext secrets it holds (ATT&CK T1552.001).",
-    "how_to_obtain": [
-      {
-        "type": "command",
-        "instruction": "Confirm state is not tracked in VCS and the backend is encrypted + access-controlled.",
-        "command": "git ls-files | grep -E 'terraform\\.tfstate'   # confirm state not tracked; verify backend encryption/access on the bucket",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "No state file tracked in VCS; backend encrypted + access-controlled (secure). State committed / unencrypted (insecure).",
-        "source": "OWASP Infrastructure as Code Security Cheat Sheet"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
-    ]
-  },
-  {
     "option_name": "hardened_baseline_documented",
     "option_description": "Whether a current, documented, version-controlled baseline configuration exists reflecting the most restrictive mode consistent with operations (NIST CM-2/CM-6).",
     "security_impact": "Protective property; its absence (false) is an OR-trigger for \"Insecure default settings shipped to production\" — with no defined baseline there is nothing to harden against and configuration is ad-hoc (OWASP A05).",
@@ -708,6 +645,22 @@
     "typical_values": [
       true,
       false
+    ]
+  },
+  {
+    "option_name": "holding.general.encryption_at_rest",
+    "option_description": "Configuration often has copies outside its main store: an infrastructure state file (Terraform state, for one) holds the secrets of what it deployed, in plain text unless its backend encrypts it.",
+    "how_to_obtain": [
+      {
+        "type": "what_counts",
+        "instruction": "The backend of an infrastructure state file is a holder of this item: link it, and answer for the copy it keeps."
+      },
+      {
+        "type": "command",
+        "instruction": "A state file committed to a repository is a copy at the repository, with no encryption: link the repository too.",
+        "command": "git ls-files | grep -E 'terraform\\.tfstate'",
+        "expected_output": "No state file tracked in version control."
+      }
     ]
   }
 ]

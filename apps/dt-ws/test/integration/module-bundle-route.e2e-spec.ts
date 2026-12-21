@@ -87,10 +87,14 @@ async function startApp(
       ModuleRegistryService,
       { provide: ConfigService, useValue: stubConfig(oidcJwksUri) },
       { provide: 'NEO4J_DRIVER', useValue: { session: jest.fn() } },
-      // app.init() runs the registry's onModuleInit, which calls both.
+      // app.init() runs the registry's onModuleInit, which calls these three.
       {
         provide: ModuleManagementService,
-        useValue: { updateAllModules: jest.fn(), enableCatchUp: jest.fn() },
+        useValue: {
+          setJudgedFieldsSource: jest.fn(),
+          updateAllModules: jest.fn(),
+          enableCatchUp: jest.fn(),
+        },
       },
       { provide: DatabaseService, useValue: {} },
       { provide: TemplateCacheService, useValue: { clear: jest.fn() } },

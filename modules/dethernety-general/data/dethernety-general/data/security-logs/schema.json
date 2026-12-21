@@ -85,18 +85,6 @@
         "title": "Log Flood Overflow Protection",
         "description": "Pipeline resists adversary log-flooding forcing rotation/overwrite (rate limits/quotas, headroom, overflow alerting); fires is_false."
       },
-      "tls_only_transport": {
-        "type": "boolean",
-        "title": "TLS-Only Transport",
-        "description": "Log records forwarded exclusively over encrypted+authenticated transport (syslog-over-TLS), never cleartext; fires is_false. OWASP Logging.",
-        "default": false
-      },
-      "encrypted_at_rest": {
-        "type": "boolean",
-        "title": "Encrypted At Rest",
-        "description": "Log store + archives encrypted at rest with strong managed-key crypto; fires is_false (plaintext store readable). NIST 800-92; AU-9(3).",
-        "default": false
-      },
       "pii_excluded_from_logs": {
         "type": "boolean",
         "title": "PII Excluded From Logs",
@@ -136,8 +124,6 @@
       "log_retention_days",
       "log_storage_sized_for_retention",
       "log_flood_overflow_protection",
-      "tls_only_transport",
-      "encrypted_at_rest",
       "pii_excluded_from_logs",
       "secrets_masked_in_logs",
       "logging_failure_alerting_enabled",
@@ -170,25 +156,6 @@
               {
                 "type": "Control",
                 "scope": "#/properties/log_access_monitored"
-              }
-            ]
-          }
-        ]
-      },
-      {
-        "type": "Category",
-        "label": "Encryption & Data Protection",
-        "elements": [
-          {
-            "type": "HorizontalLayout",
-            "elements": [
-              {
-                "type": "Control",
-                "scope": "#/properties/encrypted_at_rest"
-              },
-              {
-                "type": "Control",
-                "scope": "#/properties/tls_only_transport"
               }
             ]
           }

@@ -30,6 +30,12 @@ export interface ModuleOperationOptions {
    * reinstall every module unconditionally (incident-recovery escape hatch).
    */
   force?: boolean;
+  /**
+   * The module files (`<directory>/<file>`, or a directory) on disk that failed to load at this start. When there is
+   * one, updateAllModules deletes no Module node, since a module missing from the set may only have failed this time,
+   * and its warning names them.
+   */
+  modulesNotLoaded?: readonly string[];
 }
 
 export interface ModuleStatistics {

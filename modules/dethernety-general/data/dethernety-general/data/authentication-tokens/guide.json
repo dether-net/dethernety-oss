@@ -220,16 +220,6 @@
     ]
   },
   {
-    "attribute_name": "tls_only_transport",
-    "option_name": "Token transmitted exclusively over TLS",
-    "how_to_obtain": [
-      "HSTS check: `curl -sI https://app.example.com | grep -i strict-transport-security` — `max-age` should be ≥ 31536000 with `includeSubDomains` (and ideally `preload`). Per OWASP Secure Headers Project this prevents protocol downgrade.",
-      "Cleartext probe: `curl -v http://app.example.com/api/me -H 'Authorization: Bearer <token>'` — the server MUST 301/308 to https BEFORE any token-bearing endpoint accepts the request, AND the cookie/header must not be acknowledged on the plaintext leg. Failure fires exposure \"Token leakage via URL, Referer, or telemetry sinks\".",
-      "Issuer + revocation endpoints: `curl -v http://idp.example.com/.well-known/openid-configuration` — the discovery doc, /token, /revocation, /introspection MUST all be https-only on every leg of the token lifecycle (RFC 9700 §3.1).",
-      "Network capture in a staging environment: tcpdump / Wireshark on the egress interface during a login + API call; observe no plaintext token bytes. Mixed-mode (HTTPS with an HTTP redirect chain) counts as cleartext for this attestation."
-    ]
-  },
-  {
     "attribute_name": "transmitted_in_url_or_query",
     "option_name": "Token appears in URL path / query / fragment",
     "how_to_obtain": [

@@ -1,155 +1,5 @@
 [
   {
-    "option_name": "min_tls_version",
-    "option_description": "Lowest TLS/SSL protocol version the proxy will negotiate when terminating client connections (the nginx ssl_protocols floor on the client-facing listener).",
-    "security_impact": "One of the OR-triggers of \"Weak TLS termination\" — fires when the negotiated floor is a legacy version (SSLv3/TLSv1.0/TLSv1.1), enabling downgrade and BEAST/POODLE-class attacks (MITRE T1040).",
-    "how_to_obtain": [
-      {
-        "type": "config_file",
-        "instruction": "Read the nginx ssl_protocols directive on the client-facing listener and record the lowest protocol version still offered.",
-        "command": "grep -R 'ssl_protocols' /etc/nginx/",
-        "file_path": "/etc/nginx/nginx.conf",
-        "navigation": null,
-        "expected_output": "ssl_protocols TLSv1.2 TLSv1.3; (secure floor) — any SSLv3/TLSv1/TLSv1.1 present is a legacy floor; default since nginx 1.23.4 is TLSv1.2 TLSv1.3",
-        "source": "nginx ngx_http_ssl_module — TLS termination directives"
-      },
-      {
-        "type": "network_test",
-        "instruction": "Enumerate the protocol versions the live listener actually negotiates to confirm the floor on the wire.",
-        "command": "nmap --script ssl-enum-ciphers -p 443 <proxy-host>",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Only TLSv1.2 and TLSv1.3 sections present; no TLSv1.0/1.1/SSLv3 sections — the lowest section is the effective floor",
-        "source": "Nmap ssl-enum-ciphers NSE script"
-      }
-    ],
-    "value_type": "enum",
-    "typical_values": [
-      "TLSv1.2",
-      "TLSv1.3"
-    ]
-  },
-  {
-    "option_name": "weak_tls_versions_enabled",
-    "option_description": "Interpreted assessment of the full nginx ssl_protocols set: true when it still includes any of SSLv3/TLSv1.0/TLSv1.1 (the hardened config lists only 'TLSv1.2 TLSv1.3').",
-    "security_impact": "One of the OR-triggers of \"Weak TLS termination\" — fires (true) when any of SSLv3/TLSv1.0/TLSv1.1 remains enabled, the downgrade/SSL-strip precondition (MITRE T1040).",
-    "how_to_obtain": [
-      {
-        "type": "config_file",
-        "instruction": "Read the complete ssl_protocols set and interpret it — true if any of SSLv3/TLSv1.0/TLSv1.1 remains.",
-        "command": "grep -R 'ssl_protocols' /etc/nginx/",
-        "file_path": "/etc/nginx/nginx.conf",
-        "navigation": null,
-        "expected_output": "ssl_protocols TLSv1.2 TLSv1.3; (so weak_tls_versions_enabled=false) — a list including SSLv3/TLSv1/TLSv1.1 sets it true",
-        "source": "nginx ngx_http_ssl_module — TLS termination directives"
-      },
-      {
-        "type": "network_test",
-        "instruction": "Probe the live listener for any legacy protocol section to confirm whether weak versions actually negotiate.",
-        "command": "nmap --script ssl-enum-ciphers -p 443 <proxy-host>",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "No TLSv1.0/1.1/SSLv3 sections (false); presence of any legacy section means true",
-        "source": "Nmap ssl-enum-ciphers NSE script"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      "false",
-      "true"
-    ]
-  },
-  {
-    "option_name": "strong_cipher_suite_enforced",
-    "option_description": "Interpreted assessment of nginx ssl_ciphers: true when the offered list aligns with Mozilla intermediate/modern and excludes NULL/MD5/RC4/3DES/EXPORT/anonymous (aNULL) suites.",
-    "security_impact": "One of the OR-triggers of \"Weak TLS termination\" — fires when strong ciphers are NOT enforced (is_false), permitting RC4/3DES/export/anonymous suites (MITRE T1040).",
-    "how_to_obtain": [
-      {
-        "type": "config_file",
-        "instruction": "Read the nginx ssl_ciphers directive and interpret it against Mozilla intermediate/modern — note '!' exclusions mean the named weak suites are removed, not offered.",
-        "command": "grep -R 'ssl_ciphers' /etc/nginx/",
-        "file_path": "/etc/nginx/nginx.conf",
-        "navigation": null,
-        "expected_output": "An intermediate/modern cipher list with !aNULL:!MD5:!RC4 (true); default is HIGH:!aNULL:!MD5",
-        "source": "nginx ngx_http_ssl_module — TLS termination directives"
-      },
-      {
-        "type": "network_test",
-        "instruction": "Scan the live endpoint for weak/CBC/RC4/3DES cipher findings to confirm the enforced suite set.",
-        "command": "testssl.sh --severity HIGH https://<proxy-host>",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "No weak/CBC/RC4/3DES findings flagged HIGH; matches Mozilla intermediate baseline (true)",
-        "source": "Mozilla Server Side TLS — Recommended Configurations"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      "true",
-      "false"
-    ]
-  },
-  {
-    "option_name": "hsts_enabled",
-    "option_description": "Whether the proxy emits an HTTP Strict-Transport-Security response header with a long max-age (nginx 'add_header Strict-Transport-Security ... always'), forcing clients onto HTTPS per RFC 6797.",
-    "security_impact": "One of the OR-triggers of \"Weak TLS termination\" — fires when HSTS is absent (is_false), leaving clients exposed to SSL-strip/downgrade (MITRE T1040).",
-    "how_to_obtain": [
-      {
-        "type": "config_file",
-        "instruction": "Look for an add_header Strict-Transport-Security directive with a long max-age and the 'always' flag on fronted responses.",
-        "command": "grep -R 'Strict-Transport-Security' /etc/nginx/",
-        "file_path": "/etc/nginx/nginx.conf",
-        "navigation": null,
-        "expected_output": "add_header Strict-Transport-Security \"max-age=63072000; includeSubDomains\" always;",
-        "source": "nginx ngx_http_headers_module — add_header for security headers"
-      },
-      {
-        "type": "command",
-        "instruction": "Confirm the header is actually present on a live response.",
-        "command": "curl -sI https://<proxy-host> | grep -i strict-transport-security",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Strict-Transport-Security: max-age=... present (true) or absent (false)",
-        "source": "RFC 6797 HTTP Strict Transport Security (HSTS)"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      "true",
-      "false"
-    ]
-  },
-  {
-    "option_name": "server_certificate_validated",
-    "option_description": "Whether the proxy presents a currently-valid (not expired, correctly-chained, hostname-matching) server certificate on the client-facing TLS leg, with OCSP stapling enabling revocation checking.",
-    "security_impact": "One of the OR-triggers of \"Weak TLS termination\" — fires when the served certificate is invalid/expired or revocation cannot be checked (is_false).",
-    "how_to_obtain": [
-      {
-        "type": "config_file",
-        "instruction": "Confirm OCSP stapling is configured (ssl_stapling/ssl_stapling_verify on with a resolver) alongside the certificate directives.",
-        "command": "grep -R 'ssl_stapling' /etc/nginx/",
-        "file_path": "/etc/nginx/nginx.conf",
-        "navigation": null,
-        "expected_output": "ssl_stapling on; ssl_stapling_verify on; with a resolver configured — default for both is off",
-        "source": "nginx ngx_http_ssl_module — TLS termination directives"
-      },
-      {
-        "type": "command",
-        "instruction": "Inspect the served certificate chain (expiry, chain, hostname match) and confirm a stapled OCSP response is returned on the live connection.",
-        "command": "openssl s_client -connect <proxy-host>:443 -status </dev/null 2>/dev/null | grep -A2 'OCSP Response Status'",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "OCSP Response Status: successful (stapling active); cert chain validates with matching hostname and future expiry",
-        "source": "Mozilla Server Side TLS — Recommended Configurations"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      "true",
-      "false"
-    ]
-  },
-  {
     "option_name": "waf_blocking_mode_enabled",
     "option_description": "True only when ModSecurity SecRuleEngine is 'On' so the WAF executes disruptive/blocking actions; false for 'DetectionOnly' (logs but never blocks — fail-open) or 'Off' (engine disabled).",
     "security_impact": "One of the OR-triggers of \"WAF disabled / detection-only / fail-open\" — fires when SecRuleEngine is not 'On' (is_false), letting attacks reach fronted apps unblocked (MITRE T1190).",
@@ -390,39 +240,9 @@
     ]
   },
   {
-    "option_name": "upstream_tls_verification_enabled",
-    "option_description": "Whether the proxy validates the upstream (backend) HTTPS server certificate on the proxy-to-backend leg (nginx proxy_ssl_verify on, with proxy_ssl_trusted_certificate at the backend CA bundle and proxy_ssl_name set).",
-    "security_impact": "One of the OR-triggers of \"Unverified upstream trust & SSRF\" — fires when verification is absent (is_false), leaving the proxy-to-backend leg unauthenticated and MITM-able (MITRE T1090).",
-    "how_to_obtain": [
-      {
-        "type": "config_file",
-        "instruction": "Read proxy_ssl_verify / proxy_ssl_trusted_certificate / proxy_ssl_name and interpret whether upstream cert validation is on.",
-        "command": "grep -RE 'proxy_ssl_verify|proxy_ssl_trusted_certificate|proxy_ssl_name' /etc/nginx/",
-        "file_path": "/etc/nginx/nginx.conf",
-        "navigation": null,
-        "expected_output": "proxy_ssl_verify on; proxy_ssl_trusted_certificate <ca>; (true) — default is off, no upstream cert validation (false)",
-        "source": "nginx ngx_http_proxy_module — upstream TLS verification"
-      },
-      {
-        "type": "config_file",
-        "instruction": "Confirm the proxy-to-upstream protocol floor is not downgrading the backend leg.",
-        "command": "grep -R 'proxy_ssl_protocols' /etc/nginx/",
-        "file_path": "/etc/nginx/nginx.conf",
-        "navigation": null,
-        "expected_output": "proxy_ssl_protocols TLSv1.2 TLSv1.3; or absent (default TLSv1.2 TLSv1.3, secure)",
-        "source": "nginx ngx_http_proxy_module — upstream TLS verification"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      "true",
-      "false"
-    ]
-  },
-  {
     "option_name": "backend_only_reachable_via_proxy",
     "option_description": "Whether the backend application servers are reachable ONLY through the reverse proxy / WAF (segmentation / firewall / security-group rules make the proxy the sole ingress path).",
-    "security_impact": "One of the OR-triggers of \"Unverified upstream trust & SSRF\" — fires (is_false) when backends are directly internet-reachable, letting clients bypass WAF inspection and TLS/access policy (MITRE T1090).",
+    "security_impact": "One of the OR-triggers of \"Backend reachable around the proxy & SSRF\" — fires (is_false) when backends are directly internet-reachable, letting clients bypass WAF inspection and TLS/access policy (MITRE T1090).",
     "how_to_obtain": [
       {
         "type": "network_test",
@@ -452,7 +272,7 @@
   {
     "option_name": "ssrf_protection_on_proxied_requests",
     "option_description": "Whether the proxy constrains where proxied/redirected requests may go (proxy_pass bound to fixed trusted upstreams, no open-forwarding, redirect/Location handling validated, internal address ranges blocked) so it cannot be coerced into reaching internal endpoints.",
-    "security_impact": "One of the OR-triggers of \"Unverified upstream trust & SSRF\" — fires (is_false) when permissive/attacker-influenced proxying enables SSRF to internal services the proxy is meant to gate (MITRE T1090).",
+    "security_impact": "One of the OR-triggers of \"Backend reachable around the proxy & SSRF\" — fires (is_false) when permissive/attacker-influenced proxying enables SSRF to internal services the proxy is meant to gate (MITRE T1090).",
     "how_to_obtain": [
       {
         "type": "config_file",
@@ -872,7 +692,7 @@
   {
     "option_name": "edge_management_interfaces_not_internet_reachable",
     "option_description": "True when the appliance's administrative/configuration interfaces (admin/config UI and any out-of-band management listener) are confined to a management network or VPN and not reachable from the public internet.",
-    "security_impact": "An OR-trigger of both \"Exposed admin/status surface & excess privilege\" and \"Unverified upstream trust & SSRF\" — fires (is_false) when the proxy admin/config interface is internet-exposed (MITRE T1190).",
+    "security_impact": "An OR-trigger of \"Exposed admin/status surface & excess privilege\" — fires (is_false) when the proxy admin/config interface is internet-exposed (MITRE T1190).",
     "how_to_obtain": [
       {
         "type": "network_test",

@@ -42,18 +42,35 @@ describe('Cypher aggregation keys — the ledger statements', () => {
   const { ledger, ledgerControls } = REPORT_READS;
 
   it('collects the findings and the controls in two reads, each in one WITH keyed by the element alone', () => {
-    for (const [text, column, other] of [[ledger, 'exs', 'ctrl'], [ledgerControls, 'ctrls', 'ex']] as const) {
+    for (const [text, column, other, matches] of [[ledger, 'exs', 'ctrl', 2], [ledgerControls, 'ctrls', 'ex', 1]] as const) {
       const branches = text.split('UNION ALL');
       expect(branches).toHaveLength(4);
       for (const branch of branches) {
         const columns = cypherProjections(branch).map((p) => p.columns);
         expect(columns).toContainEqual(['el', expect.stringContaining(` AS ${column}`)]);
-        // one OPTIONAL MATCH per read: exposures are never multiplied by controls before the DISTINCT
-        expect(branch.match(/OPTIONAL MATCH/g)).toHaveLength(1);
+        // exposures are never multiplied by controls before the DISTINCT: the controls read has one OPTIONAL MATCH, and
+        // the findings read two, the exposures and then the data items a held one is about, grouped per finding first
+        expect(branch.match(/OPTIONAL MATCH/g)).toHaveLength(matches);
         expect(branch).not.toMatch(new RegExp(`\\(${other}:`));
       }
       expect(aggregationKeyViolations(text)).toEqual([]);
     }
+  });
+
+  it('reads each finding’s held mark and the data items it is about, one row per finding before the element’s collect', () => {
+    for (const branch of ledger.split('UNION ALL')) {
+      expect(branch).toContain('OPTIONAL MATCH (ex)-[:AFFECTS_DATA]->(ad:Data)');
+      const columns = cypherProjections(branch).map((p) => p.columns);
+      expect(columns).toContainEqual(['el', 'ex', 'collect(DISTINCT ad.id) AS aboutIds']);
+      expect(branch).toMatch(/ex\.dispositionStale,\s*ex\.heldData,\s*aboutIds\] END\) AS exs/);
+    }
+    for (const branch of REPORT_READS.elementSigs.split('UNION ALL')) {
+      expect(branch).toContain('OPTIONAL MATCH (ex)-[:AFFECTS_DATA]->(ad:Data)');
+      // only the items the element handles: the ones the report names
+      expect(branch).toMatch(/CASE WHEN ex\.heldData = true AND ad\.id IN handled THEN ex\.id \+ '\|' \+ ad\.id END\) AS heldSigs/);
+      expect(branch).toMatch(/RETURN el\.id AS id, exposureSigs, exposureScores, handled, heldSigs/);
+    }
+    expect(aggregationKeyViolations(REPORT_READS.elementSigs)).toEqual([]);
   });
 
   it('builds no map in the query and walks no variable-length path: the tuples are indexed in TS', () => {

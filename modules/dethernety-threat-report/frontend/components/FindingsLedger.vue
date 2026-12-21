@@ -179,6 +179,7 @@
             <td class="trd-c-name">
               <button type="button" class="trd-finding-name" @click="openDetail(f, g)" :title="`Open ${f.name} detail`">{{ f.name }}</button>
               <span v-if="chipFor(f)" class="trd-confirmed" :title="chipFor(f).title">{{ chipFor(f).text }}</span>
+              <div v-if="f.aboutText" class="trd-finding-about">{{ f.aboutText }}</div>
               <TechniqueChips
                 v-if="techsFor(f.id).length"
                 class="trd-tech-inline"
@@ -217,6 +218,7 @@
               <td class="trd-c-score">{{ f.score == null ? '—' : f.score }}</td>
               <td class="trd-c-name">
                 <button type="button" class="trd-finding-name" @click="openDetail(f, g)" :title="`Open ${f.name} detail`">{{ f.name }}</button>
+                <div v-if="f.aboutText" class="trd-finding-about">{{ f.aboutText }}</div>
                 <TechniqueChips
                   v-if="techsFor(f.id).length"
                   class="trd-tech-inline"
@@ -603,6 +605,7 @@
   /* ATT&CK chips sit just under the finding name, inset slightly to read as a
      sub-line of the same cell. */
   .trd-tech-inline { margin-top: 0.2rem; }
+  .trd-finding-about { font-size: 0.74rem; opacity: 0.75; margin-top: 0.1rem; }
   .trd-c-prov { width: 5rem; font-size: 0.72rem; opacity: 0.7; }
   .trd-c-act { width: 5rem; text-align: right; }
   /* The Finding column takes the remaining width (table-layout:fixed); long names

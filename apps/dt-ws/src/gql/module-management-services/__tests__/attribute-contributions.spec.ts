@@ -109,6 +109,9 @@ describe('validateContributions', () => {
     ['a cycle', (a) => (a.contributions[0].properties.dtx_example_kex = cycle()), /plain JSON/],
     ['nesting past 32 levels', (a) => (a.contributions[0].properties.dtx_example_kex = nested(40)), /plain JSON/],
     ['an invalid prefix', (a) => (a.prefix = 'Example'), /prefix/],
+    // A prefix names an object property and a Rego reference: the Object prototype's and Rego's keywords are refused.
+    ['the prefix constructor', (a) => (a.prefix = 'constructor'), /prefix "constructor" is reserved/],
+    ['a Rego keyword as the prefix', (a) => (a.prefix = 'contains'), /prefix "contains" is reserved/],
     ['a missing prefix', (a) => delete a.prefix, /prefix/],
     ['no contributions', (a) => (a.contributions = []), /contributions/],
     ['contributions that are not a list', (a) => (a.contributions = { x: 1 }), /contributions/],
@@ -494,6 +497,15 @@ describe('validateContributions: link contributions', () => {
       expect(linkReason(c)).toBeNull();
     });
 
+    it('an incompleteWhen entry with no missing key, beside one that names it, served back equal', () => {
+      const c = link();
+      c.incompleteWhen.push({ key: LEVEL, equals: ['weak'], note: 'Weak is not settled.' });
+      expect(linkReason(c)).toBeNull();
+      const out = run(['mod-a', linkOnly('example', c)]);
+      expect(out.accepted[0].linkContributions![0].incompleteWhen).toEqual(c.incompleteWhen);
+      expect(out.accepted[0].linkContributions![0].incompleteWhen![1]).not.toHaveProperty('missing');
+    });
+
     it('a label and a value title with emoji and their variation selectors', () => {
       const c = link();
       c.label = `Example ${String.fromCodePoint(0x1f6e1, 0xfe0f)}`;
@@ -520,6 +532,34 @@ describe('validateContributions: link contributions', () => {
         expect(withContributedContent('template', template, classType, withLinks)).toBe(withContributedContent('template', template, classType, plain));
         expect(withContributedContent('guide', '[]', classType, withLinks)).toBe(withContributedContent('guide', '[]', classType, plain));
       }
+    });
+
+    it('judged enum keys with their no-finding values, served back equal', () => {
+      const c = link();
+      c.judged = [LEVEL, CODE];
+      // The no-finding answers are the strongest end of the key's order.
+      c.weakestFirst[LEVEL] = ['weak', 'strong', 'none', 'skip'];
+      c.noFinding = { [LEVEL]: ['skip', 'none'] };
+      expect(linkReason(c)).toBeNull();
+      const out = run(['mod-a', linkOnly('example', c)]);
+      expect(out.accepted[0].linkContributions![0]).toEqual(c);
+    });
+
+    it('a value named unrecorded on a key that is not judged', () => {
+      const c = link();
+      c.properties[CODE].oneOf[2].const = 'unrecorded';
+      c.weakestFirst[CODE] = ['unrecorded', 'first', 'second'];
+      c.suggestions[REASON].otherCode = 'unrecorded';
+      c.judged = [LEVEL];
+      expect(linkReason(c)).toBeNull();
+    });
+
+    it('several rules that name one key, and judged names with digits and underscores', () => {
+      const c = link();
+      c.showWhen[CODE] = { key: LEVEL, equals: ['skip'] };
+      c.showWhen[COUNT] = { key: LEVEL, equals: ['weak', 'strong'] };
+      c.judged = [LEVEL, CODE];
+      expect(linkReason(c)).toBeNull();
     });
   });
 
@@ -593,10 +633,105 @@ describe('validateContributions: link contributions', () => {
       ['an incompleteWhen entry with an unknown member', (c) => (c.incompleteWhen[0].extra = 1), /incompleteWhen entry 0 must be exactly/],
       ['an incompleteWhen value outside the enum', (c) => (c.incompleteWhen[0].equals = ['nope']), /incompleteWhen entry 0 must name an enum key/],
       ['an incompleteWhen missing key outside', (c) => (c.incompleteWhen[0].missing = 'dtx_example_gone'), /names a missing key outside/],
+      ['an incompleteWhen missing key that is not a string', (c) => (c.incompleteWhen[0].missing = 5), /incompleteWhen entry 0 must be exactly/],
+      ['an incompleteWhen missing key that is null', (c) => (c.incompleteWhen[0].missing = null), /incompleteWhen entry 0 must be exactly/],
+      [
+        'an incompleteWhen entry with no missing key and a note with a newline',
+        (c) => (c.incompleteWhen[0] = { key: LEVEL, equals: ['skip'], note: 'Give\na reason' }),
+        /note of incompleteWhen entry 0 holds a character/,
+      ],
+      [
+        'an incompleteWhen entry with no missing key and a value outside the enum',
+        (c) => (c.incompleteWhen[0] = { key: LEVEL, equals: ['nope'], note: 'Give a reason.' }),
+        /incompleteWhen entry 0 must name an enum key/,
+      ],
       ['a showWhen value with an unknown member', (c) => (c.showWhen[REASON].extra = 1), /showWhen "dtx_example_reason" must be exactly/],
       ['a showWhen for a key outside', (c) => (c.showWhen.dtx_example_gone = { key: LEVEL, equals: ['skip'] }), /showWhen names "dtx_example_gone"/],
       ['a showWhen on a text key', (c) => (c.showWhen[REASON] = { key: REASON, equals: ['x'] }), /must name an enum key/],
-      ['a showWhen that depends on its own key', (c) => (c.showWhen[LEVEL] = { key: LEVEL, equals: ['skip'] }), /showWhen "dtx_example_level" depends on itself/],
+      [
+        'a showWhen that depends on its own key',
+        (c) => {
+          delete c.showWhen[REASON];
+          c.showWhen[LEVEL] = { key: LEVEL, equals: ['skip'] };
+        },
+        /showWhen "dtx_example_level" names "dtx_example_level", which has a rule of its own: rules are one level deep/,
+      ],
+      [
+        'show rules two levels deep',
+        (c) => {
+          c.showWhen[CODE] = { key: LEVEL, equals: ['skip'] };
+          c.showWhen[COUNT] = { key: CODE, equals: ['first'] };
+        },
+        /showWhen "dtx_example_count" names "dtx_example_reason_code", which has a rule of its own/,
+      ],
+      [
+        'show rules that form a cycle',
+        (c) => {
+          c.showWhen[LEVEL] = { key: CODE, equals: ['first'] };
+          c.showWhen[CODE] = { key: LEVEL, equals: ['none'] };
+        },
+        // The first rule met names a key with a rule: a cycle is two levels deep wherever it is entered.
+        /showWhen "dtx_example_reason" names "dtx_example_level", which has a rule of its own/,
+      ],
+      [
+        'a judged key whose name starts with a digit',
+        (c) => {
+          c.properties.dtx_example_1st = { type: 'string', title: 'First', oneOf: [{ const: 'a', title: 'A' }] };
+          c.weakestFirst.dtx_example_1st = ['a'];
+          c.judged = ['dtx_example_1st'];
+        },
+        /judged "dtx_example_1st" must have a name that starts with a letter and is not a Rego keyword/,
+      ],
+      [
+        'a judged key named after a Rego keyword',
+        (c) => {
+          c.properties.dtx_example_if = { type: 'string', title: 'If', oneOf: [{ const: 'a', title: 'A' }] };
+          c.weakestFirst.dtx_example_if = ['a'];
+          c.judged = ['dtx_example_if'];
+        },
+        /judged "dtx_example_if" must have a name that starts with a letter and is not a Rego keyword/,
+      ],
+      ['a judged that is not a list', (c) => (c.judged = LEVEL), /judged must be a non-empty list of keys/],
+      ['an empty judged', (c) => (c.judged = []), /judged must be a non-empty list of keys/],
+      ['a judged key given twice', (c) => (c.judged = [LEVEL, LEVEL]), /judged names "dtx_example_level" twice/],
+      ['a judged text key', (c) => (c.judged = [REASON]), /judged "dtx_example_reason" is not an enum key of this contribution/],
+      ['a judged number key', (c) => (c.judged = [COUNT]), /judged "dtx_example_count" is not an enum key/],
+      ['a judged key outside', (c) => (c.judged = ['dtx_example_gone']), /judged "dtx_example_gone" is not an enum key/],
+      [
+        'a judged key with a value named unrecorded',
+        (c) => {
+          c.properties[CODE].oneOf[2].const = 'unrecorded';
+          c.weakestFirst[CODE] = ['unrecorded', 'first', 'second'];
+          c.suggestions[REASON].otherCode = 'unrecorded';
+          c.judged = [CODE];
+        },
+        /judged "dtx_example_reason_code" has a value named "unrecorded"/,
+      ],
+      [
+        'a judged key whose controlling key is not judged',
+        (c) => {
+          c.showWhen[CODE] = { key: LEVEL, equals: ['skip'] };
+          c.judged = [CODE];
+        },
+        /judged "dtx_example_reason_code" depends on "dtx_example_level", which is not judged/,
+      ],
+      [
+        'a noFinding answer weaker than another answer of its key',
+        (c) => ((c.judged = [LEVEL]), (c.noFinding = { [LEVEL]: ['none'] })),
+        /noFinding of "dtx_example_level" must be the strongest answers in its weakestFirst/,
+      ],
+      [
+        'noFinding answers that are not all at the strong end',
+        (c) => ((c.judged = [LEVEL]), (c.noFinding = { [LEVEL]: ['skip', 'weak'] })),
+        /noFinding of "dtx_example_level" must be the strongest answers in its weakestFirst/,
+      ],
+      ['a noFinding that is not a record', (c) => ((c.judged = [LEVEL]), (c.noFinding = [LEVEL])), /noFinding must map keys to lists of values/],
+      ['a noFinding with a value list that is not one', (c) => ((c.judged = [LEVEL]), (c.noFinding = { [LEVEL]: 'skip' })), /noFinding must map keys to lists of values/],
+      ['a noFinding without judged', (c) => (c.noFinding = { [LEVEL]: ['skip'] }), /noFinding names "dtx_example_level", which is not judged/],
+      ['a noFinding for a key that is not judged', (c) => ((c.judged = [CODE]), (c.noFinding = { [LEVEL]: ['skip'] })), /noFinding names "dtx_example_level", which is not judged/],
+      ['a noFinding with no values', (c) => ((c.judged = [LEVEL]), (c.noFinding = { [LEVEL]: [] })), /noFinding of "dtx_example_level" must be distinct values of the key/],
+      ['a noFinding value outside the key', (c) => ((c.judged = [LEVEL]), (c.noFinding = { [LEVEL]: ['nope'] })), /noFinding of "dtx_example_level" must be distinct values of the key/],
+      ['a noFinding value twice', (c) => ((c.judged = [LEVEL]), (c.noFinding = { [LEVEL]: ['skip', 'skip'] })), /noFinding of "dtx_example_level" must be distinct values of the key/],
       ['an incompleteWhen that names its own key as missing', (c) => (c.incompleteWhen[0].missing = LEVEL), /incompleteWhen entry 0 names its own key as missing/],
       ['a suggestion with an unknown member', (c) => (c.suggestions[REASON].extra = 1), /must be exactly \{ codeKey, otherCode, items \}/],
       ['a suggestion item with an unknown member', (c) => (c.suggestions[REASON].items[0].extra = 1), /each item exactly \{ text, code \}/],
@@ -619,6 +754,17 @@ describe('validateContributions: link contributions', () => {
       // The value never reaches the reason: no character a value above carries, and none of their plain texts.
       expect([...out.rejected[0].reason].every((ch) => ch >= ' ' && ch <= '~')).toBe(true);
       for (const text of ['nope', 'aaaa', 'Give', 'none']) expect(out.rejected[0].reason).not.toContain(text);
+    });
+
+    // A member held as undefined is not plain JSON: the answer is refused before its link contributions are read, so an
+    // incompleteWhen entry never reaches the link check with `missing` present but undefined.
+    it('an incompleteWhen missing key held as undefined, as not plain JSON', () => {
+      const c = link();
+      c.incompleteWhen[0].missing = undefined;
+      const out = run(['mod-a', linkOnly('example', c)]);
+      expect(out.accepted).toEqual([]);
+      expect(out.rejected).toHaveLength(1);
+      expect(out.rejected[0].reason).toMatch(/^not plain JSON data/);
     });
 
     // Invisible characters that can pass for a blank or hide text: each is refused in display text.
@@ -834,9 +980,37 @@ describe('validateContributions: the link keys of all modules together', () => {
     expect(out.rejected[0]).toMatchObject({ moduleName: 'mod-a', prefix: 'alpha' });
   });
 
+  it('rejects 33 link keys in all, across two answers', () => {
+    const out = run(['mod-a', keyed('alpha', 17)], ['mod-b', keyed('beta', 16)]);
+    expect(out.accepted.map(a => a.prefix)).toEqual(['alpha']);
+    expect(out.rejected[0]).toMatchObject({ moduleName: 'mod-b', prefix: 'beta' });
+  });
+
   it('accepts 32 link keys in all', () => {
     const out = run(['mod-a', keyed('alpha', 16)], ['mod-b', keyed('beta', 16)]);
     expect(out.rejected).toEqual([]);
     expect(out.accepted.map(a => a.prefix)).toEqual(['alpha', 'beta']);
+  });
+});
+
+describe('validateContributions: a key without the module\'s prefix', () => {
+  // Each answer is otherwise valid, with the key renamed everywhere it is named (control scopes included), so the key's
+  // shape is the only thing refused.
+  const renamed = (answer: unknown, from: string, to: string): any => JSON.parse(JSON.stringify(answer).split(from).join(to));
+
+  it('is refused as a class field', () => {
+    const out = run(['mod-a', renamed(valid(), 'dtx_example_kex', 'plain_level')]);
+    expect(out.accepted).toEqual([]);
+    expect(out.rejected).toHaveLength(1);
+    expect(out.rejected[0].reason).toMatch(/^contribution 0: invalid key /);
+    expect(out.rejected[0].reason).toContain('plain_level');
+  });
+
+  it('is refused as a link field', () => {
+    const out = run(['mod-a', renamed(linkOnly(), LEVEL, 'plain_level')]);
+    expect(out.accepted).toEqual([]);
+    expect(out.rejected).toHaveLength(1);
+    expect(out.rejected[0].reason).toMatch(/^link contribution 0: invalid key /);
+    expect(out.rejected[0].reason).toContain('plain_level');
   });
 });

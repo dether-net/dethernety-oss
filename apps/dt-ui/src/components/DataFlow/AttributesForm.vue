@@ -1,13 +1,14 @@
 <script setup lang="ts">
-  import { markRaw, ref, watch, provide } from 'vue'
+  import { computed, markRaw, ref, watch, provide } from 'vue'
   import { JsonForms } from '@jsonforms/vue'
-  import { extendedVuetifyRenderers } from '@jsonforms/vue-vuetify'
-  import type { UISchemaElement } from '@jsonforms/core'
+  import { autocompleteOneOfEnumControlRendererEntry, extendedVuetifyRenderers } from '@jsonforms/vue-vuetify'
+  import { isOneOfEnumControl, rankWith, type UISchemaElement } from '@jsonforms/core'
   import { Class } from '@dethernety/dt-core'
   import CustomCategorizationRenderer, { customCategorizationTester } from '@/components/DataFlow/CustomCategorizationRenderer.vue'
   import TriStateBooleanRenderer, { triStateBooleanTester } from '@/components/DataFlow/TriStateBooleanRenderer.vue'
 
-  const emit = defineEmits(['form:updated', 'form:panel-opened', 'form:info-clicked', 'form:panel-closed', 'attributes:changed'])
+  // question:opened: the question asked for was opened; the owner ends its ask.
+  const emit = defineEmits(['form:updated', 'form:panel-opened', 'form:info-clicked', 'form:panel-closed', 'attributes:changed', 'question:opened'])
   
   // Props
   interface Props {
@@ -18,6 +19,8 @@
     uischema?: UISchemaElement | null;
     isLoading?: boolean;
     templateWarning?: boolean;
+    /** A question to open and put focus in, by its attribute's key; once the form shows, when it is still loading. */
+    question?: { key: string } | null;
   }
 
   const props = withDefaults(defineProps<Props>(), {
@@ -26,6 +29,7 @@
     uischema: null,
     isLoading: false,
     templateWarning: false,
+    question: null,
   })
 
   // A template's categories render as expansion panels (JSON Forms' own tabbed rendering is not offered).
@@ -33,6 +37,9 @@
     { tester: customCategorizationTester, renderer: CustomCategorizationRenderer },
     // Booleans answer Yes, No or Not answered, so an answer can be taken back.
     { tester: triStateBooleanTester, renderer: TriStateBooleanRenderer },
+    // A question that lists its values both plain (`enum`) and with titles (`oneOf`) shows the titles: the library ranks
+    // its two renderers the same and takes the plain one.
+    { tester: rankWith(11, isOneOfEnumControl), renderer: autocompleteOneOfEnumControlRendererEntry.renderer },
     ...extendedVuetifyRenderers,
   ])
 
@@ -56,6 +63,8 @@
   provide('panelOpenedHandler', handlePanelOpened)
   provide('infoClickedHandler', handleInfoClicked)
   provide('panelClosedHandler', handlePanelClosed)
+  provide('requestedQuestion', computed(() => props.question))
+  provide('questionOpenedHandler', () => emit('question:opened'))
 
   // Methods
   const updateAttributesData = (data: object) => {

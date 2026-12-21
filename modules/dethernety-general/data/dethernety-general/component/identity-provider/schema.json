@@ -205,32 +205,6 @@
         "description": "Whether each client's scopes/roles are explicitly mapped to only what it needs (least privilege), rather than every client receiving the full set of realm roles. TRUE when each client is restricted to explicitly mapped scopes. FALSE when clients are over-privileged.",
         "default": false
       },
-      "ssl_required": {
-        "type": "string",
-        "enum": [
-          "none",
-          "external",
-          "all"
-        ],
-        "title": "Require SSL (sslRequired)",
-        "description": "Keycloak per-realm 'Require SSL' (sslRequired) setting controlling whether the IdP refuses non-TLS requests to its login, token, and admin endpoints. 'none' accepts plaintext, exposing credentials, authorization codes, and tokens to network sniffing/MITM on an adjacent network path. 'all' is secure; 'external' (the Keycloak default) is acceptable (only private/loopback may skip TLS)."
-      },
-      "tls_only_transport": {
-        "type": "boolean",
-        "title": "TLS-Only Transport",
-        "description": "Whether the IdP serves its login/token/admin endpoints exclusively over TLS and refuses any plaintext HTTP connection. TRUE when every endpoint is TLS-only. FALSE when cleartext requests are accepted somewhere on the transport path, exposing credentials, codes and tokens to sniffing and adversary-in-the-middle.",
-        "default": false
-      },
-      "weak_tls_versions_enabled": {
-        "type": "boolean",
-        "title": "Weak TLS Versions Enabled",
-        "description": "Whether the IdP's TLS listener still negotiates deprecated protocol versions (TLS 1.0 / TLS 1.1 / SSLv3) that are vulnerable to downgrade and known cipher attacks, weakening the transport even when TLS is nominally enabled. TRUE when TLS 1.0, TLS 1.1 or SSLv3 can still be negotiated. FALSE when only TLS 1.2 or later is accepted. Secure value false."
-      },
-      "hsts_enforced": {
-        "type": "boolean",
-        "title": "HSTS Enforced",
-        "description": "Whether the IdP emits an HTTP Strict-Transport-Security response header so browsers are pinned to HTTPS and an SSL-strip / first-request-downgrade MITM on the login flow is prevented. TRUE when the header is sent on HTTPS responses. FALSE when the initial navigation can be downgraded to cleartext."
-      },
       "software_version_patched": {
         "type": "boolean",
         "title": "IdP Software Version Patched",
@@ -296,10 +270,6 @@
       "sender_constrained",
       "full_scope_allowed_clients",
       "scopes_least_privilege",
-      "ssl_required",
-      "tls_only_transport",
-      "weak_tls_versions_enabled",
-      "hsts_enforced",
       "software_version_patched",
       "edge_appliance_patched_within_sla",
       "unpatched_known_rce_cve",
@@ -504,33 +474,7 @@
               },
               {
                 "type": "Control",
-                "scope": "#/properties/ssl_required"
-              }
-            ]
-          },
-          {
-            "type": "HorizontalLayout",
-            "elements": [
-              {
-                "type": "Control",
-                "scope": "#/properties/tls_only_transport"
-              },
-              {
-                "type": "Control",
-                "scope": "#/properties/hsts_enforced"
-              }
-            ]
-          },
-          {
-            "type": "HorizontalLayout",
-            "elements": [
-              {
-                "type": "Control",
                 "scope": "#/properties/signature_algorithm_pinned_server_side"
-              },
-              {
-                "type": "Control",
-                "scope": "#/properties/weak_tls_versions_enabled"
               }
             ]
           }

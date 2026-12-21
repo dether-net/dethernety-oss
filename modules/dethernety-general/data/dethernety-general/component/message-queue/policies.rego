@@ -90,50 +90,6 @@ exposures contains _over_broad_authorization_no_per_topic_least_privilege_def if
     count(over_broad_authorization_no_per_topic_least_privilege) > 0
 }
 
-_cleartext_transport_interception_mitm_def := {
-    "name": "Cleartext transport interception / MITM",
-    "description": "Plaintext AMQP (5672), Kafka PLAINTEXT (9092), or PLAINTEXT inter-broker replication exposes credentials and message payloads to network sniffing and man-in-the-middle modification. Without verify_peer / pinned TLS 1.2+, a network attacker reads and alters traffic in transit.",
-    "type": "misconfiguration",
-    "category": "",
-    "criticality": "high",
-    "score": 7.4,
-    "exploited_by": [
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1040",
-            "attributes": {
-                "justification": "Plaintext AMQP/Kafka listeners expose credentials and message payloads to passive network sniffing."
-            }
-        }
-    ],
-    "attack_vector": "ADJACENT"
-}
-
-cleartext_transport_interception_mitm[_cleartext_transport_interception_mitm_def] if {
-    not input.flow_tls_encrypted
-}
-
-cleartext_transport_interception_mitm[_cleartext_transport_interception_mitm_def] if {
-    not input.tls_only_transport
-}
-
-cleartext_transport_interception_mitm[_cleartext_transport_interception_mitm_def] if {
-    input.weak_tls_versions_enabled == true
-}
-
-cleartext_transport_interception_mitm[_cleartext_transport_interception_mitm_def] if {
-    not input.server_certificate_validated
-}
-
-cleartext_transport_interception_mitm[_cleartext_transport_interception_mitm_def] if {
-    not input.service_to_service_mtls_enforced
-}
-
-exposures contains _cleartext_transport_interception_mitm_def if {
-    count(cleartext_transport_interception_mitm) > 0
-}
-
 _internet_exposed_broker_management_plane_def := {
     "name": "Internet-exposed broker / management plane",
     "description": "AMQP 5672, Kafka 9092, the RabbitMQ management UI on 15672, or ActiveMQ OpenWire on 61616 bound to 0.0.0.0 and reachable from the internet give attackers a direct surface for credential abuse, admin takeover, and known-CVE exploitation rather than a private/management-network-only footprint.",
@@ -243,18 +199,14 @@ exposures contains _message_replay_def if {
 }
 
 _sensitive_payloads_unencrypted_at_rest_unbounded_retention_def := {
-    "name": "Sensitive payloads unencrypted at rest / unbounded retention",
-    "description": "Cleartext PII/secrets in message bodies persist on unencrypted broker disk (Kafka log segments, RabbitMQ mnesia/quorum data) and, with no TTL/retention bound, are retained indefinitely \u2014 leaking into logs, backups, or readable cloud storage. Coverage relies on volume encryption since brokers do not encrypt bodies natively.",
+    "name": "Sensitive payloads retained without bound or logged unmasked",
+    "description": "PII and secrets in message bodies are kept by the broker (Kafka log segments, RabbitMQ mnesia/quorum data) with no TTL or retention bound, so they accumulate indefinitely and spread into backups; or they are written verbatim into broker logs and diagnostics, readable by anyone with log access. Either way, sensitive values outlive their purpose in places more people can read.",
     "type": "misconfiguration",
     "category": "",
-    "criticality": "high",
-    "score": 7.5,
+    "criticality": "medium",
+    "score": 6.5,
     "exploited_by": [],
-    "attack_vector": "LOCAL"
-}
-
-sensitive_payloads_unencrypted_at_rest_unbounded_retention[_sensitive_payloads_unencrypted_at_rest_unbounded_retention_def] if {
-    not input.encrypted_at_rest
+    "attack_vector": "NETWORK"
 }
 
 sensitive_payloads_unencrypted_at_rest_unbounded_retention[_sensitive_payloads_unencrypted_at_rest_unbounded_retention_def] if {

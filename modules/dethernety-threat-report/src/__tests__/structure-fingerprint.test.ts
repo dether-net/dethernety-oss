@@ -30,6 +30,7 @@ const SIGS: StructureSigs = {
   componentTypeSigs: [],
   flowClassSigs: [],
   representsSigs: [],
+  heldSigs: [],
 };
 
 describe('the structure fingerprint', () => {
@@ -54,6 +55,17 @@ describe('the structure fingerprint', () => {
     for (const fp of moved) expect(fp).not.toBe(base);
     // each term is its own key: the same signature under two terms hashes apart
     expect(new Set(moved).size).toBe(terms.length);
+  });
+
+  it('the held term moves it when present, under its own key and whatever the read order, and adds nothing when empty', () => {
+    const base = fingerprintOf(SIGS);
+    const held = fingerprintOf({ ...SIGS, heldSigs: ['e1|d1', 'e1|d2'] });
+    expect(held).not.toBe(base);
+    expect(fingerprintOf({ ...SIGS, heldSigs: ['e1|d2', 'e1|d1'] })).toBe(held);
+    expect(fingerprintOf({ ...SIGS, heldSigs: ['e1|d1'] })).not.toBe(held);
+    // its own key: the same signatures under a 2.6.0 term hash apart
+    expect(fingerprintOf({ ...SIGS, exposureScoreSigs: ['e1|d1', 'e1|d2'] })).not.toBe(held);
+    expect(fingerprintOf({ ...SIGS, heldSigs: [] })).toBe(base);
   });
 
   const withOperation = (rows: Array<{ id: string; pairs: [string, unknown][] }>) =>
@@ -127,6 +139,12 @@ describe('the signatures, from the shared read', () => {
     expect(s.exposureScoreSigs).toEqual([]);
     expect(s.flowClassSigs).toEqual([]);
     expect(s.representsSigs).toEqual([]);
+    expect(s.heldSigs).toEqual([]);
+  });
+
+  it('sign each held finding with each data item it is about, once however often it is read', async () => {
+    const held: SimModel = { ...MODEL, heldSigs: { c1: ['e1|d1', 'e1|d2'], c2: ['e1|d1'] } };
+    expect((await sigsOf(held)).heldSigs.sort()).toEqual(['e1|d1', 'e1|d2']);
   });
 
   it('sign exposure scores and categories, flow classes with their Hidden Edge facts, and stand-ins', async () => {
@@ -193,6 +211,15 @@ describe('the fingerprint, through the module', () => {
     );
     expect(await fp({ ...scored, components: [{ ...MODEL.components[0], represented: ['m-app'] }, MODEL.components[1]] })).not.toBe(before);
     expect(await fp(scored)).toBe(before);
+  });
+
+  it('moves when a held finding is about another data item, and moves back', async () => {
+    const fp = async (m: SimModel) => (await reportOver(m).module.computeStructure('m')).fingerprint;
+    const before = await fp(MODEL);
+    const held = await fp({ ...MODEL, heldSigs: { c1: ['e1|d1'] } });
+    expect(held).not.toBe(before);
+    expect(await fp({ ...MODEL, heldSigs: { c1: ['e1|d1', 'e1|d2'] } })).not.toBe(held);
+    expect(await fp({ ...MODEL, heldSigs: { c1: [] } })).toBe(before);
   });
 
   it('is null for a model that is not there', async () => {

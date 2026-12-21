@@ -1,78 +1,5 @@
 [
   {
-    "option_name": "encryption_in_transit_enabled",
-    "option_description": "Whether the agent encrypts its egress telemetry channel (logs/metrics/syslog) to the backend with TLS, rather than forwarding over plaintext TCP/UDP.",
-    "security_impact": "References \"Cleartext telemetry forwarding (sniffing / MITM)\" — one of its OR-conditions, firing when this is false (cleartext forward). Plaintext forwarding exposes the telemetry payload and any embedded backend credentials to passive sniffing and active MITM/injection on the path.",
-    "how_to_obtain": [
-      {
-        "type": "config_file",
-        "instruction": "Inspect the Fluentd forward output for a TLS transport block",
-        "command": "grep -RniE 'transport[[:space:]]+tls|@type forward' /etc/fluent*/ /etc/td-agent/",
-        "file_path": "/etc/fluent/fluentd.conf (or /etc/td-agent/td-agent.conf)",
-        "navigation": null,
-        "expected_output": "A <transport tls> block with cert_path/private_key_path inside the <source>/<match> forward block (secure), or a forward source/match with NO transport tls (insecure cleartext).",
-        "source": "Fluentd forward input plugin (security & transport tls)"
-      },
-      {
-        "type": "config_file",
-        "instruction": "Inspect the Filebeat output for https:// hosts and an ssl block",
-        "command": "grep -nE 'hosts:|protocol:|ssl' /etc/filebeat/filebeat.yml",
-        "file_path": "/etc/filebeat/filebeat.yml",
-        "navigation": null,
-        "expected_output": "output.elasticsearch.hosts use https:// and ssl.* keys present (secure); http:// hosts or no ssl block (insecure).",
-        "source": "Filebeat Configure SSL / Elasticsearch output"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      "true",
-      "false"
-    ]
-  },
-  {
-    "option_name": "server_certificate_validated",
-    "option_description": "Whether the agent validates the backend server's TLS certificate rather than accepting any certificate (verification_mode: none / Fluentd insecure true).",
-    "security_impact": "References \"Cleartext telemetry forwarding (sniffing / MITM)\" — one of its OR-conditions, firing when this is false. Disabling certificate validation accepts any cert, re-enabling MITM despite 'TLS on' — a control bypass of encryption_in_transit_enabled.",
-    "how_to_obtain": [
-      {
-        "type": "config_file",
-        "instruction": "Check Filebeat ssl.verification_mode and any Fluentd insecure flag",
-        "command": "grep -nE 'ssl.verification_mode|verification_mode|insecure' /etc/filebeat/filebeat.yml /etc/fluent*/ -r",
-        "file_path": "/etc/filebeat/filebeat.yml",
-        "navigation": null,
-        "expected_output": "ssl.verification_mode: full or key absent (default full = secure); ssl.verification_mode: none (insecure). Default is full.",
-        "source": "Filebeat Configure SSL / Elasticsearch output"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      "true",
-      "false"
-    ]
-  },
-  {
-    "option_name": "tls_min_version",
-    "option_description": "Minimum negotiated TLS version on the agent's egress/endpoints (Filebeat ssl.supported_protocols, Fluentd transport tls, exporter-toolkit tls_server_config.min_version).",
-    "security_impact": "References \"Cleartext telemetry forwarding (sniffing / MITM)\" — one of its OR-conditions, firing when the floor is in [TLS1.0, TLS1.1, SSLv3]. A downgraded floor exposes telemetry to known protocol-downgrade weaknesses even when encryption is nominally on; NIST SP 800-52r2 floor is TLS 1.2.",
-    "how_to_obtain": [
-      {
-        "type": "config_file",
-        "instruction": "Read the configured minimum TLS version on the exporter/agent endpoints",
-        "command": "grep -niE 'min_version|max_version|version' /etc/node_exporter/web-config.yml /etc/fluent*/ -r",
-        "file_path": "exporter web-config.yml tls_server_config.min_version",
-        "navigation": null,
-        "expected_output": "min_version: TLS12 or TLS13 (secure); TLS10/TLS11 (insecure). Exporter-toolkit default baseline is TLS 1.2+.",
-        "source": "Prometheus exporter-toolkit web configuration (TLS, basic auth, client_auth_type)"
-      }
-    ],
-    "value_type": "enum",
-    "typical_values": [
-      "TLS1.2",
-      "TLS1.3",
-      "TLS1.0"
-    ]
-  },
-  {
     "option_name": "listening_endpoint_authenticated",
     "option_description": "Whether the agent's HTTP scrape/forward listening endpoint requires authentication. node_exporter serves /metrics with NO auth unless --web.config.file sets basic_auth_users/client cert; Fluentd in_forward without <security> is open.",
     "security_impact": "References \"Unauthenticated agent listening endpoint exposure\" — one of its OR-conditions, firing when this is false. An unauthenticated scrape/forward listener leaks host inventory, mount points, and process/network stats to any reaching peer.",
@@ -202,27 +129,6 @@
     "typical_values": [
       "false",
       "true"
-    ]
-  },
-  {
-    "option_name": "mutual_tls_client_auth_enabled",
-    "option_description": "Whether mutual TLS is in effect so the agent presents a client certificate the backend verifies against a truststore (Fluentd client_cert_auth + ca_path; Filebeat ssl.certificate + ssl.key).",
-    "security_impact": "References \"Weak / missing agent-to-backend authentication\" — one of its OR-conditions, firing when this is false (server-side TLS only, no client-cert auth). mTLS authenticates the agent by certificate rather than only a shared secret.",
-    "how_to_obtain": [
-      {
-        "type": "config_file",
-        "instruction": "Check for client-certificate auth on the egress channel (Fluentd client_cert_auth/ca_path, Filebeat ssl.certificate/ssl.key)",
-        "command": "grep -niE 'client_cert_auth|ca_path|ssl.certificate:|ssl.key:' /etc/fluent*/ /etc/filebeat/filebeat.yml -r",
-        "file_path": "/etc/fluent/fluentd.conf, /etc/filebeat/filebeat.yml",
-        "navigation": null,
-        "expected_output": "client_cert_auth true + ca_path (Fluentd) or ssl.certificate/ssl.key (Filebeat) present = mTLS (secure); absent = no client-cert auth.",
-        "source": "Fluentd forward input plugin (security & transport tls)"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      "true",
-      "false"
     ]
   },
   {

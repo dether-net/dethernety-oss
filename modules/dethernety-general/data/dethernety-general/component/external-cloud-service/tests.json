@@ -12,12 +12,7 @@
       "data_store_publicly_routable": true,
       "ingress_default_deny_enforced": false,
       "private_link_for_managed_services": false,
-      "flow_tls_encrypted": false,
-      "server_certificate_validated": false,
-      "encrypted_at_rest": false,
-      "keys_managed_in_hsm_or_kms": false,
-      "key_rotation_enabled": false,
-      "envelope_encryption_kek_dek_split": false,
+      "key_control": "customer_alias",
       "secrets_hardcoded_in_config_or_iac": true,
       "cloud_metadata_endpoint_blocked": false,
       "access_audit_trail_enabled": false,
@@ -40,16 +35,16 @@
       "customer_side_duties_owned": false
     },
     "expectedExposures": [
-      "Missing encryption at rest / no customer-managed key",
       "Public exposure / insecure-default config of the consumed resource",
-      "Connectivity over the public internet instead of private link",
       "Long-lived static credentials instead of federation",
-      "Over-privileged / wildcard IAM to the service",
       "Service credentials harvested from files or cloud metadata",
-      "Availability dependency without SLA-aware failover",
-      "Data-residency / cross-border processing violation, no DPA",
+      "Over-privileged / wildcard IAM to the service",
+      "Customer key named by an alias",
+      "Unreviewed vendor posture / shared-responsibility gap",
       "Unmonitored access / exfiltration over the trusted service",
-      "Unreviewed vendor posture / shared-responsibility gap"
+      "Data-residency / cross-border processing violation, no DPA",
+      "Availability dependency without SLA-aware failover",
+      "Reached over the public internet, not a private link"
     ]
   },
   {
@@ -65,12 +60,7 @@
       "data_store_publicly_routable": false,
       "ingress_default_deny_enforced": true,
       "private_link_for_managed_services": true,
-      "flow_tls_encrypted": true,
-      "server_certificate_validated": true,
-      "encrypted_at_rest": true,
-      "keys_managed_in_hsm_or_kms": true,
-      "key_rotation_enabled": true,
-      "envelope_encryption_kek_dek_split": true,
+      "key_control": "customer_owned",
       "secrets_hardcoded_in_config_or_iac": false,
       "cloud_metadata_endpoint_blocked": true,
       "access_audit_trail_enabled": true,
@@ -107,12 +97,7 @@
       "data_store_publicly_routable": false,
       "ingress_default_deny_enforced": true,
       "private_link_for_managed_services": true,
-      "flow_tls_encrypted": true,
-      "server_certificate_validated": true,
-      "encrypted_at_rest": true,
-      "keys_managed_in_hsm_or_kms": true,
-      "key_rotation_enabled": true,
-      "envelope_encryption_kek_dek_split": true,
+      "key_control": "customer_alias",
       "secrets_hardcoded_in_config_or_iac": false,
       "cloud_metadata_endpoint_blocked": true,
       "access_audit_trail_enabled": true,
@@ -134,23 +119,24 @@
       "shared_responsibility_boundary_documented": true,
       "customer_side_duties_owned": true
     },
-    "expectedExposures": []
+    "expectedExposures": [
+      "Customer key named by an alias"
+    ]
   },
   {
     "name": "Minimal Input",
     "description": "Empty input — tests default value handling",
     "input": {},
     "expectedExposures": [
-      "Missing encryption at rest / no customer-managed key",
       "Public exposure / insecure-default config of the consumed resource",
-      "Connectivity over the public internet instead of private link",
       "Long-lived static credentials instead of federation",
-      "Over-privileged / wildcard IAM to the service",
       "Service credentials harvested from files or cloud metadata",
-      "Availability dependency without SLA-aware failover",
-      "Data-residency / cross-border processing violation, no DPA",
+      "Over-privileged / wildcard IAM to the service",
+      "Unreviewed vendor posture / shared-responsibility gap",
       "Unmonitored access / exfiltration over the trusted service",
-      "Unreviewed vendor posture / shared-responsibility gap"
+      "Data-residency / cross-border processing violation, no DPA",
+      "Availability dependency without SLA-aware failover",
+      "Reached over the public internet, not a private link"
     ]
   }
 ]

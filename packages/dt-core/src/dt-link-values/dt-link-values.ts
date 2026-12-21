@@ -1,8 +1,15 @@
 import * as Apollo from '@apollo/client'
 import { DtUtils } from '../dt-utils/dt-utils.js'
 import type { LinkAttributeContribution, LinkValue } from './link-fields.js'
-import { GET_LINK_FIELD_CONTRIBUTIONS, GET_LINK_ITEM_FIELD_VALUES, GET_LINK_VALUES, SET_LINK_VALUES } from './dt-link-values-gql.js'
+import {
+  GET_LINK_FIELD_CONTRIBUTIONS,
+  GET_LINK_ITEM_FIELD_VALUES,
+  GET_LINK_VALUES,
+  RECONCILE_HELD_FINDINGS,
+  SET_LINK_VALUES,
+} from './dt-link-values-gql.js'
 import type { LinkScalar } from '../schemas/common.schema.js'
+import type { ReconcileResult } from '../interfaces/core-types-interface.js'
 
 export type { LinkScalar }
 
@@ -58,7 +65,11 @@ export interface LinkValueRefusalEntry {
   index: number
   holderId: string
   dataItemId: string
-  /** A platform refusal code, or DUPLICATE_PAIR / TOO_LARGE when the client refused it before sending. */
+  /**
+   * A platform refusal code (INCONSISTENT_VALUE among them: a key with a show rule, the platform's or a module's, set
+   * while the key its rule names does not allow it), or DUPLICATE_PAIR / TOO_LARGE when the client refused it before
+   * sending.
+   */
   code: string
   /** The keys concerned, as the platform masked them; never a value. */
   keys: string[]
@@ -128,6 +139,19 @@ export class DtLinkValues {
     })
     return response.linkItemFieldValues ?? { fields: [], items: [] }
   }
+
+  /**
+   * Asks the platform to reconcile the model's held-data findings: every holding whose evaluation stamp is missing or
+   * old is evaluated, and the findings about items no longer held are deleted. A failure is thrown, for the caller to
+   * decide what it means (an import reports it as a warning).
+   */
+  reconcileHeldFindings = (modelId: string): Promise<ReconcileResult> =>
+    this.dtUtils.performMutation<ReconcileResult>({
+      mutation: RECONCILE_HELD_FINDINGS,
+      variables: { modelId },
+      dataPath: 'reconcileHeldFindings',
+      action: 'reconcileHeldFindings',
+    })
 
   /**
    * Sets values on many links, in requests of at most 500 links and 900,000 bytes, sent one after another. The

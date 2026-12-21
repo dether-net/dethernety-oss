@@ -8,6 +8,7 @@
   import type { LinkEditEntry } from '@/composables/useLinkEdits'
   import type { ItemFieldEntry } from '@/composables/useItemFieldEdits'
   import { fieldText, fieldTitle } from '@/utils/itemFields'
+  import { fieldChoices, fullLabelOf } from '@/utils/linkLabels'
 
   interface Props {
     show: boolean
@@ -49,6 +50,8 @@
   const text = (key: string, value: unknown): string => {
     if (linkValueAbsent(value)) return 'Not recorded'
     const contribution = declaring(key)
+    // An answer by its whole title, as the person confirms it; a typed text is cut.
+    if (contribution && fieldChoices(contribution, key).length > 0) return fullLabelOf(contribution, key, value)
     const shown = contribution ? shortLabelOf(contribution, key, value) : String(value)
     const points = [...shown]
     return points.length > TEXT_MAX ? `${points.slice(0, TEXT_MAX).join('')}…` : shown
@@ -58,7 +61,17 @@
 
   // A line is a holding's change, or (`item`) a data item's own field.
   interface Line { holderId: string, itemId: string, keys: string[], item?: boolean }
-  interface Group { id: string, title: string, transition: string, unit: string, lines: Line[] }
+  interface Group { id: string, title: string, transition: string, unit: string, lines: Line[], order: number }
+
+  /** A link field's place in the forms: by module, then as its module declares it. A data item's own fields come after. */
+  const placeOf = computed(() => {
+    const place = new Map<string, number>()
+    for (const { contribution } of store.contributions) {
+      for (const key of Object.keys(contribution.properties ?? {})) if (!place.has(key)) place.set(key, place.size)
+    }
+    return place
+  })
+  const orderOf = (key: string) => placeOf.value.get(key) ?? Number.MAX_SAFE_INTEGER
 
   const groups = computed((): Group[] => {
     const byId = new Map<string, Group>()
@@ -72,14 +85,16 @@
         const keys = codeKey && codeKey in entry.edits.values ? [key, codeKey] : [key]
         const contribution = declaring(key)
         const title = contribution ? titleOf(contribution, key) : key
-        const conflict = link?.conflicts?.[key]
-        const shown = link?.values?.[key]
+        // As the views show it: an answer whose question was not asked was none, and clearing it changes nothing here.
+        const shown = store.answersOf(entry.holderId, entry.itemId)[key]
+        if (next === null && linkValueAbsent(shown)) continue
+        const conflict = linkValueAbsent(shown) ? undefined : link?.conflicts?.[key]
         let transition: string
         if (conflict && next === shown) transition = `all → ${text(key, next)}`
         else if (conflict) transition = `Recorded differently: ${conflict.recorded.map(v => text(key, v)).join(', ')} → ${text(key, next)}`
         else transition = `${text(key, shown)} → ${text(key, next)}`
         const id = JSON.stringify([title, transition])
-        const group = byId.get(id) ?? { id, title, transition, unit: 'holding', lines: [] }
+        const group = byId.get(id) ?? { id, title, transition, unit: 'holding', lines: [], order: orderOf(key) }
         group.lines.push({ holderId: entry.holderId, itemId: entry.itemId, keys })
         byId.set(id, group)
       }
@@ -91,12 +106,15 @@
         const title = fieldTitle(field)
         const transition = `${fieldText(field, store.itemValuesOf(entry.itemId)?.values[key])} → ${fieldText(field, next)}`
         const id = JSON.stringify(['item', title, transition])
-        const group = byId.get(id) ?? { id, title, transition, unit: 'item', lines: [] }
+        // After every link field, in the order the item fields are listed.
+        const order = placeOf.value.size + store.itemFields.indexOf(field)
+        const group = byId.get(id) ?? { id, title, transition, unit: 'item', lines: [], order }
         group.lines.push({ holderId: '', itemId: entry.itemId, keys: [key], item: true })
         byId.set(id, group)
       }
     }
-    return [...byId.values()]
+    // One question's changes together, in the form's order; otherwise in the order they were met (the sort is stable).
+    return [...byId.values()].sort((a, b) => a.order - b.order)
   })
   const changes = computed(() => groups.value.reduce((sum, group) => sum + group.lines.length, 0))
   const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`

@@ -65,6 +65,22 @@ async function headers(keys: string[], schema: object | null = SCHEMA) {
   }))
 }
 
+it('leaves out a class\'s entry for a question on its holdings: it is no attribute of the element', async () => {
+  const wrapper = mount(AttributesDialog, {
+    props: {
+      show: true, itemId: 'e1', itemName: 'Element', attributesSchema: SCHEMA,
+      itemClass: { id: 'c1', name: 'Class', guide: [entry('tls_min_version'), entry('holding.example.cover')] } as never,
+      attributesUiSchema: { type: 'VerticalLayout', elements: [] } as never,
+    },
+    global: { components: { AttributesForm } },
+  })
+  // The pane shows only the entries of the fields of the category the person opened.
+  wrapper.findComponent(AttributesForm).vm.$emit('form:panel-opened', { variableKeys: Object.keys(SCHEMA.properties) })
+  await flushPromises()
+  expect(wrapper.findAll('span.ml-2.text-body-large.text-wrap')).toHaveLength(1)
+  expect(wrapper.text()).not.toContain('holding')
+})
+
 describe('the guide entry header', () => {
   it('shows the field\'s title as written when the schema has one', async () => {
     expect(await headers(['dtx_example_key_exchange'])).toEqual([

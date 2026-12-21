@@ -11,11 +11,6 @@
       "least_privilege_access_enforced": false,
       "wildcard_acls_used": true,
       "per_topic_acls_enforced": false,
-      "flow_tls_encrypted": false,
-      "tls_only_transport": false,
-      "weak_tls_versions_enabled": true,
-      "server_certificate_validated": false,
-      "service_to_service_mtls_enforced": false,
       "data_store_publicly_routable": true,
       "management_ui_internet_exposed": true,
       "segment_boundary_enforced": false,
@@ -25,7 +20,6 @@
       "wildcard_publish_authorization": true,
       "consumer_idempotency_or_dedup_enforced": false,
       "message_freshness_nonce_bound": false,
-      "encrypted_at_rest": false,
       "retention_schedule_enforced": false,
       "secrets_masked_in_logs": false,
       "queue_length_limit_enforced": false,
@@ -41,16 +35,15 @@
       "broker_admin_events_audited": false
     },
     "expectedExposures": [
-      "Cleartext transport interception / MITM",
-      "Sensitive payloads unencrypted at rest / unbounded retention",
       "Unpatched broker RCE (ActiveMQ OpenWire)",
       "Default / anonymous / weak broker authentication",
-      "Message tampering / malicious injection",
       "Internet-exposed broker / management plane",
       "Over-broad authorization / no per-topic least privilege",
-      "Queue flooding / resource-exhaustion DoS",
+      "Message tampering / malicious injection",
+      "Message replay",
       "No audit logging of connections / publish-consume / admin events",
-      "Message replay"
+      "Sensitive payloads retained without bound or logged unmasked",
+      "Queue flooding / resource-exhaustion DoS"
     ]
   },
   {
@@ -65,11 +58,6 @@
       "least_privilege_access_enforced": true,
       "wildcard_acls_used": false,
       "per_topic_acls_enforced": true,
-      "flow_tls_encrypted": true,
-      "tls_only_transport": true,
-      "weak_tls_versions_enabled": false,
-      "server_certificate_validated": true,
-      "service_to_service_mtls_enforced": true,
       "data_store_publicly_routable": false,
       "management_ui_internet_exposed": false,
       "segment_boundary_enforced": true,
@@ -79,7 +67,6 @@
       "wildcard_publish_authorization": false,
       "consumer_idempotency_or_dedup_enforced": true,
       "message_freshness_nonce_bound": true,
-      "encrypted_at_rest": true,
       "retention_schedule_enforced": true,
       "secrets_masked_in_logs": true,
       "queue_length_limit_enforced": true,
@@ -108,11 +95,6 @@
       "least_privilege_access_enforced": true,
       "wildcard_acls_used": false,
       "per_topic_acls_enforced": true,
-      "flow_tls_encrypted": true,
-      "tls_only_transport": true,
-      "weak_tls_versions_enabled": false,
-      "server_certificate_validated": true,
-      "service_to_service_mtls_enforced": true,
       "data_store_publicly_routable": false,
       "management_ui_internet_exposed": false,
       "segment_boundary_enforced": true,
@@ -122,7 +104,6 @@
       "wildcard_publish_authorization": false,
       "consumer_idempotency_or_dedup_enforced": true,
       "message_freshness_nonce_bound": true,
-      "encrypted_at_rest": true,
       "retention_schedule_enforced": true,
       "secrets_masked_in_logs": true,
       "queue_length_limit_enforced": true,
@@ -144,16 +125,15 @@
     "description": "Empty input — tests default value handling",
     "input": {},
     "expectedExposures": [
-      "Cleartext transport interception / MITM",
-      "Sensitive payloads unencrypted at rest / unbounded retention",
       "Unpatched broker RCE (ActiveMQ OpenWire)",
       "Default / anonymous / weak broker authentication",
-      "Message tampering / malicious injection",
       "Internet-exposed broker / management plane",
       "Over-broad authorization / no per-topic least privilege",
-      "Queue flooding / resource-exhaustion DoS",
+      "Message tampering / malicious injection",
+      "Message replay",
       "No audit logging of connections / publish-consume / admin events",
-      "Message replay"
+      "Sensitive payloads retained without bound or logged unmasked",
+      "Queue flooding / resource-exhaustion DoS"
     ]
   }
 ]

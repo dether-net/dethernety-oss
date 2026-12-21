@@ -401,27 +401,6 @@
     ]
   },
   {
-    "option_name": "tls_only_transport",
-    "option_description": "Attestation that the login flow and all authenticated pages — and therefore the session secret — travel exclusively over HTTPS/TLS, with plain-HTTP redirecting to https:// and HSTS present.",
-    "security_impact": "One of the OR-triggers for \"Session hijacking / fixation\" (fires when tls_only_transport is false). Plaintext transport lets the session cookie be observed and replayed (session hijacking).",
-    "how_to_obtain": [
-      {
-        "type": "command",
-        "instruction": "Request the plain-HTTP login URL and confirm it redirects to HTTPS and that HSTS is set on the HTTPS response.",
-        "command": "curl -s -I http://<app-host>/login",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Plain-HTTP login redirects (301/302) to https:// and HSTS is present on the HTTPS response (secure, set true). A 200 served over HTTP for the login page = insecure (set false).",
-        "source": "OWASP Authentication Cheat Sheet"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
-    ]
-  },
-  {
     "option_name": "cookie_secure_flag",
     "option_description": "Attestation that the consumer session cookie carries the Secure attribute, so the browser never transmits it over plaintext HTTP.",
     "security_impact": "One of the OR-triggers for \"Session hijacking / fixation\" (fires when cookie_secure_flag is false). Without Secure, the session secret can leak over an unencrypted hop and be stolen.",

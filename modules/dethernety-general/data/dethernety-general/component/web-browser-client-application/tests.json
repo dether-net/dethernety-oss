@@ -13,7 +13,6 @@
       "cookie_secure_flag": false,
       "samesite_mode": "None",
       "access_token_short_lived_rotated": false,
-      "hsts_enabled": false,
       "upgrade_insecure_requests_enabled": false,
       "mixed_content_present": true,
       "subresource_integrity_enforced": false,
@@ -36,11 +35,11 @@
     "expectedExposures": [
       "Session hijacking over insecure transport / mixed content",
       "Sensitive data cached / persisted client-side",
-      "Cross-site scripting / DOM script injection",
-      "Server relying on client-side validation / authorization",
       "Token / session theft from insecure client storage",
       "Client-side supply-chain compromise (CDN/npm, no SRI)",
       "Overly-permissive CORS / unvalidated postMessage origin",
+      "Cross-site scripting / DOM script injection",
+      "Server relying on client-side validation / authorization",
       "Clickjacking / UI redress"
     ]
   },
@@ -58,7 +57,6 @@
       "cookie_secure_flag": true,
       "samesite_mode": "Lax",
       "access_token_short_lived_rotated": true,
-      "hsts_enabled": true,
       "upgrade_insecure_requests_enabled": true,
       "mixed_content_present": false,
       "subresource_integrity_enforced": true,
@@ -94,7 +92,6 @@
       "cookie_secure_flag": true,
       "samesite_mode": "None",
       "access_token_short_lived_rotated": true,
-      "hsts_enabled": true,
       "upgrade_insecure_requests_enabled": true,
       "mixed_content_present": false,
       "subresource_integrity_enforced": true,
@@ -125,11 +122,11 @@
     "expectedExposures": [
       "Session hijacking over insecure transport / mixed content",
       "Sensitive data cached / persisted client-side",
-      "Cross-site scripting / DOM script injection",
-      "Server relying on client-side validation / authorization",
       "Token / session theft from insecure client storage",
       "Client-side supply-chain compromise (CDN/npm, no SRI)",
       "Overly-permissive CORS / unvalidated postMessage origin",
+      "Cross-site scripting / DOM script injection",
+      "Server relying on client-side validation / authorization",
       "Clickjacking / UI redress"
     ]
   }

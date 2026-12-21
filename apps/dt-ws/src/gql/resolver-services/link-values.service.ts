@@ -5,6 +5,8 @@ import {
   aggregateLinkEdges,
   codePoints,
   CONTRIBUTED_KEY_PATTERN,
+  hiddenLinkKeys,
+  LinkAttributeContribution,
   LinkValue,
   normalizeLinkText,
   recordedAtKey,
@@ -20,7 +22,9 @@ import type { LinkFieldContribution } from '../module-management-services/attrib
 import { safeErrorMessage } from '../../common/utils/safe-error-message';
 import { maskedKey } from '../../common/utils/display-text';
 
-import { MAX_ID_LENGTH, MAX_KEYS_PER_LINK, MAX_LINKS } from './link-limits';
+import { isId, MAX_ID_LENGTH, MAX_KEYS_PER_LINK, MAX_LINKS } from './link-limits';
+import { HELD_EVALUATION, type HeldEvaluationPort } from './held-evaluation.port';
+import { judgedEdgeKeys } from './held/held-judged';
 
 export { MAX_ID_LENGTH, MAX_KEYS_PER_LINK, MAX_LINKS };
 
@@ -33,7 +37,8 @@ export type LinkValueRefusalCode =
   | 'INVALID_VALUE'
   | 'NOT_IN_MODEL'
   | 'NO_LINK'
-  | 'NOT_A_HOLDER';
+  | 'NOT_A_HOLDER'
+  | 'INCONSISTENT_VALUE';
 
 /** One problem with a request. `index` is the link's place in the request, or -1 for the request as a whole. */
 export interface LinkValueRefusal {
@@ -179,6 +184,9 @@ export interface LinkItemFieldValues {
   items: LinkItemValues[];
 }
 
+/** One holding by its two ends. */
+type HoldingPair = { holderId: string; dataItemId: string };
+
 /** Thrown inside the write transaction when the write does not match what it read, so the whole write rolls back. */
 class LinkWriteMismatch extends Error {}
 
@@ -194,8 +202,6 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> => {
   return proto === Object.prototype || proto === null;
 };
 
-const isId = (value: unknown): value is string =>
-  typeof value === 'string' && value.length > 0 && value.length <= MAX_ID_LENGTH;
 
 /** A driver integer as a number when it fits; any other value as it is. */
 export const plainValue = (value: unknown): unknown =>
@@ -251,6 +257,39 @@ function fits(schema: Readonly<Record<string, unknown>>, value: unknown): boolea
     default:
       return false;
   }
+}
+
+/**
+ * The cross-field rules (`showWhen`) of every declared contribution, for one link, judged on what the
+ * link will show after the write: a key the request names takes the request's value (a null is no value); any other, the
+ * value the link shows now (its edges read weakest first). A key with a rule counts only while the key the rule names
+ * holds one of the rule's values (`hiddenLinkKeys`; rules are one level deep). A dependent key the request sets while it
+ * does not count is inconsistent. A dependent key some edge stores, that the request leaves out, is cleared when it does
+ * not count and the request names its rule's key.
+ */
+function crossFieldRules(
+  link: CheckedLink,
+  row: LinkEdgeRow,
+  contributions: readonly LinkAttributeContribution[],
+): { inconsistent: string[]; clears: string[] } {
+  const inconsistent: string[] = [];
+  const clears: string[] = [];
+  const after: Record<string, unknown> = { ...aggregateLinkEdges(row.edges.map((edge) => plainProps(edge.props)), contributions).values };
+  // A null the request sets is no value: `hiddenLinkKeys` reads it as it reads an absent one.
+  for (const [key, value] of Object.entries(link.values)) after[key] = value;
+  for (const contribution of contributions) {
+    const rules = contribution.showWhen ?? {};
+    const hidden = hiddenLinkKeys(after, contribution);
+    for (const [dependent, rule] of Object.entries(rules)) {
+      if (!hidden.has(dependent)) continue;
+      if (hasOwn(link.values, dependent)) {
+        if (link.values[dependent] !== null) inconsistent.push(dependent);
+      } else if (hasOwn(link.values, rule.key) && storedOnSome(row, dependent)) {
+        clears.push(dependent);
+      }
+    }
+  }
+  return { inconsistent, clears };
 }
 
 /** The fields the loaded link contributions declare, by key. A Map, so no key is ever found on a prototype. */
@@ -327,7 +366,7 @@ export function checkLinkValues(
       clearIfStored: [],
     };
     for (const [key, raw] of entries) {
-      // The shape first: a key of any other shape is never looked up.
+      // A key of any other shape is never looked up.
       if (!CONTRIBUTED_KEY_PATTERN.test(key)) {
         refusals.add(index, 'BAD_KEY', key);
         continue;
@@ -359,17 +398,22 @@ export function checkLinkValues(
 /**
  * The write, from what the read found in this attempt. A link is refused when its item is not in the model, it has no
  * edge, an edge is not a holder link, its holder is not in the model's tree (with the item's code, so a client drops
- * that link and sends the rest), or a null names an undeclared key no edge holds. Otherwise a value is written
- * when any edge holds something else, so a conflicted key is written to every edge; a null, only when some edge holds
- * the key. A written key's recorded time is set to `now`, or cleared with it. A link with nothing to write is left out.
+ * that link and sends the rest), a null names an undeclared key no edge holds, or it sets a key of
+ * one of `contributions` whose cross-field rule the write leaves unmet (`INCONSISTENT_VALUE`). Otherwise a value is
+ * written when any edge holds something else, so a conflicted key is written to every edge; a null, only when some
+ * edge holds the key. A written key's recorded time is set to `now`, or cleared with it. A link with nothing to write
+ * is left out.
  */
 export function planLinkWrites(
   links: readonly CheckedLink[],
   rows: readonly LinkEdgeRow[],
   now: string,
+  contributions: readonly LinkAttributeContribution[],
 ): { refusals: LinkValueRefusal[]; writes: PlannedWrite[] } {
   const byIndex = new Map(rows.map((row) => [row.i, row]));
   const refusals = new Refusals();
+  /** Each link's cross-field outcome, decided once from its own read and used for both its refusals and its clears. */
+  const ruled = new Map<number, { inconsistent: string[]; clears: string[] }>();
   for (const link of links) {
     const row = byIndex.get(link.index);
     if (row === undefined) throw new LinkWriteMismatch(`the read returned no row for link ${link.index}`);
@@ -381,6 +425,9 @@ export function planLinkWrites(
       for (const key of link.clearIfStored) {
         if (!storedOnSome(row, key)) refusals.add(link.index, 'UNREGISTERED_KEY', key);
       }
+      const rules = crossFieldRules(link, row, contributions);
+      ruled.set(link.index, rules);
+      for (const key of rules.inconsistent) refusals.add(link.index, 'INCONSISTENT_VALUE', key);
     }
   }
   const all = refusals.all();
@@ -393,6 +440,8 @@ export function planLinkWrites(
     const requested: [string, unknown][] = [
       ...Object.entries(link.values),
       ...link.clearIfStored.map((key): [string, unknown] => [key, null]),
+      // A dependent key whose rule the write leaves unmet goes with it, on every edge.
+      ...(ruled.get(link.index)?.clears ?? []).map((key): [string, unknown] => [key, null]),
     ];
     for (const [key, value] of requested) {
       const changed =
@@ -437,8 +486,10 @@ const failed = (errorCode: string, errorMessage: string): SetLinkValuesResult =>
 /**
  * Reads and writes the values on a model's holder links. A holder link is the link between a holder (a component or a
  * boundary) and a data item: the `HANDLES` edge, which may be more than one edge for one pair. Each value is an edge
- * property named by a module's link contribution, with its recorded time beside it. They are read and written only
- * here: the edge has no properties in the GraphQL schema, so no generated query, filter or connect reaches them.
+ * property named by a module's link contribution, with its recorded time beside it. They are read and written only here:
+ * the edge has no properties in the GraphQL schema, so no generated query, filter or connect reaches them. A write that
+ * changes a loaded module's judged key asks for the holding's held-data findings to be re-evaluated after it commits; a
+ * change of other contributed keys asks for nothing.
  */
 @Injectable()
 export class LinkValuesService implements ResolverService {
@@ -450,6 +501,7 @@ export class LinkValuesService implements ResolverService {
     private readonly configService: ConfigService,
     private readonly authorizationService: AuthorizationService,
     private readonly moduleRegistry: ModuleRegistryService,
+    @Inject(HELD_EVALUATION) private readonly heldEvaluation: HeldEvaluationPort,
   ) {
     this.userRequired = authenticationRequired(this.configService.get<GqlConfig>('gql') ?? { enableNoauth: false });
   }
@@ -542,15 +594,21 @@ export class LinkValuesService implements ResolverService {
     if (!isId(modelId)) return failed('INVALID_INPUT', `The model id must be 1 to ${MAX_ID_LENGTH} characters`);
     await this.authorize(authContext, 'mutation', 'setLinkValues', modelId);
 
-    const checked = checkLinkValues(links, declaredLinkFields(this.moduleRegistry.getLinkFieldContributions()));
+    const fields = this.moduleRegistry.getLinkFieldContributions();
+    // The keys the held input reads: a write of one of them changes a held finding's input.
+    const judgedKeys = judgedEdgeKeys(fields);
+    const checked = checkLinkValues(links, declaredLinkFields(fields));
     if (checked.refusals.length > 0) return refused(checked.refusals);
     if (checked.links.length === 0) return succeeded(0);
 
     const now = new Date().toISOString();
     const holderIds = [...new Set(checked.links.map((link) => link.holderId))].sort();
     const session = this.neo4jDriver.session({ database: this.configService.get('database.name') });
+    // The transaction may run more than once: the pairs to re-evaluate come back with the result of the attempt that
+    // committed, never gathered outside it.
+    let outcome: { result: SetLinkValuesResult; pairs: HoldingPair[] };
     try {
-      return await session.executeWrite(async (tx: any): Promise<SetLinkValuesResult> => {
+      outcome = await session.executeWrite(async (tx: any): Promise<{ result: SetLinkValuesResult; pairs: HoldingPair[] }> => {
         await tx.run(LOCK_LINK_HOLDERS, { modelId, holderIds });
         const read = await tx.run(READ_LINK_EDGES, {
           modelId,
@@ -565,9 +623,9 @@ export class LinkValuesService implements ResolverService {
             props: edge.props,
           })),
         }));
-        const plan = planLinkWrites(checked.links, rows, now);
-        if (plan.refusals.length > 0) return refused(plan.refusals);
-        if (plan.writes.length === 0) return succeeded(0);
+        const plan = planLinkWrites(checked.links, rows, now, fields.map((field) => field.contribution));
+        if (plan.refusals.length > 0) return { result: refused(plan.refusals), pairs: [] };
+        if (plan.writes.length === 0) return { result: succeeded(0), pairs: [] };
 
         const written = await tx.run(WRITE_LINK_VALUES, {
           modelId,
@@ -581,7 +639,10 @@ export class LinkValuesService implements ResolverService {
             throw new LinkWriteMismatch(`link ${write.i}: the write found other edges than the read`);
           }
         }
-        return succeeded(plan.writes.length);
+        const pairs = plan.writes
+          .filter((write) => Object.keys(write.set).some((key) => judgedKeys.has(key)))
+          .map(({ holderId, dataItemId }) => ({ holderId, dataItemId }));
+        return { result: succeeded(plan.writes.length), pairs };
       });
     } catch (error) {
       if (error instanceof LinkWriteMismatch) {
@@ -592,6 +653,24 @@ export class LinkValuesService implements ResolverService {
       throw error;
     } finally {
       await session.close();
+    }
+    if (outcome.pairs.length > 0) await this.reevaluate(modelId, outcome.pairs);
+    return outcome.result;
+  }
+
+  /**
+   * After the commit: the held-data findings of the holdings whose held input changed. A failure leaves the write as it
+   * is, committed, and is logged by its name only; a later reconcile of the model finds what it missed.
+   */
+  private async reevaluate(modelId: string, pairs: HoldingPair[]): Promise<void> {
+    try {
+      await this.heldEvaluation.reevaluatePairs(modelId, pairs);
+    } catch (error) {
+      this.logger.warn('Held-data findings not re-evaluated after a link value write; a reconcile repairs them', {
+        modelId,
+        pairs: pairs.length,
+        error: error instanceof Error ? error.name : 'unknown',
+      });
     }
   }
 

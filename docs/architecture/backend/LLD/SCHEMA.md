@@ -321,6 +321,10 @@ Represents data elements within the system.
 - `regulatoryFlags` ([String!]) — Regulatory-scope tags (e.g. `PCI cardholder`, `GDPR personal`); null ⇒ none
 - `origin` (DataOrigin) — Author-asserted origin of the content: who can write it (null ⇒ unclassified)
 - `isCredential` (Boolean) — Author-asserted: the data is a credential (password, token, key, secret, certificate); null ⇒ unknown, `false` is an answer
+- `secrecyPeriod` (SecrecyPeriod) — How long the content stays valuable to an attacker who records it, as a period; null ⇒ not recorded. Exclusive with `secretUntil`
+- `secretUntil` (Int) — For a single document: the last year it must stay secret, 2000 to 2100; null ⇒ not recorded. Exclusive with `secrecyPeriod`
+
+`secrecyPeriod` and `secretUntil` are the platform's protection facts ([Protection Facts → A Data Item's Secrecy](../../dt-core/PROTECTION_FACTS.md#a-data-items-secrecy)). Both are `@settable(onCreate: false, onUpdate: false)`: written only through `setDataProtectionFacts`, which clears one when it sets the other (see [Link Values → A data item's secrecy](./LINK_VALUES.md#a-data-items-secrecy)).
 
 `origin` and `isCredential` are nullable properties with no default: `Data` nodes written before they existed read `null`, and no migration is needed. `@neo4j/graphql` generates their filters, e.g. `data(where: { origin: { in: [THIRD_PARTY, ARBITRARY_PUBLIC, NOT_ASSESSED] } })` for untrusted content and `data(where: { isCredential: { eq: true } })` for credentials.
 
@@ -335,7 +339,7 @@ Represents data elements within the system.
 - `(Data)-[:ANALYZED_BY]->(Analysis)` — Analyses of this data
 - `(Data)-[:HAS_ISSUE]->(Issue)` — Issues associated with this data
 
-A `HANDLES` edge from a component or a boundary can carry values that modules declare for the link (keys `dtx_<prefix>_<name>`, each with a `dethernety_recorded__<key>` time). The schema declares no edge properties, so the generated operations never reach them. They are read and written only through `linkValues` and `setLinkValues`; see [Link Values](./LINK_VALUES.md).
+A `HANDLES` edge from a component or a boundary can carry values that modules declare for the link (keys `dtx_<prefix>_<name>`), each with a `dethernety_recorded__<key>` time. The schema declares no edge properties, so the generated operations never reach them. They are read and written only through `linkValues` and `setLinkValues`; see [Link Values](./LINK_VALUES.md).
 
 ---
 
@@ -362,9 +366,15 @@ Represents a potential security vulnerability.
 - `authoredBy` (String) — Author reference, server-stamped at CREATE. See [Provenance fields on Exposure and Countermeasure](#provenance-fields-on-exposure-and-countermeasure).
 - `dispositionKind` (DispositionKind), `dispositionReason` (String), `dispositionedBy` (String), `dispositionedAt` (DateTime), `dispositionStale` (Boolean) — User-recorded decision on a SYSTEM finding. See [Disposition fields on Exposure and Countermeasure](#disposition-fields-on-exposure-and-countermeasure).
 - `unresolvedReferences` ([String!]) — Read-only. References the class declares for this finding that the instantiation writer could not link (not in the loaded MITRE data, or not an allowed target for their field). Cleared when every reference links. See [Reference resolution](./SET_INSTANTIATION_ATTRIBUTES.md#reference-resolution).
+- `questionKey` (String) — Read-only (`@settable(onCreate: false, onUpdate: false)`). The full key of the class attribute or link field whose answer caused the finding, from its rule's `question_key`; null when the rule names none, and cleared when a later evaluation's rule names none. See [DTModule Interface → Exposure](../../modules/DT_MODULE_INTERFACE.md#exposure)
+- `heldData` (Boolean) — Read-only (`@settable(onCreate: false, onUpdate: false)`). True for a finding about data a holder holds: written by the platform's held-data evaluation, attached to the holder, and bound to the data class. Null ⇒ false
+- `aboutData` ([Data!]!) — `@relationship(type: "AFFECTS_DATA", direction: OUT, nestedOperations: [])`. The data items a held-data finding is about, those that still exist, in no set order; empty for any other finding. Written only by the held-data evaluation: no input writes it. Filterable, for example `aboutData: { some: { id: { eq: $dataItemId } } }`. `Data` has no inverse field
+- `ofClassId` (ID) — `@cypher`. The id of the class the finding comes from (`IS_EXPOSURE_OF`). Null for a finding with no class edge, such as one authored by hand; the smallest class id for a finding bound to two classes. Readers group findings by it
 
 **Relationships:**
 - `(Exposure)<-[:HAS_EXPOSURE]-(Component|DataFlow|SecurityBoundary|Data)` — Element with this exposure
+- `(Exposure)-[:IS_EXPOSURE_OF]->(class)` — The class the finding comes from (`ofClassId`); absent on a finding authored by hand
+- `(Exposure)-[:AFFECTS_DATA]->(Data)` — The data items a held-data finding is about (`aboutData`). The finding also stores `aboutDataCount`, the number of items it was written for; internal, not in the GraphQL schema
 - `(Exposure)-[:EXPLOITED_BY]->(MitreAttackTechnique)` — ATT&CK techniques exploiting this exposure (`exploitedBy`)
 - `(Exposure)-[:EXPLOITED_BY]->(MitreAtlasTechnique)` — ATLAS techniques exploiting this exposure (`exploitedByAtlas`)
 - `(Exposure)-[:HAS_ISSUE]->(Issue)` — Issues associated with this exposure
@@ -538,15 +548,17 @@ A risk on a model: a statement (cause, event, impact) with a likelihood, an impa
 
 Represents a module providing classes for modeling, analysis, and issue tracking.
 
+**Mutations.** `@mutation(operations: [UPDATE])`: the generated API offers `updateModules` only, no `createModules` or `deleteModules`. Module nodes are written by the module install. `name`, `version`, `description`, `path`, `idRebindPolicy` and the `lastInstall*` fields are read-only (`@settable(onCreate: false, onUpdate: false)`); `attributes` stays settable.
+
 **Properties:**
 - `id` (ID!) — Unique identifier
-- `name` (String!) — Module name
-- `version` (String!) — Module version
-- `description` (String) — Module description
-- `path` (String) — Module path
+- `name` (String!) — Module name. Read-only
+- `version` (String!) — Module version, as the last install recorded it. Read-only
+- `description` (String) — Module description. Read-only
+- `path` (String) — Module path. Read-only
 - `attributes` (String) — Module attributes
 
-**Class-identity admin properties** (persisted on the Module node by the install flow):
+**Class-identity admin properties** (persisted on the Module node by the install flow; read-only):
 - `idRebindPolicy` (String) — `audit` \| `strict` \| `silent` (from module metadata at last install)
 - `lastInstallStatus` (String) — `authoritative` \| `partial` \| `unavailable` \| `error`
 - `lastAttemptedInstall` (DateTime) — Most recent install attempt
@@ -735,6 +747,7 @@ enum VectorDisabledReason { EMBEDDING_DISABLED, NO_VECTORS, MODEL_MISMATCH, EMBE
 | `linkFieldContributions` | — | `[LinkFieldContribution!]!` | The accepted link-field contributions of the loaded modules, in prefix order. See [Link Values](./LINK_VALUES.md) |
 | `linkValues` | `modelId`, `holderId?` | `[LinkValue!]!` | Every holder–data-item link of the model, or of one holder, with its values read as one value per key. See [Link Values](./LINK_VALUES.md#reading-linkvalues) |
 | `linkItemFieldValues` | `modelId` | `LinkItemFieldValues!` | The data item fields the holding views show, and each classified item's values of them. See [Link Values](./LINK_VALUES.md#a-data-items-own-fields) |
+| `findingEvaluationContext` | `exposureId` | `FindingEvaluationContext` | How a system-written finding is evaluated now, for evidence: its class, the class's policy hash and the inputs; null for a finding authored by hand and other cases. See [Held-Data Evaluation → findingEvaluationContext](./HELD_EVALUATION.md#findingevaluationcontext) |
 | `riskRegister` | `modelId` | `String` | One model's risks with their evidence, as JSON. See [Risk Register](./RISK_REGISTER.md#reading-a-models-register) |
 | `riskRegisterAll` | `modelIds?` | `String` | Risks across models with an evidence summary, as JSON `{ risks, truncated, limit }`. See [Risk Register](./RISK_REGISTER.md#risks-across-models-riskregisterall) |
 
@@ -744,6 +757,8 @@ enum VectorDisabledReason { EMBEDDING_DISABLED, NO_VECTORS, MODEL_MISMATCH, EMBE
 |----------|-----------|---------|-------------|
 | `setInstantiationAttributes` | `componentId`, `classId`, `attributes` | `Boolean!` | Set attributes on an IS_INSTANCE_OF relationship |
 | `setLinkValues` | `modelId`, `links: [LinkValuesInput!]!` | `SetLinkValuesResult!` | Set or clear module-declared values on holder–data-item links, all or nothing. See [Link Values](./LINK_VALUES.md#writing-setlinkvalues) |
+| `setDataProtectionFacts` | `dataItemId`, `secrecyPeriod?`, `secretUntil?` | `ProtectionFactsResult!` | Record a data item's secrecy, as a period or as a year; left out stays, `null` clears, setting one clears the other. See [Link Values → A data item's secrecy](./LINK_VALUES.md#a-data-items-secrecy) |
+| `reconcileHeldFindings` | `modelId` | `ReconcileResult!` | Evaluates every holding in the model's holders found out of date (a held-data stamp missing or old), and deletes held-data findings whose items are no longer held. See [Held-Data Evaluation → reconcileHeldFindings](./HELD_EVALUATION.md#reconcileheldfindings) |
 | `changeElementBinding` | `elementId`, `target: ElementBindingInput` | `ChangeElementBindingResult!` | Atomically change an element's `IS_INSTANCE_OF` / `REPRESENTS_MODEL` binding. Single sanctioned write path: destructive sweep of stale SYSTEM-derived findings → rewire → constructive upsert, all in one `executeWrite`. See [Atomic binding mutation](#atomic-binding-mutation-changeelementbinding) below. |
 | `deleteModel` | `modelId` | `DeletionStats!` | Delete a model, all contained elements and its risks |
 | `riskRegisterCreate` | `modelId`, `input: JSON!` | `String` | Create a risk, with optional seed evidence; the new risk's id. See [Risk Register](./RISK_REGISTER.md) |

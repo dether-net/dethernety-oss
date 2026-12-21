@@ -20,9 +20,9 @@ These pages show you how to add data items, keep them accurate, and, when an ins
 | **Data item** | One kind of information in the model, with a name, a description and a data class | *Customer records* |
 | **Holder** | An element that can hold data items: a store, a process, an external entity or a boundary. A data flow carries data but is not a holder | *Customer database* |
 | **Holding** | A data item attached to a holder | *Customer database* holds *Customer records* |
-| **Holding detail** | A fact about one holding that a module asks for, such as how that store protects that item. It belongs to the holding, not to the element or the item alone | How *Customer database* keeps *Customer records* |
+| **Holding detail** | A fact about one holding that a module asks for, such as how that store encrypts its copy of that item. It belongs to the holding, not to the element or the item alone | How *Customer database* keeps *Customer records* |
 
-Data items and holdings are part of every model. Holding details appear only when an installed module adds them: until then, nothing on these pages about holding details shows on your screen.
+Data items and holdings are part of every model. Holding details exist only when an installed module asks for them. The **Dethernety General** module, which ships with the platform, asks how each stored copy is encrypted: see [How a stored copy is encrypted](./HOLDING_DETAILS.md#how-a-stored-copy-is-encrypted).
 
 ## Where to start
 
@@ -32,6 +32,7 @@ Data items and holdings are part of every model. Holding details appear only whe
 | Rename a data item, pick its class, or delete it from the model | [Edit, classify and delete a data item](./EDITING_DATA_ITEMS.md) |
 | Fill in the holding details a module asks for, element by element | [Record holding details for an element](./HOLDING_DETAILS.md) |
 | See every holding in the model at once, or set one value on many | [Review and set holdings across the model](./DATA_HOLDINGS.md) |
+| See how the flows that carry a data item protect it | [See the flows that carry the item](./HOLDING_DETAILS.md#see-the-flows-that-carry-the-item) |
 | Understand why a holding shows two values, and settle it | [When a holding shows two values](./CONFLICTING_VALUES.md) |
 | Find my way around an element's settings window | [The element settings window](../ELEMENT_SETTINGS.md) |
 

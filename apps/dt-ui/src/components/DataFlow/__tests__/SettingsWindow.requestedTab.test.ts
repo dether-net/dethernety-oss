@@ -14,6 +14,7 @@ const mockFlowStore = reactive<Record<string, unknown>>({
   defaultBoundaryId: 'b-default',
   controls: [],
   dataItems: [],
+  edges: [],
   isOperationLoading: () => false,
   isPendingNode: () => false,
   setSelectedItem: vi.fn(({ item }: { item: unknown }) => { mockFlowStore.selectedItem = item }),
@@ -109,6 +110,49 @@ describe('SettingsWindow — a requested tab from an editor link', () => {
     await nextTick()
     expect((w.vm as any).tab).toBe('general')
     expect(w.emitted('requested-tab-applied')).toBeUndefined()
+  })
+
+  describe('asked for one element', () => {
+    const FLOW = { id: 'f1', source: 'web', target: 'db', data: {} }
+    const ask = { requestedTab: 'attributes', requestedTabElement: 'f1' } as const
+
+    it('opens the tab once that element is selected', async () => {
+      const w = mountPanel()
+      mockFlowStore.selectedItem = FLOW
+      await w.setProps(ask)
+      await nextTick()
+      expect((w.vm as any).tab).toBe('attributes')
+      expect(w.emitted('requested-tab-applied')).toHaveLength(1)
+    })
+
+    it('is dropped when another element is selected, whose tab stays', async () => {
+      const w = mountPanel(ask)
+      await nextTick()
+      expect((w.vm as any).tab).toBe('general')
+      expect(w.emitted('requested-tab-applied')).toHaveLength(1)
+    })
+
+    it.each([
+      ['lands after Discard', 'onDiscardConfirmed', 'f1', 'attributes'],
+      ['is dropped on Cancel', 'onDiscardCanceled', 'web', 'general'],
+    ])('waits while unsaved changes are asked about, and %s', async (_name, answer, selected, tab) => {
+      const w = mountPanel()
+      const vm = w.vm as any
+      await nextTick()
+      vm.markDirty('general')
+      mockFlowStore.selectedItem = FLOW
+      await w.setProps(ask)
+      await nextTick()
+      expect(vm.showDiscardChangesDialog).toBe(true)
+      expect(vm.tab).toBe('general')
+      expect(w.emitted('requested-tab-applied')).toBeUndefined()
+      vm[answer]()
+      await nextTick()
+      await nextTick()
+      expect((mockFlowStore.selectedItem as any).id).toBe(selected)
+      expect(vm.tab).toBe(tab)
+      expect(w.emitted('requested-tab-applied')).toHaveLength(1)
+    })
   })
 
   it('keeps the Zoning tab rule: a boundary shows it; the default boundary and a component do not', async () => {

@@ -73,8 +73,6 @@ export const READ_FROM = [
   'anchor_ancestor',
   /** the captured flow, the anchoring flow, or a flow carrying the credential into the acceptor */
   'flow',
-  /** the responder of that flow (a listener that refuses cleartext protects its whole flow) */
-  'flow_responder',
   'credential_item',
 ] as const;
 export type ReadFrom = (typeof READ_FROM)[number];
@@ -100,10 +98,22 @@ export interface Anchor {
   flow_end?: 'initiator' | 'responder';
 }
 
+/** A way past a breaker: met when each of its questions has one of the answers listed. */
+export interface Bypass {
+  answers: Record<string, string[]>;
+  /** The answers that end it, each to one of its questions: what a remedy says beside the breaker's own. */
+  instead: Record<string, string>;
+}
+
 /** An attribute (or a group of them) that breaks, or with `true_enables` strengthens, the path. */
 export interface AttributeBreaker {
   /** More than one attribute is a group: it applies (lowers or removes) only when all are true, counted once. */
   attributes: string[];
+  /**
+   * For an attribute with several answers: which count as true and which as false. Any other answer says nothing, as
+   * no answer does. An attribute not named here is a yes/no one.
+   */
+  answers?: Record<string, { true: string[]; false: string[] }>;
   read_from: ReadFrom;
   /** For ancestor reads, the boundary classes looked for; for element reads, the classes it is read on (empty: any). */
   classes: string[];
@@ -127,9 +137,35 @@ export interface AttributeBreaker {
    * may keep firing, and is not listed.
    */
   clears: Array<{ class: string; exposure: string }>;
+  /**
+   * The answers on the same element that get past the attributes although all are true, such as ciphers without any
+   * encryption on a connection that requires it. Where one is met, the breaker can only gate the tier: it neither
+   * removes nor lowers.
+   */
+  bypassed_when?: Bypass[];
   /** The row techniques it applies to; empty means all. */
   techniques: string[];
 }
+
+/** What a stated value says to a breaker that reads the attribute: true, false, or nothing. */
+export function saysOf(b: AttributeBreaker, attribute: string, value: unknown): boolean | undefined {
+  const answers = b.answers && Object.hasOwn(b.answers, attribute) ? b.answers[attribute] : undefined;
+  if (!answers) return typeof value === 'boolean' ? value : undefined;
+  if (typeof value !== 'string') return undefined;
+  return answers.true.includes(value) ? true : answers.false.includes(value) ? false : undefined;
+}
+
+/** The ways past a breaker that an element's answers meet. */
+export const bypassesMet = (b: AttributeBreaker, attrs: Record<string, unknown>): Bypass[] =>
+  (b.bypassed_when ?? []).filter((w) => Object.entries(w.answers).every(([a, codes]) => codes.includes(attrs[a] as string)));
+
+/** The value that states an attribute true to a breaker: `true`, or the first answer that counts as it. */
+export const trueValueOf = (b: AttributeBreaker, attribute: string): true | string =>
+  b.answers && Object.hasOwn(b.answers, attribute) ? b.answers[attribute].true[0] : true;
+
+/** The first answer that counts as false, where the question has several. */
+export const falseAnswerOf = (b: AttributeBreaker, attribute: string): string | undefined =>
+  b.answers && Object.hasOwn(b.answers, attribute) ? b.answers[attribute].false[0] : undefined;
 
 /** A control of one of `control_classes` supporting the named element counts once; with `attributes_true`, only when one of them is true on it. */
 export interface ControlBreaker {
@@ -282,7 +318,8 @@ function subsetOf(list: string[], of: string[], where: string): string[] {
 
 const EXPOSURE_NAME = /^[\x20-\x7E]{1,200}$/;
 
-function ownConditions(v: unknown, where: string): Array<{ class: string; exposure: string }> {
+/** A list of findings, each by its class and its name. */
+function findingsOf(v: unknown, where: string): Array<{ class: string; exposure: string }> {
   if (!Array.isArray(v) || v.length > 64) throw new TableError(`${where} must be an array of at most 64`);
   const seen = new Set<string>();
   return v.map((e, j) => {
@@ -296,8 +333,44 @@ function ownConditions(v: unknown, where: string): Array<{ class: string; exposu
   });
 }
 
+/** The answers of a breaker's attributes: of attributes it reads, at least one true for each, none on both sides. */
+function answersOf(v: unknown, where: string, attributes: string[]): NonNullable<AttributeBreaker['answers']> {
+  const o = obj(v, where, [], attributes);
+  if (Object.keys(o).length === 0) throw new TableError(`${where} is empty`);
+  return Object.fromEntries(
+    Object.entries(o).map(([attribute, x]) => {
+      const at = `${where}.${attribute}`;
+      const sides = obj(x, at, ['true', 'false']);
+      const yes = strings(sides.true, `${at}.true`, NAME, { min: 1, max: 16 });
+      const no = strings(sides.false, `${at}.false`, NAME, { max: 16 });
+      for (const a of no) if (yes.includes(a)) throw new TableError(`${at} counts ${a} as both true and false`);
+      return [attribute, { true: yes, false: no }];
+    }),
+  );
+}
+
+/** A way past a breaker: at least one question, and an answer to at least one of them that ends it. */
+function bypass(v: unknown, where: string): Bypass {
+  const o = obj(v, where, ['answers', 'instead']);
+  const answers = Object.entries(obj(o.answers, `${where}.answers`, [], Object.keys((o.answers ?? {}) as object)));
+  if (answers.length === 0) throw new TableError(`${where}.answers is empty`);
+  const met = Object.fromEntries(
+    answers.map(([attribute, codes]) => {
+      if (!NAME.test(attribute)) throw new TableError(`${where}.answers names an invalid attribute`);
+      return [attribute, strings(codes, `${where}.answers.${attribute}`, NAME, { min: 1, max: 16 })];
+    }),
+  );
+  const instead = Object.entries(obj(o.instead, `${where}.instead`, [], Object.keys(met)));
+  if (instead.length === 0) throw new TableError(`${where}.instead is empty`);
+  for (const [attribute, code] of instead) {
+    if (typeof code !== 'string' || !NAME.test(code)) throw new TableError(`${where}.instead.${attribute} is invalid`);
+    if (met[attribute].includes(code)) throw new TableError(`${where}.instead.${attribute} is an answer that gets past the breaker`);
+  }
+  return { answers: met, instead: Object.fromEntries(instead) as Record<string, string> };
+}
+
 function attributeBreaker(v: unknown, where: string, techniques: string[], role: Role): AttributeBreaker {
-  const o = obj(v, where, ['attributes', 'read_from', 'classes', 'polarity', 'high_when', 'own_condition', 'clears', 'techniques'], ['strength']);
+  const o = obj(v, where, ['attributes', 'read_from', 'classes', 'polarity', 'high_when', 'own_condition', 'clears', 'techniques'], ['strength', 'answers', 'bypassed_when']);
   if (role !== 'credential' && role !== 'capture' && o.read_from === 'credential_item') throw new TableError(`${where}: only credential and capture rows read a credential item`);
   const b: AttributeBreaker = {
     attributes: strings(o.attributes, `${where}.attributes`, NAME, { min: 1, max: 8 }),
@@ -305,8 +378,8 @@ function attributeBreaker(v: unknown, where: string, techniques: string[], role:
     classes: strings(o.classes, `${where}.classes`, CLASS_NAME, { max: 16 }),
     polarity: oneOf(o.polarity, ['true_breaks', 'true_enables'] as const, `${where}.polarity`),
     high_when: oneOf(o.high_when, ['all_false', 'any_false', 'ignored'] as const, `${where}.high_when`),
-    own_condition: ownConditions(o.own_condition, `${where}.own_condition`),
-    clears: ownConditions(o.clears, `${where}.clears`),
+    own_condition: findingsOf(o.own_condition, `${where}.own_condition`),
+    clears: findingsOf(o.clears, `${where}.clears`),
     techniques: subsetOf(strings(o.techniques, `${where}.techniques`, ATTACK_ID, { max: 32 }), techniques, where),
   };
   if (b.polarity === 'true_breaks') {
@@ -315,10 +388,22 @@ function attributeBreaker(v: unknown, where: string, techniques: string[], role:
     if (o.strength !== undefined) throw new TableError(`${where}: a true_enables breaker has no strength`);
     if (b.high_when !== 'ignored') throw new TableError(`${where}: a true_enables breaker never gates high`);
   }
+  if (o.answers !== undefined) {
+    b.answers = answersOf(o.answers, `${where}.answers`, b.attributes);
+    if (b.high_when === 'any_false') throw new TableError(`${where}: an any_false group reads yes/no attributes only`);
+    if (b.high_when !== 'ignored' && Object.values(b.answers).some((a) => a.false.length === 0)) throw new TableError(`${where} gates high on an attribute with no answer that counts as false`);
+  }
   if (ANCESTOR_READS.includes(b.read_from) && b.classes.length === 0) throw new TableError(`${where}: ${b.read_from} names the boundary classes it looks for`);
   if (b.high_when === 'any_false' && b.attributes.length < 2) throw new TableError(`${where}: any_false is for a group of two or more attributes`);
   const own = new Set(b.own_condition.map((x) => `${x.class}\u0000${x.exposure}`));
   if (!b.clears.every((x) => own.has(`${x.class}\u0000${x.exposure}`))) throw new TableError(`${where}.clears names a finding its own_condition does not`);
+  if (o.bypassed_when !== undefined) {
+    if (b.polarity !== 'true_breaks') throw new TableError(`${where}: a true_enables breaker has no bypassed_when`);
+    if (!Array.isArray(o.bypassed_when) || o.bypassed_when.length === 0 || o.bypassed_when.length > 8) throw new TableError(`${where}.bypassed_when must be an array of 1 to 8`);
+    b.bypassed_when = o.bypassed_when.map((x, j) => bypass(x, `${where}.bypassed_when[${j}]`));
+    const read = b.bypassed_when.flatMap((w) => Object.keys(w.answers)).find((a) => b.attributes.includes(a));
+    if (read) throw new TableError(`${where}.bypassed_when asks ${read}, which the breaker reads itself`);
+  }
   return b;
 }
 

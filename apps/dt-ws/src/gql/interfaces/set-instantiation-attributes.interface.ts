@@ -42,6 +42,11 @@ export interface SetAttributesResult {
   error?: string;
   errorCode?: string;
   staleFlippedCount?: number;
+  // Whether the write committed a changed answer, which keys changed, and the element's kind: set once the answers'
+  // write committed, also when the evaluation after it failed. The held re-evaluation after a save reads them.
+  valueChanged?: boolean;
+  changedKeys?: string[];
+  elementType?: string;
   // Distinct references of the element's derived findings that could not be
   // linked. They do not fail the save; each is recorded on its finding.
   unresolvedReferences?: string[];
@@ -248,8 +253,9 @@ export interface ConcurrentOperation {
   operationId: string;
   startTime: number;
   timeout: NodeJS.Timeout;
-  // The two mutations that write an element's derived findings, plus the batch path inside the first.
-  type: 'setAttributes' | 'batch' | 'changeElementBinding';
+  // The two mutations that write an element's derived findings, plus the batch path inside the first, and the held
+  // evaluation of a holder's findings about the data it holds.
+  type: 'setAttributes' | 'batch' | 'changeElementBinding' | 'held';
 }
 
 // ============================================================================

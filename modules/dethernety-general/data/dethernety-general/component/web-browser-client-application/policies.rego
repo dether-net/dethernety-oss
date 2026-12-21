@@ -7,7 +7,7 @@ _cross_site_scripting_dom_script_injection_def := {
     "description": "Attacker-controlled script executes in the victim's browser via reflected, stored, or DOM-based XSS \u2014 rewriting the DOM, performing actions as the user, or exfiltrating tokens. The server's client-side defenses are output encoding/safe templating, a CSP without 'unsafe-inline'/'unsafe-eval', Trusted Types on DOM sinks, and X-Content-Type-Options: nosniff; absence of these leaves the untrusted client exploitable.",
     "type": "misconfiguration",
     "category": "",
-    "criticality": "critical",
+    "criticality": "high",
     "score": 8.8,
     "exploited_by": [
         {
@@ -55,7 +55,7 @@ _token_session_theft_from_insecure_client_storage_def := {
     "description": "A session token or JWT held in localStorage/sessionStorage or a non-HttpOnly cookie is readable by injected script (or a hostile extension) and replayed to hijack the account. Mitigated by keeping tokens in HttpOnly+Secure+SameSite cookies (or a BFF pattern), short-lived rotated access tokens, and never persisting tokens in JS-readable storage.",
     "type": "misconfiguration",
     "category": "",
-    "criticality": "critical",
+    "criticality": "high",
     "score": 8.1,
     "exploited_by": [
         {
@@ -104,7 +104,7 @@ exposures contains _token_session_theft_from_insecure_client_storage_def if {
 
 _session_hijacking_over_insecure_transport_mixed_content_def := {
     "name": "Session hijacking over insecure transport / mixed content",
-    "description": "A network attacker SSL-strips, downgrades, or injects active mixed content to read session cookies and tokens transmitted in cleartext, then rides the authenticated browser session. Mitigated by HSTS (long max-age, includeSubDomains), the Secure cookie attribute, and CSP upgrade-insecure-requests with no http:// subresources.",
+    "description": "A network attacker injects active mixed content, or reads a session cookie the browser sends over plain HTTP because it lacks the Secure attribute, then rides the authenticated browser session. Mitigated by the Secure cookie attribute and CSP upgrade-insecure-requests with no http:// subresources.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
@@ -115,7 +115,7 @@ _session_hijacking_over_insecure_transport_mixed_content_def := {
             "property": "attack_id",
             "value": "T1557",
             "attributes": {
-                "justification": "Adversary-in-the-Middle: SSL-strip/downgrade and active mixed content let a network attacker intercept cleartext session cookies and tokens."
+                "justification": "Adversary-in-the-Middle: active mixed content loaded over plain HTTP, and session cookies sent without the Secure attribute, let a network attacker intercept or tamper with the session."
             }
         },
         {
@@ -128,10 +128,6 @@ _session_hijacking_over_insecure_transport_mixed_content_def := {
         }
     ],
     "attack_vector": "ADJACENT"
-}
-
-session_hijacking_over_insecure_transport_mixed_content[_session_hijacking_over_insecure_transport_mixed_content_def] if {
-    not input.hsts_enabled
 }
 
 session_hijacking_over_insecure_transport_mixed_content[_session_hijacking_over_insecure_transport_mixed_content_def] if {
@@ -288,7 +284,7 @@ _server_relying_on_client_side_validation_authorization_def := {
     "description": "The cardinal client-trust violation: the server honors client-asserted roles/flags or enforces rules only in the UI, so an attacker modifies the client or calls the API directly to bypass validation and escalate authorization. Mitigated by re-validating all input and enforcing authentication, authorization, and business rules server-side, independent of the untrusted client.",
     "type": "misconfiguration",
     "category": "",
-    "criticality": "critical",
+    "criticality": "high",
     "score": 8.6,
     "exploited_by": [
         {

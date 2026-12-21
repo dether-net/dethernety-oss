@@ -1,0 +1,13 @@
+{
+  "schema": {
+    "type": "object",
+    "properties": {
+      "test_secret": {
+        "type": "boolean",
+        "title": "Test Secret",
+        "description": "Test only: a marker attribute the held rules do not read.",
+        "default": false
+      }
+    }
+  }
+}

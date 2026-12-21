@@ -78,8 +78,8 @@ exposures contains _detection_alerting_disabled_or_silently_failing_def if {
 }
 
 _spoofed_injected_or_unencrypted_log_ingestion_def := {
-    "name": "Spoofed / injected or unencrypted log ingestion",
-    "description": "Without authenticated, enrolled forwarders and TLS on the ingest channel (open Wazuh enrollment, plaintext syslog/UDP 514, or default demo certs), an on-path attacker sniffs sensitive event data or an unauthenticated host injects forged events to poison detection and bury real alerts.",
+    "name": "Spoofed or injected log ingestion",
+    "description": "Without authenticated, enrolled forwarders (open Wazuh enrollment) or ingest-side validation of incoming events, any host that reaches the ingest channel can submit forged or crafted events that spoof a source, poison detection and bury real alerts.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
@@ -96,9 +96,9 @@ _spoofed_injected_or_unencrypted_log_ingestion_def := {
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
-            "value": "T1565.002",
+            "value": "T1565",
             "attributes": {
-                "justification": "Plaintext or downgradable ingest lets an on-path attacker sniff and manipulate event data transmitted from forwarders to the SIEM \u2014 Transmitted Data Manipulation."
+                "justification": "An unauthenticated host submits forged events that the SIEM indexes as genuine, manipulating the security record that detection and investigation rely on \u2014 Data Manipulation."
             }
         }
     ],
@@ -110,63 +110,11 @@ spoofed_injected_or_unencrypted_log_ingestion[_spoofed_injected_or_unencrypted_l
 }
 
 spoofed_injected_or_unencrypted_log_ingestion[_spoofed_injected_or_unencrypted_log_ingestion_def] if {
-    not input.tls_only_transport
-}
-
-spoofed_injected_or_unencrypted_log_ingestion[_spoofed_injected_or_unencrypted_log_ingestion_def] if {
     not input.log_injection_input_sanitized
-}
-
-spoofed_injected_or_unencrypted_log_ingestion[_spoofed_injected_or_unencrypted_log_ingestion_def] if {
-    input.weak_tls_versions_enabled == true
 }
 
 exposures contains _spoofed_injected_or_unencrypted_log_ingestion_def if {
     count(spoofed_injected_or_unencrypted_log_ingestion) > 0
-}
-
-_cleartext_weak_tls_ingest_transport_def := {
-    "name": "Cleartext / weak-TLS ingest transport",
-    "description": "Ingest and enrollment channels accept plaintext or downgradeable legacy TLS (SSLv3/TLS1.0/1.1, weak ciphers) instead of pinned TLS 1.2+, exposing events in motion to disclosure, modification, and masquerade as named by RFC 5425.",
-    "type": "misconfiguration",
-    "category": "",
-    "criticality": "medium",
-    "score": 6.5,
-    "exploited_by": [
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1040",
-            "attributes": {}
-        },
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1557",
-            "attributes": {}
-        }
-    ],
-    "attack_vector": "ADJACENT"
-}
-
-cleartext_weak_tls_ingest_transport[_cleartext_weak_tls_ingest_transport_def] if {
-    not input.tls_only_transport
-}
-
-cleartext_weak_tls_ingest_transport[_cleartext_weak_tls_ingest_transport_def] if {
-    input.weak_tls_versions_enabled == true
-}
-
-cleartext_weak_tls_ingest_transport[_cleartext_weak_tls_ingest_transport_def] if {
-    input.min_tls_version in ["SSLv3", "TLSv1.0", "TLSv1.1"]
-}
-
-cleartext_weak_tls_ingest_transport[_cleartext_weak_tls_ingest_transport_def] if {
-    not input.server_certificate_validated
-}
-
-exposures contains _cleartext_weak_tls_ingest_transport_def if {
-    count(cleartext_weak_tls_ingest_transport) > 0
 }
 
 _stolen_credentials_weak_rbac_on_the_siem_def := {
@@ -330,10 +278,6 @@ unmasked_secrets_pii_in_the_index_coverage_and_retention_gaps[_unmasked_secrets_
 
 unmasked_secrets_pii_in_the_index_coverage_and_retention_gaps[_unmasked_secrets_pii_in_the_index_coverage_and_retention_gaps_def] if {
     not input.clocks_synced_to_trusted_time_source
-}
-
-unmasked_secrets_pii_in_the_index_coverage_and_retention_gaps[_unmasked_secrets_pii_in_the_index_coverage_and_retention_gaps_def] if {
-    not input.encrypted_at_rest
 }
 
 exposures contains _unmasked_secrets_pii_in_the_index_coverage_and_retention_gaps_def if {

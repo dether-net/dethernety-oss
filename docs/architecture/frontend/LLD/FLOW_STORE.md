@@ -10,6 +10,7 @@
 - [Boundary Zoning Getters](#boundary-zoning-getters)
 - [Canvas Integration](#canvas-integration)
 - [State Synchronization](#state-synchronization)
+- [Protection Facts and Findings About an Item](#protection-facts-and-findings-about-an-item)
 - [DtUtils Concurrency Patterns](#dtutils-concurrency-patterns)
 - [Error Classification](#error-classification)
 - [Complete State Reset](#complete-state-reset)
@@ -988,8 +989,8 @@ const syncDataItems = (newDataItems: DataItem[]) => {
   newDataItems?.forEach((dataItem: DataItem) => {
     const index = getDataItemIndexById({ dataItemId: dataItem.id })
     if (index !== -1) {
-      // Update existing
-      dataItems.value.splice(index, 1, dataItem)
+      // Update existing; facts the answer does not carry are kept (see Protection Facts below)
+      dataItems.value.splice(index, 1, withCachedFacts(dataItem, dataItems.value[index]))
     } else {
       // Add new
       dataItems.value.push(dataItem)
@@ -1044,6 +1045,62 @@ overlapping saves under one flag keep it raised until the last of them answers, 
 minimum save, say, keep **Save** disabled until both have answered.
 `updateDataFlow` builds the same kind of answer for a
 flow and settles it through `edgeSaves`.
+
+### Findings Revision
+
+**Source:** `flowStore.ts` → `findingsRevision`, `noteFindingsChanged`; `linkValuesStore.ts`
+
+A write can change findings on elements other than the one edited. `findingsRevision` is a counter that
+`noteFindingsChanged()` raises after such a write. The store caches no findings: a view that shows some
+watches the counter and reads its own again. The list of flows under a holding is the exception: it reads
+its findings each time it opens, through `flowAnswersStore` (see
+[The answers in the store](./SETTINGS_WINDOW.md#the-answers-in-the-store)).
+
+| Raised after | Where |
+|--------------|-------|
+| A holding's values are saved | `linkValuesStore.save` |
+| A reconcile of the open model's held-data findings ends, also a failed one: the write before it may have changed findings itself | `linkValuesStore.reconcile` |
+| A data item's secrecy is saved | `flowStore.setDataProtectionFacts` |
+| A data item's attributes are saved | `linkValuesStore`, following `setInstantiationAttributes` and `setInstantiationAttributesWithStaleCount` |
+| Data items' own fields are saved from the holding views: once, after the last write, when at least one succeeded | `linkValuesStore.saveItemFields` |
+| A data item's name is saved: the findings about it show the name. When the same save asks for a reconcile, only the reconcile raises it | `linkValuesStore`, following `updateDataItem` |
+| An action on a holder's finding in a data item's About view (affirm, dispose, edit, delete, undo) | `DataDialog.vue` |
+
+What triggers a reconcile is in
+[Element Settings Window → Held-data findings](./SETTINGS_WINDOW.md#held-data-findings); the views that
+watch the counter are in
+[Keeping the findings current](./SETTINGS_WINDOW.md#keeping-the-findings-current).
+
+---
+
+## Protection Facts and Findings About an Item
+
+**Source:** `flowStore.ts` → `setDataProtectionFacts`, `getExposuresAboutItem`
+
+A data item's secrecy is written through a mutation of its own, apart from the item's other fields (see
+[Protection Facts → A Data Item's Secrecy](../../dt-core/PROTECTION_FACTS.md#a-data-items-secrecy) and
+[Link Values → A data item's secrecy](../../backend/LLD/LINK_VALUES.md#a-data-items-secrecy)).
+The UI that calls it is in
+[Element Settings Window → A data item's secrecy](./SETTINGS_WINDOW.md#a-data-items-secrecy).
+
+| Action | Arguments | Returns | What it does |
+|--------|-----------|---------|--------------|
+| `setDataProtectionFacts` | `{ dataItemId, secrecyPeriod, secretUntil }` | `ProtectionFactsResult` | Writes the item's secrecy. Both fields are sent, the one not set as `null`; a year wins over a period when both are given. On success, the cached item takes both, and [`findingsRevision`](#findings-revision) goes up |
+| `getExposuresAboutItem` | `{ dataItemId }` | `HeldExposureAbout[]` | Reads the findings about held data that name the item, each with the `holder` it is on, `null` when the platform cannot name one. Throws as `getExposures` does |
+
+- **A refusal changes nothing.** `ProtectionFactsResult` is `{ success, errorCode, errorMessage }`, the last two `null` on success; with
+  `success: false` the cache is left as it was and the caller shows `errorMessage`. A thrown call goes
+  through `dtUtils.handleError` and answers `{ success: false, errorCode: 'FAILED' }` with a message of its own.
+- **An answer after a reset is dropped.** The write captures `storeEpoch`; when the store was reset while
+  it ran, the cache is not touched.
+- **A save whose answer does not carry the facts keeps them.** Not every answer selects the facts. When an
+  element save syncs a data item (`syncDataItems`) or `updateDataItem` replaces one, `withCachedFacts` keeps
+  the cached `secrecyPeriod` and `secretUntil` where the fresh item has no such key.
+- **The client calls.** Each action calls dt-core directly: `DtDataItem.setDataProtectionFacts` and
+  `DtExposure.getHeldExposuresAbout` (see
+  [GraphQL Operations → DtDataItem](../../dt-core/GRAPHQL_OPERATIONS.md#dtdataitem) and
+  [DtExposure](../../dt-core/GRAPHQL_OPERATIONS.md#dtexposure)). `ProtectionFactsResult` and
+  `HeldExposureAbout` come from `@dethernety/dt-core`.
 
 ---
 

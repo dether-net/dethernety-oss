@@ -6,6 +6,7 @@ import { AnalysisSession, AnalysisStatus } from '@dethernety/dt-core';
 import { PubSubEngine } from 'graphql-subscriptions';
 import type { ContributableClassType } from '../contributed-fields';
 import type { LinkAttributeContribution } from '../link-fields';
+import type { HeldInput } from '../policy-input';
 import type {
   RiskEvidenceContext,
   RiskEvidenceDeclaration,
@@ -77,9 +78,10 @@ export interface DTModule {
   /**
    * Optional. Attribute fields this module adds to the classes of every module, served with each class's own
    * template and guide. Static per loaded module version and independent of the caller: the platform reads it once
-   * after loading the module. Local modules only; a remote module's answer is not forwarded.
+   * after loading the module. Local modules only; a remote module's answer is not forwarded. Null: the module
+   * contributes nothing (a file module without `link-fields.json`).
    */
-  getAttributeContributions?(): AttributeContributions | Promise<AttributeContributions>;
+  getAttributeContributions?(): AttributeContributions | null | Promise<AttributeContributions | null>;
 
   /**
    * Release resources this instance owns, immediately before the platform
@@ -105,6 +107,13 @@ export interface DTModule {
   getClassGuide?(id: string, token?: string): Promise<string>;
   getExposures?(id: string, classId: string, token?: string): Promise<Exposure[]>;
   getCountermeasures?(id: string, classId: string, token?: string): Promise<Countermeasure[]>;
+
+  /**
+   * Optional. Evaluate data class `classId`'s held-data rules (`held_exposures`) for one data item held by one
+   * component or boundary. The platform builds `input`; it carries no ids. A class without such rules gives `[]`, and
+   * a module without this method is treated the same way. Like `getExposures`, the result must never vary by caller.
+   */
+  getHeldExposures?(input: HeldInput, classId: string, token?: string): Promise<Exposure[]>;
 
   /**
    * Optional. The `policyHash` of the policy this instance evaluates class `classId` with right now, as its metadata

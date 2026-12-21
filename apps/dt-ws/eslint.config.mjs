@@ -4,7 +4,7 @@ import prettierConfig from 'eslint-config-prettier';
 
 export default tseslint.config(
   {
-    ignores: ['dist/**', 'node_modules/**', 'eslint.config.mjs'],
+    ignores: ['dist/**', 'node_modules/**', 'eslint.config.mjs', 'test/fixtures/**/dist/**'],
   },
   eslint.configs.recommended,
   ...tseslint.configs.recommended,

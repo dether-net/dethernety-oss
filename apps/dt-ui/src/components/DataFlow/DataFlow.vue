@@ -17,7 +17,10 @@
   import type { CanvasEdge as Edge, CanvasNode as Node } from '@/utils/canvasModel'
   import { getId, getNewName, nodeTypes, useDragAndDrop } from '@/utils/dataFlowUtils'
   import { isKeyMove } from '@/utils/nodeMoves'
-  import { BACK_FOCUS, dataItemLandingMessage, resolveBackLink, resolveDataLink, resolveEditorLink, resolveHoldingsLink, resolveLinkedDataItem } from '@/utils/editorLink'
+  import {
+    BACK_FOCUS, resolveBackLink, resolveDataLink, resolveEditorLink, resolveHoldingsLink,
+    resolveItemLink, resolveLinkedDataItem,
+  } from '@/utils/editorLink'
   import type { BackLink, DataLinkRequest, EditorLinkTarget, HoldingsView, SettingsTab } from '@/utils/editorLink'
   import { FLOW_ARROW_IN, FLOW_ARROW_OUT, neighbourhood, neighbourhoodCss, searchCss } from '@/utils/flowNeighbourhood'
   import type { CanvasSearchResult } from '@/utils/flowSearch'
@@ -34,6 +37,7 @@
   import ConfirmEdgeRerouteDialog from '@/components/Dialogs/DataFlow/ConfirmEdgeRerouteDialog.vue'
   import ModelDialog from '@/components/Dialogs/Model/ModelDialog.vue'
   import LinkValuesOverviewDialog from '@/components/DataFlow/LinkValuesOverviewDialog.vue'
+  import DataItemEditor, { type DataItemEditorOpen } from '@/components/Dialogs/DataFlow/DataItemEditor.vue'
   import LinkBackButton from '@/components/Dialogs/General/LinkBackButton.vue'
   import { useRecentModels } from '@/composables/useRecentModels'
   import { leaveTo, useLinkLeaveGuard } from '@/composables/useLinkLeaveGuard'
@@ -116,6 +120,12 @@
   const linkedModelId = modelId.value
   let linkApplied = false
   const requestedTab = ref<SettingsTab | null>(null)
+  // The one element that tab is asked for, when a flow's name was followed.
+  const requestedTabElement = ref<string | null>(null)
+  const onRequestedTabApplied = () => {
+    requestedTab.value = null
+    requestedTabElement.value = null
+  }
   // What the link asks of a holder's Data tab: a new object for every link; cleared once the settings window took it.
   const requestedData = ref<DataLinkRequest | null>(null)
   const showModelDialog = ref(false)
@@ -169,6 +179,8 @@
   // expanded view, it is said once where Back is known: in that view's header once it carries it, at the top right
   // once the landing says the view will not open.
   const linkLive = ref('')
+  // A name the model gives (an element's label, an item's name), or what to say when it has none.
+  const nameOr = (value: unknown, fallback: string): string => (typeof value === 'string' && value !== '' ? value : fallback)
   let liveAwaiting: { opened: string, inView: string } | null = null
   const flowRoot = ref<HTMLElement | null>(null)
   const flowStore = useFlowStore()
@@ -312,16 +324,22 @@
     if (flowStore.modelId !== linkedModelId) return
     const link = resolveEditorLink(pendingLink, loadedModel())
     if (!link) {
-      // No element: Data holdings, when the link asks for it; said once the dialog knows what became of the ask.
+      // No element: a data item's dialog, when the link asks for one the model has.
+      const itemLink = resolveItemLink(pendingLink, flowStore.dataItems ?? [])
+      if (itemLink) {
+        openItemLink(itemLink.item)
+        return
+      }
+      // Data holdings, when the link asks for it; said once the dialog knows what became of the ask.
       const holdings = resolveHoldingsLink(pendingLink)
       if (holdings) {
         openHoldingsLink({ notRecorded: holdings.filter === 'not-recorded', group: holdings.group }, true)
         return
       }
-      // A data item is in the model but not on the canvas: the link says where to find it instead.
+      // A data item is in the model but not on the canvas: its dialog, as an item link opens it.
       const dataItem = resolveLinkedDataItem(pendingLink, flowStore.dataItems)
       if (dataItem) {
-        sayLanding(dataItemLandingMessage(dataItem.name))
+        openItemLink(dataItem, dataItem.tab)
         return
       }
       // A link to an element the model no longer has (deleted, or re-created under a new id) says so, rather than
@@ -333,8 +351,7 @@
     const data = resolveDataLink(pendingLink, link)
     if (data) {
       // Named as the model names the holder: the element found, never the link's own text.
-      const label = (link.item as Node).data?.label
-      const holder = typeof label === 'string' && label !== '' ? label : 'this element'
+      const holder = nameOr((link.item as Node).data?.label, 'this element')
       if (data.missingItem) sayLanding(`The linked data item is no longer on ${holder}.`)
       const opensView = !!data.linkItem || !!data.linkFilter
       // The request carries the Data tab itself: no loose tab request beside it, which would land on whatever element
@@ -424,20 +441,80 @@
   const onOpenHolder = (target: { holderId: string, itemId?: string, view: HoldingsView }) => {
     showHoldings.value = false
     returnView.value = target.view
-    const link = resolveEditorLink({ element: target.holderId }, loadedModel())
+    const holder = landOnHolder(target.holderId, target.itemId, () => void focusRail(BACK_FOCUS.holdingsLabel))
+    if (holder) linkLive.value = `Opened ${holder}’s Data tab. Back to Data holdings is at the top right.`
+  }
+  // A holder's Data tab, own items, on the item: the holder's name as the model gives it, or null when the model no
+  // longer has the holder (said, and `gone` puts focus somewhere).
+  const landOnHolder = (holderId: string, itemId: string | undefined, gone: () => void): string | null => {
+    const link = resolveEditorLink({ element: holderId }, loadedModel())
     if (!link) {
       sayLanding('The linked element is not in this model.')
-      void focusRail(BACK_FOCUS.holdingsLabel)
-      return
+      gone()
+      return null
     }
     selectAndFrame(link)
-    const data = resolveDataLink({ dataFilter: 'own', dataItem: target.itemId }, link)
+    const data = resolveDataLink({ dataFilter: 'own', dataItem: itemId }, link)
     if (data) {
       requestedData.value = { ...data, missingItem: false }
       openSettings.value = true
     }
-    const label = (link.item as Node).data?.label
-    linkLive.value = `Opened ${typeof label === 'string' && label !== '' ? label : 'this element'}’s Data tab. Back to Data holdings is at the top right.`
+    return nameOr((link.item as Node).data?.label, 'this element')
+  }
+
+  // A flow's name under a holding: its Attributes tab, where its connection answers are. Returns its name, or null when
+  // the model no longer has it, as landOnHolder does.
+  const landOnFlow = (flowId: string, gone: () => void): string | null => {
+    const link = resolveEditorLink({ element: flowId }, loadedModel())
+    if (!link) {
+      sayLanding('The linked element is not in this model.')
+      gone()
+      return null
+    }
+    selectAndFrame(link)
+    requestedTabElement.value = flowId
+    requestedTab.value = 'attributes'
+    openSettings.value = true
+    return nameOr((link.item as Edge).label, 'this flow')
+  }
+  // From Data holdings: the dialog closes, and the view is kept for the way back, as with a holder's name.
+  const onOpenFlow = (target: { flowId: string, view: HoldingsView }) => {
+    showHoldings.value = false
+    returnView.value = target.view
+    const flow = landOnFlow(target.flowId, () => void focusRail(BACK_FOCUS.holdingsLabel))
+    if (flow) linkLive.value = `Opened ${flow}’s Attributes tab. Back to Data holdings is at the top right.`
+  }
+  // From an element's own holding details, which have closed.
+  const onHoldingFlow = (flowId: string) => {
+    const flow = landOnFlow(flowId, () => flowRoot.value?.focus())
+    if (flow) linkLive.value = `Opened ${flow}’s Attributes tab.`
+  }
+
+  // A DATA ITEM'S DIALOG, from a link: over the model, with nothing selected. The item is one the loaded model has
+  // (resolveItemLink, or resolveLinkedDataItem for a link that names it as its element); named as the model names it,
+  // never by the link's text. On its Exposures tab when the link asks for it.
+  const itemEditor = ref<{ open: (args: DataItemEditorOpen) => void } | null>(null)
+  // The dialog is modal: Back, in its snackbar, can be reached once the dialog has closed.
+  const openItemLink = (item: { id: string, name?: unknown } | null, tab: 'exposures' | null = null) => {
+    if (!item) {
+      sayLanding('The linked data item is not in this model.')
+      return
+    }
+    itemEditor.value?.open({ action: 'edit', itemId: item.id, ...(tab && { tab }) })
+    const name = nameOr(item.name, 'the data item')
+    linkLive.value = backLink
+      ? `Opened ${name}’s Data dialog from ${backLink.title}. Back is at the top right once it closes.`
+      : `Opened ${name}’s Data dialog.`
+  }
+  // A holder's name in the dialog: its Data tab, on the item; the dialog has gone.
+  const onItemHolding = (target: { itemId: string, holderId: string }) => {
+    const holder = landOnHolder(target.holderId, target.itemId, () => flowRoot.value?.focus())
+    if (holder) linkLive.value = `Opened ${holder}’s Data tab.`
+  }
+  // The dialog has gone (closed, or its item deleted): focus goes back to the editor.
+  const onItemEditorGone = async () => {
+    await nextTick()
+    flowRoot.value?.focus()
   }
   // "Back to Data holdings": the dialog again, its view as it was; no route change.
   const backToHoldings = () => {
@@ -1108,6 +1185,7 @@
         :backDismissed="backDismissed"
         :requestedData="requestedData"
         :requestedTab="requestedTab"
+        :requestedTabElement="requestedTabElement"
         :modelName="modelName"
         :openSettings="openSettings"
         :style="{
@@ -1119,6 +1197,7 @@
         @delete:edge="onEdgeDelete"
         @delete:node="onNodeDelete"
         @edit-model="editModel"
+        @open-flow="onHoldingFlow"
         @open-holdings="openHoldings"
         @open-model="openModel"
         @open-search="openSearch"
@@ -1127,7 +1206,7 @@
         @link-leave="backLeaving = true"
         @link-message="onLinkMessage"
         @requested-data-applied="requestedData = null"
-        @requested-tab-applied="requestedTab = null"
+        @requested-tab-applied="onRequestedTabApplied"
         @update:open-settings="openSettings = $event"
         @update:snackBar="snackBar = $event"
       >
@@ -1252,7 +1331,18 @@
       :model-name="modelName ?? ''"
       @close="onHoldingsGone"
       @landing="onHoldingsLanding"
+      @open-flow="onOpenFlow"
       @open-holder="onOpenHolder"
+      @redirect:issue="redirectToIssue"
+      @update:snack-bar="snackBar = $event"
+    />
+    <!-- A data item's dialog, opened by an item link. -->
+    <DataItemEditor
+      ref="itemEditor"
+      holding-links
+      @closed="onItemEditorGone"
+      @deleted="onItemEditorGone"
+      @open-holding="onItemHolding"
       @redirect:issue="redirectToIssue"
       @update:snack-bar="snackBar = $event"
     />

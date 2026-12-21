@@ -227,8 +227,23 @@ export interface ModuleResolverContext {
    * `resolveEngine(context)`, which probes the driver when it is absent.
    */
   getEngine?: () => Promise<EngineInfo>;
+  /**
+   * The link-field contributions the platform accepted from its loaded modules, each
+   * with its module's prefix, as it serves them to clients (`linkFieldContributions`).
+   * Read-only and deeply frozen; read it when needed, as a module reload changes it.
+   * Optional because older platforms do not supply it.
+   */
+  linkFieldContributions?: () => readonly LinkFieldContributionEntry[];
+}
+
+/** One accepted link-field contribution: its module's prefix and the contribution. */
+export interface LinkFieldContributionEntry {
+  readonly prefix: string;
+  readonly contribution: LinkAttributeContribution;
 }
 ```
+
+See [DTModule Interface → ModuleResolverContext](../../modules/DT_MODULE_INTERFACE.md#moduleresolvercontext) for how a module uses `linkFieldContributions`.
 
 **Design decision:** `moduleConfig` was considered but omitted from v1. Module configuration is accessible through the module instance's own state (set at construction time). Adding a config passthrough would require defining the source and format, which is out of scope.
 
@@ -297,6 +312,8 @@ if (
       logger: new Logger(`Module:${moduleName}:Resolvers`),
       databaseName: this.configService.get('database.name'),
       getEngine: () => this.databaseService.getEngineInfoStrict(),
+      // A read of what the registry serves, deeply frozen; read at each call, so a reload is seen.
+      linkFieldContributions: () => this.getLinkFieldContributions(),
     };
     const resolverMap = await loadResult.module.getResolvers(resolverContext);
     if (resolverMap && Object.keys(resolverMap).length > 0) {

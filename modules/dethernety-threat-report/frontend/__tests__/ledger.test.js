@@ -373,6 +373,25 @@ describe('aggregateLedger — an Inferred Path finding on a hidden-edge flow is 
     expect(aggregateLedger(ledger, { flows: [{ id: 'h1', hiddenEdge: true }] }).totals.inferredPathSetApart).toBe(2)
   })
 
+  it('a finding about held data carries the line naming its items, live or disposed; any other finding an empty one', () => {
+    const items = [{ id: 'd2', name: 'Orders' }, { id: 'd1', name: 'Customer records' }]
+    const held = [
+      {
+        id: 's1', name: 'Backup storage', type: 'Component', supportingControls: [],
+        findings: [
+          finding({ id: 'h1', name: 'Readable from stolen media', heldData: true, about: items }),
+          finding({ id: 'h2', name: 'Readable through the holder', heldData: true, about: items.slice(1), dispositionKind: 'RISK_ACCEPTED' }),
+          finding({ id: 'e1', name: 'Weak auth' }),
+        ],
+      },
+    ]
+    const [g] = aggregateLedger(held).groups
+    const byId = Object.fromEntries([...g.live, ...g.dispositioned].map((f) => [f.id, f]))
+    expect(byId.h1.aboutText).toBe('about Customer records and Orders')
+    expect(byId.h2.aboutText).toBe('about Customer records')
+    expect(byId.e1.aboutText).toBe('')
+  })
+
   it('the export carries the count beside the totals it is not in', () => {
     const doc = { modelId: 'm', generatedAt: 't', fingerprint: 'f', ledger, modelGraph: { boundaries: [], components: [], dataNodes: [], ...MODEL_GRAPH } }
     expect(JSON.parse(buildJsonExport(doc)).provenance.counts).toMatchObject({ findings: 2, live: 1, inferredPathSetApart: 2 })

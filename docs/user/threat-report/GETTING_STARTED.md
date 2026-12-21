@@ -120,6 +120,8 @@ You can also regenerate from the analyses table without opening the report: on a
 
 > **After upgrading to Threat Report 2.6.0.** A report made before 2.6.0 reads stale once on any model that has components, even if the model has not changed: the freshness check now also covers each finding's score and category, each component's type, each flow's class, and the components and boundaries that stand in for another model. Click **Recreate** once to clear it. Until you do, the older report does not mark routes that pass through a component standing in for another model, and it carries an information flag saying what the model read left out was not recorded. It may also flag `N data flows in this report do not join two different components of the model`; **Recreate** reads the model again.
 
+> **After upgrading to Threat Report 2.7.0.** A report made before 2.7.0 on a model with a finding about held data reads stale once, even if the model has not changed. Click **Recreate** once; the findings then name the data items they are about. A model with no such finding is unaffected.
+
 > **Tip — decisions you record *inside* the report behave differently.** They are written to the model like any other, but the report also patches them onto the rows in front of you straight away, so triaging a run of findings doesn't dim the whole page. Instead of flipping to stale, the report shows a note above the tabs — *Reflecting N changes made since this snapshot was generated* — and disables the export buttons until you **Recreate**. See [Working with Findings](./WORKING_WITH_FINDINGS.md).
 
 ---

@@ -89,7 +89,7 @@ function failureEnvelope(
  * after the rollback, and the caller maps it to an envelope.
  */
 class DispositionRefused extends Error {
-  constructor(readonly refusal: 'SUPERSEDED' | 'NOT_FOUND') {
+  constructor(readonly refusal: 'SUPERSEDED' | 'NOT_FOUND' | 'HELD') {
     super(refusal);
     this.name = 'DispositionRefused';
   }
@@ -217,7 +217,14 @@ export class DispositionResolverService {
         // session, the read saw a snapshot taken before a competing supersede committed, and the managed
         // retry then re-ran the WRITE alone — so a supersede landing mid-flight did not merely slip past
         // the guard: the retry machinery carried the affirm over it.
-        if (kind === 'AFFIRMED') {
+        //
+        // ===== Held finding -> SUPERSEDED guard =====
+        // A finding about held data is the held evaluation's, kept per (holder, data class, name) and checked against
+        // the stamps of its holdings; a USER copy standing in for it is not supported in this version. The generated
+        // update path can still write a disposition, for either guard.
+        const guardAffirm = kind === 'AFFIRMED';
+        const guardHeldSupersede = label === 'Exposure' && kind === 'SUPERSEDED';
+        if (guardAffirm || guardHeldSupersede) {
           // Take the row's lock with a REAL value change, before anything is read from it. A no-op
           // self-assignment would not serve: a planner may hoist a read past a write to a different
           // property, and assigning null to null may not be a write at all — which is the common case on
@@ -233,12 +240,12 @@ export class DispositionResolverService {
 
           // A FRESH statement: the read must not be foldable into the write above.
           const current = await tx.run(
-            `MATCH (n:${label} {id: $id}) RETURN n.dispositionKind AS k`,
+            `MATCH (n:${label} {id: $id}) RETURN n.dispositionKind AS k, coalesce(n.heldData, false) AS held`,
             { id: findingId },
           );
-          if ((current.records[0]?.get('k') ?? null) === 'SUPERSEDED') {
-            throw new DispositionRefused('SUPERSEDED');
-          }
+          const row = current.records[0];
+          if (guardAffirm && (row?.get('k') ?? null) === 'SUPERSEDED') throw new DispositionRefused('SUPERSEDED');
+          if (guardHeldSupersede && row?.get('held') === true) throw new DispositionRefused('HELD');
         }
 
         const result = await tx.run(
@@ -316,14 +323,30 @@ export class DispositionResolverService {
       // distinguishable: one says this finding may not be affirmed, the other says there is no such
       // finding.
       if (error instanceof DispositionRefused) {
-        const refusedCode: DispositionErrorCode =
-          error.refusal === 'SUPERSEDED' ? 'VALIDATION_ERROR' : 'EXPOSURE_NOT_FOUND';
-        const refusedMsg =
-          error.refusal === 'SUPERSEDED'
-            ? `Cannot affirm a superseded ${label.toLowerCase()}`
-            : `${label} ${findingId} not found`;
+        let refusedCode: DispositionErrorCode;
+        let refusedMsg: string;
+        switch (error.refusal) {
+          case 'SUPERSEDED':
+            refusedCode = 'VALIDATION_ERROR';
+            refusedMsg = `Cannot affirm a superseded ${label.toLowerCase()}`;
+            break;
+          case 'HELD':
+            refusedCode = 'VALIDATION_ERROR';
+            refusedMsg = 'A finding about held data cannot be superseded';
+            break;
+          case 'NOT_FOUND':
+            refusedCode = 'EXPOSURE_NOT_FOUND';
+            refusedMsg = `${label} ${findingId} not found`;
+            break;
+        }
         this.logFailure('dispose', opName, operationId, actor, findingId, kind, refusedMsg, refusedCode, startedAt);
         return failureEnvelope(findingId, refusedCode, refusedMsg);
+      }
+      // Neo4j: the finding was deleted by a transaction whose lock this one waited on, after this one had matched it.
+      if (error?.code === 'Neo.ClientError.Statement.EntityNotFound') {
+        const goneMsg = `${label} ${findingId} not found`;
+        this.logFailure('dispose', opName, operationId, actor, findingId, kind, goneMsg, 'EXPOSURE_NOT_FOUND', startedAt);
+        return failureEnvelope(findingId, 'EXPOSURE_NOT_FOUND', goneMsg);
       }
       const msg = safeErrorMessage(error);
       this.logFailure('dispose', opName, operationId, actor, findingId, kind, msg, 'DATABASE_ERROR', startedAt);

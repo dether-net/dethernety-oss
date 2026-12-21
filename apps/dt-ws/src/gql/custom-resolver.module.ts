@@ -12,11 +12,15 @@ import { ModuleManagementResolverService } from './resolver-services/module-mana
 import { SetInstantiationAttributesService } from './resolver-services/set-instantiation-attributes.service';
 import { ElementBindingService } from './resolver-services/element-binding.service';
 import { FindingReevaluationService } from './resolver-services/finding-reevaluation.service';
+import { HeldEvaluationService } from './resolver-services/held-evaluation.service';
 import { DispositionResolverService } from './resolver-services/disposition-resolver.service';
 import { AnalysisResolverService } from './resolver-services/analysis-resolver.service';
 import { ReportDetailsResolverService } from './resolver-services/report-details-resolver.service';
 import { RiskRegisterResolverService } from './resolver-services/risk-register-resolver.service';
 import { LinkValuesService } from './resolver-services/link-values.service';
+import { ProtectionFactsService } from './resolver-services/protection-facts.service';
+import { HeldFindingsResolverService } from './resolver-services/held-findings-resolver.service';
+import { HELD_EVALUATION } from './resolver-services/held-evaluation.port';
 import { ModelResolverService } from './resolver-services/model-resolver.service';
 import { IssueResolverService } from './resolver-services/issue-resolver.service';
 import { MatchClassesResolverService } from './resolver-services/match-classes-resolver.service';
@@ -43,6 +47,9 @@ const resolverServiceClasses = [
   ReportDetailsResolverService,
   RiskRegisterResolverService,
   LinkValuesService,
+  ProtectionFactsService,
+  // Reconcile a model's held findings; the evaluation context of a finding.
+  HeldFindingsResolverService,
   ModelResolverService,
   IssueResolverService,
   MatchClassesResolverService,
@@ -81,6 +88,10 @@ const resolverServiceClasses = [
     VectorSearchService,
     // Re-evaluates elements whose class policy changed, after installs and at start.
     FindingReevaluationService,
+    // Findings about data held by components and boundaries, from the data classes' held-data rules.
+    HeldEvaluationService,
+    // What a protection-fact write asks of the held-data evaluation after it commits: that service.
+    { provide: HELD_EVALUATION, useExisting: HeldEvaluationService },
 
     // Resolver services
     AnalysisResolverService,

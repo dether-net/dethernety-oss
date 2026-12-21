@@ -134,7 +134,7 @@ const ledgerOf = (): Promise<LedgerRow[]> =>
   (makeModule() as any).inReadTransaction(async (run: any, gr: any) => {
     const rows = await gr.readGraphRows(run, MODEL);
     const scope = { modelId: MODEL, ...scopeOf(rows) };
-    return foldLedger(await run(REPORT_READS.ledger, scope), await run(REPORT_READS.ledgerControls, scope));
+    return foldLedger(await run(REPORT_READS.ledger, scope), await run(REPORT_READS.ledgerControls, scope), await run(REPORT_READS.dataNodes, scope));
   });
 
 const run = async (cypher: string, params: Record<string, unknown> = {}) => {
@@ -284,6 +284,41 @@ describe('computeLedger — multiplicity and identity against a real engine', ()
     const ctrl2 = (await ledgerOf()).find((r) => r.id === 'c1')!
       .supportingControls.find((c) => c.id === 'ctrl2')!;
     expect(ctrl2).toEqual({ id: 'ctrl2', name: 'WAF', type: 'technical', category: 'preventive' });
+  });
+
+  // A finding about data its element holds: the platform marks it heldData and links it to the items by AFFECTS_DATA.
+  // Two HAS_EXPOSURE edges to it, two items, one of which the element does not handle.
+  const HELD_SEED = `
+    MATCH (m:Model {id: '${MODEL}'}), (c1:Component {id: 'c1'}), (d1:Data {id: 'd1'})
+    CREATE (d2:Data {id: 'd2', name: 'Audit Log'})
+    CREATE (m)-[:CONTAINS]->(d2)
+    CREATE (c1)-[:HANDLES]->(d1)
+    CREATE (e5:Exposure {id: 'e5', name: 'Readable from stolen media', heldData: true})
+    CREATE (c1)-[:HAS_EXPOSURE]->(e5)
+    CREATE (c1)-[:HAS_EXPOSURE]->(e5)
+    CREATE (e5)-[:AFFECTS_DATA]->(d1)
+    CREATE (e5)-[:AFFECTS_DATA]->(d2)`;
+
+  it('a held finding is listed once, with the items it is about that its element handles', async () => {
+    await run(HELD_SEED);
+    const c1 = (await ledgerOf()).find((r) => r.id === 'c1')!;
+    expect(c1.findings.map((f) => f.id).sort()).toEqual(['e1', 'e2', 'e5']);
+    expect(c1.findings.find((f) => f.id === 'e5')).toMatchObject({ heldData: true, about: [{ id: 'd1', name: 'Card Data' }] });
+    expect(c1.findings.find((f) => f.id === 'e1')).not.toHaveProperty('about');
+  });
+
+  it('moves the fingerprint when a held finding’s named items change, not for another edge or an item it does not name', async () => {
+    await run(HELD_SEED);
+    const structure = makeModule() as unknown as { computeStructure: (id: string) => Promise<{ fingerprint: string }> };
+    const fp = async () => (await structure.computeStructure(MODEL)).fingerprint;
+    const before = await fp();
+    await run(`MATCH (c:Component {id: 'c1'}), (e:Exposure {id: 'e5'}) CREATE (c)-[:HAS_EXPOSURE]->(e)`);
+    expect(await fp()).toBe(before);
+    // d2 is not handled by c1, so the report never names it
+    await run(`MATCH (:Exposure {id: 'e5'})-[a:AFFECTS_DATA]->(:Data {id: 'd2'}) DELETE a`);
+    expect(await fp()).toBe(before);
+    await run(`MATCH (:Exposure {id: 'e5'})-[a:AFFECTS_DATA]->(:Data {id: 'd1'}) DELETE a`);
+    expect(await fp()).not.toBe(before);
   });
 
   it('a model with no elements yields an empty ledger, not a phantom row', async () => {

@@ -133,143 +133,9 @@
     ]
   },
   {
-    "option_name": "flow_tls_encrypted",
-    "option_description": "Whether client traffic to the store is served over a TLS listener (Redis tls-port set non-zero with tls-cert-file/tls-key-file present). When false, session IDs and bearer tokens travel as plaintext RESP, readable by any on-path attacker. Secure value is true.",
-    "security_impact": "One of the OR-triggers for \"Cleartext transport interception\" (CVSS 7.4, T1040/T1557/T1562.010/T1048.003). It fires when flow_tls_encrypted is false AND tls_only_transport is false — no TLS listener means sessions/tokens cross the wire in cleartext and can be harvested and replayed.",
-    "how_to_obtain": [
-      {
-        "type": "command",
-        "instruction": "Check whether a TLS listener is enabled (non-zero TLS port).",
-        "command": "redis-cli CONFIG GET tls-port",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Secure: a non-zero TLS port. Insecure: \"0\" (TLS disabled).",
-        "source": "Redis TLS/Encryption (official documentation)"
-      },
-      {
-        "type": "command",
-        "instruction": "Confirm a server certificate is configured, since TLS cannot be served without it even when tls-port is set.",
-        "command": "redis-cli CONFIG GET tls-cert-file",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Secure: a path to a server certificate (with tls-key-file/tls-ca-cert-file also set). Insecure: empty.",
-        "source": "Redis TLS/Encryption (official documentation)"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      "true",
-      "false"
-    ]
-  },
-  {
-    "option_name": "tls_only_transport",
-    "option_description": "Whether the cleartext listener is disabled so clients can connect ONLY over TLS (Redis port 0 with tls-port set). When false, the cleartext port (e.g. 6379) accepts unencrypted connections alongside any TLS port, leaving plaintext interception possible. Secure value is true.",
-    "security_impact": "One of the OR-triggers for \"Cleartext transport interception\" (CVSS 7.4, T1040/T1557). It fires when tls_only_transport is false AND flow_tls_encrypted is false — leaving the cleartext port open means an attacker can intercept (or downgrade clients to) the unencrypted listener even if TLS is also offered.",
-    "how_to_obtain": [
-      {
-        "type": "command",
-        "instruction": "Check whether the cleartext TCP listener is disabled (port 0).",
-        "command": "redis-cli CONFIG GET port",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Secure (TLS-only): 1) \"port\" 2) \"0\". Insecure: \"6379\" with no TLS, meaning cleartext is accepted.",
-        "source": "Redis Security (official documentation)"
-      },
-      {
-        "type": "command",
-        "instruction": "Confirm the TLS port is set, so disabling the cleartext port still leaves clients a path.",
-        "command": "redis-cli CONFIG GET tls-port",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Secure: a non-zero TLS port paired with port 0. Insecure: \"0\".",
-        "source": "Redis TLS/Encryption (official documentation)"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      "true",
-      "false"
-    ]
-  },
-  {
-    "option_name": "weak_tls_versions_enabled",
-    "option_description": "Whether the TLS listener permits legacy protocol versions (TLSv1.0/TLSv1.1) — the downgradeable variant of the cleartext exposure. Interpreted from the Redis tls-protocols directive; the assessor sets true when TLSv1.0/1.1 are allowed. Secure value is false.",
-    "security_impact": "An OR-trigger for \"Cleartext transport interception\" (CVSS 7.4, T1040/T1557). It fires on its own when weak_tls_versions_enabled is true — permitting TLSv1.0/1.1 lets an attacker force a downgrade to weak-cipher / breakable TLS and recover sessions/tokens.",
-    "how_to_obtain": [
-      {
-        "type": "command",
-        "instruction": "Read the allowed TLS protocol versions and interpret whether legacy versions are permitted.",
-        "command": "redis-cli CONFIG GET tls-protocols",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Secure: \"TLSv1.2 TLSv1.3\". Insecure (weak versions enabled): includes TLSv1.0/TLSv1.1.",
-        "source": "Redis configuration file reference"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      "false",
-      "true"
-    ]
-  },
-  {
-    "option_name": "min_tls_version",
-    "option_description": "The lowest TLS protocol version accepted on the encrypted transport, derived from the Redis tls-protocols directive. TLSv1.0/TLSv1.1 are downgradeable and weak-cipher-prone; secure values are TLSv1.2/TLSv1.3.",
-    "security_impact": "An OR-trigger for \"Cleartext transport interception\" (CVSS 7.4, T1040/T1557). It fires when min_tls_version is in [TLSv1.0, TLSv1.1] — a minimum at a legacy version is the same downgrade exposure carried as an explicit enum alongside weak_tls_versions_enabled.",
-    "how_to_obtain": [
-      {
-        "type": "command",
-        "instruction": "Read the tls-protocols directive and interpret the lowest enabled version.",
-        "command": "redis-cli CONFIG GET tls-protocols",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Secure: \"TLSv1.2 TLSv1.3\" (min TLSv1.2/1.3). Insecure: includes TLSv1.0/TLSv1.1 (min at a legacy version).",
-        "source": "Redis configuration file reference"
-      }
-    ],
-    "value_type": "enum",
-    "typical_values": [
-      "TLSv1.2",
-      "TLSv1.3",
-      "TLSv1.0",
-      "TLSv1.1"
-    ]
-  },
-  {
-    "option_name": "cipher_suites_strong_only",
-    "option_description": "Whether the TLS listener negotiates only strong cipher suites (no aNULL/eNULL/RC4/MD5/export). Interpreted from the Redis tls-ciphers/tls-ciphersuites directives rather than substring-matching the raw list. Secure value is true.",
-    "security_impact": "An OR-trigger for \"Cleartext transport interception\" (CVSS 7.4, T1040/T1557). It fires on its own when cipher_suites_strong_only is false — negotiable weak/NULL/export ciphers let an on-path attacker break or strip the encryption protecting sessions/tokens.",
-    "how_to_obtain": [
-      {
-        "type": "command",
-        "instruction": "Read the TLSv1.2-and-below cipher list and interpret whether only strong suites are negotiable.",
-        "command": "redis-cli CONFIG GET tls-ciphers",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Interpret: true when no aNULL/eNULL/RC4/MD5/export suites are negotiable (e.g. a hardened HIGH:!aNULL:!MD5-style list). false when weak suites are permitted.",
-        "source": "general-knowledge"
-      },
-      {
-        "type": "command",
-        "instruction": "Read the TLSv1.3 cipher suites to confirm the 1.3 suite list is also strong.",
-        "command": "redis-cli CONFIG GET tls-ciphersuites",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Returns the configured TLSv1.3 ciphersuites; confirm only strong suites are present.",
-        "source": "general-knowledge"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      "true",
-      "false"
-    ]
-  },
-  {
     "option_name": "persistence_enabled",
     "option_description": "Whether the cache writes in-memory state to disk via RDB snapshots (the 'save' schedule) or the append-only file (appendonly yes). When true for a session/token tier, transient secrets are durably written to disk — the firing (insecure) value for this transient-secret store.",
-    "security_impact": "The shared trigger for \"Sensitive transient data exposed via persistence\" (CVSS 7.1, T1005/T1552). It fires when persistence_enabled is true AND encrypted_at_rest is false, and again when persistence_enabled is true AND dump_files_world_readable is true — persistence is the precondition that turns transient sessions/tokens into an at-rest exposure.",
+    "security_impact": "The shared trigger for \"Persistence files readable by every local user\" (CVSS 7.1, T1005/T1552). It fires when persistence_enabled is true AND dump_files_world_readable is true — persistence is the precondition that puts transient sessions/tokens into files on disk. How the persisted copies are encrypted is answered per data item on the link to this store.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -277,7 +143,7 @@
         "command": "redis-cli CONFIG GET appendonly",
         "file_path": null,
         "navigation": null,
-        "expected_output": "\"yes\" or \"no\". If yes (or save is set), confirm the dir (CONFIG GET dir) is on encrypted storage with restricted file permissions.",
+        "expected_output": "\"yes\" or \"no\". If yes (or save is set), check the file permissions on the dir (CONFIG GET dir).",
         "source": "Redis configuration file reference"
       },
       {
@@ -286,7 +152,7 @@
         "command": "redis-cli CONFIG GET save",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A schedule like \"3600 1 300 100 60 10000\" (snapshotting on, persistence_enabled=true) or \"\" (disabled). When set, verify dir + file permissions + disk encryption.",
+        "expected_output": "A schedule like \"3600 1 300 100 60 10000\" (snapshotting on, persistence_enabled=true) or \"\" (disabled). When set, verify the dir's file permissions.",
         "source": "Redis configuration file reference"
       }
     ],
@@ -297,39 +163,9 @@
     ]
   },
   {
-    "option_name": "encrypted_at_rest",
-    "option_description": "Whether persisted RDB/AOF data is protected by at-rest encryption. Redis has no built-in at-rest encryption, so this is satisfied only by an encrypted/restricted volume or filesystem hosting CONFIG GET dir. False (no at-rest encryption while persistence is on) fires the exposure: cleartext dump.rdb/appendonly files leak sessions and tokens.",
-    "security_impact": "One of the OR-triggers for \"Sensitive transient data exposed via persistence\" (CVSS 7.1, T1005/T1552). It fires when encrypted_at_rest is false AND persistence_enabled is true — an unencrypted dump.rdb/appendonly file is a cleartext copy of the very secrets the cache held transiently.",
-    "how_to_obtain": [
-      {
-        "type": "command",
-        "instruction": "Identify the persistence directory whose underlying volume must be encrypted.",
-        "command": "redis-cli CONFIG GET dir",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Returns the directory holding dump.rdb/appendonly files; this is the path whose volume must be confirmed encrypted at rest.",
-        "source": "Redis configuration file reference"
-      },
-      {
-        "type": "process_audit",
-        "instruction": "Confirm the filesystem/volume hosting the persistence dir is encrypted at rest (LUKS, cloud volume encryption, etc.); Redis itself provides no at-rest encryption.",
-        "command": null,
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Encrypted volume/filesystem evidence (LUKS, EBS/PD/Azure-disk encryption attestation) => encrypted_at_rest=true. No encryption on the dir's volume => false.",
-        "source": "general-knowledge"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      "true",
-      "false"
-    ]
-  },
-  {
     "option_name": "dump_files_world_readable",
     "option_description": "Whether the persistence directory and its dump.rdb/appendonly files carry broad (world/group-readable) permissions, letting any local user or co-tenant read the persisted secrets. Positive-insecure complement of the config-files-not-world-readable attestation; true fires the exposure.",
-    "security_impact": "One of the OR-triggers for \"Sensitive transient data exposed via persistence\" (CVSS 7.1, T1005/T1552). It fires when dump_files_world_readable is true AND persistence_enabled is true — broadly-readable dumps expose persisted sessions/tokens to any host-local reader even when disk encryption guards only against stolen disks.",
+    "security_impact": "One of the conditions of \"Persistence files readable by every local user\" (CVSS 7.1, T1005/T1552). It fires when dump_files_world_readable is true AND persistence_enabled is true — broadly-readable dumps expose persisted sessions/tokens to any host-local reader, and disk encryption does not stop that reader.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -347,27 +183,6 @@
         "file_path": null,
         "navigation": null,
         "expected_output": "World- or group-readable (e.g. 0644 / 0640 to a broad group) => dump_files_world_readable=true. Owner-only (e.g. 0600 / 0640 to redis only) => false.",
-        "source": "general-knowledge"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      "false",
-      "true"
-    ]
-  },
-  {
-    "option_name": "relies_on_disk_encryption_only",
-    "option_description": "Whether at-rest protection rests solely on full-disk/volume encryption (which guards stolen-disk/offline access) without file-permission restriction or app-layer secret handling. Context that sharpens the dump_files_world_readable finding — disk encryption alone does not stop a host-local reader. Not itself a trigger.",
-    "security_impact": "Contextual evidence (CONTEXTUAL_EVIDENCE) supporting \"Sensitive transient data exposed via persistence\"; it is not one of the policy's OR-conditions. It explains residual risk: disk encryption alone leaves a world-readable dump readable to any logged-in host user.",
-    "how_to_obtain": [
-      {
-        "type": "process_audit",
-        "instruction": "Determine whether at-rest protection is full-disk/volume encryption only, with no file-permission restriction or application-layer secret handling.",
-        "command": null,
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "True if disk/volume encryption is the sole control (no restrictive file perms, no app-layer handling); false if file-permission restriction or app-layer protection is also in place.",
         "source": "general-knowledge"
       }
     ],
@@ -793,6 +608,161 @@
     "typical_values": [
       "true",
       "false"
+    ]
+  },
+  {
+    "option_name": "holding.general.encryption_at_rest",
+    "how_to_obtain": [
+      {
+        "type": "command",
+        "instruction": "Find the persistence directory that holds the cache's copies on disk; the volume under it decides the answer.",
+        "command": "redis-cli CONFIG GET dir",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Returns the directory holding dump.rdb/appendonly files.",
+        "source": "Redis configuration file reference"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "Check whether the volume or file system under that directory is encrypted. Redis itself provides no at-rest encryption, so an encrypted volume is the most the store adds.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "An encrypted volume or file system (LUKS, EBS/PD/Azure-disk encryption) means Storage level (disk, TDE, SSE). No encryption on the directory's volume means None.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "Record In memory only when the cache holds the value in clear and nothing writes it to the cache's disk: persistence off (no RDB snapshots and no AOF), no RDB file written for replication, swap off or encrypted, and core dumps and hibernation off. If any of them is on, the copy is at rest: record None, or Storage level from the volume, as above. A value the application encrypts, tokenizes or hashes before it writes it takes that answer instead. A replica that persists does not change this copy's answer: it is a holder of its own.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      },
+      {
+        "type": "command",
+        "instruction": "Check that the cache writes no snapshots.",
+        "command": "redis-cli CONFIG GET save",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "An empty value: no RDB snapshots.",
+        "source": "Redis configuration file reference"
+      },
+      {
+        "type": "command",
+        "instruction": "Check that the cache writes no append-only file.",
+        "command": "redis-cli CONFIG GET appendonly",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "no: no AOF.",
+        "source": "Redis configuration file reference"
+      },
+      {
+        "type": "command",
+        "instruction": "With replicas, check that a full resync sends the snapshot without writing it to disk.",
+        "command": "redis-cli CONFIG GET repl-diskless-sync",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "yes: the primary writes no RDB file for its replicas.",
+        "source": "Redis configuration file reference"
+      },
+      {
+        "type": "pitfalls",
+        "instruction": "TLS to the cache is not encryption at rest. The connection is judged on the API Call flows to the cache.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "Record Application or field level, or Tokenized or hashed, only where the application encrypts or hashes the value before it writes it to the cache.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "What to do about \"Readable through the holder\": keep the value itself out of the cache. Store a hash or an opaque ID that points to the value kept elsewhere, or encrypt the value in the application with a key kept outside the cache. Passwords are stored hashed, never as values that can be read back. Disk encryption does not count: the cache reads the value back in clear.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "Where a service must read the value in clear from the cache, dispose of \"Readable through the holder\" for that item, with the restriction on who can reach the cache and with which credentials as the reason.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      }
+    ]
+  },
+  {
+    "option_name": "holding.general.key_protection",
+    "how_to_obtain": [
+      {
+        "type": "process_audit",
+        "instruction": "For an encrypted volume under the persistence directory, read what protects the volume's key in the volume's or the key service's settings. For a value the application encrypts, read the algorithm that protects the application's key.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "A key held in a key service, a symmetric key (such as AES) or a key derived from a passphrase: Symmetric. An RSA or elliptic-curve key or certificate: RSA or elliptic curve. A post-quantum key encapsulation (such as ML-KEM): Post-quantum. A deprecated algorithm (DES or 3DES) or an RSA key below 2048 bits: Weak algorithm or short key. Nothing that says which: Unknown.",
+        "source": "general-knowledge"
+      }
+    ]
+  },
+  {
+    "option_name": "holding.general.key_location",
+    "how_to_obtain": [
+      {
+        "type": "process_audit",
+        "instruction": "For an encrypted volume, find where its key or passphrase is kept. A key file or passphrase on the same host as the persistence directory is With the data; a key that stays in a key service or HSM is Separate (KMS, HSM or the application).",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      },
+      {
+        "type": "pitfalls",
+        "instruction": "For a value the application encrypts, a key that is also stored in the cache, or in a configuration the cache host can read, is With the data.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      }
+    ]
+  },
+  {
+    "option_name": "holding.general.backup_encryption",
+    "how_to_obtain": [
+      {
+        "type": "what_counts",
+        "instruction": "The dump.rdb and append-only files in the persistence directory are the cache's copy at rest, judged by Encryption at rest, not backups. Only copies of the snapshot files made somewhere else, such as off the host or in a backup store, are backups. Replication to a replica is not a backup; a replica that keeps copies answers for them as its own holder.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "Find where the snapshot files are copied, and whether those copies are encrypted there.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Copies written encrypted, or to an encrypted backup store, mean Encrypted; plain copies mean Not encrypted; a backup store that is its own holder in this model means Modelled separately. No copies of the snapshot files made elsewhere, or persistence off (appendonly \"no\" and save \"\"), means No backups.",
+        "source": "general-knowledge"
+      }
     ]
   }
 ]

@@ -143,9 +143,12 @@
     showDiscardAttributesDialog.value = false
   }
 
+  /** What follows an entry's name in an issue about it: " Issue on <element>", or " Issue" for an element with no name. */
+  const issueOn = computed(() => (props.itemName ? ` Issue on ${props.itemName}` : ' Issue'))
+
   const onAddIssue = (data:{issueClass: Class, id: string, name: string, description: string}) => {
     issueClass.value = data.issueClass
-    issueName.value = data.name + ' Issue on ' + (props.itemName as string)
+    issueName.value = data.name + issueOn.value
     issueDescription.value = data.description
     showIssueDialog.value = true
   }
@@ -161,7 +164,7 @@
 
     issueStore.setIssueDataClipboard(
       {
-        name: data.name + ' Issue on ' + (props.itemName as string),
+        name: data.name + issueOn.value,
         description: data.description,
         elementIds: [props.itemId || '', flowStore.selectedItem?.id || '', flowStore.modelId || ''],
         returnTo,

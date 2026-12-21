@@ -242,165 +242,6 @@
     ]
   },
   {
-    "option_name": "flow_tls_encrypted",
-    "option_description": "Whether broker transport (AMQP, Kafka client and inter-broker channels) runs over TLS rather than cleartext, vs a reachable plaintext listener (AMQP 5672 / Kafka PLAINTEXT 9092 / inter-broker PLAINTEXT).",
-    "security_impact": "One of the OR-conditions of the policy exposure \"Cleartext transport interception / MITM\" — fires when flow_tls_encrypted is false (credentials/payloads exposed to sniffing/MITM; ATT&CK T1040 / T1557 / T1048.003).",
-    "how_to_obtain": [
-      {
-        "type": "config_file",
-        "instruction": "Verify a RabbitMQ TLS (AMQPS 5671) listener is configured with verify_peer.",
-        "command": "grep -E 'listeners.ssl|ssl_options.verify|ssl_options.versions|ssl_options.ciphers' rabbitmq.conf",
-        "file_path": "rabbitmq.conf",
-        "expected_output": "listeners.ssl.default = 5671, ssl_options.verify = verify_peer, ssl_options.versions.1 = tlsv1.3 (secure); verify_none or no TLS listener is insecure",
-        "source": "RabbitMQ TLS Support documentation"
-      },
-      {
-        "type": "config_file",
-        "instruction": "For Kafka, confirm listeners use SSL/SASL_SSL rather than a reachable PLAINTEXT listener.",
-        "command": "grep -E '^listeners=|^advertised.listeners=' server.properties",
-        "file_path": "server.properties",
-        "expected_output": "SSL/SASL_SSL listeners (secure); a reachable PLAINTEXT://:9092 is insecure",
-        "source": "Confluent Kafka security tutorial"
-      },
-      {
-        "type": "config_file",
-        "instruction": "Confirm Kafka inter-broker replication is also encrypted.",
-        "command": "grep 'security.inter.broker.protocol' server.properties",
-        "file_path": "server.properties",
-        "expected_output": "SSL / SASL_SSL (secure) vs PLAINTEXT (insecure)",
-        "source": "Confluent Kafka security tutorial"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
-    ]
-  },
-  {
-    "option_name": "tls_only_transport",
-    "option_description": "Whether the broker accepts ONLY TLS-protected connections, with no externally reachable cleartext listener remaining alongside the TLS one (the downgrade surface).",
-    "security_impact": "One of the OR-conditions of the policy exposure \"Cleartext transport interception / MITM\" — fires when tls_only_transport is false (a reachable plaintext port allows downgrade onto cleartext; ATT&CK T1040 / T1557).",
-    "how_to_obtain": [
-      {
-        "type": "network_test",
-        "instruction": "Probe the broker host: confirm the AMQPS port handshakes and that no plaintext port is reachable from untrusted networks.",
-        "command": "openssl s_client -connect <broker>:5671 -tls1_3",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "successful TLS 1.3 handshake on AMQPS; a refused/plaintext 5672 should be the only reachable port from untrusted networks",
-        "source": "RabbitMQ TLS Support documentation"
-      },
-      {
-        "type": "command",
-        "instruction": "Enumerate listening ports and confirm any plaintext port (5672 / Kafka 9092) is firewalled or not bound on the reachable interface.",
-        "command": "ss -tlnp | grep -E ':(5672|5671|15672|15671|25672)'",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "ports bound to 127.0.0.1 or a private address, not 0.0.0.0; verify management.tcp.port is not publicly routable",
-        "source": "RabbitMQ Networking documentation"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
-    ]
-  },
-  {
-    "option_name": "weak_tls_versions_enabled",
-    "option_description": "Whether the broker's TLS listener still permits legacy TLS (TLSv1.0/1.1) in addition to/instead of TLSv1.2/1.3 — an interpreted flag from the negotiable protocol set (RabbitMQ ssl_options.versions, Kafka ssl.enabled.protocols).",
-    "security_impact": "One of the OR-conditions of the policy exposure \"Cleartext transport interception / MITM\" — fires when weak_tls_versions_enabled is true (legacy TLS enables downgrade/MITM; ATT&CK T1557).",
-    "how_to_obtain": [
-      {
-        "type": "config_file",
-        "instruction": "Read the RabbitMQ negotiable TLS protocol versions.",
-        "command": "grep -E 'listeners.ssl|ssl_options.verify|ssl_options.versions|ssl_options.ciphers' rabbitmq.conf",
-        "file_path": "rabbitmq.conf",
-        "expected_output": "listeners.ssl.default = 5671, ssl_options.verify = verify_peer, ssl_options.versions.1 = tlsv1.3 (secure); verify_none or no TLS listener is insecure",
-        "source": "RabbitMQ TLS Support documentation"
-      },
-      {
-        "type": "config_file",
-        "instruction": "Read the Kafka enabled protocol set.",
-        "command": "grep -E 'ssl.enabled.protocols|ssl.keystore.location|ssl.truststore.location' server.properties",
-        "file_path": "server.properties",
-        "expected_output": "TLSv1.2/TLSv1.3 only with keystore/truststore paths set (secure)",
-        "source": "Confluent Kafka security tutorial"
-      },
-      {
-        "type": "network_test",
-        "instruction": "On the wire, enumerate negotiable protocols/ciphers on the TLS listener.",
-        "command": "nmap --script ssl-enum-ciphers -p 9093 <broker>",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "only TLS 1.2/1.3 with strong (A-grade) ciphers; TLS 1.0/1.1 or weak ciphers indicate a weak listener",
-        "source": "Nmap ssl-enum-ciphers NSE script"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      false,
-      true
-    ]
-  },
-  {
-    "option_name": "server_certificate_validated",
-    "option_description": "Whether peer/certificate verification is enforced on the TLS connection (RabbitMQ ssl_options.verify = verify_peer; Kafka clients validate the broker via a configured truststore), vs verify_none accepting any presented certificate.",
-    "security_impact": "One of the OR-conditions of the policy exposure \"Cleartext transport interception / MITM\" — fires when server_certificate_validated is false (verify_none allows a forged-cert MITM even with TLS nominally on; ATT&CK T1557).",
-    "how_to_obtain": [
-      {
-        "type": "config_file",
-        "instruction": "Read the RabbitMQ peer-verification setting.",
-        "command": "grep -E 'listeners.ssl|ssl_options.verify|ssl_options.versions|ssl_options.ciphers' rabbitmq.conf",
-        "file_path": "rabbitmq.conf",
-        "expected_output": "listeners.ssl.default = 5671, ssl_options.verify = verify_peer, ssl_options.versions.1 = tlsv1.3 (secure); verify_none or no TLS listener is insecure",
-        "source": "RabbitMQ TLS Support documentation"
-      },
-      {
-        "type": "config_file",
-        "instruction": "For Kafka, confirm a truststore is configured so clients validate the broker certificate chain.",
-        "command": "grep -E 'ssl.enabled.protocols|ssl.keystore.location|ssl.truststore.location' server.properties",
-        "file_path": "server.properties",
-        "expected_output": "TLSv1.2/TLSv1.3 only with keystore/truststore paths set (secure)",
-        "source": "Confluent Kafka security tutorial"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
-    ]
-  },
-  {
-    "option_name": "service_to_service_mtls_enforced",
-    "option_description": "Whether mutual TLS is enforced so the broker requires a client certificate and rejects certless/anonymous TLS clients (RabbitMQ ssl_options.fail_if_no_peer_cert = true with verify_peer; Kafka ssl.client.auth = required).",
-    "security_impact": "One of the OR-conditions of the policy exposure \"Cleartext transport interception / MITM\" — fires when service_to_service_mtls_enforced is false (certless peers connect, weakening impersonation/MITM resistance; ATT&CK T1557).",
-    "how_to_obtain": [
-      {
-        "type": "config_file",
-        "instruction": "Read the RabbitMQ peer-cert requirement for mTLS.",
-        "command": "grep 'fail_if_no_peer_cert' rabbitmq.conf",
-        "file_path": "rabbitmq.conf",
-        "expected_output": "ssl_options.fail_if_no_peer_cert = true (secure mTLS) vs false (accepts certless clients)",
-        "source": "RabbitMQ TLS Support documentation"
-      },
-      {
-        "type": "config_file",
-        "instruction": "Read the Kafka client-auth mode.",
-        "command": "grep 'ssl.client.auth' server.properties",
-        "file_path": "server.properties",
-        "expected_output": "required (secure mTLS); none/requested are weaker per Confluent guidance",
-        "source": "Confluent Kafka security tutorial"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
-    ]
-  },
-  {
     "option_name": "data_store_publicly_routable",
     "option_description": "Whether the broker's data/messaging listeners (AMQP 5672/5671, Kafka 9092/9093, ActiveMQ OpenWire 61616) are bound to a publicly routable interface (0.0.0.0) and reachable from the internet rather than confined to a private/management network.",
     "security_impact": "One of the OR-conditions of the policy exposure \"Internet-exposed broker / management plane\" — fires when data_store_publicly_routable is true (direct surface for credential abuse and known-CVE exploitation; ATT&CK T1190).",
@@ -677,30 +518,9 @@
     ]
   },
   {
-    "option_name": "encrypted_at_rest",
-    "option_description": "Whether the broker's persisted message store (Kafka log.dirs segments, RabbitMQ mnesia/quorum-queue data) sits on a volume encrypted at rest (LUKS or cloud KMS/EBS, AES-256). Brokers do not encrypt bodies natively.",
-    "security_impact": "One of the OR-conditions of the policy exposure \"Sensitive payloads unencrypted at rest / unbounded retention\" — fires when encrypted_at_rest is false (cleartext PII/secrets persist on unencrypted disk).",
-    "how_to_obtain": [
-      {
-        "type": "command",
-        "instruction": "Confirm the volume backing the broker data directory is encrypted (LUKS on-host or cloud-encrypted).",
-        "command": "lsblk -o NAME,FSTYPE,MOUNTPOINT | grep -iE 'crypt|luks'  # or cloud: aws ec2 describe-volumes --query 'Volumes[].Encrypted'",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "the volume backing log.dirs / RABBITMQ_MNESIA_BASE is crypt/LUKS or cloud-Encrypted=true",
-        "source": "OWASP Cryptographic Storage Cheat Sheet"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
-    ]
-  },
-  {
     "option_name": "retention_schedule_enforced",
     "option_description": "Whether messages carry a bounded TTL/retention so sensitive payloads are not retained indefinitely (Kafka retention.ms/retention.bytes finite, not -1; RabbitMQ x-message-ttl / message-ttl policy).",
-    "security_impact": "One of the OR-conditions of the policy exposure \"Sensitive payloads unencrypted at rest / unbounded retention\" — fires when retention_schedule_enforced is false (unbounded retention lets cleartext PII/secrets accumulate and leak into backups).",
+    "security_impact": "One of the OR-conditions of the policy exposure \"Sensitive payloads retained without bound or logged unmasked\" — fires when retention_schedule_enforced is false (unbounded retention lets PII/secrets in message bodies accumulate and spread into backups).",
     "how_to_obtain": [
       {
         "type": "command",
@@ -730,7 +550,7 @@
   {
     "option_name": "secrets_masked_in_logs",
     "option_description": "Whether sensitive message payload fields (PII, credentials, tokens) are masked/redacted before message bodies are written to broker logs or persisted diagnostics.",
-    "security_impact": "One of the OR-conditions of the policy exposure \"Sensitive payloads unencrypted at rest / unbounded retention\" — fires when secrets_masked_in_logs is false (payloads leak verbatim into local logs, compounding the at-rest exposure).",
+    "security_impact": "One of the OR-conditions of the policy exposure \"Sensitive payloads retained without bound or logged unmasked\" — fires when secrets_masked_in_logs is false (payloads leak verbatim into local logs, readable by anyone with log access).",
     "how_to_obtain": [
       {
         "type": "log_analysis",
@@ -1052,6 +872,134 @@
     "typical_values": [
       true,
       false
+    ]
+  },
+  {
+    "option_name": "holding.general.encryption_at_rest",
+    "how_to_obtain": [
+      {
+        "type": "what_counts",
+        "instruction": "Link each data item the messages carry to the queue as well as to its flows, so that the copies the broker keeps are judged here.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      },
+      {
+        "type": "command",
+        "instruction": "Check whether the volume backing the broker data directory (Kafka log.dirs, RabbitMQ mnesia/quorum data) is encrypted, on the host or in the cloud.",
+        "command": "lsblk -o NAME,FSTYPE,MOUNTPOINT | grep -iE 'crypt|luks'  # or cloud: aws ec2 describe-volumes --query 'Volumes[].Encrypted'",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "The volume backing log.dirs / RABBITMQ_MNESIA_BASE is crypt/LUKS or cloud Encrypted=true: Storage level (disk, TDE, SSE). Neither: None.",
+        "source": "OWASP Cryptographic Storage Cheat Sheet"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "Record In memory only for a broker that keeps message bodies in clear in memory with persistence off, such as core NATS without JetStream, and only when nothing else writes them to disk: no paging of messages to disk under memory pressure, swap off or encrypted, and core dumps and hibernation off. Kafka always writes its log to disk, and RabbitMQ can page even transient messages to disk: the copy is at rest there, so record None, or Storage level from the volume, as above. A body the producer encrypts takes Application or field level instead. A clustered or mirrored broker node that persists the messages is a holder of its own: record its copy there.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "Brokers do not encrypt message bodies natively. Record Application or field level only where the producer encrypts the body, or its sensitive fields, before it publishes.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "What to do about \"Readable through the holder\": encrypt the body, or its sensitive fields, at the producer with a key kept outside the broker, so that only consumers that hold the key can read it; or carry a reference, such as an ID the consumer looks up, instead of the value. Passwords are never sent as values that can be read back. Volume encryption does not count: the broker, and everyone who can consume from or browse the queue, reads the bodies in clear.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "Where consumers must read the value in clear from the queue, dispose of \"Readable through the holder\" for that item, with the restriction on who can consume from or browse the queue as the reason.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      }
+    ]
+  },
+  {
+    "option_name": "holding.general.key_protection",
+    "how_to_obtain": [
+      {
+        "type": "process_audit",
+        "instruction": "For an encrypted data volume, read what protects the volume's key in the volume's or the key service's settings. For bodies the producer encrypts, read the algorithm that protects the producer's key.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "A key held in a cloud key service or KMS, a symmetric key (such as AES) or a key derived from a passphrase: Symmetric. An RSA or elliptic-curve key or certificate: RSA or elliptic curve. A post-quantum key encapsulation (such as ML-KEM): Post-quantum. A deprecated algorithm (DES or 3DES) or an RSA key below 2048 bits: Weak algorithm or short key. Nothing that says which: Unknown.",
+        "source": "general-knowledge"
+      }
+    ]
+  },
+  {
+    "option_name": "holding.general.key_location",
+    "how_to_obtain": [
+      {
+        "type": "process_audit",
+        "instruction": "For an encrypted data volume, find where the volume's key is kept. A volume key kept in a cloud key service or KMS, apart from the data, is Separate (KMS, HSM or the application).",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "For bodies the producer encrypts, the key is Separate (KMS, HSM or the application) when it stays with the producers and consumers or in a key service and the broker never receives it.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      },
+      {
+        "type": "pitfalls",
+        "instruction": "A key carried in a message header, kept in the broker's configuration, or kept as a key file or passphrase on the broker host is With the data.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      }
+    ]
+  },
+  {
+    "option_name": "holding.general.backup_encryption",
+    "how_to_obtain": [
+      {
+        "type": "what_counts",
+        "instruction": "Snapshots of the broker's data volume and exports of its topics or queues count as its backups. Replication to other brokers is not a backup; a replica that keeps copies answers for them as its own holder.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "Read the encryption setting of the snapshot or backup job for the broker's data volume.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Backups written encrypted mean Encrypted; plain copies mean Not encrypted; a backup store that is its own holder in this model means Modelled separately. No snapshots of the data volume and no exports of its topics or queues: No backups.",
+        "source": "general-knowledge"
+      }
     ]
   }
 ]

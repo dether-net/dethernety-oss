@@ -478,66 +478,6 @@
     ]
   },
   {
-    "option_name": "tls_only_transport",
-    "option_description": "Whether log data is transmitted to the collector over a secure (encrypted, authenticated) protocol when crossing untrusted networks, preventing interception or tampering in transit.",
-    "security_impact": "One of the OR-triggers for \"Logs unencrypted in transit / at rest\" — fires when logs are forwarded in cleartext (e.g. UDP syslog) over an untrusted network, allowing sniffing or modification before reaching the collector (T1040). Secure transmission (OWASP) defeats it.",
-    "how_to_obtain": [
-      {
-        "type": "network_test",
-        "instruction": "If log data is sent over untrusted networks, confirm a secure transmission protocol is used — verify forwarding uses an encrypted channel (e.g. TLS), not cleartext, by inspecting the forwarder configuration and the on-the-wire transport.",
-        "command": null,
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Forwarding uses an encrypted (TLS) channel, not cleartext syslog/UDP.",
-        "source": "OWASP Logging Cheat Sheet"
-      },
-      {
-        "type": "network_test",
-        "instruction": "Capture the log-forwarding session on the wire and confirm the transport negotiates TLS rather than carrying log records in plaintext.",
-        "command": "openssl s_client -connect <collector-host>:<port>",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "TLS handshake completes; payload is encrypted, no plaintext log records observable.",
-        "source": "general-knowledge"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      "true",
-      "false"
-    ]
-  },
-  {
-    "option_name": "encrypted_at_rest",
-    "option_description": "Whether stored/archived logs are encrypted at rest, protecting their confidentiality (logs may hold sensitive data) and supporting integrity protection of the archive.",
-    "security_impact": "One of the OR-triggers for \"Logs unencrypted in transit / at rest\" — fires when the log store is plaintext and readable to anyone with file access. At-rest encryption (NIST SP 800-92, AU-9(3)) defeats confidentiality breach of the broadly-visible, long-lived audit store.",
-    "how_to_obtain": [
-      {
-        "type": "process_audit",
-        "instruction": "Confirm logs are protected from breaches of confidentiality and integrity in storage and in transit, including archived logs — verify the log store/archive is encrypted at rest.",
-        "command": null,
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Log store and archive confirmed encrypted at rest (NIST SP 800-92).",
-        "source": "NIST SP 800-92"
-      },
-      {
-        "type": "process_audit",
-        "instruction": "Confirm cryptographic mechanisms protect the integrity of audit information and tools, applying cryptographic-storage guidance to the log store.",
-        "command": null,
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Cryptographic integrity protection on the log store (AU-9(3)) per OWASP storage guidance.",
-        "source": "NIST SP 800-53 Rev 5 AU-9(3); OWASP Cryptographic Storage Cheat Sheet"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      "true",
-      "false"
-    ]
-  },
-  {
     "option_name": "pii_excluded_from_logs",
     "option_description": "Whether sensitive personal/payment data (PAN, health/government identifiers, sensitive PII) is kept OUT of log records — logs are broadly visible and long-lived, so capturing PII turns the audit store into a confidentiality liability.",
     "security_impact": "One of the OR-triggers for \"Sensitive data captured in readable logs\" — fires when sensitive PII/PAN is captured in readable log text (T1552.001), turning the audit store into a breach/credential-harvest target. Excluding PII (OWASP) plus restricted read access and at-rest encryption defeats it.",

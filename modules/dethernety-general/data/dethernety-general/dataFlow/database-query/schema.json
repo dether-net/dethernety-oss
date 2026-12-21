@@ -2,6 +2,195 @@
   "schema": {
     "type": "object",
     "properties": {
+      "encryption_in_transit": {
+        "type": "string",
+        "enum": [
+          "none",
+          "optional",
+          "required",
+          "unknown"
+        ],
+        "oneOf": [
+          {
+            "const": "none",
+            "title": "None"
+          },
+          {
+            "const": "optional",
+            "title": "Optional (plaintext still accepted)"
+          },
+          {
+            "const": "required",
+            "title": "Required"
+          },
+          {
+            "const": "unknown",
+            "title": "Unknown"
+          }
+        ],
+        "title": "Encryption in transit",
+        "description": "Whether the connection encrypts what it carries. Record what every client agrees: if any client can still connect in plaintext, the answer is Optional. A redirect from HTTP to HTTPS counts as Required. A tunnel or service mesh counts only if it covers the whole path; a proxy that ends TLS makes two flows, each with its own answer."
+      },
+      "min_version": {
+        "type": "string",
+        "enum": [
+          "below_tls1_2",
+          "tls1_2",
+          "tls1_3",
+          "other_current",
+          "other_legacy",
+          "unknown"
+        ],
+        "oneOf": [
+          {
+            "const": "below_tls1_2",
+            "title": "Below TLS 1.2"
+          },
+          {
+            "const": "tls1_2",
+            "title": "TLS 1.2"
+          },
+          {
+            "const": "tls1_3",
+            "title": "TLS 1.3"
+          },
+          {
+            "const": "other_current",
+            "title": "Other, current (SSH 2, IKEv2, WireGuard, SMB 3)"
+          },
+          {
+            "const": "other_legacy",
+            "title": "Other, legacy"
+          },
+          {
+            "const": "unknown",
+            "title": "Unknown"
+          }
+        ],
+        "title": "Minimum version",
+        "description": "The oldest protocol version the server accepts on this connection. Below TLS 1.2 means TLS 1.1, TLS 1.0 or SSL is still accepted. Other, current covers SSH 2, IKEv2, WireGuard and SMB 3; Other, legacy covers older protocols such as SSH 1, PPTP and SMB 1 or 2 without encryption. IKEv1 in main mode: choose Other, current, and answer Ciphers, which judges the proposals and groups. It is deprecated: plan the move to IKEv2. Aggressive mode is asked on the gateway."
+      },
+      "key_exchange": {
+        "type": "string",
+        "enum": [
+          "classical_static",
+          "classical_ephemeral",
+          "post_quantum",
+          "symmetric_only",
+          "unknown"
+        ],
+        "oneOf": [
+          {
+            "const": "classical_static",
+            "title": "Static RSA"
+          },
+          {
+            "const": "classical_ephemeral",
+            "title": "Ephemeral (ECDHE)"
+          },
+          {
+            "const": "post_quantum",
+            "title": "Post-quantum or hybrid"
+          },
+          {
+            "const": "symmetric_only",
+            "title": "Pre-shared key"
+          },
+          {
+            "const": "unknown",
+            "title": "Unknown"
+          }
+        ],
+        "title": "Key exchange",
+        "description": "How the two sides agree the keys that protect the connection, for its strongest encrypting layer. Static RSA lets anyone who later obtains the server's private key decrypt recorded traffic. Ephemeral (ECDHE) does not. Post-quantum or hybrid means an ML-KEM group (such as X25519MLKEM768) is negotiated with every client, which for TLS means TLS 1.3. Pre-shared key means no public-key exchange at all."
+      },
+      "server_certificate": {
+        "type": "string",
+        "enum": [
+          "trusted_ca",
+          "pinned",
+          "not_validated",
+          "unknown"
+        ],
+        "oneOf": [
+          {
+            "const": "trusted_ca",
+            "title": "Trusted CA (public or your own)"
+          },
+          {
+            "const": "pinned",
+            "title": "Pinned certificate or key"
+          },
+          {
+            "const": "not_validated",
+            "title": "Self-signed or not validated"
+          },
+          {
+            "const": "unknown",
+            "title": "Unknown"
+          }
+        ],
+        "title": "Server certificate",
+        "description": "How the caller checks the server it connects to. Trusted CA means the caller checks the chain up to a CA it trusts, the name and the expiry; a private CA counts when the callers trust it. A self-signed certificate or key the callers know in advance is Pinned, as are SSH host keys known in advance. One the callers accept without checking is Self-signed or not validated."
+      },
+      "cipher_policy": {
+        "type": "string",
+        "enum": [
+          "strong_only",
+          "weak_accepted",
+          "null_or_anonymous_accepted",
+          "unknown"
+        ],
+        "oneOf": [
+          {
+            "const": "strong_only",
+            "title": "Strong only"
+          },
+          {
+            "const": "weak_accepted",
+            "title": "Weak accepted"
+          },
+          {
+            "const": "null_or_anonymous_accepted",
+            "title": "Null or anonymous accepted"
+          },
+          {
+            "const": "unknown",
+            "title": "Unknown"
+          }
+        ],
+        "title": "Ciphers",
+        "description": "Which cipher suites the server still accepts. Weak means CBC with SHA-1, RC4, 3DES or export suites; null or anonymous means suites without encryption or without authentication. Asked once the minimum version is answered and is not TLS 1.3, which allows strong suites only. SSH and IKEv2 can still accept weak ciphers with a post-quantum key exchange, so the question stays."
+      },
+      "mutual_tls": {
+        "type": "string",
+        "enum": [
+          "required",
+          "optional",
+          "no",
+          "unknown"
+        ],
+        "oneOf": [
+          {
+            "const": "required",
+            "title": "Required"
+          },
+          {
+            "const": "optional",
+            "title": "Optional"
+          },
+          {
+            "const": "no",
+            "title": "No"
+          },
+          {
+            "const": "unknown",
+            "title": "Unknown"
+          }
+        ],
+        "title": "Mutual TLS",
+        "description": "Whether the server also checks a certificate from the caller. This is about who calls, not about secrecy: No is normal for a browser, or for a client that sends a token."
+      },
       "parameterized_or_safe_query_construction": {
         "type": "boolean",
         "title": "Parameterized / Safe Query Construction",
@@ -12,30 +201,6 @@
         "type": "boolean",
         "title": "Untrusted Input Concatenated Into Query Or Command",
         "description": "Attestation: at least one code path on this data flow builds the query, command, or filter by concatenating or interpolating untrusted input directly (SQL/CQL/Cypher string-building, MongoDB operator/JSON injection, Elasticsearch/OpenSearch query-DSL string concatenation, or Redis CRLF/command or EVAL/Lua injection). When true, the engine cannot distinguish data from structure and the path is exploitable for injection regardless of any sibling validation. Independent of parameterized_or_safe_query_construction because a flow may use safe binding on most paths while still concatenating on one outlier helper; both triggers are kept so either failure mode fires the exposure.",
-        "default": false
-      },
-      "flow_tls_encrypted": {
-        "type": "boolean",
-        "title": "Flow TLS Encrypted",
-        "description": "Attestation: the application-to-database flow is TLS-encrypted end to end (PostgreSQL hostssl + sslmode>=require on the client; MySQL REQUIRE SSL; managed equivalents enforce in-transit encryption). When false, every query and every result-set row traverses the wire in plaintext and is readable by any on-path attacker (rogue VPC node, compromised network appliance, mis-scoped peering).",
-        "default": false
-      },
-      "data_tier_transit_encrypted": {
-        "type": "boolean",
-        "title": "Data-Tier Transit Encrypted",
-        "description": "Canonical workspace attestation that the data-tier transport (this DB flow's underlying channel) is encrypted in transit — the cross-class twin of flow_tls_encrypted shared with API Call / gateway flows so a single workspace baseline drives both. When false, the cleartext-sniffing exposure fires on this flow.",
-        "default": false
-      },
-      "server_certificate_validated": {
-        "type": "boolean",
-        "title": "Server Certificate Validated",
-        "description": "Attestation: the application validates the database server's TLS certificate (full chain-of-trust AND hostname/identity, e.g. PostgreSQL sslmode=verify-full with sslrootcert pinned, JDBC sslVerifyServerCertificate=true / VERIFY_IDENTITY) before sending credentials or queries. False when the driver is configured with sslmode=require/prefer/allow, verify-ca without hostname check, or a custom TrustManager that trusts any certificate — at which point an on-path attacker can terminate TLS with a self-signed cert and harvest credentials and result rows.",
-        "default": false
-      },
-      "tls_root_trust_managed": {
-        "type": "boolean",
-        "title": "TLS Root Trust Managed",
-        "description": "Attestation: the TLS trust anchor used by the client for this flow is a pinned, narrowly-scoped CA bundle (e.g. sslrootcert pointing at the specific CA that signed the DB, or an internal PKI root) rather than the OS-wide public trust store or no trust anchor at all. False when the client trusts any cert chained to any public CA, has an empty/unmanaged trust store, or uses a 'trust all certs' TrustManager — which collapses certificate validation even if sslmode is nominally set to verify-full.",
         "default": false
       },
       "per_workload_db_identity_used": {
@@ -96,10 +261,6 @@
     "required": [
       "parameterized_or_safe_query_construction",
       "untrusted_input_concatenated_into_query_or_command",
-      "flow_tls_encrypted",
-      "data_tier_transit_encrypted",
-      "server_certificate_validated",
-      "tls_root_trust_managed",
       "per_workload_db_identity_used",
       "data_tier_credentials_short_lived",
       "least_privilege_db_account",
@@ -114,6 +275,204 @@
   "uiSchema": {
     "type": "Categorization",
     "elements": [
+      {
+        "type": "Category",
+        "label": "Connection encryption",
+        "options": {
+          "block": "connection"
+        },
+        "elements": [
+          {
+            "type": "HorizontalLayout",
+            "elements": [
+              {
+                "type": "Control",
+                "scope": "#/properties/encryption_in_transit"
+              },
+              {
+                "type": "Control",
+                "scope": "#/properties/min_version",
+                "rule": {
+                  "effect": "SHOW",
+                  "condition": {
+                    "scope": "#/properties/encryption_in_transit",
+                    "schema": {
+                      "enum": [
+                        "optional",
+                        "required"
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "type": "HorizontalLayout",
+            "elements": [
+              {
+                "type": "Control",
+                "scope": "#/properties/key_exchange",
+                "rule": {
+                  "effect": "SHOW",
+                  "condition": {
+                    "scope": "#/properties/encryption_in_transit",
+                    "schema": {
+                      "enum": [
+                        "optional",
+                        "required"
+                      ]
+                    }
+                  }
+                }
+              },
+              {
+                "type": "Control",
+                "scope": "#/properties/server_certificate",
+                "options": {
+                  "perCaller": true
+                },
+                "rule": {
+                  "effect": "SHOW",
+                  "condition": {
+                    "scope": "#/properties/encryption_in_transit",
+                    "schema": {
+                      "enum": [
+                        "optional",
+                        "required"
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "type": "HorizontalLayout",
+            "elements": [
+              {
+                "type": "Control",
+                "scope": "#/properties/cipher_policy",
+                "rule": {
+                  "effect": "SHOW",
+                  "condition": {
+                    "type": "AND",
+                    "conditions": [
+                      {
+                        "scope": "#/properties/encryption_in_transit",
+                        "schema": {
+                          "enum": [
+                            "optional",
+                            "required"
+                          ]
+                        }
+                      },
+                      {
+                        "scope": "#/properties/min_version",
+                        "schema": {
+                          "enum": [
+                            "below_tls1_2",
+                            "tls1_2",
+                            "other_current",
+                            "other_legacy",
+                            "unknown"
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "Control",
+                "scope": "#/properties/mutual_tls",
+                "rule": {
+                  "effect": "SHOW",
+                  "condition": {
+                    "scope": "#/properties/encryption_in_transit",
+                    "schema": {
+                      "enum": [
+                        "optional",
+                        "required"
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "type": "Label",
+            "text": "Post-quantum needs TLS 1.3: check the minimum version.",
+            "rule": {
+              "effect": "SHOW",
+              "condition": {
+                "type": "AND",
+                "conditions": [
+                  {
+                    "scope": "#/properties/encryption_in_transit",
+                    "schema": {
+                      "enum": [
+                        "optional",
+                        "required"
+                      ]
+                    }
+                  },
+                  {
+                    "scope": "#/properties/key_exchange",
+                    "schema": {
+                      "const": "post_quantum"
+                    }
+                  },
+                  {
+                    "scope": "#/properties/min_version",
+                    "schema": {
+                      "enum": [
+                        "below_tls1_2",
+                        "tls1_2",
+                        "other_legacy"
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "type": "Label",
+            "text": "TLS 1.3 has no static RSA key exchange: check the key exchange.",
+            "rule": {
+              "effect": "SHOW",
+              "condition": {
+                "type": "AND",
+                "conditions": [
+                  {
+                    "scope": "#/properties/encryption_in_transit",
+                    "schema": {
+                      "enum": [
+                        "optional",
+                        "required"
+                      ]
+                    }
+                  },
+                  {
+                    "scope": "#/properties/key_exchange",
+                    "schema": {
+                      "const": "classical_static"
+                    }
+                  },
+                  {
+                    "scope": "#/properties/min_version",
+                    "schema": {
+                      "const": "tls1_3"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
       {
         "type": "Category",
         "label": "Authentication & Access",
@@ -139,38 +498,6 @@
               {
                 "type": "Control",
                 "scope": "#/properties/least_privilege_db_account"
-              }
-            ]
-          }
-        ]
-      },
-      {
-        "type": "Category",
-        "label": "Encryption & Data Protection",
-        "elements": [
-          {
-            "type": "HorizontalLayout",
-            "elements": [
-              {
-                "type": "Control",
-                "scope": "#/properties/data_tier_transit_encrypted"
-              },
-              {
-                "type": "Control",
-                "scope": "#/properties/flow_tls_encrypted"
-              }
-            ]
-          },
-          {
-            "type": "HorizontalLayout",
-            "elements": [
-              {
-                "type": "Control",
-                "scope": "#/properties/server_certificate_validated"
-              },
-              {
-                "type": "Control",
-                "scope": "#/properties/tls_root_trust_managed"
               }
             ]
           }

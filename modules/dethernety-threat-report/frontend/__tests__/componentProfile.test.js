@@ -35,6 +35,17 @@ const LEDGER = [
 
 const doc = { ledger: LEDGER, modelGraph: MODEL_GRAPH }
 
+describe('computeComponentProfile — a finding about held data', () => {
+  it('carries the line naming its items in the element’s own findings', () => {
+    const held = { ...live('h1', 'Readable from stolen media', 8), createdBy: 'SYSTEM', heldData: true, about: [{ id: 'd2', name: 'Logs' }] }
+    const ledger = LEDGER.map((el) => (el.id === 'c2' ? { ...el, findings: [...el.findings, held] } : el))
+    const p = computeComponentProfile('c2', { ledger, modelGraph: MODEL_GRAPH })
+    const byId = Object.fromEntries(p.ownExposures.live.map((f) => [f.id, f]))
+    expect(byId.h1.aboutText).toBe('about Logs')
+    expect(byId.e2.aboutText).toBe('')
+  })
+})
+
 describe('computeComponentProfile — Component target', () => {
   const p = computeComponentProfile('c1', doc)
   it('resolves identity incl. crown-jewel', () => {

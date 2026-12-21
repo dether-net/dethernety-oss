@@ -157,12 +157,12 @@
   },
   {
     "option_name": "identity_propagated_cryptographically",
-    "option_description": "Attestation that caller identity crosses the internal boundary in a cryptographically verifiable form — gateway-signed JWT (iss/aud/exp/sig), mTLS cert subject, or SPIFFE SVID — and NOT as unsigned X-User-Id headers or IP allow-lists.",
+    "option_description": "Attestation that caller identity crosses the internal boundary, or passes between services inside the tier, in a cryptographically verifiable form — gateway-signed JWT (iss/aud/exp/sig), mTLS cert subject, or SPIFFE SVID — and NOT as unsigned X-User-Id headers or IP allow-lists.",
     "security_impact": "One of the OR-triggers for exposure \"Trusted-relationship abuse at the internal interface\" (rule_id trusted-relationship-at-internal-interface, MITRE T1199 Trusted Relationship + T1556 Modify Authentication Process) — fires when identity_propagated_cryptographically is false. Authentication/authorization domain.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Trace one request end-to-end from edge to data tier. Confirm the gateway-issued identity claim (JWT sub/aud, header signed by the gateway, mTLS SAN) reaches the data-access layer and is consulted in the authorization decision; the app tier does NOT collapse all users into a single 'app-service' DB account with broad rights.",
+        "instruction": "Trace one request end-to-end from edge to data tier, and one call between two services inside the tier. Confirm the gateway-issued identity claim (JWT sub/aud, header signed by the gateway, mTLS SAN) reaches the data-access layer and is consulted in the authorization decision; the app tier does NOT collapse all users into a single 'app-service' DB account with broad rights.",
         "command": null,
         "file_path": null,
         "navigation": null,
@@ -236,15 +236,15 @@
   {
     "option_name": "east_west_microsegmentation_enforced",
     "option_description": "Attestation that lateral movement within the app tier is constrained by default-deny NetworkPolicy / service-mesh / SG-to-SG allow-lists per service pair and port — no flat 'inside the subnet' trust.",
-    "security_impact": "One of the OR-triggers for exposure \"East-west lateral movement on flat app-tier trust\" (rule_id east-west-lateral-on-flat-trust, MITRE T1021 Remote Services + T1078 Valid Accounts) — fires when east_west_microsegmentation_enforced is false. Network/segmentation domain.",
+    "security_impact": "The sole trigger of exposure \"East-west lateral movement on flat app-tier trust\" (rule_id east-west-lateral-on-flat-trust, MITRE T1210 Exploitation of Remote Services) — fires when east_west_microsegmentation_enforced is false. Network/segmentation domain.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Review service mesh / NetworkPolicy / SG-to-SG rules within the app tier. Confirm explicit allow-list per service pair on the specific port, default-deny between services, mTLS strict mode for in-mesh traffic, and SPIFFE/SVID workload identity rather than shared static service-account credentials.",
+        "instruction": "Review service mesh / NetworkPolicy / SG-to-SG rules within the app tier. Confirm explicit allow-list per service pair on the specific port and default-deny between services. Mutual TLS between services is answered on the Internal Service Communication flows, not here.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Service mesh / NetworkPolicy / SG-to-SG rules show explicit allow-list per service pair on the specific port; default-deny between services. mTLS strict mode (or equivalent peer authn) enforced for in-mesh traffic. SPIFFE/SVID or equivalent workload identity in use rather than shared static service-account credentials.",
+        "expected_output": "Service mesh / NetworkPolicy / SG-to-SG rules show explicit allow-list per service pair on the specific port; default-deny between services.",
         "source": "NIST SP 800-125B Secure Virtual Network Configuration for VM Protection"
       },
       {
@@ -253,7 +253,7 @@
         "command": "kubectl exec <pod-A> -- curl -sS http://<pod-B-svc>:<port>/  # where A has no policy allowing B",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Connection refused/timed out (NetworkPolicy denies) OR mTLS handshake failure (peer rejects unidentified client). A successful 200 indicates flat trust within the tier.",
+        "expected_output": "Connection refused or timed out (the network policy denies it). A successful 200 indicates flat trust within the tier.",
         "source": "NIST SP 800-125B Secure Virtual Network Configuration for VM Protection"
       },
       {
@@ -264,45 +264,6 @@
         "navigation": null,
         "expected_output": "Namespace contains a default-deny NetworkPolicy (empty podSelector / no ingress rules) plus explicit allow rules per service pair on specific ports. No 'allow all within namespace' rule.",
         "source": "NIST SP 800-207A ZTA Model for Cloud-Native Applications in Multi-Cloud Environments"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
-    ]
-  },
-  {
-    "option_name": "service_to_service_mtls_enforced",
-    "option_description": "Attestation that east-west service-to-service calls inside the app tier require their own cryptographic peer authentication — strict mTLS, SPIFFE SVID, or workload-identity tokens — and not 'caller is on the right subnet' implicit trust.",
-    "security_impact": "One of the OR-triggers for exposure \"East-west lateral movement on flat app-tier trust\" (rule_id east-west-lateral-on-flat-trust, MITRE T1021, T1078) — fires when service_to_service_mtls_enforced is false. Authentication/encryption domain for east-west traffic.",
-    "how_to_obtain": [
-      {
-        "type": "process_audit",
-        "instruction": "Review the mesh PeerAuthentication / mTLS policy (Istio PeerAuthentication mode STRICT, Linkerd automatic mTLS, Consul Connect strict). Confirm no PERMISSIVE / DISABLE override exists for any service in the app tier.",
-        "command": null,
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "All services in the app tier are in STRICT mTLS mode with workload-identity certificates issued by the mesh CA. No PERMISSIVE namespace, no port-level mTLS exception.",
-        "source": "NIST SP 800-207A ZTA Model for Cloud-Native Applications in Multi-Cloud Environments"
-      },
-      {
-        "type": "network_test",
-        "instruction": "From inside the app tier, attempt a plaintext (non-mTLS) call to a peer service on its application port.",
-        "command": "kubectl exec <pod-A> -- curl -sS http://<peer-svc>:<app-port>/   # no client cert",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "TLS handshake failure / peer reject — the peer demands a valid workload-identity cert. A 200 OK proves mTLS is not actually enforced.",
-        "source": "MITRE ATT&CK T1021 Remote Services"
-      },
-      {
-        "type": "log_analysis",
-        "instruction": "Inspect mesh access logs and authn-fail counters for the last 24h. Look for any successful connections lacking a peer principal / source.principal field.",
-        "command": "# Istio Envoy access logs filtered for source_principal empty",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Every accepted east-west connection has a non-empty source.principal (SPIFFE ID). Absent source.principal indicates mTLS was not enforced for that flow.",
-        "source": "NIST SP 800-125B Secure Virtual Network Configuration for VM Protection"
       }
     ],
     "value_type": "boolean",
@@ -459,45 +420,6 @@
         "navigation": null,
         "expected_output": "Documented per-workload decision: 'needs IMDS — IMDSv2 enforced' or 'no metadata need — blocked at egress'. No workload has unrestricted IMDSv1.",
         "source": "OWASP SSRF Prevention Cheat Sheet"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
-    ]
-  },
-  {
-    "option_name": "back_end_traffic_reencrypted_after_tls_termination",
-    "option_description": "Attestation that after edge TLS termination, traffic onward to app/data tiers is re-encrypted (TLS to upstreams with upstream cert verification, OR strict mTLS via mesh) rather than plaintext on the back end.",
-    "security_impact": "Single-condition OR-trigger for exposure \"Cleartext on the back end after TLS termination\" (rule_id cleartext-on-backend-post-termination, MITRE T1040 Network Sniffing) — fires when back_end_traffic_reencrypted_after_tls_termination is false. Encryption-in-transit domain.",
-    "how_to_obtain": [
-      {
-        "type": "network_test",
-        "instruction": "On an internal interface (between the edge proxy and the app, or between app and data) capture traffic during a representative transaction and confirm payloads are TLS-framed.",
-        "command": "tcpdump -nn -i <internal-iface> port <data-port>  # while a transaction runs",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Payload is TLS-framed (handshake records, encrypted application data). Plaintext SQL/HTTP/Redis frames on the wire are a finding.",
-        "source": "NIST SP 800-207 Zero Trust Architecture"
-      },
-      {
-        "type": "process_audit",
-        "instruction": "Inspect the reverse-proxy/ingress upstream config (nginx proxy_ssl_verify on with proxy_ssl_trusted_certificate; Envoy upstream tls_context with validation_context; mesh strict mTLS). Confirm backend listeners require TLS — no cleartext fallback port enabled.",
-        "command": null,
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Reverse-proxy/ingress config verifies upstream TLS verification ON (e.g. nginx proxy_ssl_verify on with proxy_ssl_trusted_certificate; service mesh strict mTLS). Backend listeners require TLS — no cleartext fallback port enabled.",
-        "source": "general-knowledge"
-      },
-      {
-        "type": "config_file",
-        "instruction": "Inspect the upstream/backend listener configs (nginx upstream blocks, Envoy clusters, mesh DestinationRule) for proxy_ssl_verify on, sni, trusted_ca, and absence of any plaintext fallback port.",
-        "command": null,
-        "file_path": "nginx upstream config / Envoy cluster TLS context / mesh DestinationRule",
-        "navigation": null,
-        "expected_output": "Upstream TLS verification enabled with a trusted CA bundle pinned; mesh DestinationRule uses ISTIO_MUTUAL or SIMPLE TLS with verification; no cleartext-fallback upstream.",
-        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",

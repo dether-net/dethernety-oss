@@ -63,12 +63,6 @@
         "title": "Access Tokens Short-Lived and Rotated",
         "description": "Interpreted: access tokens delivered to the client are short-lived (minutes) with refresh-token rotation and server-side revocation (true = SECURE; fires on is_false). When false, a stolen token remains valid long enough to fully hijack the account and cannot be revoked."
       },
-      "hsts_enabled": {
-        "type": "boolean",
-        "title": "HSTS Enabled",
-        "description": "Whether the application sends a Strict-Transport-Security response header with a long max-age (e.g. >= 63072000) and includeSubDomains, forcing the browser onto HTTPS. Secure value is true; when false the browser can be SSL-stripped/downgraded and session cookies/tokens travel in cleartext to a network adversary (a missing header or max-age=0 is interpreted as false).",
-        "default": false
-      },
       "upgrade_insecure_requests_enabled": {
         "type": "boolean",
         "title": "Upgrade-Insecure-Requests Enabled",
@@ -182,7 +176,6 @@
       "cookie_secure_flag",
       "samesite_mode",
       "access_token_short_lived_rotated",
-      "hsts_enabled",
       "upgrade_insecure_requests_enabled",
       "mixed_content_present",
       "subresource_integrity_enforced",
@@ -301,17 +294,13 @@
               },
               {
                 "type": "Control",
-                "scope": "#/properties/hsts_enabled"
+                "scope": "#/properties/mixed_content_present"
               }
             ]
           },
           {
             "type": "HorizontalLayout",
             "elements": [
-              {
-                "type": "Control",
-                "scope": "#/properties/mixed_content_present"
-              },
               {
                 "type": "Control",
                 "scope": "#/properties/upgrade_insecure_requests_enabled"

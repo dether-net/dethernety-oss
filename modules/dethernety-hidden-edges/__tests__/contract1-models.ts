@@ -96,11 +96,11 @@ function capture(): ModelBuilder {
     .component('Q', 'Application Service', 'PROCESS', 'SEG')
     .component('R', 'Relational Database', 'STORE', 'SEG')
     .data('K', 'User Credentials', true)
-    .flow('f', 'LDAP / Directory Access', 'A', 'I', { encryption_in_transit_enabled: false })
-    .flow('g', 'Database Query', 'Q', 'R', { flow_tls_encrypted: true, server_certificate_validated: false }, ['K'])
+    .flow('f', 'LDAP / Directory Access', 'A', 'I', { encryption_in_transit: 'none' })
+    .flow('g', 'Database Query', 'Q', 'R', { encryption_in_transit: 'required', server_certificate: 'not_validated' }, ['K'])
     .control('k', 'Encryption in Transit', ['g'], { tls_only_transport: true })
-    .exposure('x', 'f', 'Cleartext LDAP bind credential exposure / StartTLS downgrade', ['T1040', 'T1557'])
-    .exposure('t', 'g', 'TLS without server certificate validation (AiTM)', ['T1557']);
+    .exposure('x', 'f', 'Cleartext connection', ['T1040', 'T1557'])
+    .exposure('t', 'g', 'Server not authenticated', ['T1557']);
 }
 
 /** A privileged container and a hardened one on a host, a store inside the first, and a container on a managed runtime. */
@@ -188,6 +188,35 @@ function manyFlows(): ModelBuilder {
   return b.flow('xy', 'API Call', 'X', 'Y', {}, ['K']).exposure('x', 'H', 'Hardcoded / leaked secrets & over-privileged service identity', ['T1078', 'T1552', 'T1552.001']);
 }
 
+/** A service that hands out a database password, which another service holds too: it is not signed in to with it. */
+function handedOut(): ModelBuilder {
+  return model()
+    .boundary('SEG', 'Network Segment', null, { east_west_within_segment_restricted: false })
+    .component('V', 'Secret and Key Service', 'STORE', 'SEG')
+    .component('A', 'Application Service', 'PROCESS', 'SEG')
+    .component('B', 'Application Service', 'PROCESS', 'SEG')
+    .component('D', 'Relational Database', 'STORE', 'SEG')
+    .data('K', 'User Credentials', true)
+    .flow('r', 'Secret Retrieval', 'A', 'V', {}, ['K'])
+    .flow('q', 'Database Query', 'A', 'D', {}, ['K'])
+    .flow('p', 'Database Query', 'B', 'D', {}, ['K'])
+    .exposure('x', 'V', 'Secrets or keys open to too many identities', ['T1555.006', 'T1078']);
+}
+
+/** A credential sent to one receiver over a protected flow and over one that is not answered. */
+function protectedFlow(): ModelBuilder {
+  return model()
+    .boundary('SEG', 'Network Segment', null, { east_west_within_segment_restricted: false })
+    .component('A', 'Application Service', 'PROCESS', 'SEG')
+    .component('C', 'Application Service', 'PROCESS', 'SEG')
+    .component('D', 'Relational Database', 'STORE', 'SEG')
+    .component('W', 'Web Server', 'PROCESS', 'SEG')
+    .data('K', 'User Credentials', true)
+    .flow('f', 'Database Query', 'A', 'D', { encryption_in_transit: 'required', server_certificate: 'trusted_ca' }, ['K'])
+    .flow('g', 'Database Query', 'C', 'D', {}, ['K'])
+    .exposure('x', 'D', 'Readable traffic', ['T1040', 'T1557']);
+}
+
 /** The segment fixture the knowledge graph lowers: its rule for the flat tier cites none of the row's techniques. */
 function lowered(): ModelBuilder {
   return model()
@@ -232,6 +261,8 @@ export const SNAPSHOT_MODELS: SnapshotModel[] = [
   { name: 'perimeter', build: perimeter, options: { include_pending: true } },
   { name: 'managed-role', build: managedRole, options: { include_pending: true } },
   { name: 'many-flows', build: manyFlows, options: { include_pending: true } },
+  { name: 'handed-out', build: handedOut, options: {} },
+  { name: 'protected-flow', build: protectedFlow, options: {} },
 ];
 
 const MODULE_DIR = path.resolve(__dirname, '..');
@@ -239,7 +270,7 @@ const MODULE_DIR = path.resolve(__dirname, '..');
 /** The answer for one fixed model, as the resolver builds it (contract 1 unless asked); with the folded model it came from. */
 export async function answerFor(entry: SnapshotModel, contract: Contract = 1, sizeLimit?: number): Promise<{ answer: Record<string, any>; model: FoldedModel }> {
   const m = entry.build().fold();
-  const matched = await matchCandidates(m, table, { ...entry.options, explain: contract === 2 });
+  const matched = await matchCandidates(m, table, { ...entry.options, explain: contract !== 1 });
   const chosen = boundCandidates(matched.candidates, m, matched.counts);
   const facts = entry.kg ? await readKg(entry.kg(), 'tok', classInventory(m, new Set(DEFAULT_KG_CLASS_MODULES))) : absentFacts('unavailable');
   const classes = readKindClasses(path.join(MODULE_DIR, 'data'));

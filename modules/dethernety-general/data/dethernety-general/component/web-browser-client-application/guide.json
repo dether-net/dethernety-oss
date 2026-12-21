@@ -301,36 +301,6 @@
     ]
   },
   {
-    "option_name": "hsts_enabled",
-    "option_description": "Whether the application sends a Strict-Transport-Security response header with a long max-age and includeSubDomains, forcing the browser onto HTTPS.",
-    "security_impact": "One of the OR-triggers for \"Session hijacking over insecure transport / mixed content\" — the exposure fires when this is false (missing header or max-age=0), allowing SSL-strip/downgrade so cookies/tokens travel in cleartext.",
-    "how_to_obtain": [
-      {
-        "type": "command",
-        "instruction": "Read the Strict-Transport-Security response header.",
-        "command": "curl -sI https://APP_HOST/ | grep -i '^strict-transport-security'",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "strict-transport-security: max-age=63072000; includeSubDomains (secure / true) vs absent / max-age=0 (insecure / false)",
-        "source": "RFC 6797 HTTP Strict Transport Security (HSTS); OWASP Secure Headers Project"
-      },
-      {
-        "type": "gui",
-        "instruction": "Inspect the document response headers in DevTools for the HSTS header and its max-age.",
-        "command": null,
-        "file_path": null,
-        "navigation": "Browser DevTools > Network tab > document request > Response Headers > strict-transport-security",
-        "expected_output": "Long max-age with includeSubDomains (secure / true) vs absent or max-age=0 (false)",
-        "source": "RFC 6797 HTTP Strict Transport Security (HSTS); OWASP Secure Headers Project"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      "true",
-      "false"
-    ]
-  },
-  {
     "option_name": "upgrade_insecure_requests_enabled",
     "option_description": "Whether the Content-Security-Policy includes the upgrade-insecure-requests directive, instructing the browser to rewrite http:// subresource requests to https://.",
     "security_impact": "One of the OR-triggers for \"Session hijacking over insecure transport / mixed content\" — the exposure fires when this is false, leaving the page reliant on no-mixed-content discipline and exposed to cleartext downgrade of subresources.",

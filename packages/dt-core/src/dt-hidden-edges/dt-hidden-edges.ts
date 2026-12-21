@@ -31,9 +31,12 @@ export class HiddenEdgeReadError extends Error {
   }
 }
 
+const EXPLAINED_KEYS = ['contract', 'module', 'version', 'table_hash', 'regime', 'mode', 'candidates', 'counts', 'rationale', 'limits']
+/** Contract 3 adds keys inside the candidates only, which the caller checks. */
 const ANSWER_KEYS: Record<HiddenEdgeCandidateContract, readonly string[]> = {
   1: ['contract', 'module', 'version', 'table_hash', 'regime', 'candidates', 'counts'],
-  2: ['contract', 'module', 'version', 'table_hash', 'regime', 'mode', 'candidates', 'counts', 'rationale', 'limits'],
+  2: EXPLAINED_KEYS,
+  3: EXPLAINED_KEYS,
 }
 const REFUSAL_KEYS: readonly string[] = ['contract', 'module', 'version', 'refusal']
 

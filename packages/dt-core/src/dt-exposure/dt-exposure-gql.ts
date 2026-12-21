@@ -1,9 +1,11 @@
 import { gql } from 'graphql-tag'
 import * as Apollo from '@apollo/client'
 
-export const GET_EXPOSURES = gql`
-  query GetExposures($elementId: String!) {
-    getExposuresForElement(elementId: $elementId) {
+/**
+ * The fields of an exposure that every exposure list reads. The data items it is about carry their controls, as every
+ * data item selection does, so a client that caches data items keeps them.
+ */
+const EXPOSURE_FIELDS = `
       id
       name
       description
@@ -19,6 +21,15 @@ export const GET_EXPOSURES = gql`
       dispositionedAt
       dispositionStale
       unresolvedReferences
+      questionKey
+      heldData
+      aboutData {
+        id
+        name
+        controls {
+          id
+        }
+      }
       exploitedBy {
         id
         name
@@ -30,46 +41,48 @@ export const GET_EXPOSURES = gql`
         name
         description
         atlas_id
+      }
+`
+
+export const GET_EXPOSURES = gql`
+  query GetExposures($elementId: String!) {
+    getExposuresForElement(elementId: $elementId) {
+      ${EXPOSURE_FIELDS}
+    }
+  }
+`
+
+/**
+ * The held-data findings about one data item, at every holder: the fields of GET_EXPOSURES, the class the finding comes
+ * from, and the holder it is attached to (a component or a boundary).
+ */
+export const GET_HELD_EXPOSURES_ABOUT = gql`
+  query GetHeldExposuresAbout($dataItemId: ID!) {
+    exposures(where: { heldData: { eq: true }, aboutData: { some: { id: { eq: $dataItemId } } } }) {
+      ${EXPOSURE_FIELDS}
+      ofClassId
+      component {
+        id
+        name
+      }
+      securityBoundary {
+        id
+        name
       }
     }
   }
 `
 
+/** One exposure: the fields of GET_EXPOSURES, so the two cannot drift apart, and its detail fields. */
 export const GET_EXPOSURE = gql`
   query GetExposure($exposureId: ID!) {
     exposures(where: { id: { eq: $exposureId } }) {
-      id
-      name
-      description
-      type
-      category
-      score
+      ${EXPOSURE_FIELDS}
       references
       mitigationSuggestions
       detectionMethods
       tags
       techniques
-      attackVector
-      createdBy
-      authoredBy
-      dispositionKind
-      dispositionReason
-      dispositionedBy
-      dispositionedAt
-      dispositionStale
-      unresolvedReferences
-      exploitedBy {
-        id
-        name
-        description
-        attack_id
-      }
-      exploitedByAtlas {
-        id
-        name
-        description
-        atlas_id
-      }
     }
   }
 `

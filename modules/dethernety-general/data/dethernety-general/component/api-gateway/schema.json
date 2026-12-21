@@ -77,43 +77,6 @@
         "description": "Count of non-public routes proxying to a backend that have no covering authentication plugin (per-route or service-level). count_gt 0 fires when at least one such gap exists. Secure baseline (every route covered) yields 0, keeping the group silent.",
         "minimum": 0
       },
-      "flow_tls_encrypted": {
-        "type": "boolean",
-        "title": "Public Proxy Plane Terminates TLS",
-        "description": "Whether the public proxy data plane terminates TLS — i.e. proxy_listen exposes an 'ssl' listener (e.g. 0.0.0.0:8443 http2 ssl) and plaintext :8000 is disabled or redirected. False when only a non-ssl :8000 listener is exposed, so credentials, tokens and PII traverse the edge in cleartext.",
-        "default": false
-      },
-      "min_tls_version": {
-        "type": "string",
-        "enum": [
-          "tls1_2_or_higher",
-          "tls1_0_or_tls1_1_or_sslv3_accepted"
-        ],
-        "title": "Minimum TLS Version Accepted",
-        "description": "Lowest TLS protocol version the gateway's TLS listeners accept, interpreted from ssl_protocols (kong.conf) / an ssl-enum-ciphers scan. Secure when only TLSv1.2/TLSv1.3 are negotiable (tls1_2_or_higher); insecure when any legacy version (TLSv1.0, TLSv1.1, SSLv3) is still accepted, enabling downgrade and MITM. Shared workspace vocabulary so the gateway, dataFlows and boundaries name the floor identically."
-      },
-      "weak_tls_versions_enabled": {
-        "type": "boolean",
-        "title": "Weak Legacy TLS Versions Enabled",
-        "description": "Interpreted boolean: true when the gateway's accepted ssl_protocols include any broken legacy version (TLSv1.0/TLSv1.1/SSLv3). Modelled as an interpreted flag rather than a substring/regex over the ssl_protocols string (a hardened 'TLSv1.2 TLSv1.3' value would false-match a token like 'TLSv1' otherwise)."
-      },
-      "cipher_suites_strong_only": {
-        "type": "boolean",
-        "title": "Strong Cipher Suites Only",
-        "description": "Interpreted boolean: true when ssl_cipher_suite resolves to AEAD/ECDHE-only suites (Mozilla 'modern' or 'intermediate', or 'fips'), and false when a weak profile ('old') or a custom list including CBC/RC4/3DES/export ciphers is in effect. Modelled as an interpreted boolean rather than a regex/contains over the cipher string, because a hardened exclusion list (e.g. 'HIGH:!RC4:!MD5') still contains the weak token names as substrings and would false-fire.",
-        "default": false
-      },
-      "back_end_traffic_reencrypted_after_tls_termination": {
-        "type": "boolean",
-        "title": "Upstream Hop Re-encrypted After TLS Termination",
-        "description": "Whether the gateway-to-backend hop is re-encrypted after TLS is terminated at the edge — i.e. Kong Services use protocol 'https' to upstreams rather than plaintext 'http'. False when any sensitive upstream Service is reached over cleartext http, leaving the internal trust-zone hop open to sniffing/MITM.",
-        "default": false
-      },
-      "server_certificate_validated": {
-        "type": "boolean",
-        "title": "Upstream Server Certificate Validated",
-        "description": "Whether the gateway verifies the upstream backend's TLS certificate on the re-encrypted hop (Service.tls_verify=true with ca_certificates pinned). False when https upstreams run with verification disabled, so an attacker who can position on the internal hop can impersonate the backend despite TLS. Shared workspace vocabulary with dataFlow certificate-validation attestation."
-      },
       "rate_limiting_or_lockout_enabled": {
         "type": "boolean",
         "title": "Rate Limiting / Lockout Enabled",
@@ -230,12 +193,6 @@
       "unauthenticated_route_exposed",
       "global_auth_plugin_enabled",
       "routes_without_auth_plugin_count",
-      "flow_tls_encrypted",
-      "min_tls_version",
-      "weak_tls_versions_enabled",
-      "cipher_suites_strong_only",
-      "back_end_traffic_reencrypted_after_tls_termination",
-      "server_certificate_validated",
       "rate_limiting_or_lockout_enabled",
       "request_body_size_capped",
       "request_size_and_complexity_limits_enforced",
@@ -339,51 +296,6 @@
               {
                 "type": "Control",
                 "scope": "#/properties/issuer_claim_validated"
-              }
-            ]
-          }
-        ]
-      },
-      {
-        "type": "Category",
-        "label": "Encryption & Data Protection",
-        "elements": [
-          {
-            "type": "HorizontalLayout",
-            "elements": [
-              {
-                "type": "Control",
-                "scope": "#/properties/back_end_traffic_reencrypted_after_tls_termination"
-              },
-              {
-                "type": "Control",
-                "scope": "#/properties/cipher_suites_strong_only"
-              }
-            ]
-          },
-          {
-            "type": "HorizontalLayout",
-            "elements": [
-              {
-                "type": "Control",
-                "scope": "#/properties/flow_tls_encrypted"
-              },
-              {
-                "type": "Control",
-                "scope": "#/properties/min_tls_version"
-              }
-            ]
-          },
-          {
-            "type": "HorizontalLayout",
-            "elements": [
-              {
-                "type": "Control",
-                "scope": "#/properties/server_certificate_validated"
-              },
-              {
-                "type": "Control",
-                "scope": "#/properties/weak_tls_versions_enabled"
               }
             ]
           }

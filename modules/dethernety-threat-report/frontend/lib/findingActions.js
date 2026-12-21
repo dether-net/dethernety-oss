@@ -71,20 +71,24 @@ export function actionsFor(finding) {
     ]
   }
 
+  // A finding about held data is decided by recording how the copy is protected, or by disposing it: the platform
+  // makes no editable copy of one, so Customize is not offered.
+  const customize = finding.heldData === true ? [] : [SUPERSEDE]
+
   switch (lifecycleStatus(finding)) {
     // Un-triaged live finding — the full 2×2.
     case 'pending':
       return [
         { key: 'affirm', icon: '✓', label: 'Affirm', title: 'Affirm — confirm this is a real, live risk', event: 'affirm', accent: 'affirm' },
         { key: 'dispose', icon: '⊘', label: 'Dispose', title: 'Dispose — mute with a reason (not applicable, accepted, …)', event: 'dispose' },
-        SUPERSEDE,
+        ...customize,
         ISSUE,
       ]
     // Affirmed & attributed (kept live) — revisit the confirmation, restructure, issue.
     case 'confirmed':
       return [
         { key: 'add-note', icon: '✎', label: 'Add note', title: 'Add a note to this confirmation', event: 'add-note' },
-        SUPERSEDE,
+        ...customize,
         ISSUE,
       ]
     // Disposed (muted partition) — edit the existing disposition, or raise an issue.

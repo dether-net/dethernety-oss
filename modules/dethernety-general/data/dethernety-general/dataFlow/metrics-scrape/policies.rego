@@ -2,6 +2,286 @@ package _dt_built_in.exposures.metrics_scrape
 
 
 
+_connection_cleartext_def := {
+    "name": "Cleartext connection",
+    "description": "The connection carries its data without encryption: anyone on the network path can read it and change it.",
+    "type": "misconfiguration",
+    "category": "",
+    "criticality": "medium",
+    "score": 5.9,
+    "exploited_by": [
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1040",
+            "attributes": {
+                "justification": "Network sniffing reads the data, credentials and tokens the connection carries in cleartext."
+            }
+        },
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1557",
+            "attributes": {
+                "justification": "An adversary on the path can place themselves between the two sides and read or change what an unencrypted connection carries."
+            }
+        }
+    ],
+    "attack_vector": "ADJACENT",
+    "question_key": "encryption_in_transit"
+}
+
+connection_cleartext[_connection_cleartext_def] if {
+    input.encryption_in_transit == "none"
+}
+
+exposures contains _connection_cleartext_def if {
+    count(connection_cleartext) > 0
+}
+
+_connection_optional_encryption_def := {
+    "name": "Encryption can be avoided",
+    "description": "The connection still accepts plaintext, so an adversary on the path can force or wait for an unencrypted session.",
+    "type": "misconfiguration",
+    "category": "",
+    "criticality": "medium",
+    "score": 5.3,
+    "exploited_by": [
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1689",
+            "attributes": {
+                "justification": "A server that still accepts plaintext can be downgraded from an encrypted session to cleartext."
+            }
+        },
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1557",
+            "attributes": {
+                "justification": "Stripping the encryption needs an adversary between the two sides."
+            }
+        },
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1040",
+            "attributes": {
+                "justification": "Once the session runs in plaintext, network sniffing reads what the connection carries."
+            }
+        }
+    ],
+    "attack_vector": "ADJACENT",
+    "question_key": "encryption_in_transit"
+}
+
+connection_optional_encryption[_connection_optional_encryption_def] if {
+    input.encryption_in_transit == "optional"
+}
+
+exposures contains _connection_optional_encryption_def if {
+    count(connection_optional_encryption) > 0
+}
+
+_connection_null_or_anonymous_ciphers_def := {
+    "name": "Null or anonymous ciphers accepted",
+    "description": "The connection still accepts cipher suites without encryption or without authentication, so it can run unencrypted or with a server nobody has checked.",
+    "type": "misconfiguration",
+    "category": "",
+    "criticality": "medium",
+    "score": 5.3,
+    "exploited_by": [
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1689",
+            "attributes": {
+                "justification": "A server that still accepts null or anonymous cipher suites can be downgraded to one of them."
+            }
+        },
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1557",
+            "attributes": {
+                "justification": "Forcing such a suite needs an adversary between the two sides; with an anonymous suite that adversary can also answer as the server."
+            }
+        },
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1040",
+            "attributes": {
+                "justification": "Once the session runs with a null cipher, network sniffing reads what the connection carries."
+            }
+        }
+    ],
+    "attack_vector": "ADJACENT",
+    "question_key": "cipher_policy"
+}
+
+connection_null_or_anonymous_ciphers[_connection_null_or_anonymous_ciphers_def] if {
+    input.encryption_in_transit in ["optional", "required"]
+    input.min_version in ["below_tls1_2", "tls1_2", "other_current", "other_legacy", "unknown"]
+    input.cipher_policy == "null_or_anonymous_accepted"
+}
+
+exposures contains _connection_null_or_anonymous_ciphers_def if {
+    count(connection_null_or_anonymous_ciphers) > 0
+}
+
+_connection_weak_protocol_or_cipher_def := {
+    "name": "Weak protocol or cipher",
+    "description": "The connection uses or still accepts a protocol version or cipher suites with known weaknesses, which an adversary on the path can force the two sides to use.",
+    "type": "misconfiguration",
+    "category": "",
+    "criticality": "medium",
+    "score": 4.8,
+    "exploited_by": [
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1689",
+            "attributes": {
+                "justification": "An outdated protocol version or weak suite still accepted lets the connection be downgraded to it."
+            }
+        },
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1557",
+            "attributes": {
+                "justification": "The downgrade needs an adversary between the two sides."
+            }
+        }
+    ],
+    "attack_vector": "ADJACENT",
+    "question_key": "min_version"
+}
+
+connection_weak_protocol_or_cipher[_connection_weak_protocol_or_cipher_def] if {
+    input.encryption_in_transit in ["optional", "required"]
+    input.min_version in ["below_tls1_2", "other_legacy"]
+}
+
+connection_weak_protocol_or_cipher[_connection_weak_protocol_or_cipher_def] if {
+    input.encryption_in_transit in ["optional", "required"]
+    input.min_version in ["below_tls1_2", "tls1_2", "other_current", "other_legacy", "unknown"]
+    input.cipher_policy == "weak_accepted"
+}
+
+exposures contains _connection_weak_protocol_or_cipher_def if {
+    count(connection_weak_protocol_or_cipher) > 0
+}
+
+_connection_server_not_authenticated_def := {
+    "name": "Server not authenticated",
+    "description": "The caller does not check the server's certificate, so an adversary on the path can pose as the server, with any key exchange, post-quantum included.",
+    "type": "misconfiguration",
+    "category": "",
+    "criticality": "medium",
+    "score": 5.9,
+    "exploited_by": [
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1557",
+            "attributes": {
+                "justification": "Without a check of the server's certificate, an adversary can answer in the server's place and relay the connection."
+            }
+        }
+    ],
+    "attack_vector": "NETWORK",
+    "question_key": "server_certificate"
+}
+
+connection_server_not_authenticated[_connection_server_not_authenticated_def] if {
+    input.encryption_in_transit in ["optional", "required"]
+    input.server_certificate == "not_validated"
+}
+
+exposures contains _connection_server_not_authenticated_def if {
+    count(connection_server_not_authenticated) > 0
+}
+
+_connection_static_key_exchange_def := {
+    "name": "No forward secrecy",
+    "description": "The keys are agreed with static RSA, so recorded traffic can be decrypted later by anyone who obtains the server's private key.",
+    "type": "misconfiguration",
+    "category": "",
+    "criticality": "low",
+    "score": 3.7,
+    "exploited_by": [
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1040",
+            "attributes": {
+                "justification": "Traffic captured on the network now opens once the server's private key leaks."
+            }
+        }
+    ],
+    "attack_vector": "ADJACENT",
+    "question_key": "key_exchange"
+}
+
+connection_static_key_exchange[_connection_static_key_exchange_def] if {
+    input.encryption_in_transit in ["optional", "required"]
+    input.key_exchange == "classical_static"
+}
+
+exposures contains _connection_static_key_exchange_def if {
+    count(connection_static_key_exchange) > 0
+}
+
+_connection_answers_not_recorded_def := {
+    "name": "Connection answers not recorded",
+    "description": "Some connection answers that count are missing or unknown, so the connection's encryption is not assessed.",
+    "type": "misconfiguration",
+    "category": "",
+    "criticality": "low",
+    "score": 2,
+    "exploited_by": [],
+    "question_key": "encryption_in_transit"
+}
+
+_connection_answers_not_recorded_order := ["Encryption in transit", "Minimum version", "Key exchange", "Server certificate", "Ciphers"]
+
+connection_answers_not_recorded contains "Encryption in transit" if {
+    not object.get(input, "encryption_in_transit", null) in ["none", "optional", "required"]
+}
+
+connection_answers_not_recorded contains "Minimum version" if {
+    input.encryption_in_transit in ["optional", "required"]
+    not object.get(input, "min_version", null) in ["below_tls1_2", "tls1_2", "tls1_3", "other_current", "other_legacy"]
+    not object.get(input, "key_exchange", null) in ["post_quantum"]
+}
+
+connection_answers_not_recorded contains "Key exchange" if {
+    input.encryption_in_transit in ["optional", "required"]
+    not object.get(input, "key_exchange", null) in ["classical_static", "classical_ephemeral", "post_quantum", "symmetric_only"]
+    not object.get(input, "min_version", null) in ["tls1_3"]
+}
+
+connection_answers_not_recorded contains "Server certificate" if {
+    input.encryption_in_transit in ["optional", "required"]
+    not object.get(input, "server_certificate", null) in ["trusted_ca", "pinned", "not_validated"]
+}
+
+connection_answers_not_recorded contains "Ciphers" if {
+    input.encryption_in_transit in ["optional", "required"]
+    input.min_version in ["below_tls1_2", "tls1_2", "other_current", "other_legacy", "unknown"]
+    not object.get(input, "cipher_policy", null) in ["strong_only", "weak_accepted", "null_or_anonymous_accepted"]
+    input.min_version in ["below_tls1_2", "tls1_2", "other_current", "other_legacy"]
+}
+
+exposures contains connection_answers_not_recorded_finding if {
+    count(connection_answers_not_recorded) > 0
+    connection_answers_not_recorded_missing := [connection_answers_not_recorded_label | connection_answers_not_recorded_label := _connection_answers_not_recorded_order[_]; connection_answers_not_recorded[connection_answers_not_recorded_label]]
+    connection_answers_not_recorded_finding := object.union(_connection_answers_not_recorded_def, {"description": sprintf("%s Missing: %s.", [_connection_answers_not_recorded_def.description, concat(", ", connection_answers_not_recorded_missing)])})
+}
+
 _unauthenticated_metrics_endpoint_exposure_def := {
     "name": "Unauthenticated /metrics endpoint exposure",
     "description": "node_exporter and most exporters serve /metrics with no auth and no --web.config.file by default; an open, broadly-reachable endpoint lets anyone who can route to it pull internal counters, build/version info (go_info, *_build_info), process and environment detail, internal hostnames/IPs, and any accidentally-labelled secret. The flow's server side fails to authenticate the puller, so reconnaissance and info-leak follow.",
@@ -150,64 +430,4 @@ metrics_not_network_restricted_to_the_monitoring_segment[_metrics_not_network_re
 
 exposures contains _metrics_not_network_restricted_to_the_monitoring_segment_def if {
     count(metrics_not_network_restricted_to_the_monitoring_segment) > 0
-}
-
-_plaintext_scrape_transport_def := {
-    "name": "Plaintext scrape transport",
-    "description": "scrape_config.scheme defaults to http; scraping over plaintext exposes the (often sensitive-labelled) metrics and any basic_auth credential the scraper presents to the target on the wire. An adjacent or on-path attacker sniffs the flow. Mirrored on the server side by exporters served without tls_server_config.",
-    "type": "misconfiguration",
-    "category": "",
-    "criticality": "medium",
-    "score": 5.9,
-    "exploited_by": [
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1040",
-            "attributes": {}
-        }
-    ],
-    "attack_vector": "ADJACENT"
-}
-
-plaintext_scrape_transport[_plaintext_scrape_transport_def] if {
-    not input.scrape_scheme_https
-}
-
-plaintext_scrape_transport[_plaintext_scrape_transport_def] if {
-    not input.encryption_in_transit_enabled
-}
-
-plaintext_scrape_transport[_plaintext_scrape_transport_def] if {
-    input.tls_min_version in ["SSLv3", "TLS1.0", "TLS1.1"]
-}
-
-exposures contains _plaintext_scrape_transport_def if {
-    count(plaintext_scrape_transport) > 0
-}
-
-_unverified_target_tls_insecure_skip_verify_mitm_def := {
-    "name": "Unverified target TLS (insecure_skip_verify / MITM)",
-    "description": "scrape_config.tls_config.insecure_skip_verify: true disables target-certificate validation, letting a MITM impersonate the scrape target over a secure-looking HTTPS scrape \u2014 serving poisoned metrics or capturing presented credentials. The flow asserts an authenticated server endpoint but does not enforce it.",
-    "type": "misconfiguration",
-    "category": "",
-    "criticality": "high",
-    "score": 7.4,
-    "exploited_by": [
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1557",
-            "attributes": {}
-        }
-    ],
-    "attack_vector": "NETWORK"
-}
-
-unverified_target_tls_insecure_skip_verify_mitm[_unverified_target_tls_insecure_skip_verify_mitm_def] if {
-    not input.scrape_target_tls_certificate_verified
-}
-
-exposures contains _unverified_target_tls_insecure_skip_verify_mitm_def if {
-    count(unverified_target_tls_insecure_skip_verify_mitm) > 0
 }

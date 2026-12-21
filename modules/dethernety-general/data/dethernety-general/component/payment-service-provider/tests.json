@@ -9,18 +9,12 @@
       "api_keys_rotated_regularly": false,
       "test_live_keys_separated": false,
       "webhook_signature_verified": false,
-      "webhook_endpoint_https_only": false,
       "webhook_source_ip_allowlisted": false,
       "webhook_replay_timestamp_tolerance_enforced": false,
       "webhook_event_idempotency_enforced": false,
       "client_side_tokenization_used": false,
       "raw_pan_not_stored": false,
       "cardholder_data_not_logged": false,
-      "encrypted_at_rest": false,
-      "tls_only_transport": false,
-      "weak_tls_versions_enabled": true,
-      "min_tls_version": "SSLv3",
-      "server_certificate_validated": false,
       "idempotency_key_used_on_charges": false,
       "amount_currency_validated_server_side": false,
       "order_total_not_client_trusted": false,
@@ -37,15 +31,14 @@
       "payment_data_residency_pinned": false
     },
     "expectedExposures": [
+      "Leaked or over-privileged API key",
       "Cardholder data exposure / PCI scope creep",
       "Forged or unverified webhook events",
-      "Leaked or over-privileged API key",
-      "Double-charge / amount tampering via missing integrity controls",
-      "Payment fraud via missing SCA / 3DS",
-      "TLS downgrade / MITM on PSP transport",
-      "Transaction-data exfiltration over the PSP channel without audit trail",
+      "Webhook replay attack",
       "Trusted-relationship abuse of the PSP integration",
-      "Webhook replay attack"
+      "Payment fraud via missing SCA / 3DS",
+      "Transaction-data exfiltration over the PSP channel without audit trail",
+      "Double-charge / amount tampering via missing integrity controls"
     ]
   },
   {
@@ -58,18 +51,12 @@
       "api_keys_rotated_regularly": true,
       "test_live_keys_separated": true,
       "webhook_signature_verified": true,
-      "webhook_endpoint_https_only": true,
       "webhook_source_ip_allowlisted": true,
       "webhook_replay_timestamp_tolerance_enforced": true,
       "webhook_event_idempotency_enforced": true,
       "client_side_tokenization_used": true,
       "raw_pan_not_stored": true,
       "cardholder_data_not_logged": true,
-      "encrypted_at_rest": true,
-      "tls_only_transport": true,
-      "weak_tls_versions_enabled": false,
-      "min_tls_version": "TLSv1.2",
-      "server_certificate_validated": true,
       "idempotency_key_used_on_charges": true,
       "amount_currency_validated_server_side": true,
       "order_total_not_client_trusted": true,
@@ -89,7 +76,7 @@
   },
   {
     "name": "Mixed Typical",
-    "description": "Typical deployment: secure booleans, weak enum + retention choices",
+    "description": "Typical deployment: secure booleans, weak enum choices",
     "input": {
       "api_keys_not_in_client_code_or_repo": true,
       "restricted_least_privilege_keys_used": true,
@@ -97,18 +84,12 @@
       "api_keys_rotated_regularly": true,
       "test_live_keys_separated": true,
       "webhook_signature_verified": true,
-      "webhook_endpoint_https_only": true,
       "webhook_source_ip_allowlisted": true,
       "webhook_replay_timestamp_tolerance_enforced": true,
       "webhook_event_idempotency_enforced": true,
       "client_side_tokenization_used": true,
       "raw_pan_not_stored": true,
       "cardholder_data_not_logged": true,
-      "encrypted_at_rest": true,
-      "tls_only_transport": true,
-      "weak_tls_versions_enabled": false,
-      "min_tls_version": "SSLv3",
-      "server_certificate_validated": true,
       "idempotency_key_used_on_charges": true,
       "amount_currency_validated_server_side": true,
       "order_total_not_client_trusted": true,
@@ -125,7 +106,6 @@
       "payment_data_residency_pinned": true
     },
     "expectedExposures": [
-      "TLS downgrade / MITM on PSP transport",
       "Transaction-data exfiltration over the PSP channel without audit trail"
     ]
   },
@@ -134,15 +114,14 @@
     "description": "Empty input — tests default value handling",
     "input": {},
     "expectedExposures": [
+      "Leaked or over-privileged API key",
       "Cardholder data exposure / PCI scope creep",
       "Forged or unverified webhook events",
-      "Leaked or over-privileged API key",
-      "Double-charge / amount tampering via missing integrity controls",
-      "Payment fraud via missing SCA / 3DS",
-      "TLS downgrade / MITM on PSP transport",
-      "Transaction-data exfiltration over the PSP channel without audit trail",
+      "Webhook replay attack",
       "Trusted-relationship abuse of the PSP integration",
-      "Webhook replay attack"
+      "Payment fraud via missing SCA / 3DS",
+      "Transaction-data exfiltration over the PSP channel without audit trail",
+      "Double-charge / amount tampering via missing integrity controls"
     ]
   }
 ]

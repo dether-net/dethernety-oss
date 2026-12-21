@@ -73,6 +73,20 @@ describe('computePostureSummary — defense-in-depth (never coverage)', () => {
   })
 })
 
+describe('computePostureSummary — a top residual about held data', () => {
+  it('carries the line naming its items; any other residual an empty one', () => {
+    const ledger = [
+      {
+        id: 's1', name: 'Backup storage', type: 'Component', supportingControls: [],
+        findings: [live('h1', 'Readable from stolen media', 8, { heldData: true, about: [{ id: 'd1', name: 'Customer records' }] }), live('e1', 'Weak auth', 5)],
+      },
+    ]
+    const byId = Object.fromEntries(computePostureSummary(ledger).topResiduals.map((r) => [r.findingId, r]))
+    expect(byId.h1).toMatchObject({ findingName: 'Readable from stolen media', findingAbout: 'about Customer records' })
+    expect(byId.e1.findingAbout).toBe('')
+  })
+})
+
 describe('computePostureSummary — top residuals', () => {
   const s = computePostureSummary(LEDGER, { crossings: CROSSINGS })
   it('ranks live findings band desc, score desc; unknown sorts last', () => {

@@ -8,7 +8,8 @@
   },
   "attributes": {
     "auth_failure_mode": "fail_open",
-    "encryption_in_transit": "TLS 1.2+",
+    "encryption_in_transit": "required",
+    "min_version": "tls1_2",
     "required_credentials": [
       "customer-access-token"
     ],

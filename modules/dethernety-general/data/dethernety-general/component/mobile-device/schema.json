@@ -14,34 +14,6 @@
         "description": "Interpreted true when tokens, session credentials, or secrets are observed persisted in cleartext in app-readable device storage — SharedPreferences XML, NSUserDefaults, plist, plaintext SQLite, caches, or sandbox files — outside the keystore. Modeled as a positive interpreted boolean (fired with is_true) so detection is polarity-safe by construction and never pattern-matches a composite storage string. Corresponds to the insecure_value 'plaintext_or_app_readable_storage' of dossier 'local_credential_storage_hardware_backed'.",
         "default": false
       },
-      "encrypted_at_rest": {
-        "type": "boolean",
-        "title": "Sensitive Data Encrypted At Rest",
-        "description": "Shared workspace attestation: sensitive data (PII, tokens, secrets) persisted on the device outside the keystore is encrypted at rest with a key held in the keystore (e.g. AES-GCM under a Keystore-held key), rather than written as cleartext caches/logs/temp files/WebView storage. Fires (is_false) when cleartext sensitive data is present at rest. Reuses the cross-cutting encrypted_at_rest vocabulary; maps to dossier config_surface 'no_sensitive_data_in_cleartext_at_rest' (secure_value=encrypted_or_absent). MASVS-STORAGE-2 / MASVS-CRYPTO-1."
-      },
-      "tls_only_transport": {
-        "type": "boolean",
-        "title": "TLS-Only Transport Enforced",
-        "description": "Attestation: all app-to-backend traffic is carried over TLS only, with cleartext transport impossible (Android Network Security Config cleartextTrafficPermitted=false / iOS App Transport Security left on, NSAllowsArbitraryLoads not set). True on a hardened mobile client. When false, the channel can fall back to cleartext HTTP and a rogue/user-installed CA on the hostile device can MITM and intercept tokens and PII in transit (MASVS-NETWORK-1). Shared workspace vocabulary — name matches the gateway/dataFlow transport facet.",
-        "default": false
-      },
-      "cleartext_http_permitted": {
-        "type": "boolean",
-        "title": "Cleartext HTTP Permitted",
-        "description": "Interpreted boolean over the composite transport-trust config (Android cleartextTrafficPermitted, iOS NSAllowsArbitraryLoads / NSExceptionAllowsInsecureHTTPLoads): true when the app is configured to permit cleartext HTTP to the backend (or a broad insecure-HTTP exception). Fires the exposure because permitted cleartext lets the hostile-device adversary read/alter the channel. Modeled as an interpreted boolean rather than a raw substring match so the secure baseline (cleartext denied) stays silent (MASVS-NETWORK-1).",
-        "default": false
-      },
-      "certificate_pinning_enabled": {
-        "type": "boolean",
-        "title": "Certificate Pinning Enabled",
-        "description": "Attestation: the app pins the backend's certificate/public key (Android <pin-set> SHA-256 SPKI pins with a backup pin; iOS URLSession delegate / pinning lib), so a malicious CA or user-installed root on a compromised/rooted device cannot transparently MITM the channel. True on a hardened client. When false the app relies on system trust only and a user-installed root CA on the hostile device intercepts TLS and harvests tokens/PII (MASVS-NETWORK-2).",
-        "default": false
-      },
-      "server_certificate_validated": {
-        "type": "boolean",
-        "title": "Server Certificate Validated",
-        "description": "Attestation: the mobile client fully validates the backend server certificate chain (no disabled hostname verification, no trust-all/accept-any TrustManager or insecure URLSession delegate). True on a hardened client. When false, certificate validation is bypassed and any presented certificate is accepted, enabling trivial MITM regardless of pinning or TLS. Shared workspace vocabulary — name matches the dataFlow certificate-validation facet."
-      },
       "root_jailbreak_detection_enabled": {
         "type": "boolean",
         "title": "Root/Jailbreak Detection Enabled",
@@ -148,11 +120,6 @@
     "required": [
       "hardware_backed_credential_storage_used",
       "tokens_in_plaintext_device_storage",
-      "encrypted_at_rest",
-      "tls_only_transport",
-      "cleartext_http_permitted",
-      "certificate_pinning_enabled",
-      "server_certificate_validated",
       "root_jailbreak_detection_enabled",
       "server_verified_app_integrity_attestation",
       "secrets_hardcoded_in_config_or_iac",
@@ -217,47 +184,6 @@
               {
                 "type": "Control",
                 "scope": "#/properties/server_side_allowlist_validation"
-              }
-            ]
-          }
-        ]
-      },
-      {
-        "type": "Category",
-        "label": "Encryption & Data Protection",
-        "elements": [
-          {
-            "type": "HorizontalLayout",
-            "elements": [
-              {
-                "type": "Control",
-                "scope": "#/properties/certificate_pinning_enabled"
-              },
-              {
-                "type": "Control",
-                "scope": "#/properties/cleartext_http_permitted"
-              }
-            ]
-          },
-          {
-            "type": "HorizontalLayout",
-            "elements": [
-              {
-                "type": "Control",
-                "scope": "#/properties/tls_only_transport"
-              },
-              {
-                "type": "Control",
-                "scope": "#/properties/encrypted_at_rest"
-              }
-            ]
-          },
-          {
-            "type": "HorizontalLayout",
-            "elements": [
-              {
-                "type": "Control",
-                "scope": "#/properties/server_certificate_validated"
               }
             ]
           }

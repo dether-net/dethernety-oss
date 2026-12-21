@@ -49,8 +49,9 @@ const shownLinks = () => [
   link('b0', 'd3', { [NOTE]: 'kept', [UNLOADED]: true }),
 ]
 
-function exporter(getLinkValues: () => Promise<unknown>) {
+function exporter(getLinkValues: () => Promise<unknown>, contributions: () => Promise<unknown> = async () => []) {
   const dt = new DtExport({} as any) as any
+  dt.dtLinkValues.getLinkFieldContributions = vi.fn(contributions)
   dt.dtModel.getModelData = vi.fn().mockResolvedValue(modelData())
   dt.dtClass.getComponentClass = vi.fn().mockResolvedValue(null)
   dt.dtClass.getBoundaryClass = vi.fn().mockResolvedValue(null)
@@ -107,6 +108,18 @@ describe('export of link values', () => {
     expect(JSON.stringify(exported)).not.toContain('dataItemLinkValues')
     expect(exported.linkValuesOmitted).toBeUndefined()
   })
+
+})
+
+describe('export of hidden link values', () => {
+  const DETAIL = 'dtx_example_detail'
+  const example = { prefix: 'example', contribution: { properties: { [LEVEL]: {}, [DETAIL]: {} }, showWhen: { [DETAIL]: { key: LEVEL, equals: ['high'] } } } }
+
+  it("leaves out a module's value that its show rule hides: the platform would refuse it on import", async () => {
+    const exported = await exporter(async () => [link('c1', 'd1', { [LEVEL]: 'low', [DETAIL]: 'stale' })], async () => [example]).exportModel('m1')
+    expect(exported.defaultBoundary.boundaries[0].components[0].dataItemLinkValues).toEqual({ d1: { [LEVEL]: 'low' } })
+  })
+
 })
 
 describe('split export of link values', () => {

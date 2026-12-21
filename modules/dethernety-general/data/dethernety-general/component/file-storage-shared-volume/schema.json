@@ -156,12 +156,6 @@
         "description": "Shared-vocabulary attestation: whether a network-segmentation boundary is enforced between the file-storage service and untrusted VLANs/segments, so file-sharing ports are not reachable from untrusted internal networks. The secure state is an enforced boundary (true); when no segmentation is enforced (false) the store is reachable from untrusted VLANs — the insecure condition this exposure fires on.",
         "default": false
       },
-      "encrypted_at_rest": {
-        "type": "boolean",
-        "title": "Volume Encrypted at Rest",
-        "description": "Whether the underlying file-storage volume is encrypted at rest (BitLocker, LUKS/dm-crypt, or NAS volume encryption) with keys held in a KMS/HSM/TPM separate from the data. SMB3/NFS in-transit encryption does NOT satisfy this. True = volume encrypted at rest (secure); false = plaintext volume so stolen, lost, or decommissioned disks leak sensitive files (exposure). Shared workspace vocabulary.",
-        "default": false
-      },
       "media_sanitized_before_disposal": {
         "type": "boolean",
         "title": "Media Sanitized Before Disposal",
@@ -233,7 +227,6 @@
       "data_store_publicly_routable",
       "file_sharing_ports_internet_exposed",
       "segment_boundary_enforced",
-      "encrypted_at_rest",
       "media_sanitized_before_disposal",
       "secure_deletion_or_crypto_shred",
       "access_audit_trail_enabled",
@@ -338,30 +331,21 @@
             "elements": [
               {
                 "type": "Control",
-                "scope": "#/properties/encrypted_at_rest"
-              },
-              {
-                "type": "Control",
                 "scope": "#/properties/smb_signing_required"
-              }
-            ]
-          },
-          {
-            "type": "HorizontalLayout",
-            "elements": [
+              },
               {
                 "type": "Control",
                 "scope": "#/properties/smb3_encryption_required"
-              },
-              {
-                "type": "Control",
-                "scope": "#/properties/nfs_export_security_flavor"
               }
             ]
           },
           {
             "type": "HorizontalLayout",
             "elements": [
+              {
+                "type": "Control",
+                "scope": "#/properties/nfs_export_security_flavor"
+              },
               {
                 "type": "Control",
                 "scope": "#/properties/reject_unencrypted_access"

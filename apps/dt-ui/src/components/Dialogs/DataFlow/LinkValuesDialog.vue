@@ -10,7 +10,13 @@
   import { droppedWithItem, useLinkEdits } from '@/composables/useLinkEdits'
   import { leaveTo, useLinkLeaveCheck } from '@/composables/useLinkLeaveGuard'
   import type { BackLink } from '@/utils/editorLink'
+  import { nodeTypes } from '@/utils/dataFlowUtils'
+  import { withdrawLinkEdits } from '@/utils/linkEdits'
+  import { FOCUSABLE_CONTROL } from '@/utils/focusable'
+  import type { Copy, CopyChange } from '@/utils/holderAnswers'
+  import HolderAnswersPane from '@/components/DataFlow/HolderAnswersPane.vue'
   import LinkValueDetail from '@/components/DataFlow/LinkValueDetail.vue'
+  import LinkValuesReview from '@/components/Dialogs/Model/LinkValuesReview.vue'
   import UnsavedChangesPrompt from '@/components/Dialogs/General/UnsavedChangesPrompt.vue'
   import DataItemEditor, { type DataItemEditorOpen } from '@/components/Dialogs/DataFlow/DataItemEditor.vue'
   import LinkBackButton from '@/components/Dialogs/General/LinkBackButton.vue'
@@ -43,6 +49,8 @@
   const emit = defineEmits<{
     close: []
     leave: []
+    /** A flow's name was followed: the owner closes this dialog and opens the flow. */
+    'open-flow': [flowId: string]
     'redirect:issue': []
     'update:snackBar': [payload: { show: boolean; message: string; color: string }]
   }>()
@@ -91,7 +99,7 @@
   const taken = ref<string[]>([])
   const takeList = () => { taken.value = [...unrecordedNow.value] }
   const setFilter = (next: Filter) => {
-    notice.value = ''
+    endNotice()
     filter.value = next
     takeList()
   }
@@ -115,8 +123,50 @@
   const changed = (itemId: string): boolean => linkEdits.changed(holderId, itemId)
   const notSaved = (itemId: string): boolean => linkEdits.notSaved(holderId, itemId)
   const setEdits = (itemId: string, next: ItemEdits) => {
-    notice.value = ''
+    endNotice()
     linkEdits.setEdits(holderId, itemId, next)
+  }
+
+  // All of the items at once: the row above them, for two or more, and its pane in place of one item's.
+  const allShown = ref(false)
+  const showItem = (itemId: string) => {
+    allShown.value = false
+    selected.value = itemId
+  }
+  const columns = computed(() => store.columnsFor(holder.value))
+  const offersAll = computed(() => ticked.value.length > 1 && columns.value.length > 0)
+  watch(offersAll, offered => { if (!offered) allShown.value = false })
+  /** The answers chosen in the pane, kept while a read or an item's detail takes its place. */
+  const chosenForAll = ref<Record<string, string>>({})
+  const holderWords = computed(() => (nodeTypes[holder.value.type ?? '']?.displayName ?? 'Element').toLowerCase())
+  const copies = computed((): Copy[] => ticked.value.map(itemId => ({
+    itemId,
+    name: itemsById.value.get(itemId)?.name || itemId,
+    stored: store.linkValue(holderId, itemId) ?? { values: {} },
+    edits: editsOf(itemId),
+  })))
+  /** The edits from before the last fill or replace, for its Undo: it ends with the line that said it. */
+  const undoSnapshot = ref<ReturnType<typeof linkEdits.snapshot> | null>(null)
+  const endNotice = () => {
+    notice.value = ''
+    undoSnapshot.value = null
+  }
+  const status = ref<HTMLElement | null>(null)
+  const applyToAll = async (changes: CopyChange[], done: string) => {
+    const taken = linkEdits.snapshot()
+    for (const { copy, next } of changes) linkEdits.setEdits(holderId, copy.itemId, next)
+    notice.value = done
+    undoSnapshot.value = taken
+    await nextTick()
+    status.value?.focus()
+  }
+  const undoApply = async () => {
+    if (!undoSnapshot.value) return
+    linkEdits.restore(undoSnapshot.value)
+    endNotice()
+    notice.value = 'Undone'
+    await nextTick()
+    status.value?.focus()
   }
 
   const masterItem = (itemId: string): HTMLElement | null =>
@@ -125,17 +175,20 @@
   /** After an action that takes away the control it was on: the selected item of the list. */
   const focusSelected = async () => {
     await nextTick()
-    if (selected.value) masterItem(selected.value)?.focus()
+    if (allShown.value) root.value?.querySelector<HTMLElement>('.lv-master-all')?.focus()
+    else if (selected.value) masterItem(selected.value)?.focus()
   }
 
   const revert = () => {
-    notice.value = ''
+    endNotice()
     linkEdits.clear()
+    // An answer chosen for all items and not applied would read as pending once nothing is.
+    chosenForAll.value = {}
     void focusSelected()
   }
 
   const discardItem = (itemId: string) => {
-    notice.value = ''
+    endNotice()
     linkEdits.discard(holderId, itemId)
     void focusSelected()
   }
@@ -173,13 +226,16 @@
       .filter(Boolean).join(' ')
 
   /** Saves every changed item; true when every link was written. The form and every way out wait while it runs. */
-  const save = (): Promise<boolean> => {
-    notice.value = ''
-    return linkEdits.save(ready.value)
+  const save = async (): Promise<boolean> => {
+    endNotice()
+    const ok = await linkEdits.save(ready.value)
+    // As after Revert: once everything is written, no answer chosen for all items waits to be applied.
+    if (ok) chosenForAll.value = {}
+    return ok
   }
 
   const focusInside = (element: Element | null) => {
-    const target = element?.querySelector<HTMLElement>('input, select, textarea, button') ?? (element as HTMLElement | null)
+    const target = element?.querySelector<HTMLElement>(FOCUSABLE_CONTROL) ?? (element as HTMLElement | null)
     target?.focus()
   }
 
@@ -197,7 +253,7 @@
     const refused = ticked.value.find(id => (editsOf(id).refusals?.length ?? 0) > 0)
     if (refused) {
       await reveal(refused)
-      selected.value = refused
+      showItem(refused)
       await nextTick()
       focusInside(root.value?.querySelector('[data-refused="true"]') ?? root.value?.querySelector('.lv-refusals-top') ?? null)
       return true
@@ -209,23 +265,67 @@
     return true
   }
 
-  // Save turns disabled once everything is written, which would drop focus to the page: it goes to the item shown.
+  // A save that changes more than one item lists every change first; one item's is written at once.
+  const listsFirst = computed(() => linkEdits.changedEntries.value.length > 1)
+  /** What the open list's Save goes on with: the plain save, or the one that closes; none while the list is closed. */
+  const reviewing = ref<(() => Promise<void>) | null>(null)
   const onSave = async () => {
+    if (listsFirst.value) reviewing.value = writeAndStay
+    else await writeAndStay()
+  }
+  const reviewSave = async () => {
+    // A read started while the list was open: nothing can be saved until it ends, and the list stays as it is.
+    if (!ready.value || !reviewing.value) return
+    const write = reviewing.value
+    reviewing.value = null
+    await nextTick()
+    await write()
+  }
+  const reviewBack = async () => {
+    reviewing.value = null
+    pendingLeave = null
+    await focusSave()
+  }
+  /** Save, where the person was before the list; the status line while Save waits for a read. */
+  const focusSave = async () => {
+    await nextTick()
+    const button = root.value?.querySelector<HTMLButtonElement>('.lv-save')
+    ;(button && !button.disabled ? button : status.value)?.focus()
+  }
+  /** Keep current, from the list: the item keeps its value for these keys. With nothing left to save, the list goes. */
+  const keepCurrent = async (itemId: string, keys: string[]) => {
+    const link = store.linkValue(holderId, itemId)
+    setEdits(itemId, withdrawLinkEdits({
+      contributions: store.contributions.map(({ contribution }) => contribution),
+      shown: link?.values ?? {},
+      conflicts: link?.conflicts,
+      edits: editsOf(itemId),
+    }, keys))
+    if (dirty.value) return
+    reviewing.value = null
+    pendingLeave = null
+    await focusSelected()
+  }
+
+  // Save turns disabled once everything is written, which would drop focus to the page: it goes to the item shown.
+  const writeAndStay = async () => {
     if (await save()) {
       await focusSelected()
       return
     }
-    await focusProblem()
+    if (!(await focusProblem())) await focusSave()
   }
 
   // Closing.
   const closing = ref(false)
   const promptOpen = ref(false)
+  /** A close, a save, the prompt or the list of changes is under way: no other way out starts. */
+  const occupied = computed(() => closing.value || saving.value || promptOpen.value || reviewing.value !== null)
   let returnFocus: Element | null = null
 
   /** The close button, Esc and an outside click. Safe to run twice: Esc on a clean dialog also closes the overlay. */
   const attemptClose = () => {
-    if (closing.value || saving.value || promptOpen.value) return
+    if (occupied.value) return
     if (!dirty.value) {
       closing.value = true
       emit('close')
@@ -235,31 +335,42 @@
     promptOpen.value = true
   }
 
-  // Leaving the editor: while dirty, the leave stops and the prompt decides; it goes on after Discard or a save that
-  // wrote every link.
+  // A way out other than a plain close: leaving the editor, or a flow's name. While dirty it stops and the prompt
+  // decides; it goes on after Discard or a save that wrote every link.
   let pendingLeave: (() => void) | null = null
+  const leavingEditor = (proceed: () => void) => () => {
+    emit('leave')
+    emit('close')
+    proceed()
+  }
   useLinkLeaveCheck({
     saving,
     dirty,
     ask: proceed => {
-      pendingLeave = proceed
+      if (reviewing.value) return
+      pendingLeave = leavingEditor(proceed)
       attemptClose()
     },
   })
   const closeAndLeave = () => {
     closing.value = true
-    const proceed = pendingLeave
+    const leave = pendingLeave
     pendingLeave = null
-    if (proceed) emit('leave')
-    emit('close')
-    proceed?.()
+    if (leave) leave()
+    else emit('close')
+  }
+  const openFlow = (flowId: string) => {
+    if (occupied.value) return
+    pendingLeave = () => emit('open-flow', flowId)
+    if (dirty.value) attemptClose()
+    else closeAndLeave()
   }
 
   // Edit on the item: its Data dialog opens over the view, which keeps everything, unsaved edits included; focus comes
   // back to Edit on the item when it closes.
   const editor = ref<{ open: (args: DataItemEditorOpen) => void } | null>(null)
   const editItem = (itemId: string) => {
-    if (closing.value || saving.value || promptOpen.value) return
+    if (occupied.value) return
     editor.value?.open({ action: 'edit', itemId })
   }
   const onEditorClosed = async () => {
@@ -280,6 +391,7 @@
   const onItemDeleted = async (itemId: string) => {
     const was = afterDelete
     afterDelete = null
+    endNotice()
     notice.value = linkEdits.forgetItem(itemId) ? droppedWithItem(was?.name ?? 'the item') : ''
     if (was?.next && listed.value.includes(was.next)) selected.value = was.next
     await nextTick()
@@ -292,8 +404,8 @@
   // True when it started the leave at once; false while it asks first, or does nothing.
   const goBack = (): boolean => {
     const back = props.back
-    if (!back || closing.value || saving.value || promptOpen.value) return false
-    pendingLeave = () => leaveTo(router, back)
+    if (!back || occupied.value) return false
+    pendingLeave = leavingEditor(() => leaveTo(router, back))
     if (dirty.value) {
       attemptClose()
       return false
@@ -318,6 +430,14 @@
   const saveAndClose = async () => {
     // Nothing can be saved until the values are read: the prompt stays, and says why.
     if (!ready.value) return
+    if (listsFirst.value) {
+      promptOpen.value = false
+      reviewing.value = writeAndClose
+      return
+    }
+    await writeAndClose()
+  }
+  const writeAndClose = async () => {
     const ok = await save()
     promptOpen.value = false
     if (ok) {
@@ -329,30 +449,34 @@
     if (!(await focusProblem())) await keepEditing()
   }
 
-  // Focus on open: the cell's field, the first field not recorded, or the selected item of the list.
+  // Focus on open: the field asked for (by a cell, or a finding), or the first one when that is not asked here; the first
+  // field not recorded; or the selected item of the list.
   let focusedOnOpen = false
   const focusOnOpen = async () => {
     if (focusedOnOpen) return
     await nextTick()
     const fields = [...(root.value?.querySelectorAll<HTMLElement>('[data-field-key]') ?? [])]
     let target: Element | null = null
-    if (props.opener === 'cell') target = fields.find(el => el.dataset.fieldKey === props.initialKey) ?? null
+    if (props.initialKey) target = fields.find(el => el.dataset.fieldKey === props.initialKey) ?? fields[0] ?? null
     else if (props.opener === 'gap') target = root.value?.querySelector('[data-unrecorded="true"]') ?? null
     if (target) {
       focusInside(target)
     } else if (selected.value) {
       masterItem(selected.value)?.focus()
     }
-    focusedOnOpen = document.activeElement !== document.body && document.activeElement !== null
+    // Only focus in the view counts: at mount its content may not be there yet while the button that opened it still
+    // has focus, and the dialog's own focus, after it shows, must not be the last word then.
+    focusedOnOpen = root.value?.contains(document.activeElement) === true
   }
 
-  // The detail pane goes when the values stop being read; focus in it would fall to the page. It goes to Try again,
+  // The panes and the list go when the values stop being read; focus in them would fall to the page. It goes to Try again,
   // else to the title, and from the title on to Try again once a read that was loading fails.
   watch(readState, async state => {
     if (!state) return
     const title = root.value?.querySelector('.lv-dialog-title')
     const pane = root.value?.querySelector('.lv-detail-pane')
-    if (!pane?.contains(document.activeElement) && document.activeElement !== title) return
+    const active = document.activeElement
+    if (!pane?.contains(active) && !active?.closest('.lv-master-row') && active !== title) return
     await nextTick()
     ;(root.value?.querySelector<HTMLElement>('.lv-retry') ?? root.value?.querySelector<HTMLElement>('.lv-dialog-title'))?.focus()
   })
@@ -366,7 +490,9 @@
     readyFocusDone = true
     const active = document.activeElement
     if (promptOpen.value || root.value?.contains(active)) return
-    if (active instanceof Element && active.closest('.v-overlay-container')) return
+    // Another overlay (a menu) keeps its focus; this view's own dialog, which focuses its container, does not count.
+    const own = root.value?.closest('.v-overlay__content')
+    if (active instanceof Element && active.closest('.v-overlay-container') && !own?.contains(active)) return
     focusedOnOpen = false
     void focusOnOpen()
   })
@@ -435,19 +561,29 @@
               </div>
             </div>
 
+            <button
+              v-if="ready && offersAll"
+              :aria-current="allShown ? 'true' : undefined"
+              :class="['lv-master-row', 'lv-master-all', { 'lv-master-item--active': allShown }]"
+              type="button"
+              @click="allShown = true"
+            >
+              <span class="lv-master-name">All {{ ticked.length }} items</span>
+              <span class="lv-master-summary text-body-small text-medium-emphasis">Answer for all of them at once</span>
+            </button>
             <p v-if="readState" class="lv-read-state pa-3 text-body-medium">{{ readText }}</p>
             <p v-else-if="ticked.length === 0" class="lv-empty pa-3 text-body-medium">{{ holderName }} holds no data items yet. Tick them in the Data tab.</p>
             <p v-else-if="listed.length === 0" class="lv-empty pa-3 text-body-medium">Nothing left to record</p>
             <ul v-else class="lv-master-list">
               <li v-for="itemId in listed" :key="itemId">
                 <button
-                  :aria-current="itemId === selected ? 'true' : undefined"
+                  :aria-current="itemId === selected && !allShown ? 'true' : undefined"
                   :aria-describedby="describedByOf(itemId)"
                   :aria-label="nameOf(itemId)"
-                  :class="['lv-master-item', { 'lv-master-item--active': itemId === selected }]"
+                  :class="['lv-master-row', 'lv-master-item', { 'lv-master-item--active': itemId === selected && !allShown }]"
                   :data-item-id="itemId"
                   type="button"
-                  @click="selected = itemId"
+                  @click="showItem(itemId)"
                 >
                   <span class="lv-master-line">
                     <span class="lv-master-name">{{ itemsById.get(itemId)?.name || itemId }}</span>
@@ -482,6 +618,15 @@
                 @click="store.reload()"
               >Try again</v-btn>
             </div>
+            <HolderAnswersPane
+              v-else-if="allShown"
+              v-model:chosen="chosenForAll"
+              :columns="columns"
+              :copies="copies"
+              :holder-words="holderWords"
+              :saving="saving"
+              @apply="applyToAll"
+            />
             <LinkValueDetail
               v-else-if="selected"
               :key="selected"
@@ -491,13 +636,23 @@
               :saving="saving"
               @discard-item="discardItem(selected!)"
               @edit-item="editItem"
+              @open-flow="openFlow"
               @update:edits="setEdits(selected!, $event)"
             />
           </div>
         </div>
 
         <div class="lv-foot d-flex align-center flex-wrap ga-2 px-4 py-2 border-t-thin">
-          <span aria-live="polite" class="lv-status text-body-medium">{{ notice || statusLine }}</span>
+          <span ref="status" aria-live="polite" class="lv-status text-body-medium" tabindex="-1">{{ notice || statusLine }}</span>
+          <v-btn
+            v-if="undoSnapshot"
+            class="lv-undo text-none"
+            color="secondary"
+            :disabled="saving"
+            size="small"
+            variant="text"
+            @click="undoApply"
+          >Undo</v-btn>
           <span aria-live="assertive" class="lv-error text-body-medium text-error">{{ errorLine }}</span>
           <v-spacer />
           <!-- Only while something is unsaved; after it, focus goes to the item shown. -->
@@ -534,12 +689,22 @@
   />
   <UnsavedChangesPrompt
     :save-blocked-reason="saveBlockedReason"
+    :save-label="listsFirst ? 'Review and save…' : undefined"
     :saving="saving"
     :show="promptOpen"
     changes="changes to holding details"
     @discard="discard"
     @keep-editing="keepEditing"
     @save-and-close="saveAndClose"
+  />
+  <LinkValuesReview
+    :can-save="ready"
+    :entries="linkEdits.changedEntries.value"
+    :saving="saving"
+    :show="reviewing !== null"
+    @back="reviewBack"
+    @keep="(_holderId: string, itemId: string, keys: string[]) => keepCurrent(itemId, keys)"
+    @save="reviewSave"
   />
 </template>
 
@@ -597,7 +762,7 @@
     margin: 0;
     padding: 0;
   }
-  .lv-master-item {
+  .lv-master-row {
     display: flex;
     flex-direction: column;
     gap: 2px;
@@ -612,18 +777,18 @@
     font: inherit;
     cursor: pointer;
   }
-  .lv-master-item:hover,
-  .lv-master-item:focus-visible {
+  .lv-master-row:hover,
+  .lv-master-row:focus-visible {
     background: rgba(var(--v-theme-on-surface), 0.06);
   }
   /* The item shown: a bar in the secondary colour at its start, on a tint of it, kept on hover and focus. */
-  .lv-master-item.lv-master-item--active,
-  .lv-master-item.lv-master-item--active:hover,
-  .lv-master-item.lv-master-item--active:focus-visible {
+  .lv-master-row.lv-master-item--active,
+  .lv-master-row.lv-master-item--active:hover,
+  .lv-master-row.lv-master-item--active:focus-visible {
     border-left-color: rgb(var(--v-theme-secondary));
     background: rgba(var(--v-theme-secondary), 0.12);
   }
-  .lv-master-item:focus-visible {
+  .lv-master-row:focus-visible {
     outline: 2px solid rgb(var(--v-theme-secondary));
     outline-offset: -2px;
   }

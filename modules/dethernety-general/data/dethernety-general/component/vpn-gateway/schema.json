@@ -75,33 +75,6 @@
         "description": "Attests that IKEv1 aggressive mode is disabled (IKEv2-only preferred, per NSA/CISA and NIST SP 800-77r1). IKEv1 aggressive mode transmits the PSK hash in a way that exposes it to offline cracking. SECURE value is true; the exposure fires when aggressive mode is still enabled (false). Assessor interprets the real config key for IKE version/mode (FortiGate phase1 ike-version / Cisco crypto ikev1 with aggressive mode).",
         "default": false
       },
-      "vpn_cipher_suites_strong_only": {
-        "type": "boolean",
-        "title": "Strong VPN Cipher Suites Only",
-        "description": "Attests that weak encryption/integrity algorithms (DES, 3DES, MD5, SHA1) are removed from the accepted phase1/phase2 (and SSL-VPN) proposals in favour of AES-GCM/AES-256 and SHA-256+. Modelled as an interpreted boolean rather than a substring match on the raw cipher list. SECURE value is true; the exposure fires when weak ciphers remain accepted (false).",
-        "default": false
-      },
-      "perfect_forward_secrecy_enabled": {
-        "type": "boolean",
-        "title": "Perfect Forward Secrecy Enabled",
-        "description": "Attests that Perfect Forward Secrecy (PFS) is enabled on the IPsec phase2, so a compromised long-term key cannot decrypt past/future sessions (NIST SP 800-77r1). SECURE value is true; the exposure fires when PFS is disabled (false).",
-        "default": false
-      },
-      "strong_dh_group_enforced": {
-        "type": "boolean",
-        "title": "Strong Diffie-Hellman Group Enforced",
-        "description": "Attests that only strong Diffie-Hellman groups are accepted (DH group 14+/2048-bit or ECP group 19/20/21) and the weak groups 1/2/5 (768/1024/1536-bit) are not offered. Modelled as an interpreted boolean to keep polarity safe. SECURE value is true; the exposure fires when a weak DH group is still enforceable/offered (false).",
-        "default": false
-      },
-      "min_tls_version": {
-        "type": "string",
-        "enum": [
-          "tls1_2_or_higher",
-          "tls1_0_or_tls1_1_or_sslv3_accepted"
-        ],
-        "title": "Minimum TLS Version",
-        "description": "Workspace-canonical minimum TLS version accepted on the SSL-VPN portal (GlobalProtect / FortiGate SSL-VPN / AnyConnect WebVPN / NetScaler Gateway). Secure value is 'tls1_2_or_higher' (prefer TLS 1.3); the exposure fires when SSLv3/TLS1.0/TLS1.1 are still accepted ('tls1_0_or_tls1_1_or_sslv3_accepted'), enabling protocol downgrade and on-path interception (NIST SP 800-52r2)."
-      },
       "least_privilege_access_enforced": {
         "type": "boolean",
         "title": "Least-Privilege Access Policy Enforced",
@@ -179,10 +152,6 @@
       "failed_auth_alerting_enabled",
       "vpn_auth_source",
       "vpn_ikev1_aggressive_mode_disabled",
-      "vpn_cipher_suites_strong_only",
-      "perfect_forward_secrecy_enabled",
-      "strong_dh_group_enforced",
-      "min_tls_version",
       "least_privilege_access_enforced",
       "permit_any_from_vpn_pool",
       "management_ui_internet_exposed",
@@ -271,32 +240,6 @@
         "type": "Category",
         "label": "Encryption & Data Protection",
         "elements": [
-          {
-            "type": "HorizontalLayout",
-            "elements": [
-              {
-                "type": "Control",
-                "scope": "#/properties/min_tls_version"
-              },
-              {
-                "type": "Control",
-                "scope": "#/properties/perfect_forward_secrecy_enabled"
-              }
-            ]
-          },
-          {
-            "type": "HorizontalLayout",
-            "elements": [
-              {
-                "type": "Control",
-                "scope": "#/properties/strong_dh_group_enforced"
-              },
-              {
-                "type": "Control",
-                "scope": "#/properties/vpn_cipher_suites_strong_only"
-              }
-            ]
-          },
           {
             "type": "HorizontalLayout",
             "elements": [

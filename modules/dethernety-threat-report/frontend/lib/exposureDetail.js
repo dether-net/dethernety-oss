@@ -19,6 +19,7 @@
 //     live-fetched).
 
 import { scoreBand, provenanceOf, dispositionKindLabel } from './aggregateLedger.js'
+import { heldItemNames } from './heldItems.js'
 
 // Strip HTML tags repeatedly until the string stops changing, so a nested or
 // malformed tag can't reconstitute one after a single pass. Rendered as text
@@ -107,6 +108,8 @@ export function buildExposureDetail(finding, ctx = {}) {
   return {
     id: finding.id,
     name: finding.name ?? '',
+    // A finding about held data: every data item it is about, by name; empty for any other finding.
+    about: heldItemNames(finding),
     score,
     band, // triage sort-aid, NOT a risk rating
     attackVector: finding.attackVector ?? null,

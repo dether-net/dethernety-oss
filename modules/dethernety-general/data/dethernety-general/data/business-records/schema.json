@@ -73,11 +73,6 @@
         "title": "Sensitivity Label Applied to Records",
         "description": "The business records carry a classification / sensitivity label (ISO 27001 A.5.12/A.5.13) that is published or auto-applied to the stores holding them. False when no label exists or it is not published to those locations, leaving the records invisible to label-driven DLP, sharing and insider-risk controls."
       },
-      "encrypted_at_rest": {
-        "type": "boolean",
-        "title": "Records Encrypted at Rest",
-        "description": "Every store holding the records (object store, file share, repository, backup target) encrypts them at rest (NIST SP 800-53 SC-28 / SC-28(1)). False when any store holding the records has no at-rest encryption. Key custody is assessed separately."
-      },
       "least_privilege_access_reviewed": {
         "type": "boolean",
         "title": "Need-to-Know Access, Periodically Re-certified",
@@ -87,16 +82,6 @@
         "type": "boolean",
         "title": "Rights-Management Super-User Restricted",
         "description": "Only relevant when rights-management encryption protects the records (label_encryption_mode is admin_defined_permissions or user_defined_permissions). True when the rights-management super-user feature, which can read, remove or change protection on all content protected for the organisation, is disabled or limited to a named discovery or recovery service account whose use is audited and which the records owner controls. False when super-user membership is broad, unreviewed or held outside the records owner's control."
-      },
-      "encryption_key_custody": {
-        "type": "string",
-        "enum": [
-          "customer_managed_key_pinned",
-          "customer_managed_key_by_reference",
-          "provider_managed_key"
-        ],
-        "title": "At-Rest Encryption Key Custody",
-        "description": "Who controls the key that encrypts the records at rest, and how the store references it (NIST SP 800-53 SC-28(3)). When several encrypted stores hold the records, answer for the one with the weakest custody; a store with no at-rest encryption is assessed by encrypted_at_rest instead. 'customer_managed_key_pinned' = a customer-managed key under the records owner's control, referenced by its immutable identifier (for example an AWS KMS key ARN, an Azure Key Vault key version identifier or a Google Cloud CMEK resource name); 'customer_managed_key_by_reference' = a customer-managed key resolved through a name or alias that can resolve outside the owner's control (for example an AWS KMS alias, which is resolved in the requester's account), so records can be encrypted under a key the owner does not hold; 'provider_managed_key' = the provider's default key (for example SSE-S3), so custody sits with the provider."
       },
       "record_handler_accounts_mfa_enforced": {
         "type": "boolean",
@@ -243,9 +228,7 @@
       "dlp_user_override_allowed",
       "dlp_locations_cover_egress_channels",
       "sensitivity_label_applied",
-      "encrypted_at_rest",
       "least_privilege_access_reviewed",
-      "encryption_key_custody",
       "record_handler_accounts_mfa_enforced",
       "records_carry_payment_details",
       "records_handled_in_email",
@@ -314,10 +297,6 @@
             "elements": [
               {
                 "type": "Control",
-                "scope": "#/properties/encrypted_at_rest"
-              },
-              {
-                "type": "Control",
                 "scope": "#/properties/rights_management_super_user_restricted",
                 "rule": {
                   "effect": "SHOW",
@@ -331,15 +310,6 @@
                     }
                   }
                 }
-              }
-            ]
-          },
-          {
-            "type": "HorizontalLayout",
-            "elements": [
-              {
-                "type": "Control",
-                "scope": "#/properties/encryption_key_custody"
               },
               {
                 "type": "Control",

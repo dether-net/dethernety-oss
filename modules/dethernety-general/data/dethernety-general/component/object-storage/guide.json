@@ -327,204 +327,45 @@
     ]
   },
   {
-    "option_name": "encrypted_at_rest",
-    "option_description": "Cross-component attestation that stored objects are encrypted at rest (server-side encryption present on the bucket/account).",
-    "security_impact": "One of the OR-triggers of the \"Missing encryption at rest\" exposure — fires when encrypted_at_rest is false, i.e. an object store with no server-side encryption exposes plaintext data on disk/snapshot/backup-media theft (T1530).",
+    "option_name": "key_control",
+    "option_description": "Which key encrypts the bucket's objects and who controls it: a customer-managed key named by its full ID or held by the customer, a customer-managed key named by an alias, the provider's default key, or no encryption by the storage service.",
+    "security_impact": "Provider-managed (default key) raises \"No customer-managed key\", low 3.7. Customer-managed, named by an alias raises \"Customer key named by an alias\", low 3.7. Whether each copy in the bucket is readable is judged per data item, on its Encryption at rest answer.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "AWS S3 — read default encryption; presence of a rule confirms at-rest encryption.",
+        "instruction": "AWS S3: read the bucket's default encryption and the key it names. The same step answers Key location for the copies in the bucket.",
         "command": "aws s3api get-bucket-encryption --bucket <bucket>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "ServerSideEncryptionConfiguration.Rules[] present with SSEAlgorithm AES256 or aws:kms (encrypted). ServerSideEncryptionConfigurationNotFoundError = none.",
+        "expected_output": "SSEAlgorithm aws:kms with a KMSMasterKeyID that is a key ID or key ARN of a key the customer manages: Customer-managed (your own key, named by its full ID or held by you). A KMSMasterKeyID that is an alias of such a key: Customer-managed, named by an alias. AES256 (SSE-S3, the provider's own storage key, no KMSMasterKeyID), aws:kms with no KMSMasterKeyID (the provider-managed key), or a key the provider manages: Provider-managed (default key). ServerSideEncryptionConfigurationNotFoundError: Not encrypted by this service.",
         "source": "AWS CLI s3api get-bucket-encryption command reference"
       },
       {
         "type": "command",
-        "instruction": "MinIO — read bucket auto-encryption status.",
+        "instruction": "MinIO: read the bucket's auto-encryption and its key ID. The same step answers Key location.",
         "command": "mc encrypt info myminio/<bucket>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Auto encryption configured (SSE-KMS). 'Auto encryption is not set' = at-rest gap.",
+        "expected_output": "SSE-KMS with a named key ID from the configured KES or KMS backend that the customer runs: Customer-managed (your own key, named by its full ID or held by you). 'Auto encryption is not set': Not encrypted by this service.",
         "source": "MinIO KMS / Server-Side Encryption guide docs/kms/README.md (corpus)"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      "true",
-      "false"
-    ]
-  },
-  {
-    "option_name": "default_sse_enabled",
-    "option_description": "Whether server-side encryption is enabled by default so every newly written object is encrypted without per-request opt-in — AWS ServerSideEncryptionConfiguration present, MinIO bucket auto-encryption, GCS/Azure account encryption.",
-    "security_impact": "One of the OR-triggers of the \"Missing encryption at rest\" exposure — fires when default_sse_enabled is false, i.e. objects can land unencrypted or rely on caller-supplied SSE-C (T1530).",
-    "how_to_obtain": [
-      {
-        "type": "command",
-        "instruction": "AWS S3 — confirm a default encryption rule is set on the bucket.",
-        "command": "aws s3api get-bucket-encryption --bucket <bucket>",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "ServerSideEncryptionConfiguration.Rules[].ApplyServerSideEncryptionByDefault.SSEAlgorithm = aws:kms or AES256 (default SSE on). NotFoundError = off.",
-        "source": "AWS CLI s3api get-bucket-encryption command reference"
       },
       {
-        "type": "command",
-        "instruction": "MinIO — confirm bucket auto-encryption is configured.",
-        "command": "mc encrypt info myminio/<bucket>",
+        "type": "what_counts",
+        "instruction": "A key alias owned by the provider names a provider-managed key: record Provider-managed (default key), even though the bucket names it by an alias. On other clouds, read the bucket's or the storage account's encryption settings for the key they use, and answer the same way.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Auto encryption configured (SSE-KMS with key id). 'Auto encryption is not set' = default SSE off.",
-        "source": "MinIO KMS / Server-Side Encryption guide docs/kms/README.md (corpus)"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      "true",
-      "false"
-    ]
-  },
-  {
-    "option_name": "customer_managed_key_used",
-    "option_description": "Whether sensitive data is encrypted with a customer-managed key (SSE-KMS CMK / GCS CMEK / Azure CMK / MinIO KES) rather than provider-default keys, giving key-policy control, rotation governance, and key-usage auditing.",
-    "security_impact": "One of the OR-triggers of the \"Missing encryption at rest\" exposure — fires when customer_managed_key_used is false where a CMK is required but absent, leaving key governance and key-usage auditing to provider-default keys (T1530).",
-    "how_to_obtain": [
-      {
-        "type": "command",
-        "instruction": "AWS S3 — confirm default encryption uses aws:kms with a customer KMSMasterKeyID.",
-        "command": "aws s3api get-bucket-encryption --bucket <bucket>",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "SSEAlgorithm=aws:kms with KMSMasterKeyID present, BucketKeyEnabled=true (strong CMK). AES256 = SSE-S3 default keys only.",
-        "source": "AWS CLI s3api get-bucket-encryption command reference"
-      },
-      {
-        "type": "command",
-        "instruction": "MinIO — confirm KES/KMS-backed encryption with an externally-managed key id.",
-        "command": "mc encrypt info myminio/<bucket>",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "SSE-KMS with a named key id from the configured KES backend. No KMS = provider/default keys only.",
-        "source": "MinIO KMS / Server-Side Encryption guide docs/kms/README.md (corpus)"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      "true",
-      "false"
-    ]
-  },
-  {
-    "option_name": "tls_only_transport",
-    "option_description": "Interpreted boolean (secure=true): in-transit encryption is enforced so the endpoint accepts only TLS/HTTPS requests — Azure supportsHttpsTrafficOnly=true, MinIO HTTPS-only with certs, or an S3 policy guaranteeing TLS-only access.",
-    "security_impact": "One of the OR-triggers of the \"Cleartext / weak-TLS transport\" exposure — fires when tls_only_transport is false, i.e. plaintext HTTP is accepted at the bucket/account endpoint, exposing S3-API traffic and credentials to sniffing/MITM (T1040).",
-    "how_to_obtain": [
-      {
-        "type": "command",
-        "instruction": "Azure — confirm secure transfer required is on.",
-        "command": "az storage account show -n <acct> -g <rg> --query '{pub:allowBlobPublicAccess,https:enableHttpsTrafficOnly,tls:minimumTlsVersion}'",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "{https:true} (secure transfer required). https:false = HTTP accepted = insecure.",
-        "source": "Microsoft Learn - Require secure transfer for Azure Storage"
-      },
-      {
-        "type": "command",
-        "instruction": "MinIO — probe the plain-HTTP endpoint to confirm it fails or redirects to HTTPS.",
-        "command": "curl -sI http://<minio-host>:9000/minio/health/live",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "HTTP endpoint should fail/redirect to HTTPS; certs present in ~/.minio/certs/. Plain-HTTP 200 = in-transit gap.",
-        "source": "MinIO How to secure access with TLS docs/tls/README.md (corpus)"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      "true",
-      "false"
-    ]
-  },
-  {
-    "option_name": "insecure_transport_denied",
-    "option_description": "Interpreted boolean (secure=true): an explicit deny is in place for non-TLS access — an S3 bucket-policy Deny on Condition Bool aws:SecureTransport=false (verifiable via AWS Config rule s3-bucket-ssl-requests-only) or platform equivalent.",
-    "security_impact": "One of the OR-triggers of the \"Cleartext / weak-TLS transport\" exposure — fires when insecure_transport_denied is false, i.e. no deny exists so HTTP requests to the endpoint are accepted in cleartext (T1040).",
-    "how_to_obtain": [
-      {
-        "type": "command",
-        "instruction": "AWS S3 — read the bucket policy and confirm a Deny on aws:SecureTransport=false.",
-        "command": "aws s3api get-bucket-policy --bucket <bucket> --query Policy --output text",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Contains a Deny with Condition Bool aws:SecureTransport=false (and optionally NumericLessThan s3:TlsVersion 1.2). Absent = insecure. Also verifiable via AWS Config rule s3-bucket-ssl-requests-only.",
-        "source": "AWS S3 User Guide - Security best practices for Amazon S3"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      "true",
-      "false"
-    ]
-  },
-  {
-    "option_name": "weak_tls_versions_enabled",
-    "option_description": "Interpreted boolean (secure=false): deprecated TLS protocol versions (TLS 1.0 / 1.1) are still negotiable on the storage endpoint — no s3:TlsVersion >= 1.2 floor, Azure minimumTlsVersion below TLS1_2, or MinIO permitting legacy protocols.",
-    "security_impact": "One of the OR-triggers of the \"Cleartext / weak-TLS transport\" exposure — fires when weak_tls_versions_enabled is true, leaving in-transit traffic downgradeable/sniffable even when HTTPS is nominally on (T1040).",
-    "how_to_obtain": [
-      {
-        "type": "network_test",
-        "instruction": "Enumerate the endpoint's supported TLS versions; confirm 1.0/1.1 are rejected.",
-        "command": "nmap --script ssl-enum-ciphers -p 443 <storage-endpoint>",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Only TLSv1.2/TLSv1.3 sections present. A TLSv1.0 or TLSv1.1 section = weak versions still negotiable (insecure).",
-        "source": "general-knowledge"
-      },
-      {
-        "type": "command",
-        "instruction": "Azure — read minimumTlsVersion; below TLS1_2 means weak versions are accepted.",
-        "command": "az storage account show -n <acct> -g <rg> --query '{pub:allowBlobPublicAccess,https:enableHttpsTrafficOnly,tls:minimumTlsVersion}'",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "tls:TLS1_2 or higher (secure). TLS1_0/TLS1_1 = weak versions enabled.",
-        "source": "Microsoft Learn - Require secure transfer for Azure Storage"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      "false",
-      "true"
-    ]
-  },
-  {
-    "option_name": "min_tls_version",
-    "option_description": "The minimum TLS protocol version the endpoint will negotiate (Azure minimumTlsVersion, S3 s3:TlsVersion floor, MinIO negotiated minimum). Secure floor is TLS1_2 or TLS1_3.",
-    "security_impact": "One of the OR-triggers of the \"Cleartext / weak-TLS transport\" exposure — fires when min_tls_version is in [TLS1_0, TLS1_1], permitting downgrade to deprecated, sniffable protocols (T1040).",
-    "how_to_obtain": [
-      {
-        "type": "command",
-        "instruction": "Azure — read minimumTlsVersion directly.",
-        "command": "az storage account show -n <acct> -g <rg> --query '{pub:allowBlobPublicAccess,https:enableHttpsTrafficOnly,tls:minimumTlsVersion}'",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "{tls:TLS1_2} (secure floor). TLS1_0/TLS1_1 = insecure floor.",
-        "source": "Microsoft Learn - Require secure transfer for Azure Storage"
-      },
-      {
-        "type": "network_test",
-        "instruction": "For S3/MinIO, attempt a TLS 1.0 handshake to determine the negotiated floor.",
-        "command": "openssl s_client -connect <storage-endpoint>:443 -tls1",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Handshake failure for TLS 1.0/1.1 (secure floor >= TLS1_2). A successful TLS1.0 handshake = floor at TLS1_0.",
+        "expected_output": null,
         "source": "general-knowledge"
       }
     ],
     "value_type": "enum",
     "typical_values": [
-      "TLS1_2",
-      "TLS1_3"
+      "customer_owned",
+      "customer_alias",
+      "provider",
+      "not_encrypted",
+      "unknown"
     ]
   },
   {
@@ -1026,6 +867,134 @@
     "typical_values": [
       "true",
       "false"
+    ]
+  },
+  {
+    "option_name": "holding.general.encryption_at_rest",
+    "how_to_obtain": [
+      {
+        "type": "command",
+        "instruction": "AWS S3: read the bucket's default encryption.",
+        "command": "aws s3api get-bucket-encryption --bucket <bucket>",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "ServerSideEncryptionConfiguration.Rules[] with SSEAlgorithm AES256 or aws:kms: Storage level (disk, TDE, SSE) for each copy in the bucket that the application does not encrypt before upload. ServerSideEncryptionConfigurationNotFoundError: None for those copies.",
+        "source": "AWS CLI s3api get-bucket-encryption command reference"
+      },
+      {
+        "type": "command",
+        "instruction": "MinIO: read the bucket's auto-encryption status.",
+        "command": "mc encrypt info myminio/<bucket>",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Auto encryption configured (SSE-KMS): Storage level (disk, TDE, SSE) for the copies the application does not encrypt. 'Auto encryption is not set': None for those copies.",
+        "source": "MinIO KMS / Server-Side Encryption guide docs/kms/README.md (corpus)"
+      },
+      {
+        "type": "pitfalls",
+        "instruction": "HTTPS to the bucket is not encryption at rest. It is judged on the flows that reach the bucket (an API Call).",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "What to do about \"Readable through the holder\": encrypt the objects on the client, in the application before upload, with the key kept outside the bucket (in a key service or the application); those copies are then Application or field level. Store passwords as hashes, not encrypted (Tokenized or hashed). Server-side encryption (SSE) and disk encryption do not clear the finding: the service decrypts the objects for anyone allowed to read them. Where objects must be served in clear (public assets, presigned downloads), dispose of the finding and give the access restriction that limits who can read them (the bucket policy, the presigned URLs' scope and expiry) as the reason.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      }
+    ]
+  },
+  {
+    "option_name": "holding.general.key_protection",
+    "how_to_obtain": [
+      {
+        "type": "command",
+        "instruction": "AWS S3: read the bucket's default encryption. The key it uses is held in the provider's key service.",
+        "command": "aws s3api get-bucket-encryption --bucket <bucket>",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "SSEAlgorithm aws:kms with a KMSMasterKeyID, aws:kms with none (the provider-managed key), or AES256 (the provider's own default storage key): a symmetric key held in a key service: Symmetric for the copies encrypted at storage level.",
+        "source": "AWS CLI s3api get-bucket-encryption command reference"
+      },
+      {
+        "type": "command",
+        "instruction": "MinIO: read the key ID in the bucket's auto-encryption.",
+        "command": "mc encrypt info myminio/<bucket>",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "SSE-KMS with a named key ID from the configured KES or KMS backend: a symmetric key held in a key service: Symmetric.",
+        "source": "MinIO KMS / Server-Side Encryption guide docs/kms/README.md (corpus)"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "Objects encrypted on the client: read the algorithm that protects the application's key. A symmetric key (such as AES) or a key derived from a passphrase: Symmetric. An RSA or elliptic-curve key or certificate: RSA or elliptic curve. A post-quantum key encapsulation (such as ML-KEM): Post-quantum. A deprecated algorithm (DES or 3DES) or an RSA key below 2048 bits: Weak algorithm or short key. Nothing that says which: Unknown.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      }
+    ]
+  },
+  {
+    "option_name": "holding.general.key_location",
+    "how_to_obtain": [
+      {
+        "type": "command",
+        "instruction": "AWS S3: read the key ID in the bucket's encryption (KMSMasterKeyID). The same step answers Key control.",
+        "command": "aws s3api get-bucket-encryption --bucket <bucket>",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "A KMSMasterKeyID names a key in the key service, apart from the objects: Separate (KMS, HSM or the application) for the copies encrypted at storage level. AES256 with no KMSMasterKeyID (the provider's own storage key), or aws:kms with no KMSMasterKeyID (the provider-managed key): the provider keeps the key apart from the objects, so also Separate (KMS, HSM or the application); Key control is then Provider-managed (default key).",
+        "source": "AWS CLI s3api get-bucket-encryption command reference"
+      },
+      {
+        "type": "command",
+        "instruction": "MinIO: read the key ID in the bucket's auto-encryption. The same step answers Key control.",
+        "command": "mc encrypt info myminio/<bucket>",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "SSE-KMS with a named key ID from the configured KES or KMS backend: Separate (KMS, HSM or the application), unless that backend's keys are kept on the storage hosts or in the same backups as the objects (then With the data).",
+        "source": "MinIO KMS / Server-Side Encryption guide docs/kms/README.md (corpus)"
+      },
+      {
+        "type": "pitfalls",
+        "instruction": "Objects encrypted on the client: a key stored as an object in the same bucket, or anywhere someone who can read the bucket can also read it, is With the data.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      }
+    ]
+  },
+  {
+    "option_name": "holding.general.backup_encryption",
+    "how_to_obtain": [
+      {
+        "type": "what_counts",
+        "instruction": "Versioning is not a backup: versions live in the same bucket, under the same administrators. Replication is not a backup either: it repeats changes and deletions. A replica bucket (cross-region or cross-account replication) is answered as its own holder, with the items linked to it, or with Modelled separately here. The backups are point-in-time copies that a backup job writes to another bucket or account that the source's administrators cannot delete.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      },
+      {
+        "type": "command",
+        "instruction": "AWS S3: read the default encryption of the bucket that holds the backup copies.",
+        "command": "aws s3api get-bucket-encryption --bucket <backup-bucket>",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Rules[] with SSEAlgorithm AES256 or aws:kms, or the copies encrypted before they are written: Encrypted. ServerSideEncryptionConfigurationNotFoundError and no encryption by the backup tool: Not encrypted. A backup bucket that is its own holder in this model: Modelled separately. No such copy: No backups.",
+        "source": "AWS CLI s3api get-bucket-encryption command reference"
+      }
     ]
   }
 ]

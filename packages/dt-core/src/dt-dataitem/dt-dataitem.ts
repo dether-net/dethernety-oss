@@ -1,8 +1,9 @@
 import { DtUtils } from '../dt-utils/dt-utils.js'
 import { gql } from 'graphql-tag'
 import * as Apollo from '@apollo/client'
-import { DataItem } from '../interfaces/core-types-interface.js'
-import { ADD_DATA_ITEM, UPDATE_DATA_ITEM, DELETE_DATA_ITEM } from './dt-dataitem-gql.js'
+import { DataItem, ProtectionFactsResult } from '../interfaces/core-types-interface.js'
+import type { SecrecyPeriod } from '../dt-link-values/protection-facts.js'
+import { ADD_DATA_ITEM, UPDATE_DATA_ITEM, DELETE_DATA_ITEM, SET_DATA_PROTECTION_FACTS } from './dt-dataitem-gql.js'
 import { DtClass, ChangeElementBindingResult } from '../dt-class/dt-class.js'
 import { localEnumToPlatform, ORIGIN_LEVELS, SENSITIVITY_LEVELS } from '../schemas/index.js'
 import { linkInput, LinkBaselines } from '../dt-utils/link-delta.js'
@@ -236,6 +237,30 @@ export class DtDataItem {
       this.dtUtils.handleError({ action: 'updateDataItem:residual', error })
       return { dataItem: null, bindingResult, residualOk: false }
     }
+  }
+
+  /**
+   * Records how long the item must stay secret: a period, or the last year. An argument left out stays as it is;
+   * `null` clears it; setting one clears the other, and both at once is refused. The platform reconciles the model's
+   * held-data findings after a real change. A refusal comes back in the answer; a failure to reach the platform is
+   * thrown. The values are never logged.
+   */
+  setDataProtectionFacts = (input: {
+    dataItemId: string
+    secrecyPeriod?: SecrecyPeriod | null
+    secretUntil?: number | null
+  }): Promise<ProtectionFactsResult> => {
+    const variables: Record<string, unknown> = { dataItemId: input.dataItemId }
+    if (Object.hasOwn(input, 'secrecyPeriod')) variables.secrecyPeriod = input.secrecyPeriod ?? null
+    if (Object.hasOwn(input, 'secretUntil')) variables.secretUntil = input.secretUntil ?? null
+    return this.dtUtils.performMutation<ProtectionFactsResult>({
+      mutation: SET_DATA_PROTECTION_FACTS,
+      variables,
+      dataPath: 'setDataProtectionFacts',
+      action: 'setDataProtectionFacts',
+      deduplicationKey: false,
+      logVariables: false,
+    })
   }
 
   /**

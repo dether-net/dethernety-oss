@@ -2,8 +2,8 @@ import { describe, it, expect } from 'vitest'
 import type { CanvasEdge as Edge, CanvasNode as Node } from '@/utils/canvasModel'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import {
-  dataItemLandingMessage, isSettingsTabShown, linkValuesLocation, resolveBackLink, resolveDataLink, resolveEditorLink,
-  resolveHoldingsLink, resolveLinkedDataItem, SETTINGS_TABS,
+  dataItemLocation, isSettingsTabShown, linkValuesLocation, resolveBackLink, resolveDataLink,
+  resolveEditorLink, resolveHoldingsLink, resolveItemLink, resolveLinkedDataItem, SETTINGS_TABS,
 } from '../editorLink'
 
 const node = (id: string, type: string, parentId = '', dataItems: string[] = []): Node =>
@@ -107,8 +107,17 @@ describe('resolveLinkedDataItem: a link to a data item, which is no canvas eleme
   it('finds a data item of the loaded model, by the model’s own name', () => {
     expect(resolveEditorLink({ element: 'card' }, model())).toBeNull()
     const withTab: { element: string, tab: string } = { element: 'card', tab: 'exposures' }
-    expect(resolveLinkedDataItem(withTab, items)).toEqual({ id: 'card', name: 'Card' })
-    expect(resolveLinkedDataItem({ element: 'mail' }, items)).toEqual({ id: 'mail', name: null })
+    expect(resolveLinkedDataItem(withTab, items)).toEqual({ id: 'card', name: 'Card', tab: 'exposures' })
+    expect(resolveLinkedDataItem({ element: 'mail' }, items)).toEqual({ id: 'mail', name: null, tab: null })
+  })
+
+  it('asks for the item dialog\'s Exposures tab only, as one plain value; any other tab is the dialog\'s default', () => {
+    const tabOf = (tab: unknown) => resolveLinkedDataItem({ element: 'card', tab }, items)?.tab
+    expect(tabOf('exposures')).toBe('exposures')
+    expect(tabOf('general')).toBeNull()
+    expect(tabOf('controls')).toBeNull()
+    expect(tabOf(['exposures', 'exposures'])).toBeNull()
+    expect(tabOf(undefined)).toBeNull()
   })
 
   it('finds nothing for another id, no element, a repeated parameter or no items', () => {
@@ -116,13 +125,6 @@ describe('resolveLinkedDataItem: a link to a data item, which is no canvas eleme
     expect(resolveLinkedDataItem({}, items)).toBeNull()
     expect(resolveLinkedDataItem({ element: ['card', 'card'] }, items)).toBeNull()
     expect(resolveLinkedDataItem({ element: 'card' }, undefined)).toBeNull()
-  })
-
-  it('says where the item is found, never that it is not in the model', () => {
-    expect(dataItemLandingMessage('Card')).toBe(
-      '“Card” is a data item of this model, so it has no place on the canvas. The Data tab of each element that holds it lists it.',
-    )
-    expect(dataItemLandingMessage(null)).toMatch(/^The linked element is a data item of this model/)
   })
 })
 
@@ -256,5 +258,51 @@ describe('linkValuesLocation: a module’s link into the editor', () => {
     expect(loose).toEqual({ path: '/dataflow', query: { id: 'm1', element: 'db', tab: 'data', dataFilter: 'own' } })
     expect(linkValuesLocation({ modelId: '' }, resolve)).toBeNull()
     expect(linkValuesLocation({ modelId: ['m1'] } as any, resolve)).toBeNull()
+  })
+})
+
+describe('resolveItemLink: a data item’s dialog', () => {
+  const items = [{ id: 'card', name: 'Card' }, { id: 'mail' }]
+
+  it('opens an item the loaded model has, with no element', () => {
+    expect(resolveItemLink({ view: 'item', dataItem: 'card' }, items)).toEqual({ item: items[0] })
+  })
+
+  it('says an item the model does not have, or a malformed one, is missing', () => {
+    expect(resolveItemLink({ view: 'item', dataItem: 'gone' }, items)).toEqual({ item: null })
+    expect(resolveItemLink({ view: 'item', dataItem: ['card'] }, items)).toEqual({ item: null })
+    expect(resolveItemLink({ view: 'item', dataItem: '' }, items)).toEqual({ item: null })
+    expect(resolveItemLink({ view: 'item' }, items)).toEqual({ item: null })
+  })
+
+  it('is no item link with an element, or another view', () => {
+    expect(resolveItemLink({ view: 'item', dataItem: 'card', element: 'db' }, items)).toBeNull()
+    expect(resolveItemLink({ view: 'links', dataItem: 'card' }, items)).toBeNull()
+    expect(resolveItemLink({ dataItem: 'card' }, items)).toBeNull()
+    expect(resolveItemLink({ view: ['item'], dataItem: 'card' }, items)).toBeNull()
+  })
+})
+
+describe('dataItemLocation: a module’s link to a data item’s dialog', () => {
+  const resolve = (to: any) => router().resolve(to)
+
+  it('opens the model on the item’s dialog, with the way back', () => {
+    expect(dataItemLocation({ modelId: 'm1', dataItemId: 'card' }, resolve)).toEqual({
+      path: '/dataflow', query: { id: 'm1', view: 'item', dataItem: 'card' },
+    })
+    expect(dataItemLocation({ modelId: 'm1', dataItemId: 'card', back: '/analysisresults?id=a1' }, resolve)?.query)
+      .toEqual({ id: 'm1', view: 'item', dataItem: 'card', back: '/analysisresults?id=a1' })
+  })
+
+  it('carries only ids and a way back the editor would take', () => {
+    expect(dataItemLocation({ modelId: 'm1', dataItemId: 'card', back: '//evil', secrecyPeriod: 'over_25y' } as any, resolve))
+      .toEqual({ path: '/dataflow', query: { id: 'm1', view: 'item', dataItem: 'card' } })
+  })
+
+  it('is null without a model or an item', () => {
+    expect(dataItemLocation({ modelId: '', dataItemId: 'card' }, resolve)).toBeNull()
+    expect(dataItemLocation({ modelId: 'm1', dataItemId: '' }, resolve)).toBeNull()
+    expect(dataItemLocation({ modelId: 'm1', dataItemId: ['card'] } as any, resolve)).toBeNull()
+    expect(dataItemLocation(undefined as any, resolve)).toBeNull()
   })
 })

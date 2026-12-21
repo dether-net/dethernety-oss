@@ -365,10 +365,12 @@ function findingRowHtml(f, muted, outlined = false) {
   // travels in the complete JSON export, which serialises the raw snapshot.)
   const desc = cleanProse(f.description)
   const descLine = desc ? `<div class="fdesc">${esc(desc)}</div>` : ''
+  // A finding about held data names the data items it is about (the short form; the JSON carries every one).
+  const aboutLine = f.aboutText ? `<div class="about">${esc(f.aboutText)}</div>` : ''
   return `<tr class="${muted ? 'disposed' : ''}">
     <td>${bandChip(f.band, f.band, outlined)}</td>
     <td class="score">${f.score == null ? '—' : esc(f.score)}</td>
-    <td>${esc(f.name)}${confirmedTag}${liveNote}${descLine}</td>
+    <td>${esc(f.name)}${confirmedTag}${aboutLine}${liveNote}${descLine}</td>
     <td class="vector">${esc(f.attackVector ?? '')}</td>
     <td class="prov">${prov}</td>
     ${disp}
@@ -663,6 +665,7 @@ const SHARED_CSS = `  h3 { margin: 1.4rem 0 .3rem; }
   tr.disposed { opacity: .6; }
   .reason { font-size: .75rem; color: #666; font-style: italic; }
   .fdesc { font-size: .78rem; color: #555; margin: .25rem 0 0; white-space: pre-wrap; }
+  .about { font-size: .78rem; color: #555; }
   .stale { color: #c77700; font-weight: 600; }
   .confirmed { font-size: .7rem; color: #0892ad; border: 1px solid #0892ad; border-radius: 3px; padding: 0 .3rem; margin-left: .35rem; vertical-align: middle; }
   .controls { font-size: .8rem; color: #2c7; margin: .2rem 0; }

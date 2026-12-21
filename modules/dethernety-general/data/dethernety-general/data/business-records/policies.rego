@@ -2,6 +2,103 @@ package _dt_built_in.exposures.business_records
 
 
 
+_stored_data_stolen_media_def := {
+    "name": "Readable from stolen media",
+    "description": "This copy reads in clear from the holder's disks, snapshots or files once they are taken: it is not encrypted, or its encryption, at any level, has a weak key or a key kept with the data, which the same theft takes.",
+    "type": "misconfiguration",
+    "category": "",
+    "criticality": "medium",
+    "score": 5.5,
+    "exploited_by": [],
+    "attack_vector": "LOCAL",
+    "question_key": "dtx_general_encryption_at_rest"
+}
+
+stored_data_stolen_media[_stored_data_stolen_media_def] if {
+    input.holding.general.encryption_at_rest == "none"
+}
+
+stored_data_stolen_media[_stored_data_stolen_media_def] if {
+    input.holding.general.encryption_at_rest in ["storage", "application"]
+    input.holding.general.key_protection == "weak"
+}
+
+stored_data_stolen_media[_stored_data_stolen_media_def] if {
+    input.holding.general.encryption_at_rest in ["storage", "application"]
+    input.holding.general.key_location == "with_data"
+}
+
+held_exposures contains _stored_data_stolen_media_def if {
+    count(stored_data_stolen_media) > 0
+}
+
+_stored_data_backups_def := {
+    "name": "Backups not encrypted",
+    "description": "The backups of this copy are not encrypted, and the copy itself is not encrypted or only at storage level: every backup is a readable copy wherever it goes.",
+    "type": "misconfiguration",
+    "category": "",
+    "criticality": "medium",
+    "score": 5.5,
+    "exploited_by": [
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1005",
+            "attributes": {
+                "justification": "An adversary on a system that holds a backup of the records, such as a backup server, reads them from its files in clear, since the backup is not encrypted and the copy it was taken from is not encrypted or is encrypted only at storage level, which is lifted when the copy is read to take the backup (Data from Local System, T1005)."
+            }
+        }
+    ],
+    "attack_vector": "NETWORK",
+    "question_key": "dtx_general_backup_encryption"
+}
+
+stored_data_backups[_stored_data_backups_def] if {
+    input.holding.general.encryption_at_rest in ["none", "storage"]
+    input.holding.general.backup_encryption == "none"
+}
+
+held_exposures contains _stored_data_backups_def if {
+    count(stored_data_backups) > 0
+}
+
+_stored_data_answers_not_recorded_def := {
+    "name": "Stored copy answers not recorded",
+    "description": "Some answers about how this copy is stored are missing or unknown, so its protection is not assessed.",
+    "type": "misconfiguration",
+    "category": "",
+    "criticality": "low",
+    "score": 2,
+    "exploited_by": []
+}
+
+stored_data_answers_not_recorded[_stored_data_answers_not_recorded_def] if {
+    input.holder.type in ["STORE", "BOUNDARY"]
+    input.holding.general.encryption_at_rest in ["unrecorded", "unknown"]
+}
+
+stored_data_answers_not_recorded[_stored_data_answers_not_recorded_def] if {
+    input.holder.type in ["STORE", "BOUNDARY"]
+    input.holding.general.encryption_at_rest in ["storage", "application"]
+    input.holding.general.key_protection in ["unrecorded", "unknown"]
+}
+
+stored_data_answers_not_recorded[_stored_data_answers_not_recorded_def] if {
+    input.holder.type in ["STORE", "BOUNDARY"]
+    input.holding.general.encryption_at_rest in ["storage", "application"]
+    input.holding.general.key_location in ["unrecorded", "unknown"]
+}
+
+stored_data_answers_not_recorded[_stored_data_answers_not_recorded_def] if {
+    input.holder.type in ["STORE", "BOUNDARY"]
+    input.holding.general.encryption_at_rest in ["none", "storage"]
+    input.holding.general.backup_encryption in ["unrecorded", "unknown"]
+}
+
+held_exposures contains _stored_data_answers_not_recorded_def if {
+    count(stored_data_answers_not_recorded) > 0
+}
+
 _external_exposure_of_record_stores_def := {
     "name": "External exposure of record stores",
     "description": "Contracts, deal-room material or financial archives are reachable from outside the organisation through a public object-store ACL or bucket policy, unauthenticated 'Anyone' sharing links, or guest access that never expires. Re-enabling external sharing silently restores previous guests' access, so the exposure can return while sharing looks restricted. The result is untracked disclosure to the internet or to former counterparties.",
@@ -147,9 +244,9 @@ exposures contains _unlabelled_records_invisible_to_label_driven_dlp_def if {
     count(unlabelled_records_invisible_to_label_driven_dlp) > 0
 }
 
-_records_stored_without_encryption_def := {
-    "name": "Records stored without encryption",
-    "description": "No rights-management encryption travels with the records, or a store holding them (object store, file share, repository or backup target) has no at-rest encryption. Any copy taken from the store, its backups or its discarded media, or carried out of the organisation, is readable in clear by whoever holds it, so a single loss becomes full disclosure.",
+_records_readable_once_copied_out_def := {
+    "name": "Records readable once copied out",
+    "description": "No rights-management encryption travels with the records. A file copied out of its store, inside or outside the organisation, is readable in clear by whoever holds it, so a single copy carried out becomes full disclosure.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "medium",
@@ -158,21 +255,17 @@ _records_stored_without_encryption_def := {
     "attack_vector": "LOCAL"
 }
 
-records_stored_without_encryption[_records_stored_without_encryption_def] if {
+records_readable_once_copied_out[_records_readable_once_copied_out_def] if {
     input.label_encryption_mode == "no_encryption"
 }
 
-records_stored_without_encryption[_records_stored_without_encryption_def] if {
-    not input.encrypted_at_rest
-}
-
-exposures contains _records_stored_without_encryption_def if {
-    count(records_stored_without_encryption) > 0
+exposures contains _records_readable_once_copied_out_def if {
+    count(records_readable_once_copied_out) > 0
 }
 
 _over_broad_access_and_decryption_authority_def := {
     "name": "Over-broad access and decryption authority",
-    "description": "Access to record repositories is granted to broad groups, keeps stale leaver and guest entries, and is never re-certified. Rights-management super-user rights or encryption-key custody also sit outside the records owner's control: a provider-managed key, or a key referenced by a name or alias that can resolve outside the owner's control (for example an AWS KMS alias resolved in the requester's account). One compromised or malicious privileged principal can therefore read or decrypt every protected record, bypassing label encryption that otherwise looks correct.",
+    "description": "Access to record repositories is granted to broad groups, keeps stale leaver and guest entries, and is never re-certified, or rights-management super-user rights sit outside the records owner's control. One compromised or malicious privileged principal can therefore read or decrypt every protected record, bypassing label encryption that otherwise looks correct.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
@@ -183,7 +276,7 @@ _over_broad_access_and_decryption_authority_def := {
             "property": "attack_id",
             "value": "T1078.004",
             "attributes": {
-                "justification": "An adversary uses a stale leaver or guest cloud account, a member of a broad access group, or a compromised super-user or key-custodian identity to sign in to the record store and read or decrypt every protected record."
+                "justification": "An adversary uses a stale leaver or guest cloud account, a member of a broad access group, or a compromised rights-management super-user identity to sign in to the record store and read or decrypt every protected record."
             }
         },
         {
@@ -205,10 +298,6 @@ over_broad_access_and_decryption_authority[_over_broad_access_and_decryption_aut
 over_broad_access_and_decryption_authority[_over_broad_access_and_decryption_authority_def] if {
     input.label_encryption_mode in ["admin_defined_permissions", "user_defined_permissions"]
     not input.rights_management_super_user_restricted
-}
-
-over_broad_access_and_decryption_authority[_over_broad_access_and_decryption_authority_def] if {
-    input.encryption_key_custody in ["provider_managed_key", "customer_managed_key_by_reference"]
 }
 
 exposures contains _over_broad_access_and_decryption_authority_def if {

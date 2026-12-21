@@ -96,6 +96,7 @@ export function computePostureSummary(ledger, opts = {}) {
         elementType: g.type,
         findingId: f.id,
         findingName: f.name,
+        findingAbout: f.aboutText ?? '',
         attackVector: f.attackVector ?? null,
         band: f.band,
         score: f.score,
