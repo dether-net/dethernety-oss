@@ -28,6 +28,14 @@ updates:
       # @apollo/client and graphql-ws all peer-require graphql ^16.
       - dependency-name: "graphql"
         update-types: ["version-update:semver-major"]
+      # @apollo/server 6 peer-requires graphql ^17 (held above), and
+      # @nestjs/apollo 14 peer-requires @apollo/server ^5. Its Express
+      # integration 2 needs server 6. Lift both with the graphql ignore, once
+      # @nestjs/apollo accepts server 6.
+      - dependency-name: "@apollo/server"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@as-integrations/express5"
+        update-types: ["version-update:semver-major"]
       # neo4j-driver 6: @neo4j/graphql 7.2.0 peer-requires ^5.8, and dt-ws
       # shares one driver with it. Lift with the @neo4j/graphql ignore.
       - dependency-name: "neo4j-driver"
