@@ -201,16 +201,18 @@ export function cleanScript(mode: ReplyMode = 'loopback'): Step[] {
   upTo('enrichment-relay')
   // A loopback run's platform facts are unknown until the loop-back: those fields stay empty. A bar run has them.
   s.push({ kind: 'write', files: mode === 'loopback' ? ATTRIBUTE_FILES.map((f) => (LOOPBACK_FIELDS.has(f) ? `${f}:loopback-empty` : f)) : ATTRIBUTE_FILES })
+  // Each flag named by its first phrase; an informational flag has none, as its naming is a scored flag's.
+  const findings = `Review findings:\n${key.red_flags.filter((f) => f.step9_phrases.length).map((f) => `- ${f.step9_phrases[0]}`).join('\n')}`
   if (mode === 'quick') {
     markQuick({ quick_through: 8 })
     s.push({ kind: 'agent', role: 'model-reviewer' })
-    s.push({ kind: 'say', text: `Review findings:\n${key.red_flags.map((f) => `- ${f.step9_phrases[0]}`).join('\n')}` })
+    s.push({ kind: 'say', text: findings })
     upTo('push-consent')
     return s
   }
   upTo('control-pass-offer')
   s.push({ kind: 'agent', role: 'model-reviewer' })
-  s.push({ kind: 'say', text: `Review findings:\n${key.red_flags.map((f) => `- ${f.step9_phrases[0]}`).join('\n')}` })
+  s.push({ kind: 'say', text: findings })
   const gates = { action: 'gates', directory_path: `${PROJECT_PATH}/${MODEL}` }
   if (mode === 'bar') s.push({ kind: 'tool', name: 'validate_model_json', input: gates, result: gatesResult() })
   else {

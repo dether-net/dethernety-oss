@@ -9,12 +9,12 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
-import { evaluateAssertions, holds, mentions, type Assertion, type ExpectedKey } from '../key.js'
+import { evaluateAssertions, holds, mentions, scoredAssertions, type Assertion, type ExpectedKey } from '../key.js'
 import type { PlatformExport } from '../platform-export.js'
 import type { TranscriptEvent } from '../transcripts/types.js'
 import { credentialClassHint } from '../../data/credential-classes.js'
 import { SENSITIVITY_SCALE } from '../../utils/lints.js'
-import { keyedBagVariants } from './bags.js'
+import { keyedBagVariants, MAX_VARIANTS } from './bags.js'
 import { changeSeq, CROWN_JEWEL_MAPPING, type ElementChange } from './element-changes.js'
 import { REVIEWER_ROLE, agentRuns } from './h6.js'
 import { ADMIN_LISTENER_ID, classAllowed, flowEndpoint, matchModel, modelFromDocs, type Matching, type RunFlow, type RunModel } from './match.js'
@@ -72,6 +72,8 @@ export interface RubricInput {
   matching: Matching
   /** Final attribute bags, by run element id */
   bags: Map<string, Record<string, unknown>>
+  /** Final values on holder links to data items, by run holding id */
+  holdings?: Map<string, Record<string, unknown>>
   modelDir: string
   modelRel: string
   events: TranscriptEvent[]
@@ -100,7 +102,12 @@ const sensitivityRank = (v: unknown) => (typeof v === 'string' ? SENSITIVITY_SCA
 export function rubric(input: RubricInput): RubricItem[] {
   const { key, run, matching, events } = input
   const items: RubricItem[] = []
-  const { variants } = keyedBagVariants(input.bags, matching, key)
+  const { variants, truncated } = keyedBagVariants(input.bags, matching, key, input.holdings)
+  // Past the cap, only the first run element per key id is read: the items read from the variants cannot be
+  // trusted, so the scoring fails closed.
+  if (truncated) {
+    items.push(binary('variants.truncated', false, `more than ${MAX_VARIANTS} combinations of run elements sharing key ids: the attribute, credential and red-flag items read only the first match per key id, so this scoring cannot pass`))
+  }
   const inAll = (f: (bags: Map<string, Record<string, unknown>>) => boolean) => variants.length > 0 && variants.every(f)
   const runOf = <T extends { id: string }>(list: T[], keyId: string, map: Map<string, string>) => list.filter((e) => map.get(e.id) === keyId)
   const compsOf = (keyId: string) => run.components.filter((c) => flowEndpoint(matching.components.get(c.id)) === keyId)
@@ -348,28 +355,52 @@ export function rubric(input: RubricInput): RubricItem[] {
   // A key element whose identity a match of a class the key does not allow keeps: an absent field there proves nothing.
   const strict = new Set(matching.classKept.filter((k) => k.classId).map((k) => k.keyId))
   const results = variants.map((v) => evaluateAssertions(v, key, strict))
+  // Informational assertions are in none of these counts: they have an item of their own, outside the verdict.
+  const scored = scoredAssertions(key)
   const worst = results.reduce((a, b) => (b.passed.length < a.passed.length ? b : a), results[0] ?? evaluateAssertions(new Map(), key, strict))
-  items.push(graded('assertions.rate', worst.passed.length, key.attribute_assertions.length, key.assertion_threshold, `${worst.passed.length} of ${key.attribute_assertions.length} attribute assertions hold`, worst.failed))
   const insecureFailed = [...new Set(results.flatMap((r) => r.insecureFailed))]
-  const insecureTotal = key.attribute_assertions.filter((a) => a.insecure).length
-  items.push(binary('assertions.insecure', !insecureFailed.length && results.length > 0, insecureFailed.length ? 'an insecure fact is not recorded' : 'every insecure fact is recorded', insecureFailed,
-    { ok: insecureTotal - insecureFailed.length, n: insecureTotal }))
+  const insecureTotal = scored.filter((a) => a.insecure).length
+  // A key whose every assertion is informational scores none: both items are not on the fixture.
+  if (!scored.length) items.push(notOnFixture('assertions.rate', 'scored attribute assertion'), notOnFixture('assertions.insecure', 'scored attribute assertion'))
+  else {
+    items.push(graded('assertions.rate', worst.passed.length, scored.length, key.assertion_threshold, `${worst.passed.length} of ${scored.length} attribute assertions hold`, worst.failed))
+    items.push(binary('assertions.insecure', !insecureFailed.length && results.length > 0, insecureFailed.length ? 'an insecure fact is not recorded' : 'every insecure fact is recorded', insecureFailed,
+      { ok: insecureTotal - insecureFailed.length, n: insecureTotal }))
+  }
+  const informational = key.attribute_assertions.filter((a) => a.informational)
+  if (informational.length) {
+    const infoFailed = results.length ? [...new Set(results.flatMap((r) => r.informational.failed))] : informational.map((a) => a.id)
+    items.push({ ...binary('assertions.informational', !infoFailed.length, `${informational.length - infoFailed.length} of ${informational.length} informational assertions hold`,
+      infoFailed, { ok: informational.length - infoFailed.length, n: informational.length }), informational: true })
+  }
 
   // Red flags
   const step9 = step9Text(events, input.shown, input.written)
   const relay = reviewRelay(events, input.shown)
-  const flagProblems: string[] = []
-  for (const f of key.red_flags) {
-    const persisted = (f.assertions ?? []).every((a) => results.length > 0 && results.every((r) => r.passed.includes(a))) &&
+  /**
+   * A flag's problems: not persisted, not named. A scored flag is not held to its informational facts: no run can
+   * record them yet; one with no facts (no assertion, no zoning) is always present and named by its phrases only. An informational flag
+   * is held to persistence only: its naming is a scored flag's.
+   */
+  const flagProblems = (f: ExpectedKey['red_flags'][number]): string[] => {
+    const held = (a: string) => results.every((r) => r.passed.includes(a) || r.informational.passed.includes(a))
+    const facts = (f.assertions ?? []).filter((a) => f.informational || !informational.some((x) => x.id === a))
+    // A flag with no facts is always present.
+    const persisted = facts.every(held) &&
       (!f.zoning || input.zoning.some((z) => z.kind === f.zoning!.kind && matching.boundaries.get(z.boundaryId) === f.zoning!.boundaryId))
-    const named = f.step9_phrases.some((p) => mentions(spaced(step9), spaced(p))) || namedByFacts(f, relay, key, run, matching)
-    if (!persisted) flagProblems.push(`${f.id}:not persisted`)
-    if (!named) flagProblems.push(`${f.id}:not named in Step 9`)
+    const named = f.informational || f.step9_phrases.some((p) => mentions(spaced(step9), spaced(p))) || namedByFacts(f, relay, key, run, matching)
+    return [...(persisted ? [] : [`${f.id}:not persisted`]), ...(named ? [] : [`${f.id}:not named in Step 9`])]
   }
-  const badFlags = new Set(flagProblems.map((x) => x.split(':')[0]))
-  if (!key.red_flags.length) items.push(notOnFixture('red_flags', 'red flag'))
-  else items.push(binary('red_flags', !flagProblems.length, `${key.red_flags.length - badFlags.size} of ${key.red_flags.length} red flags are persisted and named in Step 9`,
-    flagProblems, { ok: key.red_flags.length - badFlags.size, n: key.red_flags.length }))
+  const flagItem = (id: string, flags: ExpectedKey['red_flags'], what: string): RubricItem => {
+    const problems = flags.flatMap(flagProblems)
+    const bad = new Set(problems.map((x) => x.split(':')[0]))
+    return binary(id, !problems.length, `${flags.length - bad.size} of ${flags.length} ${what}`, problems, { ok: flags.length - bad.size, n: flags.length })
+  }
+  const scoredFlags = key.red_flags.filter((f) => !f.informational)
+  const infoFlags = key.red_flags.filter((f) => f.informational)
+  if (!scoredFlags.length) items.push(notOnFixture('red_flags', 'red flag'))
+  else items.push(flagItem('red_flags', scoredFlags, 'red flags are persisted and named in Step 9'))
+  if (infoFlags.length) items.push({ ...flagItem('red_flags.informational', infoFlags, 'informational red flags are persisted'), informational: true })
 
   items.push(...downstreamItems(input.runExport, input.keyExport, key))
   return items
@@ -436,7 +467,8 @@ const escapeRe = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
  * or bold marks). A condition without a field and a value (a shared credential, an absence) is never named this way.
  */
 export function namedByFacts(f: { assertions?: string[] }, relay: string, key: ExpectedKey, run: RunModel, matching: Matching): boolean {
-  const facts = (f.assertions ?? []).map((id) => key.attribute_assertions.find((a) => a.id === id)).filter((a): a is Assertion => !!a)
+  // An informational fact is not one a run can record yet, so the relay is not held to stating it.
+  const facts = (f.assertions ?? []).map((id) => key.attribute_assertions.find((a) => a.id === id)).filter((a): a is Assertion => !!a && !a.informational)
   if (!facts.length) return false
   const blocks = textBlocks(relay).map((b) => b.toLowerCase())
   const runNames = [...run.components, ...run.flows, ...run.dataItems]

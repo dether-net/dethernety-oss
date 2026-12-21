@@ -7,6 +7,7 @@
     "name": "API Gateway"
   },
   "attributes": {
+    "third_party_plugins_version_pinned": true,
     "admin_api_public_bind": false,
     "enforce_rbac": "off",
     "admin_gui_auth_configured": true,
@@ -17,11 +18,6 @@
     "unauthenticated_route_exposed": true,
     "global_auth_plugin_enabled": false,
     "routes_without_auth_plugin_count": 2,
-    "flow_tls_encrypted": true,
-    "min_tls_version": "tls1_2_or_higher",
-    "weak_tls_versions_enabled": false,
-    "cipher_suites_strong_only": true,
-    "back_end_traffic_reencrypted_after_tls_termination": false,
     "rate_limiting_or_lockout_enabled": true,
     "request_body_size_capped": true,
     "request_size_and_complexity_limits_enforced": false,

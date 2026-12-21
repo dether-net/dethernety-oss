@@ -197,7 +197,27 @@
               "d-order",
               "d-card",
               "d-payment-event"
-            ]
+            ],
+            "dataItemLinkValues": {
+              "d-order": {
+                "dtx_general_encryption_at_rest": "storage",
+                "dtx_general_key_protection": "symmetric",
+                "dtx_general_key_location": "separate",
+                "dtx_general_backup_encryption": "encrypted"
+              },
+              "d-card": {
+                "dtx_general_encryption_at_rest": "storage",
+                "dtx_general_key_protection": "symmetric",
+                "dtx_general_key_location": "separate",
+                "dtx_general_backup_encryption": "encrypted"
+              },
+              "d-payment-event": {
+                "dtx_general_encryption_at_rest": "storage",
+                "dtx_general_key_protection": "symmetric",
+                "dtx_general_key_location": "separate",
+                "dtx_general_backup_encryption": "encrypted"
+              }
+            }
           }
         ]
       },

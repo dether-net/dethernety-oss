@@ -23,33 +23,58 @@ export interface Bridge {
   flow: RunFlow
 }
 
-/** Transit keys and the values that state plaintext; every other key is read target first. */
-const INSECURE_TRANSIT: Record<string, (v: unknown) => boolean> = {
-  encryption_in_transit: (v) => typeof v === 'string' && ['none', 'plaintext', 'unencrypted', 'disabled', 'no tls', 'no encryption', 'http'].includes(v.trim().toLowerCase()),
-  flow_tls_encrypted: (v) => v === false,
-}
-const present = (v: unknown) => v !== undefined && v !== null
+const oneOf = (values: string[]) => (v: unknown) => typeof v === 'string' && values.includes(v.trim().toLowerCase())
 
 /**
- * The attributes of a bridged flow. A transit key is judged per hop: plaintext on either hop is kept (an
- * insecure condition then holds), a value is kept only when both hops state one (a secure condition then
- * needs both), and nothing is kept otherwise. Every other key is the target hop's, or the source hop's
- * when the target hop does not state it.
+ * Transit keys and the values that state plaintext or a weak connection (`optional`: plaintext still accepted;
+ * `false` also as a string); every other key is read target first.
+ */
+const INSECURE_TRANSIT: Record<string, (v: unknown) => boolean> = {
+  encryption_in_transit: oneOf(['none', 'optional', 'plaintext', 'unencrypted', 'disabled', 'no tls', 'no encryption', 'http']),
+  flow_tls_encrypted: (v) => v === false || oneOf(['false'])(v),
+  min_version: oneOf(['below_tls1_2', 'other_legacy']),
+  cipher_policy: oneOf(['weak_accepted', 'null_or_anonymous_accepted']),
+  key_exchange: oneOf(['classical_static']),
+  server_certificate: oneOf(['not_validated']),
+}
+/** Transit keys and the values known to state a secure connection. */
+const SECURE_TRANSIT: Record<string, (v: unknown) => boolean> = {
+  encryption_in_transit: oneOf(['required']),
+  flow_tls_encrypted: (v) => v === true || oneOf(['true'])(v),
+  min_version: oneOf(['tls1_2', 'tls1_3', 'other_current']),
+  cipher_policy: oneOf(['strong_only']),
+  key_exchange: oneOf(['classical_ephemeral', 'post_quantum']),
+  server_certificate: oneOf(['trusted_ca', 'pinned']),
+}
+/** Keys outside transit whose insecure value on either hop is kept: a pass-through hides neither. */
+const INSECURE_EITHER: Record<string, (v: unknown) => boolean> = {
+  auth_failure_mode: oneOf(['fail_open']),
+  credential_type: oneOf(['none']),
+}
+/** A value a hop states: `unknown` states nothing. */
+const stated = (v: unknown) => v !== undefined && v !== null && !(typeof v === 'string' && v.trim().toLowerCase() === 'unknown')
+const same = (a: unknown, b: unknown) => JSON.stringify(typeof a === 'string' ? a.trim().toLowerCase() : a) === JSON.stringify(typeof b === 'string' ? b.trim().toLowerCase() : b)
+
+/**
+ * The attributes of a bridged flow. A transit key is judged per hop: plaintext or a weak value on either hop is
+ * kept (an insecure condition then holds); the target hop's value is kept only when both hops state one and the
+ * source hop's is known to be secure or the same as the target's (a secure condition then needs both, and a value
+ * neither weak nor known secure, such as "cleartext", lets nothing through); nothing is kept otherwise. Every other
+ * key is the target hop's stated value, else the source hop's; a fail-open mode or a missing credential on either
+ * hop is kept.
  */
 export function bridgedBag(source: Bag | undefined, target: Bag | undefined): Bag {
   const s = source ?? {}
   const t = target ?? {}
   const out: Bag = {}
   for (const k of new Set([...Object.keys(s), ...Object.keys(t)])) {
-    const insecure = INSECURE_TRANSIT[k]
-    if (insecure) {
-      if (insecure(t[k])) out[k] = t[k]
-      else if (insecure(s[k])) out[k] = s[k]
-      else if (present(s[k]) && present(t[k])) out[k] = t[k]
-      continue
-    }
-    if (present(t[k])) out[k] = t[k]
-    else if (present(s[k])) out[k] = s[k]
+    const insecure = INSECURE_TRANSIT[k] ?? INSECURE_EITHER[k]
+    if (insecure?.(t[k])) out[k] = t[k]
+    else if (insecure?.(s[k])) out[k] = s[k]
+    else if (INSECURE_TRANSIT[k]) {
+      if (stated(s[k]) && stated(t[k]) && (SECURE_TRANSIT[k]!(s[k]) || same(s[k], t[k]))) out[k] = t[k]
+    } else if (stated(t[k])) out[k] = t[k]
+    else if (stated(s[k])) out[k] = s[k]
   }
   return out
 }

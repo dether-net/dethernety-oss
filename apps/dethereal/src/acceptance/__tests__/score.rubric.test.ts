@@ -238,8 +238,8 @@ describe('a red flag named by its own facts', () => {
     expect(named('internet-ssh-without-mfa', '- **Ops bastion:** mfa_enforced_for_vpn_login false')).toBe(false)
     expect(named('pii-in-logs', '- **Application logs:** pii_excluded_from_logs false')).toBe(true)
     // A string value quoted as JSON writes it.
-    expect(named('plaintext-upstream', '- **f-gateway-api** (Edge Gateway → Orders API): `encryption_in_transit` = `"none"`, `flow_tls_encrypted` = `false`.')).toBe(true)
-    expect(named('plaintext-upstream', "- **Edge Gateway → Orders API:** encryption_in_transit 'http'")).toBe(true)
+    expect(named('plaintext-upstream', '- **f-gateway-api** (Edge Gateway → Orders API): `encryption_in_transit` = `"none"`, `auth_failure_mode` = `"fail_open"`.')).toBe(true)
+    expect(named('plaintext-upstream', "- **Edge Gateway → Orders API:** encryption_in_transit 'none'")).toBe(true)
   })
 
   it('never names one from a secure value, another element, a longer field name, or a fact with no field', () => {
@@ -255,9 +255,11 @@ describe('a red flag named by its own facts', () => {
 
   it('names an element by the run\'s own id or name, the admin listener as the orders API, and a flow by both ends', () => {
     expect(named('pii-in-logs', '- **d-logs:** pii_excluded_from_logs false')).toBe(true)
-    const db = '- **c-orders-api → c-orders-db:** `encryption_in_transit` = `none`\n- **Orders database:** tls_only_transport false'
-    expect(named('db-plaintext', db)).toBe(true)
-    expect(named('db-plaintext', '- **c-orders-api:** `encryption_in_transit` = `none`\n- **Orders database:** tls_only_transport false')).toBe(false)
+    // A flow named by both of its ends, with optional (plaintext still accepted) as its insecure value.
+    expect(named('plaintext-upstream', '- **c-edge-gateway → c-orders-api:** `encryption_in_transit` = `optional`')).toBe(true)
+    expect(named('plaintext-upstream', '- **c-edge-gateway:** `encryption_in_transit` = `optional`')).toBe(false)
+    // The database's server fact is free text, which is never named this way: its flag is named by its phrases only.
+    expect(named('db-plaintext', '- **c-orders-api → c-orders-db:** `encryption_in_transit` = `optional`\n- **Orders database:** `encryption_in_transit` = `TLS optional (not enforced)`')).toBe(false)
     // An empty credential list is stated as `[]`.
     expect(named('unauthenticated-admin-listener', '- **f-bastion-admin:** required_credentials []\n- **Orders API:** authn_enforced_on_every_endpoint false')).toBe(true)
     const api = run.components.find((c) => c.id === 'c-orders-api')!

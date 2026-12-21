@@ -12,6 +12,7 @@
     "required_credentials": [
       "payvendor-api-key"
     ],
-    "credential_type": "api_key"
+    "credential_type": "api_key",
+    "server_certificate": "trusted_ca"
   }
 }

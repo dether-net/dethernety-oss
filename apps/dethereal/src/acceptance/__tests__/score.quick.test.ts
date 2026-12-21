@@ -102,9 +102,13 @@ describe('a clean quick run', () => {
     const r = await clean()
     const item = (id: string) => r.rubric!.find((i) => i.id === id)!
     for (const id of key.quick!.scoped) expect(item(id).quick, id).toMatchObject({ role: 'covered', scoped: true })
-    expect(item('assertions.rate')).toMatchObject({ hits: 28, n: 28 })
-    expect(item('assertions.rate').quick?.fullKey).toMatchObject({ hits: 30, n: 30 })
+    // The two informational assertions are outside the rate, on the subset and on the full key.
+    expect(item('assertions.rate')).toMatchObject({ hits: 25, n: 25 })
+    expect(item('assertions.rate').quick?.fullKey).toMatchObject({ hits: 27, n: 27 })
+    expect(item('assertions.informational')).toMatchObject({ informational: true, quick: { role: 'informational' } })
+    // The readable-card flag's naming is scored; its persistence, resting on informational facts only, is reported apart.
     expect(item('red_flags').tally).toEqual({ ok: 10, n: 10 })
+    expect(item('red_flags.informational')).toMatchObject({ informational: true, quick: { role: 'informational' } })
     expect(item('downstream.exposures').quick?.role).toBe('relative')
     expect(item('data_items.credential_flags')).toMatchObject({ informational: true, quick: { role: 'informational' } })
     expect(item('components.recall').quick).toEqual({ role: 'covered' })

@@ -2420,11 +2420,11 @@
               "invalid_share": 0
             },
             "cross_boundary_flows": {
-              "counted": 45,
+              "counted": 43,
               "stand_ins": 0,
               "stand_in_share": 0,
-              "type_defaults": 6,
-              "type_default_share": 0.1333,
+              "type_defaults": 5,
+              "type_default_share": 0.1163,
               "template_defaults": 0,
               "template_default_share": 0,
               "invalid": 0,

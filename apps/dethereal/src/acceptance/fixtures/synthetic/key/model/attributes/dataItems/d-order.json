@@ -14,13 +14,10 @@
     "backups_encrypted": null,
     "bulk_export_monitored_and_alerted": null,
     "dlp_egress_controls_enabled": null,
-    "encrypted_at_rest": true,
     "field_level_protection_method": null,
     "governed_transfer_safeguards": null,
     "hsts_enforced": null,
-    "key_rotation_enabled": true,
     "keys_derived_from_passphrase": null,
-    "keys_managed_in_hsm_or_kms": true,
     "keys_stored_with_data": null,
     "least_privilege_access_enforced": null,
     "pan_rendered_unreadable": null,
@@ -35,7 +32,6 @@
     "shared_admin_accounts": null,
     "soft_delete_leaves_recoverable_pii": null,
     "storage_destinations_documented": null,
-    "tls_only_transport": false,
     "weak_tls_versions_enabled": null
   },
   "modifiedAt": "2026-09-27T22:22:54.197Z"

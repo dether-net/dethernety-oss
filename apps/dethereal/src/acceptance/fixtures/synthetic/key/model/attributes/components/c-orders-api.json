@@ -33,7 +33,6 @@
     "csp_allows_unsafe_inline_or_eval": false,
     "secrets_hardcoded_in_config_or_iac": true,
     "least_privilege_service_identity": "scoped_per_workload",
-    "downstream_tls_enforced_and_validated": "plaintext_or_skip_verify",
     "debug_and_verbose_errors_disabled_in_prod": true,
     "unnecessary_services_disabled": false,
     "hardened_baseline_documented": true,

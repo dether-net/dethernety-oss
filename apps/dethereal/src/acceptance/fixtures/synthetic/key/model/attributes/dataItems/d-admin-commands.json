@@ -19,7 +19,6 @@
     "per_secret_access_scoping": null,
     "secret_access_audited": null,
     "encrypted_at_rest": null,
-    "tls_only_transport": false,
     "iac_state_secrets_encrypted": null,
     "hardened_baseline_documented": null,
     "default_accounts_removed_or_changed": null,
