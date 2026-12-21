@@ -99,12 +99,12 @@
     font-weight: 500;
     overflow-wrap: anywhere;
   }
-  /* The title opens the evidence in the model: in the secondary colour, underlined on hover and focus. */
+  /* The title opens the evidence in the model: in the secondary text colour, underlined on hover and focus. */
   .risk-evidence-open {
     padding: 0;
     border: 0;
     background: none;
-    color: rgb(var(--v-theme-secondary));
+    color: rgb(var(--dt-secondary-text, var(--v-theme-secondary)));
     font: inherit;
     font-weight: 500;
     text-align: start;

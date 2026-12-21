@@ -606,7 +606,7 @@
           :disabled="!canSave"
           :loading="saving"
           prepend-icon="mdi-content-save-outline"
-          variant="outlined"
+          variant="flat"
           @click="save"
         >{{ mode === 'link' ? RISK_COPY.addToRisk : RISK_COPY.save }}</v-btn>
       </div>
@@ -622,7 +622,7 @@
     @save-and-close="askDiscard = false; save()"
   />
 
-  <v-snackbar v-model="snack.show" class="risk-snackbar" timeout="6000">
+  <v-snackbar v-model="snack.show" class="risk-snackbar" timeout="8000">
     {{ snack.message }}
     <template v-if="snack.link" #actions>
       <v-btn variant="text" @click="viewInRisks">{{ RISK_COPY.viewInRisks }}</v-btn>

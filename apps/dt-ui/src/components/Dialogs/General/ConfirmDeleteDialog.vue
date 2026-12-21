@@ -8,7 +8,7 @@
     icon?: string
     confirmIcon?: string
     confirmColor?: string
-    // When set, the confirm action renders as a labelled text button alongside a
+    // When set, the confirm action renders as a labelled filled button alongside a
     // labelled Cancel — clearer for consequential actions (e.g. merge-close) than
     // the bare icon button. When unset, the dialog keeps its icon-only confirm.
     confirmLabel?: string
@@ -96,7 +96,7 @@
           <v-btn
             :color="confirmColor"
             :prepend-icon="confirmIcon"
-            variant="tonal"
+            variant="flat"
             @click="confirmDelete"
           >{{ confirmLabel }}</v-btn>
         </v-card-actions>

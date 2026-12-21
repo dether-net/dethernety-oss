@@ -290,7 +290,7 @@
     padding: 2px 6px;
     border: none;
     background: none;
-    color: rgb(var(--v-theme-secondary));
+    color: rgb(var(--dt-secondary-text, var(--v-theme-secondary)));
     font-weight: 500;
   }
   /* The light theme's secondary is too faint on its surface: the on-surface colour, underlined to read as an action. */

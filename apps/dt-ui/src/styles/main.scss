@@ -15,3 +15,11 @@
 .v-alert.surface-alert {
   background: rgb(var(--v-theme-surface));
 }
+
+// Teal as a text colour on the dark theme's page blue-grey: the secondary, 60% of it mixed with white (#7fc4bc). Plain
+// secondary text reads about 3.6:1 on the blue-grey page shell; this reads about 6.0:1 there, and at least 4.5:1 on its
+// tints (a selected segment, a hovered row). Fills, borders and icons keep the plain secondary. The light theme's
+// components use their on-surface colour for such text instead.
+.v-theme--dark {
+  --dt-secondary-text: 127, 196, 188;
+}

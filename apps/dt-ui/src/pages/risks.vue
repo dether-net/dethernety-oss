@@ -327,7 +327,6 @@
     <v-card
       border="thin opacity-25"
       class="risks-shell mx-5 mt-2 pa-0 rounded-lg overflow-hidden d-flex flex-column"
-      color="surface"
       elevation="2"
     >
       <div class="risks-bar">
@@ -348,7 +347,7 @@
         <div v-if="refreshFailed || (hidden > 0 && pageState === 'list') || register.truncated" class="risks-notes">
           <span v-if="refreshFailed" class="risks-refresh-failed" role="status">
             <span class="risks-faint">{{ RISK_COPY.refreshFailed }}</span>
-            <v-btn class="risks-retry text-none ml-2" color="secondary" size="small" variant="outlined" @click="refresh">
+            <v-btn class="risks-retry text-none ml-2" color="secondary" size="small" variant="text" @click="refresh">
               {{ RISK_COPY.tryAgain }}
             </v-btn>
           </span>
@@ -385,18 +384,18 @@
           <div v-else-if="pageState === 'failed'" class="risks-state risks-failed">
             <v-icon class="mb-3" color="error" icon="mdi-alert-circle-outline" size="48" />
             <div class="text-body-large mb-1">{{ RISK_COPY.loadFailed }}</div>
-            <v-btn class="mt-3 text-none" color="secondary" variant="outlined" @click="refresh">{{ RISK_COPY.tryAgain }}</v-btn>
+            <v-btn class="mt-3" color="secondary" variant="outlined" @click="refresh">{{ RISK_COPY.tryAgain }}</v-btn>
           </div>
           <div v-else-if="pageState === 'empty'" class="risks-state risks-empty">
             <v-icon class="mb-3" icon="mdi-scale-balance" size="48" />
             <div class="text-body-large mb-1">{{ RISK_COPY.empty }}</div>
             <div class="text-body-small text-disabled">{{ RISK_COPY.riskVsIssue }}</div>
-            <v-btn class="mt-3 text-none" color="secondary" prepend-icon="mdi-plus" variant="outlined" @click="newRisk">{{ RISK_COPY.newRisk }}</v-btn>
+            <v-btn class="mt-3" color="secondary" prepend-icon="mdi-plus" variant="outlined" @click="newRisk">{{ RISK_COPY.newRisk }}</v-btn>
           </div>
           <div v-else-if="pageState === 'filtered-empty'" class="risks-state risks-filtered-empty">
             <v-icon class="mb-3" icon="mdi-filter-variant-remove" size="48" />
             <div class="text-body-large mb-1">{{ RISK_COPY.filteredEmpty }}</div>
-            <v-btn class="risks-clear mt-3 text-none" color="secondary" variant="outlined" @click="clearFilters">{{ clearLabel }}</v-btn>
+            <v-btn class="risks-clear mt-3" color="secondary" variant="outlined" @click="clearFilters">{{ clearLabel }}</v-btn>
           </div>
 
           <RiskTable
@@ -453,9 +452,23 @@
    * The one surface over the canvas, as tall as the window leaves: only its parts scroll, never the page. v-main pads
    * itself by the room the app bar takes (--v-layout-top, --v-layout-bottom), so the shell is the window less that
    * room, its 8px top margin and a 16px gap below: it ends 16px above the window's foot, at any window height.
+   *
+   * Its fill is the page's blue-grey at 85% (docs/architecture/frontend/DESIGN_LANGUAGE.md §3): only the fill lets the
+   * dotted page through, never the text, so no opacity on the card itself.
    */
   .risks-shell {
     height: calc(100dvh - var(--v-layout-top, 0px) - var(--v-layout-bottom, 0px) - 24px);
+    background-color: rgba(var(--v-theme-background), 0.85);
+  }
+  /* The light theme's background is a light grey under the surface's light text: the shell keeps the surface there. */
+  .v-theme--light .risks-shell {
+    background-color: rgb(var(--v-theme-surface));
+  }
+  /* Vuetify draws a secondary text or outlined button's label, and with it its border and icon, in the plain secondary,
+     about 3.6:1 on the blue-grey: on the dark shell they take the secondary text colour (styles/main.scss). The light
+     theme's buttons keep their own on-surface rules. */
+  .v-theme--dark .risks-shell :deep(.v-btn.text-secondary) {
+    color: rgb(var(--dt-secondary-text, var(--v-theme-secondary)));
   }
   .risks-bar {
     flex: none;
