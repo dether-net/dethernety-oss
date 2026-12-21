@@ -29,6 +29,19 @@ vi.mock('@dethernety/dt-core', async (importOriginal) => {
   return { ...real, DtExposure, executeSupersedeFlow: (...args: unknown[]) => flow(...args) }
 })
 
+/** The fresh held-data read at the write: false, true, null (gone), or a thrown failure. */
+let heldOf: (id: string) => boolean | null = () => false
+/** What the fresh read of a held finding says to do, as the exposure read builds it. */
+const FRESH_NEXT = 'the finding is about how "Card data" is stored at "Orders DB"; the step'
+vi.mock('../exposures.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../exposures.js')>()),
+  readHeldData: async (_client: unknown, id: string) => {
+    calls.push(['held', { exposureId: id }])
+    const held = heldOf(id)
+    return held === null ? null : { held, next: held ? FRESH_NEXT : null }
+  },
+}))
+
 const { SupersedeCloneError, SupersedeDisposeError } = await import('@dethernety/dt-core')
 const {
   applyAnswer,
@@ -52,6 +65,7 @@ type ExposureState = import('../exposures.js').ExposureState
 type ExposureEvidence = import('../exposures.js').ExposureEvidence
 type ReviewOperation = import('../review.js').ReviewOperation
 const { MARKER_REVISIT } = await import('../review.js')
+const { HELD_STEP } = await import('../held.js')
 
 const client = {} as ApolloClient
 
@@ -80,6 +94,7 @@ function state(id: string, over: Partial<ExposureState> = {}): ExposureState {
     unresolved_references: null,
     def_hash: 'h1',
     full_reason: null,
+    held_data: false,
     ...over,
   }
 }
@@ -110,6 +125,8 @@ function evidence(id: string, over: Partial<ExposureEvidence> = {}): ExposureEvi
     def_hash: 'h1',
     exploited_by: [{ id: 'n-t1190', attack_id: 'T1190', name: 'Exploit Public-Facing Application', description: null }],
     exploited_by_atlas: [{ id: 'n-aml0049', atlas_id: 'AML.T0049', name: 'Exploit Public-Facing Application', description: null }],
+    held_data: false,
+    held_next: null,
     ...over,
   }
 }
@@ -249,6 +266,53 @@ describe('planOperations: supersede', () => {
     expect(planOperations(i)[0]).toMatchObject({ status: 'rejected', code: 'target_disposed' })
     i.state.set('x', state('x', { disposition_kind: 'SUPERSEDED' }))
     expect(planOperations(i)[0]).toMatchObject({ status: 'rejected', code: 'target_superseded' })
+  })
+
+  it('rejects a supersede of a finding about held data, by the row or by the evidence, with its reason', () => {
+    for (const [row, ev] of [[true, true], [true, false], [false, true]]) {
+      const i = input([supersede({ score: 1 })])
+      i.state.set('x', state('x', { held_data: row }))
+      i.evidence.set('x', evidence('x', { held_data: ev }))
+      expect(planOperations(i)[0], `row ${row}, evidence ${ev}`).toMatchObject({ status: 'rejected', code: 'target_held' })
+    }
+    // A held row is refused even when its evidence could not be read.
+    const unread = input([supersede({ score: 1 })])
+    unread.state.set('x', state('x', { held_data: true }))
+    unread.evidence.delete('x')
+    expect(planOperations(unread)[0]).toMatchObject({ status: 'rejected', code: 'target_held' })
+    expect(WHY.target_held).toBe("the finding is about how a data item is stored at its element; record the protection for that holding on the platform (the finding's 'Record protection for this holding' or 'Open the question'), then run triage again, or decide it with another kind")
+  })
+
+  it('names the data items and the element in the refusal\'s detail, each shown on one line and quoted', () => {
+    const detail = (about: ExposureState['about_data'], element = 'Orders DB', evidenceOnly = false) => {
+      const i = input([supersede({ score: 1 })])
+      i.state.set('x', state('x', { held_data: !evidenceOnly, element_name: element, about_data: about }))
+      if (evidenceOnly) i.evidence.set('x', evidence('x', { held_data: true }))
+      return planOperations(i)[0]!.detail
+    }
+    const NEXT = "record the protection for that holding on the platform (the finding's 'Record protection for this holding' or 'Open the question'), then run triage again, or decide it with another kind"
+    expect(detail([{ id: 'd1', name: 'Card data' }])).toBe(`the finding is about how "Card data" is stored at "Orders DB"; ${NEXT}`)
+    expect(detail([{ id: 'd1', name: 'Card data' }, { id: 'd2', name: 'Orders' }])).toBe(`the finding is about how "Card data", "Orders" are stored at "Orders DB"; ${NEXT}`)
+    expect(detail(['a', 'b', 'c', 'd', 'e'].map((n) => ({ id: n, name: n })))).toBe(`the finding is about how "a", "b", "c" and 2 more are stored at "Orders DB"; ${NEXT}`)
+    expect(detail([])).toBe(`the finding is about how a data item is stored at "Orders DB"; ${NEXT}`)
+    // Held by its evidence only: the row's items still name it.
+    expect(detail([{ id: 'd1', name: 'Card data' }], 'Orders DB', true)).toBe(`the finding is about how "Card data" is stored at "Orders DB"; ${NEXT}`)
+    // Platform text is shown, not trusted: one line, invisible characters marked, quotes escaped, cut.
+    const odd = detail([{ id: 'd1', name: `Card "x"\n${String.fromCodePoint(0x202e)}${'y'.repeat(300)}` }], 'DB')!
+    expect(odd).toMatch(/^the finding is about how "Card \\"x\\" \?y+…" is stored at "DB"; /)
+    expect(odd).not.toMatch(/\n/)
+  })
+
+  it('leaves dispose, reaffirm and clear of a finding about held data as they are: the platform refuses only a supersede', () => {
+    const i = input([
+      op({ exposure_id: 'a', op: 'dispose', kind: 'RISK_ACCEPTED', reason: 'r', edited: true, operator_reason: true }),
+      op({ exposure_id: 'b', op: 'reaffirm' }),
+      op({ exposure_id: 'c', op: 'clear' }),
+    ])
+    i.state.set('a', state('a', { held_data: true }))
+    i.state.set('b', state('b', { held_data: true, disposition_kind: 'FALSE_POSITIVE', full_reason: 'not stored' }))
+    i.state.set('c', state('c', { held_data: true, disposition_kind: 'FALSE_POSITIVE' }))
+    expect(planOperations(i).map((o) => o.status)).toEqual(['ready', 'ready', 'ready'])
   })
 
   it('rejects a second copy of one name on one element within the plan', () => {
@@ -430,7 +494,7 @@ describe('linesOf', () => {
 
 describe('planOperations: what the review saw', () => {
   it('rejects an exposure whose bound state changed since the review was opened', () => {
-    for (const change of [{ disposition_kind: 'AFFIRMED' }, { disposition_stale: true }, { def_hash: 'h2' }, { full_reason: 'x' }, { name: 'renamed' }, { score: 9 }, { attack_vector: 'LOCAL' }] as Array<Partial<ExposureState>>) {
+    for (const change of [{ disposition_kind: 'AFFIRMED' }, { disposition_stale: true }, { def_hash: 'h2' }, { full_reason: 'x' }, { name: 'renamed' }, { score: 9 }, { attack_vector: 'LOCAL' }, { held_data: true }] as Array<Partial<ExposureState>>) {
       const i = input([op({ exposure_id: 'a', op: 'clear' })])
       i.seen = new Map([['a', state('a')]])
       i.state.set('a', state('a', change))
@@ -462,6 +526,7 @@ describe('fingerprintOf and changedSince', () => {
     ['the definition', { def_hash: 'h2' }],
     ['the reason', { full_reason: 'other' }],
     ['the time', { dispositioned_at: '2026-11-11T00:00:00Z' }],
+    ['whether it is about held data', { held_data: true }],
   ]
   it.each(changes)('sees a change of %s', (_what, over) => {
     const after = before()
@@ -518,6 +583,7 @@ describe('writeOperations', () => {
     flow.mockReset()
     linksOf = () => ({ exploitedBy: [{ id: 'n-t1190', justification: 'kept' }], exploitedByAtlas: [{ id: 'n-aml0049' }] })
     disposeResult = () => ({ success: true, dispositionKind: 'FALSE_POSITIVE', dispositionReason: 'r' })
+    heldOf = () => false
   })
 
   it('writes the ready operations in order, skips the rejected ones, and goes on past a failure', async () => {
@@ -633,5 +699,102 @@ describe('writeOperations', () => {
       { index: 0, exposure_id: 'x', op: 'supersede', clone_name: 'Exposure x (custom)', status: 'failed', error: 'the exposure is gone: nothing was created' },
     ])
     expect(flow).not.toHaveBeenCalled()
+  })
+
+  it('reads whether the finding is about held data just before the copy', async () => {
+    flow.mockResolvedValue({ userCopy: { id: 'copy-1' }, systemDispositionResult: { success: true, dispositionKind: 'SUPERSEDED', dispositionReason: 'sr' } })
+    const { planned, evidence: ev } = supersedePlan()
+    await writeOperations(client, planned, ev)
+    expect(calls.map(([what]) => what)).toEqual(['links', 'held'])
+    expect(flow).toHaveBeenCalledTimes(1)
+  })
+
+  it('creates nothing when the finding is about held data now, whatever prepare read', async () => {
+    heldOf = () => true
+    const { planned, evidence: ev } = supersedePlan()
+    expect(planned[0]!.status).toBe('ready')
+    expect(await writeOperations(client, planned, ev)).toEqual([{
+      index: 0, exposure_id: 'x', op: 'supersede', clone_name: 'Exposure x (custom)', status: 'failed', error_code: 'target_held',
+      // Named once, from the fresh read.
+      error: `nothing was created: ${FRESH_NEXT}`,
+    }])
+    expect(flow).not.toHaveBeenCalled()
+  })
+
+  it('gives a copy left behind by a thrown mark held_copy_left too, when the source is about held data', async () => {
+    const { planned, evidence: ev } = supersedePlan()
+    let reads = 0
+    // The mark's call fails, naming held data; then, with a neutral message, the fresh read says held.
+    flow.mockRejectedValue(new SupersedeDisposeError('Supersede incomplete: A finding about held data cannot be superseded', 'copy-7'))
+    expect((await writeOperations(client, planned, ev))[0]).toMatchObject({ status: 'partial', clone_id: 'copy-7', error_code: 'held_copy_left' })
+    heldOf = () => reads++ > 0
+    // The content warning is the flow's raw error message: shown on one line, with nothing invisible, and cut.
+    flow.mockRejectedValue(new SupersedeDisposeError('Supersede incomplete: network down', 'copy-8', `tags\nnot ${String.fromCodePoint(0x202e)}copied ${'w'.repeat(300)}`))
+    const [left] = await writeOperations(client, planned, ev)
+    expect(left).toMatchObject({ status: 'partial', clone_id: 'copy-8', error_code: 'held_copy_left' })
+    expect(left!.content_warning).toMatch(/^tags not \?copied w+…$/)
+    expect(left!.content_warning!.length).toBeLessThanOrEqual(SHOWN_MAX)
+  })
+
+  it('shows the platform\'s words of a partial outcome on one line, with nothing invisible, cut', async () => {
+    const { planned, evidence: ev } = supersedePlan()
+    const odd = `locked\nby ${String.fromCodePoint(0x202e)}${'z'.repeat(400)}`
+    flow.mockResolvedValue({ userCopy: { id: 'copy-9' }, systemDispositionResult: { success: false, errorMessage: odd } })
+    const [refused] = await writeOperations(client, planned, ev)
+    expect(refused!.error).toMatch(/^locked by \?z+…$/)
+    expect(refused!.error!.length).toBeLessThanOrEqual(SHOWN_MAX)
+    flow.mockRejectedValue(new SupersedeDisposeError(odd, 'copy-10'))
+    const [thrown] = await writeOperations(client, planned, ev)
+    expect(thrown!.error).toMatch(/^locked by \?z+…$/)
+  })
+
+  it('creates nothing when whether the finding is about held data cannot be read, or the finding is gone', async () => {
+    heldOf = () => { throw new Error('socket hang up') }
+    const { planned, evidence: ev } = supersedePlan()
+    expect(await writeOperations(client, planned, ev)).toEqual([{
+      index: 0, exposure_id: 'x', op: 'supersede', clone_name: 'Exposure x (custom)', status: 'failed',
+      error: 'whether the finding is about stored data could not be read (socket hang up): nothing was created',
+    }])
+    // The failure's own words are shown on one line, with nothing invisible, and cut.
+    heldOf = () => { throw new Error(`refused\nby${String.fromCodePoint(0x202e)}proxy ${'x'.repeat(400)}`) }
+    const [shownRefusal] = await writeOperations(client, planned, ev)
+    expect(shownRefusal!.error).toMatch(/^whether the finding is about stored data could not be read \(refused by\?proxy x+…\): nothing was created$/)
+    expect(shownRefusal!.error!.length).toBeLessThan(260)
+    heldOf = () => null
+    expect(await writeOperations(client, planned, ev)).toEqual([
+      { index: 0, exposure_id: 'x', op: 'supersede', clone_name: 'Exposure x (custom)', status: 'failed', error: 'the exposure is gone: nothing was created' },
+    ])
+    expect(flow).not.toHaveBeenCalled()
+  })
+
+  it('says the copy must be deleted by hand when the platform refuses to mark a finding that became held meanwhile', async () => {
+    let reads = 0
+    heldOf = () => reads++ > 0
+    flow.mockResolvedValue({ userCopy: { id: 'copy-4' }, systemDispositionResult: { success: false, errorCode: 'VALIDATION_ERROR', errorMessage: 'A finding about held data cannot be superseded' } })
+    const { planned, evidence: ev } = supersedePlan()
+    const left = (copy: string) => ({
+      index: 0, exposure_id: 'x', op: 'supersede', clone_name: 'Exposure x (custom)', status: 'partial', clone_id: copy, error_code: 'held_copy_left',
+      error: `the copy "Exposure x (custom)" (${copy}) was created, but the finding became about stored data meanwhile and the platform refused to mark it SUPERSEDED: delete the copy on the platform by hand, then ${HELD_STEP}`,
+    })
+    expect(await writeOperations(client, planned, ev)).toEqual([left('copy-4')])
+    // The refusal names held data: whatever the re-read says, failed or not held, the copy is the person's to delete.
+    for (const after of [() => { throw new Error('socket hang up') }, () => false]) {
+      reads = 0
+      heldOf = () => (reads++ > 0 ? after() : false)
+      expect(await writeOperations(client, planned, ev)).toEqual([left('copy-4')])
+    }
+    // A failed re-read with a refusal that names no held data keeps the platform's own words, with no code of its own.
+    reads = 0
+    heldOf = () => {
+      if (reads++ > 0) throw new Error('socket hang up')
+      return false
+    }
+    flow.mockResolvedValue({ userCopy: { id: 'copy-6' }, systemDispositionResult: { success: false, errorMessage: 'locked' } })
+    expect((await writeOperations(client, planned, ev))[0]).toEqual({ index: 0, exposure_id: 'x', op: 'supersede', clone_name: 'Exposure x (custom)', status: 'partial', clone_id: 'copy-6', error: 'locked' })
+    // Any other refusal keeps the platform's own words.
+    reads = 0
+    heldOf = () => false
+    flow.mockResolvedValue({ userCopy: { id: 'copy-5' }, systemDispositionResult: { success: false, errorMessage: 'locked' } })
+    expect((await writeOperations(client, planned, ev))[0]).toEqual({ index: 0, exposure_id: 'x', op: 'supersede', clone_name: 'Exposure x (custom)', status: 'partial', clone_id: 'copy-5', error: 'locked' })
   })
 })

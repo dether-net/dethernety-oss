@@ -16,8 +16,9 @@ import type { ApolloClient } from '@apollo/client'
 import { DtExposure, executeSupersedeFlow, SupersedeCloneError, SupersedeDisposeError } from '@dethernety/dt-core'
 import type { DispositionKind, ExposureTechniqueLinks, TechniqueLink } from '@dethernety/dt-core'
 import { MARKER_REVISIT, OPERATOR_ONLY_KINDS, PICKABLE_KINDS, type Modifications, type Review, type ReviewOperation } from './review.js'
-import type { ExposureEvidence, ExposureState } from './exposures.js'
+import { readHeldData, type ExposureEvidence, type ExposureState, type HeldRead } from './exposures.js'
 import { shown } from './text.js'
+import { HELD_STEP, heldDetail, heldQuoted } from './held.js'
 
 /** The platform's limit on a disposition reason, marker included. */
 export const REASON_MAX = 2000
@@ -39,6 +40,7 @@ export const WHY = {
   target_changed: 'the exposure changed since the review was opened: open a new review',
   target_superseded: 'the exposure is superseded: its copy is the live finding',
   target_disposed: 'a supersede needs the exposure undisposed or affirmed',
+  target_held: heldDetail([], null),
   evidence_unread: 'the exposure\'s evidence could not be read',
   kind_not_pickable: 'the kind cannot be set here',
   reason_empty: 'the reason is empty',
@@ -121,10 +123,13 @@ export interface PlanModel {
   model_name: string
 }
 
-/** The part of an exposure a review and a plan are bound to: a write goes ahead only while these are unchanged. */
+/**
+ * The part of an exposure a review and a plan are bound to: a write goes ahead only while these are unchanged. `held`
+ * binds every operation, not only a supersede, on purpose: a finding that turns about held data stales the whole plan.
+ */
 const boundOf = (s: ExposureState | undefined): Record<string, unknown> =>
   s
-    ? { kind: s.disposition_kind, stale: s.disposition_stale, def_hash: s.def_hash, reason: s.full_reason, at: s.dispositioned_at, name: s.name, score: s.score, attack_vector: s.attack_vector }
+    ? { kind: s.disposition_kind, stale: s.disposition_stale, def_hash: s.def_hash, reason: s.full_reason, at: s.dispositioned_at, name: s.name, score: s.score, attack_vector: s.attack_vector, held: s.held_data }
     : { gone: true }
 const sameBound = (a: ExposureState | undefined, b: ExposureState | undefined) => JSON.stringify(boundOf(a)) === JSON.stringify(boundOf(b))
 
@@ -234,11 +239,18 @@ export function planOperations(input: PrepareInput): PlannedOperation[] {
   })
 }
 
+/** A held refusal in detail: the data items the finding is about and the element that stores them, then the step. */
+const heldDetailOf = (s: ExposureState) => heldDetail(s.about_data ?? [], s.element_name)
+
 function planSupersede(base: Omit<PlannedOperation, 'status'>, o: ReviewOperation, s: ExposureState, input: PrepareInput): PlannedOperation {
   if (s.disposition_kind === 'SUPERSEDED') return reject(base, 'target_superseded')
   if (s.disposition_kind !== null && s.disposition_kind !== 'AFFIRMED') return reject(base, 'target_disposed', `the exposure is ${s.disposition_kind}: a supersede needs it undisposed or affirmed`)
+  // The platform refuses to mark a finding about held data SUPERSEDED, and only after the copy exists: refused here, by
+  // either read.
+  if (s.held_data) return reject(base, 'target_held', heldDetailOf(s))
   const e = input.evidence.get(o.exposure_id)
   if (!e) return reject(base, 'evidence_unread')
+  if (e.held_data) return reject(base, 'target_held', heldDetailOf(s))
   // The copy goes on the row's element, from the model read: an element of this model, and the one the review named.
   // Never from an interface relationship field (Exposure.element), which can list elements of other models.
   const seenRow = input.seen?.get(o.exposure_id)
@@ -488,7 +500,7 @@ export async function writeOperations(client: ApolloClient, ops: PlannedOperatio
     const head = { index: o.index, exposure_id: o.exposure_id, op: o.op }
     try {
       if (o.op === 'supersede') {
-        outcomes.push(await writeSupersede(dt, o, evidence.get(o.exposure_id)!))
+        outcomes.push(await writeSupersede(client, dt, o, evidence.get(o.exposure_id)!))
         continue
       }
       const r = o.op === 'clear'
@@ -504,12 +516,47 @@ export async function writeOperations(client: ApolloClient, ops: PlannedOperatio
   return outcomes
 }
 
-async function writeSupersede(dt: DtExposure, o: PlannedOperation, e: ExposureEvidence): Promise<Outcome> {
+/** The platform's refusal of a SUPERSEDED mark on a finding about held data, in the words of its own message. */
+const HELD_REFUSAL = /held data/i
+
+/**
+ * Whether the platform refused to mark the source because it is about held data now: its refusal's own message says
+ * so, or a fresh read does.
+ */
+async function refusedAsHeld(client: ApolloClient, exposureId: string, message: string | null | undefined): Promise<boolean> {
+  if (message && HELD_REFUSAL.test(message)) return true
+  return (await readHeldData(client, exposureId).catch(() => null))?.held === true
+}
+
+/** The outcome code of a copy left behind because its source turned about held data: the person deletes the copy. */
+export const HELD_COPY_LEFT = 'held_copy_left'
+
+async function writeSupersede(client: ApolloClient, dt: DtExposure, o: PlannedOperation, e: ExposureEvidence): Promise<Outcome> {
   const c = o.clone!
   const head = { index: o.index, exposure_id: o.exposure_id, op: o.op, clone_name: c.name }
+  const gone: Outcome = { ...head, status: 'failed', error: 'the exposure is gone: nothing was created' }
   // The source's links as they are now, with their justifications; the copy keeps the kept ones as they are.
   const current = await dt.getExposureTechniqueLinks({ exposureId: o.exposure_id })
-  if (!current) return { ...head, status: 'failed', error: 'the exposure is gone: nothing was created' }
+  if (!current) return gone
+  // Read now, not at prepare: earlier writes of this plan take time, and the platform refuses to mark a finding about
+  // held data only after the copy exists. A read that fails creates nothing either.
+  let held: HeldRead | null
+  try {
+    held = await readHeldData(client, o.exposure_id)
+  } catch (err) {
+    return { ...head, status: 'failed', error: `whether the finding is about stored data could not be read (${shown(messageOf(err), SHOWN_MAX)}): nothing was created` }
+  }
+  if (held === null) return gone
+  // Named once, from the fresh read: its data items and holder, then the step.
+  if (held.held) return { ...head, status: 'failed', error_code: 'target_held', error: `nothing was created: ${held.next ?? WHY.target_held}` }
+  // A copy that exists while its source cannot be marked SUPERSEDED, because the finding is about held data now. The
+  // copy is named as the platform shows it, by its name, with its id.
+  const heldCopyLeft = (cloneId: string | null, warning: { content_warning?: string }): Outcome => {
+    const copy = `the copy ${heldQuoted(c.name)}${cloneId ? ` (${cloneId})` : ''}`
+    const error = `${copy} was created, but the finding became about stored data meanwhile and the platform refused to mark it SUPERSEDED: delete the copy on the platform by hand, then ${HELD_STEP}`
+    const shownWarning = warning.content_warning ? { content_warning: shown(warning.content_warning, SHOWN_MAX) } : {}
+    return { ...head, status: 'partial', clone_id: cloneId, error_code: HELD_COPY_LEFT, error, ...shownWarning }
+  }
   const keep = (links: TechniqueLink[], wanted: string[]) => wanted.map((id) => links.find((l) => l.id === id) ?? { id })
   const techniqueLinks: ExposureTechniqueLinks = { exploitedBy: keep(current.exploitedBy, c.techniques.attack), exploitedByAtlas: keep(current.exploitedByAtlas, c.techniques.atlas) }
   try {
@@ -533,7 +580,12 @@ async function writeSupersede(dt: DtExposure, o: PlannedOperation, e: ExposureEv
     })
     const cloneId = r.userCopy?.id ?? null
     const warning = r.contentWarning ? { content_warning: r.contentWarning } : {}
-    if (!r.systemDispositionResult.success) return { ...head, status: 'partial', clone_id: cloneId, error: r.systemDispositionResult.errorMessage ?? 'the source could not be marked SUPERSEDED', ...warning }
+    if (!r.systemDispositionResult.success) {
+      // The finding became about held data after the read above: nothing removes the copy but a person.
+      if (await refusedAsHeld(client, o.exposure_id, r.systemDispositionResult.errorMessage)) return heldCopyLeft(cloneId, warning)
+      const error = r.systemDispositionResult.errorMessage ? shown(r.systemDispositionResult.errorMessage, SHOWN_MAX) : 'the source could not be marked SUPERSEDED'
+      return { ...head, status: 'partial', clone_id: cloneId, error, ...warning }
+    }
     const marked = { clone_id: cloneId, kind: r.systemDispositionResult.dispositionKind, reason: r.systemDispositionResult.dispositionReason }
     // The approved line promised the copied content: a copy without it is not what was approved.
     if (r.contentWarning) {
@@ -543,7 +595,11 @@ async function writeSupersede(dt: DtExposure, o: PlannedOperation, e: ExposureEv
     }
     return { ...head, status: 'applied', ...marked }
   } catch (err) {
-    if (err instanceof SupersedeDisposeError) return { ...head, status: 'partial', clone_id: err.cloneId, error: err.message, ...(err.contentWarning ? { content_warning: err.contentWarning } : {}) }
+    if (err instanceof SupersedeDisposeError) {
+      const warning = err.contentWarning ? { content_warning: err.contentWarning } : {}
+      if (await refusedAsHeld(client, o.exposure_id, err.message)) return heldCopyLeft(err.cloneId, warning)
+      return { ...head, status: 'partial', clone_id: err.cloneId, error: shown(err.message, SHOWN_MAX), ...warning }
+    }
     if (err instanceof SupersedeCloneError) return { ...head, status: 'failed', clone_id: err.cloneId, error: err.message }
     return { ...head, status: 'failed', error: messageOf(err) }
   }

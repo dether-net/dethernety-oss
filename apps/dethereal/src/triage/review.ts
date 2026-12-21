@@ -14,6 +14,7 @@ import type { ExposureEvidence, ExposureState } from './exposures.js'
 import type { KnownTechniques } from './dispositions.js'
 import { citationProblem } from '../review-module/citations.js'
 import { shown } from './text.js'
+import { heldDetail } from './held.js'
 
 /** Disposition kinds a proposal or an edit may name (the platform's pickable set without SUPERSEDED). */
 export const PICKABLE_KINDS = ['AFFIRMED', 'NOT_APPLICABLE', 'FALSE_POSITIVE', 'COMPENSATING_CONTROL', 'RISK_ACCEPTED'] as const
@@ -69,6 +70,11 @@ export interface ReviewGroup {
   stale_superseded?: boolean
   /** What a person must weigh: the analyst's ambiguity */
   ambiguity?: string
+  /**
+   * Set by open, never by the caller: for a group with a finding about held data, Dethereal's own lines naming each
+   * such finding's data items, element and step, shown with the group whatever the analyst returned.
+   */
+  held_note?: string[]
 }
 
 export type DecisionKind = 'pending' | 'accept' | 'skip' | 'edit' | 'reaffirm' | 'clear'
@@ -220,6 +226,20 @@ export function checkGroups(mode: ReviewMode, groups: ReviewGroup[]): { byNumber
  * triage set as it is now, pending and not created by USER; a stale review only stale dispositions. In a stale
  * review a group is marked superseded when any of its exposures is.
  */
+/** At most this many lines of a held note name findings; the rest are counted. */
+const HELD_NOTE_LINES = 5
+
+/** One finding about held data in words: its data items, its element, and the step. */
+const heldLine = (row: ExposureState) => heldDetail(row.about_data ?? [], row.element_name)
+
+/** The held note of a group: each held finding's line, once, at most five, then how many more; none for no such finding. */
+function heldNoteOf(g: ReviewGroup, seen: Map<string, ExposureState>): string[] | undefined {
+  const lines = [...new Set(g.exposure_ids.map((e) => seen.get(e)!).filter((row) => row.held_data).map(heldLine))]
+  if (!lines.length) return undefined
+  const more = lines.length - HELD_NOTE_LINES
+  return more > 0 ? [...lines.slice(0, HELD_NOTE_LINES), `and ${more} more held findings`] : lines
+}
+
 export function openReview(id: string, dir: string, mode: ReviewMode, groups: ReviewGroup[], view: ModelView): Review {
   const { byNumber, named } = checkGroups(mode, groups)
   const missing = [...named].filter((e) => !view.seen.has(e))
@@ -244,11 +264,23 @@ export function openReview(id: string, dir: string, mode: ReviewMode, groups: Re
       return row.lifecycle !== 'pending' || row.created_by === 'USER'
     })
     if (outside.length) refuse('target_changed', `exposure ${outside.join(', ')} is not pending triage now: list the model again`, { exposures: outside })
+    // A finding about held data goes to a person: no proposal is ever taken for it, so accept-all can never write one.
+    const heldProposed = [...byNumber.values()].filter((g) => g.proposal).flatMap((g) => g.exposure_ids
+      .filter((e) => view.seen.get(e)!.held_data)
+      .map((e) => ({ group: g.group, exposure_id: e, code: 'target_held', why: heldLine(view.seen.get(e)!) })))
+    if (heldProposed.length) {
+      refuse('target_held', `${heldProposed.length} proposal(s) name a finding about stored data, which goes to a person: open its group as needs-human with no proposal`, { exposures: heldProposed })
+    }
   }
   const elements = new Set([...named].map((e) => view.seen.get(e)!.element_id))
-  const ordered = new Map([...byNumber.entries()].sort(([a], [b]) => a - b).map(([n, g]) => [n, mode === 'stale'
-    ? { ...g, stale_superseded: g.exposure_ids.some((e) => view.seen.get(e)!.disposition_kind === 'SUPERSEDED') }
-    : mode === 'revisit' ? { ...g, needs_human: true } : g]))
+  const ordered = new Map([...byNumber.entries()].sort(([a], [b]) => a - b).map(([n, given]) => {
+    // The held note is Dethereal's alone: one the caller sent is never kept.
+    const { held_note: _sent, ...g } = given
+    const note = mode === 'review' ? heldNoteOf(g, view.seen) : undefined
+    return [n, mode === 'stale'
+      ? { ...g, stale_superseded: g.exposure_ids.some((e) => view.seen.get(e)!.disposition_kind === 'SUPERSEDED') }
+      : mode === 'revisit' ? { ...g, needs_human: true } : note ? { ...g, needs_human: true, held_note: note } : g]
+  }))
   return {
     id,
     dir,

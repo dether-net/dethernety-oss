@@ -8,6 +8,7 @@
 import { createHash } from 'node:crypto'
 import { gql } from '@apollo/client'
 import type { ApolloClient } from '@apollo/client'
+import { heldDetail } from './held.js'
 
 const EXPOSURE_ROW = gql`
   fragment TriageExposureRow on Exposure {
@@ -26,6 +27,11 @@ const EXPOSURE_ROW = gql`
     dispositionedAt
     dispositionStale
     unresolvedReferences
+    heldData
+    aboutData {
+      id
+      name
+    }
     exploitedBy {
       attack_id
     }
@@ -75,6 +81,12 @@ export const LIST_MODEL_EXPOSURES = gql`
   }
 `
 
+/** What a finding about held data names: the data items, and the component or boundary that holds them. */
+const HELD_WHERE = `
+      aboutData { id name }
+      component { id name }
+      securityBoundary { id name }`
+
 export const GET_EXPOSURE_EVIDENCE = gql`
   query TriageExposureEvidence($exposureId: ID!) {
     exposures(where: { id: { eq: $exposureId } }) {
@@ -98,8 +110,21 @@ export const GET_EXPOSURE_EVIDENCE = gql`
       dispositionedAt
       dispositionStale
       unresolvedReferences
+      heldData
+      ${HELD_WHERE}
       exploitedBy { id attack_id name description }
       exploitedByAtlas { id atlas_id name description }
+    }
+  }
+`
+
+/** Whether one exposure is about held data, read fresh just before a write that depends on it, with what it is about. */
+export const GET_HELD_DATA = gql`
+  query TriageHeldData($exposureId: ID!) {
+    exposures(where: { id: { eq: $exposureId } }) {
+      id
+      heldData
+      ${HELD_WHERE}
     }
   }
 `
@@ -123,6 +148,8 @@ interface RawRow {
   dispositionedAt: string | null
   dispositionStale: boolean | null
   unresolvedReferences: string[] | null
+  heldData?: boolean | null
+  aboutData?: Array<{ id: string; name: string | null }> | null
   exploitedBy: Array<{ attack_id: string | null }>
   exploitedByAtlas: Array<{ atlas_id: string | null }>
 }
@@ -173,6 +200,13 @@ export interface ExposureRow {
 /** A row with the full disposition reason, as a disposition plan checks it. */
 export interface ExposureState extends ExposureRow {
   full_reason: string | null
+  /**
+   * The finding is about held data: the platform keeps it per holding and does not let a copy supersede it. True only
+   * when the platform says so. Checked by a plan, never listed.
+   */
+  held_data: boolean
+  /** The data items a finding about held data is about, a name read as the id when it has none. Never listed. */
+  about_data?: Array<{ id: string; name: string }>
 }
 
 export interface ModelExposures {
@@ -236,6 +270,8 @@ function stateOf(raw: RawRow, element: RawElement, kind: ElementKind): ExposureS
     atlas_ids: atlas.filter((id): id is string => id != null),
     unresolved_references: raw.unresolvedReferences ?? null,
     def_hash: defHashOf(raw.description, [...attack, ...atlas], raw.type, raw.category),
+    held_data: raw.heldData === true,
+    about_data: (raw.aboutData ?? []).map((d) => ({ id: d.id, name: d.name ?? d.id })),
   }
 }
 
@@ -342,6 +378,13 @@ export interface ExposureEvidence {
   def_hash: string
   exploited_by: Array<{ id: string; attack_id: string | null; name: string; description: string | null }>
   exploited_by_atlas: Array<{ id: string; atlas_id: string | null; name: string; description: string | null }>
+  /** As on a row: true only when the platform says the finding is about held data. The analyst reads it: no supersede. */
+  held_data: boolean
+  /**
+   * For a finding about held data, what a person does with it, built here from the platform's answer (its data items
+   * and holder, shown on one line and cut) and quoted as it is: null otherwise.
+   */
+  held_next: string | null
 }
 
 /** One exposure's full evidence, or null when the platform has none with that id. */
@@ -378,5 +421,37 @@ export async function readExposureEvidence(client: ApolloClient, exposureId: str
     def_hash: defHashOf(raw.description ?? null, [...exploitedBy.map((t) => t.attack_id), ...exploitedByAtlas.map((t) => t.atlas_id)], raw.type ?? null, raw.category ?? null),
     exploited_by: exploitedBy,
     exploited_by_atlas: exploitedByAtlas,
+    held_data: raw.heldData === true,
+    held_next: raw.heldData === true ? heldNextOf(raw) : null,
   }
+}
+
+type HeldWhere = { aboutData?: Array<{ id: string; name?: string | null }> | null; component?: Array<{ name?: string | null }> | null; securityBoundary?: Array<{ name?: string | null }> | null }
+
+/** The step for a finding about held data, naming its data items and holder as the platform answered them. */
+function heldNextOf(raw: HeldWhere): string {
+  const items = (raw.aboutData ?? []).map((d) => ({ name: d.name ?? d.id }))
+  const holder = raw.component?.[0]?.name ?? raw.securityBoundary?.[0]?.name ?? null
+  return heldDetail(items, holder)
+}
+
+/** One exposure's held-data state now: whether it is, and for one that is, what a person does with it. */
+export interface HeldRead {
+  held: boolean
+  next: string | null
+}
+
+/**
+ * Whether one exposure is about held data now, or null when the platform has no exposure with that id. A read that
+ * fails, or an answer that is not a list, throws: it is never read as "not held".
+ */
+export async function readHeldData(client: ApolloClient, exposureId: string): Promise<HeldRead | null> {
+  const result = (await client.query({ query: GET_HELD_DATA, variables: { exposureId }, fetchPolicy: 'no-cache' })) as {
+    data?: { exposures?: Array<{ heldData?: boolean | null } & HeldWhere> }
+  }
+  const list = result.data?.exposures
+  if (!Array.isArray(list)) throw new Error('the platform gave no answer about the exposure')
+  if (!list.length) return null
+  const held = list[0]!.heldData === true
+  return { held, next: held ? heldNextOf(list[0]!) : null }
 }

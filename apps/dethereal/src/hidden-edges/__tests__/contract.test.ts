@@ -34,7 +34,7 @@ const exposure = (id: string, element: string, kind: ExposureState['element_kind
   exposure_id: id, name: FLAT, type: null, category: null, score: null, attack_vector: null, created_by: 'SYSTEM', authored_by: null,
   disposition_kind: confirmed ? 'AFFIRMED' : null, disposition_reason: null, dispositioned_by: confirmed ? 'someone' : null, dispositioned_at: null,
   disposition_stale: null, lifecycle: confirmed ? 'confirmed' : 'pending', element_id: element, element_name: element, element_kind: kind,
-  element_class: null, attack_ids: ['T1021'], atlas_ids: [], unresolved_references: null, def_hash: 'h', full_reason: null,
+  element_class: null, attack_ids: ['T1021'], atlas_ids: [], unresolved_references: null, def_hash: 'h', full_reason: null, held_data: false,
 })
 
 describe('the module’s answer, as Dethereal checks it', () => {

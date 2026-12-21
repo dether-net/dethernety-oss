@@ -322,6 +322,9 @@ findings is affected. A platform that loads the new version into an empty knowle
   hide, read against the element's current values. The field counts again, and is listed while empty, once the answer
   that shows it is recorded. A rule Dethereal cannot read, including one on an empty or padded value or a very long
   list, leaves the field counted, as before.
+- **Dethereal: triage no longer leaves a copy behind when it supersedes a finding about stored data.** The platform
+  does not let a copy supersede such a finding, and refused it only after the copy existed. Triage now refuses that
+  supersede when the review opens, and checks again just before it creates a copy.
 - **A module file that fails to load at start no longer loses its module.** The start-up install used to treat a
   module whose file failed to load as removed, and deleted its node, its classes and with them the stored answers
   of every element bound to those classes. It now deletes no module node at

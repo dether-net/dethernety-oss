@@ -30,6 +30,7 @@ export function row(id: string, over: Partial<ExposureState> = {}): ExposureStat
     unresolved_references: null,
     def_hash: 'h1',
     full_reason: null,
+    held_data: false,
     ...over,
   }
 }
@@ -60,6 +61,8 @@ export function evidence(id: string, over: Partial<ExposureEvidence> = {}): Expo
     def_hash: 'h1',
     exploited_by: [{ id: 'n-t1190', attack_id: 'T1190', name: 'Exploit Public-Facing Application', description: null }],
     exploited_by_atlas: [{ id: 'n-aml0049', atlas_id: 'AML.T0049', name: 'Exploit Public-Facing Application', description: null }],
+    held_data: false,
+    held_next: null,
     ...over,
   }
 }

@@ -9,11 +9,14 @@ import {
   defHashOf,
   foldModel,
   lifecycleOf,
+  LIST_MODEL_EXPOSURES,
   ModelReadError,
   readExposureEvidence,
+  readHeldData,
   readModelExposures,
   ROW_REASON_MAX,
 } from '../exposures.js'
+import { heldDetail } from '../held.js'
 
 type RawModel = Parameters<typeof foldModel>[0]
 
@@ -335,5 +338,71 @@ describe('readExposureEvidence', () => {
 
   it('no such exposure: null', async () => {
     expect(await readExposureEvidence(clientOf(async () => ({ data: { exposures: [] } })), 'nope')).toBeNull()
+  })
+
+  it('reads whether the finding is about held data: only true is held', async () => {
+    let sent: any
+    const read = (heldData: unknown) => readExposureEvidence(clientOf(async (o) => { sent = o; return { data: { exposures: [{ ...exp('e-1'), ...(heldData === undefined ? {} : { heldData }) }] } } }), 'e-1')
+    expect((await read(true))!.held_data).toBe(true)
+    for (const v of [false, null, undefined, 'true']) expect((await read(v))!.held_data, String(v)).toBe(false)
+    expect(print(sent.query)).toMatch(/^\s*heldData\s*$/m)
+  })
+
+  it('gives a finding about held data its next step, built from the platform\'s answer: none for any other', async () => {
+    let sent: any
+    const read = (over: Record<string, unknown>) => readExposureEvidence(clientOf(async (o) => { sent = o; return { data: { exposures: [{ ...exp('e-1'), ...over }] } } }), 'e-1')
+    const held = await read({ heldData: true, aboutData: [{ id: 'd1', name: 'Card data' }], component: [{ id: 'c1', name: 'Orders DB' }], securityBoundary: [] })
+    expect(held!.held_next).toBe(heldDetail([{ name: 'Card data' }], 'Orders DB'))
+    expect(held!.held_next).toMatch(/^the finding is about how "Card data" is stored at "Orders DB"; record the protection for that holding/)
+    // On a boundary; with no item or holder named.
+    expect((await read({ heldData: true, aboutData: [], component: [], securityBoundary: [{ id: 'b1', name: 'DMZ' }] }))!.held_next).toBe(heldDetail([], 'DMZ'))
+    expect((await read({ heldData: true }))!.held_next).toBe(heldDetail([], null))
+    expect((await read({ heldData: false, aboutData: [{ id: 'd1', name: 'Card data' }] }))!.held_next).toBeNull()
+    for (const field of ['aboutData', 'component', 'securityBoundary']) expect(print(sent.query)).toMatch(new RegExp(`${field} \\{\\s*id\\s*name\\s*\\}`))
+  })
+})
+
+describe('whether a finding is about held data', () => {
+  it('rows carry it as a boolean: only true is held', () => {
+    const rows = foldModel({
+      id: 'm', name: 'M',
+      dataItems: [{ id: 'di', name: 'Card data', dataClass: [], exposures: [exp('e-held', { heldData: true }), exp('e-not', { heldData: false }), exp('e-null', { heldData: null }), exp('e-old')] }],
+    }).rows
+    expect(Object.fromEntries(rows.map((r) => [r.exposure_id, r.held_data]))).toEqual({ 'e-held': true, 'e-not': false, 'e-null': false, 'e-old': false })
+    expect(print(LIST_MODEL_EXPOSURES)).toMatch(/^\s*heldData\s*$/m)
+  })
+
+  it('rows carry the data items a finding is about, by id and name, or none', () => {
+    const rows = foldModel({
+      id: 'm', name: 'M',
+      dataItems: [{ id: 'di', name: 'Card data', dataClass: [], exposures: [exp('e-held', { heldData: true, aboutData: [{ id: 'd1', name: 'Card data' }, { id: 'd2', name: null }] }), exp('e-old')] }],
+    }).rows
+    expect(Object.fromEntries(rows.map((r) => [r.exposure_id, r.about_data]))).toEqual({ 'e-held': [{ id: 'd1', name: 'Card data' }, { id: 'd2', name: 'd2' }], 'e-old': [] })
+    expect(print(LIST_MODEL_EXPOSURES)).toMatch(/aboutData \{\s*id\s*name\s*\}/)
+  })
+
+  it('reads it fresh for one finding: held, not held, or null when the finding is gone', async () => {
+    let sent: any
+    const answer = (exposures: unknown[]) => clientOf(async (o) => { sent = o; return { data: { exposures } } })
+    expect(await readHeldData(answer([{ id: 'e-1', heldData: true, aboutData: [{ id: 'd1', name: 'Card data' }], component: [{ id: 'c1', name: 'Orders DB' }] }]), 'e-1'))
+      .toEqual({ held: true, next: heldDetail([{ name: 'Card data' }], 'Orders DB') })
+    expect(await readHeldData(answer([{ id: 'e-1', heldData: null }]), 'e-1')).toEqual({ held: false, next: null })
+    expect(await readHeldData(answer([]), 'e-1')).toBeNull()
+    expect(sent).toMatchObject({ variables: { exposureId: 'e-1' }, fetchPolicy: 'no-cache' })
+    expect(print(sent.query)).toMatch(/^\s*heldData\s*$/m)
+    expect(print(sent.query)).toMatch(/aboutData \{\s*id\s*name\s*\}/)
+  })
+
+  it('keeps the next step short, whatever the platform names: each name cut at 80 characters', () => {
+    const long = (c: string) => c.repeat(300)
+    const next = heldDetail([{ name: long('a') }, { name: long('b') }, { name: long('c') }, { name: long('d') }], long('h'))
+    expect(next.length).toBeLessThan(700)
+    expect(next).toContain(`"${'a'.repeat(79)}…"`)
+    expect(next).toContain('and 1 more')
+  })
+
+  it('a read that fails is not read as not held: the failure is passed on', async () => {
+    await expect(readHeldData(clientOf(async () => { throw new Error('socket hang up') }), 'e-1')).rejects.toThrow('socket hang up')
+    await expect(readHeldData(clientOf(async () => ({ data: {} })), 'e-1')).rejects.toThrow()
   })
 })

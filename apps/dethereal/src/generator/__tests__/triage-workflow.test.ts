@@ -136,7 +136,7 @@ describe.each(GOLDEN_HARNESSES)('the triage workflow, %s', (harness) => {
   })
 
   it('opens a needs-human group with only a proposal the review tool takes', () => {
-    expect(review).toContain('a needs-human group → needs_human: true, with a proposal only when the analyst\'s surviving one is a dispose of AFFIRMED, NOT_APPLICABLE or FALSE_POSITIVE, and its ambiguity when the analyst gave one. A supersede (but one with an objection, below), a COMPENSATING_CONTROL, RISK_ACCEPTED or SUPERSEDED proposal is never passed')
+    expect(review).toContain('a needs-human group → needs_human: true, with a proposal only when the analyst\'s surviving one is a dispose of AFFIRMED, NOT_APPLICABLE or FALSE_POSITIVE, and its ambiguity when the analyst gave one. Open refuses any proposal on a finding about stored data (target_held), and marks its group needs-human with Dethereal\'s held note. A supersede (but one with an objection, below), a COMPENSATING_CONTROL, RISK_ACCEPTED or SUPERSEDED proposal is never passed')
     const group = (proposal?: ReviewGroup['proposal']): ReviewGroup => ({ group: 1, exposure_ids: ['e1'], needs_human: true, ...(proposal ? { proposal } : {}) })
     const passed = PICKABLE_KINDS.filter((k) => !OPERATOR_ONLY_KINDS.has(k))
     expect([...passed]).toEqual(['AFFIRMED', 'NOT_APPLICABLE', 'FALSE_POSITIVE'])
@@ -417,5 +417,35 @@ describe('the triage workflow and the review server', () => {
     expect(dispose).toMatch(/"Weak \\"TLS\\"" on "API" #…a11112222$/)
     expect(supersede).toContain('create "Open port (custom)" on "Gateway"')
     expect(supersede).toContain('attack vector "NETWORK" → "LOCAL"')
+  })
+})
+
+describe('findings about stored data', () => {
+  it.each(GOLDEN_HARNESSES)('%s: one always goes to a person with Dethereal\'s next step, and a copy left behind is deleted, never marked', (harness) => {
+    // The analyst: always needs-human, quoting held_next, with what the source shows as the value to record.
+    const analyst = plain(agentText(harness, 'triage-analyst'))
+    expect(analyst).toContain('A finding whose evidence has held_data: true is about how a data item is stored at that element: always return needs-human for it. Never propose a supersede, a mute of any kind, FALSE_POSITIVE included, or an affirm.')
+    expect(analyst).toContain('Its ambiguity quotes the evidence\'s held_next exactly as given.')
+    expect(analyst).toContain('return needs-human with the value to record on the holding as its ambiguity')
+    // Reconciliation sends such a group with no proposal: open refuses one, and attaches the held note itself.
+    const evidence = plain(skillFile(harness, 'triage-evidence.md'))
+    expect(evidence).toContain('a group with a member whose evidence has held_data: true → needs-human with no proposal, since open refuses any proposal on such a member')
+    expect(evidence).toContain('Open attaches Dethereal\'s held note itself, so the ambiguity need not repeat held_next;')
+    const review = plain(skillFile(harness, 'triage-review.md'))
+    expect(review).toContain('Open refuses any proposal on a finding about stored data (target_held), and marks its group needs-human with Dethereal\'s held note.')
+    // The refused group goes again as needs-human, and open gives it the note.
+    expect(review).toContain('one whose code is target_held keeps the proposal\'s modifications or reason as its ambiguity, and open attaches the held note when it is sent again')
+    // The held notes are shown with their groups, word for word.
+    expect(review).toContain('open\'s answer carries held_notes, each {group, note}, when a group has a finding about stored data. After open, show each group\'s note lines with that group\'s number, as given, word for word.')
+    // The outcomes say the step once: it is in the error already.
+    expect(review).toContain("failed with error_code: 'target_held': nothing was created — show its error as it is: it names the data items and the element, and ends with the step. Never add the step again, and never say only to run triage again;")
+    expect(review).toContain("partial with error_code: 'held_copy_left'")
+    expect(review).toContain('show its error as it is: it names the copy and holds the whole step, deleting the copy first. Never repeat the step in other words, and never say to mark it SUPERSEDED;')
+    // The rule for any other copy without a kind comes after it, says the outcome's error, and warns about stored data.
+    expect(review.indexOf("error_code: 'held_copy_left'")).toBeLessThan(review.indexOf('any other partial without a kind'))
+    expect(review).toContain('any other partial without a kind, with the copy\'s clone_id: show its error, then')
+    expect(review).toContain('If the finding is about stored data, the platform refuses SUPERSEDED: delete the copy instead and decide the original with another kind.')
+    // The orphan probe's recovery for such a member deletes the copy.
+    expect(evidence).toContain('When the member\'s evidence has held_data: true, the recovery is instead: delete the copy, then decide the original with another kind; the platform refuses SUPERSEDED on such a finding.')
   })
 })

@@ -51,7 +51,7 @@ const exposure = (id: string, element: string, lifecycle: ExposureState['lifecyc
   disposition_kind: lifecycle === 'confirmed' ? 'AFFIRMED' : lifecycle === 'disposed' ? 'FALSE_POSITIVE' : null, disposition_reason: null,
   dispositioned_by: lifecycle === 'pending' ? null : 'someone', dispositioned_at: null, disposition_stale: null, lifecycle, element_id: element,
   element_name: element, element_kind: element === 'SEG' ? 'securityBoundary' : 'component', element_class: null, attack_ids: ['T1021'], atlas_ids: [],
-  unresolved_references: null, def_hash: 'h', full_reason: null, ...over,
+  unresolved_references: null, def_hash: 'h', full_reason: null, held_data: false, ...over,
 })
 
 async function context(): Promise<{ local: LocalModel; exposures: Map<string, ExposureState>; dir: string }> {

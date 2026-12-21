@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "harness": "codex",
   "version": "<VERSION>",
-  "generatedFrom": "52db1ea71a40846d10b5deed81b72a213702f5dc9fec95fd10b4b9bea5743cf0",
-  "contentHash": "161c81fd994b0e4bbab1bf572b08f7ebf860037662b5242e20aa96cfa42d3ed7",
+  "generatedFrom": "00485c907f5a5a4d0d08f6d3f23715d06af9049fbe20d7065362573ca1231c11",
+  "contentHash": "5e265372665bcc46212524f7027afad208bb8f1d032d8452ea6e96417d44b56a",
   "files": [
     {
       "path": "bundles/codex/.agents/plugins/marketplace.json",
@@ -43,7 +43,7 @@
     },
     {
       "path": "bundles/codex/agents/dethereal-triage-analyst.toml",
-      "sha256": "46800ffd352836b9b4b2c05f742f3e1897cf5413d17d4c218236c9fdaccc9afa"
+      "sha256": "20233906e972615a8a32cc742b520c9b724f524ba595c4987e545cb6810e11ea"
     },
     {
       "path": "bundles/codex/config.fragment.toml",
@@ -415,11 +415,11 @@
     },
     {
       "path": "bundles/codex/plugins/dethereal/skills/triage/triage-evidence.md",
-      "sha256": "ad5cec41b574437addd562f91686568f34e34fd4c6e8d54951649e760d56dc60"
+      "sha256": "e5b5fa37682cf27d3ab6648f16642ffa71fbce78a50fe962035d9248e1668d2d"
     },
     {
       "path": "bundles/codex/plugins/dethereal/skills/triage/triage-review.md",
-      "sha256": "ae109da52679653d3b59defbd27cbefc1d3ab38b6f13197d94e0bd3fd3dbb0e1"
+      "sha256": "9527a5d768b86db9b7952c030975046ca9d0fd872274dfbd8a31739cfe90a6b4"
     },
     {
       "path": "bundles/codex/plugins/dethereal/skills/triage/triage-stale.md",

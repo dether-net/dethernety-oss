@@ -18,6 +18,7 @@ import {
   type ReviewGroup,
 } from '../review.js'
 import { copyOf } from '../store.js'
+import { heldDetail } from '../held.js'
 import { row, viewFor } from './fixtures.js'
 
 const ID = 'a'.repeat(32)
@@ -117,6 +118,53 @@ describe('openReview', () => {
 
   it('refuses a copy name holding a single quote', () => {
     expect(() => open('review', [{ group: 1, exposure_ids: ['a'], proposal: { op: 'supersede', modifications: { name: "it's open" } } }])).toThrow(expect.objectContaining({ code: 'text_invalid' }))
+  })
+
+  describe('findings about held data', () => {
+    const heldRow = (id: string) => row(id, id.startsWith('h')
+      ? { held_data: true, element_id: id === 'h2' ? 'c2' : 'c1', element_name: id === 'h2' ? 'Backup store' : 'Orders DB', about_data: [{ id: `d-${id}`, name: `Card data ${id}` }] }
+      : {})
+    const openHeld = (groups: ReviewGroup[]) => openReview(ID, '/m', 'review', groups, viewFor(groups, heldRow))
+
+    it.each([
+      ['a mute', { op: 'dispose', kind: 'NOT_APPLICABLE', reason: 'not stored' }],
+      ['an affirm', { op: 'dispose', kind: 'AFFIRMED', reason: 'real' }],
+      ['a false positive', { op: 'dispose', kind: 'FALSE_POSITIVE', reason: 'the source encrypts it' }],
+      ['a supersede', { op: 'supersede', modifications: { score: 2 } }],
+    ] as const)('refuses %s of one at open, naming the items, the element and the step', (_what, proposal) => {
+      let caught: ReviewRefusal | undefined
+      try {
+        openHeld([{ group: 1, exposure_ids: ['a', 'h1'], proposal: proposal as ReviewGroup['proposal'] }])
+      } catch (err) {
+        caught = err as ReviewRefusal
+      }
+      expect(caught).toMatchObject({ code: 'target_held' })
+      expect(caught!.details).toEqual({ exposures: [{ group: 1, exposure_id: 'h1', code: 'target_held', why: heldDetail([{ name: 'Card data h1' }], 'Orders DB') }] })
+    })
+
+    it('opens one with no proposal, as needs-human, with Dethereal\'s held note naming each held finding', () => {
+      const r = openHeld([{ group: 1, exposure_ids: ['h1', 'a', 'h2'], needs_human: true }, dispose(2, ['b'])])
+      expect(r.groups.get(1)).toMatchObject({ needs_human: true, held_note: [heldDetail([{ name: 'Card data h1' }], 'Orders DB'), heldDetail([{ name: 'Card data h2' }], 'Backup store')] })
+      expect(r.groups.get(2)!.held_note).toBeUndefined()
+      // accept-all never writes it.
+      applyReply(r, 'accept-all')
+      expect(decision(r, 1).decision).toBe('skip')
+      // show gives the note with the group.
+      expect(applyReply(openHeld([{ group: 1, exposure_ids: ['h1'], needs_human: true }]), 'show 1').show).toMatchObject({ held_note: [heldDetail([{ name: 'Card data h1' }], 'Orders DB')] })
+    })
+
+    it('names at most five held findings, says how many more, and names a line once', () => {
+      const ids = ['h1', 'h3', 'h4', 'h5', 'h6', 'h7', 'h8', 'h9']
+      const r = openReview(ID, '/m', 'review', [{ group: 1, exposure_ids: ids, needs_human: true }], viewFor([{ exposure_ids: ids }], (id) =>
+        row(id, { held_data: true, element_name: 'Orders DB', about_data: [{ id: 'd', name: id === 'h9' ? 'Card data' : `Item ${id}` }] })))
+      const note = r.groups.get(1)!.held_note!
+      expect(note).toHaveLength(6)
+      expect(note.at(-1)).toBe('and 3 more held findings')
+      // The same items at the same element are one line.
+      const same = openReview(ID, '/m', 'review', [{ group: 1, exposure_ids: ['h1', 'h2'], needs_human: true }], viewFor([{ exposure_ids: ['h1', 'h2'] }], (id) =>
+        row(id, { held_data: true, element_name: 'Orders DB', about_data: [{ id: 'd', name: 'Card data' }] })))
+      expect(same.groups.get(1)!.held_note).toEqual([heldDetail([{ name: 'Card data' }], 'Orders DB')])
+    })
   })
 
   it('refuses a supersede proposal marked needs_human', () => {

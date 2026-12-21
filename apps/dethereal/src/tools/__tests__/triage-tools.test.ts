@@ -11,14 +11,18 @@ import { CombinedGraphQLErrors } from '@apollo/client'
 import type { ToolContext } from '../base-tool.js'
 import { initProjectRoot, resetProjectRoot } from '../../utils/project-root.js'
 import { reviewStore } from '../../triage/store.js'
-import { ECHO_BUDGET, MARKER_APPROVED, reviewEchoBound, todayIso } from '../../triage/dispositions.js'
+import { ECHO_BUDGET, MARKER_APPROVED, reviewEchoBound, todayIso, WHY } from '../../triage/dispositions.js'
+import { heldDetail } from '../../triage/held.js'
 import { LOG_LIMITS } from '../../triage/log.js'
 import { reviewAsk } from '../../triage/asks.js'
 import { deterministicAnalysisId } from '../../review-module/platform.js'
 
 const writes = vi.fn()
+/** The real writes, for a test that runs them through the platform stand-in below. */
+const realWrites = vi.hoisted(() => ({ run: undefined as undefined | ((...args: unknown[]) => unknown) }))
 vi.mock('../../triage/dispositions.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../triage/dispositions.js')>()
+  realWrites.run = real.writeOperations as (...args: unknown[]) => unknown
   return { ...real, writeOperations: (...args: unknown[]) => writes(...args) }
 })
 
@@ -64,12 +68,16 @@ const evidenceOf = (id: string) => {
 }
 const queries: string[] = []
 let down = false
+let heldNow = false
 const query = async (o: { query: { definitions: Array<{ kind: string; name?: { value: string } }> }; variables?: Record<string, unknown> }) => {
   const name = o.query.definitions.find((d) => d.kind === 'OperationDefinition')?.name?.value ?? '?'
   queries.push(name)
   if (down) throw new Error('platform down')
   if (name === 'TriageModelExposures') return { data: { models: [platformModel()] } }
   if (name === 'TriageExposureEvidence') return { data: { exposures: [evidenceOf(o.variables!.exposureId as string)].filter(Boolean) } }
+  // A write's own reads: the source's links, and whether it is about held data now (`heldNow`, apart from the model read).
+  if (name === 'GetExposureTechniqueLinks') return { data: { exposures: exposures[o.variables!.exposureId as string] ? [{ exploitedByConnection: { edges: [] }, exploitedByAtlasConnection: { edges: [] } }] : [] } }
+  if (name === 'TriageHeldData') return { data: { exposures: exposures[o.variables!.exposureId as string] ? [{ id: o.variables!.exposureId, heldData: heldNow }] : [] } }
   if (name === 'TriageTechniqueIds') return { data: { mitreAttackTechniques: (o.variables!.ids as string[]).filter((id) => id === 'n-t1059').map((id) => ({ id, attack_id: 'T1059' })), mitreAtlasTechniques: [] } }
   if (workspace) {
     const w = workspace
@@ -163,6 +171,7 @@ beforeEach(() => {
   exposures = Object.fromEntries(['e1', 'e2', 'e3', 'e4'].map((id) => [id, raw(id)]))
   queries.length = 0
   down = false
+  heldNow = false
   componentId = 'c-1'
   componentName = 'api'
   writes.mockReset()
@@ -219,6 +228,25 @@ describe('triage_review open', () => {
     const r = await triageReviewTool.run(openInput(dir, [{ group: 1, exposure_ids: ['e2'], proposal: { op: 'supersede', modifications: { techniques: { add: [], remove: ['n-not-on-it'] } } } }]), context)
     expect(codes(r)).toEqual(['remove_not_present'])
     expect(r.data).toMatchObject({ exposures: [{ group: 1, exposure_id: 'e2', code: 'remove_not_present' }] })
+  })
+
+  it('refuses any proposal on a finding about held data at open, with why, and holds nothing', async () => {
+    const dir = modelDir()
+    exposures.e2 = raw('e2', { heldData: true, aboutData: [{ id: 'd1', name: 'Card data' }] })
+    for (const proposal of [{ op: 'supersede', modifications: { score: 2 } }, { op: 'dispose', kind: 'FALSE_POSITIVE', reason: 'no copy is stored' }]) {
+      const r = await triageReviewTool.run(openInput(dir, [{ group: 1, exposure_ids: ['e2'], proposal }]), context)
+      expect(codes(r), proposal.op).toEqual(['target_held'])
+      expect(r.data).toMatchObject({ exposures: [{ group: 1, exposure_id: 'e2', code: 'target_held', why: heldDetail([{ name: 'Card data' }], 'api') }] })
+      expect(reviewStore.size).toBe(0)
+    }
+  })
+
+  it('opens a needs-human group of one with Dethereal\'s held note in the result, whatever the analyst wrote', async () => {
+    const dir = modelDir()
+    exposures.e2 = raw('e2', { heldData: true, aboutData: [{ id: 'd1', name: 'Card data' }] })
+    const r = await triageReviewTool.run(openInput(dir, [{ group: 1, exposure_ids: ['e1'], proposal: groups[0]!.proposal }, { group: 2, exposure_ids: ['e2'], needs_human: true }]), context)
+    expect(r.success, r.error).toBe(true)
+    expect((r.data as { held_notes?: unknown }).held_notes).toEqual([{ group: 2, note: [heldDetail([{ name: 'Card data' }], 'api')] }])
   })
 
   it.each([
@@ -633,6 +661,36 @@ describe('manage_dispositions commit', () => {
     expect(codes(r)).toEqual(['plan_stale'])
     expect((r.data as { changed: string[] }).changed).toEqual(['e1'])
     expect(writes).not.toHaveBeenCalled()
+  })
+
+  it('refuses a commit whose supersede source became a finding about held data since prepare', async () => {
+    const dir = modelDir()
+    const id = await open(dir, [{ group: 1, exposure_ids: ['e1'], proposal: { op: 'supersede', modifications: { score: 2 } } }])
+    await reply(id, 'accept-all')
+    const p = (await prepare(dir, id)).data
+    exposures.e1 = raw('e1', { heldData: true })
+    const r = await commit(dir, p.plan_id, p.lines, 'yes')
+    expect(codes(r)).toEqual(['plan_stale'])
+    expect((r.data as { changed: string[] }).changed).toEqual(['e1'])
+    expect(writes).not.toHaveBeenCalled()
+  })
+
+  it('creates no copy when the source turns about held data after the commit\'s own read, through the real writes', async () => {
+    writes.mockImplementation((...args: unknown[]) => realWrites.run!(...args))
+    const dir = modelDir()
+    const id = await open(dir, [{ group: 1, exposure_ids: ['e1'], proposal: { op: 'supersede', modifications: { score: 2 } } }])
+    await reply(id, 'accept-all')
+    const p = (await prepare(dir, id)).data
+    // The model read at commit still says not held; the write's fresh read says held.
+    heldNow = true
+    queries.length = 0
+    const r = await commit(dir, p.plan_id, p.lines, 'yes')
+    expect(r.success, r.error).toBe(true)
+    expect((r.data as { outcomes: unknown[] }).outcomes).toEqual([{
+      index: 0, exposure_id: 'e1', op: 'supersede', clone_name: 'exp e1 (custom)', status: 'failed', error_code: 'target_held',
+      error: `nothing was created: ${WHY.target_held}`,
+    }])
+    expect(queries).toEqual(['TriageModelExposures', 'GetExposureTechniqueLinks', 'TriageHeldData'])
   })
 
   it('refuses a commit whose supersede source is on another element since prepare', async () => {

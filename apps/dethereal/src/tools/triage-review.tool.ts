@@ -173,8 +173,9 @@ export class TriageReviewTool extends ClientFreeTool<Input, Record<string, unkno
   readonly name = 'triage_review'
   readonly description =
     "The operator's review of triage proposals. 'open' takes the proposals as shown (one per numbered group of " +
-    'exposures), reads the model once, and returns {review_id, mode, groups (their count), grammar}; it refuses up front ' +
-    'exposures not in the model or changed, proposals the platform would refuse, and a review too large to plan ' +
+    'exposures), reads the model once, and returns {review_id, mode, groups (their count), held_notes?, grammar}; it refuses up front ' +
+    'exposures not in the model or changed, any proposal on a finding about stored data (a person decides it, with ' +
+    'the held note open gives its group), proposals the platform would refuse, and a review too large to plan ' +
     "at once. 'reply' takes each reply exactly as the operator gave it and reads it as one command, returning " +
     "{command, decisions, closed, show?, ask?}, or refuses it and changes nothing; 'get' returns the groups as opened and " +
     'the decisions. While the review is open, open, reply, get and a refusal the operator can answer carry ask: the ' +
@@ -346,7 +347,9 @@ export class TriageReviewTool extends ClientFreeTool<Input, Record<string, unkno
     review.workspace = await workspaceAt(client, review.model_id, [...review.groups.values()].flatMap((g) => g.exposure_ids))
     const { warnings } = await recordReview(dir, review.id, freshEntry(review), () => {})
     reviewStore.put(review)
-    return { success: true, data: { review_id: review.id, mode: review.mode, groups: review.groups.size, grammar: grammarOf(review.mode), ask: reviewAsk(review.mode), review_workspace: workspaceView(review.workspace), ...(warnings.length ? { warnings } : {}) } }
+    // Dethereal's own words for each group with a finding about held data, to show with the group.
+    const heldNotes = [...review.groups].flatMap(([group, g]) => (g.held_note ? [{ group, note: g.held_note }] : []))
+    return { success: true, data: { review_id: review.id, mode: review.mode, groups: review.groups.size, ...(heldNotes.length ? { held_notes: heldNotes } : {}), grammar: grammarOf(review.mode), ask: reviewAsk(review.mode), review_workspace: workspaceView(review.workspace), ...(warnings.length ? { warnings } : {}) } }
   }
 
   private async reply(review: Review, reply: string): Promise<ToolResult<Record<string, unknown>>> {
