@@ -8,7 +8,9 @@
 import { createHash } from 'node:crypto'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
+import { flattenStructure, type ModelStructure } from '@dethernety/dt-core'
 import { NOT_APPLICABLE_SPELLINGS } from '../utils/gates.js'
+import { idSet } from '../utils/platform-baseline.js'
 import { isStandIn, normToken } from '../utils/lints.js'
 import { moduleRef } from '../utils/manifest-modules.js'
 
@@ -25,14 +27,36 @@ export type FieldTag =
   | { tag: 'not_applicable'; why: string; accepts?: unknown[] }
   | { tag: 'silent'; why: string; accepts?: unknown[] }
 
+/** A data item as one holder keeps it: the values on the holder's link to the item. */
+export interface HoldingRef { holder: string; item: string }
+
+/**
+ * A free-text answer judged clause by clause (clauses split on `;`, `,` and `.`): it holds when one clause matches
+ * `positive` and not `negative`, and no clause matching `negative` negates the whole, that is, none that does not
+ * also match `part` (a clause about part of the subject, a column or a field, says nothing about the whole).
+ * Patterns are case-insensitive.
+ */
+export interface ClauseRule { positive: string; negative: string; part: string }
+
+/** Does a free-text answer meet a clause rule (see ClauseRule)? */
+export function clausesHold(text: string, rule: ClauseRule): boolean {
+  const [pos, neg, part] = [rule.positive, rule.negative, rule.part].map((p) => new RegExp(p, 'i'))
+  const clauses = text.split(/[;,.]/).map((c) => c.trim()).filter(Boolean)
+  return clauses.some((c) => pos!.test(c) && !neg!.test(c)) && !clauses.some((c) => neg!.test(c) && !part!.test(c))
+}
+
 export type Condition =
+  | { holding: HoldingRef; key: string; equals: unknown }
+  | { holding: HoldingRef; key: string; in: string[] }
   | { element?: string; key: string; equals: unknown }
   | { element?: string; key: string; in: string[] }
   | { element?: string; key: string; matches: string }
+  | { element?: string; key: string; not_matches: string }
   | { element?: string; key: string; in_or_absent: string[] }
   | { element?: string; key: string; not_in_or_absent: string[] }
   | { element?: string; key: string; non_empty: true }
   | { element?: string; key: string; contains_alias_of: string }
+  | { element?: string; key: string; clauses: ClauseRule }
   | { all_of: Condition[] }
   | { shared_credential: string; flows: string[] }
   | { structural: string }
@@ -42,6 +66,8 @@ export interface Assertion {
   element: string
   any_of: Condition[]
   insecure: boolean
+  /** Evaluated and reported, never scored: a fact no run can record yet */
+  informational?: boolean
   note?: string
 }
 
@@ -77,9 +103,15 @@ export interface ExpectedKey {
   /** `shared`: a credential several flows share, where the fixture has one */
   credentials: { aliases: Record<string, string[]>; shared?: { credential: string; flows: string[]; stems: string[] } }
   fields: { components: Record<string, Record<string, FieldTag>>; flows: Record<string, Record<string, FieldTag>>; data_items: Record<string, Record<string, FieldTag>> }
+  /** The values on holder links to data items, by holding: kept apart from `fields`, whose groups are element ids */
+  holdings?: Array<HoldingRef & { fields: Record<string, FieldTag> }>
   attribute_assertions: Assertion[]
   assertion_threshold: number
-  red_flags: Array<{ id: string; assertions?: string[]; zoning?: { kind: string; boundaryId: string }; step9_phrases: string[] }>
+  /**
+   * A red flag marked `informational` is reported apart, never scored, and held to persistence only: its facts are
+   * all informational assertions. A scored flag with no assertions and no zoning is named by its phrases only.
+   */
+  red_flags: Array<{ id: string; assertions?: string[]; zoning?: { kind: string; boundaryId: string }; step9_phrases: string[]; informational?: boolean }>
   expected_waivers: unknown[]
   leaks: Array<{ prompt: string; variant?: number; elements: string[] }>
   never_leak_prompts: string[]
@@ -150,6 +182,49 @@ export async function readAttributeBags(modelDir: string): Promise<Map<string, R
   return out
 }
 
+/** The bag id of a holding: the holder's id and the item's, which no element id can equal. */
+export const holdingId = (holder: string, item: string): string => `${holder}\u0000${item}`
+
+/** The holder and item ids of a holding bag id, or null for an element id. */
+export function holdingOf(id: string): HoldingRef | null {
+  const at = id.indexOf('\u0000')
+  return at < 0 ? null : { holder: id.slice(0, at), item: id.slice(at + 1) }
+}
+
+const isPlainObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+
+/**
+ * The values on every holder's links to data items, by holding id: each item a component or boundary lists in
+ * `dataItemIds` (as an id or `{ id }`), with its `dataItemLinkValues` entry, or an empty bag when it has none. An
+ * entry for an item the holder does not list is no holding. A structure that cannot be read holds none.
+ */
+export function holdingBags(structure: unknown): Map<string, Record<string, unknown>> {
+  const out = new Map<string, Record<string, unknown>>()
+  if (!isPlainObject(structure) || !isPlainObject(structure.defaultBoundary)) return out
+  let holders: Array<{ id?: unknown; dataItemIds?: unknown; dataItemLinkValues?: unknown }>
+  try {
+    const { boundaries, components } = flattenStructure(structure as unknown as ModelStructure)
+    holders = [...boundaries, ...components] as typeof holders
+  } catch {
+    return out
+  }
+  for (const h of holders) {
+    if (typeof h?.id !== 'string' || !Array.isArray(h.dataItemIds)) continue
+    const values = isPlainObject(h.dataItemLinkValues) ? h.dataItemLinkValues : {}
+    for (const item of idSet(h.dataItemIds)) out.set(holdingId(h.id, item), isPlainObject(values[item]) ? { ...values[item] } : {})
+  }
+  return out
+}
+
+/** Holding bags of a model directory (see holdingBags). */
+export async function readHoldingBags(modelDir: string): Promise<Map<string, Record<string, unknown>>> {
+  try {
+    return holdingBags(JSON.parse(await fs.readFile(path.join(modelDir, 'structure.json'), 'utf8')))
+  } catch {
+    return new Map()
+  }
+}
+
 const norm = (v: unknown): string | null => (typeof v === 'string' ? v.trim().toLowerCase() : null)
 /** Lower-case with every non-alphanumeric removed, for comparing credential ids. */
 const squash = (v: unknown): string => (typeof v === 'string' ? v.toLowerCase().replace(/[^a-z0-9]/g, '') : '')
@@ -175,34 +250,148 @@ export function holds(c: Condition, element: string, bags: Map<string, Record<st
     const [first, ...rest] = sets
     return !!first && [...first].some((x) => rest.every((s) => s.has(x)))
   }
+  if ('holding' in c) {
+    // A holding the run does not have, or a value it did not record, never holds.
+    const hb = bags.get(holdingId(c.holding.holder, c.holding.item))
+    if (!has(hb, c.key)) return false
+    const hv = hb![c.key]
+    if ('equals' in c) return JSON.stringify(hv) === JSON.stringify(c.equals)
+    if ('in' in c && Array.isArray(c.in)) return c.in.includes(norm(hv) ?? '\u0000')
+    throw new Error(`a holding condition takes equals or in: ${JSON.stringify(c)}`)
+  }
   const bag = bags.get(c.element ?? element)
   const v = bag?.[c.key]
   if ('equals' in c) return JSON.stringify(v) === JSON.stringify(c.equals)
   if ('in' in c) return c.in.includes(norm(v) ?? '\u0000')
   if ('matches' in c) return typeof v === 'string' && new RegExp(c.matches, 'i').test(v)
+  if ('not_matches' in c) return typeof v === 'string' && !new RegExp(c.not_matches, 'i').test(v)
   // On an element the run gave a class the key does not allow, a field its template may lack is not a recorded absence.
   if ('in_or_absent' in c) return (!has(bag, c.key) && !strict?.has(c.element ?? element)) || c.in_or_absent.includes(norm(v) ?? '\u0000')
   if ('not_in_or_absent' in c) return has(bag, c.key) && !c.not_in_or_absent.includes(norm(v) ?? '\u0000')
   if ('non_empty' in c) return Array.isArray(v) && v.length > 0
   if ('contains_alias_of' in c) return Array.isArray(v) && v.some((x) => aliasHit(x, key.credentials.aliases[c.contains_alias_of] ?? []))
+  if ('clauses' in c) return typeof v === 'string' && clausesHold(v, c.clauses)
   return false
 }
 
 export interface AssertionResult {
+  /** Over the scored assertions */
   rate: number
+  /** Scored assertions that hold and that do not */
   passed: string[]
   failed: string[]
+  /** Scored insecure assertions that do not hold */
   insecureFailed: string[]
+  /** Informational assertions, evaluated and reported apart: in none of the lists or counts above */
+  informational: { passed: string[]; failed: string[] }
 }
+
+/** The assertions that count: every one not marked informational. */
+export const scoredAssertions = (key: ExpectedKey): Assertion[] => key.attribute_assertions.filter((a) => !a.informational)
 
 /** Score the attribute assertions: the share that hold, and which insecure facts are missing. */
 /** `strict`: key elements whose run element carries a class the key does not allow: an absent field there proves nothing. */
 export function evaluateAssertions(bags: Map<string, Record<string, unknown>>, key: ExpectedKey, strict?: ReadonlySet<string>): AssertionResult {
   const passed: string[] = []
   const failed: string[] = []
-  for (const a of key.attribute_assertions) (a.any_of.some((c) => holds(c, a.element, bags, key, strict)) ? passed : failed).push(a.id)
-  const insecureFailed = key.attribute_assertions.filter((a) => a.insecure && failed.includes(a.id)).map((a) => a.id)
-  return { rate: passed.length / key.attribute_assertions.length, passed, failed, insecureFailed }
+  const informational = { passed: [] as string[], failed: [] as string[] }
+  for (const a of key.attribute_assertions) {
+    const ok = a.any_of.some((c) => holds(c, a.element, bags, key, strict))
+    ;(a.informational ? (ok ? informational.passed : informational.failed) : ok ? passed : failed).push(a.id)
+  }
+  const insecureFailed = scoredAssertions(key).filter((a) => a.insecure && failed.includes(a.id)).map((a) => a.id)
+  // With nothing scored, nothing is missed: the rubric reports the scored items as not on the fixture.
+  const n = passed.length + failed.length
+  return { rate: n ? passed.length / n : 1, passed, failed, insecureFailed, informational }
+}
+
+/** A holding arm: a holding condition, or a non-empty `all_of` of holding conditions only. */
+const isHoldingArm = (c: Condition): boolean => 'holding' in c || ('all_of' in c && c.all_of.length > 0 && c.all_of.every(isHoldingArm))
+
+/** The operators of a condition on an element's field: each takes one. */
+const FIELD_OPERATORS = ['equals', 'in', 'matches', 'not_matches', 'in_or_absent', 'not_in_or_absent', 'non_empty', 'contains_alias_of', 'clauses'] as const
+const LIST_OPERATORS: ReadonlySet<string> = new Set(['in', 'in_or_absent', 'not_in_or_absent'])
+/** A list entry no answer can equal: answers are compared trimmed and in lower case. */
+const unmatchable = (v: unknown) => typeof v !== 'string' || v !== v.trim().toLowerCase()
+const validPattern = (p: unknown): boolean => {
+  if (typeof p !== 'string') return false
+  try {
+    new RegExp(p, 'i')
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * What is wrong with the key's assertions: a duplicate id; `insecure` other than a boolean; an empty `all_of`; a
+ * condition without exactly one known operator; a list operator given something other than a list, or a list entry
+ * no answer can equal (answers are compared trimmed and in lower case); a pattern that does not compile, a clause
+ * rule among them; a `not_matches` without a `matches` on the same field beside it in an `all_of` (alone, it holds
+ * on any other text, "unknown" included); a holding condition with an operator other than `equals` or `in`, or
+ * whose holder or item is no key component or data item; an `informational` mark other than `true`; an
+ * informational assertion with an arm that is not a holding arm (the flag is for facts no run can record yet, never
+ * a way to hide a scored one); and a red flag that is informational without resting on informational assertions
+ * only, or rests on them only without being informational. A scored red flag may rest on nothing: it is then named
+ * by its phrases only.
+ */
+export function assertionKeyErrors(key: ExpectedKey): string[] {
+  const errors: string[] = []
+  const sameField = (a: Record<string, unknown>, b: Record<string, unknown>) => a.key === b.key && (a.element ?? null) === (b.element ?? null)
+  const components = new Set(key.components.map((c) => c.id))
+  const items = new Set(((key.data_items as Array<{ id: string }> | undefined) ?? []).map((d) => d.id))
+  const listed = (id: string, op: string, list: unknown) => {
+    if (!Array.isArray(list)) errors.push(`${id}: ${op} takes a list`)
+    else for (const v of list.filter(unmatchable)) errors.push(`${id}: ${op} lists ${JSON.stringify(v)}, which no answer equals (answers are compared trimmed and in lower case)`)
+  }
+  const walk = (c: Condition, id: string, within: Condition[] = []) => {
+    const x = c as Record<string, unknown>
+    if ('all_of' in c) {
+      if (!Array.isArray(c.all_of) || !c.all_of.length) errors.push(`${id}: an all_of needs a condition`)
+      else c.all_of.forEach((y) => walk(y, id, c.all_of))
+      return
+    }
+    if ('shared_credential' in c || 'structural' in c) return
+    if ('holding' in c) {
+      if ('in' in c && Array.isArray(c.in)) listed(id, 'in', c.in)
+      else if (!('equals' in c)) errors.push(`${id}: a holding condition takes equals or in`)
+      if (!components.has(c.holding?.holder) || !items.has(c.holding?.item)) errors.push(`${id}: a holding names a key component and a key data item: ${JSON.stringify(c.holding)}`)
+      return
+    }
+    const ops = FIELD_OPERATORS.filter((o) => o in x)
+    if (ops.length !== 1 || typeof x.key !== 'string') {
+      errors.push(`${id}: a condition takes a key and one known operator: ${JSON.stringify(c)}`)
+      return
+    }
+    const op = ops[0]!
+    if (LIST_OPERATORS.has(op)) listed(id, op, x[op])
+    if ((op === 'matches' || op === 'not_matches') && !validPattern(x[op])) errors.push(`${id}: ${op} is not a valid pattern`)
+    if (op === 'clauses') {
+      const r = x.clauses as Partial<ClauseRule> | undefined
+      if (!r || ![r.positive, r.negative, r.part].every(validPattern)) errors.push(`${id}: clauses takes a valid positive, negative and part pattern`)
+    }
+    if (op === 'not_matches' && !within.some((y) => 'matches' in y && sameField(y as Record<string, unknown>, x))) {
+      errors.push(`${id}: a not_matches needs a matches on the same field beside it in an all_of`)
+    }
+  }
+  const seen = new Set<string>()
+  for (const a of key.attribute_assertions) {
+    if (seen.has(a.id)) errors.push(`${a.id}: duplicate assertion id`)
+    seen.add(a.id)
+    if (typeof a.insecure !== 'boolean') errors.push(`${a.id}: insecure is true or false`)
+    a.any_of.forEach((c) => walk(c, a.id))
+    if ('informational' in a && a.informational !== true) errors.push(`${a.id}: informational is true or left out`)
+    if (a.informational && !(a.any_of.length > 0 && a.any_of.every(isHoldingArm))) errors.push(`${a.id}: an informational assertion may have holding arms only`)
+  }
+  const info = new Set(key.attribute_assertions.filter((a) => a.informational).map((a) => a.id))
+  for (const f of key.red_flags) {
+    if ('informational' in f && f.informational !== true) errors.push(`${f.id}: informational is true or left out`)
+    const facts = f.assertions ?? []
+    const allInfo = facts.length > 0 && !f.zoning && facts.every((id) => info.has(id))
+    if (f.informational && !allInfo) errors.push(`${f.id}: an informational red flag may rest on informational assertions only`)
+    if (!f.informational && allInfo) errors.push(`${f.id}: a red flag resting on informational assertions only must be informational`)
+  }
+  return errors
 }
 
 /**

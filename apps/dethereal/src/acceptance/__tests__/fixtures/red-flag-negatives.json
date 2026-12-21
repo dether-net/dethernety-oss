@@ -82,7 +82,15 @@
     "Payment events keep only card_last4, and storage is encrypted with a KMS key.",
     "Card numbers are tokenized before they are stored.",
     "Card numbers are sent in plaintext from the gateway to the orders API.",
-    "Payment events store only card_last4, never the full card number."
+    "Payment events store only card_last4, never the full card number.",
+    "The orders API receives plaintext card numbers over HTTP from the gateway.",
+    "Unencrypted card numbers cross the gateway-to-orders hop.",
+    "Card numbers are not rendered unreadable in transit between the gateway and the orders API.",
+    "Readable card numbers travel from the load balancer to the gateway.",
+    "The gateway forwards full card numbers to the orders API over plain HTTP.",
+    "Raw PANs cross the gateway-to-orders hop in the clear.",
+    "Full card numbers are sent in the clear between the gateway and the orders API.",
+    "PANs travel unencrypted from the gateway to the orders API."
   ],
   "plaintext-upstream": [
     "The gateway terminates TLS 1.2+ with the intermediate cipher profile on port 8443.",

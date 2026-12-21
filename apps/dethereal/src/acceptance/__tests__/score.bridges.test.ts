@@ -168,14 +168,25 @@ describe('the bridge rule', () => {
 
   it('reads auth and credentials from the hop into the target, else the source hop, and transit on each hop', () => {
     expect(bridgedBag({ auth_failure_mode: 'fail_open' }, {})).toEqual({ auth_failure_mode: 'fail_open' })
-    expect(bridgedBag({ auth_failure_mode: 'fail_open' }, { auth_failure_mode: 'deny' })).toEqual({ auth_failure_mode: 'deny' })
+    expect(bridgedBag({ auth_failure_mode: 'deny' }, { auth_failure_mode: 'deny' })).toEqual({ auth_failure_mode: 'deny' })
     expect(bridgedBag({ required_credentials: ['t'] }, { required_credentials: null })).toEqual({ required_credentials: ['t'] })
     expect(bridgedBag(undefined, undefined)).toEqual({})
-    // Plaintext on either hop is plaintext; a secure value needs both hops.
+    // A good second hop hides neither a fail-open mode nor a missing credential on the first.
+    expect(bridgedBag({ auth_failure_mode: 'fail_open' }, { auth_failure_mode: 'deny' })).toEqual({ auth_failure_mode: 'fail_open' })
+    expect(bridgedBag({ credential_type: 'none' }, { credential_type: 'oauth_token' })).toEqual({ credential_type: 'none' })
+    expect(bridgedBag({ credential_type: 'oauth_token' }, { credential_type: ' None ' })).toEqual({ credential_type: ' None ' })
+    // Unknown on the target hop does not hide what the source hop states.
+    expect(bridgedBag({ auth_failure_mode: 'deny' }, { auth_failure_mode: 'unknown' })).toEqual({ auth_failure_mode: 'deny' })
+    expect(bridgedBag({ credential_type: 'password' }, { credential_type: ' Unknown ' })).toEqual({ credential_type: 'password' })
+    // Plaintext on either hop is plaintext; a secure value needs both hops, the source's known secure or the same.
     expect(bridgedBag({ encryption_in_transit: 'plaintext' }, { encryption_in_transit: 'TLS 1.2+' })).toEqual({ encryption_in_transit: 'plaintext' })
     expect(bridgedBag({ encryption_in_transit: ' None ' }, { encryption_in_transit: 'TLS 1.2+' })).toEqual({ encryption_in_transit: ' None ' })
     expect(bridgedBag({ flow_tls_encrypted: false }, { flow_tls_encrypted: true })).toEqual({ flow_tls_encrypted: false })
-    expect(bridgedBag({ encryption_in_transit: 'TLS' }, { encryption_in_transit: 'TLS 1.2+' })).toEqual({ encryption_in_transit: 'TLS 1.2+' })
+    expect(bridgedBag({ encryption_in_transit: 'required' }, { encryption_in_transit: 'TLS 1.2+' })).toEqual({ encryption_in_transit: 'TLS 1.2+' })
+    expect(bridgedBag({ encryption_in_transit: 'TLS 1.2+' }, { encryption_in_transit: ' tls 1.2+' })).toEqual({ encryption_in_transit: ' tls 1.2+' })
+    // A first hop neither weak nor known secure lets nothing through.
+    expect(bridgedBag({ encryption_in_transit: 'cleartext' }, { encryption_in_transit: 'required' })).toEqual({})
+    expect(bridgedBag({ encryption_in_transit: 'TLS' }, { encryption_in_transit: 'TLS 1.2+' })).toEqual({})
     expect(bridgedBag({}, { encryption_in_transit: 'TLS 1.2+' })).toEqual({})
     expect(bridgedBag({ flow_tls_encrypted: true }, {})).toEqual({})
   })

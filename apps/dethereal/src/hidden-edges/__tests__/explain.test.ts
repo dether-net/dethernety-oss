@@ -26,7 +26,7 @@ async function contextOf(m: any, options: { excluded?: string[] }) {
       exposure_id: id, name: e.name, type: null, category: null, score: null, attack_vector: null, created_by: e.createdBy, authored_by: null,
       disposition_kind: e.lifecycle === 'confirmed' ? 'AFFIRMED' : null, disposition_reason: null, dispositioned_by: e.lifecycle === 'confirmed' ? 'someone' : null,
       dispositioned_at: null, disposition_stale: null, lifecycle: e.lifecycle, element_id: e.elementId, element_name: e.elementId, element_kind: e.elementKind,
-      element_class: null, attack_ids: e.techniques, atlas_ids: [], unresolved_references: null, def_hash: 'h', full_reason: null,
+      element_class: null, attack_ids: e.techniques, atlas_ids: [], unresolved_references: null, def_hash: 'h', full_reason: null, held_data: false,
     } as ExposureState)
   }
   const { readKindClasses } = await load('src/classes.ts')

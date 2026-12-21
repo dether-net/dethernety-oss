@@ -126,6 +126,9 @@ export default createVuetify({
           // 'surface-light': colors.blueGrey.darken2,
           primary: '#3c403d',
           secondary: '#3c403d',
+          // Text on a filled warning: Vuetify picks white, 2.4:1 on its orange; this is 7.9:1. Its error is dark enough
+          // for white.
+          'on-warning': '#121212',
           // accent: colors.blueGrey.darken1,
           // error: colors.red.accent3,
           // 'nodecolor-1': '#a4c2f4',
@@ -163,6 +166,10 @@ export default createVuetify({
           secondary: '#2a9d8f',
           // Text on a filled secondary button or sheet. Vuetify would pick white, 3.3:1 on this teal; this is 5.6:1.
           'on-secondary': '#121212',
+          // Text on a filled error or warning button, chip or alert. Vuetify picks white: 3.6:1 on the error, 2.4:1 on
+          // the warning; this is 5.2:1 and 7.9:1.
+          'on-error': '#121212',
+          'on-warning': '#121212',
           tertiary: '#e9c46a',
           quaternary: '#f4a261',
           quinary: '#e76f51',

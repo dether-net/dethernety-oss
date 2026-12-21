@@ -29,6 +29,8 @@ function assertionElements(a: unknown): string[] {
     else if (v && typeof v === 'object') {
       for (const [k, x] of Object.entries(v)) {
         if (k === 'element' && typeof x === 'string') out.push(x)
+        // A holding names its holder and its item.
+        else if (k === 'holding' && x && typeof x === 'object') out.push(...[(x as { holder?: unknown }).holder, (x as { item?: unknown }).item].filter((s): s is string => typeof s === 'string'))
         // A shared credential names its flows.
         else if (k === 'flows' && Array.isArray(x) && x.every((f) => typeof f === 'string')) out.push(...(x as string[]))
         else walk(x)

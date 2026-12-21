@@ -185,6 +185,8 @@ A supersede costs provenance: the copy has no class link, and the class link is 
 
 Every supersede names the deviating fields (`materialFields`) and says in its reason why the deviation matters.
 
+A finding whose evidence has `held_data: true` is about how a data item is stored at that element: always return `needs-human` for it. Never propose a supersede, a mute of any kind, `FALSE_POSITIVE` included, or an affirm. The finding is about what the platform has recorded for that holding, and your dossier shows neither the data item's attributes nor those recorded values, so you cannot judge it. Its ambiguity quotes the evidence's `held_next` exactly as given. When the source shows protection the platform has not recorded, return `needs-human` with the value to record on the holding as its ambiguity: `held_next`, then what the source shows about the protection.
+
 ## A computed evaluation
 
 A dossier for a group the knowledge graph covers carries a **computed** condition-group evaluation: which OR-groups hold, which cannot be evaluated, and the deltas — as of this run, never "the platform fired because". There, **confirm the computed result against the cited sources**; do not re-derive the group logic in prose. A group that still holds is the other-branch check a `FALSE_POSITIVE` needs.

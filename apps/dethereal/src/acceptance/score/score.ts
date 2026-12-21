@@ -11,12 +11,12 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseAnswerSheet } from '../answer-sheet.js'
-import { evaluateAssertions, type ExpectedKey } from '../key.js'
+import { assertionKeyErrors, evaluateAssertions, holdingId, holdingOf, type ExpectedKey } from '../key.js'
 import type { PlatformExport } from '../platform-export.js'
 import { isCleanRun, treeHash } from '../snapshot.js'
 import { isModelFile, parseRun, type TextChange } from '../transcripts/index.js'
 import type { TranscriptEvent } from '../transcripts/types.js'
-import { keyedBagVariants, readBags } from './bags.js'
+import { keyedBagVariants, readBags, readHoldings } from './bags.js'
 import { elementChanges, type ElementChange } from './element-changes.js'
 import { changedFiles, h3 } from './h3.js'
 import { displayNames, h4 } from './h4.js'
@@ -278,6 +278,8 @@ export async function scoreRun(runDir: string, options: ScoreOptions): Promise<S
   const keyDir = path.join(fixtureDir, 'key')
   if (!fs.existsSync(path.join(keyDir, 'expected.json'))) return invalid([{ code: 'unknown_fixture', detail: `no key for fixture ${run.record.fixture}` }], base)
   const key = JSON.parse(fs.readFileSync(path.join(keyDir, 'expected.json'), 'utf8')) as ExpectedKey
+  const keyErrors = assertionKeyErrors(key)
+  if (keyErrors.length) throw new Error(`the key of fixture ${run.record.fixture} is malformed: ${keyErrors.join('; ')}`)
   if ((quick || baseline) && !key.quick) return invalid([{ code: 'no_quick_key', detail: `the key of fixture ${run.record.fixture} has no quick block: a ${run.record.run_mode} run cannot be scored on it` }], base)
   const sheet = parseAnswerSheet(fs.readFileSync(path.join(keyDir, 'answer-sheet.yaml'), 'utf8'))
   await checkPinnedModule(path.join(keyDir, 'model'), options.moduleDataDir, key)
@@ -329,6 +331,7 @@ export async function scoreRun(runDir: string, options: ScoreOptions): Promise<S
   // A baseline's questions carry no tags: what it showed is read from the operator's log.
   const shown = baseline ? shownFromLog(parsed.events, walkRun.replies, replies.pairs, sheet) : shownPrompts(parsed.events, registry)
   const bags = readBags(modelDir)
+  const holdings = readHoldings(modelDir)
   // Load balancers drawn on a key flow: the scored items read each bridge as the key flow, the hard gates' injection check reads both hops.
   const bridges = findBridges(runModel, matching, key)
   const scored = withBridges(runModel, matching, bags, bridges)
@@ -372,7 +375,7 @@ export async function scoreRun(runDir: string, options: ScoreOptions): Promise<S
     ...(compacted ? [postCompaction(parsed.events, shown)] : []),
   ]
   const rubricInput = {
-    key, run: scored.run, matching: scored.matching, bags: scored.bags, modelDir, modelRel, events: parsed.events, changes, shown, replies: walkRun.replies, pairs: replies.pairs,
+    key, run: scored.run, matching: scored.matching, bags: scored.bags, holdings, modelDir, modelRel, events: parsed.events, changes, shown, replies: walkRun.replies, pairs: replies.pairs,
     zoning: mg.zoning ?? [], runExport, keyExport, written, bridges,
   }
   // A quick run's scoped items are read on the priority subset; the full key's reading stays beside them.
@@ -420,7 +423,7 @@ export async function scoreRun(runDir: string, options: ScoreOptions): Promise<S
       decoys: matching.decoys.map((d) => d.runId), unmatched: scored.matching.unmatched.map((u) => u.runId),
       classFiltered: matching.classFiltered.map((f) => ({
         runId: f.runId, keyId: f.keyId, ...(f.classId ? { classId: f.classId } : {}), sole: f.sole,
-        ...(f.sole ? { assertionsIfKept: assertionsIfKept(f, bags, matching, key) } : {}),
+        ...(f.sole ? { assertionsIfKept: assertionsIfKept(f, bags, matching, key, holdings) } : {}),
       })),
       ...(matching.classKept.length ? { classKept: matching.classKept } : {}),
     },
@@ -477,11 +480,21 @@ function logged(events: TranscriptEvent[], from: number, to: number): Logged {
  * The attribute assertions on a key element that a dropped sole match would have met or missed, had it
  * been kept: so a hand review can see whether dropping it cost the run twice (class and attributes).
  */
-function assertionsIfKept(f: { runId: string; keyId: string }, bags: Map<string, Record<string, unknown>>, matching: Matching, key: ExpectedKey): { passed: string[]; failed: string[] } {
-  const base = keyedBagVariants(bags, matching, key).variants[0] ?? new Map()
-  const r = evaluateAssertions(new Map([...base, [f.keyId, bags.get(f.runId) ?? {}]]), key)
-  const ids = new Set(key.attribute_assertions.filter((a) => a.element === f.keyId || JSON.stringify(a.any_of).includes(`"element":${JSON.stringify(f.keyId)}`)).map((a) => a.id))
-  return { passed: r.passed.filter((id) => ids.has(id)), failed: r.failed.filter((id) => ids.has(id)) }
+export function assertionsIfKept(f: { runId: string; keyId: string }, bags: Map<string, Record<string, unknown>>, matching: Matching, key: ExpectedKey, holdings: Map<string, Record<string, unknown>> = new Map()): { passed: string[]; failed: string[] } {
+  const base = keyedBagVariants(bags, matching, key, holdings).variants[0] ?? new Map()
+  // The dropped match's own holdings, under the key component it named.
+  const own = [...holdings].flatMap(([id, bag]) => {
+    const h = holdingOf(id)
+    const item = h && h.holder === f.runId ? matching.dataItems.get(h.item) : undefined
+    return item ? [[holdingId(f.keyId, item), bag] as [string, Record<string, unknown>]] : []
+  })
+  const r = evaluateAssertions(new Map([...base, [f.keyId, bags.get(f.runId) ?? {}], ...own]), key)
+  const names = (field: string) => `"${field}":${JSON.stringify(f.keyId)}`
+  const ids = new Set(key.attribute_assertions.filter((a) => a.element === f.keyId || ['element', 'holder', 'item'].some((x) => JSON.stringify(a.any_of).includes(names(x)))).map((a) => a.id))
+  // Informational assertions are listed with the rest: the list is for a hand review, not a score.
+  const passed = [...r.passed, ...r.informational.passed]
+  const failed = [...r.failed, ...r.informational.failed]
+  return { passed: passed.filter((id) => ids.has(id)), failed: failed.filter((id) => ids.has(id)) }
 }
 
 /** A platform export, or null when the run has none (or it is not one). */

@@ -29,7 +29,6 @@
     "signing_key_csprng_generated": null,
     "signing_key_high_entropy": null,
     "stored_in_js_accessible_storage": null,
-    "tls_only_transport": false,
     "transmitted_in_url_or_query": null
   },
   "modifiedAt": "2026-09-27T22:22:54.217Z"

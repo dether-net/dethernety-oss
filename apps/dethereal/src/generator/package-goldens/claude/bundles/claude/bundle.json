@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "harness": "claude",
   "version": "<VERSION>",
-  "generatedFrom": "52db1ea71a40846d10b5deed81b72a213702f5dc9fec95fd10b4b9bea5743cf0",
-  "contentHash": "e77e8b92584789723054098faa0d4b83be26bb8604188eca7f1be3ff3169170c",
+  "generatedFrom": "00485c907f5a5a4d0d08f6d3f23715d06af9049fbe20d7065362573ca1231c11",
+  "contentHash": "2ccf688735561f22aa4beeccc270456c30f2f28ccd8ec9d14dba494137901517",
   "files": [
     {
       "path": ".claude-plugin/plugin.json",
@@ -47,7 +47,7 @@
     },
     {
       "path": "bundles/claude/agents/triage-analyst.md",
-      "sha256": "e9c3349e70649e5f5b9c714687a2defb9381c12dfd0a4eab761928980beacf85"
+      "sha256": "f8d5d6e0867066bb1e3b68951497f24492ba45835ec43b9d63109029f22846a0"
     },
     {
       "path": "bundles/claude/hooks/hooks.json",
@@ -375,11 +375,11 @@
     },
     {
       "path": "bundles/claude/skills/triage/triage-evidence.md",
-      "sha256": "12a7a044a0bc9ccc4593653e995fec7a22733603a99a1f06822573c02c637d4f"
+      "sha256": "d1a836bf9476eff4753c104217dcdeb0c3d5422765ccd1b7f00c8791b088d538"
     },
     {
       "path": "bundles/claude/skills/triage/triage-review.md",
-      "sha256": "b0ff2dfd6effd9a7c3695abe26ff67d885db1e3fc04c118354dcafa2fcb2e1ad"
+      "sha256": "3ac1dd56ed816efd2b1ed4e11b53e5f01ac5632513540666557ab9e9dbd238d5"
     },
     {
       "path": "bundles/claude/skills/triage/triage-stale.md",

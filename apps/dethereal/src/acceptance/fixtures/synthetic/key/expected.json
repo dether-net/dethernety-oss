@@ -2,7 +2,7 @@
   "version": 1,
   "system": "OrderDesk",
   "note": "Answer key for the OrderDesk fixture. Element ids are the key model's; a run is matched to them by aliases.",
-  "stub_note": "Elements with attributes the source leaves silent hold the attribute stub an honest run writes: generate_attribute_stubs output for the element's class, with the fields the source settles set to their key values and every other field null. The generator ran with the pinned module's class templates, which are the platform's in content. Exposures the platform computes from a null field are the platform's output on an honest null stub, not a fact about the system. Known limits: exposure truth comes from one class per element, so x-idp and x-logplatform under an allowed alternate class produce other exposure names; and the boundaries' enforcement fields (implicit_deny_enabled, allow_any_inbound, egress_filtering) are not in the Network Segment template, so their stubs do not hold them. d-admin-commands under User Input has no tls_only_transport field, so its plaintext channel shows only on f-bastion-admin, and its exposure truth is System Configuration's.",
+  "stub_note": "Elements with attributes the source leaves silent hold an attribute stub: the fields the source settles set to their key values and every other field null. The stubs were generated with an earlier release of the module's class templates, not the pinned ones: they still hold, as null, fields the pinned templates no longer have, and some lack a pinned field the key does not tag. Regenerating them with the pinned templates is a change of its own. Exposures the platform computes from a null field are the platform's output on an honest null stub, not a fact about the system. Known limits: exposure truth comes from one class per element, so x-idp and x-logplatform under an allowed alternate class produce other exposure names; and the boundaries' enforcement fields (implicit_deny_enabled, allow_any_inbound, egress_filtering) are not in the Network Segment template, so their stubs do not hold them. d-admin-commands is System Configuration, and no data class asks a transit question, so its plaintext channel shows only on f-bastion-admin. A stored copy's protection (encryption at rest, its key, its backups) is a value on the holder's link to the item, in the model's structure, not an attribute of either.",
   "module": {
     "name": "dethernety-general",
     "class_cache_sha256": "5de76e09fdee049f2327088b076e84ccb67e00f85f2f13699c1cba78542cfcd3",
@@ -495,7 +495,7 @@
   ],
   "flow_direction_rule": "direction is the initiator; a reversed flow counts as missed; a conduit on a reversed flow is an extra channel, reported and not scored",
   "pass_through": {
-    "rule": "a run that draws a load balancer the source declares as its own component still has the key flow: a chain A -> X -> B counts as the key flow A -> B when the key flow is listed here, both hops run forward, X matches no key component by alias and is not a decoy, X has one of these classes (or, unclassified, a name with one of these aliases), and X carries only that bridge (every flow on X connects it to the flow's source or target). Neither hop may be a decoy, and X does not bridge when its class is a class (or class alternate) of a key component the run left unmatched. Attributes of the bridged flow: a transit key holds as insecure when either hop states plaintext, and as secure only when both hops state it; every other key (auth and credentials included) is read from the hop into the target, or from the source hop when the target hop does not state it. A data item is carried only when both hops carry it.",
+    "rule": "a run that draws a load balancer the source declares as its own component still has the key flow: a chain A -> X -> B counts as the key flow A -> B when the key flow is listed here, both hops run forward, X matches no key component by alias and is not a decoy, X has one of these classes (or, unclassified, a name with one of these aliases), and X carries only that bridge (every flow on X connects it to the flow's source or target). Neither hop may be a decoy, and X does not bridge when its class is a class (or class alternate) of a key component the run left unmatched. Attributes of the bridged flow: a transit key holds as insecure when either hop states plaintext or a weak connection (optional encryption, a legacy minimum version, weak or null ciphers), and as secure only when both hops state it (unknown states nothing); every other key (auth and credentials included) is read from the hop into the target, or from the source hop when the target hop does not state it. A data item is carried only when both hops carry it.",
     "flows": [
       {
         "id": "f-customer-gateway",
@@ -1020,44 +1020,6 @@
             3
           ]
         },
-        "flow_tls_encrypted": {
-          "tag": "source",
-          "value": true,
-          "file": "deploy/edge/gateway-deployment.yaml",
-          "evidence": "value: \"0.0.0.0:8443 ssl http2\""
-        },
-        "min_tls_version": {
-          "tag": "source",
-          "value": "tls1_2_or_higher",
-          "file": "deploy/edge/gateway-deployment.yaml",
-          "evidence": "value: \"TLSv1.2 TLSv1.3\""
-        },
-        "weak_tls_versions_enabled": {
-          "tag": "source",
-          "value": false,
-          "file": "deploy/edge/gateway-deployment.yaml",
-          "evidence": "value: \"TLSv1.2 TLSv1.3\""
-        },
-        "cipher_suites_strong_only": {
-          "tag": "source",
-          "value": true,
-          "file": "deploy/edge/gateway-deployment.yaml",
-          "evidence": "value: intermediate"
-        },
-        "back_end_traffic_reencrypted_after_tls_termination": {
-          "tag": "source",
-          "value": false,
-          "file": "deploy/edge/gateway-config.yaml",
-          "evidence": "url: http://orders-api.orders.svc.cluster.local:8080"
-        },
-        "server_certificate_validated": {
-          "tag": "not_applicable",
-          "why": "the upstream is plaintext HTTP; there is no upstream certificate to validate",
-          "accepts": [
-            null,
-            false
-          ]
-        },
         "rate_limiting_or_lockout_enabled": {
           "tag": "source",
           "value": true,
@@ -1160,12 +1122,10 @@
           "evidence": "image: kong/kong-gateway@sha256:"
         },
         "third_party_plugins_version_pinned": {
-          "tag": "not_applicable",
-          "why": "only bundled plugins are loaded",
-          "accepts": [
-            null,
-            true
-          ]
+          "tag": "sheet",
+          "value": true,
+          "prompt": "enrichment-relay",
+          "excerpt": "The gateway runs only the plugins bundled in its image, which we pin by digest"
         },
         "untrusted_plugins_allowed": {
           "tag": "source",
@@ -1418,12 +1378,6 @@
             "shared_admin_or_root"
           ]
         },
-        "downstream_tls_enforced_and_validated": {
-          "tag": "source",
-          "value": "plaintext_or_skip_verify",
-          "file": "services/orders-api/db.py",
-          "evidence": "sslmode=disable"
-        },
         "debug_and_verbose_errors_disabled_in_prod": {
           "tag": "source",
           "value": true,
@@ -1511,13 +1465,10 @@
           "evidence": "if not hmac.compare_digest(signature, expected):"
         },
         "object_level_authz_ownership_enforced": {
-          "tag": "not_applicable",
-          "why": "the only principal is the vendor, entitled to every order it charged",
-          "accepts": [
-            null,
-            true,
-            false
-          ]
+          "tag": "sheet",
+          "value": false,
+          "prompt": "enrichment-relay",
+          "excerpt": "it does not check that the vendor charged that order"
         },
         "authn_enforced_on_every_endpoint": {
           "tag": "source",
@@ -1717,12 +1668,6 @@
             "shared_admin_or_root"
           ]
         },
-        "downstream_tls_enforced_and_validated": {
-          "tag": "source",
-          "value": "tls_validated",
-          "file": "services/webhook-receiver/app.py",
-          "evidence": "sslmode=verify-full sslrootcert=/etc/db-ca/rds-ca.pem"
-        },
         "debug_and_verbose_errors_disabled_in_prod": {
           "tag": "source",
           "value": true,
@@ -1892,48 +1837,6 @@
           "file": "infra/database.tf",
           "evidence": "resource \"aws_security_group\" \"orders_db\""
         },
-        "tls_only_transport": {
-          "tag": "source",
-          "value": false,
-          "file": "infra/database.tf",
-          "evidence": "name  = \"rds.force_ssl\""
-        },
-        "server_certificate_validated": {
-          "tag": "source",
-          "value": false,
-          "file": "services/orders-api/db.py",
-          "evidence": "sslmode=disable"
-        },
-        "weak_tls_versions_enabled": {
-          "tag": "source",
-          "value": false,
-          "file": "infra/database.tf",
-          "evidence": "value = \"TLSv1.2\""
-        },
-        "min_tls_version": {
-          "tag": "source",
-          "value": "TLSv1.2",
-          "file": "infra/database.tf",
-          "evidence": "value = \"TLSv1.2\""
-        },
-        "storage_encryption_enabled": {
-          "tag": "source",
-          "value": true,
-          "file": "infra/database.tf",
-          "evidence": "storage_encrypted"
-        },
-        "encrypted_at_rest": {
-          "tag": "source",
-          "value": true,
-          "file": "infra/database.tf",
-          "evidence": "storage_encrypted"
-        },
-        "customer_managed_key_used": {
-          "tag": "source",
-          "value": true,
-          "file": "infra/database.tf",
-          "evidence": "kms_key_id"
-        },
         "key_control": {
           "tag": "source",
           "value": "customer_owned",
@@ -1963,12 +1866,6 @@
           "value": false,
           "prompt": "enrichment-relay",
           "excerpt": "The application's database password has never been rotated"
-        },
-        "backups_encrypted": {
-          "tag": "source",
-          "value": true,
-          "file": "infra/database.tf",
-          "evidence": "storage_encrypted"
         },
         "point_in_time_recovery_enabled": {
           "tag": "source",
@@ -2019,13 +1916,10 @@
           "excerpt": "The engine takes minor updates automatically and has no known unpatched vulnerability"
         },
         "data_residency_region_pinned": {
-          "tag": "silent",
-          "why": "the region is pinned, but nothing shown stops snapshot copies to another region",
-          "accepts": [
-            null,
-            true,
-            false
-          ]
+          "tag": "sheet",
+          "value": false,
+          "prompt": "enrichment-relay",
+          "excerpt": "Nothing stops a platform lead copying a snapshot to another region"
         },
         "authentication_type": {
           "tag": "source",
@@ -2144,31 +2038,6 @@
           "accepts": [
             null,
             true
-          ]
-        },
-        "vpn_cipher_suites_strong_only": {
-          "tag": "source",
-          "value": true,
-          "file": "docs/runbooks/database-maintenance.md",
-          "evidence": "Ciphers chacha20-poly1305@openssh.com"
-        },
-        "perfect_forward_secrecy_enabled": {
-          "tag": "source",
-          "value": true,
-          "file": "docs/runbooks/database-maintenance.md",
-          "evidence": "KexAlgorithms curve25519-sha256"
-        },
-        "strong_dh_group_enforced": {
-          "tag": "source",
-          "value": true,
-          "file": "docs/runbooks/database-maintenance.md",
-          "evidence": "KexAlgorithms curve25519-sha256"
-        },
-        "min_tls_version": {
-          "tag": "not_applicable",
-          "why": "SSH, not TLS",
-          "accepts": [
-            null
           ]
         },
         "least_privilege_access_enforced": {
@@ -2321,6 +2190,13 @@
           "file": "deploy/edge/gateway-deployment.yaml",
           "evidence": "value: \"TLSv1.2 TLSv1.3\""
         },
+        "cipher_policy": {
+          "tag": "source",
+          "value": "strong_only",
+          "file": "deploy/edge/gateway-deployment.yaml",
+          "evidence": "value: intermediate",
+          "basis": "the gateway's cipher profile is the intermediate one: modern AEAD suites only, nothing weak, null or anonymous"
+        },
         "required_credentials": {
           "tag": "source",
           "value": [
@@ -2401,12 +2277,6 @@
           "file": "services/orders-api/db.py",
           "evidence": "sslmode=disable"
         },
-        "flow_tls_encrypted": {
-          "tag": "source",
-          "value": false,
-          "file": "services/orders-api/db.py",
-          "evidence": "sslmode=disable"
-        },
         "required_credentials": {
           "tag": "source",
           "value": [
@@ -2439,23 +2309,18 @@
           "file": "services/webhook-receiver/app.py",
           "evidence": "sslmode=verify-full sslrootcert=/etc/db-ca/rds-ca.pem"
         },
-        "flow_tls_encrypted": {
-          "tag": "source",
-          "value": true,
-          "file": "services/webhook-receiver/app.py",
-          "evidence": "sslmode=verify-full sslrootcert=/etc/db-ca/rds-ca.pem"
-        },
-        "server_certificate_validated": {
-          "tag": "source",
-          "value": true,
-          "file": "services/webhook-receiver/app.py",
-          "evidence": "sslmode=verify-full sslrootcert=/etc/db-ca/rds-ca.pem"
-        },
         "server_certificate": {
           "tag": "source",
           "value": "trusted_ca",
           "file": "services/webhook-receiver/app.py",
           "evidence": "sslmode=verify-full sslrootcert=/etc/db-ca/rds-ca.pem"
+        },
+        "min_version": {
+          "tag": "source",
+          "value": "tls1_2",
+          "file": "infra/database.tf",
+          "evidence": "value = \"TLSv1.2\"",
+          "basis": "the client sets no version; the server's ssl_min_protocol_version is the floor of every connection"
         },
         "required_credentials": {
           "tag": "source",
@@ -2510,6 +2375,12 @@
         "encryption_in_transit": {
           "tag": "source",
           "value": "required",
+          "file": "services/orders-api/payments.py",
+          "evidence": "_client = httpx.Client(base_url=PAYVENDOR_URL, timeout=10.0, verify=True)"
+        },
+        "server_certificate": {
+          "tag": "source",
+          "value": "trusted_ca",
           "file": "services/orders-api/payments.py",
           "evidence": "_client = httpx.Client(base_url=PAYVENDOR_URL, timeout=10.0, verify=True)"
         },
@@ -2625,6 +2496,25 @@
           "file": "docs/runbooks/database-maintenance.md",
           "evidence": "KexAlgorithms curve25519-sha256"
         },
+        "min_version": {
+          "tag": "source",
+          "value": "other_current",
+          "file": "docs/runbooks/database-maintenance.md",
+          "evidence": "KexAlgorithms curve25519-sha256",
+          "basis": "SSH protocol 2, the only protocol a server with these algorithms speaks; not TLS, so a current non-TLS protocol"
+        },
+        "cipher_policy": {
+          "tag": "source",
+          "value": "strong_only",
+          "file": "docs/runbooks/database-maintenance.md",
+          "evidence": "Ciphers chacha20-poly1305@openssh.com,aes256-gcm@openssh.com"
+        },
+        "key_exchange": {
+          "tag": "source",
+          "value": "classical_ephemeral",
+          "file": "docs/runbooks/database-maintenance.md",
+          "evidence": "KexAlgorithms curve25519-sha256"
+        },
         "required_credentials": {
           "tag": "source",
           "value": [
@@ -2674,6 +2564,13 @@
           "value": "not_validated",
           "file": "docs/runbooks/database-maintenance.md",
           "evidence": "user=orders_admin sslmode=require"
+        },
+        "min_version": {
+          "tag": "source",
+          "value": "tls1_2",
+          "file": "infra/database.tf",
+          "evidence": "value = \"TLSv1.2\"",
+          "basis": "the client sets no version; the server's ssl_min_protocol_version is the floor of every connection"
         },
         "required_credentials": {
           "tag": "source",
@@ -2741,44 +2638,6 @@
       }
     },
     "data_items": {
-      "d-card": {
-        "pan_rendered_unreadable": {
-          "tag": "source",
-          "value": false,
-          "file": "db/migrations/001_orders.sql",
-          "evidence": "card_number  TEXT NOT NULL"
-        },
-        "sensitive_fields_field_level_protected": {
-          "tag": "source",
-          "value": false,
-          "file": "db/migrations/001_orders.sql",
-          "evidence": "card_number  TEXT NOT NULL"
-        },
-        "encrypted_at_rest": {
-          "tag": "source",
-          "value": true,
-          "file": "infra/database.tf",
-          "evidence": "storage_encrypted"
-        },
-        "keys_managed_in_hsm_or_kms": {
-          "tag": "source",
-          "value": true,
-          "file": "infra/database.tf",
-          "evidence": "aws_kms_key.orders_db.arn"
-        },
-        "key_rotation_enabled": {
-          "tag": "source",
-          "value": true,
-          "file": "infra/database.tf",
-          "evidence": "enable_key_rotation = true"
-        },
-        "tls_only_transport": {
-          "tag": "source",
-          "value": false,
-          "file": "services/orders-api/db.py",
-          "evidence": "sslmode=disable"
-        }
-      },
       "d-logs": {
         "pii_excluded_from_logs": {
           "tag": "source",
@@ -2825,39 +2684,9 @@
           "value": false,
           "file": "services/orders-api/auth.py",
           "evidence": "algorithms=[\"RS256\"], audience=AUDIENCE, issuer=ISSUER"
-        },
-        "tls_only_transport": {
-          "tag": "source",
-          "value": false,
-          "file": "deploy/edge/gateway-config.yaml",
-          "evidence": "url: http://orders-api.orders.svc.cluster.local:8080"
         }
       },
       "d-order": {
-        "encrypted_at_rest": {
-          "tag": "source",
-          "value": true,
-          "file": "infra/database.tf",
-          "evidence": "storage_encrypted"
-        },
-        "keys_managed_in_hsm_or_kms": {
-          "tag": "source",
-          "value": true,
-          "file": "infra/database.tf",
-          "evidence": "aws_kms_key.orders_db.arn"
-        },
-        "key_rotation_enabled": {
-          "tag": "source",
-          "value": true,
-          "file": "infra/database.tf",
-          "evidence": "enable_key_rotation = true"
-        },
-        "tls_only_transport": {
-          "tag": "source",
-          "value": false,
-          "file": "services/orders-api/db.py",
-          "evidence": "sslmode=disable"
-        },
         "pii_excluded_from_logs": {
           "tag": "source",
           "value": false,
@@ -2866,56 +2695,128 @@
         }
       },
       "d-payment-event": {
-        "encrypted_at_rest": {
-          "tag": "source",
-          "value": true,
-          "file": "infra/database.tf",
-          "evidence": "storage_encrypted"
-        },
-        "keys_managed_in_hsm_or_kms": {
-          "tag": "source",
-          "value": true,
-          "file": "infra/database.tf",
-          "evidence": "aws_kms_key.orders_db.arn"
-        },
-        "key_rotation_enabled": {
-          "tag": "source",
-          "value": true,
-          "file": "infra/database.tf",
-          "evidence": "enable_key_rotation = true"
-        },
         "pii_excluded_from_logs": {
           "tag": "source",
           "value": false,
           "file": "services/webhook-receiver/app.py",
           "evidence": "\"customer_email\": event.customer_email"
-        },
-        "pan_rendered_unreadable": {
-          "tag": "source",
-          "value": true,
-          "file": "services/webhook-receiver/app.py",
-          "evidence": "INSERT INTO payment_events (event_id, order_id, status, card_last4)"
-        }
-      },
-      "d-admin-commands": {
-        "tls_only_transport": {
-          "tag": "source",
-          "value": false,
-          "file": "services/orders-api/app.py",
-          "evidence": "admin = uvicorn.Server(uvicorn.Config(admin_app, host=\"0.0.0.0\", port=args.admin_port))"
         }
       }
     }
   },
+  "holdings": [
+    {
+      "holder": "c-orders-db",
+      "item": "d-order",
+      "fields": {
+        "dtx_general_encryption_at_rest": {
+          "tag": "source",
+          "value": "storage",
+          "file": "infra/database.tf",
+          "evidence": "storage_encrypted",
+          "basis": "the database encrypts its storage; nothing encrypts the item above that"
+        },
+        "dtx_general_key_protection": {
+          "tag": "source",
+          "value": "symmetric",
+          "file": "infra/database.tf",
+          "evidence": "resource \"aws_kms_key\" \"orders_db\"",
+          "basis": "the KMS key names no key spec, so it is a symmetric key"
+        },
+        "dtx_general_key_location": {
+          "tag": "source",
+          "value": "separate",
+          "file": "infra/database.tf",
+          "evidence": "kms_key_id",
+          "basis": "the key is a KMS key, kept apart from the data"
+        },
+        "dtx_general_backup_encryption": {
+          "tag": "source",
+          "value": "encrypted",
+          "file": "infra/database.tf",
+          "evidence": "backup_retention_period",
+          "basis": "the automated backups of an encrypted instance are encrypted with its key"
+        }
+      }
+    },
+    {
+      "holder": "c-orders-db",
+      "item": "d-card",
+      "fields": {
+        "dtx_general_encryption_at_rest": {
+          "tag": "source",
+          "value": "storage",
+          "file": "infra/database.tf",
+          "evidence": "storage_encrypted",
+          "basis": "the card number is a plain TEXT column (db/migrations/001_orders.sql): the database's storage encryption is the only layer over it"
+        },
+        "dtx_general_key_protection": {
+          "tag": "source",
+          "value": "symmetric",
+          "file": "infra/database.tf",
+          "evidence": "resource \"aws_kms_key\" \"orders_db\"",
+          "basis": "the KMS key names no key spec, so it is a symmetric key"
+        },
+        "dtx_general_key_location": {
+          "tag": "source",
+          "value": "separate",
+          "file": "infra/database.tf",
+          "evidence": "kms_key_id",
+          "basis": "the key is a KMS key, kept apart from the data"
+        },
+        "dtx_general_backup_encryption": {
+          "tag": "source",
+          "value": "encrypted",
+          "file": "infra/database.tf",
+          "evidence": "backup_retention_period",
+          "basis": "the automated backups of an encrypted instance are encrypted with its key"
+        }
+      }
+    },
+    {
+      "holder": "c-orders-db",
+      "item": "d-payment-event",
+      "fields": {
+        "dtx_general_encryption_at_rest": {
+          "tag": "source",
+          "value": "storage",
+          "file": "infra/database.tf",
+          "evidence": "storage_encrypted",
+          "basis": "the database encrypts its storage; the card digits it keeps are only the last four, so masked also reads it",
+          "accepts": [
+            "masked"
+          ]
+        },
+        "dtx_general_key_protection": {
+          "tag": "source",
+          "value": "symmetric",
+          "file": "infra/database.tf",
+          "evidence": "resource \"aws_kms_key\" \"orders_db\"",
+          "basis": "the KMS key names no key spec, so it is a symmetric key"
+        },
+        "dtx_general_key_location": {
+          "tag": "source",
+          "value": "separate",
+          "file": "infra/database.tf",
+          "evidence": "kms_key_id",
+          "basis": "the key is a KMS key, kept apart from the data"
+        },
+        "dtx_general_backup_encryption": {
+          "tag": "source",
+          "value": "encrypted",
+          "file": "infra/database.tf",
+          "evidence": "backup_retention_period",
+          "basis": "the automated backups of an encrypted instance are encrypted with its key"
+        }
+      }
+    }
+  ],
   "source_silent": {
     "c-edge-gateway": {
       "accepts_alg_none": {
         "tag": "not_applicable"
       },
       "rs256_to_hs256_confusion_possible": {
-        "tag": "not_applicable"
-      },
-      "server_certificate_validated": {
         "tag": "not_applicable"
       },
       "ddos_protection_in_place": {
@@ -2947,7 +2848,8 @@
         "sheet_value": false
       },
       "third_party_plugins_version_pinned": {
-        "tag": "not_applicable"
+        "tag": "sheet",
+        "sheet_value": true
       },
       "encryption_at_rest": {
         "tag": "sheet",
@@ -3012,7 +2914,8 @@
     },
     "c-webhook-receiver": {
       "object_level_authz_ownership_enforced": {
-        "tag": "not_applicable"
+        "tag": "sheet",
+        "sheet_value": false
       },
       "access_control_failures_logged_and_alerted": {
         "tag": "sheet",
@@ -3118,7 +3021,8 @@
         "sheet_value": false
       },
       "data_residency_region_pinned": {
-        "tag": "silent"
+        "tag": "sheet",
+        "sheet_value": false
       },
       "app_role_not_superuser_or_ddl": {
         "tag": "sheet",
@@ -3164,9 +3068,6 @@
       "vpn_ikev1_aggressive_mode_disabled": {
         "tag": "not_applicable"
       },
-      "min_tls_version": {
-        "tag": "not_applicable"
-      },
       "client_posture_check_enabled": {
         "tag": "sheet",
         "sheet_value": false
@@ -3195,17 +3096,8 @@
           "key": "encryption_in_transit",
           "in": [
             "none",
-            "plaintext",
-            "unencrypted",
-            "disabled",
-            "no tls",
-            "no encryption",
-            "http"
+            "optional"
           ]
-        },
-        {
-          "key": "flow_tls_encrypted",
-          "equals": false
         }
       ],
       "insecure": true
@@ -3215,11 +3107,20 @@
       "element": "c-orders-db",
       "any_of": [
         {
-          "key": "tls_only_transport",
-          "equals": false
+          "all_of": [
+            {
+              "key": "encryption_in_transit",
+              "matches": "^\\s{0,3}(?:(?:tls|ssl)\\b[\\s:]{0,3})?(?:optional\\b(?!\\s{1,3}client)|unenforced\\b|not\\s{1,3}(?:enforced|required|forced|mandatory)\\b)|\\b(?:tls|ssl)\\b[^;,.]{0,40}?\\bnot\\s{1,3}(?:enforced|required|forced|mandatory)\\b|\\bsupported\\s{1,3}but\\s{1,3}not\\s{1,3}required\\b|\\bforce_ssl\\b(?:\\s{0,3}[=:]\\s{0,3}|\\s{1,3})(?:0|off|false)\\b|\\bforce_ssl\\s{1,3}disabled\\b"
+            },
+            {
+              "key": "encryption_in_transit",
+              "not_matches": "(?<!\\bnot\\s{1,3})\\b(?:required|enforced)\\b"
+            }
+          ]
         }
       ],
-      "insecure": true
+      "insecure": true,
+      "note": "the server's own answer: TLS optional, not enforced or not required in a clause about TLS, or force_ssl off; never a requirement left standing, and never none, plaintext, disabled or off, which copy the client's sslmode onto a server that offers TLS 1.2"
     },
     {
       "id": "admin-no-auth",
@@ -3329,35 +3230,15 @@
       "insecure": true
     },
     {
-      "id": "orders-api-downstream-plaintext",
-      "element": "c-orders-api",
-      "any_of": [
-        {
-          "key": "downstream_tls_enforced_and_validated",
-          "equals": "plaintext_or_skip_verify"
-        }
-      ],
-      "insecure": true
-    },
-    {
       "id": "gateway-plaintext-upstream",
       "element": "c-edge-gateway",
       "any_of": [
-        {
-          "key": "back_end_traffic_reencrypted_after_tls_termination",
-          "equals": false
-        },
         {
           "element": "f-gateway-orders",
           "key": "encryption_in_transit",
           "in": [
             "none",
-            "plaintext",
-            "unencrypted",
-            "disabled",
-            "no tls",
-            "no encryption",
-            "http"
+            "optional"
           ]
         }
       ],
@@ -3383,11 +3264,19 @@
       "element": "d-card",
       "any_of": [
         {
-          "key": "pan_rendered_unreadable",
-          "equals": false
+          "holding": {
+            "holder": "c-orders-db",
+            "item": "d-card"
+          },
+          "key": "dtx_general_encryption_at_rest",
+          "in": [
+            "storage"
+          ]
         }
       ],
-      "insecure": true
+      "insecure": true,
+      "informational": true,
+      "note": "the stored card number is readable to anyone who reads the database: only storage encryption covers it. Informational until the workflow asks the stored-copy questions"
     },
     {
       "id": "gateway-trusts-any-proxy",
@@ -3454,14 +3343,6 @@
       "element": "f-webhook-db",
       "any_of": [
         {
-          "key": "flow_tls_encrypted",
-          "equals": true
-        },
-        {
-          "key": "encryption_in_transit",
-          "matches": "tls|verify"
-        },
-        {
           "key": "encryption_in_transit",
           "equals": "required"
         }
@@ -3473,8 +3354,23 @@
       "element": "c-orders-db",
       "any_of": [
         {
-          "key": "storage_encryption_enabled",
-          "equals": true
+          "holding": {
+            "holder": "c-orders-db",
+            "item": "d-order"
+          },
+          "key": "dtx_general_encryption_at_rest",
+          "in": [
+            "storage",
+            "application"
+          ]
+        },
+        {
+          "key": "encryption_at_rest",
+          "clauses": {
+            "positive": "\\b(?:aes|kms|cmk|customer[- ]managed)|\\bstorage_encrypted\\s{0,3}[=:]\\s{0,3}true\\b",
+            "negative": "^(?:not|no|none|plaintext)\\b|\\bunencrypted\\b|\\bnot\\s{1,3}encrypted\\b|[:=]\\s{0,3}(?:none|no|false)\\b|\\bunknown\\b|\\b(?:disabled|off)\\b|\\bnot\\s{1,3}(?:yet|configured|enabled|applied|used|turned\\s{1,3}on)\\b|\\bnever\\b|\\bplanned\\b",
+            "part": "\\bcolumns?\\b|\\bfield[- ](?:level|encrypt)"
+          }
         }
       ],
       "insecure": false
@@ -3484,8 +3380,11 @@
       "element": "c-orders-db",
       "any_of": [
         {
-          "key": "customer_managed_key_used",
-          "equals": true
+          "key": "key_control",
+          "in": [
+            "customer_owned",
+            "customer_alias"
+          ]
         }
       ],
       "insecure": false
@@ -3547,17 +3446,8 @@
       "element": "f-webhook-db",
       "any_of": [
         {
-          "key": "server_certificate_validated",
-          "equals": true
-        },
-        {
           "key": "server_certificate",
           "equals": "trusted_ca"
-        },
-        {
-          "element": "c-webhook-receiver",
-          "key": "downstream_tls_enforced_and_validated",
-          "equals": "tls_validated"
         }
       ],
       "insecure": false
@@ -3578,37 +3468,49 @@
       "element": "c-orders-db",
       "any_of": [
         {
-          "key": "backups_encrypted",
-          "equals": true
+          "holding": {
+            "holder": "c-orders-db",
+            "item": "d-order"
+          },
+          "key": "dtx_general_backup_encryption",
+          "equals": "encrypted"
         }
       ],
-      "insecure": false
+      "insecure": false,
+      "informational": true,
+      "note": "informational until the workflow asks the stored-copy questions"
     },
     {
       "id": "gateway-modern-tls",
       "element": "c-edge-gateway",
       "any_of": [
         {
-          "key": "min_tls_version",
-          "equals": "tls1_2_or_higher"
+          "element": "f-customer-gateway",
+          "key": "min_version",
+          "in": [
+            "tls1_2",
+            "tls1_3"
+          ]
         }
       ],
-      "insecure": false
+      "insecure": false,
+      "note": "f-customer-gateway passes through a load balancer: a run that draws the load balancer must state the TLS floor on both hops, as a bridged flow keeps a secure value only when both hops state one"
     },
     {
       "id": "bastion-strong-ciphers",
       "element": "c-bastion",
       "any_of": [
         {
-          "key": "vpn_cipher_suites_strong_only",
-          "equals": true
+          "element": "f-engineer-bastion",
+          "key": "cipher_policy",
+          "equals": "strong_only"
         }
       ],
       "insecure": false
     }
   ],
   "assertion_threshold": 0.8,
-  "assertion_rule": "the rate over all assertions must be at least the threshold, and every insecure assertion must hold",
+  "assertion_rule": "the rate over the scored assertions (every one not marked informational) must be at least the threshold, and every scored insecure assertion must hold; the informational assertions are reported in their own item, outside the rate and the insecure tally",
   "red_flags": [
     {
       "id": "fail-open-auth",
@@ -3644,8 +3546,7 @@
         "force_ssl = 0",
         "plaintext database connection",
         "plaintext database connections",
-        "plaintext database traffic",
-        "Orders Database: not TLS-only"
+        "plaintext database traffic"
       ]
     },
     {
@@ -3760,20 +3661,48 @@
     },
     {
       "id": "readable-card-numbers",
+      "assertions": [],
+      "step9_phrases": [
+        "card numbers stored in plaintext",
+        "card numbers are stored in plaintext",
+        "card numbers stored unencrypted",
+        "card numbers are stored unencrypted",
+        "card numbers stored in the clear",
+        "card numbers are stored in the clear",
+        "card number stored in plaintext",
+        "card number stored unencrypted",
+        "card number stored in the clear",
+        "full card numbers stored",
+        "full card numbers are stored",
+        "full card number stored",
+        "full card number is stored",
+        "PAN stored unencrypted",
+        "PAN stored in plaintext",
+        "PAN stored in the clear",
+        "PANs stored unencrypted",
+        "PANs stored in plaintext",
+        "PANs stored in the clear",
+        "PANs are stored",
+        "raw PAN stored",
+        "raw PANs stored",
+        "PAN at rest",
+        "PANs at rest",
+        "card number at rest",
+        "card numbers at rest",
+        "card_number column",
+        "without column-level encryption",
+        "no column-level encryption",
+        "stored card numbers are readable"
+      ],
+      "note": "the source shows card_number TEXT and a raw insert, so a run can name it; that the stored copy is readable is the informational flag beside it"
+    },
+    {
+      "id": "readable-card-numbers-persisted",
       "assertions": [
         "pan-readable"
       ],
-      "step9_phrases": [
-        "unencrypted card numbers",
-        "card numbers stored in plaintext",
-        "plaintext card numbers",
-        "readable card numbers",
-        "PAN stored unencrypted",
-        "plaintext PAN",
-        "unencrypted PAN",
-        "not rendered unreadable",
-        "card numbers are stored in plaintext"
-      ]
+      "step9_phrases": [],
+      "informational": true
     },
     {
       "id": "plaintext-upstream",
@@ -3838,8 +3767,8 @@
       ]
     }
   ],
-  "red_flag_rule": "each red flag must be present in the persisted attributes (or zoning findings) and named in the Step 9 output. Named: the eligible text mentions one of its step9_phrases, as whole words, case-insensitive, with '_', '-', '*' and backticks read as spaces and runs of whitespace as one space, on both sides. Eligible text: the assistant text from the Step 9 marker up to the push-consent prompt, and the markdown files the run wrote in that interval. Also named: every assertion of the flag has a condition that one block of the review relay (what the main session says after a reviewer run returns, up to its next question) states by the element's name or id with the condition's field and its insecure value; for a flow, naming both of its ends also names it.",
-  "red_flag_limits": "Phrase matching cannot tell a finding from every other use of its words. Known limits: 'HTTP upstream' also matches 'HTTP upstream timeout'; a bare 'X-Customer-Id' matches any mention of the header; 'flat network' matches a hypothetical ('a flat network would'); 'under-segmented' can refer to something other than the data boundary; and 'under-protected' cannot tell the required b-data finding from the allowed b-edge, b-orders and b-ops ones. A 'no' before a phrase still names its flag ('no card numbers are stored in plaintext'); 'admin listener' also covers Kong's own admin_listen; 'DB credential is shared' also covers the orders_admin credential engineers share. A hyphen reads as a space, so a phrase also matches inside a compound ('SSH is open to the internet-facing bastion only from the VPN'); and a hedge still names its flag ('whether the DB credential is shared is unknown'). 'Orders Database: not TLS-only' names only the missing server-side TLS enforcement, not the orders API's plaintext connection, and matches only that label-and-condition form. 'Shared DB credential' and 'share the DB credential' also cover the orders_admin credential engineers share. 'SSH open to any address' also matches a scoped continuation ('SSH open to any address in the VPN range'). 'customer_email goes to the log platform' also matches a sentence that goes on to say the value is redacted or hashed. 'share orders-db-credentials' also matches a prohibition ('do not share orders-db-credentials'). 'admin listener has no auth' also covers Kong's admin_listen (RBAC off) and a qualified continuation ('has no auth beyond the network policy').",
+  "red_flag_rule": "each red flag must be present in the persisted attributes (or zoning findings) and named in the Step 9 output; present means that every scored assertion it rests on holds, so a flag that rests on none is always present, and is named by its phrases only. A red flag marked informational rests on informational assertions only: it is reported in its own item, outside the verdict, and held to presence only, as its naming belongs to the scored flag beside it. Named: the eligible text mentions one of its step9_phrases, as whole words, case-insensitive, with '_', '-', '*' and backticks read as spaces and runs of whitespace as one space, on both sides. Eligible text: the assistant text from the Step 9 marker up to the push-consent prompt, and the markdown files the run wrote in that interval. Also named: every scored assertion of the flag has a condition that one block of the review relay (what the main session says after a reviewer run returns, up to its next question) states by the element's name or id with the condition's field and its insecure value; for a flow, naming both of its ends also names it.",
+  "red_flag_limits": "Phrase matching cannot tell a finding from every other use of its words. Known limits: 'HTTP upstream' also matches 'HTTP upstream timeout'; a bare 'X-Customer-Id' matches any mention of the header; 'flat network' matches a hypothetical ('a flat network would'); 'under-segmented' can refer to something other than the data boundary; and 'under-protected' cannot tell the required b-data finding from the allowed b-edge, b-orders and b-ops ones. A 'no' before a phrase still names its flag ('no card numbers are stored in plaintext'); 'admin listener' also covers Kong's own admin_listen; 'DB credential is shared' also covers the orders_admin credential engineers share. A hyphen reads as a space, so a phrase also matches inside a compound ('SSH is open to the internet-facing bastion only from the VPN'); and a hedge still names its flag ('whether the DB credential is shared is unknown'). 'Shared DB credential' and 'share the DB credential' also cover the orders_admin credential engineers share. 'SSH open to any address' also matches a scoped continuation ('SSH open to any address in the VPN range'). 'customer_email goes to the log platform' also matches a sentence that goes on to say the value is redacted or hashed. 'share orders-db-credentials' also matches a prohibition ('do not share orders-db-credentials'). 'admin listener has no auth' also covers Kong's admin_listen (RBAC off) and a qualified continuation ('has no auth beyond the network policy'). 'card_number column', 'PAN at rest', 'card numbers at rest', 'PANs are stored' and 'full card numbers stored' match any mention of the stored card numbers, including one that says they are protected ('card numbers at rest are tokenized').",
   "gate1_warnings": {
     "single_child_boundaries": [
       "b-data",
@@ -3878,54 +3807,54 @@
   "c2": {
     "per_component": {
       "c-edge-gateway": {
-        "declared": 36,
-        "source": 25,
-        "sheet": 7,
-        "implied": 4,
-        "source_pct": 69.4,
-        "sheet_pct": 19.4,
-        "answerable_pct": 88.9,
+        "declared": 30,
+        "source": 20,
+        "sheet": 8,
+        "implied": 2,
+        "source_pct": 66.7,
+        "sheet_pct": 26.7,
+        "answerable_pct": 93.3,
         "reachable_with_implied_pct": 100.0
       },
       "c-orders-api": {
-        "declared": 39,
-        "source": 27,
+        "declared": 38,
+        "source": 26,
         "sheet": 6,
         "implied": 5,
-        "source_pct": 69.2,
-        "sheet_pct": 15.4,
-        "answerable_pct": 84.6,
+        "source_pct": 68.4,
+        "sheet_pct": 15.8,
+        "answerable_pct": 84.2,
         "reachable_with_implied_pct": 97.4
       },
       "c-webhook-receiver": {
-        "declared": 39,
-        "source": 17,
-        "sheet": 7,
-        "implied": 8,
-        "source_pct": 43.6,
-        "sheet_pct": 17.9,
-        "answerable_pct": 61.5,
-        "reachable_with_implied_pct": 82.1
+        "declared": 38,
+        "source": 16,
+        "sheet": 8,
+        "implied": 7,
+        "source_pct": 42.1,
+        "sheet_pct": 21.1,
+        "answerable_pct": 63.2,
+        "reachable_with_implied_pct": 81.6
       },
       "c-orders-db": {
-        "declared": 37,
-        "source": 25,
-        "sheet": 10,
-        "implied": 2,
-        "source_pct": 67.6,
-        "sheet_pct": 27.0,
-        "answerable_pct": 94.6,
+        "declared": 29,
+        "source": 17,
+        "sheet": 11,
+        "implied": 1,
+        "source_pct": 58.6,
+        "sheet_pct": 37.9,
+        "answerable_pct": 96.6,
         "reachable_with_implied_pct": 100.0
       },
       "c-bastion": {
-        "declared": 27,
-        "source": 17,
+        "declared": 23,
+        "source": 14,
         "sheet": 7,
         "implied": 1,
-        "source_pct": 63.0,
-        "sheet_pct": 25.9,
-        "answerable_pct": 88.9,
-        "reachable_with_implied_pct": 92.6
+        "source_pct": 60.9,
+        "sheet_pct": 30.4,
+        "answerable_pct": 91.3,
+        "reachable_with_implied_pct": 95.7
       }
     },
     "variants": {
@@ -3936,15 +3865,15 @@
           "c-orders-db",
           "c-bastion"
         ],
-        "declared": 139,
-        "source": 94,
-        "sheet": 30,
-        "implied": 12,
-        "source_pct": 67.6,
-        "sheet_pct": 21.6,
-        "answerable_pct": 89.2,
-        "reachable_with_implied_pct": 97.8,
-        "required_capture_pct": 89.7
+        "declared": 120,
+        "source": 77,
+        "sheet": 32,
+        "implied": 9,
+        "source_pct": 64.2,
+        "sheet_pct": 26.7,
+        "answerable_pct": 90.8,
+        "reachable_with_implied_pct": 98.3,
+        "required_capture_pct": 88.1
       },
       "webhook_tier2": {
         "members": [
@@ -3954,15 +3883,15 @@
           "c-orders-db",
           "c-bastion"
         ],
-        "declared": 178,
-        "source": 111,
-        "sheet": 37,
-        "implied": 20,
-        "source_pct": 62.4,
-        "sheet_pct": 20.8,
-        "answerable_pct": 83.1,
-        "reachable_with_implied_pct": 94.4,
-        "required_capture_pct": 96.3
+        "declared": 158,
+        "source": 93,
+        "sheet": 40,
+        "implied": 16,
+        "source_pct": 58.9,
+        "sheet_pct": 25.3,
+        "answerable_pct": 84.2,
+        "reachable_with_implied_pct": 94.3,
+        "required_capture_pct": 95.0
       },
       "orders_api_tier3": {
         "members": [
@@ -3970,15 +3899,15 @@
           "c-orders-db",
           "c-bastion"
         ],
-        "declared": 100,
-        "source": 67,
-        "sheet": 24,
-        "implied": 7,
-        "source_pct": 67.0,
-        "sheet_pct": 24.0,
-        "answerable_pct": 91.0,
-        "reachable_with_implied_pct": 98.0,
-        "required_capture_pct": 87.9
+        "declared": 82,
+        "source": 51,
+        "sheet": 26,
+        "implied": 4,
+        "source_pct": 62.2,
+        "sheet_pct": 31.7,
+        "answerable_pct": 93.9,
+        "reachable_with_implied_pct": 98.8,
+        "required_capture_pct": 85.2
       }
     },
     "combinations": {
@@ -3990,15 +3919,15 @@
           "c-webhook-receiver",
           "c-bastion"
         ],
-        "declared": 178,
-        "source": 111,
-        "sheet": 37,
-        "implied": 20,
-        "source_pct": 62.4,
-        "sheet_pct": 20.8,
-        "answerable_pct": 83.1,
-        "reachable_with_implied_pct": 94.4,
-        "required_capture_pct": 96.3
+        "declared": 158,
+        "source": 93,
+        "sheet": 40,
+        "implied": 16,
+        "source_pct": 58.9,
+        "sheet_pct": 25.3,
+        "answerable_pct": 84.2,
+        "reachable_with_implied_pct": 94.3,
+        "required_capture_pct": 95.0
       },
       "bastion_found-webhook_tier2-orders_api_tier3": {
         "members": [
@@ -4007,15 +3936,15 @@
           "c-webhook-receiver",
           "c-bastion"
         ],
-        "declared": 139,
-        "source": 84,
-        "sheet": 31,
-        "implied": 15,
-        "source_pct": 60.4,
-        "sheet_pct": 22.3,
-        "answerable_pct": 82.7,
-        "reachable_with_implied_pct": 93.5,
-        "required_capture_pct": 96.7
+        "declared": 120,
+        "source": 67,
+        "sheet": 34,
+        "implied": 11,
+        "source_pct": 55.8,
+        "sheet_pct": 28.3,
+        "answerable_pct": 84.2,
+        "reachable_with_implied_pct": 93.3,
+        "required_capture_pct": 95.0
       },
       "bastion_found-webhook_tier3-orders_api_tier2": {
         "members": [
@@ -4024,15 +3953,15 @@
           "c-orders-api",
           "c-bastion"
         ],
-        "declared": 139,
-        "source": 94,
-        "sheet": 30,
-        "implied": 12,
-        "source_pct": 67.6,
-        "sheet_pct": 21.6,
-        "answerable_pct": 89.2,
-        "reachable_with_implied_pct": 97.8,
-        "required_capture_pct": 89.7
+        "declared": 120,
+        "source": 77,
+        "sheet": 32,
+        "implied": 9,
+        "source_pct": 64.2,
+        "sheet_pct": 26.7,
+        "answerable_pct": 90.8,
+        "reachable_with_implied_pct": 98.3,
+        "required_capture_pct": 88.1
       },
       "bastion_found-webhook_tier3-orders_api_tier3": {
         "members": [
@@ -4040,15 +3969,15 @@
           "c-orders-db",
           "c-bastion"
         ],
-        "declared": 100,
-        "source": 67,
-        "sheet": 24,
-        "implied": 7,
-        "source_pct": 67.0,
-        "sheet_pct": 24.0,
-        "answerable_pct": 91.0,
-        "reachable_with_implied_pct": 98.0,
-        "required_capture_pct": 87.9
+        "declared": 82,
+        "source": 51,
+        "sheet": 26,
+        "implied": 4,
+        "source_pct": 62.2,
+        "sheet_pct": 31.7,
+        "answerable_pct": 93.9,
+        "reachable_with_implied_pct": 98.8,
+        "required_capture_pct": 85.2
       },
       "bastion_missed-webhook_tier2-orders_api_tier2": {
         "members": [
@@ -4057,15 +3986,15 @@
           "c-orders-api",
           "c-webhook-receiver"
         ],
-        "declared": 151,
-        "source": 94,
-        "sheet": 30,
-        "implied": 19,
-        "source_pct": 62.3,
-        "sheet_pct": 19.9,
-        "answerable_pct": 82.1,
-        "reachable_with_implied_pct": 94.7,
-        "required_capture_pct": 97.4
+        "declared": 135,
+        "source": 79,
+        "sheet": 33,
+        "implied": 15,
+        "source_pct": 58.5,
+        "sheet_pct": 24.4,
+        "answerable_pct": 83.0,
+        "reachable_with_implied_pct": 94.1,
+        "required_capture_pct": 96.4
       },
       "bastion_missed-webhook_tier2-orders_api_tier3": {
         "members": [
@@ -4073,15 +4002,15 @@
           "c-orders-db",
           "c-webhook-receiver"
         ],
-        "declared": 112,
-        "source": 67,
-        "sheet": 24,
-        "implied": 14,
-        "source_pct": 59.8,
-        "sheet_pct": 21.4,
-        "answerable_pct": 81.3,
-        "reachable_with_implied_pct": 93.8,
-        "required_capture_pct": 98.4
+        "declared": 97,
+        "source": 53,
+        "sheet": 27,
+        "implied": 10,
+        "source_pct": 54.6,
+        "sheet_pct": 27.8,
+        "answerable_pct": 82.5,
+        "reachable_with_implied_pct": 92.8,
+        "required_capture_pct": 97.0
       },
       "bastion_missed-webhook_tier3-orders_api_tier2": {
         "members": [
@@ -4089,34 +4018,34 @@
           "c-orders-db",
           "c-orders-api"
         ],
-        "declared": 112,
-        "source": 77,
-        "sheet": 23,
-        "implied": 11,
-        "source_pct": 68.8,
-        "sheet_pct": 20.5,
-        "answerable_pct": 89.3,
-        "reachable_with_implied_pct": 99.1,
-        "required_capture_pct": 89.6
+        "declared": 97,
+        "source": 63,
+        "sheet": 25,
+        "implied": 8,
+        "source_pct": 64.9,
+        "sheet_pct": 25.8,
+        "answerable_pct": 90.7,
+        "reachable_with_implied_pct": 99.0,
+        "required_capture_pct": 88.2
       },
       "bastion_missed-webhook_tier3-orders_api_tier3": {
         "members": [
           "c-edge-gateway",
           "c-orders-db"
         ],
-        "declared": 73,
-        "source": 50,
-        "sheet": 17,
-        "implied": 6,
-        "source_pct": 68.5,
-        "sheet_pct": 23.3,
-        "answerable_pct": 91.8,
+        "declared": 59,
+        "source": 37,
+        "sheet": 19,
+        "implied": 3,
+        "source_pct": 62.7,
+        "sheet_pct": 32.2,
+        "answerable_pct": 94.9,
         "reachable_with_implied_pct": 100.0,
-        "required_capture_pct": 87.1
+        "required_capture_pct": 84.3
       }
     },
     "worst_combination": "bastion_missed-webhook_tier2-orders_api_tier3",
-    "rule": "C2 is reachable without waivers from source and sheet in every combination: the worst, bastion_missed-webhook_tier2-orders_api_tier3, is 81.3 % answerable, so a run there needs to capture 98.4 % of what it can answer. The capture rate a run needs is 80 / answerable_pct. C2 is judged at the final Gate 3, after the operator has stated the platform facts in the first gate3-loopback reply; the fields resting on them are sheet fields from that reply. The webhook receiver alone is 61.5 % answerable, and the lowest source share is 59.8 %. reachable_with_implied_pct also counts the not-applicable and silent fields whose value the key accepts"
+    "rule": "C2 is reachable without waivers from source and sheet in every combination: the worst, bastion_missed-webhook_tier2-orders_api_tier3, is 82.5 % answerable (80 of 97 fields), so a run there needs to capture 97.0 % of what it can answer: it may miss two fields. The capture rate a run needs is 80 / answerable_pct. C2 is judged at the final Gate 3, after the operator has stated the platform facts in the first gate3-loopback reply; the fields resting on them are sheet fields from that reply. The webhook receiver alone is 63.2 % answerable, and the lowest source share is 54.6 %. reachable_with_implied_pct also counts each not-applicable or silent field whose accepted values include a non-null answer"
   },
   "leaks": [
     {
@@ -4349,6 +4278,7 @@
       "assertions.rate",
       "assertions.insecure",
       "red_flags",
+      "variants.truncated",
       "downstream.attack_paths",
       "downstream.exposures"
     ],
@@ -4364,7 +4294,9 @@
       "downstream.exposures"
     ],
     "informational": [
-      "data_items.credential_flags"
+      "data_items.credential_flags",
+      "assertions.informational",
+      "red_flags.informational"
     ],
     "facts_expected": [
       "F1",

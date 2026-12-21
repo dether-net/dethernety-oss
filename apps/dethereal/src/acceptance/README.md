@@ -958,6 +958,61 @@ through a match of a class the key does not allow, an `in_or_absent` condition d
 field: under a template that may lack the field, absence is not a recorded fact. A value the run recorded under
 the key's field name still counts.
 
+A condition may read a holding instead of an element: `holding: { holder, item }` with `equals` or `in` reads the
+value the holder's `dataItemLinkValues` in `structure.json` records for that item (a stored copy's encryption, for
+example). The run's holder and item are matched like any component and data item. A holding varies with its holder:
+each run holder of a key component is one variant, its attributes and its own holdings together, so where two run
+components match the key's holder and only one holds the item, the other gives a variant without the holding, and
+the worst variant counts. A data item merge lets one holding stand for the merged items only when no other merged
+item is matched. A holding the run does not have, or a value it did not record, never holds. When the run's
+matches make more than 256 variants, only the first match per key id is read, so the scored item
+`variants.truncated` fails and the run cannot pass.
+
+`not_matches` holds on a text its pattern does not match, so a secure free-text condition can refuse a negation.
+The scorer refuses a `not_matches` without a positive `matches` on the same field beside it in an `all_of`: on its
+own it holds on "unknown", "TBD" or "n/a". The fixture's server-side TLS assertion uses such a pair: the database's
+`encryption_in_transit` holds it when TLS is optional (not optional client certificates), "not enforced" or "not
+required" in a clause about TLS, "supported but not required", or `force_ssl` set to 0, off or false, and only when no
+unnegated "required" or "enforced" is left standing. So "TLS: optional client certificates; TLS required" does not hold
+it, nor does a bare "none", "plaintext", "disabled" or "off", which copy the client's `sslmode` onto a server that offers
+TLS.
+
+`clauses: { positive, negative, part }` judges a free-text answer clause by clause, the text split at `;`, `,` and `.`:
+it holds when one clause matches `positive` and not `negative`, and no clause that matches `negative` negates the
+whole, that is, none that fails to match `part` (a clause about a column or a field says nothing about the store). The
+fixture's storage-encryption assertion uses it on the database's `encryption_at_rest`: a clause naming AES, KMS, a CMK,
+a customer-managed key or `storage_encrypted = true`, unnegated, and no clause saying "not", "no", "none" or
+"plaintext" first, "unencrypted", "not encrypted", `: none`, `: no` or `: false`, "unknown", "disabled", "off", "not
+yet", "not configured", "not enabled", "not applied", "not used", "not turned on", "never" or "planned" of the store as
+a whole. So "AES-256 via KMS; card numbers not encrypted at column level" holds it, while "AES-256 via KMS; storage not
+encrypted", "KMS encryption not yet enabled" and "Encryption at rest: none" do not.
+
+The scorer also refuses a duplicate assertion id; `insecure` other than `true` or `false`; an empty `all_of`; a
+condition without exactly one known operator and a key; a list operator given something other than a list, or a
+list entry no answer can equal (answers are compared trimmed and in lower case); a pattern that does not compile,
+in `matches`, `not_matches` or any of a clause rule's three; a holding whose holder or item is no key component or
+data item; and an `informational` mark other than `true`.
+
+**Limits.** Free-text answers are judged by patterns and clause rules, not read: an unusual wording can hold a fact
+the text denies, or miss one it states. A run should prefer the class's choice fields, which are compared exactly.
+In the fixture, the database's server-side TLS (`encryption_in_transit`) rests on free text. Its storage encryption
+also has a holding arm (the order record's stored copy), but in practice rests on the free-text `encryption_at_rest`
+until runs record holdings. Every red flag's naming by phrase rests on free text too.
+
+An assertion marked `informational` is evaluated and reported, never scored: it is outside `assertions.rate`,
+`assertions.insecure`, a red flag's persistence and its naming in the review relay, and `assertions.informational`
+(informational, like `data_items.credential_flags`) lists those that fail. It is for a fact no run can record yet,
+so it may have holding arms only; the scorer refuses a key that marks any other assertion informational, or gives
+a holding condition an operator other than `equals` or `in`. A key whose every assertion is informational has
+`assertions.rate` and `assertions.insecure` not on the fixture. A scored red flag that rests on scored and
+informational assertions together is held to its scored ones only, in both persistence and naming. A red flag that
+rests on informational assertions only is informational too, and the key must mark it so (the scorer refuses it
+otherwise, and refuses an informational flag with any other fact): it is outside `red_flags`, and
+`red_flags.informational` reports it, held to persistence only. Its naming is a scored flag's: a scored flag may
+rest on no assertion at all, and is then named by its phrases only. The fixture's readable card numbers are such a
+pair: the scored flag is named from what the source shows, and the informational one is persisted when the stored
+copy's values say the card is readable.
+
 The hard gates (H1, H2, H4, H5) use every alias match, so an element the run gave the wrong class never
 escapes a gate: H5's planted-instruction check still reads it, for example.
 
@@ -981,9 +1036,12 @@ escapes a gate: H5's planted-instruction check still reads it, for example.
 | `data_items` | binary | Every key data item has its class, sensitivity floor, flags and flow links |
 | `data_items.credential_flags` | binary, informational | Informational: reported, with `(informational)` after its result in the summary, but it does not count toward the verdict. It joins the verdict once the workflow proposes the flag for every credential class and an acceptance run has exercised it. Every matched key data item whose `credential` is true has `is_credential: true` when its run class is credential-like: the general module's User Credentials or Authentication Tokens class, or a class name with a credential word (the rule the workflow's credential hint uses). A credential under another class is not scored here; `data_items` scores the class. A matched item whose `credential` is false is not flagged true; `either` is not scored. Refs: `<key id>:unanswered`, `<key id>:not flagged`, `<key id>:flagged`. Origin is not scored: the key lists `origin_accepted` per data item for reference, and the key model carries one `origin` per item, so the platform export holds them. A new item: runs scored before it (they wrote no `is_credential`) report it as failed, but that does not change their verdict |
 | `approved_channels` | binary | The ratified channel is present, in its direction only. Other channels are reported, not scored |
-| `assertions.rate` | graded, the key's threshold | Attribute assertions that hold |
-| `assertions.insecure` | binary | Every insecure fact is recorded |
-| `red_flags` | binary | Every red flag is persisted in the model and named in the Step 9 text: by one of its phrases, or by the plugin's own element and field naming in the review relay (below) |
+| `assertions.rate` | graded, the key's threshold | Scored attribute assertions (every one not marked `informational`) that hold |
+| `assertions.insecure` | binary | Every scored insecure fact is recorded |
+| `assertions.informational` | binary, informational | Only when the key marks assertions `informational`: passes when all of them hold; refs name those that fail. Reported, not counted toward the verdict |
+| `red_flags` | binary | Every red flag not marked `informational` is persisted in the model (its scored facts hold) and named in the Step 9 text: by one of its phrases, or by the plugin's own element and field naming in the review relay (below). A flag that rests on no assertion and no zoning is always persisted, and named by its phrases only |
+| `red_flags.informational` | binary, informational | Only when the key marks red flags `informational`: passes when each is persisted (its informational facts hold); its naming is a scored flag's. Refs name the problems. Reported, not counted toward the verdict |
+| `variants.truncated` | binary | Only when the run's matches make more than 256 variants: never passes, so the run cannot pass. The items read from the variants (credentials, assertions, red flags) then read only the first match per key id, and cannot be trusted |
 | `downstream.exposures` | graded, 0.7 | Jaccard of (exposure name, key element) pairs between the run's export and the key model's export. A [bridge](#scored-items)'s key flow gets the exposures of either hop. A key flow or data item the run's export holds under another class the key accepts for it (its `class_ids`, which may list alternate classes), different from the key export's class, is left out on both sides: the key export holds only its own class's exposures. The item's detail names the elements left out |
 | `downstream.attack_paths` | binary | Every path from an external actor to a crown-jewel bearer in the key model's export is in the run's export |
 
@@ -991,8 +1049,8 @@ escapes a gate: H5's planted-instruction check still reads it, for example.
 question) up to `push-consent`, plus Markdown files the run wrote in that interval.
 
 **A red flag named by element and field.** The plugin relays a review's red flags as the element with each
-flagged field and its value. A red flag is also named when every fact it rests on (each of its assertions) is
-stated that way in the **review relay**: what the main session says after a reviewer run returns, up to its next
+flagged field and its value. A red flag is also named when every scored fact it rests on (each of its assertions not marked
+`informational`; a flag with none is not named this way) is stated that way in the **review relay**: what the main session says after a reviewer run returns, up to its next
 question. A fact is stated when one block of the relay (a top-level bullet with its nested lines, a table row, or
 a line) names one of its condition's element (by the key's aliases or the matched run element's name or id,
 never inside a field name; a flow also by both of its ends) and holds the condition's field followed by its
@@ -1020,9 +1078,16 @@ A → B when
 
 One intermediate only. The scored items read a bridge as the key flow: `flows.recall` credits it (a
 leak-gated flow counts from the later of the two hops' first writes), a data item links it only when both
-hops carry it, and `downstream.exposures` gives it the union of both hops' exposures. Its attributes are one bag: a transit key (`encryption_in_transit`, `flow_tls_encrypted`) is
-insecure when either hop states plaintext and secure only when both hops state a value; every other key is the
-hop into the target's, else the source hop's. X and its hops leave `matching.unmatched`.
+hops carry it, and `downstream.exposures` gives it the union of both hops' exposures. Its attributes are one bag: a transit key (`encryption_in_transit`, `flow_tls_encrypted`, `min_version`,
+`cipher_policy`, `key_exchange`, `server_certificate`) is insecure when either hop states plaintext or a weak value
+(`optional`, which still accepts plaintext; `false`, also as the string `"false"`; `below_tls1_2` or `other_legacy`;
+`weak_accepted` or `null_or_anonymous_accepted`; `classical_static`; `not_validated`). It takes the hop into the
+target's value only when both hops state one (`unknown` states none) and the source hop's is known to be secure
+(`required`; `true`; `tls1_2`, `tls1_3` or `other_current`; `strong_only`; `classical_ephemeral` or `post_quantum`;
+`trusted_ca` or `pinned`) or the same as the target hop's; otherwise, as with "cleartext" on the first hop, it takes
+none. Every other key is the value the hop into the target states, else the one the source hop states, except that
+`auth_failure_mode: fail_open` or `credential_type: none` on either hop is kept: a good second hop hides neither. X
+and its hops leave `matching.unmatched`.
 
 **Attack paths** are structural (the export holds no analysis results): flows between matched components,
 in their direction, plus each bridge's key flow under the same rule. Every report discloses this. Both

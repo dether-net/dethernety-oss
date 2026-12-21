@@ -7,6 +7,7 @@
     "name": "Application Service"
   },
   "attributes": {
+    "object_level_authz_ownership_enforced": false,
     "authz_enforced_server_side_centrally": true,
     "authn_enforced_on_every_endpoint": true,
     "access_control_failures_logged_and_alerted": true,
@@ -24,7 +25,6 @@
     "csp_allows_unsafe_inline_or_eval": false,
     "secrets_hardcoded_in_config_or_iac": true,
     "least_privilege_service_identity": "scoped_per_workload",
-    "downstream_tls_enforced_and_validated": "tls_validated",
     "debug_and_verbose_errors_disabled_in_prod": true,
     "unnecessary_services_disabled": true,
     "hardened_baseline_documented": true,

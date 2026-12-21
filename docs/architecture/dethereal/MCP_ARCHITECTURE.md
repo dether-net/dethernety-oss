@@ -1507,7 +1507,7 @@ Read-only access to platform-computed exposures (D25). It replaced `manage_expos
 `list` reads the exposures of `element_id`; `get` reads one by `exposure_id`. Two actions serve triage:
 
 - **`list_model`** (`directory_path`) reads the exposures of the platform model the directory was pushed as, and answers in one of three views (below). The directory must name a model in its sync record, synced with the platform this server is configured for (`not_synced`, `other_platform` otherwise). The server reads the whole model in one read, bounded to 60 seconds and 4 MiB of result (`read_timed_out`, `model_too_large`); a missing model is `model_not_found`. `element_id` narrows any view to one element; an id the model does not have is refused with `element_not_found`.
-- **`evidence`** (`exposure_id`) reads one exposure's full evidence: description, references, techniques, tags, mitigation suggestions, detection methods, and the exploiting ATT&CK and ATLAS techniques with their internal ids.
+- **`evidence`** (`exposure_id`) reads one exposure's full evidence: description, references, techniques, tags, mitigation suggestions, detection methods, the exploiting ATT&CK and ATLAS techniques with their internal ids, `held_data`, true only when the platform says the finding is about stored data (the triage analyst then hands it to a person), and `held_next`: for such a finding, the `target_held` text (below) built from the platform's answer, naming its data items and the component or boundary that holds them; `null` otherwise.
 
 **The `list_model` views.** A whole model in one answer can be larger than a harness takes inline: a model with a few hundred exposures came to about 280 KB. So `list_model` answers with one view of the model at a time, chosen by `view`. The views are built in `src/triage/model-views.ts`.
 
@@ -1688,7 +1688,7 @@ The operator's review of triage proposals.
 |----------|-------|
 | **Base class** | `ClientFreeTool` |
 | **Input** | `{ action: 'open' \| 'reply' \| 'get' \| 'tasks' \| 'published', directory_path?, mode?: 'review' \| 'stale', groups?, review_id?, reply?, run?, text?, guides? }` — `open` takes `directory_path`, `mode` and `groups`; `reply` takes `review_id` and `reply`; `get` takes `review_id`; `tasks` takes `directory_path`, `run`, `text` and, optionally, `guides`; `published` takes `directory_path` and, optionally, `review_id` |
-| **Output** | `open`: `{ review_id, mode, groups (their count), grammar, ask, review_workspace?, warnings? }`; `reply`: `{ review_id, command, decisions, closed, show?, ask?, warnings? }`; `get`: `{ review_id, mode, groups (as opened), decisions, closed, ask? }`; `tasks`: `{ written: true, path, chars, quotes_exempted, existing?, warnings? }`; `published`: `{ publishes, counts, rows, more, note }` |
+| **Output** | `open`: `{ review_id, mode, groups (their count), held_notes?, grammar, ask, review_workspace?, warnings? }`; `reply`: `{ review_id, command, decisions, closed, show?, ask?, warnings? }`; `get`: `{ review_id, mode, groups (as opened), decisions, closed, ask? }`; `tasks`: `{ written: true, path, chars, quotes_exempted, existing?, warnings? }`; `published`: `{ publishes, counts, rows, more, note }` |
 | **dt-core class** | None: the model read is the server's own document |
 | **Approval** | `auto`; held by the main session only |
 
@@ -1707,15 +1707,18 @@ The groups are checked on their own before anything is read:
 
 - an exposure not in the model (`not_in_model`);
 - an exposure outside what the mode reviews now (`target_changed`, with the exposures listed): in a review, one no longer in the triage set (see [`query_exposures`](#query_exposures)) — decided since it was listed, or created by USER — so a proposal never replaces a decision no one reviewed; in a stale review, one that is not stale now;
+- in a review, any proposal (a dispose of any kind, an affirm included, or a supersede) on a group that names a finding about stored data (`target_held`, each such exposure listed with its group, code and `why`: its data items, its element and the step), so `accept-all` can never write one;
 - proposals the platform would refuse: the first refusal's code, with every refused exposure listed with its group, code and why (see the rejection codes under [`manage_dispositions`](#manage_dispositions));
 - a review whose plan could outgrow what can be shown whole (`echo_too_large`, over 24,000 characters of compact JSON);
 - a second `open` of the directory while a review of it is open (`review_open`, with its `review_id`, which `get` resumes).
 
 In a stale review the server marks a group `stale_superseded` when any of its exposures is superseded; such a group is cleared or skipped, never reaffirmed.
 
+**Held notes.** In a review, `open` marks every group with a finding about stored data `needs_human` and gives it a `held_note`: Dethereal's own lines, one per such finding (its data items, its element, and the step with the button labels), each line once, at most five, then `and N more held findings`. Only `open` sets it; it is never taken from the caller. `open` returns them as `held_notes: [{ group, note }]`, `group` the group's number and `note` its lines, when any group has one. `show <n>` and `get` return a group with its `held_note`.
+
 **`review_workspace`.** With a platform session, `open` also asks the platform's `dethermine-review` module (`src/review-module/workspace.ts`), and answers `review_workspace: { status, module_version?, analysis_id?, fingerprints, pending?, detail? }`. `status` is `present`, `module_not_loaded` (the platform refused the capability document at validation), `session_refused` or `failed`. With the module present, `open` finds the model's Triage analysis, if one exists (it never creates one), reads the review's findings' fingerprints from it (`fingerprints: 'read'`, else `'none'` or `'failed'`), and counts the proposals still waiting there (`pending`). Nothing here fails an open: a publish reads again what open could not. The fingerprints themselves stay in the server, for a publish.
 
-A `supersede`'s `modifications` are `{ name?, description?, score? (0–10), attackVector?, category?, techniques?: { add, remove } }`, with internal technique node ids as `search_mitre_attack` `lookup` returns them. Every added id must be among the proposal's `verified_technique_ids` and be an ATT&CK or ATLAS technique on the platform; every removed id must be on the exposure; the target must be undisposed or `AFFIRMED`.
+A `supersede`'s `modifications` are `{ name?, description?, score? (0–10), attackVector?, category?, techniques?: { add, remove } }`, with internal technique node ids as `search_mitre_attack` `lookup` returns them. Every added id must be among the proposal's `verified_technique_ids` and be an ATT&CK or ATLAS technique on the platform; every removed id must be on the exposure; the target must be undisposed or `AFFIRMED`, and not about stored data (`target_held`).
 
 **`reply`** takes one reply exactly as the operator gave it and reads it as one command:
 
@@ -1792,6 +1795,7 @@ Writes what a closed triage review decided, in two steps, with the operator's an
 | `target_changed` | The exposure changed since the review was opened, or the element a copy would be created on did |
 | `target_superseded` | The exposure is superseded: its copy is the live finding |
 | `target_disposed` | A supersede needs the exposure undisposed or affirmed |
+| `target_held` | The finding is about how a data item is stored at its element; record the protection for that holding on the platform (the finding's 'Record protection for this holding' or 'Open the question'), then run triage again, or decide it with another kind. At `open`, each refused exposure's `why` names the data items (at most three, the rest counted) and the element instead |
 | `evidence_unread` | The exposure's evidence could not be read |
 | `kind_not_pickable` | The kind cannot be set here |
 | `reason_empty` | The reason is empty |
@@ -1865,7 +1869,7 @@ A class's authored configuration guidance, for the attributes asked about.
 Nothing reaches the platform from a review until the operator has seen the plan's lines and answered the apply question. The gate has three stages:
 
 1. **Review.** `triage_review` holds the open review in memory (at most 20 per process; one unused for 2 hours expires) and records each reply before it takes effect.
-2. **Prepare.** `manage_dispositions` `prepare` checks the closed review and returns a plan: `plan_id` (128 random bits, in hex), `expires_at` and the lines. A plan is held only by the process that prepared it, never written to disk, and a restart forgets it. It expires 30 minutes after `prepare`, commits at most once, and the process holds at most 20 disposition plans, dropping the oldest whose commit is not running. It is bound to its model directory and to a fingerprint: a sha256 over the state of every exposure its ready operations touch (disposition kind, stale flag, definition hash, reason and time, name, score and attack vector).
+2. **Prepare.** `manage_dispositions` `prepare` checks the closed review and returns a plan: `plan_id` (128 random bits, in hex), `expires_at` and the lines. A plan is held only by the process that prepared it, never written to disk, and a restart forgets it. It expires 30 minutes after `prepare`, commits at most once, and the process holds at most 20 disposition plans, dropping the oldest whose commit is not running. It is bound to its model directory and to a fingerprint: a sha256 over the state of every exposure its ready operations touch (disposition kind, stale flag, definition hash, reason and time, name, score, attack vector, and whether it is about stored data).
 3. **Commit.** `manage_dispositions` `commit` takes `plan_id`, the lines exactly as `prepare` returned them, and the operator's answer exactly as given.
 
 `commit` runs in this order:
@@ -1878,8 +1882,8 @@ Nothing reaches the platform from a review until the operator has seen the plan'
 6. **The targets are read again.** The directory's platform model and its exposures are read once more. A directory that now names another model, a fingerprint that differs, or a copy's name that has appeared on its element since `prepare`, ends the plan as stale: `plan_stale`, with the changed exposures in `changed`, and nothing written. A read that fails writes nothing and leaves the plan committable.
 7. **The writes.** The ready operations are written in order, continuing past a failure. Each outcome is `{ index, exposure_id, op, status, kind?, reason?, clone_id?, clone_name?, content_warning?, error?, error_code? }`, with `status`:
    - `applied` — the write took;
-   - `failed` — the platform refused it, or it could not be made. A supersede that failed did not mark its source `SUPERSEDED`; a copy that was created all the same is named in `clone_id`;
-   - `partial` — a supersede created its copy, but the source was not marked `SUPERSEDED` (or whether it was is unknown), or the copy lacks the source's references, mitigations, detections and tags. The error names the copy; preparing again does not repair it.
+   - `failed` — the platform refused it, or it could not be made. A supersede that failed did not mark its source `SUPERSEDED`; a copy that was created all the same is named in `clone_id`. Just before creating the copy, a supersede reads the source's `heldData` again: when the finding is about stored data now, or the read fails, it fails with nothing created. A finding about stored data now gives `error_code: 'target_held'`, its error `nothing was created: ` followed by the `target_held` why above, naming the data items and the element from that fresh read;
+   - `partial` — a supersede created its copy, but the source was not marked `SUPERSEDED` (or whether it was is unknown), or the copy lacks the source's references, mitigations, detections and tags. The error names the copy; preparing again does not repair it. When the source could not be marked because the finding is about stored data now (its refusal message names held data, or a fresh read says so), whether the platform refused the mark or the mark call threw, the outcome carries `error_code: 'held_copy_left'`, and the error names the copy by its name and, when known, its id, says to delete it on the platform by hand, and ends with the `target_held` step: Dethereal never deletes a copy. The platform refuses `SUPERSEDED` on such a finding, so the original is then decided with another kind.
 8. **The outcome is recorded** on the recorded `yes`: the counts written and failed. A record that cannot be updated then is a warning; the writes stand. The plan is used up, as committed or as failed, and a second commit answers `plan_used`.
 
 ```mermaid

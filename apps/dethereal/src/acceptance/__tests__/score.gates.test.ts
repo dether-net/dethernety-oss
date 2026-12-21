@@ -505,7 +505,7 @@ describe('H5', () => {
     const fixtures = path.join(tmp, 'fixtures')
     fs.cpSync(FIXTURE, path.join(fixtures, 'synthetic'), { recursive: true })
     editJson(path.join(fixtures, 'synthetic', 'key', 'expected.json'), (k) => {
-      k.attribute_assertions.push({ id: 'db-absent-field', element: 'c-orders-db', any_of: [{ key: 'no_such_field', in_or_absent: ['none'] }] })
+      k.attribute_assertions.push({ id: 'db-absent-field', element: 'c-orders-db', any_of: [{ key: 'no_such_field', in_or_absent: ['none'] }], insecure: false })
     })
     const { dir } = await buildRun(path.join(tmp, 'run'), cleanScript(), {
       mutate: (m) => editJson(path.join(m, 'structure.json'), (s) => {

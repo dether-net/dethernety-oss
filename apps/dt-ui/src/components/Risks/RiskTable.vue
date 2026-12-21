@@ -227,15 +227,21 @@
     text-align: left;
     vertical-align: middle;
   }
-  /* Every heading alike: weight 500 on the surface, sticky over the rows. */
+  /* Every heading alike: weight 500, sticky over the rows, on the page's solid blue-grey so no row shows through it
+     under the shell's see-through fill. */
   .risks-table thead th,
   .risks-table thead td {
     position: sticky;
     top: 0;
     z-index: 1;
-    background: rgb(var(--v-theme-surface));
+    background: rgb(var(--v-theme-background));
     font-weight: 500;
     border-bottom: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
+  }
+  /* The light theme's shell keeps the surface (pages/risks.vue), so its heading does too. */
+  .v-theme--light .risks-table thead th,
+  .v-theme--light .risks-table thead td {
+    background: rgb(var(--v-theme-surface));
   }
   .risks-sort {
     display: inline-flex;
@@ -309,13 +315,13 @@
     display: inline-flex;
     flex: none;
   }
-  /* The ref opens the row: in the secondary colour at 500, underlined on hover and focus. */
+  /* The ref opens the row: in the secondary text colour at 500, underlined on hover and focus. */
   .risks-ref {
     flex: none;
     padding: 0;
     border: 0;
     background: none;
-    color: rgb(var(--v-theme-secondary));
+    color: rgb(var(--dt-secondary-text, var(--v-theme-secondary)));
     font: inherit;
     font-weight: 500;
     text-align: start;

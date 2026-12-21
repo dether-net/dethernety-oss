@@ -487,3 +487,28 @@ describe('registration', () => {
     expect([...json.properties.action!.enum!].sort()).toEqual([...entry.actions!].sort())
   })
 })
+
+describe('query_exposures evidence', () => {
+  it('returns the evidence with exactly its fields, whether the finding is about held data among them', async () => {
+    const raw = {
+      id: 'exp-1', name: 'Open port', description: 'd', type: '1', category: 'c', score: 5, attackVector: 'NETWORK',
+      references: 'r', mitigationSuggestions: ['m'], detectionMethods: ['x'], tags: ['t'], techniques: ['T1040'],
+      createdBy: 'SYSTEM', authoredBy: null, dispositionKind: null, dispositionReason: null, dispositionedBy: null,
+      dispositionedAt: null, dispositionStale: null, unresolvedReferences: null, heldData: true,
+      exploitedBy: [{ id: 'n-1', attack_id: 'T1040', name: 'Network Sniffing', description: null }], exploitedByAtlas: [],
+    }
+    const withClient = { debug: false, apolloClient: { query: async () => ({ data: { exposures: [raw] } }) } } as unknown as ToolContext
+    const r = await queryExposuresTool.run({ action: 'evidence', exposure_id: 'exp-1' }, withClient)
+    expect(r.success, r.error).toBe(true)
+    const exposure = (r.data as { exposure: Record<string, unknown> }).exposure
+    expect(Object.keys(exposure).sort()).toEqual([
+      'attack_vector', 'authored_by', 'category', 'created_by', 'def_hash', 'description', 'detection_methods', 'disposition_kind',
+      'disposition_reason', 'disposition_stale', 'dispositioned_at', 'dispositioned_by', 'exploited_by', 'exploited_by_atlas',
+      'exposure_id', 'held_data', 'held_next', 'lifecycle', 'mitigation_suggestions', 'name', 'references', 'score', 'tags', 'techniques', 'type',
+      'unresolved_references',
+    ])
+    expect(exposure.held_data).toBe(true)
+    // Built by Dethereal, for the analyst to quote: no item or holder is in this answer, so they are said as unknown.
+    expect(exposure.held_next).toMatch(/^the finding is about how a data item is stored at its element; record the protection for that holding /)
+  })
+})

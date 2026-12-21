@@ -14,6 +14,9 @@
     ],
     "credential_type": "ssh_key",
     "mfa_enforced_at_boundary_crossing": false,
-    "bastion_mediates_all_admin_access": true
+    "bastion_mediates_all_admin_access": true,
+    "min_version": "other_current",
+    "cipher_policy": "strong_only",
+    "key_exchange": "classical_ephemeral"
   }
 }

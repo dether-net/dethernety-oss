@@ -16,6 +16,7 @@ This documentation provides a complete picture of the Dethernety frontend archit
 |----------|----------|-------------|
 | [Technical Overview](./TECHNICAL_OVERVIEW.md) | Developers, Contributors | Technical overview |
 | [Frontend Architecture](./FRONTEND_ARCHITECTURE.md) | Technical Leaders, Architects | Full architecture reference |
+| [Design Language](./DESIGN_LANGUAGE.md) | Developers, Designers | The look every page and dialog follows: colour, type, page and dialog frames, controls, tables, states |
 
 ### Detailed Technical Documentation
 
@@ -41,6 +42,7 @@ docs/architecture/frontend/
 ├── README.md                    ← You are here (Navigation Guide)
 ├── TECHNICAL_OVERVIEW.md        ← Technical overview
 ├── FRONTEND_ARCHITECTURE.md     ← Full architecture reference
+├── DESIGN_LANGUAGE.md           ← The look every page and dialog follows
 │
 └── LLD/Data architecture/       ← Data architecture documentation
 ```

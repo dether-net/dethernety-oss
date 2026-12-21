@@ -129,7 +129,7 @@
 
     <div class="risk-actions">
       <v-btn
-        class="risk-edit text-none"
+        class="risk-edit"
         color="secondary"
         :disabled="busy"
         prepend-icon="mdi-pencil-outline"
@@ -205,7 +205,6 @@
     border: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
     border-radius: 8px;
     overflow: clip;
-    background: rgb(var(--v-theme-surface));
   }
   .risk-section-band {
     margin: 0;
@@ -229,9 +228,10 @@
     gap: 4px;
     margin-top: 12px;
   }
-  /* The dark theme's error colour reads about 4.2:1 on the band: lifted towards white, it reads 5.5:1. */
+  /* The dark theme's error colour reads about 3.3:1 on the page blue-grey: 70% of it mixed with white reads 5.0:1, and
+     4.7:1 under the expanded row's tint. */
   .risk-actions .risk-delete {
-    color: color-mix(in srgb, rgb(var(--v-theme-error)) 80%, white);
+    color: color-mix(in srgb, rgb(var(--v-theme-error)) 70%, white);
   }
   /* The light theme's secondary falls short on its blue-grey surface: the on-surface colour there. */
   .v-theme--light .risk-actions .v-btn {

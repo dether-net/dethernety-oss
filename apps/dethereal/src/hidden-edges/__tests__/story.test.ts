@@ -34,7 +34,7 @@ const local: LocalModel = {
 const exposure = (id: string, name: string, element: string): ExposureState => ({
   exposure_id: id, name, type: null, category: null, score: null, attack_vector: null, created_by: 'SYSTEM', authored_by: null, disposition_kind: null, disposition_reason: null,
   dispositioned_by: null, dispositioned_at: null, disposition_stale: null, lifecycle: 'pending', element_id: element, element_name: element, element_kind: 'component',
-  element_class: null, attack_ids: ['T1210'], atlas_ids: [], unresolved_references: null, def_hash: 'h', full_reason: null,
+  element_class: null, attack_ids: ['T1210'], atlas_ids: [], unresolved_references: null, def_hash: 'h', full_reason: null, held_data: false,
 })
 const exposures = new Map([['x2', exposure('x2', 'Default credentials', 'api')]])
 const n = namerOf(local, exposures)

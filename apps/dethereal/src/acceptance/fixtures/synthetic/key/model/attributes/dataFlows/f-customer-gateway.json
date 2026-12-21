@@ -13,6 +13,7 @@
     "required_credentials": [
       "customer-access-token"
     ],
-    "credential_type": "oauth_token"
+    "credential_type": "oauth_token",
+    "cipher_policy": "strong_only"
   }
 }

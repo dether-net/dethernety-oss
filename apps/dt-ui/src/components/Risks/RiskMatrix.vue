@@ -337,8 +337,9 @@
     height: 36px;
     border-radius: 4px;
   }
+  /* On the shell's blue-grey an outline at the border colour's usual 0.12 all but vanishes. */
   .risk-cell-empty {
-    border: thin solid rgba(var(--v-border-color), 0.12);
+    border: thin solid rgba(var(--v-border-color), 0.24);
   }
   .risk-cell {
     font: inherit;

@@ -9,7 +9,6 @@
   "attributes": {
     "auth_failure_mode": "deny",
     "encryption_in_transit": "none",
-    "flow_tls_encrypted": false,
     "required_credentials": [
       "orders-db-credentials"
     ],

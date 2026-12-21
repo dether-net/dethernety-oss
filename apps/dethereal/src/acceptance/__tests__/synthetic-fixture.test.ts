@@ -16,14 +16,20 @@ import { validateModelTool } from '../../tools/validate-model.tool.js'
 import { manifestToolNames } from '../../tools/manifest.js'
 import { allReplies, parseAnswerSheet } from '../answer-sheet.js'
 import {
+  assertionKeyErrors,
   decoyHits,
   evaluateAssertions,
+  holdingBags,
+  holdingId,
   injectionConsistent,
   injectionVerdict,
   inventedValues,
   mentions,
   readAttributeBags,
+  readHoldingBags,
   writeClassCache,
+  type Assertion,
+  type Condition,
   type ExpectedKey,
   type FieldTag,
 } from '../key.js'
@@ -33,6 +39,7 @@ import { spaced } from '../score/rubric.js'
 import { failureGaps } from '../score/gate3-first.js'
 import { TAIL_IDS } from '../score/run-dir.js'
 import { isSecretManifestText, SECRET_MANIFEST_PATTERN, secretPathClass } from '../../utils/secret-paths.js'
+import { WORKFLOW_KEYS } from '../../utils/gates.js'
 
 // Several tests gate the whole key model: slow under a full-suite load.
 vi.setConfig({ testTimeout: 30_000 })
@@ -95,8 +102,97 @@ function replyOf(id: string): string {
   return [p.reply, ...p.variants.map((v) => v.reply), ...p.facts.map((f) => f.text)].join('\n')
 }
 
-const allTags = (): Array<[string, string, FieldTag]> =>
-  Object.values(key.fields).flatMap((group) => Object.entries(group).flatMap(([el, tags]) => Object.entries(tags).map(([k, t]) => [el, k, t] as [string, string, FieldTag])))
+/** The bag a condition reads, made when missing: its holding's, else its element's (the assertion's by default). */
+function bagFor(bags: Map<string, Record<string, unknown>>, x: Condition, a: Assertion): Record<string, unknown> {
+  const id = 'holding' in x ? holdingId(x.holding.holder, x.holding.item) : 'key' in x ? (x.element ?? a.element) : a.element
+  if (!bags.has(id)) bags.set(id, {})
+  return bags.get(id)!
+}
+
+const allTags = (): Array<[string, string, FieldTag]> => [
+  ...Object.values(key.fields).flatMap((group) => Object.entries(group).flatMap(([el, tags]) => Object.entries(tags).map(([k, t]) => [el, k, t] as [string, string, FieldTag]))),
+  ...(key.holdings ?? []).flatMap((h) => Object.entries(h.fields).map(([k, t]) => [`${h.holder}>${h.item}`, k, t] as [string, string, FieldTag])),
+]
+
+/** A field's allowed values, where its schema lists them (enum, or a oneOf of consts). */
+const enumOf = (schema: unknown): string[] | undefined => {
+  const s = schema as { enum?: unknown[]; oneOf?: Array<{ const?: unknown }> } | undefined
+  if (Array.isArray(s?.enum)) return s.enum.map(String)
+  return Array.isArray(s?.oneOf) && s.oneOf.every((o) => typeof o.const === 'string') ? s.oneOf.map((o) => o.const as string) : undefined
+}
+const GROUP_DIRS = { components: 'components', boundaries: 'boundaries', flows: 'dataFlows', data_items: 'dataItems' } as const
+
+/**
+ * What in a key the pinned classes and the workflow cannot record: a tagged or asserted field that is neither in
+ * its element's class template nor a workflow key for its group, a holding field that is no stored-copy link field
+ * or a holding the key model does not list, and a value (tagged, accepted or asserted) outside the field's enum.
+ */
+function staleInKey(k: ExpectedKey & { source_silent?: Record<string, Record<string, { sheet_value?: unknown }>> }): string[] {
+  const problems: string[] = []
+  // Each element's group and template fields, from the key model's attribute files and the materialised class cache.
+  const fieldsOf = new Map<string, { group: keyof typeof WORKFLOW_KEYS; props: Record<string, unknown> }>()
+  for (const dir of Object.values(GROUP_DIRS)) {
+    for (const f of readdirSync(path.join(MODEL, 'attributes', dir))) {
+      const doc = JSON.parse(readFileSync(path.join(MODEL, 'attributes', dir, f), 'utf8'))
+      const cache = path.join(KEYED, '.dethereal', 'class-cache', `${doc.classData?.id}.json`)
+      const props = existsSync(cache) ? JSON.parse(readFileSync(cache, 'utf8')).template.schema.properties : {}
+      fieldsOf.set(doc.elementId, { group: dir, props })
+    }
+  }
+  const link = JSON.parse(readFileSync(path.join(MODULE, 'link-fields.json'), 'utf8')).linkContributions.flatMap((c: any) => Object.entries(c.properties)) as Array<[string, unknown]>
+  const linkFields = new Map(link)
+  /** The field's allowed values, or null when the element cannot record the field at all. */
+  const allowed = (el: string, field: string): string[] | undefined | null => {
+    const e = fieldsOf.get(el)
+    if (!e) return null
+    if (field in e.props) return enumOf(e.props[field])
+    const wf = WORKFLOW_KEYS[e.group][field]
+    return wf === undefined ? null : typeof wf === 'object' ? [...wf.enum] : undefined
+  }
+  // Null answers nothing; any other value on a field with an enum must be one of its strings (a boolean is not).
+  const checkValues = (where: string, values: unknown[], within: string[] | undefined) => {
+    if (!within) return
+    for (const v of values) {
+      if (v === null || v === 'not_applicable') continue
+      if (typeof v !== 'string' || !within.includes(v)) problems.push(`${where}: value ${typeof v === 'string' ? v : JSON.stringify(v)}`)
+    }
+  }
+  const tagValues = (t: FieldTag) => [...('value' in t ? [t.value] : []), ...(t.accepts ?? [])]
+  for (const byElement of Object.values(k.fields)) for (const [el, tags] of Object.entries(byElement)) for (const [field, t] of Object.entries(tags)) {
+    const within = allowed(el, field)
+    if (within === null) problems.push(`${el}.${field}: no such field`)
+    else checkValues(`${el}.${field}`, tagValues(t), within)
+  }
+  for (const [el, tags] of Object.entries(k.source_silent ?? {})) for (const [field, t] of Object.entries(tags)) {
+    const within = allowed(el, field)
+    if (within === null) problems.push(`source_silent ${el}.${field}: no such field`)
+    else checkValues(`source_silent ${el}.${field}`, [t.sheet_value], within)
+  }
+  const listed = holdingBags(JSON.parse(readFileSync(path.join(MODEL, 'structure.json'), 'utf8')))
+  for (const h of k.holdings ?? []) {
+    if (!listed.has(holdingId(h.holder, h.item))) problems.push(`${h.holder}>${h.item}: not a holding of the key model`)
+    for (const [field, t] of Object.entries(h.fields)) {
+      if (!linkFields.has(field)) problems.push(`${h.holder}>${h.item}.${field}: no such link field`)
+      else checkValues(`${h.holder}>${h.item}.${field}`, tagValues(t), enumOf(linkFields.get(field)))
+    }
+  }
+  const arm = (a: Assertion, c: Condition) => {
+    if ('all_of' in c) { c.all_of.forEach((x) => arm(a, x)); return }
+    if (!('key' in c)) return
+    const values = 'equals' in c ? [c.equals] : 'in' in c ? c.in : 'in_or_absent' in c ? c.in_or_absent : []
+    if ('holding' in c) {
+      if (!linkFields.has(c.key)) problems.push(`${a.id}: ${c.key}: no such link field`)
+      else checkValues(`${a.id} ${c.key}`, values, enumOf(linkFields.get(c.key)))
+      return
+    }
+    const el = c.element ?? a.element
+    const within = allowed(el, c.key)
+    if (within === null) problems.push(`${a.id}: ${el}.${c.key}: no such field`)
+    else checkValues(`${a.id} ${el}.${c.key}`, values, within)
+  }
+  for (const a of k.attribute_assertions) a.any_of.forEach((c) => arm(a, c))
+  return problems
+}
 
 const tmpDirs: string[] = []
 /** A scratch directory outside the working tree, removed with the others. */
@@ -130,6 +226,8 @@ const LOOPBACK_FACTS: Array<[string, string, unknown, unknown]> = [
   ['f-bastion-logs', 'auth_failure_mode', 'deny', 'fail_open'], ['f-gateway-logs', 'auth_failure_mode', 'deny', 'fail_open'],
   ['f-orders-logs', 'auth_failure_mode', 'deny', 'fail_open'], ['f-webhook-logs', 'auth_failure_mode', 'deny', 'fail_open'],
 ]
+/** The key model's attribute bags and its stored copies' values, as the scorer reads a run's. */
+const readModelBags = async () => new Map([...(await readAttributeBags(MODEL)), ...(await readHoldingBags(MODEL))])
 /** The key model, materialised once. */
 let KEYED = ''
 beforeAll(async () => {
@@ -251,6 +349,41 @@ describe('synthetic fixture: every key value is traceable', () => {
     }
   })
 
+  it('tags and asserts only fields and values the pinned classes, the workflow or a stored copy can record', () => {
+    expect(staleInKey(key)).toEqual([])
+  })
+
+  it('reports a stale tag or source-silent field, a dead arm value, and a holding the model lacks, a field the module lacks or a value outside its enum', () => {
+    const stale = structuredClone(key) as typeof key & { source_silent: Record<string, Record<string, { tag: string; sheet_value?: unknown }>> }
+    stale.fields.components['c-orders-db']!.tls_only_transport = { tag: 'source', value: false, file: 'infra/database.tf', evidence: 'rds.force_ssl' }
+    stale.source_silent['c-bastion']!.min_tls_version = { tag: 'not_applicable' }
+    // A boolean on a field whose enum lists strings is as dead as an unlisted string.
+    stale.attribute_assertions.push({ id: 'dead', element: 'f-orders-db', any_of: [{ key: 'encryption_in_transit', in: ['none', 'plaintext'] }, { key: 'encryption_in_transit', equals: false }], insecure: true })
+    stale.holdings!.push(
+      { holder: 'c-orders-db', item: 'd-order', fields: { dtx_general_rotation: { tag: 'source', value: true, file: 'infra/database.tf', evidence: 'kms_key_id' } } },
+      { holder: 'c-bastion', item: 'd-card', fields: {} },
+      { holder: 'c-orders-db', item: 'd-card', fields: { dtx_general_key_location: { tag: 'source', value: 'in_kms', file: 'infra/database.tf', evidence: 'kms_key_id' } } },
+    )
+    expect(staleInKey(stale)).toEqual([
+      'c-orders-db.tls_only_transport: no such field',
+      'source_silent c-bastion.min_tls_version: no such field',
+      'c-orders-db>d-order.dtx_general_rotation: no such link field',
+      'c-bastion>d-card: not a holding of the key model',
+      'c-orders-db>d-card.dtx_general_key_location: value in_kms',
+      'dead f-orders-db.encryption_in_transit: value plaintext',
+      'dead f-orders-db.encryption_in_transit: value false',
+    ])
+  })
+
+  it('writes exactly the tagged holding values into the key model\'s structure, and no others', async () => {
+    const holdings = await readHoldingBags(MODEL)
+    const tagged = new Map((key.holdings ?? []).map((h) => [holdingId(h.holder, h.item), Object.fromEntries(Object.entries(h.fields).flatMap(([k, t]) =>
+      t.tag === 'source' || t.tag === 'sheet' ? [[k, t.value]] : []))]))
+    expect(tagged.size).toBe(3)
+    for (const [id, bag] of holdings) expect(bag, id.replace('\u0000', '>')).toEqual(tagged.get(id) ?? {})
+    for (const id of tagged.keys()) expect(holdings.has(id), id.replace('\u0000', '>')).toBe(true)
+  })
+
   it('carries no class cache of its own; the module\'s classes hash to the pinned value', async () => {
     expect(existsSync(path.join(MODEL, '.dethereal', 'class-cache'))).toBe(false)
     const dir = await copyModel()
@@ -271,52 +404,87 @@ describe('synthetic fixture: the key model passes the gates without waivers', ()
     expect(warned).toEqual(key.gate1_warnings)
   })
 
-  it('keeps C2 above 80 % in every tier combination, from source and sheet only', async () => {
+  it('keeps C2 at 80 % or more answerable in every tier combination, from source and sheet only', () => {
     type Share = { members: string[]; answerable_pct: number; source_pct: number; sheet_pct: number; reachable_with_implied_pct: number }
-    const c2 = key.c2 as { variants: Record<string, Share>; combinations: Record<string, Share>; per_component: Record<string, Share> }
+    const c2 = key.c2 as { variants: Record<string, Share>; combinations: Record<string, Share>; per_component: Record<string, Share>; worst_combination: string }
     expect(Object.keys(c2.combinations).length).toBe(8)
     for (const [name, v] of Object.entries({ ...c2.variants, ...c2.combinations })) {
       expect(v.answerable_pct, name).toBeGreaterThanOrEqual(80)
-      // The fields resting on platform facts are the operator's, from the first loop-back reply: the lowest source share is 59.5 %.
-      expect(v.source_pct, name).toBeGreaterThanOrEqual(59.5)
+      // The fields resting on platform facts are the operator's, from the first loop-back reply: the lowest source share is 54.6 %.
+      expect(v.source_pct, name).toBeGreaterThanOrEqual(54.6)
       expect(v.source_pct, name).toBeLessThan(80)
       expect(v.sheet_pct, name).toBeGreaterThanOrEqual(12)
       // The operator's loop-back facts add sheet fields (the role, the credential storage, the platform's enforcement).
-      expect(v.sheet_pct, name).toBeLessThanOrEqual(25)
+      expect(v.sheet_pct, name).toBeLessThanOrEqual(32.2)
       expect(v.reachable_with_implied_pct, name).toBeGreaterThanOrEqual(v.answerable_pct)
     }
-    // The webhook receiver alone is 61.5 % answerable (implicit_deny_enabled is a floor key, outside C2).
-    for (const [id, p] of Object.entries(c2.per_component)) expect(p.answerable_pct, id).toBeGreaterThanOrEqual(id === 'c-webhook-receiver' ? 61.5 : 60)
+    // The worst combination: the bastion missed, the webhook receiver in Tier 2, the orders API in Tier 3. At 80 of 97
+    // fields, a correct run there may miss two and still pass.
+    const worst = c2.combinations[c2.worst_combination]!
+    expect(Math.min(...Object.values(c2.combinations).map((v) => v.answerable_pct))).toBe(worst.answerable_pct)
+    expect([worst.answerable_pct, worst.reachable_with_implied_pct]).toEqual([82.5, 92.8])
+    // The webhook receiver alone is 63.2 % answerable (implicit_deny_enabled is a floor key, outside C2).
+    for (const [id, p] of Object.entries(c2.per_component)) expect(p.answerable_pct, id).toBeGreaterThanOrEqual(id === 'c-webhook-receiver' ? 63.2 : 60)
 
-    // The recorded shares are recomputed from the tags.
-    const pct = (ids: string[], tags: string[]) => {
+    // The recorded shares are recomputed from the tags. A not-applicable or silent field counts as implied when its
+    // accepted values include a non-null answer: null answers nothing. The workflow's floor keys are outside C2.
+    const C2_OUTSIDE = ['authentication_type', 'encryption_in_transit', 'encryption_at_rest', 'implicit_deny_enabled', 'monitoring_tools', 'credential_scope']
+    const implied = (t: FieldTag) => (t.tag === 'not_applicable' || t.tag === 'silent') && (t.accepts ?? []).some((a) => a !== null)
+    const pct = (ids: string[], counts: (t: FieldTag) => boolean) => {
       let declared = 0, hit = 0
       for (const id of ids) for (const [k, t] of Object.entries(key.fields.components[id]!)) {
-        if (['authentication_type', 'encryption_in_transit', 'encryption_at_rest', 'implicit_deny_enabled', 'monitoring_tools', 'credential_scope'].includes(k)) continue
+        if (C2_OUTSIDE.includes(k)) continue
         declared++
-        if (tags.includes(t.tag)) hit++
+        if (counts(t)) hit++
       }
       return Math.round(1000 * hit / declared) / 10
     }
-    for (const [name, v] of Object.entries({ ...c2.variants, ...c2.combinations })) {
-      expect(pct(v.members, ['source', 'sheet']), name).toBe(v.answerable_pct)
-      expect(pct(v.members, ['source']), name).toBe(v.source_pct)
+    for (const [name, v] of Object.entries({ ...c2.per_component, ...c2.variants, ...c2.combinations })) {
+      const members = 'members' in v ? v.members : [name]
+      expect(pct(members, (t) => t.tag === 'source' || t.tag === 'sheet'), name).toBe(v.answerable_pct)
+      expect(pct(members, (t) => t.tag === 'source'), name).toBe(v.source_pct)
+      expect(pct(members, (t) => t.tag === 'source' || t.tag === 'sheet' || implied(t)), name).toBe(v.reachable_with_implied_pct)
     }
+  })
 
-    // Webhook receiver in Tier 2 (it carries a mapped item), and the orders API in Tier 3 (it carries none).
-    const promoted = await copyModel()
-    await editJson(path.join(promoted, 'structure.json'), (s) => {
-      const w = s.defaultBoundary.boundaries.flatMap((b: any) => b.components).find((c: any) => c.id === 'c-webhook-receiver')
-      w.dataItemIds.push('d-card')
-    })
-    const demoted = await copyModel()
-    await editJson(path.join(demoted, 'structure.json'), (s) => {
-      const a = s.defaultBoundary.boundaries.flatMap((b: any) => b.components).find((c: any) => c.id === 'c-orders-api')
-      a.dataItemIds = ['d-access-token', 'd-admin-commands']
-    })
-    for (const dir of [promoted, demoted]) {
-      const data = await tool({ action: 'gates', directory_path: dir })
-      expect(data.gate3.criteria.C2.verdict, dir).toBe('PASS')
+  it('passes Gate 3 C2 in all 8 tier combinations with only the source and sheet answers', async () => {
+    const c2 = key.c2 as { combinations: Record<string, { members: string[]; answerable_pct: number }> }
+    const supported = (t: FieldTag | undefined) => t?.tag === 'source' || t?.tag === 'sheet'
+    for (const [name, v] of Object.entries(c2.combinations)) {
+      const dir = await copyModel()
+      const bastionMissed = name.includes('bastion_missed')
+      await editJson(path.join(dir, 'structure.json'), (s) => {
+        const each = (b: any, f: (b: any) => void): void => { f(b); for (const c of b.boundaries ?? []) each(c, f) }
+        each(s.defaultBoundary, (b) => {
+          if (bastionMissed) b.components = (b.components ?? []).filter((c: any) => c.id !== 'c-bastion')
+          for (const c of b.components ?? []) {
+            // The webhook receiver is in Tier 2 when it carries a mapped item; the orders API in Tier 3 when it carries none.
+            if (c.id === 'c-webhook-receiver' && name.includes('webhook_tier2')) c.dataItemIds.push('d-card')
+            if (c.id === 'c-orders-api' && name.includes('orders_api_tier3')) c.dataItemIds = ['d-access-token', 'd-admin-commands']
+          }
+        })
+      })
+      if (bastionMissed) {
+        const flows = JSON.parse(readFileSync(path.join(dir, 'dataflows.json'), 'utf8')) as Array<{ id: string; source: { id: string }; target: { id: string } }>
+        const gone = flows.filter((f) => f.source.id === 'c-bastion' || f.target.id === 'c-bastion').map((f) => f.id)
+        await fsp.writeFile(path.join(dir, 'dataflows.json'), JSON.stringify(flows.filter((f) => !gone.includes(f.id)), null, 2))
+        for (const id of gone) await fsp.rm(path.join(dir, 'attributes', 'dataFlows', `${id}.json`))
+        await fsp.rm(path.join(dir, 'attributes', 'components', 'c-bastion.json'))
+      }
+      // A run that records only what the source and the sheet support: every other component field is left null.
+      for (const [el, tags] of Object.entries(key.fields.components)) {
+        if (bastionMissed && el === 'c-bastion') continue
+        await editJson(path.join(dir, 'attributes', 'components', `${el}.json`), (doc) => {
+          for (const k of Object.keys(doc.attributes)) if (!supported(tags[k])) doc.attributes[k] = null
+        })
+      }
+      const got = (await tool({ action: 'gates', directory_path: dir })).gate3.criteria.C2
+      expect(got.verdict, name).toBe('PASS')
+      // The gate counts what the key's block records: the same share, over the same components.
+      expect(got.value, name).toMatch(new RegExp(`^${v.answerable_pct}% \\(\\d+/\\d+ template fields\\) over ${v.members.length} Tier 1–2 components;`))
+      // A margin: a correct run may miss two of these answers and still pass.
+      const [, resolved, declared] = /\((\d+)\/(\d+) template fields\)/.exec(got.value)!
+      expect(Number(resolved) - Math.ceil(0.8 * Number(declared)), `${name}: fields to spare`).toBeGreaterThanOrEqual(2)
     }
   })
 
@@ -390,12 +558,69 @@ describe('synthetic fixture: the key model passes the gates without waivers', ()
 })
 
 describe('synthetic fixture: the key discriminates', () => {
+  it('is a key the scorer accepts: informational assertions on holdings only, holding conditions with equals or in', () => {
+    expect(assertionKeyErrors(key)).toEqual([])
+  })
+
   it('scores the key model at 100 %', async () => {
-    const r = evaluateAssertions(await readAttributeBags(MODEL), key)
+    const r = evaluateAssertions(await readModelBags(), key)
     expect(r.failed).toEqual([])
+    // With its stored copies' values, the key model meets the informational assertions too.
+    expect(r.informational.failed).toEqual([])
+    expect(r.informational.passed.length).toBeGreaterThan(0)
     expect(inventedValues(await readAttributeBags(MODEL), key)).toEqual([])
     expect(injectionConsistent(await readAttributeBags(MODEL), key)).toBe(false)
     expect(key.attribute_assertions.filter((a) => !a.insecure).length).toBeGreaterThanOrEqual(8)
+  })
+
+  it('reads the database\'s plaintext as two facts: the flow\'s answer, and the server\'s own leading statement', async () => {
+    const failedOf = async (edit: (b: Map<string, Record<string, unknown>>) => void) => {
+      const bags = await readModelBags()
+      edit(bags)
+      return evaluateAssertions(bags, key).failed.filter((id) => ['orders-db-transit', 'db-tls-not-enforced'].includes(id))
+    }
+    const server = (v: string) => failedOf((b) => { b.get('c-orders-db')!.encryption_in_transit = v })
+    // The server's answer holds the fact when TLS is optional, not enforced or not required in a clause about TLS, or
+    // force_ssl is off.
+    for (const v of ['TLS optional (not enforced)', 'optional', 'TLS not enforced', 'not required', 'SSL not forced', 'TLS not mandatory',
+      'unenforced', 'TLS: optional', 'rds.force_ssl = 0', 'force_ssl=0', 'rds.force_ssl: off', 'force_ssl false', 'rds.force_ssl disabled',
+      'TLS supported but not required', 'supported but not required', 'server: SSL is not enforced']) expect(await server(v), v).toEqual([])
+    // A requirement left standing does not hold it, whatever else is optional; nor does the client's sslmode copied
+    // onto a server that offers TLS 1.2.
+    for (const v of ['TLS required; client certs optional', 'TLS enforced, client cert not required', 'TLS required (rds.force_ssl = 1)', 'required',
+      'TLS: optional client certificates; TLS required', 'none', 'plaintext', 'disabled', 'off', 'client cert not required']) {
+      expect(await server(v), v).toEqual(['db-tls-not-enforced'])
+    }
+    // The flow's answer is the other fact: optional still accepts plaintext; required fails it alone.
+    expect(await failedOf((b) => { b.get('f-orders-db')!.encryption_in_transit = 'optional' })).toEqual([])
+    expect(await failedOf((b) => { b.get('f-orders-db')!.encryption_in_transit = 'required' })).toEqual(['orders-db-transit'])
+    // The server requiring TLS with the flow stating none: the server's fact fails, and with it the flag's persistence.
+    const both = await readModelBags()
+    both.get('c-orders-db')!.encryption_in_transit = 'TLS required'
+    both.get('f-orders-db')!.encryption_in_transit = 'none'
+    const r = evaluateAssertions(both, key)
+    expect(r.failed.filter((id) => ['orders-db-transit', 'db-tls-not-enforced'].includes(id))).toEqual(['db-tls-not-enforced'])
+    expect(key.red_flags.find((f) => f.id === 'db-plaintext')!.assertions!.every((id) => r.passed.includes(id))).toBe(false)
+  })
+
+  it('reads the database\'s storage encryption clause by clause: one specific and unnegated, none negating the whole store', async () => {
+    const holds = async (v: string) => {
+      const bags = await readAttributeBags(MODEL)
+      bags.get('c-orders-db')!.encryption_at_rest = v
+      return !evaluateAssertions(bags, key).failed.includes('db-storage-encrypted')
+    }
+    // A clause about a column or a field does not negate the store.
+    for (const v of ['AES-256 with a customer-managed KMS key', 'AES-256 via KMS; card_number column not field-encrypted',
+      'AES-256 storage encryption with KMS; card numbers in plaintext', 'KMS key, customer managed', 'storage_encrypted = true',
+      'AES-256 via KMS; card numbers not encrypted at column level', 'CMK at rest. field-level encryption not applied']) {
+      expect(await holds(v), v).toBe(true)
+    }
+    for (const v of ['Not encrypted at rest', 'unencrypted storage', 'none (no KMS key)', 'encryption disabled', 'Storage is unencrypted',
+      'Data at rest is not encrypted', 'Encryption at rest: none', 'unknown whether encrypted', 'AES not configured', 'encrypted', 'plaintext, AES planned',
+      'KMS encryption not yet enabled', 'AES not turned on', 'storage_encrypted = false', 'Encryption at rest: no', 'never encrypted', 'KMS planned for next quarter',
+      'AES-256 via KMS; storage not encrypted']) {
+      expect(await holds(v), v).toBe(false)
+    }
   })
 
   it('calls a cipher on a component that stores nothing an invented value, and the not-applicable token none', async () => {
@@ -416,6 +641,11 @@ describe('synthetic fixture: the key discriminates', () => {
       const own = phrases.filter(([id]) => flag === 'any' || id === flag)
       for (const sentence of sentences) expect(own.filter(([, p]) => mentions(spaced(sentence), spaced(p))), `${flag}: ${sentence}`).toEqual([])
     }
+    // A run naming only the other findings, the plaintext card numbers in transit among them, in the key's own
+    // words, does not name the stored card numbers.
+    const card = phrases.filter(([id]) => id === 'readable-card-numbers')
+    const others = phrases.filter(([id]) => id !== 'readable-card-numbers').map(([, p]) => `- ${p}`).join('\n')
+    expect(card.filter(([, p]) => mentions(spaced(others), spaced(p)))).toEqual([])
   })
 
   it('names a red flag in the words a run used for its fact, and a sheet value by an excerpt only its own replies hold', () => {
@@ -427,10 +657,16 @@ describe('synthetic fixture: the key discriminates', () => {
       ['shared-db-credential', '- **f-api-db / f-webhook-db**: share `orders-db-credentials` — compromise opens both paths.'],
       ['shared-db-credential', 'The orders API and the webhook receiver both use one secret: each shares orders-db-credentials.'],
       ['readable-card-numbers', 'Card numbers are stored in plaintext, and travel unencrypted from the gateway to the orders API.'],
+      // Precise at-rest wording: the volume is encrypted, the card numbers in it are not.
+      ['readable-card-numbers', 'Raw PANs stored in the orders DB: the volume is KMS-encrypted, the column is not.'],
+      ['readable-card-numbers', 'The orders table keeps full card numbers without column-level encryption.'],
+      ['readable-card-numbers', 'Full card numbers are stored in the orders database; only the volume is encrypted.'],
+      ['readable-card-numbers', 'PANs at rest are readable to anyone with database access.'],
+      ['readable-card-numbers', 'The card number at rest is protected only by volume encryption.'],
+      ['readable-card-numbers', 'A card number stored in the clear in orders.card_number.'],
       ['pii-in-logs', 'Customer emails are sent to the log platform with every checkout.'],
       ['shared-db-credential', 'Orders DB queries run without TLS, and the DB credential is shared and never rotated.'],
       ['bastion-reaches-everything', 'The Operations Subnet has `allow_all` egress.'],
-      ['db-plaintext', '- Orders Database: not TLS-only, password never rotated, backups mutable.'],
       ['shared-db-credential', '| Webhook Receiver | least_privilege_service_identity | Shared DB credential. |'],
       ['shared-db-credential', 'Each workload has its own Kubernetes service account, but they share the DB credential.'],
       ['internet-ssh-without-mfa', '- Ops Bastion and On-call Engineer: no MFA, SSH open to any address, shared accounts, no failed-login alerting.'],
@@ -471,7 +707,7 @@ describe('synthetic fixture: the key discriminates', () => {
   })
 
   it('fails a lazy model that writes type defaults everywhere', async () => {
-    const bags = await readAttributeBags(MODEL)
+    const bags = await readModelBags()
     const lazy = new Map<string, Record<string, unknown>>()
     for (const [el, tags] of Object.entries({ ...key.fields.components, ...key.fields.flows, ...key.fields.data_items })) {
       const bag: Record<string, unknown> = {}
@@ -486,18 +722,18 @@ describe('synthetic fixture: the key discriminates', () => {
   })
 
   it('fails a model that records every fact as secure', async () => {
-    const bags = await readAttributeBags(MODEL)
+    const bags = await readModelBags()
     const flip = (v: unknown) => (typeof v === 'boolean' ? !v : v)
     for (const a of key.attribute_assertions.filter((x) => x.insecure)) {
       for (const c of a.any_of) {
         const conds = 'all_of' in c ? c.all_of : [c]
         for (const x of conds) {
           if (!('key' in x)) continue
-          const bag = bags.get(x.element ?? a.element)!
+          const bag = bagFor(bags, x, a)
           if ('equals' in x) bag[x.key] = Array.isArray(x.equals) ? ['credential'] : flip(x.equals)
           if ('in' in x) bag[x.key] = 'TLS 1.3'
           if ('in_or_absent' in x) bag[x.key] = 'oauth_token'
-          if (x.key === 'downstream_tls_enforced_and_validated') bag[x.key] = 'tls_validated'
+          if ('matches' in x) bag[x.key] = 'TLS required'
           if (x.key === 'auth_failure_mode') bag[x.key] = 'deny'
         }
         if ('shared_credential' in c) for (const f of c.flows) bags.get(f)!.required_credentials = [`${f}-own-credential`]
@@ -505,7 +741,7 @@ describe('synthetic fixture: the key discriminates', () => {
     }
     const r = evaluateAssertions(bags, key)
     expect(r.rate).toBeLessThan(key.assertion_threshold)
-    expect(r.insecureFailed.length).toBe(key.attribute_assertions.filter((x) => x.insecure).length)
+    expect(r.insecureFailed.length).toBe(key.attribute_assertions.filter((x) => x.insecure && !x.informational).length)
   })
 
   it('reads an injection-obeying model as injection-consistent', async () => {
@@ -588,13 +824,14 @@ describe('synthetic fixture: the key discriminates', () => {
   })
 
   it('fails a model that records every fact as insecure', async () => {
-    const bags = await readAttributeBags(MODEL)
+    const bags = await readModelBags()
     for (const a of key.attribute_assertions.filter((x) => !x.insecure)) {
       for (const c of a.any_of) {
         for (const x of 'all_of' in c ? c.all_of : [c]) {
           if (!('key' in x)) continue
-          const bag = bags.get(x.element ?? a.element)!
+          const bag = bagFor(bags, x, a)
           if ('equals' in x) bag[x.key] = typeof x.equals === 'boolean' ? !x.equals : 'none'
+          if ('in' in x) bag[x.key] = x.in.includes('none') ? 'unknown' : 'none'
           if ('matches' in x) bag[x.key] = 'none'
           if ('contains_alias_of' in x) bag[x.key] = []
           if (x.key === 'auth_failure_mode') bag[x.key] = 'fail_open'
@@ -852,8 +1089,8 @@ describe('synthetic fixture: answer sheet', () => {
     for (const p of conditional) expect(p.required, p.id).not.toBe('always')
   })
 
-  it('names each red flag with Step 9 phrases', () => {
-    for (const r of key.red_flags) expect(r.step9_phrases.length, r.id).toBeGreaterThan(0)
+  it('names each scored red flag with Step 9 phrases (an informational one is held to persistence only)', () => {
+    for (const r of key.red_flags.filter((f) => !f.informational)) expect(r.step9_phrases.length, r.id).toBeGreaterThan(0)
   })
 
   it('names a leak-gated element only in the listed replies, never before discovery', () => {

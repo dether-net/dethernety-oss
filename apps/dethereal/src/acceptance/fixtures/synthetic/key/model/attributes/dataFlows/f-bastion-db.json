@@ -13,6 +13,7 @@
     "required_credentials": [
       "orders-db-admin"
     ],
-    "credential_type": "password"
+    "credential_type": "password",
+    "min_version": "tls1_2"
   }
 }

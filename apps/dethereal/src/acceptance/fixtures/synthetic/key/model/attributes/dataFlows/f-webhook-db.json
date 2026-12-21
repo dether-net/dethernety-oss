@@ -9,12 +9,11 @@
   "attributes": {
     "auth_failure_mode": "deny",
     "encryption_in_transit": "required",
-    "flow_tls_encrypted": true,
-    "server_certificate_validated": true,
     "server_certificate": "trusted_ca",
     "required_credentials": [
       "orders-db-credentials"
     ],
-    "credential_type": "password"
+    "credential_type": "password",
+    "min_version": "tls1_2"
   }
 }
