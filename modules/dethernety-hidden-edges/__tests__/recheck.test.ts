@@ -229,7 +229,7 @@ describe('the recheck options and answer', () => {
     return r.ok ? null : r.detail;
   };
 
-  it('takes 1 to 200 edges under contract 2 only, with nothing beside it that would shape the walk', () => {
+  it('takes 1 to 200 edges from contract 2 on, with nothing beside it that would shape the walk', () => {
     expect(parseOptions(JSON.stringify({ contract: 2, recheck: [ok] }))).toMatchObject({ ok: true, options: { recheck: [ok] } });
     expect(refused({ recheck: [ok] })).toBe('recheck');
     expect(refused({ contract: 1, recheck: [ok] })).toBe('recheck');
@@ -255,6 +255,9 @@ describe('the recheck options and answer', () => {
     const a: any = await mod.candidates({ modelId: 'm', options: JSON.stringify({ contract: 2, recheck: edges }) });
     expect(Object.keys(a)).toEqual(['contract', 'module', 'version', 'table_hash', 'mode', 'candidates', 'recheck']);
     expect([a.contract, a.mode, a.candidates]).toEqual([2, 'recheck', []]);
+    // contract 3 asks and answers the same, under its own number
+    const three: any = await mod.candidates({ modelId: 'm', options: JSON.stringify({ contract: 3, recheck: edges }) });
+    expect(three).toEqual({ ...a, contract: 3 });
     expect(a.recheck.map((r: any) => r.id)).toEqual([candidateId('remote-service', 'web', 'app'), candidateId('host-escape', 'app', 'web')]);
     expect(a.recheck[1].verdict).toBe('not_derived');
     // an edge asked twice is judged once, on every finding given for it

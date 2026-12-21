@@ -13,10 +13,6 @@
       "alert_delivery_path_monitored": false,
       "authenticated_log_forwarders_required": false,
       "log_injection_input_sanitized": false,
-      "tls_only_transport": false,
-      "weak_tls_versions_enabled": true,
-      "min_tls_version": "SSLv3",
-      "server_certificate_validated": false,
       "mfa_available": false,
       "least_privilege_access_enforced": false,
       "shared_admin_accounts": true,
@@ -33,14 +29,12 @@
       "secrets_masked_in_logs": false,
       "pii_excluded_from_logs": false,
       "log_retention_days": 0,
-      "clocks_synced_to_trusted_time_source": false,
-      "encrypted_at_rest": false
+      "clocks_synced_to_trusted_time_source": false
     },
     "expectedExposures": [
-      "Spoofed / injected or unencrypted log ingestion",
-      "Cleartext / weak-TLS ingest transport",
-      "Log tampering / deletion to blind detection",
+      "Spoofed or injected log ingestion",
       "Unmasked secrets/PII in the index; coverage and retention gaps",
+      "Log tampering / deletion to blind detection",
       "Internet-exposed SIEM UI/API and unpatched RCE",
       "Detection / alerting disabled or silently failing",
       "Stolen credentials / weak RBAC on the SIEM",
@@ -61,10 +55,6 @@
       "alert_delivery_path_monitored": true,
       "authenticated_log_forwarders_required": true,
       "log_injection_input_sanitized": true,
-      "tls_only_transport": true,
-      "weak_tls_versions_enabled": false,
-      "min_tls_version": "TLSv1.2",
-      "server_certificate_validated": true,
       "mfa_available": true,
       "least_privilege_access_enforced": true,
       "shared_admin_accounts": false,
@@ -81,8 +71,7 @@
       "secrets_masked_in_logs": true,
       "pii_excluded_from_logs": true,
       "log_retention_days": 90,
-      "clocks_synced_to_trusted_time_source": true,
-      "encrypted_at_rest": true
+      "clocks_synced_to_trusted_time_source": true
     },
     "expectedExposures": []
   },
@@ -100,10 +89,6 @@
       "alert_delivery_path_monitored": true,
       "authenticated_log_forwarders_required": true,
       "log_injection_input_sanitized": true,
-      "tls_only_transport": true,
-      "weak_tls_versions_enabled": false,
-      "min_tls_version": "SSLv3",
-      "server_certificate_validated": true,
       "mfa_available": true,
       "least_privilege_access_enforced": true,
       "shared_admin_accounts": false,
@@ -120,11 +105,9 @@
       "secrets_masked_in_logs": true,
       "pii_excluded_from_logs": true,
       "log_retention_days": 0,
-      "clocks_synced_to_trusted_time_source": true,
-      "encrypted_at_rest": true
+      "clocks_synced_to_trusted_time_source": true
     },
     "expectedExposures": [
-      "Cleartext / weak-TLS ingest transport",
       "Unmasked secrets/PII in the index; coverage and retention gaps"
     ]
   },
@@ -133,10 +116,9 @@
     "description": "Empty input — tests default value handling",
     "input": {},
     "expectedExposures": [
-      "Spoofed / injected or unencrypted log ingestion",
-      "Cleartext / weak-TLS ingest transport",
-      "Log tampering / deletion to blind detection",
+      "Spoofed or injected log ingestion",
       "Unmasked secrets/PII in the index; coverage and retention gaps",
+      "Log tampering / deletion to blind detection",
       "Internet-exposed SIEM UI/API and unpatched RCE",
       "Detection / alerting disabled or silently failing",
       "Stolen credentials / weak RBAC on the SIEM",

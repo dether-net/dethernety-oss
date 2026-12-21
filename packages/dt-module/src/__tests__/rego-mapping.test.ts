@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { mapExposureFinding, mapCountermeasureFinding } from '../rego-mapping';
+import { isQuestionKey, mapExposureFinding, mapCountermeasureFinding } from '../rego-mapping';
 
 describe('mapExposureFinding', () => {
   it('projects a full finding, preserving exploited_by refs and their attributes', () => {
@@ -80,6 +80,39 @@ describe('mapExposureFinding', () => {
     expect(mapExposureFinding({ name: 'X', attack_vector: 'BOGUS' }).attackVector).toBe(
       'UNSPECIFIED',
     );
+  });
+
+  it('carries no about_carried_data flag: a finding names no carried items', () => {
+    for (const value of [true, 'true', 1]) {
+      expect('aboutCarriedData' in mapExposureFinding({ name: 'X', about_carried_data: value, aboutCarriedData: value })).toBe(false);
+    }
+  });
+
+  it('serves the platform the same shape check the mapping applies', () => {
+    expect(['dtx_general_x', 'tls_version', '_lead', `a${'b'.repeat(127)}`].every(isQuestionKey)).toBe(true);
+    expect([5, null, undefined, '', '1st', 'a b', 'a.b', `a${'b'.repeat(128)}`].some(isQuestionKey)).toBe(false);
+  });
+
+  it('carries the key of the question that caused the finding, from snake or camel', () => {
+    expect(mapExposureFinding({ name: 'X', question_key: 'dtx_general_encryption_at_rest' }).questionKey).toBe('dtx_general_encryption_at_rest');
+    expect(mapExposureFinding({ name: 'X', questionKey: 'tls_version' }).questionKey).toBe('tls_version');
+    expect(mapExposureFinding({ name: 'X', question_key: '_lead' }).questionKey).toBe('_lead');
+    expect(mapExposureFinding({ name: 'X', question_key: `a${'b'.repeat(127)}` }).questionKey).toHaveLength(128);
+  });
+
+  it.each([
+    ['a number', 5],
+    ['an object', { key: 'x' }],
+    ['a key of 129 characters', `a${'b'.repeat(128)}`],
+    ['a key with a space', 'tls version'],
+    ['a key with a dot', 'holding.general.x'],
+    ['a key that starts with a digit', '1st'],
+    ['an empty string', ''],
+    ['null', null],
+  ])('drops a question key that is %s, and keeps the finding as it is', (_name, value) => {
+    const mapped = mapExposureFinding({ name: 'X', type: 't', category: 'c', score: 3, question_key: value });
+    expect('questionKey' in mapped).toBe(false);
+    expect(mapped).toEqual(mapExposureFinding({ name: 'X', type: 't', category: 'c', score: 3 }));
   });
 });
 

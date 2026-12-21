@@ -29,6 +29,7 @@ const mockFlowStore = reactive<Record<string, any>>({
     { id: 'ctl-2', name: 'C2' },
     { id: 'ctl-3', name: 'C3' },
   ],
+  edges: [],
   dataItems: [
     { id: 'di-1', name: 'D1' },
     { id: 'di-2', name: 'D2' },

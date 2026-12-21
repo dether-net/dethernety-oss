@@ -8,7 +8,7 @@ import { DtComponent } from '../dt-component/dt-component.js'
 import { DtBoundary } from '../dt-boundary/dt-boundary.js'
 import { DtDataflow } from '../dt-dataflow/dt-dataflow.js'
 import { DtLinkValues } from '../dt-link-values/dt-link-values.js'
-import { shownLinkValues, type ShownLinkValuesMap as ShownLinkValues } from '../dt-link-values/link-values-from-file.js'
+import { linkShowRules, shownLinkValues, type ShownLinkValuesMap as ShownLinkValues } from '../dt-link-values/link-values-from-file.js'
 import type { DataItemLinkValues, LinkScalar } from '../schemas/common.schema.js'
 
 // Captures the originating module so import can disambiguate when class
@@ -62,6 +62,33 @@ export interface ExportedModel extends Omit<Model, '__typename'> {
    * platform's state.
    */
   linkValuesOmitted?: true
+}
+
+/**
+ * An element's class, or its answers to that class's questions, could not be read. The export stops rather than
+ * write the element without them: an import would take it for an unclassified element, or for one with no answers.
+ * An element without a class, or whose class's module is not loaded, reads fine and exports as before.
+ */
+export class ClassReadError extends Error {
+  constructor(what: 'class' | 'class answers', kind: string, element: { id: string; name?: string | null }, cause: unknown) {
+    const named = element.name ? `'${element.name}' (${element.id})` : element.id
+    super(`The ${what} of ${kind} ${named} could not be read: ${cause instanceof Error ? cause.message : String(cause)}`)
+    this.name = 'ClassReadError'
+  }
+}
+
+/** Read an element's class or its answers, turning a failed read into a `ClassReadError` that names the element. */
+async function readClassOf<T>(
+  kind: string,
+  element: { id: string; name?: string | null },
+  read: () => Promise<T>,
+  what: 'class' | 'class answers' = 'class'
+): Promise<T> {
+  try {
+    return await read()
+  } catch (error) {
+    throw new ClassReadError(what, kind, element, error)
+  }
 }
 
 export class DtExport {
@@ -262,12 +289,12 @@ export class DtExport {
     try {
       const dataClassId = dataClass?.id
       if (dataClassId) {
-        const classData = await this.dtClass.getDataClass({ dataClassId })
+        const classData = await readClassOf('data item', dataItem, () => this.dtClass.getDataClass({ dataClassId }))
         if (classData) {
-          const attributes = await this.dtClass.getAttributesFromClassRelationship({
+          const attributes = await readClassOf('data item', dataItem, () => this.dtClass.getAttributesFromClassRelationship({
             componentId: dataItem.id,
             classId: dataClassId,
-          })
+          }), 'class answers')
           enrichedItem.classData = {
             id: classData.id,
             name: classData.name,
@@ -284,15 +311,23 @@ export class DtExport {
         }
       }
     } catch (error) {
+      if (error instanceof ClassReadError) throw error
       console.warn(`Failed to enrich data item ${dataItem.id}:`, error)
     }
 
     return enrichedItem
   }
 
-  /** Every holder link of the model that shows a value. */
-  private readLinkValues = async (modelId: string): Promise<ShownLinkValues> =>
-    shownLinkValues(await this.dtLinkValues.getLinkValues(modelId))
+  /**
+   * Every holder link of the model that shows a value, without the values a show rule hides: those are not answers,
+   * and the platform would refuse them on import. When the modules' fields cannot be read, nothing is hidden; an import
+   * drops a hidden value in any case.
+   */
+  private readLinkValues = async (modelId: string): Promise<ShownLinkValues> => {
+    const links = await this.dtLinkValues.getLinkValues(modelId)
+    const contributions = await this.dtLinkValues.getLinkFieldContributions().catch(() => [])
+    return shownLinkValues(links, linkShowRules(contributions))
+  }
 
   /** The values shown on a holder's links to the given items, or undefined when none has a value. */
   private linkValuesOf = (holderId: string, itemIds: string[], shown: ShownLinkValues): DataItemLinkValues | undefined => {
@@ -314,12 +349,12 @@ export class DtExport {
 
     try {
       // Get class data
-      const classData = await this.dtClass.getComponentClass({ componentId: component.id })
+      const classData = await readClassOf('component', component, () => this.dtClass.getComponentClass({ componentId: component.id }))
       if (classData) {
-        const attributes = await this.dtClass.getAttributesFromClassRelationship({
+        const attributes = await readClassOf('component', component, () => this.dtClass.getAttributesFromClassRelationship({
           componentId: component.id,
           classId: classData.id,
-        })
+        }), 'class answers')
         enrichedComponent.classData = {
           id: classData.id,
           name: classData.name,
@@ -352,6 +387,7 @@ export class DtExport {
         }
       }
     } catch (error) {
+      if (error instanceof ClassReadError) throw error
       console.warn(`Failed to enrich component ${component.id}:`, error)
     }
 
@@ -366,12 +402,12 @@ export class DtExport {
 
     try {
       // Get class data
-      const classData = await this.dtClass.getDataFlowClass({ dataFlowId: dataFlow.id })
+      const classData = await readClassOf('data flow', dataFlow, () => this.dtClass.getDataFlowClass({ dataFlowId: dataFlow.id }))
       if (classData) {
-        const attributes = await this.dtClass.getAttributesFromClassRelationship({
+        const attributes = await readClassOf('data flow', dataFlow, () => this.dtClass.getAttributesFromClassRelationship({
           componentId: dataFlow.id,
           classId: classData.id,
-        })
+        }), 'class answers')
         enrichedFlow.classData = {
           id: classData.id,
           name: classData.name,
@@ -401,6 +437,7 @@ export class DtExport {
         }
       }
     } catch (error) {
+      if (error instanceof ClassReadError) throw error
       console.warn(`Failed to enrich data flow ${dataFlow.id}:`, error)
     }
 
@@ -418,12 +455,12 @@ export class DtExport {
 
     try {
       // Get class data
-      const classData = await this.dtClass.getBoundaryClass({ boundaryId: boundary.id })
+      const classData = await readClassOf('boundary', boundary, () => this.dtClass.getBoundaryClass({ boundaryId: boundary.id }))
       if (classData) {
-        const attributes = await this.dtClass.getAttributesFromClassRelationship({
+        const attributes = await readClassOf('boundary', boundary, () => this.dtClass.getAttributesFromClassRelationship({
           componentId: boundary.id,
           classId: classData.id,
-        })
+        }), 'class answers')
         enrichedBoundary.classData = {
           id: classData.id,
           name: classData.name,
@@ -485,6 +522,8 @@ export class DtExport {
         enrichedBoundary.components = enrichedChildComponents
       }
     } catch (error) {
+      // A child's class that could not be read stops the export too.
+      if (error instanceof ClassReadError) throw error
       console.warn(`Failed to enrich boundary ${boundary.id}:`, error)
     }
 

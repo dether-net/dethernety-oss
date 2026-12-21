@@ -245,6 +245,35 @@ describe('linkValueIncomplete', () => {
   it.each([[''], ['   '], ['\t'], [String.fromCodePoint(0x200b, 0x20, 0xad)]])('counts %j in the other key as not recorded', (blank) => {
     expect(linkValueIncomplete({ [MODE]: 'off', [NOTE]: blank }, contribution)).toEqual([entry])
   })
+
+  describe('an entry with no other key', () => {
+    const own: LinkAttributeContribution = {
+      ...contribution,
+      incompleteWhen: [
+        { key: LEVEL, equals: ['low'], note: 'Low is not settled.' },
+        { key: MODE, equals: ['off'], missing: NOTE, note: 'Say why it is off.' },
+      ],
+    }
+
+    it('is met whenever its key holds one of its values, and names no other key', () => {
+      const met = linkValueIncomplete({ [LEVEL]: 'low', [NOTE]: 'filled' }, own)
+      expect(met).toEqual([{ key: LEVEL, note: 'Low is not settled.' }])
+      expect(met[0]).not.toHaveProperty('missing')
+    })
+
+    it('is not met by another value or a missing one', () => {
+      expect(linkValueIncomplete({ [LEVEL]: 'mid' }, own)).toEqual([])
+      expect(linkValueIncomplete({}, own)).toEqual([])
+    })
+
+    it('is met beside an entry that names another key, each by its own rule', () => {
+      expect(linkValueIncomplete({ [LEVEL]: 'low', [MODE]: 'off' }, own)).toEqual([
+        { key: LEVEL, note: 'Low is not settled.' },
+        { key: MODE, missing: NOTE, note: 'Say why it is off.' },
+      ])
+      expect(linkValueIncomplete({ [LEVEL]: 'low', [MODE]: 'off', [NOTE]: 'why' }, own)).toEqual([{ key: LEVEL, note: 'Low is not settled.' }])
+    })
+  })
 })
 
 describe('LINK_HOLDER_TYPES', () => {
@@ -342,4 +371,9 @@ describe('CONTRIBUTED_KEY_PATTERN', () => {
       expect(CONTRIBUTED_KEY_PATTERN.test(key)).toBe(false)
     },
   )
+
+  it('is unchanged', () => {
+    expect(CONTRIBUTED_KEY_PATTERN.source).toBe('^dtx_[a-z][a-z0-9]{1,15}_[a-z0-9_]{1,64}$')
+    expect(CONTRIBUTED_KEY_PATTERN.flags).toBe('')
+  })
 })

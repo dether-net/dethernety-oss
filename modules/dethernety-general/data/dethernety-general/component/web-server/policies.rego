@@ -2,60 +2,12 @@ package _dt_built_in.exposures.web_server
 
 
 
-_weak_tls_termination_def := {
-    "name": "Weak TLS termination",
-    "description": "Offering deprecated protocols (SSLv3/TLS1.0/1.1) or non-PFS/legacy ciphers (RC4, 3DES, EXPORT, NULL), missing HSTS, or serving an expired/self-signed/weak-key certificate lets an on-path attacker downgrade and decrypt or strip TLS, exposing credentials and session tokens. Also covers TLS session-reuse client-cert bypass across virtual hosts.",
-    "type": "misconfiguration",
-    "category": "",
-    "criticality": "high",
-    "score": 7.4,
-    "exploited_by": [
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1557",
-            "attributes": {
-                "justification": "Missing HSTS or weak TLS lets an on-path attacker intercept and relay traffic (Adversary-in-the-Middle), decrypting credentials/session tokens."
-            }
-        },
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1689",
-            "attributes": {
-                "justification": "Accepting SSLv3/TLS1.0/1.1 enables protocol downgrade to a broken cipher/protocol."
-            }
-        }
-    ],
-    "attack_vector": "ADJACENT"
-}
-
-weak_tls_termination[_weak_tls_termination_def] if {
-    input.min_tls_version == "tls1_0_or_tls1_1_or_sslv3_accepted"
-}
-
-weak_tls_termination[_weak_tls_termination_def] if {
-    not input.strong_cipher_suite_enforced
-}
-
-weak_tls_termination[_weak_tls_termination_def] if {
-    not input.hsts_enabled
-}
-
-weak_tls_termination[_weak_tls_termination_def] if {
-    not input.server_certificate_validated
-}
-
-exposures contains _weak_tls_termination_def if {
-    count(weak_tls_termination) > 0
-}
-
 _unpatched_server_software_cve_rce_dos_def := {
     "name": "Unpatched server-software CVE (RCE / DoS)",
     "description": "An internet-facing server running a version behind a known advisory is a prime exploit target \u2014 e.g. nginx HTTP/3 (QUIC) use-after-free worker crash, or HTTP/2 Rapid Reset stream-reset flood \u2014 letting a remote attacker crash workers or corrupt memory. Banner/version disclosure accelerates targeting.",
     "type": "misconfiguration",
     "category": "",
-    "criticality": "critical",
+    "criticality": "high",
     "score": 8.6,
     "exploited_by": [
         {

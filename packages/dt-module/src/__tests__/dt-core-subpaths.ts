@@ -30,6 +30,7 @@ declare module '@dethernety/dt-core/link-fields' {
     linkValueAbsent,
     linkValueGap,
     linkValueIncomplete,
+    hiddenLinkKeys,
     linkHolderTypeOf,
   } from '@dethernety/dt-core';
   export type {
@@ -38,6 +39,19 @@ declare module '@dethernety/dt-core/link-fields' {
     LinkConflict,
     AggregatedLink,
     LinkValue,
+  } from '@dethernety/dt-core';
+}
+
+declare module '@dethernety/dt-core/protection-facts' {
+  export {
+    SECRECY_PERIOD_FACT,
+    SECRET_UNTIL_FACT,
+  } from '@dethernety/dt-core';
+  export type {
+    SecrecyPeriod,
+    ProtectionFactValue,
+    EnumFactDescriptor,
+    YearFactDescriptor,
   } from '@dethernety/dt-core';
 }
 

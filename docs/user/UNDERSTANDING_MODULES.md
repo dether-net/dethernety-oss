@@ -30,22 +30,22 @@ Installing a module is a deployment action, not something you do from inside a m
 Component classes are what you classify a component with once it is on the canvas. The canvas palette itself is fixed — **Process**, **Store**, **External Entity**, and **Boundary** — so modules do not change what you can draw; they change what each drawn element can *be*. Each class specifies:
 
 - Which component type it is written for — a class written for a **Store** is never offered to a **Process**
-- Available configuration attributes (ports, protocols, encryption settings, etc.)
+- Available configuration attributes (access control, patching, logging, etc.)
 - Default values for common configurations
 - Validation rules for attribute combinations
 
-**Example**: A web server class might provide attributes for protocol, port, TLS version, and authentication method, while a database class provides attributes for encryption at rest, connection pooling, and access control.
+**Example**: The **Web Server** class asks about patching, allowed HTTP methods, request limits, and logging, while the **Relational Database** class asks about authentication, network access, backups, and who controls the encryption key. How a connection is encrypted is asked by the data flow classes, and how a stored copy is encrypted is asked on the link between a data item and the element that keeps it.
 
 ### Security Analysis Logic
 
-Modules contain OPA/Rego policies that evaluate component configurations:
+Modules contain OPA/Rego policies that evaluate the configuration of your elements:
 
 - **Evaluate configurations** against security policies
-- **Identify exposures** based on component attributes
+- **Identify exposures** based on the attributes of components, data flows, boundaries, and data items
 - **Calculate risk levels** using defined rules
 - **Map exposures to attack techniques** from MITRE ATT&CK
 
-**Example**: A web application module detects that setting `protocol: "HTTP"` on a production component creates an "Unencrypted Web Traffic" exposure linked to network sniffing attacks.
+**Example**: On an **HTTP/S Request** data flow, answering **Encryption in transit** with **None** raises a *Cleartext connection* exposure, linked to the ATT&CK technique Network Sniffing (T1040).
 
 ### Control Classes and Countermeasures
 
@@ -112,24 +112,24 @@ Modules use OPA/Rego policies to analyze your configurations:
 
 ```rego
 # Example: a Web Server class policy (shortened)
-_weak_tls_termination_def := {
-    "name": "Weak TLS termination",
+_unpatched_server_software_cve_rce_dos_def := {
+    "name": "Unpatched server-software CVE (RCE / DoS)",
     "criticality": "high",
     "exploited_by": [
-        {"label": "MitreAttackTechnique", "property": "attack_id", "value": "T1557"}  # Adversary-in-the-Middle
+        {"label": "MitreAttackTechnique", "property": "attack_id", "value": "T1190"}  # Exploit Public-Facing Application
     ]
 }
 
-weak_tls_termination[_weak_tls_termination_def] if {
-    input.min_tls_version == "tls1_0_or_tls1_1_or_sslv3_accepted"  # Your configuration
+unpatched_server_software_cve_rce_dos[_unpatched_server_software_cve_rce_dos_def] if {
+    input.days_since_last_security_patch > 30  # Your configuration
 }
 
-weak_tls_termination[_weak_tls_termination_def] if {
-    not input.hsts_enabled                                        # An unanswered attribute counts too
+unpatched_server_software_cve_rce_dos[_unpatched_server_software_cve_rce_dos_def] if {
+    not input.software_version_patched         # An unanswered attribute counts too
 }
 
-exposures contains _weak_tls_termination_def if {
-    count(weak_tls_termination) > 0  # Result: exposure with its attack technique mapping
+exposures contains _unpatched_server_software_cve_rce_dos_def if {
+    count(unpatched_server_software_cve_rce_dos) > 0  # Result: exposure with its attack technique mapping
 }
 ```
 
@@ -144,11 +144,10 @@ Modules connect your configurations to security frameworks:
 
 ```
 Your Configuration  ->  Module Analysis  ->  Framework Integration
-|-- Component: Web Server
-|-- Protocol: HTTP
-|-- Authentication: Basic
+|-- Data flow: HTTP/S Request
+|-- Encryption in transit: None
 `-- Module evaluates...
-    |-- Detects: Unencrypted traffic exposure
+    |-- Detects: Cleartext connection
     |-- Maps to: MITRE ATT&CK T1040 (Network Sniffing)
     |-- Links to: D3FEND D3-TTE (Transport Encryption)
     `-- Recommends: TLS encryption control

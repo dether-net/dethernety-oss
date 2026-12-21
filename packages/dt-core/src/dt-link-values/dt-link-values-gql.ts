@@ -40,6 +40,16 @@ export const GET_LINK_ITEM_FIELD_VALUES = gql`
   }
 `
 
+export const RECONCILE_HELD_FINDINGS = gql`
+  mutation ReconcileHeldFindings($modelId: ID!) {
+    reconcileHeldFindings(modelId: $modelId) {
+      pairsEvaluated
+      findingsWritten
+      findingsDeleted
+    }
+  }
+`
+
 export const SET_LINK_VALUES = gql`
   mutation SetLinkValues($modelId: ID!, $links: [LinkValuesInput!]!) {
     setLinkValues(modelId: $modelId, links: $links) {

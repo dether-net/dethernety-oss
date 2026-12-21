@@ -1,5 +1,281 @@
 [
   {
+    "option_name": "encryption_in_transit",
+    "how_to_obtain": [
+      {
+        "type": "network_test",
+        "instruction": "Connect without TLS to the service's port and see whether it answers in plaintext.",
+        "command": "curl -sv http://<host>:<port>/ -o /dev/null",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "A refused connection, a TLS error or a redirect to https:// means plaintext is not served. A normal response in plaintext means Optional (or None, if TLS is not offered at all).",
+        "source": "NIST SP 800-52 Rev. 2"
+      },
+      {
+        "type": "network_test",
+        "instruction": "Check that the same port completes a TLS handshake.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> </dev/null",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "CONNECTED, a certificate chain and a negotiated protocol mean TLS is offered.",
+        "source": "NIST SP 800-52 Rev. 2"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "A database that still accepts plaintext connections, or a client that falls back to plaintext when TLS is not offered (PostgreSQL sslmode=prefer, the libpq default, or sslmode=allow), means plaintext is still accepted: record Optional (plaintext still accepted). A client set to sslmode=disable sends in plaintext: None, unless other clients reach the same database over TLS (then Optional).",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "PostgreSQL 18 docs — 34.19 SSL Support / sslmode reference"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "Search the caller's code and connection settings for plaintext or fall-back modes.",
+        "command": "grep -rniE 'sslmode=(disable|allow|prefer)' <src>",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "sslmode=disable on the client of this flow means None for that client; allow or prefer means Optional (plaintext still accepted). No hit, with sslmode=require or stricter, means the client asks for TLS: answer from the server's side.",
+        "source": "OWASP ASVS V9 — Communications"
+      },
+      {
+        "type": "network_test",
+        "instruction": "PostgreSQL: probe the endpoint with openssl's PostgreSQL STARTTLS mode and check that a TLS handshake completes with a server certificate.",
+        "command": "openssl s_client -starttls postgres -connect <db_host>:5432 -showcerts </dev/null",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "A completed handshake with a certificate chain means TLS is offered; whether plaintext is still accepted is read from pg_hba.conf or the plaintext connection test. 'no peer certificate available' or a refused TLS handshake, with the application still able to query on the same port, means None.",
+        "source": "PostgreSQL 18 docs — 18.9 Secure TCP/IP Connections with SSL"
+      },
+      {
+        "type": "config_file",
+        "instruction": "PostgreSQL: read pg_hba.conf for 'host' lines (plaintext allowed) on the application's source range; only 'hostssl' lines require TLS.",
+        "command": "grep -E '^(hostssl|host)\\s' pg_hba.conf",
+        "file_path": "pg_hba.conf",
+        "navigation": null,
+        "expected_output": "Only 'hostssl' lines for the application's source range: Required. Any 'host' line for a non-loopback source: Optional (plaintext still accepted).",
+        "source": "PostgreSQL 18 docs — 18.9 Secure TCP/IP Connections with SSL (hostssl vs host)"
+      },
+      {
+        "type": "command",
+        "instruction": "PostgreSQL: attempt a deliberately plaintext connection and check that the server refuses it. Use a throwaway test user that the same pg_hba.conf lines cover, never the application's: if the server accepts, the password crosses the network in clear. psql prompts for the password, so it stays out of the shell history.",
+        "command": "psql 'host=<db_host> sslmode=disable user=<test_user>' -c 'select 1'",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Connection refused or 'no pg_hba.conf entry ... no encryption': plaintext is rejected. A successful 'select 1' means plaintext is still accepted: Optional (plaintext still accepted), or None if the TLS handshake test fails too.",
+        "source": "Percona — Enabling and Enforcing SSL/TLS for PostgreSQL Connections"
+      },
+      {
+        "type": "command",
+        "instruction": "PostgreSQL, MySQL or MongoDB: query each engine's TLS settings. PostgreSQL: SHOW ssl, then the pg_hba.conf lines above. MySQL: require_secure_transport. MongoDB: net.tls.mode in the mongod configuration.",
+        "command": "psql -c 'SHOW ssl;' ; mysql -e \"SHOW VARIABLES LIKE 'require_secure_transport';\"",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "PostgreSQL: ssl off means None; ssl on with only 'hostssl' lines means Required. MySQL: require_secure_transport ON means Required; OFF with TLS configured means Optional (plaintext still accepted). MongoDB: requireTLS means Required; allowTLS or preferTLS means Optional (plaintext still accepted); disabled means None.",
+        "source": "OWASP Cryptographic Storage Cheat Sheet"
+      },
+      {
+        "type": "config_file",
+        "instruction": "Amazon RDS: check that the parameter group forcing TLS (rds.force_ssl=1 for PostgreSQL, require_secure_transport=ON for MySQL) sets it, and that the instance has applied that group (DBParameterGroups[].ParameterApplyStatus from describe-db-instances).",
+        "command": "aws rds describe-db-parameters --db-parameter-group-name <pg> --query 'Parameters[?ParameterName==`rds.force_ssl`]'",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "rds.force_ssl=1 (or require_secure_transport=ON) in a group whose ParameterApplyStatus on the instance is in-sync: Required. 0 or OFF: plaintext is still accepted, so Optional (plaintext still accepted) if clients can also connect over TLS, otherwise None.",
+        "source": "AWS Well-Architected Security Pillar — Protecting Data at Rest"
+      }
+    ],
+    "option_description": "Whether the connection encrypts what it carries, for every client. Optional means a client can still connect without encryption; a redirect from HTTP to HTTPS counts as Required. A tunnel or service mesh counts only if it covers the whole path, and a proxy that ends TLS makes two flows.",
+    "security_impact": "None raises \"Cleartext connection\" and nothing else from the connection answers. Optional raises \"Encryption can be avoided\"; the other answers are still judged. Left empty or Unknown, the connection is not assessed and \"Connection answers not recorded\" names it.",
+    "value_type": "enum",
+    "typical_values": [
+      "none",
+      "optional",
+      "required",
+      "unknown"
+    ]
+  },
+  {
+    "option_name": "min_version",
+    "how_to_obtain": [
+      {
+        "type": "network_test",
+        "instruction": "Try a handshake that offers only TLS 1.1.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> -tls1_1 </dev/null",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "A handshake failure means TLS 1.1 is refused. A completed handshake means Below TLS 1.2. Repeat with -tls1_2 to tell TLS 1.2 from TLS 1.3.",
+        "source": "NIST SP 800-52 Rev. 2"
+      },
+      {
+        "type": "command",
+        "instruction": "PostgreSQL: read the server's minimum accepted protocol version.",
+        "command": "psql -c \"SHOW ssl_min_protocol_version;\"",
+        "file_path": "postgresql.conf",
+        "navigation": null,
+        "expected_output": "TLSv1.2: TLS 1.2. TLSv1.3: TLS 1.3. TLSv1 or TLSv1.1: Below TLS 1.2.",
+        "source": "PostgreSQL 18 — Secure TCP/IP Connections with SSL"
+      },
+      {
+        "type": "command",
+        "instruction": "MySQL: read the TLS versions the server accepts and take the lowest.",
+        "command": "mysql -e \"SHOW GLOBAL VARIABLES LIKE 'tls_version';\"",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Lowest entry TLSv1.2: TLS 1.2. TLSv1.3 only: TLS 1.3. TLSv1 or TLSv1.1 in the list: Below TLS 1.2.",
+        "source": "MySQL 8.0 Reference Manual — Encrypted Connections"
+      }
+    ],
+    "option_description": "The oldest protocol version the server still accepts on this connection. Asked once encryption is Optional or Required.",
+    "security_impact": "Below TLS 1.2 and Other, legacy raise \"Weak protocol or cipher\". The answer is judged even beside a post-quantum key exchange: the weaker answer counts. With a post-quantum key exchange an empty answer is not counted as missing.",
+    "value_type": "enum",
+    "typical_values": [
+      "below_tls1_2",
+      "tls1_2",
+      "tls1_3",
+      "other_current",
+      "other_legacy",
+      "unknown"
+    ]
+  },
+  {
+    "option_name": "key_exchange",
+    "how_to_obtain": [
+      {
+        "type": "network_test",
+        "instruction": "Look at the key exchange group the server negotiates.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> -brief </dev/null",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "\"Negotiated TLS1.3 group: X25519MLKEM768\" or another ML-KEM group means post-quantum or hybrid; ECDHE or X25519 alone means ephemeral; an RSA key exchange suite (TLS_RSA_WITH_…) means static RSA.",
+        "source": "IETF draft-ietf-tls-ecdhe-mlkem"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "IKE with a pre-shared key still agrees its keys with Diffie-Hellman: record Ephemeral (ECDHE), not Pre-shared key.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      }
+    ],
+    "option_description": "How the two sides agree the keys that protect the connection, for its strongest encrypting layer. Post-quantum or hybrid means an ML-KEM group is negotiated with every client.",
+    "security_impact": "Static RSA raises \"No forward secrecy\". The answer is judged even beside TLS 1.3. With TLS 1.3 an empty answer is not counted as missing here; the quantum readiness assessment still asks for it.",
+    "value_type": "enum",
+    "typical_values": [
+      "classical_static",
+      "classical_ephemeral",
+      "post_quantum",
+      "symmetric_only",
+      "unknown"
+    ]
+  },
+  {
+    "option_name": "server_certificate",
+    "how_to_obtain": [
+      {
+        "type": "config_review",
+        "instruction": "Find the caller's TLS settings and look for verification turned off (verify=False, insecure_skip_verify, -k, rejectUnauthorized: false, sslmode=require without verify-full).",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "No such setting and a trusted CA bundle means Trusted CA; a fixed fingerprint means Pinned; verification off means Self-signed or not validated.",
+        "source": "OWASP Transport Layer Security Cheat Sheet"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "A peer known by a pre-shared key (IKE with a PSK) is Pinned. A certificate accepted after a warning that users click through is Self-signed or not validated.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      },
+      {
+        "type": "config_file",
+        "instruction": "Read the sslmode and sslrootcert keys (or the driver's equivalents) in the application's connection settings.",
+        "command": "grep -rE 'sslmode|sslrootcert|sslverify' <app_config_dir>",
+        "file_path": "application connection-string config (env, JDBC url, libpq DSN)",
+        "navigation": null,
+        "expected_output": "sslmode=verify-full with sslrootcert set to the CA that signs the database: Trusted CA (public or your own); with sslrootcert holding the server's own certificate: Pinned certificate or key. sslmode=verify-ca checks the chain but not the host name: Pinned certificate or key where sslrootcert is a private CA that signs only this database, otherwise Self-signed or not validated (any server that CA signed can answer). sslmode=prefer or allow: Self-signed or not validated. sslmode=require: Self-signed or not validated, unless a root certificate file is present (sslrootcert, or ~/.postgresql/root.crt), which makes libpq check the chain as verify-ca does: then judge it as verify-ca.",
+        "source": "PostgreSQL 18 docs — 34.19 SSL Support / sslmode reference"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "Review the database driver's settings (JDBC URL, libpq DSN, ORM connection options) and the code for switched-off certificate checks, including a custom TrustManager or SSLContext that accepts every certificate.",
+        "command": "grep -rniE 'InsecureSkipVerify|verify=False|rejectUnauthorized:\\s*false|trustAllCerts|sslVerifyServerCertificate=false' <src>",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "verify-full, VERIFY_IDENTITY or sslVerifyServerCertificate=true, and no hit: Trusted CA (public or your own). A hit, or an X509TrustManager whose checkServerTrusted returns without throwing: Self-signed or not validated.",
+        "source": "OWASP ASVS V9 — Communications"
+      }
+    ],
+    "option_description": "How the caller checks the server: the chain up to a CA it trusts with the name and the expiry, a certificate or key known in advance, or no check.",
+    "security_impact": "Self-signed or not validated raises \"Server not authenticated\", whatever the key exchange.",
+    "value_type": "enum",
+    "typical_values": [
+      "trusted_ca",
+      "pinned",
+      "not_validated",
+      "unknown"
+    ]
+  },
+  {
+    "option_name": "cipher_policy",
+    "how_to_obtain": [
+      {
+        "type": "network_test",
+        "instruction": "List the cipher suites the server accepts.",
+        "command": "nmap --script ssl-enum-ciphers -p <port> <host>",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Only grade-A AEAD suites means Strong only; CBC, RC4, 3DES or export suites means Weak accepted; NULL or anonymous suites means Null or anonymous accepted.",
+        "source": "NIST SP 800-52 Rev. 2"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "Also Weak accepted: a Diffie-Hellman group below 2048 bits (IKEv1, IKEv2), a server certificate with an RSA key below 2048 bits or a SHA-1 signature, and insecure renegotiation on TLS 1.2.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      }
+    ],
+    "option_description": "Which cipher suites the server still accepts. Asked once the minimum version is answered and is not TLS 1.3, which allows strong suites only. SSH and IKEv2 can still accept weak ciphers with a post-quantum key exchange, so the question stays for them.",
+    "security_impact": "Weak accepted raises \"Weak protocol or cipher\". Null or anonymous accepted raises \"Null or anonymous ciphers accepted\": such suites let the session run without encryption or authentication. An answer left from before TLS 1.3 was chosen is not judged.",
+    "value_type": "enum",
+    "typical_values": [
+      "strong_only",
+      "weak_accepted",
+      "null_or_anonymous_accepted",
+      "unknown"
+    ]
+  },
+  {
+    "option_name": "mutual_tls",
+    "how_to_obtain": [
+      {
+        "type": "network_test",
+        "instruction": "Connect without a client certificate.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> </dev/null",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "\"Acceptable client certificate CA names\" followed by a handshake failure means Required; the names with a completed handshake means Optional; neither means No.",
+        "source": "IETF RFC 8446"
+      }
+    ],
+    "option_description": "Whether the server also checks a certificate from the caller. It is about who calls, not about secrecy.",
+    "security_impact": "No and Optional raise \"Caller not authenticated by the connection\" only where service-to-service traffic should authenticate its peers; elsewhere the answer is information only.",
+    "value_type": "enum",
+    "typical_values": [
+      "required",
+      "optional",
+      "no",
+      "unknown"
+    ]
+  },
+  {
     "option_name": "parameterized_or_safe_query_construction",
     "option_description": "Attests that every statement, command, or query issued on this application-to-datastore flow is constructed via a parameterized/prepared/safe-binding API for whatever engine speaks here (SQL prepared statements, MongoDB operator binding, CQL bound statements, Elasticsearch/OpenSearch query DSL, Cypher parameters, Redis argument arrays) so query/command structure and user-supplied values travel as separate fields and untrusted input can never alter the structure.",
     "security_impact": "One of the OR-triggers for the exposure \"Query/command injection enabling bulk exfiltration\" — fires when parameterized_or_safe_query_construction is false. Canonical OWASP A03 (Injection) failure mode: without safe binding the datastore engine cannot distinguish data from structure and the flow's own legitimate result channel becomes a bulk-exfiltration path (T1190).",
@@ -57,135 +333,6 @@
     "typical_values": [
       false,
       true
-    ]
-  },
-  {
-    "option_name": "flow_tls_encrypted",
-    "option_description": "Attests the application-to-database flow is TLS-encrypted end to end (PostgreSQL hostssl + sslmode>=require on the client; MySQL REQUIRE SSL; managed equivalents enforce in-transit encryption). When false, every query and every result-set row traverses the wire in plaintext.",
-    "security_impact": "One of the OR-triggers for the exposure \"Cleartext DB transport sniffing\" — fires when flow_tls_encrypted is false. A plaintext app-to-DB channel (sslmode=disable, 'host' rather than 'hostssl' in pg_hba.conf) lets any on-path attacker read every query and result row off the wire (MITRE T1040 / T1048.003).",
-    "how_to_obtain": [
-      {
-        "type": "network_test",
-        "instruction": "Probe the DB endpoint with openssl's PostgreSQL STARTTLS mode and check that a TLS handshake completes with a server certificate.",
-        "command": "openssl s_client -starttls postgres -connect <db_host>:5432 -showcerts </dev/null",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "A TLS handshake completes and a certificate chain is returned (secure). A bare 'no peer certificate available' or connection refused on TLS, with the app still able to query the DB on the same port, indicates the flow is plaintext (insecure).",
-        "source": "PostgreSQL 18 docs — 18.9 Secure TCP/IP Connections with SSL"
-      },
-      {
-        "type": "config_file",
-        "instruction": "Inspect pg_hba.conf for any 'host' (cleartext-allowed) lines on the application's source range — only 'hostssl' rules require TLS.",
-        "command": "grep -E '^(hostssl|host)\\s' pg_hba.conf",
-        "file_path": "pg_hba.conf",
-        "navigation": null,
-        "expected_output": "Only 'hostssl ...' rows for the application's source range (secure). Any 'host ...' rows for non-loopback sources permit cleartext (insecure).",
-        "source": "PostgreSQL 18 docs — 18.9 Secure TCP/IP Connections with SSL (hostssl vs host)"
-      },
-      {
-        "type": "command",
-        "instruction": "Attempt a deliberately-cleartext connection as the app user and confirm the server refuses it.",
-        "command": "psql 'host=<db_host> sslmode=disable user=<app_user>' -c 'select 1'",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Connection REFUSED or 'no pg_hba.conf entry ... no encryption' (secure — cleartext is rejected at the wire). A successful 'select 1' over sslmode=disable means the flow accepts plaintext (insecure).",
-        "source": "Percona — Enabling and Enforcing SSL/TLS for PostgreSQL Connections"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
-    ]
-  },
-  {
-    "option_name": "data_tier_transit_encrypted",
-    "option_description": "Canonical workspace attestation that the data-tier transport (this DB flow's underlying channel) is encrypted in transit — the cross-class twin of flow_tls_encrypted shared with sibling API Call / gateway flows so a single workspace baseline drives both.",
-    "security_impact": "One of the OR-triggers for the exposure \"Cleartext DB transport sniffing\" — fires when data_tier_transit_encrypted is false. Held distinct from flow_tls_encrypted so that a workspace-level assertion of plaintext data-tier transport fires the exposure even if the flow-local attestation was set true by mistake (MITRE T1040 / T1048.003).",
-    "how_to_obtain": [
-      {
-        "type": "process_audit",
-        "instruction": "Cross-check the workspace-level data-tier transport baseline against the sibling-class assertion of the same fact and confirm both agree the underlying channel is encrypted end to end.",
-        "command": null,
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Workspace baseline and sibling flow both attest the data-tier transport is TLS-encrypted with the same minimum version (secure). Mismatch, or either set to false (insecure).",
-        "source": "general-knowledge"
-      },
-      {
-        "type": "network_test",
-        "instruction": "Independently confirm with a TLS probe that the data-tier endpoint negotiates encrypted transport.",
-        "command": "openssl s_client -starttls postgres -connect <db_host>:5432 </dev/null",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Handshake succeeds and a certificate is returned (secure). Plaintext accepted or TLS refused with the same port serving queries (insecure).",
-        "source": "PostgreSQL 18 docs — 18.9 Secure TCP/IP Connections with SSL"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
-    ]
-  },
-  {
-    "option_name": "server_certificate_validated",
-    "option_description": "Attests the application validates the database server's TLS certificate (full chain-of-trust AND hostname/identity, e.g. PostgreSQL sslmode=verify-full with sslrootcert pinned, JDBC sslVerifyServerCertificate=true / VERIFY_IDENTITY) before sending credentials or queries.",
-    "security_impact": "One of the OR-triggers for the exposure \"TLS without server certificate validation (AiTM)\" — fires when server_certificate_validated is false. sslmode=require/prefer/allow or verify-ca without hostname check lets an on-path attacker terminate TLS with a self-signed cert and harvest credentials and result rows (MITRE T1557).",
-    "how_to_obtain": [
-      {
-        "type": "config_file",
-        "instruction": "Grep the application's connection-string configuration for the sslmode / sslrootcert / sslverify keys.",
-        "command": "grep -rE 'sslmode|sslrootcert|sslverify' <app_config_dir>",
-        "file_path": "application connection-string config (env, JDBC url, libpq DSN)",
-        "navigation": null,
-        "expected_output": "sslmode=verify-full WITH sslrootcert set to the CA that signed the DB (secure). sslmode=require / prefer / allow / disable, or verify-ca without hostname check (insecure — accepts any valid cert from any CN).",
-        "source": "PostgreSQL 18 docs — 34.19 SSL Support / sslmode reference"
-      },
-      {
-        "type": "process_audit",
-        "instruction": "Review the application's DB driver configuration (JDBC url, libpq DSN, ORM connection options) for the certificate-validation flag, including any custom TrustManager / SSLContext that may override it.",
-        "command": null,
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Driver is pinned to verify-full / VERIFY_IDENTITY / sslVerifyServerCertificate=true (secure). Any 'trust all certs', custom TrustManager that returns true, or sslmode<verify-full (insecure).",
-        "source": "PostgreSQL 18 docs — 34.19 SSL Support"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
-    ]
-  },
-  {
-    "option_name": "tls_root_trust_managed",
-    "option_description": "Attests the TLS trust anchor used by the client for this flow is a pinned, narrowly-scoped CA bundle (e.g. sslrootcert pointing at the specific CA that signed the DB, or an internal PKI root) rather than the OS-wide public trust store or no trust anchor at all.",
-    "security_impact": "One of the OR-triggers for the exposure \"TLS without server certificate validation (AiTM)\" — fires when tls_root_trust_managed is false. Trusting any cert chained to any public CA, an empty/unmanaged trust store, or a 'trust all certs' TrustManager collapses certificate validation even if sslmode is nominally set to verify-full (MITRE T1557).",
-    "how_to_obtain": [
-      {
-        "type": "config_file",
-        "instruction": "Confirm the client points sslrootcert (or driver-equivalent) at a pinned, narrowly-scoped CA bundle — not the OS-wide trust store.",
-        "command": "grep -rE 'sslrootcert|trustStore|cacert' <app_config_dir>",
-        "file_path": "application connection-string config (env, JDBC url, libpq DSN)",
-        "navigation": null,
-        "expected_output": "sslrootcert pinned to the specific CA that signed the DB, or an internal PKI root bundle (secure). No trust anchor set, or anchor pointed at the OS-wide public bundle, or a 'trust all' TrustManager in code (insecure).",
-        "source": "PostgreSQL 18 docs — 34.19 SSL Support / sslmode reference"
-      },
-      {
-        "type": "process_audit",
-        "instruction": "Inspect any custom TrustManager / SSLContext / X509TrustManager implementation for trust-all overrides; reject reliance on OS-wide public trust.",
-        "command": null,
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "No custom trust-all override; default trust manager is a pinned bundle (secure). Any X509TrustManager#checkServerTrusted that returns without throwing, or an empty trust store (insecure).",
-        "source": "general-knowledge"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
     ]
   },
   {

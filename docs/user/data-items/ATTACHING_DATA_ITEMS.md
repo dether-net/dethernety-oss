@@ -72,7 +72,7 @@ To narrow a long list, type in **Search**. It matches the item's name, descripti
 - **Name** is a link: it opens the item's Data dialog (see [Edit, classify and delete a data item](./EDITING_DATA_ITEMS.md)).
 - **Description** shows one line; hover over it to read the whole text.
 - **Class** shows the item's data class as a chip, or *No class*.
-- **Holding columns** appear after Class when an installed module adds holding details. See [Record holding details for an element](./HOLDING_DETAILS.md).
+- **Holding columns** appear after Class on a store, a process, an external entity or a boundary, when an installed module asks for holding details. **Dethernety General** adds **Encryption at rest**. See [Record holding details for an element](./HOLDING_DETAILS.md).
 
 ## Troubleshooting
 

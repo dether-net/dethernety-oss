@@ -195,7 +195,7 @@ exposures contains _insecure_account_recovery_kba_def if {
 
 _session_hijacking_fixation_def := {
     "name": "Session hijacking / fixation",
-    "description": "Theft or fixation of the consumer session secret \u2014 plaintext (non-TLS) transport, missing Secure/HttpOnly/SameSite cookie flags, no idle/absolute timeout, or a session surviving a password/MFA change \u2014 lets an attacker ride an authenticated session even after the legitimate credential is rotated.",
+    "description": "Theft or fixation of the consumer session secret \u2014 missing Secure/HttpOnly/SameSite cookie flags, a session identifier not regenerated on login, no idle/absolute timeout, or a session surviving a password/MFA change \u2014 lets an attacker ride an authenticated session even after the legitimate credential is rotated.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
@@ -215,10 +215,6 @@ _session_hijacking_fixation_def := {
         }
     ],
     "attack_vector": "NETWORK"
-}
-
-session_hijacking_fixation[_session_hijacking_fixation_def] if {
-    not input.tls_only_transport
 }
 
 session_hijacking_fixation[_session_hijacking_fixation_def] if {

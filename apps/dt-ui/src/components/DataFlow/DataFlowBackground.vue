@@ -19,6 +19,8 @@
     freshlyCreatedId?: string | null
     // The settings tab an editor link asks for; passed through to the settings window.
     requestedTab?: SettingsTab | null
+    // The one element that tab is asked for, when it is.
+    requestedTabElement?: string | null
     // What an editor link asks of a holder's Data tab; passed through the same way.
     requestedData?: DataLinkRequest | null
     // The way back was dismissed; passed through to the settings window.
@@ -30,7 +32,7 @@
   const showZoningOverview = ref(false)
   const showAnalyses = ref(false)
   const props = defineProps<Props>()
-  const emits = defineEmits(['update:openSettings', 'update:snackBar', 'update:analysisResults', 'openModel', 'editModel', 'delete:node', 'delete:edge', 'redirect:issue', 'clear-freshly-created', 'requested-tab-applied', 'requested-data-applied', 'back-carried', 'link-leave', 'link-message', 'open-search', 'open-holdings'])
+  const emits = defineEmits(['update:openSettings', 'update:snackBar', 'update:analysisResults', 'openModel', 'editModel', 'delete:node', 'delete:edge', 'redirect:issue', 'clear-freshly-created', 'requested-tab-applied', 'requested-data-applied', 'back-carried', 'link-leave', 'link-message', 'open-search', 'open-holdings', 'open-flow'])
   // The shortcut is DataFlow.vue's (it owns the search); the tooltip names the one this platform uses.
   const searchTooltip = `Search the canvas (${typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+'}F)`
   const openSettings = ref(props.openSettings)
@@ -244,12 +246,14 @@
                 :back-dismissed="props.backDismissed ?? false"
                 :requested-data="props.requestedData ?? null"
                 :requested-tab="props.requestedTab ?? null"
+                :requested-tab-element="props.requestedTabElement ?? null"
                 @clear-freshly-created="emits('clear-freshly-created')"
                 @delete:edge="emits('delete:edge')"
                 @delete:node="emits('delete:node')"
                 @back-carried="emits('back-carried', $event)"
                 @link-leave="emits('link-leave')"
                 @link-message="emits('link-message', $event)"
+                @open-flow="emits('open-flow', $event)"
                 @open-holdings="openHoldingsOn"
                 @open-model="openModel"
                 @redirect:issue="emits('redirect:issue')"
@@ -466,18 +470,25 @@
   z-index: 1000;
   width: var(--dt-sidebar-width);
 }
+/* Right of the canvas tool buttons (the rail: 80px from the left, 40px wide), and 20px short of the page's right edge. */
 .settings-container {
   position: fixed;
   bottom: 30px;
-  left: 60px;
+  left: 136px;
   z-index: 1000;
-  width: 900pt;
+  width: min(900pt, calc(100vw - 156px));
 }
 
+/* The window's height is fixed, so the canvas stays the main view; long content opens in the expanded views. Its
+   tabs and form take theirs from it, through --settings-tab-height, so one number sets them all. Nothing in it
+   scrolls sideways. */
 .settings-panel-content {
-  height: 330px; /* Set max height */
-  width: 100%; /* Set width */
-  overflow-y: auto; /* Set overflow to none */
+  --settings-panel-height: 330px;
+  --settings-tab-height: calc(var(--settings-panel-height) - 30px);
+  height: var(--settings-panel-height);
+  width: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 
 .model-name-container {

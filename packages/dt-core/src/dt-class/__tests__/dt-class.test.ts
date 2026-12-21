@@ -368,3 +368,54 @@ describe('DtClass guide parsing', () => {
     expect((await dt.getControlClassById({ classId: 'cc-1' }))?.guide).toEqual(GUIDE)
   })
 })
+
+describe("an element's class, when the read fails", () => {
+  // A failed read is not "no class": a caller that took it for one would show the element as unclassified, or export
+  // it without its class.
+  it.each([
+    ['component', (dt: DtClass) => dt.getComponentClass({ componentId: 'c1' })],
+    ['boundary', (dt: DtClass) => dt.getBoundaryClass({ boundaryId: 'b1' })],
+    ['data flow', (dt: DtClass) => dt.getDataFlowClass({ dataFlowId: 'f1' })],
+    ['data class', (dt: DtClass) => dt.getDataClass({ dataClassId: 'k1' })]
+  ])('rejects for a %s, rather than answering no class', async (_kind, read) => {
+    const { dt, performQuery } = buildHarness()
+    performQuery.mockRejectedValueOnce(new Error('network down'))
+    await expect(read(dt)).rejects.toThrow('network down')
+  })
+
+  it('reads again after a failed read: the failure does not hold the lock on the element', async () => {
+    const { dt, performQuery } = buildHarness()
+    performQuery.mockRejectedValueOnce(new Error('network down'))
+    performQuery.mockResolvedValueOnce({ dataFlows: [{ dataFlowClass: [{ id: 'k1', name: 'Flow', module: [] }] }] })
+    await expect(dt.getDataFlowClass({ dataFlowId: 'f1' })).rejects.toThrow('network down')
+    expect(await dt.getDataFlowClass({ dataFlowId: 'f1' })).toMatchObject({ id: 'k1', name: 'Flow' })
+  })
+
+  it.each([
+    ['component', (dt: DtClass) => dt.getComponentClass({ componentId: 'c1' }), { components: [{ componentClass: [] }] }],
+    ['data flow', (dt: DtClass) => dt.getDataFlowClass({ dataFlowId: 'f1' }), { dataFlows: [{ dataFlowClass: [] }] }]
+  ])('answers no class for a %s that has none', async (_kind, read, response) => {
+    const { dt, performQuery } = buildHarness()
+    performQuery.mockResolvedValueOnce(response)
+    expect(await read(dt)).toBeUndefined()
+  })
+
+  it("keeps a class whose module is not loaded: the server answers its template and guide as empty", async () => {
+    const { dt, performQuery } = buildHarness()
+    const unloaded = { id: 'k1', name: 'Gone Flow', template: '', guide: '', module: [{ id: 'mod-x', name: 'unloaded-module' }] }
+    performQuery.mockResolvedValueOnce({ dataFlows: [{ dataFlowClass: [unloaded] }] })
+    expect(await dt.getDataFlowClass({ dataFlowId: 'f1' })).toMatchObject({
+      id: 'k1',
+      name: 'Gone Flow',
+      template: {},
+      module: { id: 'mod-x', name: 'unloaded-module' },
+    })
+  })
+
+  it('answers no class for a class looked up by id when the read fails, as its callers expect', async () => {
+    const { dt, performQuery } = buildHarness()
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    performQuery.mockRejectedValueOnce(new Error('network down'))
+    expect(await dt.getClassById({ classId: 'k1', classType: 'component' })).toBeUndefined()
+  })
+})

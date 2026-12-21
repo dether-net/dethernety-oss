@@ -195,6 +195,23 @@ describe('the expanded view', () => {
     expect(w.findComponent({ name: 'LinkValuesDialog' }).exists()).toBe(false)
   })
 
+  it('closes when a flow is followed in it, and passes the flow on; its tab then takes focus', async () => {
+    const w = await mountPanel()
+    w.findComponent({ name: 'SettingsDataTab' }).vm.$emit('open-link-values', { opener: { kind: 'expand' } })
+    await flushPromises()
+    w.findComponent({ name: 'LinkValuesDialog' }).vm.$emit('open-flow', 'F1')
+    await flushPromises()
+    expect(w.findComponent({ name: 'LinkValuesDialog' }).exists()).toBe(false)
+    expect(w.emitted('open-flow')).toEqual([['F1']])
+    flow.setSelectedItem({ item: { id: 'F1', source: 'P1', target: 'S1', label: 'Query', data: { dataItems: [] } } as any })
+    const tab = w.find('[data-settings-tab="attributes"]')
+    tab.element.setAttribute('tabindex', '-1')
+    await w.setProps({ requestedTab: 'attributes', requestedTabElement: 'F1' })
+    await flushPromises()
+    expect((w.vm as any).tab).toBe('attributes')
+    expect(document.activeElement).toBe(tab.element)
+  })
+
   it('passes a cell request on as the item and the field', async () => {
     const w = await mountPanel()
     w.findComponent({ name: 'SettingsDataTab' }).vm.$emit('open-link-values', { itemId: 'd2', opener: { kind: 'cell', key: MODE } })
@@ -213,6 +230,32 @@ describe('the expanded view', () => {
     flow.setSelectedItem({ item: flow.nodes.find(n => n.id === 'S9')! })
     await flushPromises()
     expect(w.findComponent({ name: 'LinkValuesDialog' }).props('holder')).toMatchObject({ id: 'P1' })
+  })
+
+  it('opens on the item from a finding about held data on the Exposures tab, which a holder offers', async () => {
+    const w = await mountPanel()
+    const exposures = w.findComponent({ name: 'SettingsExposuresTab' })
+    expect(exposures.props('recordHoldings')).toBe(true)
+    exposures.vm.$emit('open-holding', { itemId: 'd2', holderId: 'P1' })
+    await flushPromises()
+    const dialog = w.findComponent({ name: 'LinkValuesDialog' })
+    expect(dialog.props('holder')).toMatchObject({ id: 'P1' })
+    expect(dialog.props('initialItemId')).toBe('d2')
+    expect(dialog.props('opener')).toBe('expand')
+  })
+
+  it('opens on the question a finding names', async () => {
+    const w = await mountPanel()
+    w.findComponent({ name: 'SettingsExposuresTab' }).vm.$emit('open-holding', { itemId: 'd2', holderId: 'P1', key: MODE })
+    await flushPromises()
+    expect(w.findComponent({ name: 'LinkValuesDialog' }).props()).toMatchObject({ initialItemId: 'd2', initialKey: MODE, opener: 'expand' })
+  })
+
+  it('opens nothing for a holding on another element', async () => {
+    const w = await mountPanel()
+    w.findComponent({ name: 'SettingsExposuresTab' }).vm.$emit('open-holding', { itemId: 'd2', holderId: 'S9' })
+    await flushPromises()
+    expect(w.findComponent({ name: 'LinkValuesDialog' }).exists()).toBe(false)
   })
 })
 
@@ -545,12 +588,27 @@ describe('focus after the expanded view closes', () => {
           VTooltip: VTooltipStub,
           VTab: VTabStub,
           SettingsDataTab: DataTabStub,
+          SettingsExposuresTab: {
+            name: 'SettingsExposuresTab',
+            emits: ['open-holding'],
+            setup: () => () => h('button', { class: 'exposures-maximize' }),
+          },
         },
       },
     })
     await flushPromises()
     return wrapper
   }
+
+  it('goes to the findings\' own maximise when a finding opened it: the Data tab is hidden then', async () => {
+    const w = await mountWithOpeners()
+    ;(w.vm as any).tab = 'exposures'
+    w.findComponent({ name: 'SettingsExposuresTab' }).vm.$emit('open-holding', { itemId: 'd2', holderId: 'P1' })
+    await flushPromises()
+    w.findComponent({ name: 'LinkValuesDialog' }).vm.$emit('close')
+    await flushPromises()
+    expect(document.activeElement).toBe(w.find('.exposures-maximize').element)
+  })
 
   const openAndClose = async (w: VueWrapper, request: object) => {
     w.findComponent({ name: 'SettingsDataTab' }).vm.$emit('open-link-values', request)

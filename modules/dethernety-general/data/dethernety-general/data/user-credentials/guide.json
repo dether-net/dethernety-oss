@@ -1,83 +1,45 @@
 [
   {
-    "option_name": "passwords_one_way_hashed",
-    "option_description": "Whether stored passwords are held under a one-way KDF (hashed) rather than in plaintext or under a reversible cipher.",
-    "security_impact": "Drives \"Plaintext or reversibly-encrypted password storage\" — when false (passwords stored cleartext or reversibly encrypted) that exposure fires, yielding instant mass account takeover on disclosure of the store. Also an OR-condition of \"Weak / unsalted / fast password hashes\".",
+    "option_name": "credential_hash_scheme",
+    "option_description": "How stored passwords are protected: a slow adaptive key-derivation function (bcrypt, Argon2, scrypt, PBKDF2), a fast digest with or without a unique salt per password, reversible encryption, or plain text. Not a password: the credential is a key that must stay recoverable.",
+    "security_impact": "Plain text, reversible storage, or no answer raises \"Plaintext or reversibly-encrypted password storage\": a disclosed store yields usable passwords at once. A fast digest, salted or not, raises \"Weak / unsalted / fast password hashes\": the whole dump is cracked offline by GPU, and without a salt by precomputed tables.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Read the leading bytes of stored password hashes from the credential store to confirm an adaptive-KDF prefix rather than a raw digest or recoverable value.",
+        "instruction": "Read the leading bytes of stored password hashes from the credential store to identify the scheme.",
         "command": "SELECT substring(password_hash for 12) FROM users LIMIT 5;",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Each stored hash begins with an adaptive-KDF identifier — '$argon2id$' (secure, preferred), '$scrypt$', '$2a$'/'$2b$'/'$2y$' (bcrypt), or 'pbkdf2_sha256$' (Django-style). A 32-hex (MD5), 40-hex (SHA-1), or 64-hex (raw SHA-256) value with no algorithm prefix, or a value that decrypts back to the password, is INSECURE.",
+        "expected_output": "'$argon2id$', '$scrypt$', '$2a$'/'$2b$'/'$2y$' (bcrypt) or 'pbkdf2_sha256$' = Slow. A 32-hex (MD5), 40-hex (SHA-1) or 64-hex (SHA-256) value with no algorithm prefix = Fast. A value that decrypts back to the password = Reversible.",
         "source": "OWASP Password Storage Cheat Sheet"
       },
       {
-        "type": "process_audit",
-        "instruction": "Review the source/config of the password-handling path to confirm no cleartext storage and no reversible cipher is applied to passwords.",
-        "command": null,
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Source/config review confirms the hashing call uses Argon2id (m>=19 MiB, t>=2, p=1) or an approved equivalent; no code path stores or logs the cleartext password and no reversible cipher is applied to passwords.",
-        "source": "OWASP Password Storage Cheat Sheet"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
-    ]
-  },
-  {
-    "option_name": "adaptive_memory_hard_hash_used",
-    "option_description": "Whether the password KDF is a memory-hard adaptive function (Argon2id preferred; scrypt/bcrypt/PBKDF2 acceptable) rather than a fast digest like MD5/SHA-1/raw SHA-256.",
-    "security_impact": "An OR-trigger of \"Weak / unsalted / fast password hashes\" — when false (a fast/unsalted digest is used) that exposure fires, permitting rapid offline GPU/rainbow-table cracking of the entire credential dump.",
-    "how_to_obtain": [
-      {
         "type": "command",
-        "instruction": "Inspect the stored-hash prefix to identify the KDF family in use.",
-        "command": "SELECT substring(password_hash for 12) FROM users LIMIT 5;",
+        "instruction": "For a fast digest, tell salted from unsalted: read whether the hashing call adds a unique random salt per password, or self-join the credential table on equal hashes for distinct users.",
+        "command": "SELECT u1.password_hash FROM users u1 JOIN users u2 ON u1.password_hash = u2.password_hash AND u1.id <> u2.id;",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Each stored hash begins with an adaptive-KDF identifier — '$argon2id$' (secure, preferred), '$scrypt$', '$2a$'/'$2b$'/'$2y$' (bcrypt), or 'pbkdf2_sha256$' (Django-style). A 32-hex (MD5), 40-hex (SHA-1), or 64-hex (raw SHA-256) value with no algorithm prefix, or a value that decrypts back to the password, is INSECURE.",
-        "source": "OWASP Password Storage Cheat Sheet"
-      },
-      {
-        "type": "process_audit",
-        "instruction": "Confirm in source/config review that the hashing call uses an approved memory-hard adaptive KDF.",
-        "command": null,
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Source/config review confirms the hashing call uses Argon2id (m>=19 MiB, t>=2, p=1) or an approved equivalent; no code path stores or logs the cleartext password and no reversible cipher is applied to passwords.",
-        "source": "OWASP Password Storage Cheat Sheet"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
-    ]
-  },
-  {
-    "option_name": "per_credential_salt_used",
-    "option_description": "Whether each stored password has a unique, sufficiently long salt so identical passwords produce different hashes and precomputed (rainbow) tables are defeated.",
-    "security_impact": "An OR-trigger of \"Weak / unsalted / fast password hashes\" — when false (no salt, a shared/global salt, or salt < 32 bits) that exposure fires, enabling rainbow-table and bulk offline cracking.",
-    "how_to_obtain": [
-      {
-        "type": "command",
-        "instruction": "Self-join the credential table on equal hashes for distinct users to detect missing or shared salt.",
-        "command": "SELECT password_hash FROM users u1 JOIN users u2 ON u1.password_hash = u2.password_hash AND u1.id <> u2.id;",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Two accounts that set the same chosen password yield DIFFERENT stored hashes (proves per-credential salt); the join above should return NO rows for distinct users. Identical hashes for identical passwords indicate missing/shared salt — INSECURE.",
+        "expected_output": "Rows for distinct users mean no salt or a shared one (Fast, unsalted). No rows proves nothing on its own, since few users may share a password: confirm the per-password salt in the code.",
         "source": "NIST SP 800-63B Section 5.1.1.2"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "Review the source or configuration of the password-handling path for the hashing call, and confirm no code path stores or logs the cleartext password or applies a reversible cipher.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "The hashing call uses Argon2id (m>=19 MiB, t>=2, p=1) or an approved equivalent, and no cleartext or reversible path exists.",
+        "source": "OWASP Password Storage Cheat Sheet"
       }
     ],
-    "value_type": "boolean",
+    "value_type": "enum",
     "typical_values": [
-      true,
-      false
+      "slow",
+      "fast_salted",
+      "fast_unsalted",
+      "reversible",
+      "plain_text",
+      "not_a_password"
     ]
   },
   {
@@ -168,48 +130,6 @@
     "typical_values": [
       false,
       true
-    ]
-  },
-  {
-    "option_name": "tls_only_transport",
-    "option_description": "Whether credentials are submitted and verified only over TLS — the login page and all authenticated endpoints are exclusively HTTPS, with no cleartext credential acceptance.",
-    "security_impact": "An OR-trigger of \"Credentials transmitted in cleartext\" — when false (credentials accepted over HTTP / a login form posting to an http:// action) that exposure fires, letting a network attacker sniff/MITM and replay the credential.",
-    "how_to_obtain": [
-      {
-        "type": "network_test",
-        "instruction": "Request the login endpoint over plain HTTP and check for an HTTPS redirect and an https:// form action.",
-        "command": "curl -i http://<host>/login",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "HTTP is redirected (301/308) to HTTPS and the login form action is an https:// URL; an HSTS header is present on authenticated responses. A login form served or posting over http:// is INSECURE.",
-        "source": "OWASP Authentication Cheat Sheet"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
-    ]
-  },
-  {
-    "option_name": "hsts_enforced",
-    "option_description": "Whether HTTP Strict Transport Security is set on authenticated responses so browsers refuse to submit credentials over cleartext HTTP after first contact.",
-    "security_impact": "An OR-trigger of \"Credentials transmitted in cleartext\" — when false (no HSTS) a downgrade/strip attack can coerce the client onto HTTP, contributing to that exposure firing.",
-    "how_to_obtain": [
-      {
-        "type": "network_test",
-        "instruction": "Inspect the response headers from the login / authenticated endpoints for a Strict-Transport-Security header (and confirm the HTTP-to-HTTPS redirect).",
-        "command": "curl -i http://<host>/login",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "HTTP is redirected (301/308) to HTTPS and the login form action is an https:// URL; an HSTS header is present on authenticated responses. A login form served or posting over http:// is INSECURE.",
-        "source": "OWASP Authentication Cheat Sheet"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
     ]
   },
   {
@@ -536,6 +456,20 @@
     "typical_values": [
       true,
       false
+    ]
+  },
+  {
+    "option_name": "holding.general.encryption_at_rest",
+    "option_description": "Hashed passwords are not encrypted copies: a store of password hashes keeps no value that can be read back.",
+    "how_to_obtain": [
+      {
+        "type": "what_counts",
+        "instruction": "Where the passwords are hashed, record \"Tokenized or hashed\" for their copies; the password hash question of this class says how strong the hashing is."
+      },
+      {
+        "type": "pitfalls",
+        "instruction": "A user store often also keeps secrets that can be read back, such as one-time-password seeds, recovery codes or API keys. Give those an item of their own, or answer for the level that covers them, so that the hashed passwords do not hide them."
+      }
     ]
   }
 ]

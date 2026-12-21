@@ -128,6 +128,10 @@ One finding (an exposure) on an element — the fields a residual-risk reviewer 
 | `dispositionedBy` | `string \| null` | Who recorded the disposition. |
 | `dispositionedAt` | `string \| null` | ISO timestamp of when the disposition was recorded. |
 | `dispositionStale` | `boolean \| null` | `true` when the disposition is flagged for review because the element changed after the decision was set. |
+| `heldData` | `true`, optional | Since 2.7.0: present, and `true`, only on a finding about data its element holds, which the platform marks `heldData`. Absent on any other finding, and on every finding before 2.7.0, which reads as not held. |
+| `about` | `{ id: string; name: string }[]`, optional | Since 2.7.0, on a held finding only: the data items it is about (`AFFECTS_DATA`) that its element handles, by the Data read's raw `handledBy`, each once, in id order, named as the model names them (a blank name kept as `''`). |
+
+**Findings about held data.** Any finding without the platform's `heldData` mark has neither `heldData` nor `about`, so its snapshot is byte-identical to 2.6.0's. The report names a held finding's items under its name and lists them all in the exposure detail; it offers no Customize on such a finding (see [frontend.md](./frontend.md)).
 
 **Live vs. dispositioned.** A finding is *live* exactly when `dispositionKind == null`. Live findings drive the residual-risk severity rollups and the live coverage grid; dispositioned findings are never dropped — they are partitioned into a muted view and still counted.
 
@@ -460,6 +464,7 @@ The digest is computed in the module (sorted ids, hashed) so it is independent o
 - **Component types (conditional, since 2.6.0)** — the `ty` key, present when the model has a component: one `componentId|type` signature per component. The DFD type decides which components are external entry-points, the origins of crown-jewel reachability. Before 2.6.0 only an unclassified component's type was signed.
 - **Flow classes (conditional, since 2.6.0)** — the `fc` key, present only when a flow has a class: one `flowId|<class tuple>` signature per class of each flow, the tuple as canonical JSON, `[classId, category, kind, tier, grantedPrivilege, proposedBy, techniqueIds, sourceExposureIds]`. The last six are the Hidden Edge facts on the class edge; they decide what is an inferred edge and how it is labelled.
 - **Stand-ins (conditional, since 2.6.0)** — the `rm` key, present only when a component or boundary stands in for another model: one `elementId|modelId` signature per `REPRESENTS_MODEL` link.
+- **Held-data items (conditional, since 2.7.0)** — the `hd` key, present only when the model has a finding about held data: one `exposureId|dataId` signature per data item (`AFFECTS_DATA`) of each finding the platform marks `heldData` that its element handles, the items the report names. The platform re-evaluates which items such a finding is about under the same finding id, so a change of those items flips the fingerprint; an `AFFECTS_DATA` edge to an item the element does not handle is not signed.
 
 Names and descriptions stay unsigned by design, beyond an unclassified component's name in the zoning term, so renaming an element does not flip the fingerprint.
 
@@ -484,6 +489,7 @@ A report from before 2.2.0 reads stale once after the upgrade, on every model wi
 | A model with components | Gains the `ty` term, and `xs`, `fc` or `rm` when it has exposures, classed flows or stand-ins. Its report reads stale once after the upgrade; recreating it clears that. |
 | A flow with several sources or targets | Signed by the min id of each end, where it was signed by an arbitrary one. Such a model's report reads stale once after the upgrade; recreating it clears that. |
 | A model where any element has a control | Gains the `ct` term. Its report reads stale once after the upgrade, because its stored digest was taken without the term; recreating it clears that. |
+| A model with a finding about held data (since 2.7.0) | Gains the `hd` term. Its report reads stale once after the upgrade; recreating it shows the items. A model with no such finding hashes exactly as before. |
 | A model over one of the [read caps](./backend.md#a-model-over-a-cap-fails-the-run) | `model-too-large`. No report can be generated from it, so a stored report reads stale, never fresh. |
 
 The digest collects scalar ids and signatures only — never the full ledger — so the live staleness check stays light enough to poll. The query mechanics are documented in [backend.md](./backend.md); the rationale for treating freshness this way is in [design-principles.md](./design-principles.md).

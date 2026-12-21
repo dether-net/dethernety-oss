@@ -30,61 +30,16 @@
         "title": "Requirepass (raw)",
         "description": "Raw Redis `requirepass` value — legacy single-password auth for the default user. Empty ('') means no password is set via this mechanism; combined with the ACL state it determines default_user_unauthenticated. Retained for context, not directly triggered (ACL-based auth may set the default user password instead)."
       },
-      "flow_tls_encrypted": {
-        "type": "boolean",
-        "title": "Flow TLS Encrypted",
-        "description": "Whether client traffic to the store is served over a TLS listener (Redis tls-port set to a non-zero port with tls-cert-file/tls-key-file present). When false, session IDs and bearer tokens travel as plaintext RESP and are readable by any on-path attacker. Interpreted boolean derived from tls-port + TLS cert config; secure value is true.",
-        "default": false
-      },
-      "tls_only_transport": {
-        "type": "boolean",
-        "title": "TLS-Only Transport",
-        "description": "Whether the cleartext listener is disabled so clients can connect ONLY over TLS (Redis port 0 with tls-port set). When false, the cleartext port (e.g. 6379) accepts unencrypted connections alongside any TLS port, leaving plaintext interception possible. Interpreted boolean derived from the port config key; secure value is true.",
-        "default": false
-      },
-      "weak_tls_versions_enabled": {
-        "type": "boolean",
-        "title": "Weak TLS Versions Enabled",
-        "description": "Whether the TLS listener permits legacy protocol versions (TLSv1.0/TLSv1.1) — the downgradeable variant of this vector. Interpreted boolean derived from the Redis tls-protocols directive (raw composite string is NOT pattern-matched to avoid substring false-positives); the assessor sets this true when TLSv1.0/1.1 are allowed. Secure value is false.",
-        "default": false
-      },
-      "min_tls_version": {
-        "type": "string",
-        "enum": [
-          "TLSv1.0",
-          "TLSv1.1",
-          "TLSv1.2",
-          "TLSv1.3"
-        ],
-        "title": "Minimum TLS Version",
-        "description": "The lowest TLS protocol version accepted on the encrypted transport. Positive condition on the insecure side: TLSv1.0/TLSv1.1 are downgradeable and weak-cipher-prone; secure values are TLSv1.2/TLSv1.3. Derived from the Redis tls-protocols directive."
-      },
-      "cipher_suites_strong_only": {
-        "type": "boolean",
-        "title": "Strong Cipher Suites Only",
-        "description": "Whether the TLS listener negotiates only strong cipher suites (no aNULL/eNULL/RC4/MD5/export ciphers). Modeled as an interpreted boolean rather than regex-matching the raw cipher-list string (a hardened list such as 'HIGH:!aNULL:!MD5' still contains the weak token names as substrings). The assessor interprets the Redis tls-ciphers/tls-ciphersuites directives; secure value is true."
-      },
       "persistence_enabled": {
         "type": "boolean",
         "title": "Persistence Enabled",
         "description": "Whether the cache writes in-memory state to disk via RDB snapshots (the 'save' schedule) or the append-only file (appendonly yes). When true for a session/token tier, transient secrets are durably written to disk. True is the firing (insecure) value for this transient-secret store because it creates the at-rest exposure surface the cache was meant to avoid.",
         "default": false
       },
-      "encrypted_at_rest": {
-        "type": "boolean",
-        "title": "Encrypted At Rest",
-        "description": "Whether the persisted RDB/AOF data is protected by at-rest encryption (Redis has no built-in at-rest encryption, so this is satisfied only by encrypted/restricted storage — an encrypted volume or filesystem hosting CONFIG GET dir). False (no at-rest encryption while persistence is on) fires the exposure: cleartext dump.rdb/appendonly files leak the very sessions and tokens the tier held transiently.",
-        "default": false
-      },
       "dump_files_world_readable": {
         "type": "boolean",
         "title": "Dump Files World-Readable",
         "description": "Whether the persistence directory and its dump.rdb/appendonly files carry broad (world/group-readable) filesystem permissions, letting any local user or co-tenant read the persisted secrets. Positive-insecure complement of the shared 'config_files_not_world_readable' attestation, modeled this way to keep the within-AND-group condition a directly-auditable hazard rather than a double negative. True fires the exposure."
-      },
-      "relies_on_disk_encryption_only": {
-        "type": "boolean",
-        "title": "Relies On Disk Encryption Only",
-        "description": "Whether at-rest protection rests solely on full-disk/volume encryption (which guards against stolen-disk/offline access) without file-permission restriction or application-layer secret handling. Context for assessing residual risk: disk encryption alone does not stop a host-local reader from reading a world-readable dump, so this evidence sharpens the dump_files_world_readable finding. Not itself a trigger."
       },
       "cache_patched_within_sla": {
         "type": "boolean",
@@ -198,13 +153,7 @@
       "data_store_publicly_routable",
       "default_user_unauthenticated",
       "protected_mode_enabled",
-      "flow_tls_encrypted",
-      "tls_only_transport",
-      "weak_tls_versions_enabled",
-      "min_tls_version",
-      "cipher_suites_strong_only",
       "persistence_enabled",
-      "encrypted_at_rest",
       "dump_files_world_readable",
       "cache_patched_within_sla",
       "scripting_restricted_for_app_users",
@@ -276,60 +225,6 @@
               {
                 "type": "Control",
                 "scope": "#/properties/aclfile"
-              }
-            ]
-          }
-        ]
-      },
-      {
-        "type": "Category",
-        "label": "Encryption & Data Protection",
-        "elements": [
-          {
-            "type": "HorizontalLayout",
-            "elements": [
-              {
-                "type": "Control",
-                "scope": "#/properties/encrypted_at_rest"
-              },
-              {
-                "type": "Control",
-                "scope": "#/properties/flow_tls_encrypted"
-              }
-            ]
-          },
-          {
-            "type": "HorizontalLayout",
-            "elements": [
-              {
-                "type": "Control",
-                "scope": "#/properties/tls_only_transport"
-              },
-              {
-                "type": "Control",
-                "scope": "#/properties/weak_tls_versions_enabled"
-              }
-            ]
-          },
-          {
-            "type": "HorizontalLayout",
-            "elements": [
-              {
-                "type": "Control",
-                "scope": "#/properties/cipher_suites_strong_only"
-              },
-              {
-                "type": "Control",
-                "scope": "#/properties/min_tls_version"
-              }
-            ]
-          },
-          {
-            "type": "HorizontalLayout",
-            "elements": [
-              {
-                "type": "Control",
-                "scope": "#/properties/relies_on_disk_encryption_only"
               }
             ]
           }

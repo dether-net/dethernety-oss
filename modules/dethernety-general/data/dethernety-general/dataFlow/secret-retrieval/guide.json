@@ -1,5 +1,209 @@
 [
   {
+    "option_name": "encryption_in_transit",
+    "how_to_obtain": [
+      {
+        "type": "network_test",
+        "instruction": "Connect without TLS to the service's port and see whether it answers in plaintext.",
+        "command": "curl -sv http://<host>:<port>/ -o /dev/null",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "A refused connection, a TLS error or a redirect to https:// means plaintext is not served. A normal response in plaintext means Optional (or None, if TLS is not offered at all).",
+        "source": "NIST SP 800-52 Rev. 2"
+      },
+      {
+        "type": "network_test",
+        "instruction": "Check that the same port completes a TLS handshake.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> </dev/null",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "CONNECTED, a certificate chain and a negotiated protocol mean TLS is offered.",
+        "source": "NIST SP 800-52 Rev. 2"
+      },
+      {
+        "type": "command",
+        "instruction": "Vault or OpenBao client: read the address the client uses (VAULT_ADDR or BAO_ADDR, or the address in the agent's or sidecar's configuration).",
+        "command": "env | grep -E 'VAULT_ADDR|BAO_ADDR'",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "An https:// address means this client asks for TLS; whether the secrets manager still accepts plaintext is read with the plaintext test. An http:// address means this client sends in plaintext: None, or Optional (plaintext still accepted) if other clients reach the same secrets manager over TLS.",
+        "source": "Vault TLS / VAULT_SKIP_VERIFY CLI env docs"
+      }
+    ],
+    "option_description": "Whether the connection encrypts what it carries, for every client. Optional means a client can still connect without encryption; a redirect from HTTP to HTTPS counts as Required. A tunnel or service mesh counts only if it covers the whole path, and a proxy that ends TLS makes two flows.",
+    "security_impact": "None raises \"Cleartext connection\" and nothing else from the connection answers. Optional raises \"Encryption can be avoided\"; the other answers are still judged. Left empty or Unknown, the connection is not assessed and \"Connection answers not recorded\" names it.",
+    "value_type": "enum",
+    "typical_values": [
+      "none",
+      "optional",
+      "required",
+      "unknown"
+    ]
+  },
+  {
+    "option_name": "min_version",
+    "how_to_obtain": [
+      {
+        "type": "network_test",
+        "instruction": "Try a handshake that offers only TLS 1.1.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> -tls1_1 </dev/null",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "A handshake failure means TLS 1.1 is refused. A completed handshake means Below TLS 1.2. Repeat with -tls1_2 to tell TLS 1.2 from TLS 1.3.",
+        "source": "NIST SP 800-52 Rev. 2"
+      }
+    ],
+    "option_description": "The oldest protocol version the server still accepts on this connection. Asked once encryption is Optional or Required.",
+    "security_impact": "Below TLS 1.2 and Other, legacy raise \"Weak protocol or cipher\". The answer is judged even beside a post-quantum key exchange: the weaker answer counts. With a post-quantum key exchange an empty answer is not counted as missing.",
+    "value_type": "enum",
+    "typical_values": [
+      "below_tls1_2",
+      "tls1_2",
+      "tls1_3",
+      "other_current",
+      "other_legacy",
+      "unknown"
+    ]
+  },
+  {
+    "option_name": "key_exchange",
+    "how_to_obtain": [
+      {
+        "type": "network_test",
+        "instruction": "Look at the key exchange group the server negotiates.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> -brief </dev/null",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "\"Negotiated TLS1.3 group: X25519MLKEM768\" or another ML-KEM group means post-quantum or hybrid; ECDHE or X25519 alone means ephemeral; an RSA key exchange suite (TLS_RSA_WITH_…) means static RSA.",
+        "source": "IETF draft-ietf-tls-ecdhe-mlkem"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "IKE with a pre-shared key still agrees its keys with Diffie-Hellman: record Ephemeral (ECDHE), not Pre-shared key.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      }
+    ],
+    "option_description": "How the two sides agree the keys that protect the connection, for its strongest encrypting layer. Post-quantum or hybrid means an ML-KEM group is negotiated with every client.",
+    "security_impact": "Static RSA raises \"No forward secrecy\". The answer is judged even beside TLS 1.3. With TLS 1.3 an empty answer is not counted as missing here; the quantum readiness assessment still asks for it.",
+    "value_type": "enum",
+    "typical_values": [
+      "classical_static",
+      "classical_ephemeral",
+      "post_quantum",
+      "symmetric_only",
+      "unknown"
+    ]
+  },
+  {
+    "option_name": "server_certificate",
+    "how_to_obtain": [
+      {
+        "type": "config_review",
+        "instruction": "Find the caller's TLS settings and look for verification turned off (verify=False, insecure_skip_verify, -k, rejectUnauthorized: false, sslmode=require without verify-full).",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "No such setting and a trusted CA bundle means Trusted CA; a fixed fingerprint means Pinned; verification off means Self-signed or not validated.",
+        "source": "OWASP Transport Layer Security Cheat Sheet"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "A peer known by a pre-shared key (IKE with a PSK) is Pinned. A certificate accepted after a warning that users click through is Self-signed or not validated.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      },
+      {
+        "type": "command",
+        "instruction": "Vault or OpenBao client: check the CA the client trusts and whether verification is switched off (VAULT_CACERT, VAULT_SKIP_VERIFY, BAO_SKIP_VERIFY, or tls_skip_verify in the agent's configuration).",
+        "command": "env | grep -E 'VAULT_CACERT|VAULT_SKIP_VERIFY|BAO_SKIP_VERIFY|VAULT_TLS_SERVER_NAME'",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "VAULT_CACERT set to the CA that signs the secrets manager's certificate and no skip-verify flag: Trusted CA (public or your own). VAULT_SKIP_VERIFY or BAO_SKIP_VERIFY true or 1, or tls_skip_verify set: Self-signed or not validated. HashiCorp's documentation says skipping verification voids the Vault security model.",
+        "source": "Vault TLS / VAULT_SKIP_VERIFY CLI env docs"
+      },
+      {
+        "type": "network_test",
+        "instruction": "Check that the secrets manager's certificate validates against the CA the client is configured with.",
+        "command": "openssl s_client -connect <vault-host>:8200 -CAfile $VAULT_CACERT < /dev/null",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "'Verify return code: 0 (ok)' with the certificate's name matching the Vault host means the client can check it. A failure or an untrusted self-signed certificate means the flow works only with verification switched off: Self-signed or not validated.",
+        "source": "general-knowledge"
+      }
+    ],
+    "option_description": "How the caller checks the server: the chain up to a CA it trusts with the name and the expiry, a certificate or key known in advance, or no check.",
+    "security_impact": "Self-signed or not validated raises \"Server not authenticated\", whatever the key exchange.",
+    "value_type": "enum",
+    "typical_values": [
+      "trusted_ca",
+      "pinned",
+      "not_validated",
+      "unknown"
+    ]
+  },
+  {
+    "option_name": "cipher_policy",
+    "how_to_obtain": [
+      {
+        "type": "network_test",
+        "instruction": "List the cipher suites the server accepts.",
+        "command": "nmap --script ssl-enum-ciphers -p <port> <host>",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Only grade-A AEAD suites means Strong only; CBC, RC4, 3DES or export suites means Weak accepted; NULL or anonymous suites means Null or anonymous accepted.",
+        "source": "NIST SP 800-52 Rev. 2"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "Also Weak accepted: a Diffie-Hellman group below 2048 bits (IKEv1, IKEv2), a server certificate with an RSA key below 2048 bits or a SHA-1 signature, and insecure renegotiation on TLS 1.2.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      }
+    ],
+    "option_description": "Which cipher suites the server still accepts. Asked once the minimum version is answered and is not TLS 1.3, which allows strong suites only. SSH and IKEv2 can still accept weak ciphers with a post-quantum key exchange, so the question stays for them.",
+    "security_impact": "Weak accepted raises \"Weak protocol or cipher\". Null or anonymous accepted raises \"Null or anonymous ciphers accepted\": such suites let the session run without encryption or authentication. An answer left from before TLS 1.3 was chosen is not judged.",
+    "value_type": "enum",
+    "typical_values": [
+      "strong_only",
+      "weak_accepted",
+      "null_or_anonymous_accepted",
+      "unknown"
+    ]
+  },
+  {
+    "option_name": "mutual_tls",
+    "how_to_obtain": [
+      {
+        "type": "network_test",
+        "instruction": "Connect without a client certificate.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> </dev/null",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "\"Acceptable client certificate CA names\" followed by a handshake failure means Required; the names with a completed handshake means Optional; neither means No.",
+        "source": "IETF RFC 8446"
+      }
+    ],
+    "option_description": "Whether the server also checks a certificate from the caller. It is about who calls, not about secrecy.",
+    "security_impact": "No and Optional raise \"Caller not authenticated by the connection\" only where service-to-service traffic should authenticate its peers; elsewhere the answer is information only.",
+    "value_type": "enum",
+    "typical_values": [
+      "required",
+      "optional",
+      "no",
+      "unknown"
+    ]
+  },
+  {
     "option_name": "client_auth_uses_platform_identity",
     "option_description": "Whether the client bootstraps trust to the secrets manager with non-distributable platform identity (Kubernetes ServiceAccount JWT, cloud AWS/GCP/Azure IAM, or jwt/oidc auth) instead of a static, distributable AppRole secret_id or token.",
     "security_impact": "One of the OR-triggers for \"Secret-zero leak (static AppRole secret_id)\" — fires on the insecure (false) attestation, i.e. when bootstrap trust derives from a staged static secret_id rather than platform identity. Platform-identity auth carries no static secret to stage, deliver, or leak, eliminating the secret-zero surface.",
@@ -271,96 +475,6 @@
     "typical_values": [
       true,
       false
-    ]
-  },
-  {
-    "option_name": "encryption_in_transit_enabled",
-    "option_description": "Whether the secret-retrieval flow reaches the secrets manager over TLS (VAULT_ADDR=https://...) rather than plaintext http.",
-    "security_impact": "One of the OR-triggers for \"Unverified TLS to secrets manager (MITM)\" — fires when encryption in transit is absent (VAULT_ADDR=http://...). Over cleartext, an on-path attacker reads both the auth token and the retrieved secret directly off the wire.",
-    "how_to_obtain": [
-      {
-        "type": "command",
-        "instruction": "Inspect the client's Vault/OpenBao address env vars and confirm VAULT_ADDR/BAO_ADDR begins with https:// (TLS), not http://.",
-        "command": "env | grep -E 'VAULT_ADDR|VAULT_CACERT|VAULT_SKIP_VERIFY|VAULT_TLS_SERVER_NAME'",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "VAULT_ADDR begins with https://. Insecure: VAULT_ADDR=http:// (plaintext).",
-        "source": "Vault TLS / VAULT_SKIP_VERIFY CLI env docs"
-      },
-      {
-        "type": "network_test",
-        "instruction": "Confirm a TLS handshake actually completes against the Vault endpoint (proving the channel is encrypted, not plaintext).",
-        "command": "openssl s_client -connect <vault-host>:8200 -CAfile $VAULT_CACERT < /dev/null",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Handshake succeeds with 'Verify return code: 0 (ok)' against the trusted CA; certificate CN/SAN matches the Vault host. Failure or self-signed-untrusted indicates the flow would only work with verification disabled.",
-        "source": "general-knowledge"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
-    ]
-  },
-  {
-    "option_name": "server_certificate_validated",
-    "option_description": "Whether the client validates the secrets manager's server certificate against a trusted CA (VAULT_CACERT set to a real CA bundle; VAULT_SKIP_VERIFY unset/false).",
-    "security_impact": "One of the OR-triggers for \"Unverified TLS to secrets manager (MITM)\" — fires when certificate verification is absent. Without validation an attacker can present a rogue cert and terminate the TLS session as a MITM, capturing the token and secret in transit.",
-    "how_to_obtain": [
-      {
-        "type": "command",
-        "instruction": "Confirm VAULT_CACERT points at a real CA bundle and verification is not disabled.",
-        "command": "env | grep -E 'VAULT_ADDR|VAULT_CACERT|VAULT_SKIP_VERIFY|VAULT_TLS_SERVER_NAME'",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "VAULT_CACERT points to a real CA bundle; VAULT_SKIP_VERIFY is absent or false. Insecure: no VAULT_CACERT and a self-signed cert accepted, or VAULT_SKIP_VERIFY set.",
-        "source": "Vault TLS / VAULT_SKIP_VERIFY CLI env docs"
-      },
-      {
-        "type": "network_test",
-        "instruction": "Prove the server certificate validates against the configured trusted CA on the wire.",
-        "command": "openssl s_client -connect <vault-host>:8200 -CAfile $VAULT_CACERT < /dev/null",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Handshake succeeds with 'Verify return code: 0 (ok)' against the trusted CA; certificate CN/SAN matches the Vault host. Failure or self-signed-untrusted indicates the flow would only work with verification disabled.",
-        "source": "general-knowledge"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
-    ]
-  },
-  {
-    "option_name": "tls_verification_skipped",
-    "option_description": "Whether TLS certificate verification has been explicitly disabled on the flow (VAULT_SKIP_VERIFY=true / tls_skip_verify=1 / BAO_SKIP_VERIFY). HashiCorp docs state this 'violates the Vault security model and voids any associated security guarantees'.",
-    "security_impact": "One of the OR-triggers for \"Unverified TLS to secrets manager (MITM)\" — fires on the insecure (true) state. Disabling verification opens the read flow to rogue-cert MITM interception of the auth token and the retrieved secret.",
-    "how_to_obtain": [
-      {
-        "type": "command",
-        "instruction": "Check the client environment for a skip-verify flag (VAULT_SKIP_VERIFY / tls_skip_verify / BAO_SKIP_VERIFY).",
-        "command": "env | grep -E 'VAULT_ADDR|VAULT_CACERT|VAULT_SKIP_VERIFY|VAULT_TLS_SERVER_NAME'",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "VAULT_SKIP_VERIFY is absent or false (secure). Insecure: VAULT_SKIP_VERIFY=true/1. Docs: skipping verification 'violates the Vault security model and voids any associated security guarantees'.",
-        "source": "Vault TLS / VAULT_SKIP_VERIFY CLI env docs"
-      },
-      {
-        "type": "network_test",
-        "instruction": "Independently verify the cert chain validates against the trusted CA — a flow that only works with skip-verify will fail this check.",
-        "command": "openssl s_client -connect <vault-host>:8200 -CAfile $VAULT_CACERT < /dev/null",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Handshake succeeds with 'Verify return code: 0 (ok)' against the trusted CA; certificate CN/SAN matches the Vault host. Failure or self-signed-untrusted indicates the flow would only work with verification disabled.",
-        "source": "general-knowledge"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      false,
-      true
     ]
   },
   {

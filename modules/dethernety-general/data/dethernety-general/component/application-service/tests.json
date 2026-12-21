@@ -34,7 +34,6 @@
       "csp_allows_unsafe_inline_or_eval": true,
       "secrets_hardcoded_in_config_or_iac": true,
       "least_privilege_service_identity": "shared_admin_or_root",
-      "downstream_tls_enforced_and_validated": "plaintext_or_skip_verify",
       "debug_and_verbose_errors_disabled_in_prod": false,
       "default_accounts_removed_or_changed": false,
       "unnecessary_services_disabled": false,
@@ -45,13 +44,13 @@
     },
     "expectedExposures": [
       "Broken access control (IDOR / BOLA / missing function-level authz)",
-      "Injection (SQLi / NoSQLi / OS command / LDAP)",
       "Insecure deserialization & RCE",
+      "Injection (SQLi / NoSQLi / OS command / LDAP)",
+      "Hardcoded / leaked secrets & over-privileged service identity",
+      "Security misconfiguration — verbose errors, debug, defaults & unpatched components",
+      "Privilege escalation via metadata/parameter tampering & mass assignment",
       "Broken authentication / session hijacking & weak JWT validation",
       "Cross-site scripting (XSS) / missing output encoding",
-      "Hardcoded / leaked secrets & over-privileged service identity",
-      "Privilege escalation via metadata/parameter tampering & mass assignment",
-      "Security misconfiguration — verbose errors, debug, defaults & unpatched components",
       "Server-side request forgery (SSRF)"
     ]
   },
@@ -90,7 +89,6 @@
       "csp_allows_unsafe_inline_or_eval": false,
       "secrets_hardcoded_in_config_or_iac": false,
       "least_privilege_service_identity": "scoped_per_workload",
-      "downstream_tls_enforced_and_validated": "tls_validated",
       "debug_and_verbose_errors_disabled_in_prod": true,
       "default_accounts_removed_or_changed": true,
       "unnecessary_services_disabled": true,
@@ -136,7 +134,6 @@
       "csp_allows_unsafe_inline_or_eval": false,
       "secrets_hardcoded_in_config_or_iac": false,
       "least_privilege_service_identity": "shared_admin_or_root",
-      "downstream_tls_enforced_and_validated": "plaintext_or_skip_verify",
       "debug_and_verbose_errors_disabled_in_prod": true,
       "default_accounts_removed_or_changed": true,
       "unnecessary_services_disabled": true,
@@ -155,12 +152,12 @@
     "input": {},
     "expectedExposures": [
       "Broken access control (IDOR / BOLA / missing function-level authz)",
-      "Injection (SQLi / NoSQLi / OS command / LDAP)",
       "Insecure deserialization & RCE",
+      "Injection (SQLi / NoSQLi / OS command / LDAP)",
+      "Security misconfiguration — verbose errors, debug, defaults & unpatched components",
+      "Privilege escalation via metadata/parameter tampering & mass assignment",
       "Broken authentication / session hijacking & weak JWT validation",
       "Cross-site scripting (XSS) / missing output encoding",
-      "Privilege escalation via metadata/parameter tampering & mass assignment",
-      "Security misconfiguration — verbose errors, debug, defaults & unpatched components",
       "Server-side request forgery (SSRF)"
     ]
   }

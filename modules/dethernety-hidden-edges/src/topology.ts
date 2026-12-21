@@ -19,6 +19,15 @@ export const IDENTITY_FLOW_CATEGORY = 'Identity & Access';
 /** Flows whose credential travels in the response (a secret, an issued key, a token): its acceptors are reached too. */
 export const RESPONSE_CARRIED: ReadonlySet<string> = new Set(['Secret Retrieval', 'Certificate Enrollment', 'Authentication Exchange']);
 
+/**
+ * Whether a flow hands its credential out: the responder keeps it and gives it to the caller, and is not signed in to
+ * with it. Not every flow whose response carries one does: an authentication exchange accepts the password it is sent.
+ */
+export const handsOut = (f: Flow): boolean => f.cls?.name === 'Secret Retrieval';
+
+/** The key of an end reached with a credential item. */
+export const reachKey = (target: string, item: string | null): string => `${target}\u0000${item ?? ''}`;
+
 const byId = <T extends { id: string }>(a: T, b: T) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 /** A flow of a hidden-edge class is never a declared flow, a carrier, or a capture target. */
@@ -39,6 +48,9 @@ export class Topology {
   private readonly membersOfSegment = new Map<string, Component[]>();
   private readonly underMemo = new Map<string, Component[]>();
   private readonly withinMemo = new Map<string, Component[]>();
+  private readonly flowsAtMemo = new Map<string, Flow[]>();
+  private readonly reachingMemo = new Map<string, Map<string, Flow[]>>();
+  private readonly itemMemo = new Map<string, { flows: Flow[]; holders: string[]; acceptors: string[]; bringing: Map<string, Flow[]> }>();
   private readonly declaredPairs = new Set<string>();
   readonly flowsFrom = new Map<string, Flow[]>();
   readonly flowsInto = new Map<string, Flow[]>();
@@ -166,10 +178,62 @@ export class Topology {
     return this.credentialItemsOf(f).length > 0 || f.cls?.category === IDENTITY_FLOW_CATEGORY;
   }
 
-  /** The declared flows carrying an item, and its holders (initiators) and acceptors (responders). */
-  item(id: string): { flows: Flow[]; holders: string[]; acceptors: string[] } {
-    const flows = this.carriers.get(id) ?? [];
-    return { flows, holders: uniq(flows.map((f) => f.source)), acceptors: uniq(flows.map((f) => f.target)) };
+  /** The declared flows a finding on an element can have captured, in id order; for a boundary, those into it. */
+  flowsAt(kind: Exposure['elementKind'], id: string): Flow[] {
+    const key = `${kind}\u0000${id}`;
+    let r = this.flowsAtMemo.get(key);
+    if (!r) {
+      const flows =
+        kind === 'dataFlow' ? [this.m.flows.get(id)].filter((f) => f !== undefined)
+        : kind === 'component' ? [...(this.flowsFrom.get(id) ?? []), ...(this.flowsInto.get(id) ?? [])]
+        : kind === 'data' ? this.item(id).flows
+        : this.componentsUnder(id).flatMap((c) => this.flowsInto.get(c.id) ?? []);
+      r = [...new Map(flows.map((f) => [f.id, f])).values()].sort(byId);
+      this.flowsAtMemo.set(key, r);
+    }
+    return r;
+  }
+
+  /** The declared flows carrying an item, its holders (initiators), and its acceptors (the responders it signs in to). */
+  item(id: string): { flows: Flow[]; holders: string[]; acceptors: string[]; bringing: Map<string, Flow[]> } {
+    let r = this.itemMemo.get(id);
+    if (!r) {
+      const flows = this.carriers.get(id) ?? [];
+      // the flows that bring the item to each acceptor, in id order
+      const bringing = new Map<string, Flow[]>();
+      for (const f of [...flows].sort(byId)) if (!handsOut(f)) push(bringing, f.target, f);
+      r = { flows, holders: uniq(flows.map((f) => f.source)), acceptors: uniq(flows.filter((f) => !handsOut(f)).map((f) => f.target)), bringing };
+      this.itemMemo.set(id, r);
+    }
+    return r;
+  }
+
+  /**
+   * The credential-bearing flows a finding on an element can have captured, in id order, by what each reaches: an end
+   * and the credential item it is reached with (none for a flow that names no item).
+   */
+  reachingFrom(kind: Exposure['elementKind'], id: string): Map<string, Flow[]> {
+    const key = `${kind}\u0000${id}`;
+    let r = this.reachingMemo.get(key);
+    if (!r) {
+      r = new Map();
+      for (const f of this.flowsAt(kind, id)) {
+        if (isHiddenEdgeFlow(f) || !this.isCredentialBearing(f)) continue;
+        for (const x of this.reachedBy(f)) push(r, reachKey(x.target, x.item), f);
+      }
+      this.reachingMemo.set(key, r);
+    }
+    return r;
+  }
+
+  /** What a credential captured on a flow reaches: the flow's target, and where its response carries it, every acceptor. */
+  reachedBy(f: Flow): Array<{ target: string; item: string | null }> {
+    const items = this.credentialItemsOf(f);
+    if (items.length === 0) return [{ target: f.target, item: null }];
+    return items.flatMap((item) => [
+      { target: f.target, item },
+      ...(RESPONSE_CARRIED.has(f.cls?.name ?? '') ? this.item(item).acceptors.filter((acc) => acc !== f.target).map((acc) => ({ target: acc, item })) : []),
+    ]);
   }
 }
 

@@ -141,6 +141,31 @@ describe('hidden-edges module reads (e2e)', () => {
     }
   });
 
+  it('reads which data items an exposure about stored data is about, and none for another exposure', async () => {
+    await seed();
+    await runWrite(
+      `MATCH (m:Model {id: 'm1'}), (db:Component {id: 'db'}), (d:Data {id: 'cred'}), (ck:DataClass {id: 'c-cred'}),
+             (t:MitreAttackTechnique {attack_id: 'T1210'})
+       CREATE (m)-[:CONTAINS]->(d2:Data {id: 'cred2', name: 'cred2'})-[:IS_INSTANCE_OF]->(ck),
+              (db)-[:HAS_EXPOSURE]->(x4:Exposure {id: 'x4', name: 'x4', createdBy: 'SYSTEM', heldData: true})-[:EXPLOITED_BY]->(t),
+              (x4)-[:AFFECTS_DATA]->(d), (x4)-[:AFFECTS_DATA]->(d2),
+              (db)-[:HAS_EXPOSURE]->(:Exposure {id: 'x5', name: 'x5', createdBy: 'SYSTEM', heldData: true})-[:EXPLOITED_BY]->(t)`,
+    );
+    const session = mg.driver.session({ defaultAccessMode: 'READ' });
+    try {
+      const rows = await session.executeRead((tx) => {
+        const run: Run = async (cypher, params) => (await tx.run(cypher, params)).records.map((r) => r.toObject());
+        return readModel(run, 'm1', new Deadline());
+      });
+      const model = foldModel(rows!);
+      expect(model.exposures.get('x4')?.about).toEqual(['cred', 'cred2']);
+      expect(model.exposures.get('x5')?.about).toEqual([]);
+      expect(model.exposures.get('x2')?.about).toBeNull();
+    } finally {
+      await session.close();
+    }
+  });
+
   it('answers model_not_found for an unknown model', async () => {
     await seed();
     expect(await mod.candidates({ modelId: 'nope' })).toMatchObject({ refusal: { code: 'model_not_found' } });

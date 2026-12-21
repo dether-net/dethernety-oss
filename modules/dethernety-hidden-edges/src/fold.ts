@@ -80,6 +80,12 @@ export interface Exposure {
   lifecycle: Lifecycle;
   category: string | null;
   techniques: string[];
+  /**
+   * The data items a finding about stored data is about, those the model has; null for any other finding. Such a
+   * finding sits on the element that holds the data, and says nothing of what else the element holds. Empty also for
+   * one that names no technique: its items are not read, as it selects no row.
+   */
+  about: string[] | null;
 }
 
 export interface Control {
@@ -260,6 +266,7 @@ export function foldModel(rows: ModelRows): FoldedModel {
   const kindOf = (id: string): ElementKind | null =>
     boundaries.has(id) ? 'securityBoundary' : components.has(id) ? 'component' : flows.has(id) ? 'dataFlow' : dataItems.has(id) ? 'data' : null;
   const techniquesOf = groupBy(rows.exposureTechniques, 'exposureId');
+  const itemsOf = groupBy(rows.exposureItems, 'exposureId');
   const exposures = new Map<string, Exposure>();
   for (const [id, list] of groupBy(rows.exposures, 'id')) {
     const elements = new Set(list.map((r) => str(r.elementId)));
@@ -292,6 +299,9 @@ export function foldModel(rows: ModelRows): FoldedModel {
       }),
       category: str(r.category),
       techniques,
+      about: r.heldData === true
+        ? [...new Set((itemsOf.get(id) ?? []).map((i) => str(i.dataId)).filter((d): d is string => d !== null && dataItems.has(d)))].sort()
+        : null,
     });
   }
 

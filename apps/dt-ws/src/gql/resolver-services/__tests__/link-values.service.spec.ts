@@ -18,6 +18,7 @@ import {
   declaredLinkFields,
   planLinkWrites,
 } from '../link-values.service';
+import type { HeldEvaluationPort } from '../held-evaluation.port';
 
 /**
  * Link values without a database: the checks before the transaction, the write plan built from what the transaction
@@ -62,6 +63,7 @@ const registry: LinkFieldContribution[] = [
   },
 ];
 const declared = declaredLinkFields(registry);
+const CONTRIBUTIONS = registry.map((field) => field.contribution);
 
 const link = (values: Record<string, unknown>, holderId = 'c1', dataItemId = 'd1') => ({ holderId, dataItemId, values });
 
@@ -256,6 +258,7 @@ describe('planLinkWrites', () => {
       [checkedOne({ [LEVEL]: 'high', [NOTE]: 'same' })],
       [row([edge({ [LEVEL]: 'low', [NOTE]: 'same' })])],
       NOW,
+      CONTRIBUTIONS,
     );
     expect(plan).toEqual({
       refusals: [],
@@ -266,7 +269,7 @@ describe('planLinkWrites', () => {
   });
 
   it('writes nothing for a link whose values are all as stored', () => {
-    const plan = planLinkWrites([checkedOne({ [LEVEL]: 'low' })], [row([edge({ [LEVEL]: 'low' })])], NOW);
+    const plan = planLinkWrites([checkedOne({ [LEVEL]: 'low' })], [row([edge({ [LEVEL]: 'low' })])], NOW, CONTRIBUTIONS);
     expect(plan).toEqual({ refusals: [], writes: [] });
   });
 
@@ -275,6 +278,7 @@ describe('planLinkWrites', () => {
       [checkedOne({ [LEVEL]: level })],
       [row([edge({ [LEVEL]: 'low', [recordedAtKey(LEVEL)]: BEFORE }), edge({ [LEVEL]: 'high' })])],
       NOW,
+      CONTRIBUTIONS,
     );
     expect(plan.writes).toEqual([
       { i: 0, holderId: 'c1', dataItemId: 'd1', set: { [LEVEL]: level, [recordedAtKey(LEVEL)]: NOW }, edges: 2 },
@@ -282,7 +286,7 @@ describe('planLinkWrites', () => {
   });
 
   it('counts a value missing on one edge as changed', () => {
-    const plan = planLinkWrites([checkedOne({ [LEVEL]: 'low' })], [row([edge({ [LEVEL]: 'low' }), edge({})])], NOW);
+    const plan = planLinkWrites([checkedOne({ [LEVEL]: 'low' })], [row([edge({ [LEVEL]: 'low' }), edge({})])], NOW, CONTRIBUTIONS);
     expect(plan.writes[0].set).toEqual({ [LEVEL]: 'low', [recordedAtKey(LEVEL)]: NOW });
   });
 
@@ -291,21 +295,22 @@ describe('planLinkWrites', () => {
       [checkedOne({ [LEVEL]: null })],
       [row([edge({ [LEVEL]: 'low', [recordedAtKey(LEVEL)]: BEFORE })])],
       NOW,
+      CONTRIBUTIONS,
     );
     expect(plan.writes[0].set).toEqual({ [LEVEL]: null, [recordedAtKey(LEVEL)]: null });
   });
 
   it('counts a null for a key no edge holds as no change', () => {
-    const plan = planLinkWrites([checkedOne({ [LEVEL]: null })], [row([edge({}), edge({ [NOTE]: 'x' })])], NOW);
+    const plan = planLinkWrites([checkedOne({ [LEVEL]: null })], [row([edge({}), edge({ [NOTE]: 'x' })])], NOW, CONTRIBUTIONS);
     expect(plan).toEqual({ refusals: [], writes: [] });
   });
 
   it('clears an undeclared key one edge stores, and refuses the same null on a link that stores it nowhere', () => {
     const checked = checkedOne({ [GONE]: null });
-    const stored = planLinkWrites([checked], [row([edge({ [GONE]: 'low' }), edge({})])], NOW);
+    const stored = planLinkWrites([checked], [row([edge({ [GONE]: 'low' }), edge({})])], NOW, CONTRIBUTIONS);
     expect(stored.writes[0].set).toEqual({ [GONE]: null, [recordedAtKey(GONE)]: null });
 
-    const nowhere = planLinkWrites([checked], [row([edge({ [GONE]: null }), edge({})])], NOW);
+    const nowhere = planLinkWrites([checked], [row([edge({ [GONE]: null }), edge({})])], NOW, CONTRIBUTIONS);
     expect(nowhere).toEqual({ refusals: [{ index: 0, code: 'UNREGISTERED_KEY', keys: [GONE] }], writes: [] });
   });
 
@@ -314,17 +319,18 @@ describe('planLinkWrites', () => {
       [checkedOne({ [NOTE]: String.fromCodePoint(0x200b, 0x200b) })],
       [row([edge({ [NOTE]: 'real', [recordedAtKey(NOTE)]: BEFORE })])],
       NOW,
+      CONTRIBUTIONS,
     );
     expect(plan.writes[0].set).toEqual({ [NOTE]: null, [recordedAtKey(NOTE)]: null });
   });
 
   it('compares the normalised text, so a resent line break is no change', () => {
-    const plan = planLinkWrites([checkedOne({ [NOTE]: 'a\nb' })], [row([edge({ [NOTE]: 'a b' })])], NOW);
+    const plan = planLinkWrites([checkedOne({ [NOTE]: 'a\nb' })], [row([edge({ [NOTE]: 'a b' })])], NOW, CONTRIBUTIONS);
     expect(plan.writes).toEqual([]);
   });
 
   it('reads a stored driver integer as the number it is', () => {
-    const plan = planLinkWrites([checkedOne({ [SIZE]: 3 })], [row([edge({ [SIZE]: neo4j.int(3) })])], NOW);
+    const plan = planLinkWrites([checkedOne({ [SIZE]: 3 })], [row([edge({ [SIZE]: neo4j.int(3) })])], NOW, CONTRIBUTIONS);
     expect(plan.writes).toEqual([]);
   });
 
@@ -338,12 +344,12 @@ describe('planLinkWrites', () => {
     ['a link that is not a holder link', row([edge({}), edge({}, false)]), 'NOT_A_HOLDER'],
   ])('refuses %s, and plans no write for any link', (_name, refused, code) => {
     const second = checkLinkValues([link({ [LEVEL]: 'low' }), link({ [LEVEL]: 'low' }, 'c2')], declared).links;
-    const plan = planLinkWrites(second, [refused, row([edge({})], true, 1)], NOW);
+    const plan = planLinkWrites(second, [refused, row([edge({})], true, 1)], NOW, CONTRIBUTIONS);
     expect(plan).toEqual({ refusals: [{ index: 0, code, keys: [] }], writes: [] });
   });
 
   it('throws when the read returned no row for a link', () => {
-    expect(() => planLinkWrites([checkedOne({ [LEVEL]: 'low' })], [], NOW)).toThrow(/no row/);
+    expect(() => planLinkWrites([checkedOne({ [LEVEL]: 'low' })], [], NOW, CONTRIBUTIONS)).toThrow(/no row/);
   });
 });
 
@@ -359,7 +365,13 @@ function makeService({
   gql = {} as Record<string, unknown>,
   allowed = true,
   failOn,
+  portFails = false,
+  fields = registry,
 }: {
+  /** Whether the held-evaluation port's re-evaluation throws. */
+  portFails?: boolean;
+  /** The link contributions the registry serves. */
+  fields?: LinkFieldContribution[];
   /** The rows the read of linkItemFieldValues returns, and the holding fields the registry serves. */
   itemRows?: Record<string, unknown>[];
   holding?: { prefix: string, key: string, schema: object, label: string }[];
@@ -427,9 +439,19 @@ function makeService({
   const authorizationService: any = {
     checkAuthorization: jest.fn().mockResolvedValue(allowed ? { allowed: true } : { allowed: false, reason: 'no' }),
   };
-  const moduleRegistry: any = { getLinkFieldContributions: () => registry, getLinkItemFields: () => holding };
-  const svc = new LinkValuesService(neo4jDriver, configService, authorizationService, moduleRegistry);
-  return { svc, asked, session, neo4jDriver, authorizationService, outcomes };
+  const moduleRegistry: any = { getLinkFieldContributions: () => fields, getLinkItemFields: () => holding };
+  // Records each re-evaluation with the transaction outcomes seen when it was called, so a test can tell it came after
+  // the commit.
+  const reevaluated: { modelId: string; pairs: unknown; outcomesSoFar: string[] }[] = [];
+  const port: HeldEvaluationPort = {
+    reevaluatePairs: jest.fn(async (modelId: string, pairs: unknown) => {
+      reevaluated.push({ modelId, pairs, outcomesSoFar: [...outcomes] });
+      if (portFails) throw new Error('evaluation failed for dtx_judge_note hidden-text');
+    }),
+    reconcileModel: jest.fn(async () => undefined),
+  };
+  const svc = new LinkValuesService(neo4jDriver, configService, authorizationService, moduleRegistry, port);
+  return { svc, asked, session, neo4jDriver, authorizationService, outcomes, port, reevaluated };
 }
 
 const auth = { user: { id: 'u-1' } } as any;
@@ -803,5 +825,196 @@ describe('authorization', () => {
       resourceId: 'm1',
     });
     expect(neo4jDriver.session).not.toHaveBeenCalled();
+  });
+});
+
+describe('checkLinkValues: keys of another shape', () => {
+  it.each([
+    'dethernety_held_stamp',
+    `dethernety_recorded__${LEVEL}`,
+    'level',
+    'protection_level',
+    'DTX_example_level',
+    `${String.fromCodePoint(0xff44)}tx_example_level`,
+    `d${String.fromCodePoint(0x0442)}x_example_level`,
+  ])('refuses %j as BAD_KEY: no edge state of the platform can be written through it', (key) => {
+    for (const value of ['low', null]) {
+      const { refusals } = checkLinkValues([link({ [key]: value })], declared);
+      expect(refusals).toEqual([{ index: 0, code: 'BAD_KEY', keys: [expect.any(String)] }]);
+    }
+  });
+});
+
+describe('planLinkWrites: the cross-field rules of contributed keys', () => {
+  const KIND = 'dtx_rules_kind';
+  const KEY_TYPE = 'dtx_rules_key_type';
+  const KEY_PLACE = 'dtx_rules_key_place';
+  const enumOf = (...values: string[]) => ({ type: 'string', title: 'T', oneOf: values.map((value) => ({ const: value, title: value })) });
+  // Two dependents of one key: rules are one level deep.
+  const rules: LinkFieldContribution[] = [
+    ...registry,
+    {
+      prefix: 'rules',
+      contribution: {
+        target: 'dataItemHolder',
+        label: 'Rules',
+        properties: { [KIND]: enumOf('none', 'storage', 'application'), [KEY_TYPE]: enumOf('weak', 'strong'), [KEY_PLACE]: enumOf('with_data', 'separate') },
+        columns: [KIND],
+        shortLabels: { [KIND]: { none: 'None', storage: 'Storage', application: 'Application' } },
+        gapHolderTypes: ['STORE'],
+        weakestFirst: { [KIND]: ['none', 'storage', 'application'], [KEY_TYPE]: ['weak', 'strong'], [KEY_PLACE]: ['with_data', 'separate'] },
+        showWhen: { [KEY_TYPE]: { key: KIND, equals: ['storage', 'application'] }, [KEY_PLACE]: { key: KIND, equals: ['application'] } },
+      },
+    },
+  ];
+  const contributions = rules.map((field) => field.contribution);
+  const plan = (values: Record<string, unknown>, edges: ReturnType<typeof edge>[]) => {
+    const { refusals, links } = checkLinkValues([link(values)], declaredLinkFields(rules));
+    expect(refusals).toEqual([]);
+    return planLinkWrites(links, [row(edges)], NOW, contributions);
+  };
+  const ALL = { [KIND]: 'application', [KEY_TYPE]: 'strong', [KEY_PLACE]: 'separate' };
+
+  it.each([
+    ['a dependent against a stored value that hides it', { [KEY_TYPE]: 'strong' }, [edge({ [KIND]: 'none' })], KEY_TYPE],
+    ['a dependent against no stored value', { [KEY_TYPE]: 'strong' }, [edge({})], KEY_TYPE],
+    ['a dependent with the request hiding it', { [KIND]: 'none', [KEY_TYPE]: 'strong' }, [edge({ [KIND]: 'storage' })], KEY_TYPE],
+    ['a dependent whose own rule is unmet while its sibling\'s is met', { [KEY_PLACE]: 'separate' }, [edge({ [KIND]: 'storage' })], KEY_PLACE],
+    // The later value would show if the edges were read by time: the contribution's order shows the weakest instead.
+    [
+      'a dependent against edges that disagree, read weakest first',
+      { [KEY_TYPE]: 'strong' },
+      [edge({ [KIND]: 'storage', [recordedAtKey(KIND)]: NOW }), edge({ [KIND]: 'none', [recordedAtKey(KIND)]: BEFORE })],
+      KEY_TYPE,
+    ],
+  ])('refuses %s as INCONSISTENT_VALUE, writing nothing', (_name, values, edges, key) => {
+    expect(plan(values, edges)).toEqual({ refusals: [{ index: 0, code: 'INCONSISTENT_VALUE', keys: [key] }], writes: [] });
+  });
+
+  it.each([
+    ['a dependent with the request showing it', { [KIND]: 'storage', [KEY_TYPE]: 'strong' }, [edge({ [KIND]: 'none' })]],
+    ['every field set at once', ALL, [edge({})]],
+    ['a dependent against a stored value that shows it', { [KEY_PLACE]: 'with_data' }, [edge({ [KIND]: 'application' })]],
+    ['a clear of a hidden dependent', { [KEY_TYPE]: null }, [edge({ [KIND]: 'none', [KEY_TYPE]: 'strong' })]],
+  ])('writes %s', (_name, values, edges) => {
+    const result = plan(values, edges);
+    expect(result.refusals).toEqual([]);
+    expect(result.writes).toHaveLength(1);
+  });
+
+  it('clears every stored dependent the changed value hides, with the recorded times', () => {
+    const { writes } = plan({ [KIND]: 'none' }, [edge(ALL), edge(ALL)]);
+    expect(writes[0].set).toEqual({
+      [KIND]: 'none',
+      [recordedAtKey(KIND)]: NOW,
+      [KEY_TYPE]: null,
+      [recordedAtKey(KEY_TYPE)]: null,
+      [KEY_PLACE]: null,
+      [recordedAtKey(KEY_PLACE)]: null,
+    });
+  });
+
+  it('clears every stored dependent when the request clears the value', () => {
+    const { writes } = plan({ [KIND]: null }, [edge({ [KIND]: 'storage', [KEY_TYPE]: 'strong' })]);
+    expect(writes[0].set).toMatchObject({ [KIND]: null, [KEY_TYPE]: null });
+    // A dependent no edge stores is not written.
+    expect(Object.keys(writes[0].set)).not.toContain(KEY_PLACE);
+  });
+
+  it('applies no rule to a key that has none', () => {
+    expect(plan({ [NOTE]: 'x' }, [edge({ [KIND]: 'none' })]).refusals).toEqual([]);
+  });
+
+  it('clears only the dependents the changed value hides', () => {
+    const { writes } = plan({ [KIND]: 'storage' }, [edge(ALL)]);
+    expect(writes[0].set).toEqual({ [KIND]: 'storage', [recordedAtKey(KIND)]: NOW, [KEY_PLACE]: null, [recordedAtKey(KEY_PLACE)]: null });
+  });
+
+  it('clears nothing when the request does not name the rule key, even over an inconsistent stored state', () => {
+    const { writes } = plan({ [LEVEL]: 'high' }, [edge({ [KIND]: 'none', [KEY_TYPE]: 'strong' })]);
+    expect(writes[0].set).toEqual({ [LEVEL]: 'high', [recordedAtKey(LEVEL)]: NOW });
+  });
+
+  it('is applied by setLinkValues with the loaded contributions, refusing in the transaction and writing nothing', async () => {
+    const { svc, asked } = makeService({ fields: rules, edgeRows: [row([edge({ [KIND]: 'none' })])] });
+    const result = await svc.setLinkValues('m1', [link({ [KEY_TYPE]: 'strong' })], auth);
+    expect(result.refusals).toEqual([{ index: 0, code: 'INCONSISTENT_VALUE', keys: [KEY_TYPE] }]);
+    expect(asked.map((a) => a.query)).toEqual([LOCK_LINK_HOLDERS, READ_LINK_EDGES]);
+  });
+});
+
+describe('setLinkValues: re-evaluation after the commit', () => {
+  const KIND = 'dtx_judge_kind';
+  const KEY = 'dtx_judge_key';
+  const NOTE_J = 'dtx_judge_note';
+  const enumOf = (...values: string[]) => ({ type: 'string', title: 'T', oneOf: values.map((value) => ({ const: value, title: value })) });
+  const fields: LinkFieldContribution[] = [
+    ...registry,
+    {
+      prefix: 'judge',
+      contribution: {
+        target: 'dataItemHolder',
+        label: 'Judge',
+        properties: { [KIND]: enumOf('none', 'storage'), [KEY]: enumOf('weak', 'strong'), [NOTE_J]: { type: 'string', title: 'Note', maxLength: 40 } },
+        columns: [KIND],
+        shortLabels: { [KIND]: { none: 'None', storage: 'Storage' } },
+        gapHolderTypes: ['STORE'],
+        weakestFirst: { [KIND]: ['none', 'storage'], [KEY]: ['weak', 'strong'] },
+        showWhen: { [KEY]: { key: KIND, equals: ['storage'] } },
+        judged: [KIND, KEY],
+      },
+    },
+  ];
+
+  it('re-evaluates the pairs that changed a judged key, after the commit', async () => {
+    const { svc, reevaluated, port } = makeService({ fields, edgeRows: [row([edge({})])] });
+    const result = await svc.setLinkValues('m1', [link({ [KIND]: 'none' })], auth);
+    expect(result).toMatchObject({ success: true, written: 1 });
+    expect(port.reevaluatePairs).toHaveBeenCalledTimes(1);
+    expect(reevaluated).toEqual([{ modelId: 'm1', pairs: [{ holderId: 'c1', dataItemId: 'd1' }], outcomesSoFar: ['committed'] }]);
+  });
+
+  it('passes only the pairs whose write holds a judged key', async () => {
+    const { svc, reevaluated } = makeService({ fields, edgeRows: [row([edge({})], true, 0), row([edge({})], true, 1)] });
+    await svc.setLinkValues('m1', [link({ [LEVEL]: 'high' }), link({ [KIND]: 'storage' }, 'c2')], auth);
+    expect(reevaluated.map((r) => r.pairs)).toEqual([[{ holderId: 'c2', dataItemId: 'd1' }]]);
+  });
+
+  it('re-evaluates a pair whose only change is a judged dependent the write clears', async () => {
+    // The value is named unchanged, so only the stale answer it no longer asks for is written, as a clear.
+    const { svc, reevaluated } = makeService({ fields, edgeRows: [row([edge({ [KIND]: 'none', [KEY]: 'strong' })])] });
+    expect((await svc.setLinkValues('m1', [link({ [KIND]: 'none' })], auth)).written).toBe(1);
+    expect(reevaluated.map((r) => r.pairs)).toEqual([[{ holderId: 'c1', dataItemId: 'd1' }]]);
+  });
+
+  it.each([
+    ['a key of a module with nothing judged', { [LEVEL]: 'high' }, [edge({})]],
+    ['a judged value already stored', { [KIND]: 'none' }, [edge({ [KIND]: 'none' })]],
+    ['a refused request', { [KEY]: 'strong' }, [edge({ [KIND]: 'none' })]],
+    ['a key of the judged module that is not judged', { [NOTE_J]: 'now explained' }, [edge({ [KIND]: 'none', [NOTE_J]: 'old' })]],
+  ])('re-evaluates nothing for %s', async (_name, values, edges) => {
+    const { svc, port } = makeService({ fields, edgeRows: [row(edges)] });
+    await svc.setLinkValues('m1', [link(values)], auth);
+    expect(port.reevaluatePairs).not.toHaveBeenCalled();
+  });
+
+  it('passes the pairs once, from the attempt that committed, when the transaction runs again', async () => {
+    // The first attempt's work completes, pairs included, and then fails at commit: the second attempt commits.
+    const { svc, reevaluated, outcomes } = makeService({ fields, edgeRows: [row([edge({})])], commitFailures: 1 });
+    await svc.setLinkValues('m1', [link({ [KIND]: 'none' })], auth);
+    expect(outcomes).toEqual(['rolled back', 'committed']);
+    expect(reevaluated).toHaveLength(1);
+    expect(reevaluated[0].pairs).toEqual([{ holderId: 'c1', dataItemId: 'd1' }]);
+  });
+
+  it('answers success when the re-evaluation fails, and logs a warning with no value', async () => {
+    const { svc } = makeService({ fields, edgeRows: [row([edge({})])], portFails: true });
+    const result = await svc.setLinkValues('m1', [link({ [KIND]: 'none', [NOTE_J]: 'secret-note-text' })], auth);
+    expect(result).toEqual({ success: true, written: 1, refusals: [], errorCode: null, errorMessage: null });
+    const warned = JSON.stringify(logs[1].mock.calls);
+    expect(warned).toContain('m1');
+    expect(warned).not.toContain('secret-note-text');
+    expect(warned).not.toContain('hidden-text');
+    expect(JSON.stringify(logs[2].mock.calls)).not.toContain('Failed to set link values');
   });
 });

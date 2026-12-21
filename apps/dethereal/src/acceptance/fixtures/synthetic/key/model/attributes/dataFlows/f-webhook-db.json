@@ -8,9 +8,10 @@
   },
   "attributes": {
     "auth_failure_mode": "deny",
-    "encryption_in_transit": "TLS (verify-full)",
+    "encryption_in_transit": "required",
     "flow_tls_encrypted": true,
     "server_certificate_validated": true,
+    "server_certificate": "trusted_ca",
     "required_credentials": [
       "orders-db-credentials"
     ],

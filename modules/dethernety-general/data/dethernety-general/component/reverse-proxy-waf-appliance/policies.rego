@@ -2,54 +2,6 @@ package _dt_built_in.exposures.reverse_proxy_waf_appliance
 
 
 
-_weak_tls_termination_def := {
-    "name": "Weak TLS termination",
-    "description": "The proxy terminates client TLS with legacy versions (ssl_protocols including SSLv3/TLSv1/TLSv1.1) or weak ciphers (ssl_ciphers permitting RC4/3DES/EXPORT/aNULL), lacks ssl_prefer_server_ciphers on, omits the HSTS header (add_header Strict-Transport-Security ... always), serves an invalid/expired certificate, or disables OCSP stapling (ssl_stapling off). This enables protocol/cipher downgrade, BEAST/POODLE-class attacks, SSL-strip, and skipped revocation checks against every client the appliance fronts.",
-    "type": "misconfiguration",
-    "category": "",
-    "criticality": "high",
-    "score": 7.4,
-    "exploited_by": [
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1689",
-            "attributes": {}
-        },
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1557",
-            "attributes": {}
-        }
-    ],
-    "attack_vector": "NETWORK"
-}
-
-weak_tls_termination[_weak_tls_termination_def] if {
-    input.min_tls_version in ["SSLv3", "TLSv1.0", "TLSv1.1"]
-}
-
-weak_tls_termination[_weak_tls_termination_def] if {
-    input.weak_tls_versions_enabled == true
-}
-
-weak_tls_termination[_weak_tls_termination_def] if {
-    not input.strong_cipher_suite_enforced
-}
-
-weak_tls_termination[_weak_tls_termination_def] if {
-    not input.hsts_enabled
-}
-
-weak_tls_termination[_weak_tls_termination_def] if {
-    not input.server_certificate_validated
-}
-
-exposures contains _weak_tls_termination_def if {
-    count(weak_tls_termination) > 0
-}
-
 _waf_disabled_detection_only_fail_open_def := {
     "name": "WAF disabled / detection-only / fail-open",
     "description": "ModSecurity left at SecRuleEngine DetectionOnly or Off, SecRequestBodyAccess Off (POST/JSON/multipart payloads skip inspection), CRS not deployed, or anomaly scoring neutered (tx.blocking_paranoia_level unset / tx.inbound_anomaly_score_threshold raised so high nothing ever reaches the block threshold). The appliance logs attacks but never denies them, leaving fronted applications fully exposed to injection/XSS the WAF is meant to stop.",
@@ -131,8 +83,8 @@ exposures contains _http_request_smuggling_desync_def if {
 }
 
 _unverified_upstream_trust_ssrf_def := {
-    "name": "Unverified upstream trust & SSRF",
-    "description": "proxy_ssl_verify off (the default) leaves the proxy-to-backend leg unauthenticated and MITM-able, and proxy_ssl_protocols permitting legacy TLS downgrades that leg; permissive proxy_pass / open forwarding can be abused to reach internal services (SSRF), and backends directly reachable on the network bypass the appliance altogether \u2014 undermining the end-to-end transport trust the proxy is supposed to enforce.",
+    "name": "Backend reachable around the proxy & SSRF",
+    "description": "A backend that can be reached directly on the network bypasses the appliance and everything it enforces; permissive proxy_pass or open forwarding lets a request reach internal services through the appliance (SSRF).",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
@@ -143,19 +95,9 @@ _unverified_upstream_trust_ssrf_def := {
             "property": "attack_id",
             "value": "T1190",
             "attributes": {}
-        },
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1557",
-            "attributes": {}
         }
     ],
     "attack_vector": "NETWORK"
-}
-
-unverified_upstream_trust_ssrf[_unverified_upstream_trust_ssrf_def] if {
-    not input.upstream_tls_verification_enabled
 }
 
 unverified_upstream_trust_ssrf[_unverified_upstream_trust_ssrf_def] if {

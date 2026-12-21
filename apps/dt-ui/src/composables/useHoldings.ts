@@ -91,7 +91,7 @@ export function useHoldings(options: {
     const entries = edits.changedEntries.value
     const itemEntries = items.changedEntries.value
     const contributions = store.contributions.map(({ contribution }) => contribution)
-    const changes = entries.reduce((sum, entry) => sum + changeCount(contributions, entry.edits.values), 0) +
+    const changes = entries.reduce((sum, entry) => sum + changeCount(contributions, entry.edits.values, store.linkValue(entry.holderId, entry.itemId)), 0) +
       itemEntries.reduce((sum, entry) => sum + Object.keys(entry.values).length, 0)
     const counted = [
       entries.length > 0 || itemEntries.length === 0 ? plural(entries.length, 'holding') : null,
@@ -159,6 +159,7 @@ export function useHoldings(options: {
     const next = withdrawLinkEdits({
       contributions: store.contributions.map(({ contribution }) => contribution),
       shown: store.linkValue(holderId, itemId)?.values ?? {},
+      conflicts: store.linkValue(holderId, itemId)?.conflicts,
       edits: edits.editsOf(holderId, itemId),
     }, keys)
     edits.setEdits(holderId, itemId, next)

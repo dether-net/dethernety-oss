@@ -1,0 +1,88 @@
+{
+ "contract": 1,
+ "module": "dethernety-hidden-edges",
+ "version": "0.3.0",
+ "table_hash": "a30b7d5ccb22a095071c98cf05e0a97109969678ba83dcf1114fbd98cfcae919",
+ "regime": {
+  "kg": "kg_absent",
+  "reason": "unavailable"
+ },
+ "candidates": [
+  {
+   "id": "he:e167530a0dc0c1d5",
+   "kind": "credential-capture",
+   "source": "W",
+   "target": "D",
+   "technique_ids": [
+    "T1078"
+   ],
+   "cited_techniques": [
+    "T1040",
+    "T1557"
+   ],
+   "exposure_ids": [
+    "x"
+   ],
+   "totals": {
+    "exposure_ids": 1,
+    "facts": 0,
+    "cited_techniques": 2
+   },
+   "rows": [
+    "credential-capture/cc-1c",
+    "credential-capture/cc-2c"
+   ],
+   "tier": "medium",
+   "defaults": {
+    "required_capability": "targeted",
+    "required_privilege": "admin",
+    "granted_privilege": "user"
+   },
+   "fields": {
+    "capture_side": "both",
+    "transport_state": "unstated"
+   },
+   "facts": [],
+   "class": {
+    "id": "6b1564a2-ddec-4b60-a1e8-e4338d9332c8",
+    "name": "Hidden Edge: Credential Capture"
+   }
+  }
+ ],
+ "counts": {
+  "elementsWithoutClass": 0,
+  "elementsWithSeveralClasses": 0,
+  "boundariesWithSeveralParents": 0,
+  "boundaryDepthCut": false,
+  "flowsWithSeveralEnds": 0,
+  "exposuresOnSeveralElements": 0,
+  "danglingReferences": 0,
+  "attributeKeysDropped": 0,
+  "exposures_read": 1,
+  "exposures_feeding": 1,
+  "exposures_without_row": 0,
+  "hidden_edge_anchors_skipped": 0,
+  "anchors_without_segment": 0,
+  "anchors_without_host": 0,
+  "containers_without_host": 0,
+  "landings_without_segment": 0,
+  "flows_not_credential_bearing": 0,
+  "items_not_credential": 0,
+  "pairs_over_anchor_budget": 0,
+  "excluded_external_pair": 0,
+  "excluded_declared_flow": 4,
+  "excluded_reached_type": 0,
+  "excluded_by_breaker": 0,
+  "excluded_by_decision": 0,
+  "peers_capped": 0,
+  "kind_budget_dropped": 0,
+  "excluded_foothold_type": 0,
+  "kg_classes_capped": 0,
+  "boundaries": 1,
+  "components": 4,
+  "flows": 2,
+  "dataItems": 1,
+  "exposures": 1,
+  "controls": 0
+ }
+}

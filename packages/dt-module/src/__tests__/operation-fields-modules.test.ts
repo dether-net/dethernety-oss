@@ -331,4 +331,22 @@ describe('remote evaluation', () => {
     expect(bodies[0]).not.toContain(CONTRIBUTED_ATTRIBUTE_PREFIX);
     expect(JSON.parse(bodies[0]).attributes).toEqual({ authentication_enabled: false, tls_version: '1.2' });
   });
+
+  it('never sends a key the platform owns, even a stored user value the served schema declares', async () => {
+    const declaring = JSON.parse(JSON.stringify(templateResponse.template));
+    declaring.schema.properties.dethernety_marker = { type: 'object' };
+    mock.setTemplate(declaring);
+    const stored = { authentication_enabled: false, tls_version: '1.2', dethernety_marker: { a: 'b' } };
+    const mod = remote(PIN, fakeDriver(stored));
+    await mod.getMetadata();
+    await mod.getExposures('el-1', CLASS_ID, ENTITLED_TOKEN);
+    const bodies = evalBodies();
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0]).not.toContain('dethernety_marker');
+    expect(JSON.parse(bodies[0]).attributes).toEqual({ authentication_enabled: false, tls_version: '1.2' });
+  });
+
+  it('has no held-data evaluation', () => {
+    expect(typeof (remote() as any).getHeldExposures).toBe('undefined');
+  });
 });

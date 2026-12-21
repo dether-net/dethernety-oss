@@ -103,75 +103,44 @@ exposures contains _over_permissive_iam_bucket_policy_weak_presigned_urls_def if
     count(over_permissive_iam_bucket_policy_weak_presigned_urls) > 0
 }
 
-_missing_encryption_at_rest_def := {
-    "name": "Missing encryption at rest",
-    "description": "Objects are stored without server-side encryption \u2014 a legacy bucket with no default SSE-S3/SSE-KMS, SSE-C reliance, MinIO without KMS/KES (`mc encrypt info` shows none), or a weak/absent KMS key policy undermining SSE-KMS. Plaintext data is exposed on disk, snapshot, or stolen backup media, and KMS key-usage auditing is lost.",
+_no_customer_managed_key_def := {
+    "name": "No customer-managed key",
+    "description": "The data is encrypted with a key that the service or product manages itself, not with a customer-managed key kept in a key service the customer controls. The customer cannot audit or limit the key's use apart from the service, rotate or disable it on its own schedule, or make the data unreadable by withdrawing the key.",
     "type": "misconfiguration",
     "category": "",
-    "criticality": "medium",
-    "score": 6.5,
+    "criticality": "low",
+    "score": 3.7,
     "exploited_by": [],
-    "attack_vector": "LOCAL"
+    "attack_vector": "NETWORK",
+    "question_key": "key_control"
 }
 
-missing_encryption_at_rest[_missing_encryption_at_rest_def] if {
-    not input.encrypted_at_rest
+no_customer_managed_key[_no_customer_managed_key_def] if {
+    input.key_control == "provider"
 }
 
-missing_encryption_at_rest[_missing_encryption_at_rest_def] if {
-    not input.default_sse_enabled
+exposures contains _no_customer_managed_key_def if {
+    count(no_customer_managed_key) > 0
 }
 
-missing_encryption_at_rest[_missing_encryption_at_rest_def] if {
-    not input.customer_managed_key_used
-}
-
-exposures contains _missing_encryption_at_rest_def if {
-    count(missing_encryption_at_rest) > 0
-}
-
-_cleartext_weak_tls_transport_def := {
-    "name": "Cleartext / weak-TLS transport",
-    "description": "No enforcement of in-transit encryption \u2014 missing aws:SecureTransport=false Deny (and s3:TlsVersion < 1.2 floor), Azure supportsHttpsTrafficOnly=false / minimumTlsVersion below TLS1_2, or MinIO served over plain HTTP with no certs. S3-API traffic and credentials traverse plaintext and can be sniffed or tampered (MITM/AiTM).",
+_customer_key_named_by_alias_def := {
+    "name": "Customer key named by an alias",
+    "description": "The store names its customer-managed key by an alias, which can be pointed to another key without changing the store's configuration. Name the key by its full ID.",
     "type": "misconfiguration",
     "category": "",
-    "criticality": "high",
-    "score": 7.4,
-    "exploited_by": [
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1040",
-            "attributes": {}
-        },
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1557",
-            "attributes": {}
-        }
-    ],
-    "attack_vector": "ADJACENT"
+    "criticality": "low",
+    "score": 3.7,
+    "exploited_by": [],
+    "attack_vector": "NETWORK",
+    "question_key": "key_control"
 }
 
-cleartext_weak_tls_transport[_cleartext_weak_tls_transport_def] if {
-    not input.tls_only_transport
+customer_key_named_by_alias[_customer_key_named_by_alias_def] if {
+    input.key_control == "customer_alias"
 }
 
-cleartext_weak_tls_transport[_cleartext_weak_tls_transport_def] if {
-    not input.insecure_transport_denied
-}
-
-cleartext_weak_tls_transport[_cleartext_weak_tls_transport_def] if {
-    input.weak_tls_versions_enabled == true
-}
-
-cleartext_weak_tls_transport[_cleartext_weak_tls_transport_def] if {
-    input.min_tls_version in ["TLS1_0", "TLS1_1"]
-}
-
-exposures contains _cleartext_weak_tls_transport_def if {
-    count(cleartext_weak_tls_transport) > 0
+exposures contains _customer_key_named_by_alias_def if {
+    count(customer_key_named_by_alias) > 0
 }
 
 _no_ransomware_resilience_immutability_def := {

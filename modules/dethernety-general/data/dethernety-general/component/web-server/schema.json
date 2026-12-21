@@ -2,33 +2,6 @@
   "schema": {
     "type": "object",
     "properties": {
-      "min_tls_version": {
-        "type": "string",
-        "enum": [
-          "tls1_2_or_higher",
-          "tls1_0_or_tls1_1_or_sslv3_accepted"
-        ],
-        "title": "Minimum TLS Version Negotiated",
-        "description": "Lowest TLS/SSL protocol version the server will negotiate (ssl_protocols / SSLProtocol). Secure posture offers only TLS 1.2/1.3; if SSLv3/TLS1.0/TLS1.1 are still accepted ('tls1_0_or_tls1_1_or_sslv3_accepted') an on-path attacker can force a downgrade to a broken protocol (POODLE/BEAST) and decrypt. Fires on the deprecated-version value."
-      },
-      "strong_cipher_suite_enforced": {
-        "type": "boolean",
-        "title": "Strong Cipher Suite Enforced",
-        "description": "Interpreted assertion that the negotiated cipher suites exclude weak/legacy ciphers (RC4, DES/3DES, EXPORT, NULL, MD5, non-PFS) — i.e. only forward-secret AEAD suites (ECDHE+GCM/ChaCha20, Mozilla Intermediate/Modern) are offered (ssl_ciphers / SSLCipherSuite). Modelled as an interpreted boolean rather than a substring match on the raw cipher string because the secure list excludes weak tokens with '!' and would false-match a raw regex. Secure value true; fires when weak ciphers are NOT disabled.",
-        "default": false
-      },
-      "hsts_enabled": {
-        "type": "boolean",
-        "title": "HSTS Enabled",
-        "description": "Whether HTTP Strict-Transport-Security is served with an effective policy (max-age >= 2y, includeSubDomains), forcing HTTPS and defeating SSL-strip/downgrade (RFC 6797). Secure value true; fires when HSTS is absent or ineffective.",
-        "default": false
-      },
-      "server_certificate_validated": {
-        "type": "boolean",
-        "title": "Server Certificate Valid",
-        "description": "Interpreted assertion that the served certificate is valid: CA-issued (not self-signed for public), unexpired, full chain, strong key (>=2048-bit RSA / 256-bit ECDSA) and SHA-256+ signature. An expired/self-signed/weak-key cert undermines authentication of the endpoint and enables AiTM. Secure value true; fires when the certificate is invalid.",
-        "default": false
-      },
       "software_version_patched": {
         "type": "boolean",
         "title": "Server Software Patched Within SLA",
@@ -179,10 +152,6 @@
       }
     },
     "required": [
-      "min_tls_version",
-      "strong_cipher_suite_enforced",
-      "hsts_enabled",
-      "server_certificate_validated",
       "software_version_patched",
       "days_since_last_security_patch",
       "experimental_http3_quic_enabled",
@@ -228,38 +197,6 @@
               {
                 "type": "Control",
                 "scope": "#/properties/worker_process_runs_unprivileged"
-              }
-            ]
-          }
-        ]
-      },
-      {
-        "type": "Category",
-        "label": "Encryption & Data Protection",
-        "elements": [
-          {
-            "type": "HorizontalLayout",
-            "elements": [
-              {
-                "type": "Control",
-                "scope": "#/properties/hsts_enabled"
-              },
-              {
-                "type": "Control",
-                "scope": "#/properties/min_tls_version"
-              }
-            ]
-          },
-          {
-            "type": "HorizontalLayout",
-            "elements": [
-              {
-                "type": "Control",
-                "scope": "#/properties/server_certificate_validated"
-              },
-              {
-                "type": "Control",
-                "scope": "#/properties/strong_cipher_suite_enforced"
               }
             ]
           }

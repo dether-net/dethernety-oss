@@ -117,6 +117,108 @@ describe('ModuleRegistryService — attribute contributions', () => {
     expect(healthy(service, 'plain-b')).toBe(true);
   });
 
+  it('takes a null answer as no contributions, without a warning, beside a module that contributes', async () => {
+    (globalThis as any).__contributions['contrib-a'] = answer('example');
+    const root = makeRoot({ 'contrib-a': moduleSource('contrib-a'), 'none-b': moduleSource('none-b', 'return null;') });
+    const { service, warn } = await makeService(root);
+    await service.loadModules();
+    expect(prefixes(service)).toEqual(['example']);
+    expect(healthy(service, 'none-b')).toBe(true);
+    const contributionWarnings = warn.mock.calls.filter((call) => call[0] === 'Attribute contributions rejected');
+    expect(contributionWarnings.filter((call) => JSON.stringify(call).includes('none-b'))).toEqual([]);
+  });
+
+  describe('judged link fields', () => {
+    /** A link-only answer with one judged enum field, valid on its own. */
+    const judgedAnswer = (prefix: string, judged = true): any => ({
+      prefix,
+      contributions: [],
+      linkContributions: [
+        {
+          target: 'dataItemHolder',
+          label: 'Copy',
+          properties: { [`dtx_${prefix}_kind`]: { type: 'string', title: 'Kind', oneOf: [{ const: 'none', title: 'None' }] } },
+          columns: [`dtx_${prefix}_kind`],
+          shortLabels: { [`dtx_${prefix}_kind`]: { none: 'None' } },
+          gapHolderTypes: ['STORE'],
+          weakestFirst: { [`dtx_${prefix}_kind`]: ['none'] },
+          ...(judged ? { judged: [`dtx_${prefix}_kind`] } : {}),
+        },
+      ],
+    });
+
+    it('says which modules declare judged fields and whether their answers were accepted', async () => {
+      (globalThis as any).__contributions['judge-a'] = judgedAnswer('judgea');
+      (globalThis as any).__contributions['plain-b'] = judgedAnswer('plainb', false);
+      const { service } = await makeService(makeRoot({ 'judge-a': moduleSource('judge-a'), 'plain-b': moduleSource('plain-b'), 'none-c': moduleSource('none-c', '') }));
+      await service.loadModules();
+      expect([service.declaresJudgedFields('judge-a'), service.declaresJudgedFields('plain-b'), service.declaresJudgedFields('none-c')]).toEqual([true, false, false]);
+      expect([service.contributionAccepted('judge-a'), service.contributionAccepted('plain-b'), service.contributionAccepted('none-c')]).toEqual([true, true, false]);
+    });
+
+    it('still marks a module whose answer is rejected, and does not accept it', async () => {
+      const answer = judgedAnswer('judgea');
+      answer.linkContributions[0].extra = 1;
+      (globalThis as any).__contributions['judge-a'] = answer;
+      const { service } = await makeService(makeRoot({ 'judge-a': moduleSource('judge-a') }));
+      await service.loadModules();
+      expect(service.declaresJudgedFields('judge-a')).toBe(true);
+      expect(service.contributionAccepted('judge-a')).toBe(false);
+    });
+
+    it('accepts neither of two modules that claim one prefix, and marks both', async () => {
+      (globalThis as any).__contributions['judge-a'] = judgedAnswer('shared');
+      (globalThis as any).__contributions['judge-b'] = judgedAnswer('shared');
+      const { service } = await makeService(makeRoot({ 'judge-a': moduleSource('judge-a'), 'judge-b': moduleSource('judge-b') }));
+      await service.loadModules();
+      expect([service.contributionAccepted('judge-a'), service.contributionAccepted('judge-b')]).toEqual([false, false]);
+      expect([service.declaresJudgedFields('judge-a'), service.declaresJudgedFields('judge-b')]).toEqual([true, true]);
+    });
+
+    it('does not know whether a module declares judged fields when its hook threw, did not answer in time, or answered what is not plain data', async () => {
+      (globalThis as any).__contributions['odd-c'] = { prefix: 'oddc', contributions: [], linkContributions: [], x: () => 1 };
+      const { service } = await makeService(
+        makeRoot({
+          'throws-a': moduleSource('throws-a', "throw new Error('no answer');"),
+          'late-b': moduleSource('late-b', 'await new Promise((r) => setTimeout(r, 1000)); return null;'),
+          'odd-c': moduleSource('odd-c'),
+          'null-d': moduleSource('null-d', 'return null;'),
+        }),
+        { timeout: 300 },
+      );
+      await service.loadModules();
+      expect(['throws-a', 'late-b', 'odd-c', 'null-d'].map((name) => service.declaresJudgedFields(name))).toEqual([undefined, undefined, undefined, false]);
+    });
+
+    it('knows again once a reload reads the answer', async () => {
+      (globalThis as any).__contributions['judge-a'] = judgedAnswer('judgea');
+      const { service } = await makeService(makeRoot({ 'judge-a': moduleSource('judge-a', "if (globalThis.__failNext) throw new Error('x'); return globalThis.__contributions['judge-a'];") }));
+      (globalThis as any).__failNext = true;
+      await service.loadModules();
+      expect(service.declaresJudgedFields('judge-a')).toBeUndefined();
+      (globalThis as any).__failNext = false;
+      await service.reloadModule('judge-a');
+      expect(service.declaresJudgedFields('judge-a')).toBe(true);
+      delete (globalThis as any).__failNext;
+    });
+
+    it('gives the install a source, before it loads the modules, that answers for each module as it declares', async () => {
+      (globalThis as any).__contributions['judge-a'] = judgedAnswer('judgea');
+      (globalThis as any).__contributions['plain-b'] = judgedAnswer('plainb', false);
+      const { service } = await makeService(makeRoot({ 'judge-a': moduleSource('judge-a'), 'plain-b': moduleSource('plain-b') }));
+      const source = jest.fn();
+      (service as any).moduleManagementService = { ...moduleManagement, setJudgedFieldsSource: source, enableCatchUp: jest.fn() };
+      const load = service.loadModules.bind(service);
+      jest.spyOn(service, 'loadModules').mockImplementation(async () => {
+        expect(source).toHaveBeenCalledTimes(1);
+        await load();
+      });
+      await service.onModuleInit();
+      const given = source.mock.calls[0][0] as (name: string) => boolean | undefined;
+      expect([given('judge-a'), given('plain-b')]).toEqual([true, false]);
+    });
+  });
+
   it('keeps what it collected when the module changes its answer later', async () => {
     const given = answer('example');
     (globalThis as any).__contributions['contrib-a'] = given;

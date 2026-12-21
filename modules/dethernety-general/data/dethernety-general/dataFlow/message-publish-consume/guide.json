@@ -1,5 +1,227 @@
 [
   {
+    "option_name": "encryption_in_transit",
+    "how_to_obtain": [
+      {
+        "type": "network_test",
+        "instruction": "Connect without TLS to the service's port and see whether it answers in plaintext.",
+        "command": "curl -sv http://<host>:<port>/ -o /dev/null",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "A refused connection, a TLS error or a redirect to https:// means plaintext is not served. A normal response in plaintext means Optional (or None, if TLS is not offered at all).",
+        "source": "NIST SP 800-52 Rev. 2"
+      },
+      {
+        "type": "network_test",
+        "instruction": "Check that the same port completes a TLS handshake.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> </dev/null",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "CONNECTED, a certificate chain and a negotiated protocol mean TLS is offered.",
+        "source": "NIST SP 800-52 Rev. 2"
+      },
+      {
+        "type": "config_file",
+        "instruction": "Read the Mosquitto listener lines and see which carry certfile/keyfile.",
+        "command": "grep -E '^listener|^certfile|^keyfile' /etc/mosquitto/mosquitto.conf",
+        "file_path": "/etc/mosquitto/mosquitto.conf",
+        "navigation": null,
+        "expected_output": "Only listeners with certfile/keyfile (MQTTS, usually 8883) means Required. A bare 'listener 1883' without TLS beside a TLS listener means Optional (plaintext still accepted); bare listeners only means None.",
+        "source": "Mosquitto mosquitto.conf manual"
+      },
+      {
+        "type": "config_file",
+        "instruction": "Read the Kafka broker listeners and the clients' security.protocol.",
+        "command": "grep -E 'listeners|listener.security.protocol.map|security.protocol' server.properties client.properties",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Clients on SSL or SASL_SSL and no PLAINTEXT or SASL_PLAINTEXT listener open to them means Required. A PLAINTEXT or SASL_PLAINTEXT listener still open to clients beside a TLS one means Optional (plaintext still accepted); clients on PLAINTEXT or SASL_PLAINTEXT means None.",
+        "source": "Confluent Security Tutorial (SASL_SSL listeners)"
+      }
+    ],
+    "option_description": "Whether the connection encrypts what it carries, for every client. Optional means a client can still connect without encryption; a redirect from HTTP to HTTPS counts as Required. A tunnel or service mesh counts only if it covers the whole path, and a proxy that ends TLS makes two flows.",
+    "security_impact": "None raises \"Cleartext connection\" and nothing else from the connection answers. Optional raises \"Encryption can be avoided\"; the other answers are still judged. Left empty or Unknown, the connection is not assessed and \"Connection answers not recorded\" names it.",
+    "value_type": "enum",
+    "typical_values": [
+      "none",
+      "optional",
+      "required",
+      "unknown"
+    ]
+  },
+  {
+    "option_name": "min_version",
+    "how_to_obtain": [
+      {
+        "type": "network_test",
+        "instruction": "Try a handshake that offers only TLS 1.1.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> -tls1_1 </dev/null",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "A handshake failure means TLS 1.1 is refused. A completed handshake means Below TLS 1.2. Repeat with -tls1_2 to tell TLS 1.2 from TLS 1.3.",
+        "source": "NIST SP 800-52 Rev. 2"
+      },
+      {
+        "type": "config_file",
+        "instruction": "Read the broker's TLS version floor: tls_version in Mosquitto, ssl.enabled.protocols in Kafka.",
+        "command": "grep -E '^tls_version' /etc/mosquitto/mosquitto.conf; grep ssl.enabled.protocols server.properties",
+        "file_path": "/etc/mosquitto/mosquitto.conf",
+        "navigation": null,
+        "expected_output": "tls_version tlsv1.3, or ssl.enabled.protocols=TLSv1.3, means TLS 1.3; tlsv1.2, or TLSv1.2 as the oldest enabled protocol, means TLS 1.2; tlsv1.1 or older, or TLSv1.1 or TLSv1 enabled, means Below TLS 1.2.",
+        "source": "Mosquitto mosquitto.conf manual"
+      }
+    ],
+    "option_description": "The oldest protocol version the server still accepts on this connection. Asked once encryption is Optional or Required.",
+    "security_impact": "Below TLS 1.2 and Other, legacy raise \"Weak protocol or cipher\". The answer is judged even beside a post-quantum key exchange: the weaker answer counts. With a post-quantum key exchange an empty answer is not counted as missing.",
+    "value_type": "enum",
+    "typical_values": [
+      "below_tls1_2",
+      "tls1_2",
+      "tls1_3",
+      "other_current",
+      "other_legacy",
+      "unknown"
+    ]
+  },
+  {
+    "option_name": "key_exchange",
+    "how_to_obtain": [
+      {
+        "type": "network_test",
+        "instruction": "Look at the key exchange group the server negotiates.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> -brief </dev/null",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "\"Negotiated TLS1.3 group: X25519MLKEM768\" or another ML-KEM group means post-quantum or hybrid; ECDHE or X25519 alone means ephemeral; an RSA key exchange suite (TLS_RSA_WITH_…) means static RSA.",
+        "source": "IETF draft-ietf-tls-ecdhe-mlkem"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "IKE with a pre-shared key still agrees its keys with Diffie-Hellman: record Ephemeral (ECDHE), not Pre-shared key.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      }
+    ],
+    "option_description": "How the two sides agree the keys that protect the connection, for its strongest encrypting layer. Post-quantum or hybrid means an ML-KEM group is negotiated with every client.",
+    "security_impact": "Static RSA raises \"No forward secrecy\". The answer is judged even beside TLS 1.3. With TLS 1.3 an empty answer is not counted as missing here; the quantum readiness assessment still asks for it.",
+    "value_type": "enum",
+    "typical_values": [
+      "classical_static",
+      "classical_ephemeral",
+      "post_quantum",
+      "symmetric_only",
+      "unknown"
+    ]
+  },
+  {
+    "option_name": "server_certificate",
+    "how_to_obtain": [
+      {
+        "type": "config_review",
+        "instruction": "Find the caller's TLS settings and look for verification turned off (verify=False, insecure_skip_verify, -k, rejectUnauthorized: false, sslmode=require without verify-full).",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "No such setting and a trusted CA bundle means Trusted CA; a fixed fingerprint means Pinned; verification off means Self-signed or not validated.",
+        "source": "OWASP Transport Layer Security Cheat Sheet"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "A peer known by a pre-shared key (IKE with a PSK) is Pinned. A certificate accepted after a warning that users click through is Self-signed or not validated.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      },
+      {
+        "type": "config_file",
+        "instruction": "Kafka: confirm the clients have a truststore configured, so they validate the broker's certificate chain.",
+        "command": "grep -E 'ssl.truststore.location' client.properties",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "A truststore path holding the CA that signs the broker's certificate means Trusted CA (public or your own), unless the client's TLS settings switch verification off. A client that accepts any certificate means Self-signed or not validated.",
+        "source": "Confluent Kafka security tutorial"
+      },
+      {
+        "type": "config_review",
+        "instruction": "RabbitMQ: read the client library's setting that verifies the broker's certificate (verify_peer in Erlang-style TLS options).",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "verify_peer with the CA that signs the broker's certificate means Trusted CA (public or your own); verify_none, which accepts any presented certificate, means Self-signed or not validated.",
+        "source": "RabbitMQ TLS Support documentation"
+      }
+    ],
+    "option_description": "How the caller checks the server: the chain up to a CA it trusts with the name and the expiry, a certificate or key known in advance, or no check.",
+    "security_impact": "Self-signed or not validated raises \"Server not authenticated\", whatever the key exchange.",
+    "value_type": "enum",
+    "typical_values": [
+      "trusted_ca",
+      "pinned",
+      "not_validated",
+      "unknown"
+    ]
+  },
+  {
+    "option_name": "cipher_policy",
+    "how_to_obtain": [
+      {
+        "type": "network_test",
+        "instruction": "List the cipher suites the server accepts.",
+        "command": "nmap --script ssl-enum-ciphers -p <port> <host>",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Only grade-A AEAD suites means Strong only; CBC, RC4, 3DES or export suites means Weak accepted; NULL or anonymous suites means Null or anonymous accepted.",
+        "source": "NIST SP 800-52 Rev. 2"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "Also Weak accepted: a Diffie-Hellman group below 2048 bits (IKEv1, IKEv2), a server certificate with an RSA key below 2048 bits or a SHA-1 signature, and insecure renegotiation on TLS 1.2.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      }
+    ],
+    "option_description": "Which cipher suites the server still accepts. Asked once the minimum version is answered and is not TLS 1.3, which allows strong suites only. SSH and IKEv2 can still accept weak ciphers with a post-quantum key exchange, so the question stays for them.",
+    "security_impact": "Weak accepted raises \"Weak protocol or cipher\". Null or anonymous accepted raises \"Null or anonymous ciphers accepted\": such suites let the session run without encryption or authentication. An answer left from before TLS 1.3 was chosen is not judged.",
+    "value_type": "enum",
+    "typical_values": [
+      "strong_only",
+      "weak_accepted",
+      "null_or_anonymous_accepted",
+      "unknown"
+    ]
+  },
+  {
+    "option_name": "mutual_tls",
+    "how_to_obtain": [
+      {
+        "type": "network_test",
+        "instruction": "Connect without a client certificate.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> </dev/null",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "\"Acceptable client certificate CA names\" followed by a handshake failure means Required; the names with a completed handshake means Optional; neither means No.",
+        "source": "IETF RFC 8446"
+      }
+    ],
+    "option_description": "Whether the server also checks a certificate from the caller. It is about who calls, not about secrecy.",
+    "security_impact": "No and Optional raise \"Caller not authenticated by the connection\" only where service-to-service traffic should authenticate its peers; elsewhere the answer is information only.",
+    "value_type": "enum",
+    "typical_values": [
+      "required",
+      "optional",
+      "no",
+      "unknown"
+    ]
+  },
+  {
     "option_name": "broker_client_authentication_required",
     "option_description": "Attests that every produce/consume listener authenticates the producer/consumer before accepting traffic (Kafka SASL_SSL/mTLS, RabbitMQ user/X.509, NATS account/nkey/JWT, MQTT password/cert, Pulsar authenticationEnabled), with no anonymous/PLAINTEXT listener accepting unauthenticated clients.",
     "security_impact": "Primary OR-trigger of \"Anonymous / unauthenticated broker access\" — fires when broker_client_authentication_required is false: any client can connect and publish/consume without proving identity, enabling injection, replay and tampering.",
@@ -174,114 +396,6 @@
     "typical_values": [
       "false",
       "true"
-    ]
-  },
-  {
-    "option_name": "encryption_in_transit_enabled",
-    "option_description": "Attests the flow runs over TLS end-to-end on every listener carrying traffic (Kafka SSL/SASL_SSL, AMQPS, MQTTS 8883, NATS tls, Pulsar TLS), with no plaintext broker listener (9092/5672/1883/4222) serving produce/consume traffic.",
-    "security_impact": "Primary OR-trigger of \"Plaintext transport sniffing / unverified-TLS MITM\" — fires when encryption_in_transit_enabled is false: a reachable plaintext listener exposes credentials and message PII to passive sniffing on the wire.",
-    "how_to_obtain": [
-      {
-        "type": "network_test",
-        "instruction": "Open a TLS connection to the broker's secure port and enumerate ciphers to confirm a valid TLS handshake (plaintext port answering = insecure).",
-        "command": "openssl s_client -connect BROKER:9093 -tls1_2   # ; nmap --script ssl-enum-ciphers -p 9093 BROKER",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "TLS handshake completes with valid cert and modern ciphers (secure); plaintext port answers / TLS fails (insecure)",
-        "source": "OpenStack Messaging Security"
-      },
-      {
-        "type": "config_file",
-        "instruction": "Read the Mosquitto listener lines to confirm an 8883 listener with certfile/keyfile and no bare plaintext 1883 listener.",
-        "command": "grep -E '^listener' /etc/mosquitto/mosquitto.conf",
-        "file_path": "/etc/mosquitto/mosquitto.conf",
-        "navigation": null,
-        "expected_output": "listener 8883 with certfile/keyfile (secure MQTTS); a bare 'listener 1883' with no TLS = plaintext (insecure)",
-        "source": "Mosquitto mosquitto.conf manual"
-      },
-      {
-        "type": "command",
-        "instruction": "Confirm Kafka broker and client listeners/security.protocol use SSL or SASL_SSL with no PLAINTEXT:// entry.",
-        "command": "grep -E 'listeners|security.inter.broker.protocol|security.protocol' server.properties client.properties",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "listeners/security.protocol use SSL or SASL_SSL, no PLAINTEXT:// entry (secure)",
-        "source": "Confluent Security Tutorial (SASL_SSL listeners)"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      "true",
-      "false"
-    ]
-  },
-  {
-    "option_name": "broker_tls_certificate_verified",
-    "option_description": "Attests the client validates the broker's server certificate against the expected CA (and, under mTLS, the broker validates the client cert), so the encrypted channel is authenticated against MITM rather than merely encrypted.",
-    "security_impact": "OR-trigger of \"Plaintext transport sniffing / unverified-TLS MITM\" — fires when broker_tls_certificate_verified is false: ssl.client.auth=requested/none, missing truststore, or accepted self-signed cert lets an active attacker present a substituted certificate and transparently MITM the flow.",
-    "how_to_obtain": [
-      {
-        "type": "config_file",
-        "instruction": "Read the Kafka ssl.client.auth setting to confirm client-cert verification is required (not requested/none).",
-        "command": "grep -E 'ssl.client.auth' server.properties",
-        "file_path": "server.properties",
-        "navigation": null,
-        "expected_output": "ssl.client.auth=required (secure); 'requested' lets misconfigured clients still connect, 'none' = no client-cert auth (insecure)",
-        "source": "Confluent Kafka mTLS (ssl.client.auth)"
-      },
-      {
-        "type": "config_file",
-        "instruction": "Confirm Mosquitto require_certificate is true with a cafile set for mTLS client validation.",
-        "command": "grep -E '^require_certificate|^cafile' /etc/mosquitto/mosquitto.conf",
-        "file_path": "/etc/mosquitto/mosquitto.conf",
-        "navigation": null,
-        "expected_output": "require_certificate true with cafile set (secure mTLS); require_certificate false = server-only/no verification (weaker)",
-        "source": "Mosquitto mosquitto.conf manual"
-      },
-      {
-        "type": "network_test",
-        "instruction": "Verify on the wire that the broker certificate validates against the expected CA with verify return code 0.",
-        "command": "openssl s_client -connect BROKER:9093 -verify_return_error -CAfile ca.crt",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Verify return code: 0 (ok) against the expected CA (secure); verify failure ignored by client config = unverified TLS (insecure)",
-        "source": "OpenStack Messaging Security"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      "true",
-      "false"
-    ]
-  },
-  {
-    "option_name": "tls_min_version",
-    "option_description": "The minimum TLS protocol version the broker negotiates on the produce/consume flow. Obsolete floors (SSLv3, TLS1.0, TLS1.1) permit downgrade and known protocol-level attacks that weaken the encrypted channel.",
-    "security_impact": "OR-trigger of \"Plaintext transport sniffing / unverified-TLS MITM\" — fires when tls_min_version is in {SSLv3, TLS1.0, TLS1.1}: an obsolete floor permits downgrade attacks that recover or weaken the encrypted channel even when TLS is nominally enabled.",
-    "how_to_obtain": [
-      {
-        "type": "network_test",
-        "instruction": "Probe the broker's negotiated TLS versions to read the lowest version it will accept.",
-        "command": "nmap --script ssl-enum-ciphers -p 9093 BROKER   # ; openssl s_client -connect BROKER:9093 -tls1_1",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "lowest negotiable protocol is TLS1.2 or TLS1.3 (secure); SSLv3/TLS1.0/TLS1.1 accepted (insecure floor)",
-        "source": "OpenStack Messaging Security"
-      },
-      {
-        "type": "config_file",
-        "instruction": "Read the broker TLS version floor from config (Mosquitto tls_version / Kafka ssl.enabled.protocols).",
-        "command": "grep -E '^tls_version' /etc/mosquitto/mosquitto.conf   # ; grep ssl.enabled.protocols server.properties",
-        "file_path": "/etc/mosquitto/mosquitto.conf",
-        "navigation": null,
-        "expected_output": "tls_version tlsv1.2+ / ssl.enabled.protocols restricted to TLSv1.2,TLSv1.3 (secure)",
-        "source": "Mosquitto mosquitto.conf manual"
-      }
-    ],
-    "value_type": "enum",
-    "typical_values": [
-      "TLS1.2",
-      "TLS1.3"
     ]
   },
   {
@@ -525,36 +639,6 @@
     ]
   },
   {
-    "option_name": "sensitive_data_in_payload_minimized_or_encrypted",
-    "option_description": "Attests PII/secrets are not carried in cleartext message payloads on this flow: sensitive fields are minimized or end-to-end encrypted/tokenized within the payload, so a party with broker/queue access cannot read them in the clear.",
-    "security_impact": "Primary OR-trigger of \"PII / secrets in messages and broker logs\" — fires when sensitive_data_in_payload_minimized_or_encrypted is false: cleartext PII/credentials in message bodies are readable by anyone with broker/queue access, a data-exposure path independent of transport encryption.",
-    "how_to_obtain": [
-      {
-        "type": "log_analysis",
-        "instruction": "Sample representative payloads and broker/consumer logs for PII/secret patterns to confirm sensitive values are not present in the clear.",
-        "command": "sample broker/consumer logs and a few payloads for PII/secret patterns (emails, tokens, card numbers)",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "no sensitive values in payloads or logs; payloads encrypted/redacted (secure)",
-        "source": "OpenStack Messaging Security"
-      },
-      {
-        "type": "process_audit",
-        "instruction": "Review producer code and the message schema to confirm sensitive fields are minimized or end-to-end encrypted/tokenized within the payload.",
-        "command": null,
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "PII/secret fields minimized or encrypted/tokenized so a broker/queue holder cannot read them (secure)",
-        "source": "OpenStack Messaging Security"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      "true",
-      "false"
-    ]
-  },
-  {
     "option_name": "sensitive_data_masking_enabled",
     "option_description": "Attests sensitive values are masked/redacted before being echoed into broker and consumer logs (no verbose payload logging that writes emails, tokens, or card numbers into log files readable by anyone with log access).",
     "security_impact": "OR-trigger of \"PII / secrets in messages and broker logs\" — fires when sensitive_data_masking_enabled is false: verbose payload logging writes sensitive values into log files readable by anyone with log access.",
@@ -616,8 +700,8 @@
   },
   {
     "option_name": "data_minimization_enforced",
-    "option_description": "Supporting context: the flow only carries the minimum sensitive fields required for its business purpose (data minimization principle), corroborating the payload-protection attestation. Not itself a trigger for any rule.",
-    "security_impact": "Contextual evidence for \"PII / secrets in messages and broker logs\" — not a direct OR-trigger of any _def; it corroborates sensitive_data_in_payload_minimized_or_encrypted by confirming the payload carries only the minimum sensitive fields.",
+    "option_description": "Supporting context: the flow only carries the minimum sensitive fields required for its business purpose (data minimization principle). Not itself a trigger for any rule.",
+    "security_impact": "Contextual evidence for \"PII / secrets in messages and broker logs\" — not a direct OR-trigger of any _def; it confirms the payload carries only the minimum sensitive fields, which bounds what log masking and retention have to protect.",
     "how_to_obtain": [
       {
         "type": "process_audit",

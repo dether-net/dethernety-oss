@@ -1,0 +1,224 @@
+[
+  {
+    "option_name": "key_admin_separation",
+    "option_description": "Whether the identities that administer the keys (their policy, deletion and disabling) are separate from those that run the systems using the keys.",
+    "security_impact": "Same people raises \"KMS / key-administrator compromise (no separation of duties)\", critical 9.1: one compromised identity can both reach the data and change or destroy the key that protects it.",
+    "value_type": "enum",
+    "typical_values": [
+      "separate",
+      "same_people",
+      "unknown"
+    ],
+    "how_to_obtain": [
+      {
+        "type": "process_audit",
+        "instruction": "List who may change a key's policy, schedule its deletion or disable it, and who operates the systems that use the key (database, storage and application administrators). Compare the people, not only the roles: two roles that the same person assumes count as one.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "No identity or person in both lists means Separate. Anyone in both, or a break-glass account used day to day, means Same people.",
+        "source": "OWASP Key Management Cheat Sheet"
+      },
+      {
+        "type": "command",
+        "instruction": "AWS KMS: read the key policy of every key that wraps the data, and list the principals allowed the destructive actions (kms:ScheduleKeyDeletion, kms:DisableKey, kms:PutKeyPolicy).",
+        "command": "aws kms get-key-policy --key-id <key-id> --policy-name default",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "The destructive actions granted only to a separate key-administrator role, and the systems' roles granted only kms:Decrypt and kms:GenerateDataKey, means Separate. A role that holds both means Same people.",
+        "source": "AWS Well-Architected Security Pillar — Protecting Data at Rest"
+      },
+      {
+        "type": "api",
+        "instruction": "AWS: for each role that operates the systems, evaluate its effective permissions on the destructive key actions across all attached and inline policies.",
+        "command": "aws iam simulate-principal-policy --policy-source-arn arn:aws:iam::<account>:role/<operator-role> --action-names kms:ScheduleKeyDeletion kms:DisableKey kms:PutKeyPolicy",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "implicitDeny or explicitDeny for every destructive action means Separate for that role. An allow means Same people.",
+        "source": "OWASP Key Management Cheat Sheet"
+      }
+    ]
+  },
+  {
+    "option_name": "use_access",
+    "option_description": "Whether each identity may read only its own secrets and use only its own keys, or whether identities are granted the whole vault or all keys.",
+    "security_impact": "Whole vault or all keys raises \"Secrets or keys open to too many identities\", high 8.1. A copy recorded as kept in a secret manager raises no stored-copy finding, so this is where an open vault is judged.",
+    "value_type": "enum",
+    "typical_values": [
+      "per_identity",
+      "broad",
+      "unknown"
+    ],
+    "how_to_obtain": [
+      {
+        "type": "config_file",
+        "instruction": "Read the service's access policies (key policies, vault access policies or role assignments, path policies) and list what each application identity is granted. Look for grants on every secret or every key: a wildcard resource, a role assigned at the scope of the whole vault, project or account, or one policy shared by all applications.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Each identity granted only the secrets and keys named for it means Each identity only its own. Any application identity granted all secrets or all keys means Whole vault or all keys.",
+        "source": "OWASP Secrets Management Cheat Sheet"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "Ask the service's owners how access is requested and granted, and whether a new application gets its own secrets and keys or a shared grant.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "A grant per application, reviewed, means Each identity only its own. A shared grant handed to new applications means Whole vault or all keys.",
+        "source": "OWASP Secrets Management Cheat Sheet"
+      }
+    ]
+  },
+  {
+    "option_name": "use_logging",
+    "option_description": "Whether each use of a key and each read of a secret is logged, and whether the records leave the service.",
+    "security_impact": "Logged only in the service or Not logged raises \"Use of keys and secrets not logged\", medium 5.3.",
+    "value_type": "enum",
+    "typical_values": [
+      "external",
+      "service_only",
+      "none",
+      "unknown"
+    ],
+    "how_to_obtain": [
+      {
+        "type": "config_file",
+        "instruction": "Check that the service's audit or logging records each use of a key (to decrypt or sign) and each read of a secret, not only changes to keys and policies. Look in the records for one such use, rather than at the name of the setting.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Each use and read recorded: the next step decides between Logged outside the service and Logged only in the service. Uses and reads not recorded means Not logged.",
+        "source": "OWASP Key Management Cheat Sheet"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "Find where the logs go and who can change or delete them.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Records shipped to a log store the service's own administrators cannot change or delete means Logged outside the service. Records kept only in the service, or in a store its administrators control, means Logged only in the service.",
+        "source": "NIST SP 800-57 Part 1 Rev. 5"
+      }
+    ]
+  },
+  {
+    "option_name": "key_deletion_protection",
+    "option_description": "What happens when someone deletes a key or a secret: whether a waiting period keeps it recoverable, and whether someone outside the key administrators is told of a scheduled deletion or of a key disabled.",
+    "security_impact": "Possible at once raises \"Keys can be deleted without warning\". Waiting period, no alarm raises \"Key deletion raises no alarm\", low 3.7.",
+    "value_type": "enum",
+    "typical_values": [
+      "wait_and_alarm",
+      "wait_only",
+      "immediate",
+      "unknown"
+    ],
+    "how_to_obtain": [
+      {
+        "type": "what_counts",
+        "instruction": "Judge the deletion or destruction of a key or secret. Disabling a key also makes the data unreadable, but it can be undone by enabling the key again, so a disabling is judged only by the alarm: answer Waiting period with an alarm only if disabling is alarmed too. A waiting period that an administrator can shorten to nothing, or skip with a force option, counts as Possible at once unless a policy forbids skipping it. A second approver required for deletion counts as an alarm.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "OWASP Key Management Cheat Sheet"
+      },
+      {
+        "type": "command",
+        "instruction": "AWS KMS: a key's deletion is scheduled with a pending window (30 days is the maximum), so look for the alarm: list the EventBridge rules and read each rule's event pattern for kms:ScheduleKeyDeletion, kms:DisableKey and kms:PutKeyPolicy, and where it sends them.",
+        "command": "aws events list-rules",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "A rule whose event pattern matches those actions and routes them to someone outside the key administrators (an out-of-band pager) means Waiting period with an alarm. No such rule means Waiting period, no alarm.",
+        "source": "NIST SP 800-209 Security Guidelines for Storage Infrastructure"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "Inspect the key policy and any organisation-wide policy for a multi-factor condition on the destructive actions, and the runbook for multi-party approval of disabling, deleting or exporting a key.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Two named approvers required for deleting a key, enforced by policy or by the runbook, mean Waiting period with an alarm (with Possible at once if the deletion itself can skip its waiting period). A multi-factor condition alone is met by the same person and is not an alarm.",
+        "source": "OWASP Key Management Cheat Sheet"
+      }
+    ]
+  },
+  {
+    "option_name": "key_storage",
+    "option_description": "Where the key material lives, and whether it can leave the service.",
+    "security_impact": "Software, keys exportable raises \"Keys can be exported\", medium 6.8.",
+    "value_type": "enum",
+    "typical_values": [
+      "hsm_fips_l3",
+      "hsm_fips_l2",
+      "software_non_exportable",
+      "software_exportable",
+      "unknown"
+    ],
+    "how_to_obtain": [
+      {
+        "type": "config_file",
+        "instruction": "Read each key's protection level (software or hardware) and whether it is marked exportable, extractable or releasable. For a vault that holds only secrets, answer for the key that encrypts them.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "A key that may leave the service, in the clear or wrapped for another system, means Software, keys exportable; this includes an HSM key that may be extracted. A software key that cannot leave means Software, keys not exportable.",
+        "source": "NIST SP 800-57 Part 1 Rev. 5"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "For a hardware key, find the FIPS 140 certificate of the HSM that holds it (the vendor's documentation names it; the NIST Cryptographic Module Validation Program lists it) and read its overall level.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Overall level 3 or higher means HSM, FIPS 140 level 3 or higher; level 2 means HSM, FIPS 140 level 2.",
+        "source": "NIST Cryptographic Module Validation Program"
+      }
+    ]
+  },
+  {
+    "option_name": "key_rotation",
+    "option_description": "Whether the keys are rotated, automatically or by a documented procedure that is followed.",
+    "security_impact": "Not rotated raises \"Keys not rotated\", low 3.7.",
+    "value_type": "enum",
+    "typical_values": [
+      "scheduled",
+      "none",
+      "unknown"
+    ],
+    "how_to_obtain": [
+      {
+        "type": "command",
+        "instruction": "AWS KMS: read the rotation status of every customer-managed key that wraps the data.",
+        "command": "aws kms get-key-rotation-status --key-id <key-id>",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "KeyRotationEnabled true on every key (CIS KMS.4) means On a schedule; false on any key means Not rotated, unless a documented manual rotation covers it.",
+        "source": "CIS AWS Foundations Benchmark (Security Hub control mapping) — KMS.4"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "For another service, read each key's rotation setting or period; where keys are rotated by hand, read the documented procedure and the date of its last run.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Automatic rotation, or a documented manual schedule that is followed, means On a schedule. No rotation, or a procedure that has not run within its own period, means Not rotated.",
+        "source": "NIST SP 800-57 Part 1 Rev. 5"
+      }
+    ]
+  },
+  {
+    "option_name": "holding.general.encryption_at_rest",
+    "how_to_obtain": [
+      {
+        "type": "what_counts",
+        "instruction": "For the secrets and keys this service keeps, record Secret manager.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      }
+    ]
+  }
+]

@@ -60,147 +60,6 @@
     ]
   },
   {
-    "option_name": "encrypted_at_rest",
-    "option_description": "Attests that sensitive data (PII, tokens, secrets) persisted on the device outside the keystore is encrypted at rest with a keystore-held key (e.g. AES-GCM under a Keystore key), rather than written as cleartext caches/logs/temp files/WebView storage.",
-    "security_impact": "One of the OR-triggers for the exposure \"Insecure local credential/token storage\" — fires when encrypted_at_rest is false (is_false), i.e. cleartext sensitive data is present at rest (ATT&CK T1552).",
-    "how_to_obtain": [
-      {
-        "type": "process_audit",
-        "instruction": "Static/dynamic review of the app sandbox confirming sensitive data persisted outside the keystore is encrypted with a Keystore/Keychain-held key.",
-        "command": null,
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Static/dynamic review of the app sandbox finds no cleartext PII/tokens in caches, databases, logs, or WebView local storage; sensitive blobs are AES-GCM encrypted under a keystore-held key.",
-        "source": "OWASP Cryptographic Storage Cheat Sheet"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
-    ]
-  },
-  {
-    "option_name": "tls_only_transport",
-    "option_description": "Attests all app-to-backend traffic is carried over TLS only, with cleartext transport impossible (Android Network Security Config cleartextTrafficPermitted=false / iOS App Transport Security left on, NSAllowsArbitraryLoads not set).",
-    "security_impact": "One of the OR-triggers for the exposure \"Cleartext transport / no certificate pinning\" — fires when tls_only_transport is false (is_false), letting the channel fall back to cleartext HTTP for MITM (ATT&CK T1557).",
-    "how_to_obtain": [
-      {
-        "type": "config_file",
-        "instruction": "Inspect the Android Network Security Config for cleartextTrafficPermitted.",
-        "command": "grep -i cleartextTrafficPermitted res/xml/network_security_config.xml",
-        "file_path": "res/xml/network_security_config.xml",
-        "navigation": null,
-        "expected_output": "Secure: cleartextTrafficPermitted=\"false\" in <base-config> (also the Android 9 / API 28+ default). Insecure: cleartextTrafficPermitted=\"true\". Config must be wired in via android:networkSecurityConfig on the <application> element in AndroidManifest.xml.",
-        "source": "Android Network Security Configuration (Android Developers)"
-      },
-      {
-        "type": "config_file",
-        "instruction": "Inspect the iOS Info.plist App Transport Security keys.",
-        "command": null,
-        "file_path": "Info.plist",
-        "navigation": null,
-        "expected_output": "Secure: NSAppTransportSecurity has NO NSAllowsArbitraryLoads=true and no broad NSExceptionAllowsInsecureHTTPLoads exceptions (ATS on by default since iOS 9 SDK, enforces HTTPS/TLS 1.2+). Insecure: NSAllowsArbitraryLoads = true.",
-        "source": "Apple — NSAllowsArbitraryLoads / NSAppTransportSecurity"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
-    ]
-  },
-  {
-    "option_name": "cleartext_http_permitted",
-    "option_description": "Interpreted boolean over the composite transport-trust config (Android cleartextTrafficPermitted, iOS NSAllowsArbitraryLoads / NSExceptionAllowsInsecureHTTPLoads): true when the app is configured to permit cleartext HTTP to the backend or a broad insecure-HTTP exception.",
-    "security_impact": "One of the OR-triggers for the exposure \"Cleartext transport / no certificate pinning\" — fires when cleartext_http_permitted is true (is_true), letting the hostile-device adversary read/alter the channel (ATT&CK T1557).",
-    "how_to_obtain": [
-      {
-        "type": "config_file",
-        "instruction": "Check the Android Network Security Config for any cleartext-permitting setting.",
-        "command": "grep -i cleartextTrafficPermitted res/xml/network_security_config.xml",
-        "file_path": "res/xml/network_security_config.xml",
-        "navigation": null,
-        "expected_output": "Secure: cleartextTrafficPermitted=\"false\" (this attribute false). Insecure (this attribute true): cleartextTrafficPermitted=\"true\" or a per-domain cleartext exception.",
-        "source": "Android Network Security Configuration (Android Developers)"
-      },
-      {
-        "type": "config_file",
-        "instruction": "Check the iOS Info.plist for NSAllowsArbitraryLoads or broad insecure-HTTP exceptions.",
-        "command": null,
-        "file_path": "Info.plist",
-        "navigation": null,
-        "expected_output": "Secure: no NSAllowsArbitraryLoads=true and no broad NSExceptionAllowsInsecureHTTPLoads. Insecure (this attribute true): NSAllowsArbitraryLoads=true or NSExceptionAllowsInsecureHTTPLoads set.",
-        "source": "Apple — NSAllowsArbitraryLoads / NSAppTransportSecurity"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      false,
-      true
-    ]
-  },
-  {
-    "option_name": "certificate_pinning_enabled",
-    "option_description": "Attests the app pins the backend's certificate/public key (Android <pin-set> SHA-256 SPKI pins with a backup pin; iOS URLSession delegate / pinning lib), so a malicious CA or user-installed root on a compromised/rooted device cannot transparently MITM the channel.",
-    "security_impact": "One of the OR-triggers for the exposure \"Cleartext transport / no certificate pinning\" — fires when certificate_pinning_enabled is false (is_false), leaving the app on system trust only so a user-installed root CA can intercept TLS (ATT&CK T1557, T1553.004).",
-    "how_to_obtain": [
-      {
-        "type": "config_file",
-        "instruction": "Inspect the Android Network Security Config for a <pin-set> on the backend domain.",
-        "command": "grep -i pin-set res/xml/network_security_config.xml",
-        "file_path": "res/xml/network_security_config.xml",
-        "navigation": null,
-        "expected_output": "Secure: <domain-config> for the backend host contains a <pin-set> with at least two <pin digest=\"SHA-256\"> SPKI hashes (current + backup) and <trust-anchors> not silently trusting user CAs. Insecure: no pin-set, or <certificates src=\"user\"/> trusted in production.",
-        "source": "Android Network Security Configuration (Android Developers)"
-      },
-      {
-        "type": "process_audit",
-        "instruction": "On iOS, confirm pinning is implemented in the URLSession delegate or a pinning library for backend connections (no dossier command exists for the iOS path).",
-        "command": null,
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Secure: backend connections pin the server certificate or public key via URLSession:didReceiveChallenge: validation or a pinning library, with a backup pin. Insecure: system trust only, no pinning.",
-        "source": "general-knowledge"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
-    ]
-  },
-  {
-    "option_name": "server_certificate_validated",
-    "option_description": "Attests the mobile client fully validates the backend server certificate chain (no disabled hostname verification, no trust-all/accept-any TrustManager or insecure URLSession delegate).",
-    "security_impact": "One of the OR-triggers for the exposure \"Cleartext transport / no certificate pinning\" — fires when server_certificate_validated is false (is_false), where any presented certificate is accepted enabling trivial MITM (ATT&CK T1557).",
-    "how_to_obtain": [
-      {
-        "type": "config_file",
-        "instruction": "Inspect the Android Network Security Config trust-anchors / certificate sources for the backend domain.",
-        "command": "grep -iE 'certificates src=|overridePins' res/xml/network_security_config.xml",
-        "file_path": "res/xml/network_security_config.xml",
-        "navigation": null,
-        "expected_output": "Secure: <trust-anchors> use only <certificates src=\"system\"/> (plus explicit pinned CAs); overridePins absent/false. Insecure: <certificates src=\"user\"/> present, or overridePins=\"true\".",
-        "source": "Android Network Security Configuration (Android Developers)"
-      },
-      {
-        "type": "process_audit",
-        "instruction": "Review the app code for any trust-all/accept-any TrustManager, disabled hostname verification, or insecure URLSession delegate (no dossier command isolates this).",
-        "command": null,
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Secure: no custom TrustManager that returns without validation, no HostnameVerifier that always returns true, no URLSession delegate calling completionHandler with .useCredential unconditionally. Insecure: chain validation bypassed.",
-        "source": "general-knowledge"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
-    ]
-  },
-  {
     "option_name": "root_jailbreak_detection_enabled",
     "option_description": "Interpreted boolean — true when the app detects a rooted/jailbroken runtime and gates or restricts sensitive flows on a positive verdict (defence-in-depth).",
     "security_impact": "One of the OR-triggers for the exposure \"No jailbreak/root detection or app-integrity attestation\" — fires when root_jailbreak_detection_enabled is false (is_false), so the app runs identically on a rooted/jailbroken device, silently undermining OS sandbox guarantees that protect the keystore and screen.",
@@ -575,6 +434,20 @@
     "typical_values": [
       true,
       false
+    ]
+  },
+  {
+    "option_name": "holding.general.encryption_at_rest",
+    "how_to_obtain": [
+      {
+        "type": "process_audit",
+        "instruction": "Review the app sandbox, statically or on a test device, for the copy this device keeps: caches, databases, logs, temp files and WebView local storage outside the keystore.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "The copy encrypted by the app, such as AES-GCM under a key held in the Android Keystore or iOS Keychain, means Application or field level. The copy found in cleartext in any of those places means None.",
+        "source": "OWASP Cryptographic Storage Cheat Sheet"
+      }
     ]
   }
 ]

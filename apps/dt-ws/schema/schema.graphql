@@ -251,6 +251,25 @@ enum DataOrigin {
   NOT_ASSESSED
 }
 
+"""
+How long a data item's content stays valuable to an attacker who records it. A platform protection fact: the values
+and their titles are dt-core's SECRECY_PERIOD_FACT.
+"""
+enum SecrecyPeriod {
+  "Not secret (public)"
+  not_secret
+  "Up to 1 year"
+  up_to_1y
+  "Up to 5 years"
+  up_to_5y
+  "Up to 10 years"
+  up_to_10y
+  "Up to 25 years"
+  up_to_25y
+  "More than 25 years"
+  over_25y
+}
+
 """Base interface implemented by all graph-stored entities."""
 # Elements are read through their own types or through a relationship field, so the interface has no top-level
 # read or aggregate query.
@@ -551,6 +570,12 @@ type Data implements Element  @authentication @node {
   origin: DataOrigin
   "Author-asserted: this data is a credential (password, token, key, secret, certificate). Null ⇒ unknown."
   isCredential: Boolean
+  "How long this data's content stays valuable to an attacker who records it, as a period. Null ⇒ not recorded. Exclusive with secretUntil. Written only through setDataProtectionFacts."
+  secrecyPeriod: SecrecyPeriod
+    @settable(onCreate: false, onUpdate: false)
+  "For a single document: the last year it must stay secret, 2000 to 2100. Null ⇒ not recorded. Exclusive with secrecyPeriod. Written only through setDataProtectionFacts."
+  secretUntil: Int
+    @settable(onCreate: false, onUpdate: false)
 }
 
 """A security control applied to one or more elements (e.g., encryption, authentication, firewall rule)."""
@@ -587,16 +612,19 @@ type Control implements Element  @authentication @node {
   issues: [Issue!]! @relationship(type: "HAS_ISSUE", direction: OUT)
 }
 
-"""An executable module that provides component classes, analysis logic, controls, and other domain-specific functionality."""
-type Module implements Element  @authentication @node {
+"""An executable module that provides component classes, analysis logic, controls, and other domain-specific functionality. Written by the platform's install; a client may update its configuration attributes only."""
+type Module implements Element  @authentication @node @mutation(operations: [UPDATE]) {
   "Unique identifier"
   id: ID! @id
-  "Module name"
+  "Module name. Read-only."
   name: String!
-  "Module version"
+    @settable(onCreate: false, onUpdate: false)
+  "Module version, as the last install recorded it. Read-only."
   version: String!
-  "Free-text description"
+    @settable(onCreate: false, onUpdate: false)
+  "Free-text description. Read-only."
   description: String
+    @settable(onCreate: false, onUpdate: false)
   "Models this module is loaded in"
   model: [Model!]! @relationship(type: "HAS_MODULE", direction: IN, nestedOperations: [CREATE, UPDATE, CONNECT, DISCONNECT])
   "Component classes provided by this module"
@@ -631,8 +659,9 @@ type Module implements Element  @authentication @node {
   template: String @customResolver(requires: "name")
   "Module configuration attributes (JSON string)"
   attributes: String
-  "File system path to the module"
+  "File system path to the module. Read-only."
   path: String
+    @settable(onCreate: false, onUpdate: false)
 
   # ── Class-identity admin surface ───────────────────────────────────────
   # The four scalar fields below are persisted on the Module node by the
@@ -643,18 +672,23 @@ type Module implements Element  @authentication @node {
 
   "Effective ID rebind policy from the module's metadata at last install ('audit' | 'strict' | 'silent')."
   idRebindPolicy: String
+    @settable(onCreate: false, onUpdate: false)
 
   "Status of the most recent install attempt: 'authoritative' | 'partial' | 'unavailable' | 'error'. Null if the module has never been installed."
   lastInstallStatus: String
+    @settable(onCreate: false, onUpdate: false)
 
   "ISO timestamp of the most recent install attempt (success or failure). Null if never installed."
   lastAttemptedInstall: DateTime
+    @settable(onCreate: false, onUpdate: false)
 
   "ISO timestamp of the most recent install that completed without partial/unavailable/error markers. Null if never had a clean install."
   lastAuthoritativeInstall: DateTime
+    @settable(onCreate: false, onUpdate: false)
 
   "JSON snapshot of `[{classKind, className, declaredId}, ...]` written at the last install attempt. Internal — used to resolve `rebindConflicts.moduleDeclaredId` after a strict-mode block. Self-healing: every install overwrites the snapshot; null until the module's first install."
   lastInstallClassIds: String
+    @settable(onCreate: false, onUpdate: false)
 
   "Per-class strict-mode rebind conflicts from the most recent install. Resolver joins `lastInstallClassIds` against the current DB ids; rows where they differ are surfaced as conflicts. Empty list if the module has never been installed (no snapshot) or every declared id matches the DB."
   rebindConflicts: [RebindConflictDetail!]! @customResolver(requires: "name lastInstallClassIds lastAttemptedInstall")
@@ -944,6 +978,25 @@ type Exposure implements Element  @authentication @node {
   "Technique references the class declares for this exposure that could not be linked: the id is not in the loaded MITRE data, or the reference is not an allowed target for its field (written `Label.key=value`). Set by the instantiation writer on every save of a class-derived exposure and cleared when every reference links. Read-only."
   unresolvedReferences: [String!]
     @settable(onCreate: false, onUpdate: false)
+  "The key of the question (a class attribute or a link field, as the class or module declares it) whose answer caused this finding, from its rule; null when the rule names none. An editor opens that field. Read-only."
+  questionKey: String
+    @settable(onCreate: false, onUpdate: false)
+  "True for a finding about data a holder holds: written by the platform's held-data evaluation, attached to the holder, and bound to the data class. Null ⇒ false. Read-only."
+  heldData: Boolean
+    @settable(onCreate: false, onUpdate: false)
+  "The data items this held-data finding is about, those of them that still exist, in no set order (AFFECTS_DATA); empty for any other finding. Written by the platform's held-data evaluation. Read-only: no input writes it."
+  aboutData: [Data!]! @relationship(type: "AFFECTS_DATA", direction: OUT, nestedOperations: [])
+  # An aggregate with no grouping key answers exactly one row, so a finding with no class edge (a USER finding) keeps
+  # its row with null rather than dropping out of the list, and a finding bound twice answers its smallest class id.
+  "The id of the class this finding comes from (IS_EXPOSURE_OF); null for a finding authored by hand. Readers group findings by it."
+  ofClassId: ID
+    @cypher(
+      statement: """
+      OPTIONAL MATCH (this)-[:IS_EXPOSURE_OF]->(k)
+      RETURN min(k.id) AS id
+      """,
+      columnName: "id"
+    )
 
   "Components affected by this exposure"
   component: [Component!]! @relationship(type: "HAS_EXPOSURE", direction: IN)
@@ -1661,9 +1714,9 @@ type LinkValue {
   dataItemId: ID!
   "Contributed key to the value shown, keys of modules no longer loaded included"
   values: JSON!
-  "Contributed key to when the shown value was recorded on this platform (ISO 8601), where that is known"
+  "Key to when the shown value was recorded on this platform (ISO 8601), where that is known"
   recordedAt: JSON!
-  "Contributed key to { recorded: the distinct values recorded, shown first; missingOnSome }, for every key whose edges disagree"
+  "Key to { recorded: the distinct values recorded, shown first; missingOnSome }, for every key whose edges disagree"
   conflicts: JSON!
   "How many edges the link has"
   edgeCount: Int!
@@ -1675,7 +1728,7 @@ input LinkValuesInput {
   holderId: ID!
   "At most 128 characters"
   dataItemId: ID!
-  "Contributed key to its value: at most 32 keys. A value is set only on a key a loaded module declares."
+  "Key to its value: at most 32 keys. A value is set only on a key a loaded module declares. A key with a show rule (its field's showWhen) may hold a value only while the key its rule names holds one of the rule's values."
   values: JSON!
 }
 
@@ -1683,7 +1736,7 @@ input LinkValuesInput {
 type LinkValueRefusal {
   "The link's place in the request, or -1 for the request as a whole"
   index: Int!
-  "TOO_MANY, INVALID_INPUT, DUPLICATE_PAIR, BAD_KEY, UNREGISTERED_KEY, INVALID_VALUE, NOT_IN_MODEL, NO_LINK or NOT_A_HOLDER"
+  "TOO_MANY, INVALID_INPUT, DUPLICATE_PAIR, BAD_KEY, UNREGISTERED_KEY, INVALID_VALUE, NOT_IN_MODEL, NO_LINK, NOT_A_HOLDER or INCONSISTENT_VALUE"
   code: String!
   "The keys concerned, with control and invisible characters replaced; never a value"
   keys: [String!]!
@@ -1697,6 +1750,49 @@ type SetLinkValuesResult {
   "Set when the request failed without refusals: INVALID_INPUT or WRITE_MISMATCH"
   errorCode: String
   errorMessage: String
+}
+
+"The answer of setDataProtectionFacts. Nothing is written when success is false."
+type ProtectionFactsResult {
+  success: Boolean!
+  "INCONSISTENT_VALUE, OUT_OF_RANGE, NOT_FOUND or INVALID_INPUT"
+  errorCode: String
+  errorMessage: String
+}
+
+"What a reconcile of a model's held-data findings did."
+type ReconcileResult {
+  "Holdings evaluated: every holding of each data class evaluated, in the holders found out of date"
+  pairsEvaluated: Int!
+  "Held-data findings written"
+  findingsWritten: Int!
+  "Held-data findings deleted because their items are no longer held"
+  findingsDeleted: Int!
+}
+
+"Whether a finding comes from an element's own policy or from a data class's held-data rules"
+enum FindingEvaluationKind {
+  element
+  held
+}
+
+"One input a finding's policy evaluated"
+type FindingEvaluationInput {
+  "The data item the input is about; null for an element finding"
+  dataItemId: ID
+  "The policy input, as the policy saw it"
+  input: JSON!
+  "The input hash stamped when the finding was written; null where no stamp exists"
+  stampedHash: String
+}
+
+"How a finding was evaluated: the class, its current policy hash and the inputs, for evidence"
+type FindingEvaluationContext {
+  kind: FindingEvaluationKind!
+  classId: ID!
+  "The policy hash the graph records for the class now (not a stamp); null when none is recorded"
+  classPolicyHash: String
+  inputs: [FindingEvaluationInput!]!
 }
 
 type Mutation {
@@ -1984,6 +2080,18 @@ type Mutation {
   nothing. At most 500 links, each named once.
   """
   setLinkValues(modelId: ID!, links: [LinkValuesInput!]!): SetLinkValuesResult!
+    @authentication
+
+  """
+  Records a data item's secrecy: a period, or the last year it must stay secret (2000 to 2100). An argument left out
+  stays as it is; null clears it; setting one clears the other, and both at once is INCONSISTENT_VALUE. The item must
+  belong to exactly one model. Afterwards the model's held-data findings are reconciled.
+  """
+  setDataProtectionFacts(dataItemId: ID!, secrecyPeriod: SecrecyPeriod, secretUntil: Int): ProtectionFactsResult!
+    @authentication
+
+  "Evaluates every holding in the model's holders found out of date (a held-data stamp missing or old), and deletes held-data findings whose items are no longer held."
+  reconcileHeldFindings(modelId: ID!): ReconcileResult!
     @authentication
 
   "Re-embed all class nodes when the embedding model changes"
@@ -2601,6 +2709,10 @@ type Query {
 
   "Every holder–data-item link of the model, with its values. holderId narrows to one holder."
   linkValues(modelId: ID!, holderId: ID): [LinkValue!]!
+    @authentication
+
+  "How a class-derived finding was evaluated, for evidence; null for a finding authored by hand."
+  findingEvaluationContext(exposureId: ID!): FindingEvaluationContext
     @authentication
 
   "The data item fields the holding views show, and each classified item's values of them; empty when no loaded module declares any."

@@ -107,6 +107,12 @@ describe('the fields', () => {
     expect(lastChange(w).buffer).toEqual({})
   })
 
+  it('draws no card for a contribution with no field to show', async () => {
+    const w = await mountDetail([])
+    expect(w.findAll('.lv-section').length).toBe(1)
+    expect(w.find('.lv-storage').exists()).toBe(false)
+  })
+
   it('gives each value its full title under the short one in the menu, and Not recorded says it clears', async () => {
     const w = await mountDetail([])
     expect(subtitles(w, RICH_LEVEL)).toEqual(['Clear the value', 'Low level', 'High level'])

@@ -68,6 +68,7 @@ function harness(options: Options = {}) {
   dt.dtComponent.createComponentNode = vi.fn(async () => ({ id: 'CNEW' }))
   dt.dtBoundary.createBoundaryNode = vi.fn(async () => ({ id: 'BNEW' }))
   dt.dtLinkValues.getLinkFieldContributions = vi.fn(async () => contributions)
+  dt.dtLinkValues.reconcileHeldFindings = vi.fn(async () => ({ pairsEvaluated: 0, findingsWritten: 0, findingsDeleted: 0 }))
   dt.dtLinkValues.getLinkValues = vi.fn(async () => {
     log.push('read link values')
     const shown = typeof options.shown === 'function' ? await options.shown() : options.shown ?? []

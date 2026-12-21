@@ -4,7 +4,7 @@
     "description": "All attributes set to insecure values — maximum exposures should fire",
     "input": {
       "accepts_alg_none": true,
-      "access_token_ttl_minutes": 0,
+      "access_token_ttl_minutes": 61,
       "audience_claim_validated": false,
       "cookie_httponly_flag": false,
       "expiry_claim_validated": false,
@@ -25,17 +25,16 @@
       "signing_key_csprng_generated": false,
       "signing_key_high_entropy": false,
       "stored_in_js_accessible_storage": true,
-      "tls_only_transport": false,
       "transmitted_in_url_or_query": true
     },
     "expectedExposures": [
       "JWT signature algorithm confusion",
-      "Session fixation and cross-site request forgery on cookie-borne sessions",
-      "Weak HMAC secret brute-force",
-      "Token exfiltration via XSS / JS-accessible storage",
       "Bearer token theft and replay without sender constraint",
+      "Weak HMAC secret brute-force",
       "Refresh-token replay with no rotation or reuse detection",
+      "Session fixation and cross-site request forgery on cookie-borne sessions",
       "Token leakage via URL, Referer, or telemetry sinks",
+      "Token exfiltration via XSS / JS-accessible storage",
       "Missing or permissive token claim validation",
       "Excessive token lifetime with no revocation channel"
     ]
@@ -66,7 +65,6 @@
       "signing_key_csprng_generated": true,
       "signing_key_high_entropy": true,
       "stored_in_js_accessible_storage": false,
-      "tls_only_transport": true,
       "transmitted_in_url_or_query": false
     },
     "expectedExposures": []
@@ -97,7 +95,6 @@
       "signing_key_csprng_generated": true,
       "signing_key_high_entropy": true,
       "stored_in_js_accessible_storage": false,
-      "tls_only_transport": true,
       "transmitted_in_url_or_query": false
     },
     "expectedExposures": [
@@ -111,13 +108,13 @@
     "input": {},
     "expectedExposures": [
       "JWT signature algorithm confusion",
-      "Missing or permissive token claim validation",
-      "Refresh-token replay with no rotation or reuse detection",
-      "Token leakage via URL, Referer, or telemetry sinks",
-      "Weak HMAC secret brute-force",
       "Bearer token theft and replay without sender constraint",
-      "Token exfiltration via XSS / JS-accessible storage",
+      "Weak HMAC secret brute-force",
+      "Refresh-token replay with no rotation or reuse detection",
       "Session fixation and cross-site request forgery on cookie-borne sessions",
+      "Token leakage via URL, Referer, or telemetry sinks",
+      "Token exfiltration via XSS / JS-accessible storage",
+      "Missing or permissive token claim validation",
       "Excessive token lifetime with no revocation channel"
     ]
   }

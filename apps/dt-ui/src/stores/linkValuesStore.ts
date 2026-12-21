@@ -1,4 +1,4 @@
-import { computed, ref, shallowRef } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import { defineStore } from 'pinia'
 import type { CanvasEdge as Edge, CanvasNode as Node } from '@/utils/canvasModel'
 import apolloClient from '@/plugins/apolloClient'
@@ -16,7 +16,10 @@ import { LINK_HOLDER_TYPES } from '@dethernety/dt-core/link-fields'
 import { ZONE_LABEL } from '@/utils/zoneColor'
 import { resolveEffectiveZone } from '@/utils/effectiveZone'
 import type { BackLink } from '@/utils/editorLink'
+import { countingValues, recordedAnswers } from '@/utils/linkEdits'
+import { shortLabelOf, titleOf } from '@/utils/linkLabels'
 import type {
+  Class,
   LinkAttributeContribution,
   LinkFieldContributionEntry,
   LinkHolderType,
@@ -113,6 +116,8 @@ export type LinkValuesOpener =
 /** A request to open the expanded view of link fields, on one item or filtered, and what asked for it. */
 export interface LinkValuesRequest {
   itemId?: string
+  /** The question to open on, when a finding names one; a cell's own is in `opener`. */
+  key?: string
   filter?: 'not-recorded'
   opener?: LinkValuesOpener
   /** The way back to the module view, when a link opened the view. */
@@ -235,25 +240,7 @@ export const holderTypeOf = (item: Node | Edge | null | undefined): LinkHolderTy
   return linkHolderTypeOf({ isBoundaryNode: type === 'BOUNDARY', componentType: type })
 }
 
-/** A key's title as its contribution declares it, else the key. */
-export const titleOf = (contribution: LinkAttributeContribution, key: string): string => {
-  const title = (contribution.properties?.[key] as { title?: unknown } | undefined)?.title
-  return typeof title === 'string' && title.trim() !== '' ? title : key
-}
-
-/**
- * A value as a list or a cell shows it: Yes or No for a boolean; an enum's short label, else its title (short labels
- * are promised only for columns); else the value as text. Never a raw constant where the contribution names it.
- */
-export const shortLabelOf = (contribution: LinkAttributeContribution, key: string, value: unknown): string => {
-  if (typeof value === 'boolean') return value ? 'Yes' : 'No'
-  if (typeof value !== 'string') return String(value)
-  const short = contribution.shortLabels?.[key]?.[value]
-  if (short !== undefined) return short
-  const oneOf = (contribution.properties?.[key] as { oneOf?: { const?: unknown, title?: unknown }[] } | undefined)?.oneOf
-  const title = Array.isArray(oneOf) ? oneOf.find(option => option.const === value)?.title : undefined
-  return typeof title === 'string' && title !== '' ? title : value
-}
+export { shortLabelOf, titleOf }
 
 /** Whether a contribution declares a key. */
 export const declares = (contribution: LinkAttributeContribution, key: string): boolean =>
@@ -266,6 +253,16 @@ export const linkReadText = (state: 'loading' | 'error'): string =>
 export const linkSaveBlockedReason = (state: 'loading' | 'error'): string =>
   state === 'error' ? 'Holding details could not be read' : 'Holding details are still loading'
 
+/** A class read for its guide: its name and guide once read; none when the element has no class. */
+type ClassGuide =
+  | { state: 'loading' }
+  | { state: 'read', name: string, guide: unknown }
+  | { state: 'none' }
+  | { state: 'error' }
+
+/** The fields of a data item's own write that a finding about held data reads. */
+const HELD_ITEM_INPUT = ['classId', 'sensitivity', 'isCredential', 'regulatoryFlags'] as const
+
 /** A local drop: the links it removed, and when. A read begun before it must not bring them back. */
 interface Drop {
   generation: number
@@ -276,6 +273,7 @@ export const useLinkValuesStore = defineStore('linkValues', () => {
   const flowStore = useFlowStore()
   const client = new DtLinkValues(apolloClient)
 
+  /** The link fields the loaded modules contribute, by prefix: what the holding views show. */
   const contributions = shallowRef<LinkFieldContributionEntry[]>([])
   const contributionsStatus = ref<LinkReadStatus>('idle')
   const valuesStatus = ref<LinkReadStatus>('idle')
@@ -302,6 +300,10 @@ export const useLinkValuesStore = defineStore('linkValues', () => {
   let topologyGeneration = 0
   /** The pairs the last Link made, for its Undo; none once a model loads, a later Link runs, or the Undo succeeds. */
   const lastLinked = ref<HoldingPair[]>([])
+  /** Class guides read for fact guides, by `holder:<id>:<class id>` or `data:<class id>`, for the open model. */
+  const classGuides = ref(new Map<string, ClassGuide>())
+  // A guide read applies only while the model it began in is open.
+  let guidesEpoch = 0
 
   /** Either read failed: error. Both read: ready. */
   const status = computed<LinkReadStatus>(() => {
@@ -497,6 +499,8 @@ export const useLinkValuesStore = defineStore('linkValues', () => {
     const id = modelId.value
     if (!id) throw new Error('No model is open')
     const result = await client.setLinkValues(id, links)
+    // The platform evaluated the findings about these holdings before it answered.
+    flowStore.noteFindingsChanged()
     const holders = new Set(links.map(link => link.holderId))
     if (holders.size === 1) await reloadHolder([...holders][0])
     else await readModel(id)
@@ -539,7 +543,10 @@ export const useLinkValuesStore = defineStore('linkValues', () => {
     } finally {
       ownItemRun--
     }
-    if (results.some(result => result.ok)) await refreshItems(id)
+    if (results.some(result => result.ok)) {
+      flowStore.noteFindingsChanged()
+      await refreshItems(id)
+    }
     return results
   }
 
@@ -551,6 +558,11 @@ export const useLinkValuesStore = defineStore('linkValues', () => {
     }
   }
 
+  // A node still being created takes its edits in a queue that the flow store writes once the node exists: until that
+  // write is done the platform holds nothing to reconcile. The node leaves the pending list when it is, so its reconcile
+  // waits for that, by temp id (see `reconcileFor`).
+  const reconcileWhenCreated = new Map<string, string>()
+
   /** A model switch or a reset: nothing of the previous model is shown, and no read of it applies. */
   const beginModel = (id: string | undefined, next: LinkReadStatus): number => {
     const generation = ++modelGeneration
@@ -561,8 +573,101 @@ export const useLinkValuesStore = defineStore('linkValues', () => {
     itemsStatus.value = 'idle'
     modelId.value = id
     valuesStatus.value = next
+    classGuides.value = new Map()
+    guidesEpoch++
+    // A reconcile waiting for a node of the previous load is dropped: a load reads the platform's state as it is.
+    reconcileWhenCreated.clear()
     return generation
   }
+
+  /** The holder as the flow store holds it: the root boundary, or a node. */
+  const holderNode = (holderId: string): Node | null | undefined => (holderId === flowStore.defaultBoundaryId
+    ? flowStore.defaultBoundary
+    : flowStore.nodes.find(node => node.id === holderId))
+
+  /**
+   * Reads a class's guide, for the layers of a fact's guide: a holder's own class (keyed by holder and class, so a class
+   * change reads the new one) or a data class (by class id). Once per key for the open model; again after a failed read.
+   */
+  const readGuide = async (key: string, read: () => Promise<Class | null | undefined>): Promise<void> => {
+    const known = classGuides.value.get(key)
+    if (known && known.state !== 'error') return
+    const epoch = guidesEpoch
+    classGuides.value.set(key, { state: 'loading' })
+    try {
+      const klass = await read()
+      if (epoch !== guidesEpoch) return
+      classGuides.value.set(key, klass ? { state: 'read', name: klass.name, guide: klass.guide } : { state: 'none' })
+    } catch (error) {
+      if (epoch !== guidesEpoch) return
+      console.error('A class guide could not be read', error)
+      classGuides.value.set(key, { state: 'error' })
+    }
+  }
+  const holderGuideKey = (holderId: string): string | null => {
+    const classId = holderNode(holderId)?.data?.classId
+    return typeof classId === 'string' && classId !== '' ? `holder:${holderId}:${classId}` : null
+  }
+  const readHolderGuide = (holderId: string): Promise<void> => {
+    const key = holderGuideKey(holderId)
+    if (!key) return Promise.resolve()
+    const boundary = holderNode(holderId)?.type === 'BOUNDARY'
+    return readGuide(key, () => (boundary
+      ? flowStore.getBoundaryClass({ boundaryId: holderId })
+      : flowStore.getComponentClass({ componentId: holderId })))
+  }
+  const readDataClassGuide = (dataClassId: string): Promise<void> =>
+    readGuide(`data:${dataClassId}`, () => flowStore.getDataClass({ dataClassId }))
+  const guideOf = (key: string | null): { name: string, guide: unknown } | undefined => {
+    const known = key ? classGuides.value.get(key) : undefined
+    return known?.state === 'read' ? { name: known.name, guide: known.guide } : undefined
+  }
+  /** A holder's own class, with its guide, as read; none until read, with no class, or after an error. */
+  const holderGuideOf = (holderId: string) => guideOf(holderGuideKey(holderId))
+  /** A data class, with its guide, as read. */
+  const dataClassGuideOf = (dataClassId: string) => guideOf(`data:${dataClassId}`)
+
+  // The reconciles asked for and not begun, by model: an ask while one is queued joins it, so a run of holdings
+  // changes makes at most one call running and one queued.
+  const reconcileQueued = new Set<string>()
+  let reconcileTail: Promise<void> = Promise.resolve()
+
+  /**
+   * Asks the platform to bring a model's findings about held data up to date after its holdings changed. A failure is
+   * logged only: the platform's own sweep repairs what a missed call leaves.
+   */
+  const reconcile = (id: string | null | undefined): Promise<void> => {
+    if (!id) return Promise.resolve()
+    if (reconcileQueued.has(id)) return reconcileTail
+    reconcileQueued.add(id)
+    reconcileTail = reconcileTail.then(async () => {
+      if (!reconcileQueued.delete(id)) return
+      try {
+        await client.reconcileHeldFindings(id)
+      } catch (error) {
+        console.error('Findings about held data could not be brought up to date', error)
+      }
+      // After a failure too: the write this followed may have changed findings itself.
+      if (flowStore.modelId === id) flowStore.noteFindingsChanged()
+    })
+    return reconcileTail
+  }
+
+  watch(() => flowStore.pendingNodes.size, () => {
+    for (const [tempId, model] of reconcileWhenCreated) {
+      if (flowStore.isPendingNode(tempId)) continue
+      reconcileWhenCreated.delete(tempId)
+      void reconcile(model)
+    }
+  })
+  /** Reconciles after a holder's items changed: now, or once the node being created is written. */
+  const reconcileFor = (nodeId: string, model: string | null | undefined, pending: boolean) => {
+    if (pending && model) reconcileWhenCreated.set(nodeId, model)
+    else void reconcile(model)
+  }
+
+  /** Whether a node is a holder of this model: the root boundary, or a node of a holder type. */
+  const isHolder = (nodeId: string | undefined): boolean => !!nodeId && holderTypeOf(holderNode(nodeId)) !== null
 
   const guarded = (what: string, fn: () => void): void => {
     try {
@@ -609,29 +714,63 @@ export const useLinkValuesStore = defineStore('linkValues', () => {
           lastLinked.value = []
           break
         case 'updateNode': {
-          const input = args[0] as { nodeId?: string, updates?: { data?: { dataItems?: unknown } } } | undefined
-          const kept = input?.updates?.data?.dataItems
-          if (!input?.nodeId || !Array.isArray(kept)) break
+          const input = args[0] as
+            { nodeId?: string, updates?: { type?: unknown, parentId?: unknown, data?: { dataItems?: unknown } } } | undefined
+          const updates = input?.updates
+          if (!input?.nodeId || !updates) break
           const nodeId = input.nodeId
           // The holder's list before the action merges the edit: only what it held and no longer keeps was removed.
           const realId = flowStore.getRealNodeId(nodeId)
           const held = realId === flowStore.defaultBoundaryId
             ? flowStore.defaultBoundary
             : flowStore.nodes.find(node => node.id === realId || node.id === nodeId)
+          const kept = updates.data?.dataItems
           const baseline: unknown[] = Array.isArray(held?.data?.dataItems) ? [...held.data.dataItems] : []
-          const removed = baseline.filter(item => !kept.includes(item))
+          const removed = Array.isArray(kept) ? baseline.filter(item => !kept.includes(item)) : []
+          const added = Array.isArray(kept) ? kept.filter(item => !baseline.includes(item)) : []
+          // A new type, or a move into or out of a boundary, can start or stop the server's boundary skip. After a new
+          // type, the findings are brought up to date when the element holds an item. After a move, they are brought up
+          // to date when anything in the model holds one: the holder and the boundary holding the same item can be any
+          // depth below and above the moved element, and the reconciles coalesce.
+          const parentOf = (parentId: unknown) => (typeof parentId === 'string' && parentId !== '' ? parentId : flowStore.defaultBoundaryId)
+          const holdsItem = (node: Node | null | undefined) => Array.isArray(node?.data?.dataItems) && node.data.dataItems.length > 0
+          const retyped = updates.type !== undefined && updates.type !== held?.type
+          const moved = 'parentId' in updates && parentOf(held?.parentId) !== parentOf(updates.parentId)
+          const keepsItem = Array.isArray(kept) && kept.length > 0
+          const structural = (retyped && (holdsItem(held) || keepsItem)) ||
+            (moved && (keepsItem || holdsItem(flowStore.defaultBoundary) || flowStore.nodes.some(holdsItem)))
+          if (!Array.isArray(kept) && !structural) break
+          const model = flowStore.modelId
+          const holds = isHolder(realId)
+          const pending = flowStore.isPendingNode(nodeId)
           after(result => guarded(name, () => {
-            if (result !== true || removed.length === 0) return
+            if (result !== true) return
+            if (structural || (holds && (removed.length > 0 || added.length > 0))) reconcileFor(nodeId, model, pending)
+            if (removed.length === 0) return
             const holderId = flowStore.getRealNodeId(nodeId)
             drop((holder, item) => holder === holderId && removed.includes(item))
+          }))
+          break
+        }
+        // A data item created on a holder is a new holding.
+        case 'createDataItem': {
+          const elementId = (args[0] as { elementId?: string } | undefined)?.elementId
+          if (!elementId || !isHolder(elementId)) break
+          const model = flowStore.modelId
+          const pending = flowStore.isPendingNode(elementId)
+          after(result => guarded(name, () => {
+            if (result) reconcileFor(elementId, model, pending)
           }))
           break
         }
         case 'deleteDataItem': {
           const itemId = (args[0] as { dataItemId?: string } | undefined)?.dataItemId
           if (!itemId) break
+          const model = flowStore.modelId
           after(result => guarded(name, () => {
-            if (result === true) drop((_holder, item) => item === itemId)
+            if (result !== true) return
+            drop((_holder, item) => item === itemId)
+            void reconcile(model)
           }))
           break
         }
@@ -640,37 +779,59 @@ export const useLinkValuesStore = defineStore('linkValues', () => {
           const input = args[0] as { componentId?: string, boundaryId?: string } | undefined
           const holderId = input?.componentId ?? input?.boundaryId
           if (!holderId) break
+          // Its own findings go with it; a reconcile still re-evaluates a boundary whose copy it hid (a boundary's
+          // holding is skipped while a holder inside it holds the same item).
+          const node = flowStore.nodes.find(n => n.id === holderId)
+          const heldData = isHolder(holderId) && Array.isArray(node?.data?.dataItems) && node.data.dataItems.length > 0
+          const model = flowStore.modelId
           after(result => guarded(name, () => {
-            if (result === true) drop(holder => holder === holderId)
+            if (result !== true) return
+            drop(holder => holder === holderId)
+            if (heldData) void reconcile(model)
           }))
           break
         }
-        case 'updateNodeClass':
+        case 'updateNodeClass': {
           after(result => guarded(name, () => {
             const changed = (result as { success?: boolean } | null | undefined)?.success === true
             if (changed && modelId.value && valuesWanted) start(readModel(modelId.value))
           }))
           break
+        }
         // A data item's fields saved elsewhere (the Data dialog's attributes): the holding views show them as saved.
         // Not the holding views' own writes, which read once at their end.
         case 'setInstantiationAttributes':
         case 'setInstantiationAttributesWithStaleCount': {
-          if (ownItemRun > 0) break
           const componentId = (args[0] as { componentId?: string } | undefined)?.componentId
+          const saved = (result: unknown): boolean => (name === 'setInstantiationAttributes'
+            ? result === true
+            : (result as { success?: boolean } | null | undefined)?.success === true)
+          if (ownItemRun > 0) break
           if (!componentId || !flowStore.dataItems.some(item => item.id === componentId)) break
           after(result => guarded(name, () => {
-            const saved = name === 'setInstantiationAttributes'
-              ? result === true
-              : (result as { success?: boolean } | null | undefined)?.success === true
-            if (saved && modelId.value && valuesWanted) void refreshItems(modelId.value)
+            if (!saved(result)) return
+            // An item's attributes are read by the findings about it on its holders, evaluated before the answer.
+            flowStore.noteFindingsChanged()
+            if (modelId.value && valuesWanted) void refreshItems(modelId.value)
           }))
           break
         }
-        // A data item's class changed: its fields went with the old class.
+        // A data item's class changed: its fields went with the old class. A change to what a finding about held data
+        // reads of the item (its class, sensitivity, credential flag or regulatory flags) is reconciled: those writes
+        // bring nothing up to date themselves. A new name changes no finding, but the findings about the item show it.
         case 'updateDataItem': {
-          if ((args[0] as { classId?: unknown } | undefined)?.classId === undefined) break
+          const input = (args[0] ?? {}) as Record<string, unknown>
+          const reclassed = input.classId !== undefined
+          const renamed = input.name !== undefined
+          const heldInput = HELD_ITEM_INPUT.some(key => input[key] !== undefined)
+          if (!reclassed && !renamed && !heldInput) break
+          const model = flowStore.modelId
           after(result => guarded(name, () => {
-            if (result === true && modelId.value && valuesWanted) void refreshItems(modelId.value)
+            if (result !== true) return
+            // The reconcile has the findings read again when it ends.
+            if (heldInput) void reconcile(model)
+            else if (renamed) flowStore.noteFindingsChanged()
+            if (reclassed && modelId.value && valuesWanted) void refreshItems(modelId.value)
           }))
           break
         }
@@ -693,19 +854,32 @@ export const useLinkValuesStore = defineStore('linkValues', () => {
   const columnsFor = (item: Node | Edge | null | undefined): LinkColumn[] =>
     (holderTypeOf(item) === null ? [] : columns.value)
 
-  /** A cell's state from the values given: the link's as read, or with edits over them. */
-  const cellStateOf = (values: Record<string, unknown>, holder: Node, column: LinkColumn): LinkCellState => {
+  /** Values, a link's as read or with edits over them, without the answers whose question they do not ask. */
+  const counting = (values: Record<string, unknown>): Record<string, unknown> =>
+    countingValues(values, contributions.value.map(({ contribution }) => contribution))
+  /** The answers one link holds as read, for what an edit of it changes (`recordedAnswers`). */
+  const answersOf = (holderId: string, dataItemId: string): Record<string, unknown> =>
+    recordedAnswers(linkValue(holderId, dataItemId) ?? { values: {} }, contributions.value.map(({ contribution }) => contribution))
+
+  /**
+   * A cell's state from the values given: the link's as read, or with edits over them. Its note says all that is missing
+   * under the column: its own, and that of a follow-up it asks, which has no column to say it.
+   */
+  const cellStateOf = (stored: Record<string, unknown>, holder: Node, column: LinkColumn): LinkCellState => {
     if (status.value === 'error') return { kind: 'error' }
     if (status.value !== 'ready') return { kind: 'loading' }
+    const values = counting(stored)
     const holderType = holderTypeOf(holder)
     const { contribution, key } = column
+    const saidHere = (entryKey: string): boolean => entryKey === key ||
+      (contribution.showWhen?.[entryKey]?.key === key && !(contribution.columns ?? []).includes(entryKey))
     const value = ownValue(values, key)
     if (!linkValueAbsent(value)) {
       const text = shortLabelOf(contribution, key, value)
-      const incomplete = linkValueIncomplete(values, contribution).find(entry => entry.key === key)
-      if (incomplete) {
+      const incomplete = linkValueIncomplete(values, contribution).filter(entry => saidHere(entry.key))
+      if (incomplete.length > 0) {
         const ringed = holderType !== null && contribution.gapHolderTypes.includes(holderType)
-        return { kind: 'incomplete', text, note: incomplete.note, ringed }
+        return { kind: 'incomplete', text, note: incomplete.map(entry => entry.note).join(' '), ringed }
       }
       return { kind: 'value', text }
     }
@@ -737,11 +911,11 @@ export const useLinkValuesStore = defineStore('linkValues', () => {
       })
   }
 
-  /** A link's values as read, with an owner's unsaved edits over them where it gives them (a null clears a key). */
+  /** The values of a link that count, with an owner's unsaved edits over them where it gives them (a null clears a key). */
   const valuesOver = (holderId: string, itemId: string, over?: Overlay): Record<string, unknown> => {
     const read = linkValue(holderId, itemId)?.values ?? {}
     const edits = over?.(itemId)
-    return edits ? { ...read, ...edits } : read
+    return counting(edits ? { ...read, ...edits } : read)
   }
 
   /**
@@ -780,9 +954,14 @@ export const useLinkValuesStore = defineStore('linkValues', () => {
     })
   }
 
-  /** The items whose link has edges that disagree on some key. */
+  /** The items whose link has edges that disagree on some key that counts. */
   const conflictedItemIds = (holderId: string, itemIds: readonly string[]): string[] =>
-    itemIds.filter(itemId => Object.keys(linkValue(holderId, itemId)?.conflicts ?? {}).length > 0)
+    itemIds.filter(itemId => {
+      const read = linkValue(holderId, itemId)
+      if (!read) return false
+      const values = counting(read.values)
+      return Object.keys(read.conflicts ?? {}).some(key => ownValue(values, key) !== undefined)
+    })
 
   /** Recorded values no loaded module declares: a module not loaded, or a key its loaded version no longer has. */
   const undeclaredValues = (holderId: string, dataItemId: string): UndeclaredValue[] => {
@@ -857,9 +1036,6 @@ export const useLinkValuesStore = defineStore('linkValues', () => {
   // store holds: its nodes, flows, the items each lists and the items' classification. Never from `byPair`, which holds
   // only values read, so a Link shows at once, with or without a values read.
 
-  /** Whether a module records anything on the holdings: a link column, or an item field. */
-  const recordsValues = computed(() => columns.value.length > 0 || itemFields.value.length > 0)
-
   /** The model's holders as the canvas holds them: the root boundary first, each node of a holder type once. */
   const holderNodes = (): Node[] => {
     const out: Node[] = []
@@ -913,6 +1089,9 @@ export const useLinkValuesStore = defineStore('linkValues', () => {
 
   /** Whether the holdings are read: the model loaded whole. */
   const holdingsReady = computed(() => holdings.value.ready)
+
+  /** Whether a module records anything on the holdings: a link column, or an item field. */
+  const recordsValues = computed(() => columns.value.length > 0 || itemFields.value.length > 0)
 
   const classifications = computed(() => new Map(flowStore.dataItems.map((raw: any) => {
     const item = readerItem(raw)
@@ -1144,6 +1323,8 @@ export const useLinkValuesStore = defineStore('linkValues', () => {
     linkValue,
     columns,
     columnsFor,
+    counting,
+    answersOf,
     cellState,
     cellStateOf,
     links,
@@ -1168,5 +1349,10 @@ export const useLinkValuesStore = defineStore('linkValues', () => {
     lastLinked,
     linkHints,
     undoLinked,
+    readHolderGuide,
+    readDataClassGuide,
+    holderGuideOf,
+    dataClassGuideOf,
+    reconcile,
   }
 })

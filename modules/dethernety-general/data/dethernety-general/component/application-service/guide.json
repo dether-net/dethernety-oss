@@ -646,10 +646,10 @@
       {
         "type": "network_test",
         "instruction": "Inspect response headers for an enforcing Content-Security-Policy (not report-only).",
-        "command": "curl -sI https://<service>/ | grep -iE 'strict-transport-security|content-security-policy|x-content-type-options|x-frame-options|referrer-policy'",
+        "command": "curl -sI https://<service>/ | grep -i 'content-security-policy'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "All five present with hardened values (HSTS max-age>=63072000; CSP default-src 'self'; nosniff; DENY/frame-ancestors). Missing headers = insecure.",
+        "expected_output": "An enforcing Content-Security-Policy header, such as default-src 'self'. A missing header, or only Content-Security-Policy-Report-Only, is insecure.",
         "source": "OWASP Secure Headers Project"
       }
     ],
@@ -720,36 +720,6 @@
     "typical_values": [
       "scoped_per_workload",
       "shared_admin_or_root"
-    ]
-  },
-  {
-    "option_name": "downstream_tls_enforced_and_validated",
-    "option_description": "Whether calls to data stores and downstream services use TLS 1.2+ with certificate validation (tls_validated) versus cleartext or insecure_skip_verify / rejectUnauthorized:false / sslmode=disable (plaintext_or_skip_verify).",
-    "security_impact": "One of the OR-triggers of \"Hardcoded / leaked secrets & over-privileged service identity\" — fires when downstream_tls_enforced_and_validated eq \"plaintext_or_skip_verify\", letting harvested or in-flight credentials be intercepted (T1552).",
-    "how_to_obtain": [
-      {
-        "type": "process_audit",
-        "instruction": "Inspect downstream client configuration for certificate-validation bypass flags.",
-        "command": "grep -rniE 'InsecureSkipVerify|verify=False|rejectUnauthorized:\\s*false|sslmode=disable|trustAllCerts|CURLOPT_SSL_VERIFYPEER.*0' <src>",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "No certificate-validation bypass flags; downstream clients configured TLS 1.2+ with validation on. Any skip-verify/disable hit = insecure.",
-        "source": "OWASP ASVS V9 — Communications"
-      },
-      {
-        "type": "network_test",
-        "instruction": "Enumerate the TLS versions/ciphers the downstream endpoint accepts.",
-        "command": "nmap --script ssl-enum-ciphers -p <downstream-port> <downstream-host>",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Only TLS 1.2/1.3 with strong (AEAD/ECDHE) cipher suites accepted on the downstream endpoint the service connects to.",
-        "source": "Nmap ssl-enum-ciphers NSE script"
-      }
-    ],
-    "value_type": "enum",
-    "typical_values": [
-      "tls_validated",
-      "plaintext_or_skip_verify"
     ]
   },
   {

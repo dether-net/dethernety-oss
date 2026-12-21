@@ -15,6 +15,7 @@ import type {
   Identifiable,
   Attributes,
 } from './common.schema.js';
+import type { SecrecyPeriod } from '../dt-link-values/protection-facts.js';
 
 /**
  * Data item representing a type of data in the system.
@@ -44,6 +45,16 @@ export interface DataItem extends Identifiable {
 
   /** Author-asserted: the item is a credential (password, token, key, secret, certificate). Absent ⇒ unknown. */
   is_credential?: boolean;
+
+  /**
+   * How long the content stays valuable to an attacker who records it, as a period: a platform protection fact (one of
+   * `SECRECY_PERIOD_FACT`'s values). Exclusive with `secret_until`; when a file has both, the year wins. Absent ⇒ not
+   * recorded; on an update, absent clears a recorded value.
+   */
+  secrecy_period?: SecrecyPeriod;
+
+  /** For a single document: the last year it must stay secret, a whole number from 2000 to 2100. Absent ⇒ not recorded. */
+  secret_until?: number;
 
   /**
    * Controls applied to this data item (SUPPORTS relationship).

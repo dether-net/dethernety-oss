@@ -33,6 +33,19 @@ describe('cleanProse', () => {
   })
 })
 
+describe('buildExposureDetail — a finding about held data', () => {
+  it('names every item it is about, in name order, an unnamed one by its id', () => {
+    const items = ['E', 'D', 'C', 'B', 'A'].map((name, i) => ({ id: `d${i}`, name }))
+    const vm = buildExposureDetail({ ...full, heldData: true, about: [...items, { id: 'd9', name: '' }] })
+    expect(vm.about).toEqual(['A', 'B', 'C', 'D', 'd9', 'E'])
+  })
+
+  it('names none for any other finding', () => {
+    expect(buildExposureDetail(full).about).toEqual([])
+    expect(buildExposureDetail({ ...full, heldData: true, about: [] }).about).toEqual([])
+  })
+})
+
 describe('buildExposureDetail', () => {
   it('returns null for a missing/invalid finding', () => {
     expect(buildExposureDetail(null)).toBeNull()

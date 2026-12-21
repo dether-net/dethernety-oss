@@ -297,18 +297,14 @@ exposures contains _internet_exposed_unsegmented_file_sharing_service_def if {
 }
 
 _unencrypted_data_at_rest_data_remanence_on_decommissioned_media_def := {
-    "name": "Unencrypted data at rest / data remanence on decommissioned media",
-    "description": "The underlying volume is stored in plaintext (no BitLocker/LUKS/NAS volume encryption \u2014 in-transit SMB/NFS encryption does NOT cover at-rest), so stolen, lost, or improperly sanitized disks leak sensitive files. Drives reused or disposed without NIST SP 800-88 sanitization leave recoverable data remanence.",
+    "name": "Data remanence on decommissioned media",
+    "description": "Drives reused or disposed of without NIST SP 800-88 sanitization, or without a cryptographic erase or Purge-level secure deletion, keep recoverable data: whoever obtains a retired disk can read the files that were on it.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "medium",
-    "score": 6.5,
+    "score": 4.6,
     "exploited_by": [],
     "attack_vector": "PHYSICAL"
-}
-
-unencrypted_data_at_rest_data_remanence_on_decommissioned_media[_unencrypted_data_at_rest_data_remanence_on_decommissioned_media_def] if {
-    not input.encrypted_at_rest
 }
 
 unencrypted_data_at_rest_data_remanence_on_decommissioned_media[_unencrypted_data_at_rest_data_remanence_on_decommissioned_media_def] if {

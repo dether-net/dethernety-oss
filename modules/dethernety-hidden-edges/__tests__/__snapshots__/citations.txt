@@ -1,0 +1,49 @@
+remote-service/rs-1 dethernety-general/securityBoundary/network-segment/policies.rego:5 Drawn-but-not-enforced segmentation
+remote-service/rs-1 dethernety-general/securityBoundary/network-segment/policies.rego:50 Lateral movement on a flat tier
+remote-service/rs-1 dethernety-general/securityBoundary/management-monitoring-plane/policies.rego:123 Direct admin-protocol exposure
+remote-service/rs-1f dethernety-general/dataFlow/secure-remote-access/policies.rego:425 Bastion bypass via direct admin path to backend
+remote-service/rs-2 dethernety-general/securityBoundary/operating-system-host/policies.rego:191 Exposed/weak remote administrative access
+remote-service/rs-3 dethernety-general/component/cache-in-memory-store/policies.rego:70 RediShell Lua sandbox escape to RCE
+remote-service/rs-3 dethernety-general/component/email-server/policies.rego:267 Unpatched MTA remote code execution
+remote-service/rs-3 dethernety-general/component/file-storage-shared-volume/policies.rego:5 SMBv1 wormable remote code execution
+remote-service/rs-3 dethernety-general/component/monitoring-agent/policies.rego:170 Agent parser / embedded-HTTP RCE (patch currency)
+remote-service/rs-3 dethernety-general/component/user-workstation-endpoint/policies.rego:280 Unmanaged / unmonitored endpoint with network exposure
+remote-service/rs-3f dethernety-general/dataFlow/internal-service-communication/policies.rego:346 Flat pod network (no default-deny NetworkPolicy)
+remote-service/rs-3b dethernety-general/securityBoundary/application-layer/policies.rego:83 East-west lateral movement on flat app-tier trust
+remote-service/rs-4v dethernety-general/component/vpn-gateway/policies.rego:170 Flat internal access after admission
+remote-service/rs-4a dethernety-general/component/administrator/policies.rego:89 Standing / over-broad privilege exploited for lateral movement
+remote-service/rs-5 dethernety-general/securityBoundary/endpoint-office-environment/policies.rego:67 Lateral movement from owned endpoint to internal services
+credential-reuse/cr-1 dethernety-general/component/application-service/policies.rego:321 Hardcoded / leaked secrets & over-privileged service identity
+credential-reuse/cr-1 dethernety-general/component/relational-database/policies.rego:91 Over-privileged application role / no least-privilege
+credential-reuse/cr-1 dethernety-general/data/user-credentials/policies.rego:170 Plaintext or reversibly-encrypted password storage
+credential-reuse/cr-1 dethernety-general/data/authentication-tokens/policies.rego:249 Missing or permissive token claim validation
+credential-reuse/cr-1b dethernety-general/securityBoundary/application-layer/policies.rego:111 Valid-account abuse crossing the boundary
+credential-reuse/cr-1b dethernety-general/securityBoundary/saas-tenant/policies.rego:5 Tenant admin account takeover
+credential-reuse/cr-1s dethernety-general/component/user-workstation-endpoint/policies.rego:141 Local credential theft and reuse
+credential-reuse/cr-1s dethernety-general/data/user-credentials/policies.rego:445 Over-broad access to the credential store
+credential-reuse/cr-1d dethernety-general/component/user-workstation-endpoint/policies.rego:141 Local credential theft and reuse
+credential-reuse/cr-1db dethernety-general/securityBoundary/operating-system-host/policies.rego:115 On-host credential / secret exposure
+credential-reuse/cr-1f dethernety-general/dataFlow/database-query/policies.rego:317 Long-lived shared DB credentials reused indefinitely
+credential-reuse/cr-1f dethernety-general/dataFlow/authentication-exchange/policies.rego:285 Authorization code interception and replay
+credential-reuse/cr-1f dethernety-general/dataFlow/secret-retrieval/policies.rego:401 Retrieved secret exposed via environment variable
+credential-reuse/cr-2 dethernety-general/component/message-queue/policies.rego:5 Default / anonymous / weak broker authentication
+credential-reuse/cr-2 dethernety-general/component/firewall/policies.rego:79 Internet-exposed management plane with default or weak admin credentials
+credential-reuse/cr-2 dethernety-general/component/vpn-gateway/policies.rego:202 Internet-exposed management interface / default credentials
+credential-reuse/cr-2f dethernety-general/dataFlow/snmp-monitoring/policies.rego:33 Default / guessable community string (public/private)
+credential-reuse/cr-3 dethernety-general/securityBoundary/operating-system-host/policies.rego:159 Cloud instance-credential theft via IMDS
+credential-reuse/cr-3 dethernety-general/component/application-service/policies.rego:137 Server-side request forgery (SSRF)
+credential-reuse/cr-3f dethernety-general/dataFlow/api-call/policies.rego:386 Server-Side Request Forgery via outbound flow
+credential-reuse/cr-3f dethernety-general/dataFlow/internal-service-communication/policies.rego:458 Privileged control-plane reachable from app pods
+credential-reuse/cr-4 dethernety-general/dataFlow/kerberos-authentication/policies.rego:5 Missing pre-authentication (AS-REP roasting)
+credential-reuse/cr-4b dethernety-general/dataFlow/kerberos-authentication/policies.rego:147 Forged service ticket / pass-the-ticket
+credential-reuse/cr-4c dethernety-general/dataFlow/kerberos-authentication/policies.rego:111 krbtgt key compromise / no rotation (Golden Ticket)
+credential-capture/cc-1 dethernety-general/dataFlow/database-query/policies.rego:5 Cleartext connection
+credential-capture/cc-1 dethernety-general/dataFlow/ldap-directory-access/policies.rego:5 Cleartext connection
+credential-capture/cc-2 dethernety-general/dataFlow/api-call/policies.rego:178 Server not authenticated
+credential-capture/cc-2 dethernety-general/dataFlow/ldap-directory-access/policies.rego:178 Server not authenticated
+credential-capture/cc-1c dethernety-general/component/email-server/policies.rego:123 Plaintext SMTP AUTH credential capture
+credential-capture/cc-2c dethernety-general/component/file-storage-shared-volume/policies.rego:121 SMB relay / signing-downgrade and cleartext interception (AiTM)
+host-escape/he-1 dethernety-general/securityBoundary/container/policies.rego:5 Privileged mode / excessive capabilities
+host-escape/he-1 dethernety-general/securityBoundary/container/policies.rego:35 Host namespace sharing & sensitive host bind-mounts
+host-escape/he-1 dethernety-general/securityBoundary/container/policies.rego:65 Weak kernel-sharing confinement
+host-escape/he-1 dethernety-general/securityBoundary/container/policies.rego:101 Unpatched container runtime

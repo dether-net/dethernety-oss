@@ -31,6 +31,18 @@ describe('foldModel', () => {
     expect(m.exposures.get('x3')?.lifecycle).toBe('disposed');
   });
 
+  it('names the items a finding about stored data has in the model, and none for any other finding', () => {
+    const rows = smallModelRows();
+    for (const r of rows.exposures) if (r.id === 'x2') r.heldData = true;
+    // an item that is not in the model, and a relation the platform never writes for a finding it did not mark
+    rows.exposureItems = [{ exposureId: 'x2', dataId: 'cred' }, { exposureId: 'x2', dataId: 'missing' }, { exposureId: 'x1', dataId: 'cred' }];
+    const m = foldModel(rows);
+    expect(m.exposures.get('x2')?.about).toEqual(['cred']);
+    expect(m.exposures.get('x1')?.about).toBeNull();
+    rows.exposureItems = [];
+    expect(foldModel(rows).exposures.get('x2')?.about).toEqual([]);
+  });
+
   it('leaves out and counts an element with no class or several, but keeps such a boundary in the forest', () => {
     const rows = smallModelRows();
     rows.instances = rows.instances.filter((r) => r.elementId !== 'web' && r.elementId !== 'host');

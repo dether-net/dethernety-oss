@@ -2,9 +2,174 @@ package _dt_built_in.exposures.user_credentials
 
 
 
+_stored_data_readable_through_holder_def := {
+    "name": "Readable through the holder",
+    "description": "This copy reads in clear to anyone who reads it through the holder: it is not encrypted, or only at storage level, which the holder removes when it reads the data, or it is held in memory only, or its key is weak or kept with the data.",
+    "type": "misconfiguration",
+    "category": "",
+    "criticality": "high",
+    "score": 8.1,
+    "exploited_by": [
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1552.001",
+            "attributes": {
+                "justification": "Anyone who reads the files or store the credentials are kept in, through the holder's normal access path, collects them in clear, since the copy is not encrypted, is encrypted only at storage level, which the holder removes when it reads, or has a key that is weak or kept with the data (Unsecured Credentials: Credentials In Files, T1552.001)."
+            }
+        },
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1213.006",
+            "attributes": {
+                "justification": "An adversary who reaches the database holding the credentials queries them in clear, since nothing protects them below the database's own access (Data from Information Repositories: Databases, T1213.006)."
+            }
+        }
+    ],
+    "attack_vector": "NETWORK",
+    "question_key": "dtx_general_encryption_at_rest"
+}
+
+stored_data_readable_through_holder[_stored_data_readable_through_holder_def] if {
+    input.holding.general.encryption_at_rest in ["none", "storage", "memory_only"]
+}
+
+stored_data_readable_through_holder[_stored_data_readable_through_holder_def] if {
+    input.holding.general.encryption_at_rest == "application"
+    input.holding.general.key_protection == "weak"
+}
+
+stored_data_readable_through_holder[_stored_data_readable_through_holder_def] if {
+    input.holding.general.encryption_at_rest == "application"
+    input.holding.general.key_location == "with_data"
+}
+
+held_exposures contains _stored_data_readable_through_holder_def if {
+    count(stored_data_readable_through_holder) > 0
+}
+
+_stored_data_stolen_media_def := {
+    "name": "Readable from stolen media",
+    "description": "This copy reads in clear from the holder's disks, snapshots or files once they are taken: it is not encrypted, or its encryption, at any level, has a weak key or a key kept with the data, which the same theft takes.",
+    "type": "misconfiguration",
+    "category": "",
+    "criticality": "high",
+    "score": 7.5,
+    "exploited_by": [
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1552.001",
+            "attributes": {
+                "justification": "An adversary who takes the holder's disk, a snapshot of it or the files the credentials are kept in reads them, which an unencrypted copy, or one whose key is weak or kept with the data, leaves readable: the file and snapshot case of stolen media (Unsecured Credentials: Credentials In Files, T1552.001)."
+            }
+        }
+    ],
+    "attack_vector": "LOCAL",
+    "question_key": "dtx_general_encryption_at_rest"
+}
+
+stored_data_stolen_media[_stored_data_stolen_media_def] if {
+    input.holding.general.encryption_at_rest == "none"
+}
+
+stored_data_stolen_media[_stored_data_stolen_media_def] if {
+    input.holding.general.encryption_at_rest in ["storage", "application"]
+    input.holding.general.key_protection == "weak"
+}
+
+stored_data_stolen_media[_stored_data_stolen_media_def] if {
+    input.holding.general.encryption_at_rest in ["storage", "application"]
+    input.holding.general.key_location == "with_data"
+}
+
+held_exposures contains _stored_data_stolen_media_def if {
+    count(stored_data_stolen_media) > 0
+}
+
+_stored_data_backups_def := {
+    "name": "Backups not encrypted",
+    "description": "The backups of this copy are not encrypted, and the copy itself is not encrypted or only at storage level: every backup is a readable copy wherever it goes.",
+    "type": "misconfiguration",
+    "category": "",
+    "criticality": "high",
+    "score": 7,
+    "exploited_by": [
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1552.001",
+            "attributes": {
+                "justification": "Credentials in an unencrypted backup are collected from the backup files (Unsecured Credentials: Credentials In Files, T1552.001)."
+            }
+        }
+    ],
+    "attack_vector": "NETWORK",
+    "question_key": "dtx_general_backup_encryption"
+}
+
+stored_data_backups[_stored_data_backups_def] if {
+    input.holding.general.encryption_at_rest in ["none", "storage"]
+    input.holding.general.backup_encryption == "none"
+}
+
+held_exposures contains _stored_data_backups_def if {
+    count(stored_data_backups) > 0
+}
+
+_stored_data_answers_not_recorded_def := {
+    "name": "Stored copy answers not recorded",
+    "description": "Some answers about how this copy is stored are missing or unknown, so its protection is not assessed.",
+    "type": "misconfiguration",
+    "category": "",
+    "criticality": "low",
+    "score": 2,
+    "exploited_by": []
+}
+
+stored_data_answers_not_recorded[_stored_data_answers_not_recorded_def] if {
+    input.holder.type in ["STORE", "BOUNDARY"]
+    input.holding.general.encryption_at_rest in ["unrecorded", "unknown"]
+}
+
+stored_data_answers_not_recorded[_stored_data_answers_not_recorded_def] if {
+    input.holder.type in ["STORE", "BOUNDARY"]
+    input.holding.general.encryption_at_rest == "application"
+    input.holding.general.key_protection in ["unrecorded", "unknown"]
+}
+
+stored_data_answers_not_recorded[_stored_data_answers_not_recorded_def] if {
+    input.holder.type in ["STORE", "BOUNDARY"]
+    input.holding.general.encryption_at_rest == "application"
+    input.holding.general.key_location in ["unrecorded", "unknown"]
+}
+
+stored_data_answers_not_recorded[_stored_data_answers_not_recorded_def] if {
+    input.holder.type in ["STORE", "BOUNDARY"]
+    input.holding.general.encryption_at_rest in ["storage", "application"]
+    input.holding.general.key_protection in ["unrecorded", "unknown"]
+}
+
+stored_data_answers_not_recorded[_stored_data_answers_not_recorded_def] if {
+    input.holder.type in ["STORE", "BOUNDARY"]
+    input.holding.general.encryption_at_rest in ["storage", "application"]
+    input.holding.general.key_location in ["unrecorded", "unknown"]
+}
+
+stored_data_answers_not_recorded[_stored_data_answers_not_recorded_def] if {
+    input.holder.type in ["STORE", "BOUNDARY"]
+    input.holding.general.encryption_at_rest in ["none", "storage"]
+    input.holding.general.backup_encryption in ["unrecorded", "unknown"]
+}
+
+held_exposures contains _stored_data_answers_not_recorded_def if {
+    count(stored_data_answers_not_recorded) > 0
+}
+
 _plaintext_or_reversibly_encrypted_password_storage_def := {
     "name": "Plaintext or reversibly-encrypted password storage",
-    "description": "Passwords stored in cleartext or under a reversible cipher are directly usable the moment the credential store is disclosed, yielding instant mass account takeover with no cracking required. Passwords must be one-way hashed with an adaptive KDF (OWASP Password Storage).",
+    "description": "Passwords stored in cleartext or under a reversible cipher, or stored in a way nobody has recorded, are directly usable the moment the credential store is disclosed, yielding instant mass account takeover with no cracking required. Passwords must be one-way hashed with an adaptive KDF (OWASP Password Storage).",
     "type": "misconfiguration",
     "category": "",
     "criticality": "critical",
@@ -31,7 +196,7 @@ _plaintext_or_reversibly_encrypted_password_storage_def := {
 }
 
 plaintext_or_reversibly_encrypted_password_storage[_plaintext_or_reversibly_encrypted_password_storage_def] if {
-    not input.passwords_one_way_hashed
+    not object.get(input, "credential_hash_scheme", null) in ["slow", "fast_salted", "fast_unsalted", "not_a_password"]
 }
 
 exposures contains _plaintext_or_reversibly_encrypted_password_storage_def if {
@@ -56,14 +221,11 @@ _weak_unsalted_fast_password_hashes_def := {
 }
 
 weak_unsalted_fast_password_hashes[_weak_unsalted_fast_password_hashes_def] if {
-    not input.adaptive_memory_hard_hash_used
+    input.credential_hash_scheme in ["fast_salted", "fast_unsalted"]
 }
 
 weak_unsalted_fast_password_hashes[_weak_unsalted_fast_password_hashes_def] if {
-    not input.per_credential_salt_used
-}
-
-weak_unsalted_fast_password_hashes[_weak_unsalted_fast_password_hashes_def] if {
+    input.credential_hash_scheme == "slow"
     not input.adequate_work_factor
 }
 
@@ -108,40 +270,6 @@ hardcoded_unvaulted_api_ssh_and_private_keys[_hardcoded_unvaulted_api_ssh_and_pr
 
 exposures contains _hardcoded_unvaulted_api_ssh_and_private_keys_def if {
     count(hardcoded_unvaulted_api_ssh_and_private_keys) > 0
-}
-
-_credentials_transmitted_in_cleartext_def := {
-    "name": "Credentials transmitted in cleartext",
-    "description": "A login form served over or posting to HTTP (no TLS/HSTS) lets a network or adjacent attacker sniff and MITM the credential and replay it verbatim (OWASP Authentication).",
-    "type": "misconfiguration",
-    "category": "",
-    "criticality": "high",
-    "score": 8.1,
-    "exploited_by": [
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1040"
-        },
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1557"
-        }
-    ],
-    "attack_vector": "ADJACENT"
-}
-
-credentials_transmitted_in_cleartext[_credentials_transmitted_in_cleartext_def] if {
-    not input.tls_only_transport
-}
-
-credentials_transmitted_in_cleartext[_credentials_transmitted_in_cleartext_def] if {
-    not input.hsts_enforced
-}
-
-exposures contains _credentials_transmitted_in_cleartext_def if {
-    count(credentials_transmitted_in_cleartext) > 0
 }
 
 _online_brute_force_and_credential_stuffing_def := {

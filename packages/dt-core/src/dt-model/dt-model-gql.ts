@@ -253,6 +253,8 @@ export const DUMP_MODEL_DATA = gql`
         regulatoryFlags
         origin
         isCredential
+        secrecyPeriod
+        secretUntil
         controls {
           id
           name

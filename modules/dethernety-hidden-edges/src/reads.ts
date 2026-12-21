@@ -95,7 +95,7 @@ export const READS = {
     MATCH (:${label} {id: elementId})-[:HAS_EXPOSURE]->(e:Exposure)
     OPTIONAL MATCH (e)-[:IS_EXPOSURE_OF]->(ec)
     WITH elementId, e, collect(DISTINCT ec.id) AS exposureClassIds
-    RETURN elementId, e.id AS id, e.name AS name, exposureClassIds, e.category AS category, e.dispositionKind AS dispositionKind, e.dispositionedBy AS dispositionedBy, e.createdBy AS createdBy
+    RETURN elementId, e.id AS id, e.name AS name, exposureClassIds, e.category AS category, e.dispositionKind AS dispositionKind, e.dispositionedBy AS dispositionedBy, e.createdBy AS createdBy, e.heldData AS heldData
     LIMIT ${over('exposures')}`),
 
   exposureTechniques: `
@@ -103,6 +103,13 @@ export const READS = {
     MATCH (:Exposure {id: exposureId})-[:EXPLOITED_BY]->(t:MitreAttackTechnique)
     RETURN DISTINCT exposureId, t.attack_id AS techniqueId
     LIMIT ${over('exposureTechniques')}`,
+
+  /** The data items of the findings about stored data (`heldData`), asked for those findings only. */
+  exposureItems: `
+    UNWIND $exposureIds AS exposureId
+    MATCH (:Exposure {id: exposureId})-[:AFFECTS_DATA]->(d:Data)
+    RETURN DISTINCT exposureId, d.id AS dataId
+    LIMIT ${over('exposureItems')}`,
 
   ...perKind('supports', (label, _kind, ids) => `
     UNWIND $${ids} AS elementId
@@ -130,6 +137,7 @@ export interface ModelRows {
   instances: Row[];
   exposures: Row[];
   exposureTechniques: Row[];
+  exposureItems: Row[];
   supports: Row[];
   controlClasses: Row[];
 }
@@ -207,6 +215,11 @@ export async function readModel(run: Run, modelId: string, deadline: Deadline): 
   countBytes(instances);
   const exposures = await fourKinds('exposures');
   const exposureTechniques = await step('exposureTechniques', READS.exposureTechniques, { exposureIds: ids(exposures) });
+  // an exposure that names no technique selects no row, so its items are never needed
+  const withTechnique = new Set(ids(exposureTechniques, 'exposureId'));
+  const exposureItems = await step('exposureItems', READS.exposureItems, {
+    exposureIds: ids(exposures.filter((r) => r.heldData === true && withTechnique.has(r.id as string))),
+  });
   const supports = await fourKinds('supports');
   const controlIds = ids(supports, 'controlId');
   if (controlIds.length > CAPS.controls) throw new ReadOverCap('controls');
@@ -224,6 +237,7 @@ export async function readModel(run: Run, modelId: string, deadline: Deadline): 
     instances,
     exposures,
     exposureTechniques,
+    exposureItems,
     supports,
     controlClasses,
   };

@@ -39,7 +39,7 @@ describe('readModel', () => {
       'modelExists', 'rootBoundaries', 'childBoundaries', 'childBoundaries',
       'componentEdges', 'flows', 'flowData', 'dataItems',
       'instancesBoundaries', 'instancesComponents', 'instancesFlows', 'instancesData',
-      'exposuresBoundaries', 'exposuresComponents', 'exposuresFlows', 'exposuresData', 'exposureTechniques',
+      'exposuresBoundaries', 'exposuresComponents', 'exposuresFlows', 'exposuresData', 'exposureTechniques', 'exposureItems',
       'supportsBoundaries', 'supportsComponents', 'supportsFlows', 'supportsData', 'controlClasses',
     ]);
   });
@@ -69,6 +69,23 @@ describe('readModel', () => {
   it('reads the controls of data items too', async () => {
     const { run } = fakeRun({ ...forest([], ['a']), supportsData: () => [{ controlId: 'k', elementId: 'd' }] });
     expect((await readModel(run, 'm', new Deadline()))?.supports).toEqual([{ controlId: 'k', elementId: 'd' }]);
+  });
+
+  it('reads of every exposure whether it is about stored data', () => {
+    for (const name of ['exposuresBoundaries', 'exposuresComponents', 'exposuresFlows', 'exposuresData'] as const) expect(READS[name], name).toContain('e.heldData AS heldData');
+  });
+
+  it('asks for the items of the findings about stored data that name a technique only, within a cap of its own', async () => {
+    const asked: unknown[] = [];
+    // x4 names no technique, so it selects no row and its items are never needed
+    const exposuresComponents = () => [{ elementId: 'c', id: 'x1', heldData: true }, { elementId: 'c', id: 'x2', heldData: null }, { elementId: 'c', id: 'x3', heldData: false }, { elementId: 'c', id: 'x4', heldData: true }];
+    const exposureTechniques = () => ['x1', 'x2', 'x3'].map((exposureId) => ({ exposureId, techniqueId: 'T1552' }));
+    const items = (n: number) => (p: Record<string, unknown>) => (asked.push(p.exposureIds), Array.from({ length: n }, (_, i) => ({ exposureId: 'x1', dataId: `d${i}` })));
+    const { run } = fakeRun({ ...forest([], ['a']), exposuresComponents, exposureTechniques, exposureItems: items(1) });
+    expect((await readModel(run, 'm', new Deadline()))?.exposureItems).toEqual([{ exposureId: 'x1', dataId: 'd0' }]);
+    expect(asked).toEqual([['x1']]);
+    const over = fakeRun({ ...forest([], ['a']), exposuresComponents, exposureTechniques, exposureItems: items(CAPS.exposureItems + 1) });
+    await expect(readModel(over.run, 'm', new Deadline())).rejects.toEqual(new ReadOverCap('exposureItems'));
   });
 
   it('refuses attribute maps larger than the byte budget', async () => {

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { enableAutoUnmount, mount } from '@vue/test-utils'
 import { reactive, nextTick } from 'vue'
 
 const mockStore = reactive<{ selectedItem: unknown; modelId: string | undefined }>({
@@ -105,6 +105,9 @@ beforeEach(() => {
   }
   mockStore.modelId = 'model-1'
 })
+
+// The store is shared: a tab left mounted would follow the next case's selection.
+enableAutoUnmount(afterEach)
 
 async function mountAndSettle(propsOverride: Record<string, unknown> = {}) {
   const wrapper = mount(SettingsGeneralTab, {

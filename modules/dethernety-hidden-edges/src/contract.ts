@@ -5,11 +5,11 @@
 import { createHash } from 'node:crypto';
 
 export const MODULE_NAME = 'dethernety-hidden-edges';
-export const MODULE_VERSION = '0.2.2';
+export const MODULE_VERSION = '0.3.0';
 /** The contract an answer is in when the caller asks for none. */
 export const CONTRACT_VERSION = 1;
 /** The contracts this module answers in, by the caller's `options.contract`. */
-export const CONTRACTS = [1, 2] as const;
+export const CONTRACTS = [1, 2, 3] as const;
 export type Contract = (typeof CONTRACTS)[number];
 
 /** sha256 of the edge-kind table as compiled in, so an answer says which table produced it. */

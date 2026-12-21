@@ -1,0 +1,12 @@
+{
+  "schema": {
+    "type": "object",
+    "properties": {
+      "test_encrypted": {
+        "type": "boolean",
+        "title": "Test Encrypted",
+        "description": "Test only: whether the flow is encrypted. The rule fires on No."
+      }
+    }
+  }
+}

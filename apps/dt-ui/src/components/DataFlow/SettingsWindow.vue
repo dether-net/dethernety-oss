@@ -7,10 +7,14 @@
   import type { ChangeElementBindingResult, Zone, Plane, Conduit } from '@dethernety/dt-core'
   import { getPageDisplayName, flattenProperties, unflattenProperties, withClearedAttributes } from '@/utils/dataFlowUtils'
   import { emitBindingChangeFeedback } from '@/utils/bindingChangeFeedback'
+  import { FOCUSABLE_CONTROL } from '@/utils/focusable'
   import { isSettingsTabShown, type SettingsTab } from '@/utils/editorLink'
-  import type { BackLink, DataLink, DataLinkRequest, HoldingsView } from '@/utils/editorLink'
+  import type { BackLink, DataLink, DataLinkRequest, HoldingsView, HoldingTarget } from '@/utils/editorLink'
   import type { DataTabRequest } from '@/components/DataFlow/SettingsTabs/SettingsDataTab.vue'
   import type { UISchemaElement } from '@jsonforms/core'
+  import FlowAnswersOffer from '@/components/DataFlow/SettingsTabs/FlowAnswersOffer.vue'
+  import { connectionBlockOf } from '@/utils/connectionAnswers'
+  import { notAssessedOf } from '@/utils/notAssessed'
   import SettingsGeneralTab from '@/components/DataFlow/SettingsTabs/SettingsGeneralTab.vue'
   import SettingsZoningTab from '@/components/DataFlow/SettingsTabs/SettingsZoningTab.vue'
   // import SettingsAttributesTab from '@/components/DataFlow/SettingsTabs/SettingsAttributesTab.vue'
@@ -25,6 +29,7 @@
   import { useIssueStore } from '@/stores/issueStore'
   import { holderTypeOf, useLinkValuesStore, type LinkValuesRequest } from '@/stores/linkValuesStore'
   import LinkValuesDialog from '@/components/Dialogs/DataFlow/LinkValuesDialog.vue'
+  import { elementName } from '@/utils/elementName'
   import AddRiskButton from '@/components/Risks/AddRiskButton.vue'
   import type { RiskSubject } from '@/utils/riskRegister/riskForm'
 
@@ -62,8 +67,27 @@
     linkValuesHolder.value = item as Node
     linkValuesRequest.value = request
   }
+  /** Whether a holding of this element can be opened from a finding: not once no loaded module is known to ask anything. */
+  const opensHoldings = computed(() => holderTypeOf(selectedItem.value) !== null &&
+    (linkValuesStore.contributionsStatus !== 'ready' || linkValuesStore.columnsFor(selectedItem.value).length > 0))
+  // A finding about held data, from the Exposures tab: Data holdings of this holder, on the item and on the question the
+  // finding names, when it names one.
+  const onExposureHolding = ({ itemId, holderId, key }: HoldingTarget) => {
+    if (holderId !== selectedItem.value?.id) return
+    onOpenLinkValues({ itemId, key, opener: { kind: 'expand' } })
+  }
+  // A finding about the element's own answers: its Attributes tab, on the question the finding names. Unsaved answers
+  // stay. The form ends the ask once it has opened the question; another element selected, or another tab, ends it too.
+  // Focus goes to the tab first, for a form that has no question to give it to.
+  const question = ref<{ key: string } | null>(null)
+  const onOpenAnswers = (key: string) => {
+    question.value = { key }
+    tab.value = 'attributes'
+    void focusTab('attributes')
+  }
   // Focus goes back to the control that opened the expanded view, found again by what it is (a re-render may have
-  // replaced the element); else to the maximise; else to the Data tab.
+  // replaced the element); else to the maximise; else to the Data tab. From a finding, the Data tab is not the one shown:
+  // to the findings' own maximise.
   const onLinkValuesClosed = async () => {
     const opener = linkValuesRequest.value?.opener
     const itemId = linkValuesRequest.value?.itemId
@@ -73,6 +97,11 @@
     const card = windowCard.value
     const root = card instanceof HTMLElement ? card : card?.$el
     if (!(root instanceof HTMLElement)) return
+    const findings = tab.value === 'exposures' ? root.querySelector<HTMLElement>('.exposures-maximize') : null
+    if (findings) {
+      findings.focus()
+      return
+    }
     const openers = [...root.querySelectorAll<HTMLElement>('[data-link-opener]')]
     const match = opener && openers.find(el => el.dataset.linkOpener === opener.kind &&
       (opener.kind !== 'cell' || (el.dataset.itemId === itemId && el.dataset.key === opener.key)))
@@ -90,6 +119,9 @@
   const itemClass = ref<Class | null>(null)
   const representedModel = ref<Model | null>(null)
   const tab = ref<SettingsTab>('general')
+  watch(() => [selectedItem.value?.id, tab.value === 'attributes'] as const, ([id, shown], [before]) => {
+    if (id !== before || !shown) question.value = null
+  })
   const controls = ref<Control[]>([])
   const exposures = ref<Exposure[]>([])
   // Stale-disposition count emitted by SettingsExposuresTab; drives the
@@ -109,6 +141,10 @@
   const attributesLoading = ref(false)
   // The selected element's class (with its template) is still loading after a change of selection.
   const classLoading = ref(false)
+  /** The shown element's class was read: none then means it has none. */
+  const classRead = ref(false)
+  /** The shown element's class could not be read: whether it has one is not known. */
+  const classFailed = ref(false)
   const attributesFormLoading = computed(() => attributesLoading.value || classLoading.value)
   const attributesTemplateWarning = ref(false)
 
@@ -141,11 +177,13 @@
   const props = defineProps<{
     freshlyCreatedId?: string | null,
     requestedTab?: SettingsTab | null,
+    // The one element the tab is asked for; without it, the tab is asked for whichever is selected.
+    requestedTabElement?: string | null,
     requestedData?: DataLinkRequest | null,
     // The way back was dismissed: a view opened later shows none.
     backDismissed?: boolean,
   }>()
-  const emit = defineEmits(['openModel', 'update:open-settings', 'delete:node', 'delete:edge', 'redirect:issue', 'clear-freshly-created', 'update:snackBar', 'requested-tab-applied', 'requested-data-applied', 'back-carried', 'link-leave', 'link-message', 'open-holdings'])
+  const emit = defineEmits(['openModel', 'update:open-settings', 'delete:node', 'delete:edge', 'redirect:issue', 'clear-freshly-created', 'update:snackBar', 'requested-tab-applied', 'requested-data-applied', 'back-carried', 'link-leave', 'link-message', 'open-holdings', 'open-flow'])
 
   // Snackbar messages flow up to the canvas-level v-snackbar via update:snackBar — no local snackbar in this component.
   const showSnackbar = (message: string, color: 'success' | 'error' | 'warning' | 'info') => {
@@ -172,7 +210,8 @@
   const riskSubject = computed<RiskSubject | null>(() => {
     const item = selectedItem.value
     if (!item?.id || !flowStore.modelId || isFreshlyCreated.value) return null
-    return { kind: 'element', modelId: flowStore.modelId, elementId: item.id, elementLabel: String(item.data?.label ?? '') }
+    // A flow's name is its label; elementName reads either.
+    return { kind: 'element', modelId: flowStore.modelId, elementId: item.id, elementLabel: elementName(item) ?? '' }
   })
 
   // A newly dropped element — or a newly drawn data flow — opens on General.
@@ -205,9 +244,9 @@
   // An editor link opens the panel on a tab. Immediate, because the panel mounts lazily and may mount with the request
   // already set; keyed to the selection too, since the link selects the element in the same tick. Applied only when the
   // element shows that tab (the link resolver has checked it already; this keeps the two from disagreeing). The request
-  // is consumed either way, so it never lands on a later selection.
+  // is consumed either way, so it never lands on a later selection. One asked for an element is takeElementTab's.
   watch(() => [props.requestedTab, selectedItem.value?.id] as const, ([requested]) => {
-    if (!requested) return
+    if (!requested || props.requestedTabElement) return
     if (isSettingsTabShown(requested, selectedItem.value, flowStore.defaultBoundaryId)) tab.value = requested
     emit('requested-tab-applied')
   }, { immediate: true })
@@ -314,16 +353,61 @@
     return res
   }
 
+  // Reads the element's findings, and nothing else of the window: unsaved edits stay. An answer is dropped when a newer
+  // read overtook it, or when its element or model is no longer shown. A failed read leaves the list as it is, or, when
+  // this element's findings were never read, says so in its place: an empty list would look like no findings.
+  let exposuresRequest = 0
+  let exposuresRead = false
+  const exposuresFailed = ref(false)
   const loadExposures = async () => {
     const elementId = selectedItem.value?.id
     if (!elementId) return
-    const loaded = await flowStore.getExposures({ elementId })
-    // An answer for an element no longer selected is dropped.
-    if (selectedItem.value?.id === elementId) exposures.value = loaded
+    const request = ++exposuresRequest
+    const forModel = flowStore.modelId
+    const current = () => request === exposuresRequest && selectedItem.value?.id === elementId && flowStore.modelId === forModel
+    try {
+      const loaded = await flowStore.getExposures({ elementId })
+      if (!current()) return
+      exposures.value = loaded
+      exposuresRead = true
+      exposuresFailed.value = false
+    } catch (error) {
+      console.error('Findings could not be read', error)
+      if (current()) exposuresFailed.value = !exposuresRead
+    }
   }
+  // Try again goes with its line once the list is there: focus goes to the list's first control.
+  const exposuresRoot = ref<HTMLElement | null>(null)
+  const retryExposures = async () => {
+    await loadExposures()
+    if (exposuresFailed.value) return
+    await nextTick()
+    exposuresRoot.value?.querySelector<HTMLElement>('button')?.focus()
+  }
+  // A change made elsewhere can alter this element's findings: a holding saved in another view, another element moved.
+  watch(() => flowStore.findingsRevision, () => { void loadExposures() })
 
   // Each attributes read takes the next number; only the latest one sets the attributes and ends the loading state.
   let attributesRequest = 0
+  // The element's stored answers could not be read: the tab says so in place of its form, and nothing of it is saved.
+  const attributesFailed = ref(false)
+  // Try again: once the answers are read, focus goes to the form's first control; when they fail again, back to Try
+  // again. Neither when another element or read has come since: focus may be elsewhere by then.
+  const attributesRoot = ref<HTMLElement | null>(null)
+  const retryAttributes = async () => {
+    const forItem = selectedItem.value?.id
+    const reading = initializeAttributes()
+    const request = attributesRequest
+    await reading
+    if (request !== attributesRequest || selectedItem.value?.id !== forItem) return
+    await nextTick()
+    const target = attributesFailed.value
+      ? attributesRoot.value?.querySelector<HTMLElement>('.attributes-error button')
+      : attributesRoot.value?.querySelector<HTMLElement>(`.attributes-form :is(${FOCUSABLE_CONTROL})`)
+    target?.focus()
+  }
+  // An expanded view open when a read fails would show an empty form to type over the unread answers: it closes.
+  watch(attributesFailed, failed => { if (failed) showAttributesDialog.value = false })
 
   const initializeAttributes = async () => {
     // An answer from an older read, or for an element or class no longer shown, is dropped.
@@ -341,6 +425,7 @@
     pendingAttributes.value = {}
     clearDirty('attributes')
     attributesTemplateWarning.value = false
+    attributesFailed.value = false
 
     // Add defensive check - wait a tick to ensure props are stable
     await nextTick()
@@ -380,14 +465,18 @@
     } catch (e) {
       if (request !== attributesRequest || !stillShown()) return
       console.error('Failed to fetch attributes data', e)
-      attributesTemplateWarning.value = true
+      // Said as what it is: the answers could not be read. The schema warning is for a class without a usable form.
+      attributesFailed.value = true
     } finally {
       if (request === attributesRequest) attributesLoading.value = false
     }
   }
 
+  // Offers a flow's saved connection answers to the other flows to its server that have none.
+  const flowAnswersOffer = ref<InstanceType<typeof FlowAnswersOffer> | null>(null)
   const saveAttributes = async (): Promise<boolean> => {
-    if (!selectedItem.value?.id || !itemClass.value || attributesFormLoading.value) return false
+    // Nothing is written over stored answers that were never read.
+    if (!selectedItem.value?.id || !itemClass.value || attributesFormLoading.value || attributesFailed.value) return false
 
     // The element and class this save is for: the selection may move while it runs.
     const forItem = selectedItem.value.id
@@ -397,7 +486,10 @@
       const sent = pendingAttributes.value
       // An answer taken back (Not answered) is sent as null, so the server clears it.
       const sentFlat = flattenProperties(sent)
-      const flatAttributes = withClearedAttributes({ ...storedAttributeKeys.value, ...flattenProperties(lastLoadedAttributes.value) }, sentFlat)
+      const heldFlat: Record<string, unknown> = { ...storedAttributeKeys.value, ...flattenProperties(lastLoadedAttributes.value) }
+      const flatAttributes = withClearedAttributes(heldFlat, sentFlat)
+      const connectionChanged = isEdge(selectedItem.value) &&
+        (connectionBlockOf(itemClass.value)?.questions ?? []).some(({ key }) => (heldFlat[key] ?? null) !== (sentFlat[key] ?? null))
 
       // setInstantiationAttributesWithStaleCount returns the
       // number of dispositioned exposures whose `dispositionStale` flipped to
@@ -419,6 +511,7 @@
       if (selectedItem.value?.id === forItem && itemClass.value?.id === forClass) {
         lastLoadedAttributes.value = sent
         storedAttributeKeys.value = sentFlat
+        if (connectionChanged) void flowAnswersOffer.value?.offer()
       }
       // Refetch exposures so row-level stale flags propagate; the count is
       // the headline, the refetch tells the table which rows to highlight.
@@ -456,8 +549,14 @@
   const loadNewSelection = () => {
     itemClass.value = null
     representedModel.value = null
+    classRead.value = false
+    classFailed.value = false
     classLoading.value = true
     exposures.value = []
+    exposuresRead = false
+    exposuresFailed.value = false
+    // The line is about the element that was shown: the new one's attributes have not been read yet.
+    attributesFailed.value = false
     updateForm()
   }
 
@@ -483,12 +582,18 @@
     // on every click-away even when the user hasn't typed anything. The Save button stays
     // enabled via isFreshlyCreated on its disabled binding; saveAll also keys off it.
     // Seed the zoning buffer from the boundary's node data, unless it holds an unsaved edit (saves reload the form
-    // only when nothing is left unsaved, but other reloads, such as the Exposures tab's, can come while an edit is
+    // only when nothing is left unsaved, but other reloads, such as a class change's, can come while an edit is
     // pending). For non-boundaries leave the tab inert, and never let the active tab rest on the (now-hidden)
     // zoning tab.
     if (!dirtyTabs.value.has('zoning')) seedZoningFromSelected()
     if (!showZoningTab.value && tab.value === 'zoning') tab.value = 'general'
 
+    await readClass(request)
+  }
+
+  // The element's class or represented model, and the attributes that rest on it. The findings do not rest on it, so
+  // they are read either way.
+  const readClass = async (request: number) => {
     try {
       let fetchedClass = null
       let fetchedRepresentedModel = null
@@ -515,6 +620,8 @@
       if (request !== formRequest) return
       itemClass.value = fetchedClass || null
       representedModel.value = fetchedRepresentedModel || null
+      classRead.value = true
+      classFailed.value = false
 
       resetPendingPickFromBinding()
       pendingFormData.value.category = itemClass.value?.category || ''
@@ -524,9 +631,18 @@
     } catch (e) {
       if (request !== formRequest) return
       console.warn('Failed to fetch item data or class', e)
+      classFailed.value = !classRead.value
+      loadExposures()
     } finally {
       if (request === formRequest) classLoading.value = false
     }
+  }
+  // Reads the class only, so unsaved edits stay. Its line goes once the class is there: focus goes to the open tab.
+  const retryClass = async () => {
+    const request = ++formRequest
+    classLoading.value = true
+    await readClass(request)
+    if (request === formRequest && !classFailed.value) void focusOpenTab()
   }
 
   // Confirm-on-remove state for Controls/Data unlinking. Adds bypass the dialog.
@@ -1039,18 +1155,6 @@
     issueClass.value = null
   }
 
-  // Debounced attributes initialization
-  let attributesInitTimer: ReturnType<typeof setTimeout> | null = null
-
-  const debouncedInitializeAttributes = () => {
-    if (attributesInitTimer) {
-      clearTimeout(attributesInitTimer)
-    }
-    attributesInitTimer = setTimeout(async () => {
-      await initializeAttributes()
-    }, 100)
-  }
-
   // Navigation guard: when dirty, intercept selection changes; snap back, prompt, defer to user.
   const showDiscardChangesDialog = ref(false)
   const pendingSelectionTarget = ref<Node | Edge | null>(null)
@@ -1112,6 +1216,47 @@
     pendingSelectionTarget.value = null
     pendingHoldings.value = null
     // Selection is already snapped back to the prior element; nothing else to do.
+  }
+
+  // A TAB ASKED FOR ONE ELEMENT, from a name followed in a dialog that has closed: taken once the element is selected,
+  // with focus on the tab. It waits and is dropped as a holder's request below, for the same reasons.
+  const focusInWindow = async (selector: string) => {
+    await nextTick()
+    const card = windowCard.value
+    const root = card instanceof HTMLElement ? card : card?.$el
+    root?.querySelector<HTMLElement>(selector)?.focus()
+  }
+  const focusTab = (of: SettingsTab) => focusInWindow(`[data-settings-tab="${of}"]`)
+  const focusOpenTab = () => focusInWindow('[role="tab"][aria-selected="true"]')
+  const takeElementTab = (requested: SettingsTab) => {
+    const shown = isSettingsTabShown(requested, selectedItem.value, flowStore.defaultBoundaryId)
+    if (shown) tab.value = requested
+    emit('requested-tab-applied')
+    if (shown) void focusTab(requested)
+  }
+  watch(() => [props.requestedTab, props.requestedTabElement, selectedItem.value?.id, pendingSelectionTarget.value?.id] as const, ([requested, element, selectedId, pendingId]) => {
+    if (!requested || !element) return
+    if (selectedId === element) takeElementTab(requested)
+    else if (pendingId !== element) emit('requested-tab-applied')
+  }, { immediate: true })
+  // What no check has looked at, said over the findings. An element that stands for a model has no class to look for, nor
+  // has the model's root.
+  const notAssessed = computed(() => {
+    const unasked = representedModel.value !== null || selectedItem.value?.id === flowStore.defaultBoundaryId
+    return notAssessedOf(selectedItem.value, {
+      edges: flowStore.edges,
+      hasClass: classRead.value && !unasked ? itemClass.value !== null : null,
+    })
+  })
+  const onLinkData = () => {
+    tab.value = 'data'
+    void focusTab('data')
+  }
+  // A flow's name in the expanded view: the view closes, then the editor selects the flow. Unsaved changes here are asked
+  // about by the selection guard above.
+  const onOpenFlow = async (flowId: string) => {
+    await onLinkValuesClosed()
+    emit('open-flow', flowId)
   }
 
   // A LINK ONTO A HOLDER'S DATA TAB. Declared after the selection guard above, and at the default (pre) flush, not
@@ -1207,18 +1352,8 @@
   }
   onMounted(() => window.addEventListener('keydown', onWindowKeydown))
   
-  // Watch for AttributesDialog opening to initialize attributes
-  watch(() => showAttributesDialog.value, (newValue) => {
-    if (newValue && selectedItem.value && itemClass.value) {
-      debouncedInitializeAttributes()
-    }
-  })
-  
-  // Cleanup timer on unmount
+  // The expanded view shows the tab's own answers, unsaved ones included: opening it reads nothing.
   onUnmounted(() => {
-    if (attributesInitTimer) {
-      clearTimeout(attributesInitTimer)
-    }
     window.removeEventListener('keydown', onWindowKeydown)
   })
   
@@ -1242,8 +1377,8 @@
   >
     <v-form ref="form" v-model="valid" @submit.prevent="onSubmit">
       <v-row no-gutters>
-        <!-- Vertical Tabs -->
-        <v-col cols="2">
+        <!-- Vertical Tabs: as wide as the widest, never narrower than their two twelfths; the tab content takes the rest. -->
+        <v-col class="settings-tabs-col" cols="auto">
           <v-tabs v-model="tab" direction="vertical">
             <v-tab prepend-icon="mdi-cog-outline" value="general">
               General<span v-if="dirtyTabs.has('general')" class="dirty-dot" aria-label="Unsaved changes">●</span>
@@ -1251,10 +1386,10 @@
             <v-tab v-if="showZoningTab" prepend-icon="mdi-shield-lock-outline" value="zoning">
               Zoning<span v-if="dirtyTabs.has('zoning')" class="dirty-dot" aria-label="Unsaved changes">●</span>
             </v-tab>
-            <v-tab prepend-icon="mdi-tune-vertical" value="attributes">
+            <v-tab data-settings-tab="attributes" prepend-icon="mdi-tune-vertical" value="attributes">
               Attributes<span v-if="dirtyTabs.has('attributes')" class="dirty-dot" aria-label="Unsaved changes">●</span>
             </v-tab>
-            <v-tab class="data-tab" prepend-icon="mdi-database-outline" value="data">
+            <v-tab class="data-tab" data-settings-tab="data" prepend-icon="mdi-database-outline" value="data">
               Data<LinkGapCount :count="dataGapCount" /><span v-if="dirtyTabs.has('data')" class="dirty-dot" aria-label="Unsaved changes">●</span>
             </v-tab>
             <v-tab prepend-icon="mdi-shield-sword-outline" value="controls">
@@ -1267,26 +1402,32 @@
         </v-col>
 
         <!-- Tabs Content -->
-        <v-col cols="9">
+        <v-col class="settings-content-col">
+          <div v-if="classFailed" class="class-error d-flex align-center ga-2 pa-3 text-body-small" role="alert">
+            <span class="text-error">Could not read the class of this element</span>
+            <v-btn color="secondary" :loading="classLoading" size="small" variant="text" @click="retryClass">Try again</v-btn>
+          </div>
           <v-tabs-window v-model="tab" class="settings-window elevation-3 mb-4">
             <v-tabs-window-item value="general">
-              <SettingsGeneralTab
-                :formData="pendingFormData"
-                :hasDirtyEdits="isDirty"
-                :isFromClass="isFromClass"
-                :crownJewel="crownJewel"
-                :itemClass="itemClass"
-                :representedModel="representedModel"
-                :classLoading="classLoading"
-                @class-change-cancel="onClassChangeCancel"
-                @class-change-commit="onClassChangeCommit"
-                @class-change-discard="onClassChangeDiscard"
-                @openModel="onOpenModel"
-                @saveItem="onSubmit"
-                @update:formData="onPendingFormDataUpdate"
-                @update:isFromClass="isFromClass = $event"
-                @update:crownJewel="onCrownJewelToggle"
-              />
+              <div class="settings-general">
+                <SettingsGeneralTab
+                  :formData="pendingFormData"
+                  :hasDirtyEdits="isDirty"
+                  :isFromClass="isFromClass"
+                  :crownJewel="crownJewel"
+                  :itemClass="itemClass"
+                  :representedModel="representedModel"
+                  :classLoading="classLoading || classFailed"
+                  @class-change-cancel="onClassChangeCancel"
+                  @class-change-commit="onClassChangeCommit"
+                  @class-change-discard="onClassChangeDiscard"
+                  @openModel="onOpenModel"
+                  @saveItem="onSubmit"
+                  @update:formData="onPendingFormDataUpdate"
+                  @update:isFromClass="isFromClass = $event"
+                  @update:crownJewel="onCrownJewelToggle"
+                />
+              </div>
             </v-tabs-window-item>
 
             <v-tabs-window-item v-if="showZoningTab" value="zoning">
@@ -1298,34 +1439,52 @@
             </v-tabs-window-item>
 
             <v-tabs-window-item value="attributes">
-              <div class="attributes-row">
-                <v-sheet class="pa-4 attributes-form">
-                  <AttributesForm
-                    :item-class="itemClass"
-                    :item-id="selectedItem?.id ?? null"
-                    :attributes-data="pendingAttributes"
-                    :schema="attributesSchema"
-                    :uischema="attributesUiSchema"
-                    :is-loading="attributesFormLoading"
-                    :template-warning="attributesTemplateWarning"
-                    @attributes:changed="onAttributesChanged"
-                    @form:updated="() => {}"
-                  />
-                </v-sheet>
-                <!-- The expanded view, as the Exposures tab opens its own: beside the panels, so it can't cover them. -->
-                <div class="attributes-expand pt-3 pr-2">
-                  <v-tooltip text="Open expanded view" location="top">
-                    <template #activator="{ props: tProps }">
-                      <v-btn
-                        v-bind="tProps"
-                        aria-label="Open expanded view"
-                        color="secondary"
-                        icon="mdi-window-maximize"
-                        variant="text"
-                        @click="showAttributesDialog = true"
-                      />
-                    </template>
-                  </v-tooltip>
+              <div ref="attributesRoot" class="attributes-tab">
+                <div v-if="attributesFailed" class="attributes-error d-flex align-center ga-2 pa-3 text-body-small" role="alert">
+                  <span class="text-error">Could not read the attributes of this element</span>
+                  <v-btn color="secondary" size="small" variant="text" @click="retryAttributes">Try again</v-btn>
+                </div>
+                <FlowAnswersOffer
+                  v-if="selectedItem && isEdge(selectedItem)"
+                  ref="flowAnswersOffer"
+                  :flow-id="selectedItem.id"
+                  :notify="showSnackbar"
+                  @dismissed="focusTab('attributes')"
+                />
+                <div class="attributes-row">
+                  <v-sheet class="pa-4 attributes-form">
+                    <!-- Not over answers that were never read: the line above says so instead. -->
+                    <AttributesForm
+                      v-if="!attributesFailed"
+                      :item-class="itemClass"
+                      :item-id="selectedItem?.id ?? null"
+                      :attributes-data="pendingAttributes"
+                      :schema="attributesSchema"
+                      :uischema="attributesUiSchema"
+                      :is-loading="attributesFormLoading"
+                      :question="question"
+                      :template-warning="attributesTemplateWarning"
+                      @attributes:changed="onAttributesChanged"
+                      @form:updated="() => {}"
+                      @question:opened="question = null"
+                    />
+                  </v-sheet>
+                  <!-- The expanded view, as the Exposures tab opens its own: beside the panels, so it can't cover them. -->
+                  <div class="attributes-expand pt-3 pr-2">
+                    <v-tooltip text="Open expanded view" location="top">
+                      <template #activator="{ props: tProps }">
+                        <v-btn
+                          v-bind="tProps"
+                          aria-label="Open expanded view"
+                          color="secondary"
+                          :disabled="attributesFailed"
+                          icon="mdi-window-maximize"
+                          variant="text"
+                          @click="showAttributesDialog = true"
+                        />
+                      </template>
+                    </v-tooltip>
+                  </div>
                 </div>
               </div>
             </v-tabs-window-item>
@@ -1355,14 +1514,29 @@
             </v-tabs-window-item>
 
             <v-tabs-window-item value="exposures">
-              <SettingsExposuresTab
-                :exposures="exposures"
-                :selectedItem="selectedItem"
-                @redirect:issue="emit('redirect:issue')"
-                @update:staleCount="exposureStaleCount = $event"
-                @update:pendingCount="exposurePendingCount = $event"
-                @updateForm="updateForm"
-              />
+              <div ref="exposuresRoot">
+                <div v-if="exposuresFailed" class="exposures-error d-flex align-center ga-2 pa-3 text-body-small" role="alert">
+                  <span class="text-error">Could not read the findings of this element</span>
+                  <v-btn color="secondary" size="small" variant="text" @click="retryExposures">Try again</v-btn>
+                </div>
+                <!-- An action on a finding changes findings only: the lists are read again, and the form, with any
+                     unsaved edit, is left alone. -->
+                <SettingsExposuresTab
+                  v-else
+                  :exposures="exposures"
+                  :not-assessed="notAssessed"
+                  :open-answers="isEdge(selectedItem)"
+                  :record-holdings="opensHoldings"
+                  :selectedItem="selectedItem"
+                  @link-data="onLinkData"
+                  @open-answers="onOpenAnswers"
+                  @open-holding="onExposureHolding"
+                  @redirect:issue="emit('redirect:issue')"
+                  @update:staleCount="exposureStaleCount = $event"
+                  @update:pendingCount="exposurePendingCount = $event"
+                  @updateForm="loadExposures"
+                />
+              </div>
             </v-tabs-window-item>
           </v-tabs-window>
 
@@ -1532,7 +1706,7 @@
     :show="showAttributesDialog"
     :item-class="itemClass"
     :item-id="selectedItem?.id ?? null"
-    :item-name="selectedItem?.data?.label ?? null"
+    :item-name="elementName(selectedItem)"
     :attributes-data="pendingAttributes"
     :attributes-schema="attributesSchema"
     :attributes-ui-schema="attributesUiSchema"
@@ -1550,9 +1724,10 @@
     :initial-filter="linkValuesRequest.filter"
     @leave="emit('link-leave')"
     :initial-item-id="linkValuesRequest.itemId"
-    :initial-key="linkValuesRequest.opener?.kind === 'cell' ? linkValuesRequest.opener.key : undefined"
+    :initial-key="linkValuesRequest.opener?.kind === 'cell' ? linkValuesRequest.opener.key : linkValuesRequest.key"
     :opener="linkValuesRequest.opener?.kind ?? 'expand'"
     @close="onLinkValuesClosed"
+    @open-flow="onOpenFlow"
     @redirect:issue="emit('redirect:issue')"
     @update:snack-bar="emit('update:snackBar', $event)"
   />
@@ -1563,9 +1738,33 @@
 </style>
 
 <style scoped>
+  /* The tabs' height comes from the frame (--settings-tab-height, set by the window's fixed height); 300px where none is given. */
   .settings-window {
-    height: 300px;
+    height: var(--settings-tab-height, 300px);
     overflow-y: hidden;
+  }
+
+  /* The window cuts off what is taller than it: General scrolls inside it, as the other tabs do in their own way. */
+  .settings-general {
+    height: var(--settings-tab-height, 300px);
+    overflow-y: auto;
+  }
+
+  /* The panels and, beside them, the button that opens the expanded view; over them, when there is one, the offer to a
+     server's other flows, which takes its height from the panels: they scroll, so nothing is cut off. */
+  .attributes-tab {
+    display: flex;
+    flex-direction: column;
+    height: calc(var(--settings-tab-height, 300px) - 10px);
+  }
+
+  /* The tabs take the width of the widest, with its counts, never less than their two twelfths; the tab content takes
+     what the tabs and the buttons leave. A fixed 2/12 cut the labels in a narrow window. */
+  .settings-tabs-col {
+    min-width: calc(100% * 2 / 12);
+  }
+  .settings-content-col {
+    min-width: 0;
   }
 
   /* The save, delete, issue and risk buttons: centred in their column, with no side margins, which made the column
@@ -1578,14 +1777,15 @@
     width: 32px;
   }
 
-  /* The panels and, beside them, the button that opens the expanded view. */
   .attributes-row {
     display: flex;
+    flex: 1 1 auto;
+    min-height: 0;
   }
   .attributes-form {
     flex: 1 1 auto;
     min-width: 0;
-    height: 290px !important;
+    height: 100% !important;
     overflow-y: auto;
   }
   .attributes-expand {
@@ -1593,17 +1793,17 @@
   }
 
   .attributes-form :deep(.json-forms) {
-    max-height: 250px !important;
+    max-height: calc(var(--settings-tab-height, 300px) - 50px) !important;
     overflow-y: auto;
   }
 
   .attributes-form :deep(.v-col) {
-    max-height: 240px !important;
+    max-height: calc(var(--settings-tab-height, 300px) - 60px) !important;
     overflow-y: auto;
-  } 
+  }
 
   .attributes-form :deep(.v-container) {
-    max-height: 250px !important;
+    max-height: calc(var(--settings-tab-height, 300px) - 50px) !important;
     overflow-y: hidden;
   }
 

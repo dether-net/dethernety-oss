@@ -1,5 +1,5 @@
 /** The answer contracts of the hidden-edges module's candidate query. */
-export type HiddenEdgeCandidateContract = 1 | 2
+export type HiddenEdgeCandidateContract = 1 | 2 | 3
 
 /** One edge the module is asked to judge again. */
 export interface HiddenEdgeCandidateRecheck {
@@ -29,11 +29,11 @@ export interface HiddenEdgeCandidateAnswer {
   regime: unknown
   candidates: unknown[]
   counts: unknown
-  /** Contract 2 only */
+  /** From contract 2 on */
   mode?: unknown
-  /** Contract 2 only */
+  /** From contract 2 on */
   rationale?: unknown
-  /** Contract 2 only */
+  /** From contract 2 on */
   limits?: unknown
 }
 

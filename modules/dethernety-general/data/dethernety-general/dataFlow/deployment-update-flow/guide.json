@@ -1,5 +1,218 @@
 [
   {
+    "option_name": "encryption_in_transit",
+    "how_to_obtain": [
+      {
+        "type": "network_test",
+        "instruction": "Connect without TLS to the service's port and see whether it answers in plaintext.",
+        "command": "curl -sv http://<host>:<port>/ -o /dev/null",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "A refused connection, a TLS error or a redirect to https:// means plaintext is not served. A normal response in plaintext means Optional (or None, if TLS is not offered at all).",
+        "source": "NIST SP 800-52 Rev. 2"
+      },
+      {
+        "type": "network_test",
+        "instruction": "Check that the same port completes a TLS handshake.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> </dev/null",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "CONNECTED, a certificate chain and a negotiated protocol mean TLS is offered.",
+        "source": "NIST SP 800-52 Rev. 2"
+      },
+      {
+        "type": "network_test",
+        "instruction": "Probe each hop the deploy flow crosses (registry pull, kube-apiserver call, GitOps webhook) with a TLS handshake, and record the weakest hop.",
+        "command": "openssl s_client -connect <registry-or-apiserver>:443 -servername <registry-or-apiserver> </dev/null",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "A completed handshake on every hop, with no hop reached in plaintext, means Required. A hop reached over plain HTTP means None, or Optional (plaintext still accepted) where the same endpoint also serves TLS.",
+        "source": "NIST SP 800-52r2 (TLS Implementation)"
+      }
+    ],
+    "option_description": "Whether the connection encrypts what it carries, for every client. Optional means a client can still connect without encryption; a redirect from HTTP to HTTPS counts as Required. A tunnel or service mesh counts only if it covers the whole path, and a proxy that ends TLS makes two flows.",
+    "security_impact": "None raises \"Cleartext connection\" and nothing else from the connection answers. Optional raises \"Encryption can be avoided\"; the other answers are still judged. Left empty or Unknown, the connection is not assessed and \"Connection answers not recorded\" names it.",
+    "value_type": "enum",
+    "typical_values": [
+      "none",
+      "optional",
+      "required",
+      "unknown"
+    ]
+  },
+  {
+    "option_name": "min_version",
+    "how_to_obtain": [
+      {
+        "type": "network_test",
+        "instruction": "Try a handshake that offers only TLS 1.1.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> -tls1_1 </dev/null",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "A handshake failure means TLS 1.1 is refused. A completed handshake means Below TLS 1.2. Repeat with -tls1_2 to tell TLS 1.2 from TLS 1.3.",
+        "source": "NIST SP 800-52 Rev. 2"
+      },
+      {
+        "type": "network_test",
+        "instruction": "Run testssl.sh against the repository or registry host and read the protocols it reports as offered.",
+        "command": "testssl.sh <registry-or-apiserver>:443",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "TLS 1.3 only: TLS 1.3. TLS 1.2 as the oldest offered (with or without TLS 1.3): TLS 1.2. TLS 1.1, TLS 1.0 or SSL offered: Below TLS 1.2.",
+        "source": "NIST SP 800-52 Rev. 2 — Guidelines for TLS Implementations"
+      }
+    ],
+    "option_description": "The oldest protocol version the server still accepts on this connection. Asked once encryption is Optional or Required.",
+    "security_impact": "Below TLS 1.2 and Other, legacy raise \"Weak protocol or cipher\". The answer is judged even beside a post-quantum key exchange: the weaker answer counts. With a post-quantum key exchange an empty answer is not counted as missing.",
+    "value_type": "enum",
+    "typical_values": [
+      "below_tls1_2",
+      "tls1_2",
+      "tls1_3",
+      "other_current",
+      "other_legacy",
+      "unknown"
+    ]
+  },
+  {
+    "option_name": "key_exchange",
+    "how_to_obtain": [
+      {
+        "type": "network_test",
+        "instruction": "Look at the key exchange group the server negotiates.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> -brief </dev/null",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "\"Negotiated TLS1.3 group: X25519MLKEM768\" or another ML-KEM group means post-quantum or hybrid; ECDHE or X25519 alone means ephemeral; an RSA key exchange suite (TLS_RSA_WITH_…) means static RSA.",
+        "source": "IETF draft-ietf-tls-ecdhe-mlkem"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "IKE with a pre-shared key still agrees its keys with Diffie-Hellman: record Ephemeral (ECDHE), not Pre-shared key.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      }
+    ],
+    "option_description": "How the two sides agree the keys that protect the connection, for its strongest encrypting layer. Post-quantum or hybrid means an ML-KEM group is negotiated with every client.",
+    "security_impact": "Static RSA raises \"No forward secrecy\". The answer is judged even beside TLS 1.3. With TLS 1.3 an empty answer is not counted as missing here; the quantum readiness assessment still asks for it.",
+    "value_type": "enum",
+    "typical_values": [
+      "classical_static",
+      "classical_ephemeral",
+      "post_quantum",
+      "symmetric_only",
+      "unknown"
+    ]
+  },
+  {
+    "option_name": "server_certificate",
+    "how_to_obtain": [
+      {
+        "type": "config_review",
+        "instruction": "Find the caller's TLS settings and look for verification turned off (verify=False, insecure_skip_verify, -k, rejectUnauthorized: false, sslmode=require without verify-full).",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "No such setting and a trusted CA bundle means Trusted CA; a fixed fingerprint means Pinned; verification off means Self-signed or not validated.",
+        "source": "OWASP Transport Layer Security Cheat Sheet"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "A peer known by a pre-shared key (IKE with a PSK) is Pinned. A certificate accepted after a warning that users click through is Self-signed or not validated.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      },
+      {
+        "type": "config_file",
+        "instruction": "Inspect the kubeconfig and any deploy-client config (helm, argocd CLI, docker/containerd registry config) for settings that turn the server check off.",
+        "command": "grep -rniE 'insecure-skip-tls-verify|insecureSkipVerify|insecure-registries|skip_verify|insecure_skip_verify|insecure:[[:space:]]*\"?true|insecure-skip-server-verification' ~/.kube/ /etc/containerd/ /etc/docker/ ./argocd/",
+        "file_path": "~/.kube/config, /etc/containerd/config.toml, /etc/containerd/certs.d/*/hosts.toml, /etc/docker/daemon.json, Argo CD repository secrets and CLI flags",
+        "navigation": null,
+        "expected_output": "No match on any deploy-flow client means the clients check the server: Trusted CA (public or your own), a private cluster CA in the kubeconfig included. insecure-skip-tls-verify: true, insecureSkipVerify: true, a registry under insecure-registries, containerd's skip_verify = true (hosts.toml) or insecure_skip_verify = true, an Argo CD repository with insecure: \"true\", or the --insecure-skip-server-verification flag means Self-signed or not validated.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "network_test",
+        "instruction": "Check that each hop's certificate chains to a CA in the bundle the deploy clients use.",
+        "command": "openssl s_client -connect <registry-or-apiserver>:443 -servername <registry-or-apiserver> -CAfile <client-ca-bundle> -verify_return_error </dev/null",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Verify return code: 0 (ok) means the clients can check the server: Trusted CA (public or your own), if their configuration leaves the check on. A verify error means the clients connect only by knowing that certificate in advance (Pinned certificate or key) or by skipping the check (Self-signed or not validated).",
+        "source": "NIST SP 800-52r2 (TLS Implementation)"
+      }
+    ],
+    "option_description": "How the caller checks the server: the chain up to a CA it trusts with the name and the expiry, a certificate or key known in advance, or no check.",
+    "security_impact": "Self-signed or not validated raises \"Server not authenticated\", whatever the key exchange.",
+    "value_type": "enum",
+    "typical_values": [
+      "trusted_ca",
+      "pinned",
+      "not_validated",
+      "unknown"
+    ]
+  },
+  {
+    "option_name": "cipher_policy",
+    "how_to_obtain": [
+      {
+        "type": "network_test",
+        "instruction": "List the cipher suites the server accepts.",
+        "command": "nmap --script ssl-enum-ciphers -p <port> <host>",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Only grade-A AEAD suites means Strong only; CBC, RC4, 3DES or export suites means Weak accepted; NULL or anonymous suites means Null or anonymous accepted.",
+        "source": "NIST SP 800-52 Rev. 2"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "Also Weak accepted: a Diffie-Hellman group below 2048 bits (IKEv1, IKEv2), a server certificate with an RSA key below 2048 bits or a SHA-1 signature, and insecure renegotiation on TLS 1.2.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      }
+    ],
+    "option_description": "Which cipher suites the server still accepts. Asked once the minimum version is answered and is not TLS 1.3, which allows strong suites only. SSH and IKEv2 can still accept weak ciphers with a post-quantum key exchange, so the question stays for them.",
+    "security_impact": "Weak accepted raises \"Weak protocol or cipher\". Null or anonymous accepted raises \"Null or anonymous ciphers accepted\": such suites let the session run without encryption or authentication. An answer left from before TLS 1.3 was chosen is not judged.",
+    "value_type": "enum",
+    "typical_values": [
+      "strong_only",
+      "weak_accepted",
+      "null_or_anonymous_accepted",
+      "unknown"
+    ]
+  },
+  {
+    "option_name": "mutual_tls",
+    "how_to_obtain": [
+      {
+        "type": "network_test",
+        "instruction": "Connect without a client certificate.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> </dev/null",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "\"Acceptable client certificate CA names\" followed by a handshake failure means Required; the names with a completed handshake means Optional; neither means No.",
+        "source": "IETF RFC 8446"
+      }
+    ],
+    "option_description": "Whether the server also checks a certificate from the caller. It is about who calls, not about secrecy.",
+    "security_impact": "No and Optional raise \"Caller not authenticated by the connection\" only where service-to-service traffic should authenticate its peers; elsewhere the answer is information only.",
+    "value_type": "enum",
+    "typical_values": [
+      "required",
+      "optional",
+      "no",
+      "unknown"
+    ]
+  },
+  {
     "option_name": "artifact_supply_chain_signed_provenance_verified",
     "option_description": "Attests that the deploying environment cryptographically verifies a SLSA provenance attestation (or equivalent signed in-toto attestation) on every artifact before admission, with the signature chained to a pinned builder identity, OIDC issuer, and expected source repo/ref — never admitting an artifact pulled by tag alone.",
     "security_impact": "Triggers exposure \"Unsigned/unverified artifact admitted (SLSA bypass)\" — this attribute is the sole OR-condition, firing when artifact_supply_chain_signed_provenance_verified is false (T1195.002 Compromise Software Supply Chain). Without verified provenance the deploy channel will accept a tampered or substituted image as legitimate.",
@@ -231,66 +444,6 @@
         "navigation": null,
         "expected_output": "Recent runs show the secret-scan job executed with a clean exit and the next job ran only on its success (secure); job skipped or step is informational only (insecure).",
         "source": "general-knowledge"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
-    ]
-  },
-  {
-    "option_name": "flow_tls_encrypted",
-    "option_description": "Attestation that the deployment channel (registry pull, kube-apiserver call, GitOps webhook) is carried over TLS 1.2+ end-to-end with no cleartext fallback.",
-    "security_impact": "One of the OR-conditions for exposure \"Cleartext or downgraded TLS on registry/apiserver channel\" — fires when flow_tls_encrypted is false (T1557 Adversary-in-the-Middle). Cleartext on the deploy flow opens classic AiTM artifact substitution.",
-    "how_to_obtain": [
-      {
-        "type": "network_test",
-        "instruction": "Probe each hop the deploy flow traverses (registry, kube-apiserver, GitOps webhook) with openssl s_client forced to TLS 1.2 and inspect the negotiated protocol, cert chain, and SAN.",
-        "command": "openssl s_client -connect <registry-or-apiserver>:443 -tls1_2 -showcerts </dev/null | openssl x509 -noout -dates -subject -issuer",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "TLS 1.2/1.3 handshake; cert chain trusted; SAN matches host (secure). Handshake fails / SSLv3/TLS1.0 negotiated / cleartext port reachable (insecure).",
-        "source": "NIST SP 800-52r2 (TLS Implementation); Mozilla Server-Side TLS guidance"
-      },
-      {
-        "type": "network_test",
-        "instruction": "Run testssl.sh against each deploy-flow hop with HIGH severity filter to catch downgrade and weak-cipher findings beyond what s_client surfaces.",
-        "command": "testssl.sh --severity HIGH <registry-or-apiserver>:443",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "No HIGH severity findings; modern cipher suites only (secure); HIGH findings such as cleartext fallback or TLS 1.0/1.1 acceptance (insecure).",
-        "source": "Mozilla Server-Side TLS guidance"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
-    ]
-  },
-  {
-    "option_name": "server_certificate_validated",
-    "option_description": "Attestation that the deploying client strictly validates the server certificate (trusted CA chain, SAN match, no self-signed acceptance) on every connection in the deploy flow.",
-    "security_impact": "One of the OR-conditions for exposure \"Cleartext or downgraded TLS on registry/apiserver channel\" — fires when server_certificate_validated is false (T1557 Adversary-in-the-Middle). Accepting self-signed/unvalidated TLS lets an on-path attacker terminate the channel and substitute the artifact or deploy verb.",
-    "how_to_obtain": [
-      {
-        "type": "config_file",
-        "instruction": "Inspect the kubeconfig and any deploy-client config (helm, argocd CLI, docker/containerd registry config) for --insecure-skip-tls-verify, insecureSkipVerify: true, or insecure-registries entries that bypass validation.",
-        "command": "grep -rE 'insecure-skip-tls-verify|insecureSkipVerify|insecure-registries' ~/.kube/ /etc/containerd/ /etc/docker/ ./argocd/",
-        "file_path": "~/.kube/config, /etc/containerd/config.toml, /etc/docker/daemon.json, argocd Application CRs",
-        "navigation": null,
-        "expected_output": "No matches (secure); any 'true' / non-empty insecure-registries entry on a deploy-flow client (insecure).",
-        "source": "general-knowledge"
-      },
-      {
-        "type": "network_test",
-        "instruction": "From a deploy-runner-equivalent host probe each hop with a known-bad (self-signed) cert in front to confirm the client refuses to connect — a positive test that validation is on.",
-        "command": "openssl s_client -connect <registry-or-apiserver>:443 -CAfile /etc/ssl/certs/ca-certificates.crt -verify_return_error </dev/null",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Verify return code: 0 (ok) and SAN matches host (secure); 'verify error' or self-signed accepted in the client config (insecure).",
-        "source": "NIST SP 800-52r2 (TLS Implementation); Mozilla Server-Side TLS guidance"
       }
     ],
     "value_type": "boolean",

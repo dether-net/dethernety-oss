@@ -28,58 +28,8 @@ insecure_local_credential_token_storage[_insecure_local_credential_token_storage
     input.tokens_in_plaintext_device_storage == true
 }
 
-insecure_local_credential_token_storage[_insecure_local_credential_token_storage_def] if {
-    not input.encrypted_at_rest
-}
-
 exposures contains _insecure_local_credential_token_storage_def if {
     count(insecure_local_credential_token_storage) > 0
-}
-
-_cleartext_transport_no_certificate_pinning_def := {
-    "name": "Cleartext transport / no certificate pinning",
-    "description": "Cleartext HTTP permitted (cleartextTrafficPermitted=true / NSAllowsArbitraryLoads=true) or system-trust-only with no certificate/SPKI pinning lets a rogue or user-installed root CA on the hostile device MITM the channel and intercept tokens and PII in transit.",
-    "type": "misconfiguration",
-    "category": "",
-    "criticality": "high",
-    "score": 7.4,
-    "exploited_by": [
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1557",
-            "attributes": {}
-        },
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1040",
-            "attributes": {
-                "justification": "Cleartext HTTP from the mobile app sends tokens and PII across hostile Wi-Fi and carrier networks, where a passive listener captures them directly (Network Sniffing, T1040)."
-            }
-        }
-    ],
-    "attack_vector": "ADJACENT"
-}
-
-cleartext_transport_no_certificate_pinning[_cleartext_transport_no_certificate_pinning_def] if {
-    not input.tls_only_transport
-}
-
-cleartext_transport_no_certificate_pinning[_cleartext_transport_no_certificate_pinning_def] if {
-    input.cleartext_http_permitted == true
-}
-
-cleartext_transport_no_certificate_pinning[_cleartext_transport_no_certificate_pinning_def] if {
-    not input.certificate_pinning_enabled
-}
-
-cleartext_transport_no_certificate_pinning[_cleartext_transport_no_certificate_pinning_def] if {
-    not input.server_certificate_validated
-}
-
-exposures contains _cleartext_transport_no_certificate_pinning_def if {
-    count(cleartext_transport_no_certificate_pinning) > 0
 }
 
 _no_jailbreak_root_detection_or_app_integrity_attestation_def := {

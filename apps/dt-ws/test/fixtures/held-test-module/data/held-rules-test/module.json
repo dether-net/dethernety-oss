@@ -1,0 +1,12 @@
+{
+  "formatVersion": 1,
+  "name": "held-rules-test",
+  "displayName": "Held rules test",
+  "description": "Test only: classes that exercise held evaluation. Not for production use.",
+  "version": "0.1.0",
+  "tags": [
+    "test"
+  ],
+  "classCount": 2,
+  "contentHash": "sha256:a6bf6b640e635be11182d0c8954f808d0cf7ad24187acce28d0513172403de5f"
+}

@@ -22,10 +22,10 @@
     },
     "expectedExposures": [
       "Shared / un-vaulted privileged credentials",
-      "Compromise / abuse of valid privileged credentials",
       "Weak / non-phishing-resistant admin authentication",
       "Standing / over-broad privilege exploited for lateral movement",
       "Internet-exposed admin / management interface",
+      "Compromise / abuse of valid privileged credentials",
       "Non-attributable / unlogged privileged actions",
       "Privilege creep / dormant admin accounts"
     ]
@@ -75,8 +75,8 @@
       "audit_log_tamper_evident": true
     },
     "expectedExposures": [
-      "Compromise / abuse of valid privileged credentials",
-      "Weak / non-phishing-resistant admin authentication"
+      "Weak / non-phishing-resistant admin authentication",
+      "Compromise / abuse of valid privileged credentials"
     ]
   },
   {
@@ -85,10 +85,10 @@
     "input": {},
     "expectedExposures": [
       "Shared / un-vaulted privileged credentials",
-      "Compromise / abuse of valid privileged credentials",
       "Weak / non-phishing-resistant admin authentication",
       "Standing / over-broad privilege exploited for lateral movement",
       "Internet-exposed admin / management interface",
+      "Compromise / abuse of valid privileged credentials",
       "Non-attributable / unlogged privileged actions",
       "Privilege creep / dormant admin accounts"
     ]

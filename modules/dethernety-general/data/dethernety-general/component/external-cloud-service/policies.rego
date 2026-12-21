@@ -109,26 +109,13 @@ exposures contains _public_exposure_insecure_default_config_of_the_consumed_reso
 }
 
 _connectivity_over_the_public_internet_instead_of_private_link_def := {
-    "name": "Connectivity over the public internet instead of private link",
-    "description": "Traffic to the managed service traverses the public internet (no PrivateLink/Private Service Connect/private endpoint) and connections that don't enforce TLS or skip certificate validation expose data and credentials to interception and AiTM.",
+    "name": "Reached over the public internet, not a private link",
+    "description": "Traffic to the managed service leaves the provider backbone and crosses the public internet, because no private link (PrivateLink, Private Service Connect or a service-specific private endpoint) is used. The service's endpoint must then accept connections from the public internet, and the path depends on networks outside the provider's and the organisation's control.",
     "type": "misconfiguration",
     "category": "",
-    "criticality": "high",
-    "score": 7.4,
-    "exploited_by": [
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1557",
-            "attributes": {}
-        },
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1040",
-            "attributes": {}
-        }
-    ],
+    "criticality": "medium",
+    "score": 5.3,
+    "exploited_by": [],
     "attack_vector": "NETWORK"
 }
 
@@ -136,47 +123,48 @@ connectivity_over_the_public_internet_instead_of_private_link[_connectivity_over
     not input.private_link_for_managed_services
 }
 
-connectivity_over_the_public_internet_instead_of_private_link[_connectivity_over_the_public_internet_instead_of_private_link_def] if {
-    not input.flow_tls_encrypted
-}
-
-connectivity_over_the_public_internet_instead_of_private_link[_connectivity_over_the_public_internet_instead_of_private_link_def] if {
-    not input.server_certificate_validated
-}
-
 exposures contains _connectivity_over_the_public_internet_instead_of_private_link_def if {
     count(connectivity_over_the_public_internet_instead_of_private_link) > 0
 }
 
-_missing_encryption_at_rest_no_customer_managed_key_def := {
-    "name": "Missing encryption at rest / no customer-managed key",
-    "description": "Sensitive data stored in the managed service is unencrypted at rest or relies on a provider-default key with no customer key custody, so the org cannot control rotation, revocation, or cryptographic deletion of its data.",
+_no_customer_managed_key_def := {
+    "name": "No customer-managed key",
+    "description": "The data is encrypted with a key that the service or product manages itself, not with a customer-managed key kept in a key service the customer controls. The customer cannot audit or limit the key's use apart from the service, rotate or disable it on its own schedule, or make the data unreadable by withdrawing the key.",
     "type": "misconfiguration",
     "category": "",
-    "criticality": "medium",
-    "score": 5.9,
+    "criticality": "low",
+    "score": 3.7,
     "exploited_by": [],
-    "attack_vector": "LOCAL"
+    "attack_vector": "NETWORK",
+    "question_key": "key_control"
 }
 
-missing_encryption_at_rest_no_customer_managed_key[_missing_encryption_at_rest_no_customer_managed_key_def] if {
-    not input.encrypted_at_rest
+no_customer_managed_key[_no_customer_managed_key_def] if {
+    input.key_control == "provider"
 }
 
-missing_encryption_at_rest_no_customer_managed_key[_missing_encryption_at_rest_no_customer_managed_key_def] if {
-    not input.keys_managed_in_hsm_or_kms
+exposures contains _no_customer_managed_key_def if {
+    count(no_customer_managed_key) > 0
 }
 
-missing_encryption_at_rest_no_customer_managed_key[_missing_encryption_at_rest_no_customer_managed_key_def] if {
-    not input.key_rotation_enabled
+_customer_key_named_by_alias_def := {
+    "name": "Customer key named by an alias",
+    "description": "The store names its customer-managed key by an alias, which can be pointed to another key without changing the store's configuration. Name the key by its full ID.",
+    "type": "misconfiguration",
+    "category": "",
+    "criticality": "low",
+    "score": 3.7,
+    "exploited_by": [],
+    "attack_vector": "NETWORK",
+    "question_key": "key_control"
 }
 
-missing_encryption_at_rest_no_customer_managed_key[_missing_encryption_at_rest_no_customer_managed_key_def] if {
-    not input.envelope_encryption_kek_dek_split
+customer_key_named_by_alias[_customer_key_named_by_alias_def] if {
+    input.key_control == "customer_alias"
 }
 
-exposures contains _missing_encryption_at_rest_no_customer_managed_key_def if {
-    count(missing_encryption_at_rest_no_customer_managed_key) > 0
+exposures contains _customer_key_named_by_alias_def if {
+    count(customer_key_named_by_alias) > 0
 }
 
 _service_credentials_harvested_from_files_or_cloud_metadata_def := {

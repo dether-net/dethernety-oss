@@ -855,51 +855,9 @@
     ]
   },
   {
-    "option_name": "tls_only_transport",
-    "option_description": "Whether all repo/registry access (clone/push/pull/API) is forced over TLS 1.2+/1.3 with no plaintext HTTP or unencrypted git protocol fallback.",
-    "security_impact": "One of the OR-triggers for the exposure \"Missing encryption + audit-logging gaps\" — fires when tls_only_transport is false, because plaintext transport exposes source and credentials in transit.",
-    "how_to_obtain": [
-      {
-        "type": "network_test",
-        "instruction": "Run testssl.sh against the repo/registry host to confirm TLS 1.2/1.3 only with no plaintext fallback.",
-        "command": "testssl.sh repo.example.com:443",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "TLS 1.2/1.3 only, no plaintext fallback (secure)",
-        "source": "NIST SP 800-52 Rev. 2 — Guidelines for TLS Implementations"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
-    ]
-  },
-  {
-    "option_name": "encrypted_at_rest",
-    "option_description": "Whether repositories and stored artifacts are encrypted at rest (KMS-managed) on the backend storage.",
-    "security_impact": "One of the OR-triggers for the exposure \"Missing encryption + audit-logging gaps\" — fires when encrypted_at_rest is false, because unencrypted repo/artifact storage is exposed to storage-layer compromise.",
-    "how_to_obtain": [
-      {
-        "type": "process_audit",
-        "instruction": "Confirm the storage backend encrypts repos/artifacts at rest (KMS-managed).",
-        "command": null,
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Storage backend encrypts repos/artifacts at rest (KMS-managed) (secure) vs unencrypted storage (insecure)",
-        "source": "AWS Well-Architected Security Pillar — Protecting Data at Rest"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
-    ]
-  },
-  {
     "option_name": "audit_log_streaming_enabled",
     "option_description": "Whether the audit log (access, admin, and Git push events) is streamed off-host to an external SIEM/object store rather than being web-only with short retention.",
-    "security_impact": "One of the OR-triggers for the exposure \"Missing encryption + audit-logging gaps\" — fires when audit_log_streaming_enabled is false, leaving tamperable, short-lived web-only records.",
+    "security_impact": "One of the OR-triggers for the exposure \"Audit-logging gaps\" — fires when audit_log_streaming_enabled is false, leaving tamperable, short-lived web-only records.",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -920,7 +878,7 @@
   {
     "option_name": "logs_stored_on_separate_system",
     "option_description": "Whether audit/access logs are persisted on a system separate from the repository platform itself (off-host SIEM/object store), so a host compromise cannot delete the evidentiary record.",
-    "security_impact": "One of the OR-triggers for the exposure \"Missing encryption + audit-logging gaps\" — fires when logs_stored_on_separate_system is false, because logs that live only on a platform an attacker may control can be erased.",
+    "security_impact": "One of the OR-triggers for the exposure \"Audit-logging gaps\" — fires when logs_stored_on_separate_system is false, because logs that live only on a platform an attacker may control can be erased.",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -950,7 +908,7 @@
   {
     "option_name": "log_retention_days",
     "option_description": "Configured retention period (in days) for audit/access logs.",
-    "security_impact": "One of the OR-triggers for the exposure \"Missing encryption + audit-logging gaps\" — fires when log_retention_days is below 90, the threshold at which short/default web-only retention prevents detection and forensic reconstruction of slow-burn repository access abuse.",
+    "security_impact": "One of the OR-triggers for the exposure \"Audit-logging gaps\" — fires when log_retention_days is below 90, the threshold at which short/default web-only retention prevents detection and forensic reconstruction of slow-burn repository access abuse.",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -972,7 +930,7 @@
   {
     "option_name": "anomaly_alerting_on_access",
     "option_description": "Whether anomaly/alerting rules are configured on suspicious repository access (e.g. unusual clone volume, off-hours admin actions, mass push/exfil patterns).",
-    "security_impact": "One of the OR-triggers for the exposure \"Missing encryption + audit-logging gaps\" — fires when anomaly_alerting_on_access is false, because unauthorized reads of the information repository then go unnoticed.",
+    "security_impact": "One of the OR-triggers for the exposure \"Audit-logging gaps\" — fires when anomaly_alerting_on_access is false, because unauthorized reads of the information repository then go unnoticed.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -1002,7 +960,7 @@
   {
     "option_name": "data_residency_region_pinned",
     "option_description": "Whether storage of regulated source/artifacts and their logs is pinned to an approved residency region, preventing drift of regulated data to non-compliant geographies.",
-    "security_impact": "One of the OR-triggers for the exposure \"Missing encryption + audit-logging gaps\" — fires when data_residency_region_pinned is false, because regulated source may relocate across jurisdictional boundaries.",
+    "security_impact": "False raises \"Data region not pinned\", medium 5.3, because regulated source may relocate across jurisdictional boundaries.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -1132,6 +1090,20 @@
     "typical_values": [
       true,
       false
+    ]
+  },
+  {
+    "option_name": "holding.general.encryption_at_rest",
+    "how_to_obtain": [
+      {
+        "type": "process_audit",
+        "instruction": "Confirm the storage backend encrypts the repositories and artifacts at rest (KMS-managed).",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "The backend encrypts repos/artifacts at rest (KMS-managed): Storage level (disk, TDE, SSE) for each copy in the repository that is not encrypted before it is committed or uploaded. Unencrypted storage: None for those copies.",
+        "source": "AWS Well-Architected Security Pillar — Protecting Data at Rest"
+      }
     ]
   }
 ]

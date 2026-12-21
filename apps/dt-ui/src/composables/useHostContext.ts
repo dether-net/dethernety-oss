@@ -13,7 +13,7 @@ import {
 import { affirmReasonFor } from '@/composables/useFindingDisposition'
 import { componentRegistry } from '@/services/ComponentRegistry'
 import { getPageDisplayName } from '@/utils/dataFlowUtils'
-import { linkValuesLocation, type LinkValuesLinkOptions } from '@/utils/editorLink'
+import { dataItemLocation, linkValuesLocation, type DataItemLinkOptions, type LinkValuesLinkOptions } from '@/utils/editorLink'
 import { DtUtils, DtModel, DtClass, DtMitreAttack, DtGraphTools, type DispositionMutationResult } from '@dethernety/dt-core'
 import apolloClient from '@/plugins/apolloClient'
 import { getReportingKit } from '@/reporting'
@@ -75,6 +75,9 @@ export function useHostContext() {
       // A holder's link values (its Data tab, Own; with an item, its page and the expanded view on it), or with no
       // holder the model's Data holdings; with a way back to the module's view. Null without a model.
       linkValues: (options: LinkValuesLinkOptions) => linkValuesLocation(options, to => router.resolve(to)),
+      // A data item's Data dialog in its model (on General, where its secrecy is recorded), with a way back to the
+      // module's view. Ids only. Null without a model or an item. A module checks `editorLinks?.dataItem` first.
+      dataItem: (options: DataItemLinkOptions) => dataItemLocation(options, to => router.resolve(to)),
     },
     stores: {
       analysisStore,

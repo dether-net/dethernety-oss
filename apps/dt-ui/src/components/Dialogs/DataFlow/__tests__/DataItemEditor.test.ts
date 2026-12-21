@@ -18,7 +18,7 @@ vi.mock('@/components/Dialogs/DataFlow/DataDialog.vue', async () => {
   return {
     default: defineComponent({
       name: 'DataDialog',
-      props: ['id', 'action', 'show'],
+      props: ['id', 'action', 'show', 'initialTab'],
       emits: ['delete-data', 'cancel-data', 'data-added', 'redirect:issue', 'update:snackBar'],
       setup (_props, { expose }) {
         const deleteButton = ref<HTMLButtonElement | null>(null)
@@ -63,7 +63,7 @@ afterEach(() => {
 
 /** Every event the editor emits, in order, with what the store held of the item when it was emitted. */
 let heard: [string, unknown, boolean][] = []
-const mountEditor = async (args: { action: 'edit' | 'create', itemId: string | null } = { action: 'edit', itemId: 'd1' }) => {
+const mountEditor = async (args: { action: 'edit' | 'create', itemId: string | null, tab?: 'exposures' } = { action: 'edit', itemId: 'd1' }) => {
   heard = []
   const note = (name: string) => (payload: unknown) =>
     heard.push([name, payload, flow.dataItems.some((item: { id: string }) => item.id === payload)])
@@ -95,6 +95,14 @@ describe('the Data dialog and its Delete, for one item', () => {
     w.unmount()
     const create = await mountEditor({ action: 'create', itemId: null })
     expect(dataDialog(create).props()).toMatchObject({ id: null, action: 'create' })
+  })
+
+  it('opens it on the tab it is asked for, else on its own default', async () => {
+    const w = await mountEditor({ action: 'edit', itemId: 'd1', tab: 'exposures' })
+    expect(dataDialog(w).props('initialTab')).toBe('exposures')
+    w.unmount()
+    const plain = await mountEditor()
+    expect(dataDialog(plain).props('initialTab')).toBeUndefined()
   })
 
   it('says how the dialog went when it closes: added (an edit, or a create) or cancelled', async () => {

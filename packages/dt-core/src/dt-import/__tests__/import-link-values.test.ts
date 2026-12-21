@@ -52,6 +52,7 @@ function harness(options: Options = {}) {
     return answer(updatedNode)
   })
   dt.dtLinkValues.getLinkFieldContributions = vi.fn(options.contributions ?? (async () => contributions))
+  dt.dtLinkValues.reconcileHeldFindings = vi.fn(async () => ({ pairsEvaluated: 0, findingsWritten: 0, findingsDeleted: 0 }))
   dt.dtLinkValues.setLinkValues = vi.fn(async (modelId: string, links: any[]) => {
     order.push('link values')
     return (options.setLinkValues ?? (async (_m: string, l: any[]) => ok(l)))(modelId, links)

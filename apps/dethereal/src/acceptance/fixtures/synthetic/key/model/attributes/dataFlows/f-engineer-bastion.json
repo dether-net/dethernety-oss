@@ -8,7 +8,7 @@
   },
   "attributes": {
     "auth_failure_mode": "deny",
-    "encryption_in_transit": "SSH",
+    "encryption_in_transit": "required",
     "required_credentials": [
       "ops-ssh-keys"
     ],

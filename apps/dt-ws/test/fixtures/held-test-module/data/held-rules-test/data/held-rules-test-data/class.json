@@ -1,0 +1,9 @@
+{
+  "id": "29455507-f0ac-4409-b3b8-a0ba03b5f40e",
+  "name": "Held rules test data",
+  "classType": "data",
+  "type": "data",
+  "description": "Test only: a data item whose held rules fire on a copy kept in clear, or one whose state is not recorded. Use only in a dedicated test model.",
+  "category": "Test",
+  "status": "draft"
+}

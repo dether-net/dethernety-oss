@@ -27,7 +27,6 @@
       "data_store_publicly_routable": true,
       "file_sharing_ports_internet_exposed": true,
       "segment_boundary_enforced": false,
-      "encrypted_at_rest": false,
       "media_sanitized_before_disposal": false,
       "secure_deletion_or_crypto_shred": false,
       "access_audit_trail_enabled": false,
@@ -41,13 +40,13 @@
       "NFS no_root_squash privilege escalation / data tampering",
       "SMB relay / signing-downgrade and cleartext interception (AiTM)",
       "Ransomware mass-encryption of shares",
-      "SMBv1 wormable remote code execution",
       "Unpatched NAS appliance firmware (online brute force surface)",
+      "SMBv1 wormable remote code execution",
       "Anonymous / guest / null-session access",
       "Internet-exposed / unsegmented file-sharing service",
       "Over-broad / world-readable shares (least-privilege failure)",
       "Bulk data exfiltration without DLP or access auditing",
-      "Unencrypted data at rest / data remanence on decommissioned media"
+      "Data remanence on decommissioned media"
     ]
   },
   {
@@ -78,7 +77,6 @@
       "data_store_publicly_routable": false,
       "file_sharing_ports_internet_exposed": false,
       "segment_boundary_enforced": true,
-      "encrypted_at_rest": true,
       "media_sanitized_before_disposal": true,
       "secure_deletion_or_crypto_shred": true,
       "access_audit_trail_enabled": true,
@@ -118,7 +116,6 @@
       "data_store_publicly_routable": false,
       "file_sharing_ports_internet_exposed": false,
       "segment_boundary_enforced": true,
-      "encrypted_at_rest": true,
       "media_sanitized_before_disposal": true,
       "secure_deletion_or_crypto_shred": true,
       "access_audit_trail_enabled": true,
@@ -144,7 +141,7 @@
       "Internet-exposed / unsegmented file-sharing service",
       "Over-broad / world-readable shares (least-privilege failure)",
       "Bulk data exfiltration without DLP or access auditing",
-      "Unencrypted data at rest / data remanence on decommissioned media"
+      "Data remanence on decommissioned media"
     ]
   }
 ]

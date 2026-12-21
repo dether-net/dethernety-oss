@@ -1,0 +1,176 @@
+{
+  "prefix": "general",
+  "linkContributions": [
+    {
+      "target": "dataItemHolder",
+      "label": "Stored copy",
+      "properties": {
+        "dtx_general_encryption_at_rest": {
+          "type": "string",
+          "title": "Encryption at rest",
+          "description": "How this copy is protected where it is stored. Record the level nearest the data.",
+          "oneOf": [
+            { "const": "none", "title": "None" },
+            { "const": "storage", "title": "Storage level (disk, TDE, SSE)" },
+            { "const": "memory_only", "title": "In memory only" },
+            { "const": "application", "title": "Application or field level" },
+            { "const": "token_or_hash", "title": "Tokenized or hashed" },
+            { "const": "masked", "title": "Masked or truncated" },
+            { "const": "secret_manager", "title": "Secret manager" },
+            { "const": "not_stored", "title": "Not stored" },
+            { "const": "unknown", "title": "Unknown" }
+          ]
+        },
+        "dtx_general_key_protection": {
+          "type": "string",
+          "title": "Key protection",
+          "description": "What protects the key that decrypts this copy.",
+          "oneOf": [
+            { "const": "symmetric", "title": "Symmetric" },
+            { "const": "classical_public_key", "title": "RSA or elliptic curve" },
+            { "const": "post_quantum", "title": "Post-quantum" },
+            { "const": "weak", "title": "Weak algorithm or short key" },
+            { "const": "unknown", "title": "Unknown" }
+          ]
+        },
+        "dtx_general_key_location": {
+          "type": "string",
+          "title": "Key location",
+          "description": "Where the key that decrypts this copy is kept.",
+          "oneOf": [
+            { "const": "with_data", "title": "With the data" },
+            { "const": "separate", "title": "Separate (KMS, HSM or the application)" },
+            { "const": "client_held", "title": "Held by the client" },
+            { "const": "unknown", "title": "Unknown" }
+          ]
+        },
+        "dtx_general_backup_encryption": {
+          "type": "string",
+          "title": "Backups",
+          "description": "Whether the backups of this copy are encrypted.",
+          "oneOf": [
+            { "const": "none", "title": "Not encrypted" },
+            { "const": "encrypted", "title": "Encrypted" },
+            { "const": "no_backup", "title": "No backups" },
+            { "const": "modelled_separately", "title": "Modelled separately" },
+            { "const": "unknown", "title": "Unknown" }
+          ]
+        }
+      },
+      "columns": ["dtx_general_encryption_at_rest"],
+      "shortLabels": {
+        "dtx_general_encryption_at_rest": {
+          "none": "None",
+          "storage": "Storage",
+          "memory_only": "Memory",
+          "application": "App",
+          "token_or_hash": "Token",
+          "masked": "Masked",
+          "secret_manager": "Secret mgr",
+          "not_stored": "Not stored",
+          "unknown": "Unknown"
+        }
+      },
+      "gapHolderTypes": ["STORE", "BOUNDARY"],
+      "optionalHint": "Optional on processes and external entities: record it when this holder keeps a copy.",
+      "weakestFirst": {
+        "dtx_general_encryption_at_rest": ["none", "storage", "memory_only", "unknown", "application", "masked", "token_or_hash", "secret_manager", "not_stored"],
+        "dtx_general_key_protection": ["weak", "unknown", "classical_public_key", "symmetric", "post_quantum"],
+        "dtx_general_key_location": ["with_data", "unknown", "separate", "client_held"],
+        "dtx_general_backup_encryption": ["none", "unknown", "modelled_separately", "encrypted", "no_backup"]
+      },
+      "incompleteWhen": [
+        {
+          "key": "dtx_general_encryption_at_rest",
+          "equals": ["storage", "application"],
+          "missing": "dtx_general_key_protection",
+          "note": "Record what protects its key."
+        },
+        {
+          "key": "dtx_general_encryption_at_rest",
+          "equals": ["storage", "application"],
+          "missing": "dtx_general_key_location",
+          "note": "Record where its key is kept."
+        },
+        {
+          "key": "dtx_general_encryption_at_rest",
+          "equals": ["none", "storage"],
+          "missing": "dtx_general_backup_encryption",
+          "note": "Record whether its backups are encrypted."
+        },
+        { "key": "dtx_general_encryption_at_rest", "equals": ["unknown"], "note": "Encryption at rest is unknown." },
+        { "key": "dtx_general_key_protection", "equals": ["unknown"], "note": "Key protection is unknown." },
+        { "key": "dtx_general_key_location", "equals": ["unknown"], "note": "Key location is unknown." },
+        { "key": "dtx_general_backup_encryption", "equals": ["unknown"], "note": "Backup encryption is unknown." }
+      ],
+      "showWhen": {
+        "dtx_general_key_protection": { "key": "dtx_general_encryption_at_rest", "equals": ["storage", "application"] },
+        "dtx_general_key_location": { "key": "dtx_general_encryption_at_rest", "equals": ["storage", "application"] },
+        "dtx_general_backup_encryption": { "key": "dtx_general_encryption_at_rest", "equals": ["none", "storage"] }
+      },
+      "judged": [
+        "dtx_general_encryption_at_rest",
+        "dtx_general_key_protection",
+        "dtx_general_key_location",
+        "dtx_general_backup_encryption"
+      ],
+      "noFinding": { "dtx_general_encryption_at_rest": ["not_stored"] },
+      "guide": [
+        {
+          "option_name": "dtx_general_encryption_at_rest",
+          "option_description": "How this copy is protected where it is stored. Where several levels are in place, record the one nearest the data: application or field level before storage level.",
+          "security_impact": "None and storage level leave the copy readable to anyone who reads it through the holder; storage level protects only stolen media and snapshots. A copy in memory only is readable through the holder too, but leaves nothing on a disk or in a backup to take. Application or field level keeps the copy protected through the holder, unless its key is weak or kept with the data. Tokenized, hashed or masked copies hold no full value; a hash protects only a value that cannot be guessed. Not stored means this holder keeps no copy, so nothing is judged.",
+          "how_to_obtain": [
+            { "type": "what_counts", "instruction": "Record the level nearest the data. Encryption by the application or per field counts before encryption of the disk, the database (TDE) or the bucket (SSE), which the holder removes when it reads the data.", "command": null, "file_path": null, "navigation": null, "expected_output": null },
+            { "type": "what_counts", "instruction": "Record In memory only for a copy held in clear that nothing writes to a disk the holder keeps. A copy the application encrypts, tokenizes, hashes or masks, or one kept in a secret manager, takes that answer instead. Each of these writes the copy to the holder's disk: snapshots or an append-only file (cache persistence, for example Redis RDB or AOF), unencrypted swap, and core or crash dumps and hibernation images. Then the copy is at rest: record None, or Storage level if that disk is encrypted. A replica that persists does not change this copy's answer: it is a holder of its own, so record its copy there. The platform cannot check this answer.", "command": null, "file_path": null, "navigation": null, "expected_output": null },
+            { "type": "what_counts", "instruction": "Where only some fields are encrypted, record the level that covers the rest, or split the item in two.", "command": null, "file_path": null, "navigation": null, "expected_output": null },
+            { "type": "pitfalls", "instruction": "A plain hash of something that can be guessed, such as an email address or a phone number, is not protection: record None.", "command": null, "file_path": null, "navigation": null, "expected_output": null },
+            { "type": "what_counts", "instruction": "Leave it empty until someone has looked. Record Unknown when someone looked and could not establish it.", "command": null, "file_path": null, "navigation": null, "expected_output": null },
+            { "type": "config_file", "instruction": "Read it where it is set: the application's encryption code or library, the database's column or field encryption settings, the storage service's encryption settings, or the secret manager that keeps the value.", "command": null, "file_path": null, "navigation": null, "expected_output": null }
+          ],
+          "typical_values": ["none", "storage", "memory_only", "application", "token_or_hash", "masked", "secret_manager", "not_stored", "unknown"],
+          "value_type": "enum"
+        },
+        {
+          "option_name": "dtx_general_key_protection",
+          "option_description": "What protects the key that decrypts this copy. Asked for storage-level and application-level encryption.",
+          "security_impact": "A weak algorithm or a short key leaves the copy readable to anyone who takes it. A key protected by RSA or an elliptic curve can be broken by a future quantum computer, copies taken earlier included; symmetric and post-quantum keys resist that.",
+          "how_to_obtain": [
+            { "type": "value", "instruction": "Weak algorithm or short key: DES, 3DES, RC4, RSA below 2048 bits, or a key made from a password.", "command": null, "file_path": null, "navigation": null, "expected_output": null },
+            { "type": "value", "instruction": "RSA or elliptic curve: the data key is protected by an RSA or elliptic-curve key at some step, a recovery or escrow key included.", "command": null, "file_path": null, "navigation": null, "expected_output": null },
+            { "type": "pitfalls", "instruction": "Where the key lives does not decide what protects it: an RSA key in a key service or HSM is still RSA, and a symmetric key in a cloud key service is symmetric.", "command": null, "file_path": null, "navigation": null, "expected_output": null },
+            { "type": "config_file", "instruction": "Read the key type in the key service, or the algorithm the application or the database uses to wrap the data key.", "command": null, "file_path": null, "navigation": null, "expected_output": null }
+          ],
+          "typical_values": ["symmetric", "classical_public_key", "post_quantum", "weak", "unknown"],
+          "value_type": "enum"
+        },
+        {
+          "option_name": "dtx_general_key_location",
+          "option_description": "Where the key that decrypts this copy is kept, relative to the copy. Asked for storage-level and application-level encryption.",
+          "security_impact": "Encryption protects a copy only from someone who cannot also reach its key. A key kept with the data, in the same backup, disk image, snapshot or host, protects nothing against whoever takes the data.",
+          "how_to_obtain": [
+            { "type": "value", "instruction": "With the data: the key is stored or reachable where the data is, in the same database, file system, backup set, disk image or snapshot, or in a key file on the same host.", "command": null, "file_path": null, "navigation": null, "expected_output": null },
+            { "type": "pitfalls", "instruction": "A key in a configuration file, an environment variable or a repository that someone who reaches the data can also read is With the data.", "command": null, "file_path": null, "navigation": null, "expected_output": null },
+            { "type": "value", "instruction": "Separate: the key stays in a key service, an HSM or the application, and reading the data through the holder does not hand it over.", "command": null, "file_path": null, "navigation": null, "expected_output": null },
+            { "type": "value", "instruction": "Held by the client: only the client or the data owner holds the key; the holder keeps ciphertext it cannot decrypt.", "command": null, "file_path": null, "navigation": null, "expected_output": null },
+            { "type": "config_file", "instruction": "Read where the holder gets the key to decrypt: the key service's access policy, the database's key configuration, or the application's secret store.", "command": null, "file_path": null, "navigation": null, "expected_output": null }
+          ],
+          "typical_values": ["with_data", "separate", "client_held", "unknown"],
+          "value_type": "enum"
+        },
+        {
+          "option_name": "dtx_general_backup_encryption",
+          "option_description": "Whether the backups of this copy are encrypted. Asked when the copy itself is not encrypted or only at storage level.",
+          "security_impact": "An unencrypted backup is a readable copy of the data wherever the backup goes.",
+          "how_to_obtain": [
+            { "type": "what_counts", "instruction": "Snapshots, exports and dumps of the copy count as its backups.", "command": null, "file_path": null, "navigation": null, "expected_output": null },
+            { "type": "value", "instruction": "Modelled separately: the backup store is its own holder in this model, with its own answers.", "command": null, "file_path": null, "navigation": null, "expected_output": null },
+            { "type": "config_file", "instruction": "Read the backup tool's or the storage service's encryption options for the backups of this holder.", "command": null, "file_path": null, "navigation": null, "expected_output": null }
+          ],
+          "typical_values": ["none", "encrypted", "no_backup", "modelled_separately", "unknown"],
+          "value_type": "enum"
+        }
+      ]
+    }
+  ]
+}

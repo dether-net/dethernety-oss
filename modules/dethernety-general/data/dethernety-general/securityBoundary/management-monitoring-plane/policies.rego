@@ -7,7 +7,7 @@ _admin_credential_theft_def := {
     "description": "Phishing/infostealer/AiTM replay of admin credential or session token.",
     "type": "EXPOSURE",
     "category": "NETWORK",
-    "criticality": "high",
+    "criticality": "critical",
     "score": 9.6,
     "exploited_by": [
         {
@@ -38,7 +38,7 @@ _cloud_iam_over_permission_def := {
     "type": "EXPOSURE",
     "category": "NETWORK",
     "criticality": "high",
-    "score": 9.3,
+    "score": 8.4,
     "exploited_by": [
         {
             "label": "MitreAttackTechnique",
@@ -67,7 +67,7 @@ _cicd_pipeline_compromise_def := {
     "description": "Poisoned pipeline / leaked deploy key mints deploy straight into workload plane.",
     "type": "EXPOSURE",
     "category": "NETWORK",
-    "criticality": "high",
+    "criticality": "critical",
     "score": 9.1,
     "exploited_by": [
         {

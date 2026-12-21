@@ -190,11 +190,15 @@ export class ElementBindingService implements OnModuleInit, OnModuleDestroy {
     args: { elementId: string; target: ElementBindingInput },
     graphqlContext: any,
   ): Promise<ChangeElementBindingResult> {
-    return this.setInstantiation.runExclusive(
+    const result = await this.setInstantiation.runExclusive(
       args.elementId,
       'changeElementBinding',
       () => this.bindExclusively(args, graphqlContext),
     );
+    // Outside the exclusion, which a re-evaluation of this element would otherwise wait on forever: a reclassified data
+    // item's holders are evaluated again. An element's own findings were written by the binding change itself.
+    if (result.success) await this.setInstantiation.reevaluateHeldAfter(args.elementId);
+    return result;
   }
 
   private async bindExclusively(
@@ -931,6 +935,8 @@ export class ElementBindingService implements OnModuleInit, OnModuleDestroy {
           OR NOT (c)-[:IS_INSTANCE_OF]->(klass)
         )
         AND (e.createdBy = 'SYSTEM' OR e.createdBy IS NULL)
+        // A held finding is bound to the data class, which a holder never instantiates: it is the held path's to keep.
+        AND coalesce(e.heldData, false) = false
       WITH DISTINCT e
       WITH collect(e.name) AS deletedNames, collect(e) AS toDelete
       FOREACH (n IN toDelete | DETACH DELETE n)

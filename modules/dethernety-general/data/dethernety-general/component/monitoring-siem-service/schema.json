@@ -59,35 +59,6 @@
         "title": "Log Injection Input Sanitized",
         "description": "Incoming log events are validated/sanitized at ingest so a malicious or unauthenticated source cannot inject forged or crafted events that corrupt parsing, spoof source identity, or bury real alerts (log injection / detection poisoning). True when ingest-side input validation is in place; false when raw event payloads are indexed verbatim with no source/content validation, enabling event forgery and indicator-blocking-style noise floods. Interpreted boolean, polarity-safe by construction."
       },
-      "tls_only_transport": {
-        "type": "boolean",
-        "title": "TLS-Only Transport",
-        "description": "TLS 1.2+ is enforced on all log-ingest and enrollment channels with operator-supplied (non-default) certificates so events cannot be carried in cleartext (Splunk enableSplunkdSSL=true with a real serverCert; Wazuh agent channel encrypted). Secure (true): plaintext syslog/UDP 514 refused. Insecure (false): plaintext syslog or unencrypted ingest accepted, exposing events in motion to disclosure, modification, and masquerade (RFC 5425). Shared workspace vocabulary attribute. Interpreted boolean so the secure value cannot be false-matched as a substring.",
-        "default": false
-      },
-      "weak_tls_versions_enabled": {
-        "type": "boolean",
-        "title": "Weak TLS Versions Enabled",
-        "description": "Interpreted boolean: whether the ingest/enrollment channel permits legacy downgradeable TLS (SSLv3/TLS1.0/1.1) or weak ciphers (ADH/EXP/MD5/RC4/3DES), e.g. Wazuh ssl_auto_negotiate=yes. Secure (false): only TLS 1.2+ with a HIGH cipher list is negotiated (ssl_auto_negotiate=no). Insecure (true): auto-negotiate or legacy protocols/ciphers accepted, allowing an on-path attacker to force a weak negotiation and recover or tamper with event data (RFC 5425 mandates TLS 1.2+). Shared workspace vocabulary attribute; modeled as an interpreted boolean so the hardened cipher string is not false-matched.",
-        "default": false
-      },
-      "min_tls_version": {
-        "type": "string",
-        "enum": [
-          "SSLv3",
-          "TLSv1.0",
-          "TLSv1.1",
-          "TLSv1.2",
-          "TLSv1.3"
-        ],
-        "title": "Minimum TLS Version",
-        "description": "The lowest TLS protocol version the ingest/enrollment channel will negotiate. Secure: TLSv1.2 or TLSv1.3 (RFC 5425 mandates TLS 1.2+ for syslog transport). Insecure: SSLv3/TLSv1.0/TLSv1.1 — exposed to downgrade and known protocol weaknesses. Shared workspace vocabulary attribute (aligned to the gateway/dataFlow min_tls_version naming); the granular protocol-version enum is retained because the cleartext/weak-TLS condition selects on the individual legacy versions."
-      },
-      "server_certificate_validated": {
-        "type": "boolean",
-        "title": "Server Certificate Validated",
-        "description": "The ingest endpoint presents and the peer validates an operator-supplied certificate rather than accepting bundled demo/default certificates. Secure (true): non-default serverCert in use, peer validates it (Splunk replaced SplunkServerDefaultCert; Wazuh ssl_verify_host=yes with ssl_agent_ca). Insecure (false): default/demo cert still in place or no certificate validation, enabling on-path masquerade despite a TLS wrapper. Shared workspace vocabulary attribute."
-      },
       "mfa_available": {
         "type": "boolean",
         "title": "MFA Available",
@@ -181,11 +152,6 @@
         "type": "boolean",
         "title": "Clocks Synced To Trusted Time Source",
         "description": "Whether the SIEM and all log sources synchronize time against a trusted source (NTP, consistent UTC) so correlated events share a coherent timeline (CIS Control 8.4). Interpreted boolean — secure value is true; the exposure fires when false (clock skew breaks correlation and enables timestomping, T1070.006, to hide where events fall)."
-      },
-      "encrypted_at_rest": {
-        "type": "boolean",
-        "title": "Encrypted At Rest",
-        "description": "Whether the index store volumes / object store are encrypted at rest (AES-256 or cloud-managed KMS keys) so disk/snapshot theft does not disclose the indexed credentials, PII, and sensitive payloads (NIST SP 800-92; OWASP Cryptographic Storage). Interpreted boolean — secure value is true; the exposure fires when false (indexes on unencrypted volumes)."
       }
     },
     "required": [
@@ -199,10 +165,6 @@
       "alert_delivery_path_monitored",
       "authenticated_log_forwarders_required",
       "log_injection_input_sanitized",
-      "tls_only_transport",
-      "weak_tls_versions_enabled",
-      "min_tls_version",
-      "server_certificate_validated",
       "mfa_available",
       "least_privilege_access_enforced",
       "shared_admin_accounts",
@@ -219,8 +181,7 @@
       "secrets_masked_in_logs",
       "pii_excluded_from_logs",
       "log_retention_days",
-      "clocks_synced_to_trusted_time_source",
-      "encrypted_at_rest"
+      "clocks_synced_to_trusted_time_source"
     ]
   },
   "uiSchema": {
@@ -259,47 +220,6 @@
               {
                 "type": "Control",
                 "scope": "#/properties/shared_admin_accounts"
-              }
-            ]
-          }
-        ]
-      },
-      {
-        "type": "Category",
-        "label": "Encryption & Data Protection",
-        "elements": [
-          {
-            "type": "HorizontalLayout",
-            "elements": [
-              {
-                "type": "Control",
-                "scope": "#/properties/tls_only_transport"
-              },
-              {
-                "type": "Control",
-                "scope": "#/properties/weak_tls_versions_enabled"
-              }
-            ]
-          },
-          {
-            "type": "HorizontalLayout",
-            "elements": [
-              {
-                "type": "Control",
-                "scope": "#/properties/encrypted_at_rest"
-              },
-              {
-                "type": "Control",
-                "scope": "#/properties/min_tls_version"
-              }
-            ]
-          },
-          {
-            "type": "HorizontalLayout",
-            "elements": [
-              {
-                "type": "Control",
-                "scope": "#/properties/server_certificate_validated"
               }
             ]
           }

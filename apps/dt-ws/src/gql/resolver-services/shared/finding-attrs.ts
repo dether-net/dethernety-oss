@@ -1,4 +1,4 @@
-import { Countermeasure, Exposure } from '@dethernety/dt-module';
+import { Countermeasure, Exposure, isQuestionKey } from '@dethernety/dt-module';
 
 /**
  * Positive allowlist of attribute keys forwarded to the scoped Cypher upsert
@@ -37,6 +37,8 @@ export const EXPOSURE_ATTR_KEYS = [
   'detectionTechniques',
   'tags',
   'authoredBy',
+  // The key of the question whose answer caused the finding; checked for shape when the definition is mapped.
+  'questionKey',
 ] as const;
 
 export const COUNTERMEASURE_ATTR_KEYS = [
@@ -55,7 +57,9 @@ export const COUNTERMEASURE_ATTR_KEYS = [
  * Apply the positive allowlist to a module-supplied exposure object,
  * returning only the keys safe to forward into `$attributes`. Skips
  * `undefined` values so they don't overwrite stored properties via
- * `SET e += $attributes`.
+ * `SET e += $attributes`. The one exception is `questionKey`: it names
+ * what caused the finding now, so a finding whose rule names none, or one
+ * of another shape, has a stored key cleared (null).
  */
 export function sanitiseExposureAttrs(
   exposure: Exposure,
@@ -63,7 +67,8 @@ export function sanitiseExposureAttrs(
   const out: Record<string, unknown> = {};
   for (const k of EXPOSURE_ATTR_KEYS) {
     const v = (exposure as any)[k];
-    if (v !== undefined) out[k] = v;
+    if (k === 'questionKey') out[k] = isQuestionKey(v) ? v : null;
+    else if (v !== undefined) out[k] = v;
   }
   return out;
 }

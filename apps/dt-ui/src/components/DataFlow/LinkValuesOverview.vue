@@ -7,15 +7,18 @@
   import type { LinkAttributeContribution } from '@dethernety/dt-core/link-fields'
   import { codePoints, linkValueAbsent, linkValueIncomplete, normalizeLinkText } from '@dethernety/dt-core/link-fields'
   import {
-    bulkReasonField, editsEqual, linkTextCode, NOT_RECORDED, planBulkEdit, sameLinkValue,
+    bulkFollowUps, bulkReasonField, clearedAnswers, editsEqual, linkTextCode, NOT_RECORDED, planBulkEdit, sameLinkValue,
   } from '@/utils/linkEdits'
   import { useFlowStore } from '@/stores/flowStore'
   import {
-    holderTypeOf, linkReadText, pairKey, shortLabelOf, useLinkValuesStore, type ItemEdits, type LinkColumn, type Scalar,
+    holderTypeOf, linkReadText, pairKey, titleOf, useLinkValuesStore, type ItemEdits, type LinkColumn,
+    type Scalar,
   } from '@/stores/linkValuesStore'
   import type { useLinkEdits } from '@/composables/useLinkEdits'
   import type { useItemFieldEdits } from '@/composables/useItemFieldEdits'
   import { choicesOf, fieldText, fieldTitle } from '@/utils/itemFields'
+  import { fieldChoices } from '@/utils/linkLabels'
+  import { FOCUSABLE_FIELD } from '@/utils/focusable'
   import type { HoldingsView } from '@/utils/editorLink'
   import { nodeTypes } from '@/utils/dataFlowUtils'
   import LinkValueCell from '@/components/DataFlow/SettingsTabs/LinkValueCell.vue'
@@ -47,6 +50,8 @@
     retry: [],
     'open-holder': [target: { holderId: string, itemId?: string, view: HoldingsView }],
     'edit-item': [itemId: string],
+    /** The name of a flow that carries the pane's item, with the view as it is, as for a holder's name. */
+    'open-flow': [target: { flowId: string, view: HoldingsView }],
   }>()
 
   /** Above this many links, groups start collapsed. */
@@ -122,8 +127,9 @@
       a.holderId.localeCompare(b.holderId) ||
       (itemOrder.value.get(a.itemId) ?? 0) - (itemOrder.value.get(b.itemId) ?? 0)))
 
-  /** What a cell shows: the link as read, with its edits over it. */
-  const shownOf = (row: Row): Record<string, unknown> => ({ ...row.saved, ...edits.editsOf(row.holderId, row.itemId).values })
+  /** What a cell shows: the link as read, with its edits over it, and only the answers that count. */
+  const shownOf = (row: Row): Record<string, unknown> =>
+    store.counting({ ...row.saved, ...edits.editsOf(row.holderId, row.itemId).values })
 
   // The holdings not recorded, as gaps or as optional, read as the cells show them (the edits over the values), and
   // those whose edges disagree: by holder.
@@ -136,9 +142,9 @@
       const entry = byHolder.get(row.holderId) ?? { holder: row.holder, items: [] }
       entry.items.push(row.itemId)
       byHolder.set(row.holderId, entry)
-      if (Object.keys(store.linkValue(row.holderId, row.itemId)?.conflicts ?? {}).length > 0) disagreeing.add(row.key)
     }
     for (const { holder, items } of byHolder.values()) {
+      for (const itemId of store.conflictedItemIds(holder.id, items)) disagreeing.add(pairKey(holder.id, itemId))
       const pending = (itemId: string) => edits.editsOf(holder.id, itemId).values
       for (const itemId of store.gapItemIds(holder, items, pending)) gaps.add(pairKey(holder.id, itemId))
       for (const itemId of store.unrecordedItemIds(holder, items, pending)) unrecorded.add(pairKey(holder.id, itemId))
@@ -199,7 +205,9 @@
     return [
       { value: '', title: 'Any value' },
       ...Object.entries(labels).map(([value, title]) => ({ value, title })),
-      ...incompleteEntries(column.contribution, column.key).map(({ entry, index }) => ({
+      // One value that is always incomplete filters the same rows as the value itself, listed above.
+      ...incompleteEntries(column.contribution, column.key).filter(({ entry }) =>
+        entry.missing !== undefined || entry.equals.length !== 1 || !(entry.equals[0] in labels)).map(({ entry, index }) => ({
         value: `incomplete:${index}`,
         title: `${entry.equals.map(v => labels[v] ?? v).join(' or ')}: ${entry.note}`,
       })),
@@ -357,23 +365,20 @@
   const holderHintId = `${uid}-holder-hint`
   const paneHolderHintId = `${uid}-pane-holder-hint`
   const itemHintId = `${uid}-item-hint`
-  const openHolder = (holderId: string, itemId?: string) => emit('open-holder', {
+  const viewOn = (holderId: string, itemId?: string): HoldingsView => ({
+    search: search.value,
+    notRecorded: onlyNotRecorded.value,
+    notRecordedOptional: onlyOptional.value,
+    disagree: onlyDisagree.value,
+    types: [...types.value],
+    values: { ...valueFilters.value },
+    group: groupBy.value,
+    sensitivity: sensitivity.value,
+    credentials: onlyCredentials.value,
     holderId,
     itemId,
-    view: {
-      search: search.value,
-      notRecorded: onlyNotRecorded.value,
-      notRecordedOptional: onlyOptional.value,
-      disagree: onlyDisagree.value,
-      types: [...types.value],
-      values: { ...valueFilters.value },
-      group: groupBy.value,
-      sensitivity: sensitivity.value,
-      credentials: onlyCredentials.value,
-      holderId,
-      itemId,
-    },
   })
+  const openHolder = (holderId: string, itemId?: string) => emit('open-holder', { holderId, itemId, view: viewOn(holderId, itemId) })
 
   interface Group { key: string, name: string, icon: string | null, detail: string, count: string, rows: Row[] }
   const groups = computed((): Group[] => {
@@ -433,7 +438,7 @@
     await nextTick()
     const pane = root.value?.querySelector<HTMLElement>('.mlv-pane')
     const field = pane?.querySelector(`[data-field-key="${CSS.escape(key)}"]`)
-    const target = field?.querySelector<HTMLElement>('input, select, textarea') ?? pane?.querySelector<HTMLElement>('.mlv-pane-close')
+    const target = field?.querySelector<HTMLElement>(FOCUSABLE_FIELD) ?? pane?.querySelector<HTMLElement>('.mlv-pane-close')
     target?.focus()
   }
   const closePane = async () => {
@@ -458,7 +463,10 @@
     await nextTick()
     cellOf(link.holderId, link.itemId)?.focus()
   }
-  const showZone = computed(() => groupBy.value === 'item' && paneLink.value === null)
+  // Whether the pane shows: its link, and that link still listed. A holding that leaves the list (an Undo of a Link)
+  // takes the pane with it, and the columns the pane narrowed or dropped come back.
+  const paneShown = computed(() => paneLink.value !== null && paneHolder.value !== null)
+  const showZone = computed(() => groupBy.value === 'item' && !paneShown.value)
   /** Every column of the table: the tick (with a module), the name, the zone, the classification, the fields, a filler. */
   const span = computed(() => (recordsValues.value ? 1 : 0) + 1 + (showZone.value ? 1 : 0) +
     (groupBy.value === 'holder' ? 1 : 0) + columns.value.length + 1)
@@ -733,6 +741,20 @@
     }
     ticks.value = next
   }
+  /**
+   * A row ticked by its own box: the bar for ticked holdings takes its height from the list, so the row after it is
+   * brought back into view, for the next tick; the row itself when it is the last.
+   */
+  const tickRow = async (row: Row, on: boolean) => {
+    setTicks([row], on)
+    if (!on) return
+    await nextTick()
+    // In the table's order, so the row after a group's last is the next group's first.
+    const all = [...(root.value?.querySelectorAll<HTMLElement>('tr.mlv-row') ?? [])]
+    const at = all.findIndex(tr => tr.dataset.holder === row.holderId && tr.dataset.item === row.itemId)
+    if (at === -1) return
+    ;(all[at + 1] ?? all[at]).scrollIntoView({ block: 'nearest' })
+  }
   const tickLabel = (row: Row) => {
     const marks = marksOf(row).map(mark => mark.text)
     return `Tick ${row.itemName} at ${row.holderName}${marks.length > 0 ? `: ${marks.join(', ')}` : ''}`
@@ -754,7 +776,8 @@
     return `${tickedRows.value.length} ticked${parts.length > 0 ? ` (${parts.join(', ')})` : ''}`
   })
 
-  // The bar: a field, a value, and for a value that shows a text field with templates, an optional reason.
+  // The bar: a field, a value, for a value that asks follow-ups a value for each, or none to leave it as it is, and for
+  // a value that shows a text field with templates, an optional reason.
   const contributionList = computed(() => store.contributions.map(({ contribution }) => contribution))
   const bulkField = ref('')
   const bulkValue = ref('')
@@ -765,23 +788,35 @@
   watch(columns, list => {
     if (!list.some(column => column.key === bulkField.value)) bulkField.value = list[0]?.key ?? ''
   }, { immediate: true })
-  watch(bulkField, () => {
+  const bulkFollowUp = ref<Record<string, string>>({})
+  const clearBulk = () => {
     bulkValue.value = ''
     bulkReason.value = ''
-  })
+    bulkFollowUp.value = {}
+  }
+  watch(bulkField, clearBulk)
   const bulkOptions = computed(() => {
     const column = bulkColumn.value
     if (!column) return []
-    // Each value by its short label, with its full title under it where the two differ.
-    const schema = column.contribution.properties?.[column.key] as { oneOf?: { const: string, title?: string }[] } | undefined
-    const values: { value: string, title: string, subtitle?: string }[] = schema?.oneOf?.map(option => {
-      const short = shortLabelOf(column.contribution, column.key, option.const)
-      const full = option.title ?? option.const
-      return { value: option.const, title: short, subtitle: short === full ? undefined : full }
-    }) ?? Object.entries(column.contribution.shortLabels?.[column.key] ?? {}).map(([value, title]) => ({ value, title }))
-    return [{ value: '', title: 'Choose a value' }, { value: NOT_RECORDED, title: 'Not recorded (clear the value)' }, ...values]
+    return [
+      { value: '', title: 'Choose a value' }, { value: NOT_RECORDED, title: 'Not recorded (clear the value)' },
+      ...fieldChoices(column.contribution, column.key),
+    ]
   })
   const chosen = computed((): string | null => (bulkValue.value === NOT_RECORDED ? null : bulkValue.value))
+  /** The questions the chosen value asks, each with its values; one left as it is keeps what each holding has. */
+  const followUpFields = computed(() => {
+    const column = bulkColumn.value
+    if (!column) return []
+    return bulkFollowUps(column.contribution, column.key, chosen.value).map(key => ({
+      key,
+      title: titleOf(column.contribution, key),
+      items: [{ value: '', title: 'Leave as it is' }, ...fieldChoices(column.contribution, key)],
+    }))
+  })
+  const setFollowUp = (key: string, value: unknown) => {
+    bulkFollowUp.value = { ...bulkFollowUp.value, [key]: typeof value === 'string' ? value : '' }
+  }
   const reasonSpec = computed(() => (bulkColumn.value
     ? bulkReasonField(bulkColumn.value.contribution, bulkColumn.value.key, chosen.value)
     : null))
@@ -808,8 +843,9 @@
         column,
         chosen: chosen.value,
         reason: typedReason.value,
+        followUps: bulkFollowUp.value,
       })
-      return { row, current, next, conflicts, before: shownOf(row), after: { ...row.saved, ...next.values } as Record<string, unknown> }
+      return { row, current, next, conflicts, before: shownOf(row), after: store.counting({ ...row.saved, ...next.values }) }
     })
   })
   type Plan = (typeof plans.value)[number]
@@ -829,9 +865,17 @@
   const clearedLine = computed(() => {
     const column = bulkColumn.value
     if (!column) return ''
-    const r = counted(({ next, before }) => Object.entries(next.values)
-      .some(([key, value]) => key !== column.key && value === null && !linkValueAbsent(before[key])))
-    return r > 0 ? `${r} ${r === 1 ? 'reason will' : 'reasons will'} be cleared` : ''
+    const cleared = ({ row, current, next, conflicts }: Plan) =>
+      clearedAnswers(contributionList.value, { values: row.saved, conflicts }, current, next).filter(key => key !== column.key)
+    // A reason and its code are said as a reason; any other field the value hides is named by its title.
+    const reasonKeys = new Set(contributionList.value.flatMap(contribution =>
+      Object.entries(contribution.suggestions ?? {}).flatMap(([key, suggestion]) => [key, suggestion.codeKey])))
+    const r = counted(plan => cleared(plan).some(key => reasonKeys.has(key)))
+    const others = [...new Set(plans.value.flatMap(plan => cleared(plan).filter(key => !reasonKeys.has(key))))]
+    return [
+      r > 0 ? `${r} ${r === 1 ? 'reason will' : 'reasons will'} be cleared` : '',
+      ...others.map(key => `${titleOf(column.contribution, key)} will be cleared on ${plural(counted(plan => cleared(plan).includes(key)), 'holding')}`),
+    ].filter(Boolean).join('; ')
   })
   const reasonsLine = computed(() => {
     const spec = reasonSpec.value
@@ -841,35 +885,58 @@
     const r = counted(({ current, next, before, after, conflicts }) =>
       (!linkValueAbsent(before[spec.key]) &&
         (!sameLinkValue(before[spec.key], after[spec.key]) || before[spec.codeKey] !== after[spec.codeKey])) ||
-      ((!!conflicts[spec.key]?.recorded.some(text => !sameLinkValue(text, reason)) ||
-        !!conflicts[spec.codeKey]?.recorded.some(value => value !== code)) && !editsEqual(current, next)))
+      ((!linkValueAbsent(before[spec.key]) || !linkValueAbsent(before[spec.codeKey])) &&
+        (!!conflicts[spec.key]?.recorded.some(text => !sameLinkValue(text, reason)) ||
+          !!conflicts[spec.codeKey]?.recorded.some(value => value !== code)) && !editsEqual(current, next)))
     return r > 0 ? `${r} ${r === 1 ? 'reason will' : 'reasons will'} be replaced` : ''
   })
+  const followUpsLine = computed(() => followUpFields.value
+    .filter(({ key }) => bulkFollowUp.value[key])
+    .map(({ key, title }) => {
+      const n = counted(({ current, next, before, after, conflicts }) => !linkValueAbsent(before[key]) &&
+        (!sameLinkValue(before[key], after[key]) ||
+          (!!conflicts[key]?.recorded.some(value => !sameLinkValue(value, after[key])) && !editsEqual(current, next))))
+      return n > 0 ? `${title} will be replaced on ${plural(n, 'holding')}` : ''
+    })
+    .filter(Boolean).join('; '))
   const incompleteLine = computed(() => {
     const column = bulkColumn.value
-    if (!column || typedReason.value !== null || bulkValue.value === '') return ''
-    const rule = chosen.value === null
-      ? undefined
-      : column.contribution.incompleteWhen?.find(entry => entry.key === column.key && entry.equals.includes(chosen.value!))
-    // The Set heals a disagreeing chosen value on every edge, so the after values decide that; a reason missing on
-    // some edges is not in them.
-    const n = counted(({ after, conflicts }) =>
-      linkValueIncomplete(after, column.contribution).some(entry => entry.key === column.key) ||
-      (!!rule && !!conflicts[rule.missing]?.missingOnSome))
-    return n > 0 ? `Without a reason, ${n} ${n === 1 ? 'stays' : 'stay'} incomplete` : ''
+    if (!column || bulkValue.value === '') return ''
+    const own = new Set([column.key, ...followUpFields.value.map(({ key }) => key)])
+    const reasonKey = reasonSpec.value?.key
+    const rules = (column.contribution.incompleteWhen ?? []).filter(entry => own.has(entry.key))
+    // The Set heals a disagreeing chosen value on every edge, so the after values decide that; a reason missing on some
+    // edges is not in them.
+    const meets = ({ after, conflicts }: Plan, rule: (typeof rules)[number]): boolean =>
+      linkValueIncomplete(after, { ...column.contribution, incompleteWhen: [rule] }).length > 0 ||
+      (rule.missing !== undefined && rule.missing === reasonKey && typedReason.value === null &&
+        rule.key === column.key && rule.equals.includes(chosen.value ?? '') && !!conflicts[rule.missing]?.missingOnSome)
+    const met = rules.filter(rule => plans.value.some(plan => meets(plan, rule)))
+    const n = counted(plan => met.some(rule => meets(plan, rule)))
+    if (n === 0) return ''
+    // Only a missing reason is one the bar's own reason field can fill; any other gap is said in the rules' own notes.
+    if (met.every(rule => rule.missing !== undefined && rule.missing === reasonKey)) {
+      return `Without a reason, ${n} ${n === 1 ? 'stays' : 'stay'} incomplete`
+    }
+    return `${n} will be incomplete: ${met.map(rule => rule.note).join(' ')}`
   })
   const keptLine = computed(() => {
-    const column = bulkColumn.value
     const spec = reasonSpec.value
-    if (!column || !spec || typedReason.value !== null) return ''
-    const c = counted(({ current, next, after }) => !editsEqual(current, next) && !linkValueAbsent(after[spec.key]))
-    return c > 0 ? `${c} ${c === 1 ? 'keeps its' : 'keep their'} recorded reason` : ''
+    const left = [
+      ...(spec && typedReason.value === null ? [{ key: spec.key, title: 'reason' }] : []),
+      ...followUpFields.value.filter(({ key }) => !bulkFollowUp.value[key]),
+    ]
+    return left.map(({ key, title }) => {
+      const c = counted(({ current, next, after }) => !editsEqual(current, next) && !linkValueAbsent(after[key]))
+      return c > 0 ? `${c} ${c === 1 ? 'keeps its' : 'keep their'} recorded ${title}` : ''
+    }).filter(Boolean).join('; ')
   })
   const canSet = computed(() => bulkValue.value !== '' && tickedRows.value.length > 0 && !reasonOver.value &&
     !edits.saving.value && ready.value)
   const lines = computed(() => [
     { id: `${uid}-replace`, kind: 'replace', text: replaceLine.value },
     { id: `${uid}-cleared`, kind: 'cleared', text: clearedLine.value },
+    { id: `${uid}-followups`, kind: 'followups', text: followUpsLine.value },
     { id: `${uid}-reasons`, kind: 'reasons', text: reasonsLine.value },
     { id: `${uid}-kept`, kind: 'kept', text: keptLine.value },
     { id: `${uid}-incomplete`, kind: 'incomplete', text: incompleteLine.value },
@@ -918,20 +985,32 @@
     if (!column || !canSet.value) return
     const taken = { edits: edits.snapshot(), ticks: new Set(ticks.value) }
     let changed = 0
+    // The fields the Set writes a value to, in the form's order: a follow-up alone, when the column already held the value.
+    // From what it writes, not from what is shown: a stored answer a new value shows again was not set. A reason's code
+    // key goes with its text.
+    const codeKeys = new Set(Object.values(column.contribution.suggestions ?? {}).map(suggestion => suggestion.codeKey))
+    const given = new Set<string>()
     for (const { row, current, next } of plans.value) {
       if (editsEqual(current, next)) continue
       edits.setEdits(row.holderId, row.itemId, next)
       changed++
+      for (const [key, value] of Object.entries(next.values)) {
+        if (codeKeys.has(key) || linkValueAbsent(value)) continue
+        if (!sameLinkValue(value, current.values[key]) && !sameLinkValue(value, row.saved[key])) given.add(key)
+      }
     }
+    const titles = Object.keys(column.contribution.properties ?? {}).filter(key => given.has(key)).map(key => titleOf(column.contribution, key))
+    const fields = titles.length === 0
+      ? column.title
+      : titles.length === 1 ? titles[0] : `${titles.slice(0, -1).join(', ')} and ${titles.at(-1)}`
     ticks.value = new Set()
-    bulkValue.value = ''
-    bulkReason.value = ''
+    clearBulk()
     await nextTick()
     if (changed > 0) {
       // One undo at a time: a Set's takes the place of a Link's, which its edits ended (the edits watcher).
       undoSnapshot.value = taken
-      notice.value = `${column.title} set on ${plural(changed, 'holding')}, not saved`
-      undoLabel.value = `Undo setting ${column.title} on ${plural(changed, 'holding')}`
+      notice.value = `${fields} set on ${plural(changed, 'holding')}, not saved`
+      undoLabel.value = `Undo setting ${fields} on ${plural(changed, 'holding')}`
       await focusStatus()
     } else {
       // An earlier Set's Undo would sit beside a line about this one: it goes.
@@ -1273,7 +1352,7 @@
       </div>
 
       <template v-else-if="view === 'linked'">
-        <div :class="['mlv-body', { 'mlv-body--pane': paneLink }]">
+        <div :class="['mlv-body', { 'mlv-body--pane': paneShown }]">
           <div class="mlv-scroll">
             <div v-if="listed.length === 0" class="mlv-no-match">
               <span>No holdings match these filters</span>
@@ -1446,7 +1525,7 @@
                         :checked="ticked(row)"
                         class="mlv-tick"
                         type="checkbox"
-                        @change="setTicks([row], ($event.target as HTMLInputElement).checked)"
+                        @change="tickRow(row, ($event.target as HTMLInputElement).checked)"
                       >
                     </td>
                     <!-- The row's name, its marks said with it; a disagreeing value and a refused save also show by it. -->
@@ -1536,6 +1615,7 @@
               :saving="edits.saving.value"
               @discard-item="onPaneDiscard"
               @edit-item="onPaneEditItem"
+              @open-flow="emit('open-flow', { flowId: $event, view: viewOn(paneLink.holderId, paneLink.itemId) })"
               @update:edits="onPaneEdits"
             >
               <template #actions>
@@ -1576,6 +1656,21 @@
               label="Value"
               :list-props="{ lines: false }"
               variant="outlined"
+            />
+            <v-select
+              v-for="followUp in followUpFields"
+              :key="followUp.key"
+              class="mlv-value mlv-bulk-followup"
+              :data-key="followUp.key"
+              density="compact"
+              hide-details
+              item-props
+              :items="followUp.items"
+              :label="followUp.title"
+              :list-props="{ lines: false }"
+              :model-value="bulkFollowUp[followUp.key] ?? ''"
+              variant="outlined"
+              @update:model-value="setFollowUp(followUp.key, $event)"
             />
             <template v-if="reasonSpec">
               <input
@@ -1959,6 +2054,19 @@
   }
   .mlv-table col.mlv-col-field {
     width: 170px;
+  }
+  /* Its own width, as the others have: otherwise it takes what they leave, which a pane open beside the table cuts to a
+     few letters. The table is then wider than its box, and the box scrolls sideways. */
+  .mlv-table col.mlv-col-class {
+    width: 190px;
+  }
+  /* With a holding open beside it, the list keeps about 600px: a narrower name leaves one field column in sight. */
+  .mlv-body--pane .mlv-table col.mlv-col-name {
+    width: 200px;
+  }
+  .mlv-class {
+    overflow-wrap: normal;
+    word-break: normal;
   }
   .mlv-table .mlv-fill {
     padding: 0;

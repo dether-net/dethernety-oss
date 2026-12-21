@@ -2,9 +2,9 @@
   // The link values of one data item on one holder: a form per loaded module, beside its guide. It reads the shown
   // values from the store and never edits anything itself: each change goes to its owner as the item's next edits, and
   // the owner saves. An edited key overrides the shown value; a healed key is sent even when it equals it.
-  import { computed, nextTick, ref, useId } from 'vue'
+  import { computed, nextTick, ref, useId, watch } from 'vue'
   import type { CanvasNode as Node } from '@/utils/canvasModel'
-  import { codePoints, linkValueAbsent, linkValueIncomplete, normalizeLinkText } from '@dethernety/dt-core/link-fields'
+  import { codePoints, hiddenLinkKeys, linkValueAbsent, linkValueIncomplete, normalizeLinkText } from '@dethernety/dt-core/link-fields'
   import type { LinkAttributeContribution } from '@dethernety/dt-core/link-fields'
   import { useFlowStore } from '@/stores/flowStore'
   import {
@@ -12,40 +12,35 @@
     type ItemEdits, type Refusal, type Scalar,
   } from '@/stores/linkValuesStore'
   import {
-    commitLinkEdits, linkTextCode, NOT_RECORDED, sameLinkValue, setLinkKey, visibleIn, withdrawLinkEdits,
+    commitLinkEdits, linkTextCode, NOT_RECORDED, sameLinkValue, setLinkKey, withdrawLinkEdits,
   } from '@/utils/linkEdits'
   import { formatDateTime } from '@/utils/formatDateTime'
   import { fieldText, fieldTitle } from '@/utils/itemFields'
   import { useDate } from 'vuetify'
   import { nodeTypes } from '@/utils/dataFlowUtils'
+  import { classGuideNameOf, factGuideLayers, type GuideEntry, type GuideLayer } from '@/utils/guide'
+  import FactGuide from './FactGuide.vue'
+  import ItemFlows from './ItemFlows.vue'
 
   interface Suggestion { codeKey: string, otherCode: string, items: { text: string, code: string }[] }
-  interface GuideEntry {
-    option_name: string
-    option_description?: string
-    security_impact?: string
-    how_to_obtain?: GuideStep[]
-  }
-  interface GuideStep { type?: string, instruction?: string, command?: string, file_path?: string, navigation?: string, expected_output?: string }
   interface GuideView {
     key: string
     title?: string
-    intro?: string
-    impact?: string
     /** The chosen value: its short label, and its full title where that says more. */
     current: { short: string, full: string | null } | null
-    /** The how-to steps, grouped by their kind, in the order the kinds first come. */
-    steps: { type: string, items: GuideStep[] }[]
+    /** The module's text, then what the holder's class and the item's data class add. */
+    layers: GuideLayer[]
   }
   interface Choice { label: string, fullLabel: string, apply: () => void }
   interface ConflictView { line: string, healed: boolean, choices: Choice[], undo: () => void }
   interface RefusalLine { text: string, dropKeys?: string[] }
   interface HideNote { key: string, text: string }
+  type SelectItem = { title: string, subtitle?: string, value: unknown, class?: string }
   interface FieldView {
     key: string
     title: string
     kind: 'enum' | 'boolean' | 'number' | 'text'
-    items?: { title: string, subtitle?: string, value: unknown, class?: string }[]
+    items?: SelectItem[]
     /** The chosen value's full title, where the field shows its short label and the two differ. */
     full: string | null
     maxLength?: number
@@ -75,10 +70,12 @@
   }
   const props = withDefaults(defineProps<Props>(), { saving: false })
   // edit-item: Edit on the item, where its own fields are edited; the owner decides where that is.
+  // open-flow: the name of a flow that carries the item; the owner asks about unsaved edits, then opens the flow.
   const emit = defineEmits<{
     'update:edits': [edits: ItemEdits]
     'discard-item': []
     'edit-item': [itemId: string]
+    'open-flow': [flowId: string]
   }>()
 
   const flowStore = useFlowStore()
@@ -102,7 +99,7 @@
   // The item and the holder, for the header and the refusals' words.
   const item = computed(() =>
     flowStore.dataItems.find((entry: { id: string }) => entry.id === props.itemId) as
-      { name?: string, description?: string, dataClass?: { name?: string } | null } | undefined)
+      { name?: string, description?: string, dataClass?: { id?: string, name?: string } | null } | undefined)
   const itemName = computed(() => item.value?.name || props.itemId)
   // The item's own fields, which a module asks the holding views to show: read-only here, since they are per item, not
   // per holding. Edited on the item.
@@ -122,8 +119,10 @@
   // The shown link, and the values as they stand with the edits over them.
   const link = computed(() => store.linkValue(props.holder.id, props.itemId))
   const shown = computed((): Record<string, unknown> => link.value?.values ?? {})
+  /** The answers the link holds as read: one stored for a question no edge of it asks is none. */
+  const counted = computed(() => store.answersOf(props.holder.id, props.itemId))
   const values = computed(() => props.edits.values)
-  const current = computed((): Record<string, unknown> => ({ ...shown.value, ...values.value }))
+  const current = computed((): Record<string, unknown> => store.counting({ ...shown.value, ...values.value }))
 
   const same = sameLinkValue
 
@@ -140,6 +139,7 @@
     emit('update:edits', commitLinkEdits({
       contributions: store.contributions.map(({ contribution }) => contribution),
       shown: shown.value,
+      conflicts: link.value?.conflicts,
       edits: props.edits,
       values: nextValues,
       heals: nextHeals,
@@ -162,7 +162,7 @@
         nextHeals.add(key)
         continue
       }
-      setLinkKey(nextValues, nextHeals, key, value, shown.value[key], false)
+      setLinkKey(nextValues, nextHeals, key, value, counted.value[key], false)
     }
     commit(nextValues, nextHeals, props.edits.refusals, Object.keys(changes))
   }
@@ -173,6 +173,7 @@
     emit('update:edits', withdrawLinkEdits({
       contributions: store.contributions.map(({ contribution }) => contribution),
       shown: shown.value,
+      conflicts: link.value?.conflicts,
       edits: props.edits,
     }, keys))
   }
@@ -227,6 +228,7 @@
       case 'TOO_MANY': return 'Too many changes for one save. Save again; if it repeats, save fewer items at a time.'
       case 'INVALID_INPUT': return 'The save was malformed. Reload the page and try again.'
       case 'DUPLICATE_PAIR': return 'This item was sent twice in one save. Save again.'
+      case 'INCONSISTENT_VALUE': return "Doesn't fit the other answers on this holding; check them."
       default: return `Not saved. Reason code: ${code}`
     }
   }
@@ -282,7 +284,7 @@
 
     // Under a change, that it is not saved; under a value, when it was recorded; under an empty field, nothing, since
     // the field already says Not recorded.
-    const changed = has(values.value, key)
+    const changed = has(values.value, key) && !(linkValueAbsent(values.value[key]) && linkValueAbsent(counted.value[key]))
     const at = link.value?.recordedAt?.[key]
     const recorded = changed
       ? { text: 'Changed, not saved', platform: false, changed: true }
@@ -298,17 +300,22 @@
     const incomplete = linkValueIncomplete(current.value, contribution)
     const notes = incomplete.filter(entry => entry.key === key).map(entry => entry.note)
     // A column with nothing recorded, or the value an incomplete entry misses: where the "not recorded" opener lands.
+    // An entry with nothing to fill lands on its own field.
     const unrecorded = ((contribution.columns ?? []).includes(key) && linkValueAbsent(value)) ||
-      incomplete.some(entry => entry.missing === key)
+      incomplete.some(entry => (entry.missing ?? entry.key) === key)
 
     const counter = kind === 'text' && schema.maxLength
       ? { text: `${codePoints(textValue)} / ${schema.maxLength}`, over: codePoints(textValue) > schema.maxLength }
       : null
 
     const conflict = conflictOf(contribution, key, suggestion)
+    // A hidden value that was recorded is cleared by the save; one only typed was never there to clear.
     const hideNotes = Object.entries(props.edits.hidden)
       .filter(([, entry]) => entry.control.key === key)
-      .map(([hiddenKey]) => ({ key: hiddenKey, text: `${titleOf(contribution, hiddenKey)} will be cleared when you save` }))
+      .map(([hiddenKey, entry]) => {
+        const recorded = Object.keys(entry.keys).some(k => !linkValueAbsent(counted.value[k]))
+        return { key: hiddenKey, text: `${titleOf(contribution, hiddenKey)} will ${recorded ? 'be cleared when you save' : 'not be saved'}` }
+      })
 
     const describedBy = [
       full ? ids.full : null,
@@ -318,12 +325,12 @@
       changed ? ids.recorded : null,
       ...notes.map((_, i) => ids.note(i)),
       counter ? ids.counter : null,
-    ].filter(Boolean).join(' ')
-
+    ].filter(Boolean).join(' ') || undefined
     return {
-      key, title, kind, items, full, maxLength: schema.maxLength, suggestion: kind === 'text' ? suggestion : undefined,
-      selectValue, textValue, refusals: fieldRefusals, conflict, recorded, codeLine, notes, unrecorded, counter,
-      hideNotes, ids, describedBy: describedBy || undefined,
+      key, title, kind, items, full, maxLength: schema.maxLength,
+      suggestion: kind === 'text' ? suggestion : undefined,
+      selectValue, textValue, refusals: fieldRefusals, conflict, recorded, codeLine,
+      notes, unrecorded, counter, hideNotes, ids, describedBy,
     }
   }
 
@@ -332,6 +339,7 @@
     const conflicts = link.value?.conflicts ?? {}
     const codeKey = suggestion?.codeKey
     const keys = codeKey ? [key, codeKey] : [key]
+    if (!keys.some(k => has(counted.value, k))) return null
     const own = conflicts[key]
     const codeOnly = !own && codeKey !== undefined ? conflicts[codeKey] : undefined
     if (!own && !codeOnly) return null
@@ -360,54 +368,48 @@
   const sections = computed(() => store.contributions.map(({ prefix, contribution }) => {
     const optional = holderType.value !== null && !contribution.gapHolderTypes.includes(holderType.value)
     const codeKeys = new Set(Object.values(contribution.suggestions ?? {}).map(s => s.codeKey))
+    const hidden = hiddenLinkKeys(current.value, contribution)
     const fields = Object.entries(contribution.properties ?? {})
-      .filter(([key]) => !codeKeys.has(key) && visibleIn(current.value, contribution, key))
+      .filter(([key]) => !codeKeys.has(key) && !hidden.has(key))
       .map(([key, raw]) => viewOf(contribution, key, raw))
-    // The guide: the entries of the fields shown, in the form's order.
-    const order = fields.map(field => field.key)
-    const guide = ((contribution.guide ?? []) as GuideEntry[])
-      .filter(entry => order.includes(entry.option_name))
-      .sort((a, b) => order.indexOf(a.option_name) - order.indexOf(b.option_name))
-      .map(entry => guideView(entry, fields.find(field => field.key === entry.option_name)!))
+    // The guide: the entries of the fields shown, in the form's order. The holder's class and the item's data class add
+    // theirs, each for the field's key; a class with no entry for it adds nothing.
+    const entries = (contribution.guide ?? []) as GuideEntry[]
+    const classes = [holderClassGuide.value, dataClassGuide.value]
+    const guide = fields
+      .map(field => guideView(field, factGuideLayers(
+        field.key, entries.find(entry => entry.option_name === field.key), classes, classGuideNameOf(field.key))))
+      .filter(view => view.layers.length > 0)
     return { prefix, label: contribution.label, fields, guide, hint: optional ? contribution.optionalHint : undefined }
-  }))
+  }).filter(section => section.fields.length > 0))
   // The hints of the modules where a missing value is only a hint here, once, above the sections.
   const hints = computed(() => sections.value
     .filter((section): section is typeof section & { hint: string } => !!section.hint)
     .map(section => ({ key: section.prefix, text: section.hint })))
 
-  const stepTypeWords = (type: string): string => {
-    const words = type.replaceAll('_', ' ').trim()
-    return words ? words.charAt(0).toUpperCase() + words.slice(1) : 'Steps'
-  }
-  const guideView = (entry: GuideEntry, field: FieldView): GuideView => {
-    const steps: GuideView['steps'] = []
-    for (const step of entry.how_to_obtain ?? []) {
-      const type = stepTypeWords(step.type ?? '')
-      const group = steps.find(g => g.type === type)
-      if (group) group.items.push(step)
-      else steps.push({ type, items: [step] })
-    }
+  const guideView = (field: FieldView, layers: GuideLayer[]): GuideView => {
     const chosen = field.kind === 'enum' && field.selectValue !== NOT_RECORDED
       ? field.items?.find(item => item.value === field.selectValue)
       : undefined
-    return {
-      key: entry.option_name,
-      title: field.title,
-      intro: entry.option_description,
-      impact: entry.security_impact,
-      current: chosen ? { short: chosen.title, full: chosen.subtitle ?? null } : null,
-      steps,
-    }
+    return { key: field.key, title: field.title, current: chosen ? { short: chosen.title, full: chosen.subtitle ?? null } : null, layers }
   }
 
+  // The classes whose guides add to the fields' own: each read once for the open model.
+  const dataClassId = computed(() => item.value?.dataClass?.id ?? null)
+  const holderClassGuide = computed(() => store.holderGuideOf(props.holder.id))
+  const dataClassGuide = computed(() => (dataClassId.value ? store.dataClassGuideOf(dataClassId.value) : undefined))
+  watch([() => props.holder.id, () => props.holder.data?.classId, dataClassId], ([holderId, , classId]) => {
+    void store.readHolderGuide(holderId)
+    if (classId) void store.readDataClassGuide(classId)
+  }, { immediate: true })
   const shownKeys = computed(() => new Set(sections.value.flatMap(section =>
     section.fields.flatMap(field => (field.suggestion ? [field.key, field.suggestion.codeKey] : [field.key])))))
   const topRefusals = computed(() =>
     [...refusals.value]
       .filter(r => !r.keys.some(key => shownKeys.value.has(key)))
       .sort((a, b) => a.index - b.index)
-      .map(refusalLine))
+      // An answer refused for a question that is not asked any more has no field to change it on.
+      .map(r => (r.code === 'INCONSISTENT_VALUE' ? { ...refusalLine(r), dropKeys: r.keys } : refusalLine(r))))
 
   // Values no loaded module declares.
   const undeclared = computed(() => store.undeclaredValues(props.holder.id, props.itemId))
@@ -417,6 +419,16 @@
     const rows = [...(root.value?.querySelectorAll<HTMLElement>('.lv-undeclared-row') ?? [])]
     const next = rows.slice(index + 1).map(row => row.querySelector<HTMLElement>('.lv-clear')).find(Boolean)
     ;(next ?? root.value?.querySelector<HTMLElement>('.lv-undeclared-heading'))?.focus()
+  }
+
+  // Beside the form, the guide follows the field that has focus: its entry comes into view. Only while the form is
+  // sticky beside it; stacked, the guide is under the form, and scrolling to it would take the field out of view.
+  const followInGuide = (event: FocusEvent) => {
+    const fieldEl = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-field-key]') : null
+    const form = fieldEl?.closest('.lv-form')
+    if (!fieldEl || !form || getComputedStyle(form).position !== 'sticky') return
+    const key = CSS.escape(fieldEl.dataset.fieldKey ?? '')
+    form.parentElement?.querySelector(`.lv-guide [data-guide-key="${key}"]`)?.scrollIntoView({ block: 'nearest' })
   }
 
   // Focus after an action takes away the control it was on.
@@ -456,6 +468,7 @@
         <v-btn
           v-if="refusal.dropKeys"
           class="lv-drop-change text-none"
+          color="secondary"
           :disabled="saving"
           size="small"
           variant="text"
@@ -479,7 +492,7 @@
     <section v-for="section in sections" :key="section.prefix" class="lv-section mb-4">
       <h3 class="lv-section-label">{{ section.label }}</h3>
       <div class="lv-section-body">
-        <div class="lv-form">
+        <div class="lv-form" @focusin="followInGuide">
           <div
             v-for="field in section.fields"
             :key="field.key"
@@ -576,11 +589,11 @@
               :key="note"
               class="lv-incomplete text-body-small text-warning"
             >{{ note }}</div>
-
             <div v-for="note in field.hideNotes" :key="note.key" class="lv-hide-note d-flex align-center ga-2 text-body-small text-warning">
               <span>{{ note.text }}</span>
               <v-btn
                 class="lv-hide-undo text-none"
+                color="secondary"
                 :disabled="saving"
                 size="small"
                 variant="text"
@@ -594,6 +607,7 @@
                 v-if="field.conflict.healed"
                 :aria-label="`${field.title}: undo making them all the same`"
                 class="lv-undo-heal text-none"
+                color="secondary"
                 :disabled="saving"
                 size="small"
                 variant="text"
@@ -605,6 +619,7 @@
                   :key="i"
                   :aria-label="`${field.title}: make them all ${choice.fullLabel}`"
                   class="lv-heal text-none mr-1"
+                  color="secondary"
                   :disabled="saving"
                   size="small"
                   variant="outlined"
@@ -621,6 +636,7 @@
                 <v-btn
                   v-if="refusal.dropKeys"
                   class="lv-drop-change text-none"
+                  color="secondary"
                   :disabled="saving"
                   size="small"
                   variant="text"
@@ -643,27 +659,13 @@
             <div v-if="entry.current" class="lv-guide-current">
               <strong>{{ entry.current.short }}.</strong>{{ entry.current.full ? ` ${entry.current.full}` : '' }}
             </div>
-            <p v-if="entry.intro" class="lv-guide-intro">{{ entry.intro }}</p>
-            <template v-if="entry.impact">
-              <h5 class="lv-guide-steps-type lv-guide-impact-heading">Security impact</h5>
-              <p class="lv-guide-impact">{{ entry.impact }}</p>
-            </template>
-            <div v-for="group in entry.steps" :key="group.type" class="lv-guide-steps">
-              <h5 class="lv-guide-steps-type">{{ group.type }}</h5>
-              <ul>
-                <li v-for="(step, i) in group.items" :key="i">
-                  <span v-if="step.instruction">{{ step.instruction }} </span>
-                  <span v-if="step.command" class="lv-code-text">{{ step.command }} </span>
-                  <span v-if="step.file_path" class="lv-code-text">{{ step.file_path }} </span>
-                  <span v-if="step.navigation">{{ step.navigation }} </span>
-                  <span v-if="step.expected_output">{{ step.expected_output }}</span>
-                </li>
-              </ul>
-            </div>
+            <FactGuide :layers="entry.layers" />
           </div>
         </aside>
       </div>
     </section>
+
+    <ItemFlows :key="itemId" :holder-id="holder.id" :item-id="itemId" @open-flow="emit('open-flow', $event)" />
 
     <section v-if="undeclared.length > 0" class="lv-undeclared mb-4">
       <h3 class="lv-undeclared-heading text-title-medium" tabindex="-1">From a module that is not loaded or no longer declared</h3>
@@ -673,6 +675,7 @@
         <v-btn
           v-else
           class="lv-clear text-none"
+          color="secondary"
           :disabled="saving"
           size="small"
           variant="text"
@@ -756,8 +759,8 @@
     font-size: 0.78125rem;
     line-height: 1.45;
   }
-  .lv-guide-heading,
-  .lv-guide-steps-type {
+  /* The guide's own headings are FactGuide's, in the same style. */
+  .lv-guide-heading {
     margin: 0 0 4px;
     font-size: 0.71875rem;
     font-weight: 500;
@@ -765,14 +768,10 @@
     text-transform: uppercase;
     color: rgb(var(--v-theme-tertiary, 233, 196, 106));
   }
-  .lv-guide-steps-type {
-    margin-top: 8px;
-  }
   /* The light theme's surface is blue-grey and it declares no tertiary: a gold there would not reach 4.5:1 at these
      sizes, so the headings take the theme's own on-surface colour. */
   .v-theme--light .lv-section-label,
-  .v-theme--light .lv-guide-heading,
-  .v-theme--light .lv-guide-steps-type {
+  .v-theme--light .lv-guide-heading {
     color: rgba(var(--v-theme-on-surface), var(--v-high-emphasis-opacity));
   }
   .lv-guide-entry + .lv-guide-entry {
@@ -783,14 +782,6 @@
     padding: 6px 8px;
     border-left: 2px solid rgb(var(--v-theme-secondary));
     background: rgba(var(--v-theme-secondary), 0.1);
-  }
-  .lv-guide-intro,
-  .lv-guide-impact {
-    margin: 0 0 6px;
-  }
-  .lv-guide-steps ul {
-    margin: 0;
-    padding-left: 18px;
   }
   /* The menu's Not recorded, set apart from the values under it. */
   :global(.v-list-item.lv-option-clear) {
@@ -833,12 +824,20 @@
     color: rgb(var(--v-theme-on-surface));
     text-decoration: underline;
   }
+  /* A text field's templates show their whole text: a long one wraps, and its button grows with it. */
+  .lv-chip {
+    height: auto;
+    min-height: 28px;
+    max-width: 100%;
+    padding-block: 4px;
+  }
+  .lv-chip :deep(.v-btn__content) {
+    white-space: normal;
+    text-align: start;
+  }
   /* The same for a text field's templates, outlined secondary buttons: on the light surface the secondary is too faint
      to read, so they take the on-surface colour. Important against the button's own text-secondary class. */
   .v-theme--light .lv-chip {
     color: rgb(var(--v-theme-on-surface)) !important;
-  }
-  .lv-code-text {
-    font-family: 'JetBrains Mono', monospace;
   }
 </style>

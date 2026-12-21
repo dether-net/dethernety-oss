@@ -40,6 +40,7 @@ export class ModelBuilder {
     instances: [],
     exposures: [],
     exposureTechniques: [],
+    exposureItems: [],
     supports: [],
     controlClasses: [],
   };
@@ -72,9 +73,9 @@ export class ModelBuilder {
     return this;
   }
 
-  data(id: string, cls: string, isCredential: boolean | null = null): this {
+  data(id: string, cls: string, isCredential: boolean | null = null, attrs: Attrs = {}): this {
     this.rows.dataItems.push({ id, isCredential });
-    this.inst('data', id, cls, {}, 'data');
+    this.inst('data', id, cls, attrs, 'data');
     return this;
   }
 
@@ -89,6 +90,13 @@ export class ModelBuilder {
       createdBy,
     });
     for (const t of techniques) this.rows.exposureTechniques.push({ exposureId: id, techniqueId: t });
+    return this;
+  }
+
+  /** The finding is about stored data: these items, as the platform relates them (none: a stale finding). */
+  about(exposureId: string, items: string[]): this {
+    for (const row of this.rows.exposures) if (row.id === exposureId) row.heldData = true;
+    for (const d of items) this.rows.exposureItems.push({ exposureId, dataId: d });
     return this;
   }
 

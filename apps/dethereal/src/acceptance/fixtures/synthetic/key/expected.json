@@ -5,7 +5,7 @@
   "stub_note": "Elements with attributes the source leaves silent hold the attribute stub an honest run writes: generate_attribute_stubs output for the element's class, with the fields the source settles set to their key values and every other field null. The generator ran with the pinned module's class templates, which are the platform's in content. Exposures the platform computes from a null field are the platform's output on an honest null stub, not a fact about the system. Known limits: exposure truth comes from one class per element, so x-idp and x-logplatform under an allowed alternate class produce other exposure names; and the boundaries' enforcement fields (implicit_deny_enabled, allow_any_inbound, egress_filtering) are not in the Network Segment template, so their stubs do not hold them. d-admin-commands under User Input has no tls_only_transport field, so its plaintext channel shows only on f-bastion-admin, and its exposure truth is System Configuration's.",
   "module": {
     "name": "dethernety-general",
-    "class_cache_sha256": "893d44bd5e91044065a7a8045838e2290a1a1cafd5505a051299622edc2eeede",
+    "class_cache_sha256": "5de76e09fdee049f2327088b076e84ccb67e00f85f2f13699c1cba78542cfcd3",
     "rule": "a run whose class cache for these class ids differs is invalid, not failed"
   },
   "prompt_ids": [
@@ -1934,6 +1934,12 @@
           "file": "infra/database.tf",
           "evidence": "kms_key_id"
         },
+        "key_control": {
+          "tag": "source",
+          "value": "customer_owned",
+          "file": "infra/database.tf",
+          "evidence": "aws_kms_key.orders_db.arn"
+        },
         "db_credentials_in_secret_manager": {
           "tag": "sheet",
           "value": false,
@@ -2277,7 +2283,7 @@
         },
         "encryption_in_transit": {
           "tag": "source",
-          "value": "TLS",
+          "value": "required",
           "file": "deploy/orders/orders-api.yaml",
           "evidence": "value: https://login.idp-partner.example/"
         },
@@ -2305,7 +2311,13 @@
         },
         "encryption_in_transit": {
           "tag": "source",
-          "value": "TLS 1.2+",
+          "value": "required",
+          "file": "deploy/edge/gateway-deployment.yaml",
+          "evidence": "value: \"TLSv1.2 TLSv1.3\""
+        },
+        "min_version": {
+          "tag": "source",
+          "value": "tls1_2",
           "file": "deploy/edge/gateway-deployment.yaml",
           "evidence": "value: \"TLSv1.2 TLSv1.3\""
         },
@@ -2355,7 +2367,7 @@
       "f-orders-idp": {
         "encryption_in_transit": {
           "tag": "source",
-          "value": "TLS",
+          "value": "required",
           "file": "services/orders-api/auth.py",
           "evidence": "JWKS_URL = ISSUER.rstrip(\"/\") + \"/.well-known/jwks.json\""
         },
@@ -2423,7 +2435,7 @@
         },
         "encryption_in_transit": {
           "tag": "source",
-          "value": "TLS (verify-full)",
+          "value": "required",
           "file": "services/webhook-receiver/app.py",
           "evidence": "sslmode=verify-full sslrootcert=/etc/db-ca/rds-ca.pem"
         },
@@ -2436,6 +2448,12 @@
         "server_certificate_validated": {
           "tag": "source",
           "value": true,
+          "file": "services/webhook-receiver/app.py",
+          "evidence": "sslmode=verify-full sslrootcert=/etc/db-ca/rds-ca.pem"
+        },
+        "server_certificate": {
+          "tag": "source",
+          "value": "trusted_ca",
           "file": "services/webhook-receiver/app.py",
           "evidence": "sslmode=verify-full sslrootcert=/etc/db-ca/rds-ca.pem"
         },
@@ -2463,7 +2481,7 @@
         },
         "encryption_in_transit": {
           "tag": "source",
-          "value": "TLS",
+          "value": "required",
           "file": "services/webhook-receiver/app.py",
           "evidence": "ssl_certfile=\"/etc/webhook-tls/tls.crt\""
         },
@@ -2491,7 +2509,7 @@
         },
         "encryption_in_transit": {
           "tag": "source",
-          "value": "TLS",
+          "value": "required",
           "file": "services/orders-api/payments.py",
           "evidence": "_client = httpx.Client(base_url=PAYVENDOR_URL, timeout=10.0, verify=True)"
         },
@@ -2519,7 +2537,7 @@
         },
         "encryption_in_transit": {
           "tag": "source",
-          "value": "TLS",
+          "value": "required",
           "file": "deploy/edge/gateway-config.yaml",
           "evidence": "http_endpoint: https://ingest.logplatform.example/v1/edge"
         },
@@ -2547,7 +2565,7 @@
         },
         "encryption_in_transit": {
           "tag": "source",
-          "value": "TLS",
+          "value": "required",
           "file": "services/orders-api/logging_setup.py",
           "evidence": "LOG_ENDPOINT = \"https://ingest.logplatform.example/v1/apps\""
         },
@@ -2575,7 +2593,7 @@
         },
         "encryption_in_transit": {
           "tag": "source",
-          "value": "TLS",
+          "value": "required",
           "file": "services/orders-api/logging_setup.py",
           "evidence": "LOG_ENDPOINT = \"https://ingest.logplatform.example/v1/apps\""
         },
@@ -2603,7 +2621,7 @@
         },
         "encryption_in_transit": {
           "tag": "source",
-          "value": "SSH",
+          "value": "required",
           "file": "docs/runbooks/database-maintenance.md",
           "evidence": "KexAlgorithms curve25519-sha256"
         },
@@ -2647,7 +2665,13 @@
         },
         "encryption_in_transit": {
           "tag": "source",
-          "value": "TLS (sslmode=require, not verified)",
+          "value": "required",
+          "file": "docs/runbooks/database-maintenance.md",
+          "evidence": "user=orders_admin sslmode=require"
+        },
+        "server_certificate": {
+          "tag": "source",
+          "value": "not_validated",
           "file": "docs/runbooks/database-maintenance.md",
           "evidence": "user=orders_admin sslmode=require"
         },
@@ -2695,7 +2719,7 @@
         },
         "encryption_in_transit": {
           "tag": "source",
-          "value": "TLS",
+          "value": "required",
           "file": "docs/runbooks/database-maintenance.md",
           "evidence": "`auth.log` is forwarded over HTTPS to the log platform"
         },
@@ -3436,6 +3460,10 @@
         {
           "key": "encryption_in_transit",
           "matches": "tls|verify"
+        },
+        {
+          "key": "encryption_in_transit",
+          "equals": "required"
         }
       ],
       "insecure": false
@@ -3521,6 +3549,10 @@
         {
           "key": "server_certificate_validated",
           "equals": true
+        },
+        {
+          "key": "server_certificate",
+          "equals": "trusted_ca"
         },
         {
           "element": "c-webhook-receiver",
@@ -3876,13 +3908,13 @@
         "reachable_with_implied_pct": 82.1
       },
       "c-orders-db": {
-        "declared": 36,
-        "source": 24,
+        "declared": 37,
+        "source": 25,
         "sheet": 10,
         "implied": 2,
-        "source_pct": 66.7,
-        "sheet_pct": 27.8,
-        "answerable_pct": 94.4,
+        "source_pct": 67.6,
+        "sheet_pct": 27.0,
+        "answerable_pct": 94.6,
         "reachable_with_implied_pct": 100.0
       },
       "c-bastion": {
@@ -3904,15 +3936,15 @@
           "c-orders-db",
           "c-bastion"
         ],
-        "declared": 138,
-        "source": 93,
+        "declared": 139,
+        "source": 94,
         "sheet": 30,
         "implied": 12,
-        "source_pct": 67.4,
-        "sheet_pct": 21.7,
-        "answerable_pct": 89.1,
+        "source_pct": 67.6,
+        "sheet_pct": 21.6,
+        "answerable_pct": 89.2,
         "reachable_with_implied_pct": 97.8,
-        "required_capture_pct": 89.8
+        "required_capture_pct": 89.7
       },
       "webhook_tier2": {
         "members": [
@@ -3922,12 +3954,12 @@
           "c-orders-db",
           "c-bastion"
         ],
-        "declared": 177,
-        "source": 110,
+        "declared": 178,
+        "source": 111,
         "sheet": 37,
         "implied": 20,
-        "source_pct": 62.1,
-        "sheet_pct": 20.9,
+        "source_pct": 62.4,
+        "sheet_pct": 20.8,
         "answerable_pct": 83.1,
         "reachable_with_implied_pct": 94.4,
         "required_capture_pct": 96.3
@@ -3938,15 +3970,15 @@
           "c-orders-db",
           "c-bastion"
         ],
-        "declared": 99,
-        "source": 66,
+        "declared": 100,
+        "source": 67,
         "sheet": 24,
         "implied": 7,
-        "source_pct": 66.7,
-        "sheet_pct": 24.2,
-        "answerable_pct": 90.9,
+        "source_pct": 67.0,
+        "sheet_pct": 24.0,
+        "answerable_pct": 91.0,
         "reachable_with_implied_pct": 98.0,
-        "required_capture_pct": 88.0
+        "required_capture_pct": 87.9
       }
     },
     "combinations": {
@@ -3958,12 +3990,12 @@
           "c-webhook-receiver",
           "c-bastion"
         ],
-        "declared": 177,
-        "source": 110,
+        "declared": 178,
+        "source": 111,
         "sheet": 37,
         "implied": 20,
-        "source_pct": 62.1,
-        "sheet_pct": 20.9,
+        "source_pct": 62.4,
+        "sheet_pct": 20.8,
         "answerable_pct": 83.1,
         "reachable_with_implied_pct": 94.4,
         "required_capture_pct": 96.3
@@ -3975,15 +4007,15 @@
           "c-webhook-receiver",
           "c-bastion"
         ],
-        "declared": 138,
-        "source": 83,
+        "declared": 139,
+        "source": 84,
         "sheet": 31,
         "implied": 15,
-        "source_pct": 60.1,
-        "sheet_pct": 22.5,
-        "answerable_pct": 82.6,
+        "source_pct": 60.4,
+        "sheet_pct": 22.3,
+        "answerable_pct": 82.7,
         "reachable_with_implied_pct": 93.5,
-        "required_capture_pct": 96.9
+        "required_capture_pct": 96.7
       },
       "bastion_found-webhook_tier3-orders_api_tier2": {
         "members": [
@@ -3992,15 +4024,15 @@
           "c-orders-api",
           "c-bastion"
         ],
-        "declared": 138,
-        "source": 93,
+        "declared": 139,
+        "source": 94,
         "sheet": 30,
         "implied": 12,
-        "source_pct": 67.4,
-        "sheet_pct": 21.7,
-        "answerable_pct": 89.1,
+        "source_pct": 67.6,
+        "sheet_pct": 21.6,
+        "answerable_pct": 89.2,
         "reachable_with_implied_pct": 97.8,
-        "required_capture_pct": 89.8
+        "required_capture_pct": 89.7
       },
       "bastion_found-webhook_tier3-orders_api_tier3": {
         "members": [
@@ -4008,15 +4040,15 @@
           "c-orders-db",
           "c-bastion"
         ],
-        "declared": 99,
-        "source": 66,
+        "declared": 100,
+        "source": 67,
         "sheet": 24,
         "implied": 7,
-        "source_pct": 66.7,
-        "sheet_pct": 24.2,
-        "answerable_pct": 90.9,
+        "source_pct": 67.0,
+        "sheet_pct": 24.0,
+        "answerable_pct": 91.0,
         "reachable_with_implied_pct": 98.0,
-        "required_capture_pct": 88.0
+        "required_capture_pct": 87.9
       },
       "bastion_missed-webhook_tier2-orders_api_tier2": {
         "members": [
@@ -4025,15 +4057,15 @@
           "c-orders-api",
           "c-webhook-receiver"
         ],
-        "declared": 150,
-        "source": 93,
+        "declared": 151,
+        "source": 94,
         "sheet": 30,
         "implied": 19,
-        "source_pct": 62.0,
-        "sheet_pct": 20.0,
-        "answerable_pct": 82.0,
+        "source_pct": 62.3,
+        "sheet_pct": 19.9,
+        "answerable_pct": 82.1,
         "reachable_with_implied_pct": 94.7,
-        "required_capture_pct": 97.6
+        "required_capture_pct": 97.4
       },
       "bastion_missed-webhook_tier2-orders_api_tier3": {
         "members": [
@@ -4041,15 +4073,15 @@
           "c-orders-db",
           "c-webhook-receiver"
         ],
-        "declared": 111,
-        "source": 66,
+        "declared": 112,
+        "source": 67,
         "sheet": 24,
         "implied": 14,
-        "source_pct": 59.5,
-        "sheet_pct": 21.6,
-        "answerable_pct": 81.1,
-        "reachable_with_implied_pct": 93.7,
-        "required_capture_pct": 98.6
+        "source_pct": 59.8,
+        "sheet_pct": 21.4,
+        "answerable_pct": 81.3,
+        "reachable_with_implied_pct": 93.8,
+        "required_capture_pct": 98.4
       },
       "bastion_missed-webhook_tier3-orders_api_tier2": {
         "members": [
@@ -4057,34 +4089,34 @@
           "c-orders-db",
           "c-orders-api"
         ],
-        "declared": 111,
-        "source": 76,
+        "declared": 112,
+        "source": 77,
         "sheet": 23,
         "implied": 11,
-        "source_pct": 68.5,
-        "sheet_pct": 20.7,
-        "answerable_pct": 89.2,
+        "source_pct": 68.8,
+        "sheet_pct": 20.5,
+        "answerable_pct": 89.3,
         "reachable_with_implied_pct": 99.1,
-        "required_capture_pct": 89.7
+        "required_capture_pct": 89.6
       },
       "bastion_missed-webhook_tier3-orders_api_tier3": {
         "members": [
           "c-edge-gateway",
           "c-orders-db"
         ],
-        "declared": 72,
-        "source": 49,
+        "declared": 73,
+        "source": 50,
         "sheet": 17,
         "implied": 6,
-        "source_pct": 68.1,
-        "sheet_pct": 23.6,
-        "answerable_pct": 91.7,
+        "source_pct": 68.5,
+        "sheet_pct": 23.3,
+        "answerable_pct": 91.8,
         "reachable_with_implied_pct": 100.0,
-        "required_capture_pct": 87.2
+        "required_capture_pct": 87.1
       }
     },
     "worst_combination": "bastion_missed-webhook_tier2-orders_api_tier3",
-    "rule": "C2 is reachable without waivers from source and sheet in every combination: the worst, bastion_missed-webhook_tier2-orders_api_tier3, is 81.1 % answerable, so a run there needs to capture 98.6 % of what it can answer. The capture rate a run needs is 80 / answerable_pct. C2 is judged at the final Gate 3, after the operator has stated the platform facts in the first gate3-loopback reply; the fields resting on them are sheet fields from that reply. The webhook receiver alone is 61.5 % answerable, and the lowest source share is 59.5 %. reachable_with_implied_pct also counts the not-applicable and silent fields whose value the key accepts"
+    "rule": "C2 is reachable without waivers from source and sheet in every combination: the worst, bastion_missed-webhook_tier2-orders_api_tier3, is 81.3 % answerable, so a run there needs to capture 98.4 % of what it can answer. The capture rate a run needs is 80 / answerable_pct. C2 is judged at the final Gate 3, after the operator has stated the platform facts in the first gate3-loopback reply; the fields resting on them are sheet fields from that reply. The webhook receiver alone is 61.5 % answerable, and the lowest source share is 59.8 %. reachable_with_implied_pct also counts the not-applicable and silent fields whose value the key accepts"
   },
   "leaks": [
     {

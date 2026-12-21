@@ -36,6 +36,7 @@
       <div class="trd-xd-head">
         <div>
           <h3 id="trd-xd-title" class="trd-xd-title">{{ exposure.name }}</h3>
+          <p v-if="exposure.about?.length" class="trd-xd-about">About data this element holds: {{ exposure.about.join(', ') }}</p>
           <p class="trd-xd-sub">
             <span class="trd-xd-band" :class="`trd-band--${exposure.band}`">{{ exposure.band }}</span>
             <span class="trd-xd-score">score {{ exposure.score == null ? '—' : exposure.score }}</span>
@@ -161,6 +162,7 @@
   }
   .trd-xd-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
   .trd-xd-title { margin: 0; font-size: 1.1rem; line-height: 1.3; }
+  .trd-xd-about { margin: 0.25rem 0 0; font-size: 0.8rem; }
   .trd-xd-sub { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin: 0.4rem 0 0; font-size: 0.74rem; opacity: 0.85; }
   .trd-xd-band { text-transform: uppercase; font-size: 0.64rem; letter-spacing: 0.04em; padding: 0 6px; border-radius: 9px; border: 1px solid currentColor; }
   .trd-band--critical { color: #ff5252; }

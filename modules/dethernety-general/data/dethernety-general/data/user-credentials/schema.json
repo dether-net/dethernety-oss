@@ -2,27 +2,49 @@
   "schema": {
     "type": "object",
     "properties": {
-      "passwords_one_way_hashed": {
-        "type": "boolean",
-        "title": "Passwords One-Way Hashed",
-        "description": "Every stored password is protected by a one-way adaptive KDF (Argon2id/scrypt/bcrypt/PBKDF2) so the secret cannot be recovered; fires is_false (plaintext or reversibly-encrypted storage). Consolidates the inverse framing passwords_stored_plaintext_or_reversible.",
-        "default": false
-      },
-      "adaptive_memory_hard_hash_used": {
-        "type": "boolean",
-        "title": "Adaptive / Memory-Hard Hash Used",
-        "description": "Stored passwords use a memory-hard/adaptive KDF (Argon2id preferred); fires is_false on a fast/unsalted digest (MD5/SHA-1/raw SHA-256).",
-        "default": false
-      },
-      "per_credential_salt_used": {
-        "type": "boolean",
-        "title": "Per-Credential Salt Used",
-        "description": "Each credential carries a unique random salt (>=32 bits); fires is_false (missing or shared salt enables rainbow tables)."
+      "credential_hash_scheme": {
+        "type": "string",
+        "enum": [
+          "slow",
+          "fast_salted",
+          "fast_unsalted",
+          "reversible",
+          "plain_text",
+          "not_a_password"
+        ],
+        "oneOf": [
+          {
+            "const": "slow",
+            "title": "Slow (bcrypt, Argon2, scrypt, PBKDF2)"
+          },
+          {
+            "const": "fast_salted",
+            "title": "Fast, salted"
+          },
+          {
+            "const": "fast_unsalted",
+            "title": "Fast, unsalted"
+          },
+          {
+            "const": "reversible",
+            "title": "Reversible"
+          },
+          {
+            "const": "plain_text",
+            "title": "Plain text"
+          },
+          {
+            "const": "not_a_password",
+            "title": "Not a password"
+          }
+        ],
+        "title": "Password Hash",
+        "description": "How stored passwords are protected. Slow: an adaptive key-derivation function (bcrypt, Argon2, scrypt, PBKDF2), which salts each password by construction. Fast, salted and Fast, unsalted: a general-purpose digest (MD5, SHA-1, SHA-256), with or without a unique salt per password. Reversible: encrypted so the password can be recovered. Plain text. Not a password: the credential is a key that must stay recoverable, which raises nothing here. Fires on plain text or reversible storage, and on a fast digest."
       },
       "adequate_work_factor": {
         "type": "boolean",
         "title": "Adequate KDF Work Factor",
-        "description": "KDF cost meets OWASP minimums (Argon2id m>=19MiB t>=2; bcrypt>=10; PBKDF2>=600k); fires is_false (speed-tuned or below floor)."
+        "description": "KDF cost meets OWASP minimums (Argon2id m>=19MiB t>=2; bcrypt>=10; PBKDF2>=600k); fires is_false (speed-tuned or below floor). Asked for a slow password hash."
       },
       "secrets_stored_in_dedicated_secret_manager": {
         "type": "boolean",
@@ -35,17 +57,6 @@
         "title": "Secrets Hardcoded In Config / IaC",
         "description": "Plaintext keys/tokens in tracked config/.env/IaC/image layers; fires is_true.",
         "default": false
-      },
-      "tls_only_transport": {
-        "type": "boolean",
-        "title": "TLS-Only Transport",
-        "description": "Credentials transmitted exclusively over TLS; login/auth endpoints HTTPS-only with HTTP redirected; fires is_false.",
-        "default": false
-      },
-      "hsts_enforced": {
-        "type": "boolean",
-        "title": "HSTS Enforced",
-        "description": "HSTS header on authenticated responses defeats SSL-strip/downgrade; fires is_false."
       },
       "rate_limiting_or_lockout_enabled": {
         "type": "boolean",
@@ -136,14 +147,9 @@
       }
     },
     "required": [
-      "passwords_one_way_hashed",
-      "adaptive_memory_hard_hash_used",
-      "per_credential_salt_used",
-      "adequate_work_factor",
+      "credential_hash_scheme",
       "secrets_stored_in_dedicated_secret_manager",
       "secrets_hardcoded_in_config_or_iac",
-      "tls_only_transport",
-      "hsts_enforced",
       "rate_limiting_or_lockout_enabled",
       "breached_password_screening_enabled",
       "mfa_available",
@@ -166,6 +172,34 @@
     "elements": [
       {
         "type": "Category",
+        "label": "Storage & Backup",
+        "elements": [
+          {
+            "type": "HorizontalLayout",
+            "elements": [
+              {
+                "type": "Control",
+                "scope": "#/properties/credential_hash_scheme"
+              },
+              {
+                "type": "Control",
+                "scope": "#/properties/adequate_work_factor",
+                "rule": {
+                  "effect": "SHOW",
+                  "condition": {
+                    "scope": "#/properties/credential_hash_scheme",
+                    "schema": {
+                      "const": "slow"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "Category",
         "label": "Authentication & Access",
         "elements": [
           {
@@ -178,25 +212,6 @@
               {
                 "type": "Control",
                 "scope": "#/properties/pepper_stored_separately"
-              }
-            ]
-          }
-        ]
-      },
-      {
-        "type": "Category",
-        "label": "Encryption & Data Protection",
-        "elements": [
-          {
-            "type": "HorizontalLayout",
-            "elements": [
-              {
-                "type": "Control",
-                "scope": "#/properties/tls_only_transport"
-              },
-              {
-                "type": "Control",
-                "scope": "#/properties/hsts_enforced"
               }
             ]
           }
@@ -238,38 +253,6 @@
               {
                 "type": "Control",
                 "scope": "#/properties/composition_rules_or_forced_rotation_imposed"
-              }
-            ]
-          }
-        ]
-      },
-      {
-        "type": "Category",
-        "label": "Storage & Backup",
-        "elements": [
-          {
-            "type": "HorizontalLayout",
-            "elements": [
-              {
-                "type": "Control",
-                "scope": "#/properties/adaptive_memory_hard_hash_used"
-              },
-              {
-                "type": "Control",
-                "scope": "#/properties/passwords_one_way_hashed"
-              }
-            ]
-          },
-          {
-            "type": "HorizontalLayout",
-            "elements": [
-              {
-                "type": "Control",
-                "scope": "#/properties/adequate_work_factor"
-              },
-              {
-                "type": "Control",
-                "scope": "#/properties/per_credential_salt_used"
               }
             ]
           }

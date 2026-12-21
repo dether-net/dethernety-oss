@@ -61,6 +61,17 @@ export const UPDATE_DATA_ITEM = gql`
   }
 `
 
+// A variable left out of the request is an argument left out, which the server reads as unchanged.
+export const SET_DATA_PROTECTION_FACTS = gql`
+  mutation SetDataProtectionFacts($dataItemId: ID!, $secrecyPeriod: SecrecyPeriod, $secretUntil: Int) {
+    setDataProtectionFacts(dataItemId: $dataItemId, secrecyPeriod: $secrecyPeriod, secretUntil: $secretUntil) {
+      success
+      errorCode
+      errorMessage
+    }
+  }
+`
+
 export const DELETE_DATA_ITEM = gql`
   mutation DeleteData($dataId: ID!) {
     deleteExposures(where: { element: { some: { id: { eq: $dataId }}}}) {

@@ -615,30 +615,9 @@
     ]
   },
   {
-    "option_name": "encrypted_at_rest",
-    "option_description": "Whether the underlying file-storage volume is encrypted at rest (BitLocker, LUKS/dm-crypt, or NAS volume encryption) with keys held in a KMS/HSM/TPM separate from the data. SMB3/NFS in-transit encryption does NOT satisfy this.",
-    "security_impact": "Triggers the exposure \"Unencrypted data at rest / data remanence on decommissioned media\" — one of its OR-conditions, firing when encrypted_at_rest is false (stolen/lost/decommissioned disks leak sensitive files; PHYSICAL vector).",
-    "how_to_obtain": [
-      {
-        "type": "command",
-        "instruction": "Check the at-rest encryption status of the volume on Windows or Linux and confirm keys are held separately from the data.",
-        "command": "manage-bde -status   # Windows  /  cryptsetup status <device> ; lsblk -o NAME,TYPE,FSTYPE   # Linux LUKS",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Windows: Conversion Status 'Fully Encrypted', Protection 'On'; Linux: device type 'crypt' / LUKS header present (secure = true) — no encryption layer is insecure (false)",
-        "source": "OWASP Cryptographic Storage Cheat Sheet; NIST SP 800-209 Security Guidelines for Storage Infrastructure"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
-    ]
-  },
-  {
     "option_name": "media_sanitized_before_disposal",
     "option_description": "Whether drives/volumes are sanitized per NIST SP 800-88r2 (Clear/Purge/Destroy matched to data confidentiality impact) before reuse or disposal, with sanitization records or certificates of destruction retained.",
-    "security_impact": "Triggers the exposure \"Unencrypted data at rest / data remanence on decommissioned media\" — one of its OR-conditions, firing when media_sanitized_before_disposal is false (recoverable data remanence on retired media; PHYSICAL vector).",
+    "security_impact": "Triggers the exposure \"Data remanence on decommissioned media\" — one of its OR-conditions, firing when media_sanitized_before_disposal is false (recoverable data remanence on retired media; PHYSICAL vector).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -659,7 +638,7 @@
   {
     "option_name": "secure_deletion_or_crypto_shred",
     "option_description": "Whether retired media is rendered unrecoverable via cryptographic erase (destroying the at-rest encryption key) or an equivalent Purge-level secure deletion.",
-    "security_impact": "Triggers the exposure \"Unencrypted data at rest / data remanence on decommissioned media\" — one of its OR-conditions, firing when secure_deletion_or_crypto_shred is false (residual data recoverable from retired storage; PHYSICAL vector).",
+    "security_impact": "Triggers the exposure \"Data remanence on decommissioned media\" — one of its OR-conditions, firing when secure_deletion_or_crypto_shred is false (residual data recoverable from retired storage; PHYSICAL vector).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -810,6 +789,116 @@
     "typical_values": [
       true,
       false
+    ]
+  },
+  {
+    "option_name": "holding.general.encryption_at_rest",
+    "how_to_obtain": [
+      {
+        "type": "command",
+        "instruction": "Check whether the volume that holds the share is encrypted at rest, on Windows or Linux.",
+        "command": "manage-bde -status   # Windows  /  cryptsetup status <device> ; lsblk -o NAME,TYPE,FSTYPE   # Linux LUKS",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Windows: Conversion Status 'Fully Encrypted', Protection 'On'; Linux: device type 'crypt' / LUKS header present: Storage level (disk, TDE, SSE). No encryption layer: None.",
+        "source": "OWASP Cryptographic Storage Cheat Sheet; NIST SP 800-209 Security Guidelines for Storage Infrastructure"
+      },
+      {
+        "type": "pitfalls",
+        "instruction": "SMB 3 or NFS encryption in transit does not count: it protects the files on the wire, not on the volume.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "Record Application or field level only where the file itself is encrypted before it is written to the share.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "What to do about \"Readable through the holder\": encrypt the file itself in the application, with the key kept outside the share, or move secrets such as keys, passwords and tokens out of files into a secret manager. Passwords are stored hashed, never as values that can be read back. Volume encryption does not count: whoever reads the share reads the files in clear.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "Where users or services must read the files in clear from the share, dispose of \"Readable through the holder\" for that item, with the restriction on who can reach the share as the reason.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      }
+    ]
+  },
+  {
+    "option_name": "holding.general.key_protection",
+    "how_to_obtain": [
+      {
+        "type": "process_audit",
+        "instruction": "For an encrypted volume, read what protects the volume's key in the volume encryption's settings or in the key service that holds it. For a file the application encrypts, read the algorithm that protects the application's key.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "A symmetric key (such as AES) or a key derived from a passphrase: Symmetric. An RSA or elliptic-curve key or certificate: RSA or elliptic curve. A post-quantum key encapsulation (such as ML-KEM): Post-quantum. A deprecated algorithm (DES or 3DES) or an RSA key below 2048 bits: Weak algorithm or short key. Nothing that says which: Unknown.",
+        "source": "general-knowledge"
+      }
+    ]
+  },
+  {
+    "option_name": "holding.general.key_location",
+    "how_to_obtain": [
+      {
+        "type": "process_audit",
+        "instruction": "Find where the volume's keys are held. Keys held in a KMS, HSM or TPM, apart from the data, are Separate (KMS, HSM or the application).",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      },
+      {
+        "type": "pitfalls",
+        "instruction": "A key file, passphrase or recovery key stored on the same volume or on the share is With the data.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      }
+    ]
+  },
+  {
+    "option_name": "holding.general.backup_encryption",
+    "how_to_obtain": [
+      {
+        "type": "what_counts",
+        "instruction": "Snapshots of the volume and backup copies of the share count as its backups. Replication to another file server is not a backup; a replica that keeps copies answers for them as its own holder.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "Read the encryption setting of the backup job or backup store that receives the share's backups, offline and air-gapped copies included.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Backups written encrypted mean Encrypted; plain copies mean Not encrypted; a backup store that is its own holder in this model means Modelled separately. No snapshots of the volume and no backup copies of the share: No backups.",
+        "source": "general-knowledge"
+      }
     ]
   }
 ]

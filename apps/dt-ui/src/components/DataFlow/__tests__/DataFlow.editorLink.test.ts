@@ -96,7 +96,7 @@ const resetStore = (loaded: boolean | 'overtaken') => {
   Object.assign(store, {
     nodes: [],
     edges: [],
-    dataItems: [],
+    dataItems: [{ id: 'card', name: 'Card' }],
     defaultBoundary: null,
     defaultBoundaryId: undefined,
     modelId: undefined,
@@ -145,8 +145,8 @@ vi.mock('@/components/DataFlow/DataFlowBackground.vue', async () => {
   return {
     default: {
       name: 'DataFlowBackground',
-      props: ['openSettings', 'modelId', 'modelName', 'freshlyCreatedId', 'requestedTab', 'requestedData', 'backDismissed'],
-      emits: ['requested-tab-applied', 'requested-data-applied', 'back-carried', 'link-leave', 'link-message', 'update:open-settings', 'open-model', 'edit-model', 'open-holdings', 'update:snackBar'],
+      props: ['openSettings', 'modelId', 'modelName', 'freshlyCreatedId', 'requestedTab', 'requestedTabElement', 'requestedData', 'backDismissed'],
+      emits: ['open-flow', 'requested-tab-applied', 'requested-data-applied', 'back-carried', 'link-leave', 'link-message', 'update:open-settings', 'open-model', 'edit-model', 'open-holdings', 'update:snackBar'],
       setup: () => ({ rail }),
       template: `<div class="background-stub">
         <div v-if="modelId" aria-label="${BACK_FOCUS.modelSettingsLabel}" role="button" tabindex="0" />
@@ -176,10 +176,24 @@ vi.mock('@/components/DataFlow/LinkValuesOverviewDialog.vue', () => ({
   default: {
     name: 'LinkValuesOverviewDialog',
     props: ['modelId', 'modelName', 'initialView', 'back', 'landing'],
-    emits: ['close', 'open-holder', 'landing'],
+    emits: ['close', 'open-flow', 'open-holder', 'landing'],
     template: '<div class="holdings-dialog-stub" />',
   },
 }))
+
+// The item's dialog, as the editor hosts it for an item link: only its open is read.
+const itemOpen = vi.hoisted(() => vi.fn())
+vi.mock('@/components/Dialogs/DataFlow/DataItemEditor.vue', async () => {
+  const { defineComponent } = await import('vue')
+  return {
+    default: defineComponent({
+      name: 'DataItemEditor',
+      props: { holdingLinks: { type: Boolean, default: false } },
+      emits: ['closed', 'open-holding', 'deleting', 'deleted', 'redirect:issue', 'update:snackBar'],
+      setup: (_, { expose }) => { expose({ open: itemOpen }); return () => null },
+    }),
+  }
+})
 
 import DataFlow from '../DataFlow.vue'
 import { BACK_FOCUS } from '@/utils/editorLink'
@@ -273,18 +287,6 @@ describe('DataFlow — an editor link', () => {
     expect(flow.fitView.mock.calls).toEqual([[MODEL_FRAME]])
     expect(background(w).props('openSettings')).toBe(false)
     expect((w.vm as any).snackBar).toEqual({ show: true, message: 'The linked element is not in this model.', color: 'warning' })
-  })
-
-  it('selects nothing for a data item of the model, and says where it is rather than that it is missing', async () => {
-    const w = await open({ element: 'card', tab: 'exposures' })
-    expect(store.setSelectedItem).not.toHaveBeenCalled()
-    expect(flow.fitView.mock.calls).toEqual([[MODEL_FRAME]])
-    expect(background(w).props('openSettings')).toBe(false)
-    expect((w.vm as any).snackBar).toEqual({
-      show: true,
-      message: '“Card” is a data item of this model, so it has no place on the canvas. The Data tab of each element that holds it lists it.',
-      color: 'warning',
-    })
   })
 
   it('says nothing when the link names no element, or only selects', async () => {
@@ -391,6 +393,87 @@ describe('DataFlow — a link onto a holder’s link values', () => {
     const refused = await open({ element: 'db', tab: 'data', linkItem: 'card', back: BACK })
     await background(refused).vm.$emit('link-message', 'Data holdings are not available here: no module that records them is loaded.')
     expect(live(refused).text()).toBe('Opened Ledger’s Data tab from Analysis Results. Back is at the top right.')
+  })
+})
+
+describe('DataFlow — a link onto a data item’s dialog', () => {
+  const itemEditor = (w: ReturnType<typeof mount>) => w.findComponent({ name: 'DataItemEditor' })
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    flow.onInit = null
+    itemOpen.mockClear()
+  })
+  afterEach(() => { vi.useRealTimers() })
+
+  it('opens the item’s dialog over the loaded model, selecting nothing, and says so', async () => {
+    const w = await open({ view: 'item', dataItem: 'card' })
+    expect(itemOpen).toHaveBeenCalledWith({ action: 'edit', itemId: 'card' })
+    expect(store.setSelectedItem).not.toHaveBeenCalled()
+    expect(itemEditor(w).props('holdingLinks')).toBe(true)
+    expect(live(w).text()).toBe('Opened Card’s Data dialog.')
+    expect(live(await open({ view: 'item', dataItem: 'card', back: BACK })).text())
+      .toBe('Opened Card’s Data dialog from Analysis Results. Back is at the top right once it closes.')
+  })
+
+  // A data item has no place on the canvas: a link that names it as its element opens its dialog, as an item link does.
+  it('opens it for a link that names the item as its element, on Exposures when asked, selecting nothing', async () => {
+    const w = await open({ element: 'card', tab: 'exposures' })
+    expect(itemOpen).toHaveBeenCalledWith({ action: 'edit', itemId: 'card', tab: 'exposures' })
+    expect(store.setSelectedItem).not.toHaveBeenCalled()
+    expect(flow.fitView.mock.calls).toEqual([[MODEL_FRAME]])
+    expect(background(w).props('openSettings')).toBe(false)
+    expect((w.vm as any).snackBar.show).toBe(false)
+    expect(live(w).text()).toBe('Opened Card’s Data dialog.')
+    itemOpen.mockClear()
+    await open({ element: 'card', tab: 'general' })
+    expect(itemOpen).toHaveBeenCalledWith({ action: 'edit', itemId: 'card' })
+  })
+
+  it('opens nothing for an item the model does not have, and says so', async () => {
+    const w = await open({ view: 'item', dataItem: 'gone' })
+    expect(itemOpen).not.toHaveBeenCalled()
+    expect(shared(w).text()).toBe('The linked data item is not in this model.')
+  })
+
+  it('says a missing item beside Back, when the link has a way back', async () => {
+    const w = await open({ view: 'item', dataItem: 'gone', back: BACK })
+    expect(itemOpen).not.toHaveBeenCalled()
+    expect(backBar(w).find('.dt-back-note').text()).toBe('The linked data item is not in this model.')
+    expect(shared(w).exists()).toBe(false)
+  })
+
+  it('opens nothing before the model has loaded', async () => {
+    await open({ view: 'item', dataItem: 'card' }, false)
+    expect(itemOpen).not.toHaveBeenCalled()
+  })
+
+  it('lands on a holder’s Data tab on the item when the dialog follows it', async () => {
+    const w = await open({ view: 'item', dataItem: 'card' })
+    await itemEditor(w).vm.$emit('open-holding', { itemId: 'card', holderId: 'db' })
+    expect(background(w).props('openSettings')).toBe(true)
+    expect(background(w).props('requestedData')).toMatchObject({ holderId: 'db', filter: 'own', itemId: 'card' })
+    expect(live(w).text()).toBe('Opened Ledger’s Data tab.')
+  })
+
+  it('says a holder the model no longer has, and puts focus on the editor', async () => {
+    const w = await open({ view: 'item', dataItem: 'card' })
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    await itemEditor(w).vm.$emit('open-holding', { itemId: 'card', holderId: 'gone' })
+    await flushPromises()
+    expect(shared(w).text()).toBe('The linked element is not in this model.')
+    expect(background(w).props('openSettings')).toBe(false)
+    expect(document.activeElement?.classList.contains(BACK_FOCUS.canvasClass)).toBe(true)
+  })
+
+  it('puts focus back on the editor once the dialog has gone, closed or with its item deleted', async () => {
+    for (const [event, arg] of [['closed', 'added'], ['deleted', 'card']] as const) {
+      const w = await open({ view: 'item', dataItem: 'card' })
+      ;(document.activeElement as HTMLElement | null)?.blur()
+      await itemEditor(w).vm.$emit(event, arg)
+      await flushPromises()
+      expect(document.activeElement?.classList.contains(BACK_FOCUS.canvasClass), event).toBe(true)
+    }
   })
 })
 
@@ -692,6 +775,32 @@ describe('DataFlow — Data holdings, from a link, from the rail and back', () =
     await holdings(w).vm.$emit('open-holder', { holderId: 'db', itemId: 'card', view: VIEW })
     await flushPromises()
     expect(live(w).text()).toBe('Opened Ledger’s Data tab. Back to Data holdings is at the top right.')
+  })
+
+  it('opens a flow named in Data holdings on its Attributes tab, with the same way back', async () => {
+    const w = await open({})
+    await fromRail(w)
+    await holdings(w).vm.$emit('open-flow', { flowId: 'f1', view: VIEW })
+    await flushPromises()
+    expect(store.selectedItem).toEqual(edges[0])
+    expect(background(w).props()).toMatchObject({ openSettings: true, requestedTab: 'attributes', requestedTabElement: 'f1' })
+    expect(live(w).text()).toContain('Attributes tab. Back to Data holdings is at the top right.')
+    expect(backBar(w).find('.dt-back-links').exists()).toBe(true)
+    await background(w).vm.$emit('requested-tab-applied')
+    expect(background(w).props()).toMatchObject({ requestedTab: null, requestedTabElement: null })
+  })
+
+  it('opens a flow named in an element’s holding details, with no way back, and says when it is gone', async () => {
+    const w = await open({})
+    await background(w).vm.$emit('open-flow', 'f1')
+    await flushPromises()
+    expect(background(w).props()).toMatchObject({ openSettings: true, requestedTab: 'attributes', requestedTabElement: 'f1' })
+    expect(backBar(w).exists()).toBe(false)
+    await background(w).vm.$emit('requested-tab-applied')
+    await background(w).vm.$emit('open-flow', 'gone')
+    await flushPromises()
+    expect(background(w).props('requestedTab')).toBeNull()
+    expect(shared(w).text()).toContain('The linked element is not in this model.')
   })
 
   it('forgets the way back to Data holdings when another model is opened', async () => {

@@ -6,7 +6,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import {
   m, example, LEVEL, MODE, link, node, deferred, dialogStubs, datePlugin, type, pickValue, vuetifyStubs,
-  RICH_CONTRIBUTIONS, RICH_STATE, RICH_REASON, RICH_REASON_CODE,
+  RICH_CONTRIBUTIONS, RICH_STATE, RICH_REASON, RICH_REASON_CODE, HiddenFirstFieldStub,
 } from '@/components/DataFlow/__tests__/linkValuesHarness'
 
 /**
@@ -275,6 +275,19 @@ describe('the rows', () => {
     await openCell(w, 'S1', 'd1')
     expect(w.find('.mlv-pane').exists()).toBe(true)
     expect(w.find('th.mlv-col-zone').exists()).toBe(false)
+  })
+
+  it('gives the Zone column and the name\'s width back when the open holding leaves the list, as by an Undo of a Link', async () => {
+    const w = await mountTab()
+    await chip(w, '.mlv-group-by-item')
+    await openCell(w, 'S1', 'd2')
+    expect(w.find('.mlv-body').classes()).toContain('mlv-body--pane')
+    // The item unticked from its holder: the holding is no longer listed.
+    flow.$patch({ nodes: flow.nodes.map((n: any) => (n.id === 'S1' ? node('S1', 'STORE', 'Ledger', ['d1']) : n)) as any })
+    await flushPromises()
+    expect(w.find('.mlv-pane').exists()).toBe(false)
+    expect(w.find('.mlv-body').classes()).not.toContain('mlv-body--pane')
+    expect(w.find('th.mlv-col-zone').exists()).toBe(true)
   })
 
   it('marks each row in the words of the expanded view, for a screen reader, with its name', async () => {
@@ -637,6 +650,30 @@ describe('the detail pane', () => {
     expect(w.find('.mlv-pane').exists()).toBe(false)
     expect(document.activeElement).toBe(row(w, 'S1', 'd2').find(`.link-cell[data-key="${LEVEL}"]`).element)
     expect(cell.exists()).toBe(true)
+  })
+
+  it('opens with focus in the cell\'s question, in its own input, not in the hidden one a chosen value adds before it', async () => {
+    await store.ensure('M1')
+    await flushPromises()
+    wrapper = mount(Host, {
+      global: { components: { ...dialogStubs, VTextField: HiddenFirstFieldStub }, plugins: [datePlugin] },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    await openCell(wrapper, 'S1', 'd2')
+    const question = wrapper.find(`.mlv-pane [data-field-key="${LEVEL}"]`)
+    expect(question.find('input[type="hidden"]').exists()).toBe(true)
+    expect(document.activeElement).toBe(question.find('input.stub-visible').element)
+  })
+
+  it('narrows the list\'s name column while it is open, so a field column beside it is not pushed out of sight', async () => {
+    const w = await mountTab()
+    expect(w.find('.mlv-body').classes()).not.toContain('mlv-body--pane')
+    await openCell(w, 'S1', 'd2')
+    expect(w.find('.mlv-body').classes()).toContain('mlv-body--pane')
+    await w.find('.mlv-pane-close').trigger('click')
+    await flushPromises()
+    expect(w.find('.mlv-body').classes()).not.toContain('mlv-body--pane')
   })
 })
 
@@ -1414,8 +1451,9 @@ describe('bulk set', () => {
 
     it('says how many links keep their recorded reason when none is typed', async () => {
       m.getLinkValues.mockResolvedValue([
-        link('S1', 'd1', { [RICH_STATE]: 'on', [RICH_REASON]: 'Kept', [RICH_REASON_CODE]: 'other' }),
-        link('S1', 'd2', { [RICH_STATE]: 'on' }),
+        { ...link('S1', 'd1', { [RICH_STATE]: 'skip', [RICH_REASON]: 'Kept', [RICH_REASON_CODE]: 'other' }), conflicts: { [RICH_STATE]: { recorded: ['skip', 'on'], missingOnSome: false } } },
+        // Left behind while its state did not ask for it: no reason to keep.
+        link('S1', 'd2', { [RICH_STATE]: 'on', [RICH_REASON]: 'Old', [RICH_REASON_CODE]: 'other' }),
       ])
       const w = await mountTab()
       await pickState(w, 'skip')

@@ -465,6 +465,48 @@ const GRAPH = {
   flows: [],
 }
 
+describe('a finding about held data, in the HTML export', () => {
+  const HELD = doc({
+    ledger: [
+      ledgerEl({
+        findings: [
+          finding({
+            id: 'h1',
+            name: 'Readable from stolen media',
+            heldData: true,
+            about: [{ id: 'd2', name: 'Orders <2024>' }, { id: 'd1', name: 'Customer records' }, { id: 'd3', name: 'Zeta' }, { id: 'd4', name: 'Yarn' }],
+          }),
+          finding({ id: 'e2', name: 'Weak auth', dispositionKind: 'RISK_ACCEPTED' }),
+          finding({ id: 'h2', name: 'Readable through the holder', heldData: true, about: [{ id: 'd1', name: 'Customer records' }], dispositionKind: 'RISK_ACCEPTED' }),
+        ],
+      }),
+    ],
+  })
+  const ABOUT = '<div class="about">about Customer records, Orders &lt;2024&gt;, Yarn and 1 more</div>'
+
+  it('names the items under the finding, escaped, in the live and the disposed table', () => {
+    const html = buildHtmlExport(HELD)
+    expect(html).toContain(`Readable from stolen media${ABOUT}`)
+    expect(html).toContain('Readable through the holder<div class="about">about Customer records</div>')
+    expect(html.match(/class="about"/g)).toHaveLength(2)
+    expect(buildHtmlExport(doc())).not.toContain('class="about"')
+  })
+
+  it('does the same through the report kit', () => {
+    const { kit, calls } = fakeKit()
+    buildKitReport(kit, HELD, null, { brand: null, clientName: null, exportedAt: '2026-11-21T09:00:00.000Z', exportedBy: null, stale: false })
+    const ledger = calls.build[0].sections.find((s) => s.id === 'ledger').html
+    expect(ledger).toContain(`Readable from stolen media${ABOUT}`)
+  })
+
+  it('carries every item in the JSON, as stored', () => {
+    const json = JSON.parse(buildJsonExport(HELD))
+    const h1 = json.snapshot.ledger[0].findings.find((f) => f.id === 'h1')
+    expect(h1.heldData).toBe(true)
+    expect(h1.about.map((d) => d.name)).toEqual(['Orders <2024>', 'Customer records', 'Zeta', 'Yarn'])
+  })
+})
+
 describe('buildKitReport', () => {
   it('hands the kit the report: sections in order, the diagram after the summary, the ledger on its own page', () => {
     const { kit, calls } = fakeKit()

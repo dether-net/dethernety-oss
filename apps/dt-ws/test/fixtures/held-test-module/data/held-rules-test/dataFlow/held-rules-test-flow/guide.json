@@ -1,0 +1,7 @@
+[
+  {
+    "attribute_name": "test_encrypted",
+    "option_name": "Test encrypted",
+    "how_to_obtain": ["Test only: set it to No to make the rule fire."]
+  }
+]

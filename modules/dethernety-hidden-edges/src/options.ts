@@ -66,8 +66,8 @@ export function parseOptions(raw: unknown): OptionsResult {
     out.include_pending = parsed.include_pending;
   }
   if (own(parsed, 'recheck')) {
-    // a recheck is contract 2's, and judges the edges it names with no exclusions and every finding
-    if (contract !== 2 || own(parsed, 'excluded') || own(parsed, 'include_pending')) return fail('recheck');
+    // a recheck came with contract 2, and judges the edges it names with no exclusions and every finding
+    if (contract === 1 || own(parsed, 'excluded') || own(parsed, 'include_pending')) return fail('recheck');
     const entries = recheckOf(parsed.recheck);
     if (!entries) return fail('recheck');
     out.recheck = entries;

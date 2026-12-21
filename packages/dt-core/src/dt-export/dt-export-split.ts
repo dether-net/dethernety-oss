@@ -375,6 +375,10 @@ export class DtExportSplit {
     if (origin) result.origin = origin
     if (typeof item.isCredential === 'boolean') result.is_credential = item.isCredential
 
+    // The item's protection facts, when recorded: a fact not recorded is absent, never null.
+    if (item.secrecyPeriod) result.secrecy_period = item.secrecyPeriod
+    if (typeof item.secretUntil === 'number') result.secret_until = item.secretUntil
+
     // Control references, present-only like every element's (provenance is not emitted; see convertToStructureBoundary).
     if (item.controls && item.controls.length > 0) {
       result.controls = item.controls

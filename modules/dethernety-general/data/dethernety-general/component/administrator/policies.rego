@@ -49,7 +49,7 @@ _compromise_abuse_of_valid_privileged_credentials_def := {
     "description": "An adversary obtains an admin's legitimate credentials and abuses the valid account for escalation, persistence, and defense evasion, blending into normal traffic. Without privileged-session anomaly monitoring (off-hours, impossible-travel, atypical resource access) the abuse goes undetected.",
     "type": "misconfiguration",
     "category": "",
-    "criticality": "critical",
+    "criticality": "high",
     "score": 8.8,
     "exploited_by": [
         {

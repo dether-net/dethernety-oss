@@ -320,7 +320,7 @@ exposures contains _broken_authentication_session_hijacking_weak_jwt_validation_
 
 _hardcoded_leaked_secrets_over_privileged_service_identity_def := {
     "name": "Hardcoded / leaked secrets & over-privileged service identity",
-    "description": "Credentials/keys committed to source/config/IaC or written to logs are harvested and reused against downstream stores; a shared superuser/root workload identity (no least-privilege scoping) turns any foothold into broad downstream compromise. Cleartext or skip-verify downstream TLS compounds the exposure.",
+    "description": "Credentials/keys committed to source/config/IaC are harvested and reused against downstream stores; a shared superuser/root workload identity (no least-privilege scoping) turns any foothold into broad downstream compromise.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
@@ -339,7 +339,7 @@ _hardcoded_leaked_secrets_over_privileged_service_identity_def := {
             "property": "attack_id",
             "value": "T1552",
             "attributes": {
-                "justification": "Unsecured Credentials: cleartext/skip-verify downstream TLS and unmasked logs expose reusable credentials."
+                "justification": "Unsecured Credentials: credentials kept in source, config or IaC are read and reused."
             }
         },
         {
@@ -360,10 +360,6 @@ hardcoded_leaked_secrets_over_privileged_service_identity[_hardcoded_leaked_secr
 
 hardcoded_leaked_secrets_over_privileged_service_identity[_hardcoded_leaked_secrets_over_privileged_service_identity_def] if {
     input.least_privilege_service_identity == "shared_admin_or_root"
-}
-
-hardcoded_leaked_secrets_over_privileged_service_identity[_hardcoded_leaked_secrets_over_privileged_service_identity_def] if {
-    input.downstream_tls_enforced_and_validated == "plaintext_or_skip_verify"
 }
 
 exposures contains _hardcoded_leaked_secrets_over_privileged_service_identity_def if {

@@ -1,5 +1,227 @@
 [
   {
+    "option_name": "encryption_in_transit",
+    "how_to_obtain": [
+      {
+        "type": "network_test",
+        "instruction": "Connect without TLS to the service's port and see whether it answers in plaintext.",
+        "command": "curl -sv http://<host>:<port>/ -o /dev/null",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "A refused connection, a TLS error or a redirect to https:// means plaintext is not served. A normal response in plaintext means Optional (or None, if TLS is not offered at all).",
+        "source": "NIST SP 800-52 Rev. 2"
+      },
+      {
+        "type": "network_test",
+        "instruction": "Check that the same port completes a TLS handshake.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> </dev/null",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "CONNECTED, a certificate chain and a negotiated protocol mean TLS is offered.",
+        "source": "NIST SP 800-52 Rev. 2"
+      },
+      {
+        "type": "config_file",
+        "instruction": "Inspect prometheus.yml scrape_configs[].scheme for this job; it defaults to http.",
+        "command": "grep -E 'scheme:' prometheus.yml",
+        "file_path": "prometheus.yml (scrape_configs[].scheme)",
+        "navigation": null,
+        "expected_output": "scheme: https means the scrape uses TLS. scheme: http, or the key absent (the default, http), means the scrape runs in plaintext: None.",
+        "source": "Prometheus scrape_config configuration reference"
+      },
+      {
+        "type": "config_file",
+        "instruction": "Check whether the exporter serves /metrics under TLS: look in web.config.yml for a tls_server_config block.",
+        "command": "grep -A4 'tls_server_config' web.config.yml",
+        "file_path": "web.config.yml",
+        "navigation": null,
+        "expected_output": "tls_server_config with cert_file and key_file present means the exporter serves TLS. The block absent means the exporter serves plaintext only: None.",
+        "source": "Prometheus exporter-toolkit web configuration"
+      },
+      {
+        "type": "network_test",
+        "instruction": "Request /metrics over plain http on the scrape port and see whether a readable metrics body comes back.",
+        "command": "curl -s http://<target>:9100/metrics | head",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Refused or empty means plaintext is not served. A readable metrics body means the exporter still answers in plaintext: None if the scrape uses http, Optional if the scrape uses https while this plaintext listener stays open.",
+        "source": "general-knowledge"
+      }
+    ],
+    "option_description": "Whether the connection encrypts what it carries, for every client. Optional means a client can still connect without encryption; a redirect from HTTP to HTTPS counts as Required. A tunnel or service mesh counts only if it covers the whole path, and a proxy that ends TLS makes two flows.",
+    "security_impact": "None raises \"Cleartext connection\" and nothing else from the connection answers. Optional raises \"Encryption can be avoided\"; the other answers are still judged. Left empty or Unknown, the connection is not assessed and \"Connection answers not recorded\" names it.",
+    "value_type": "enum",
+    "typical_values": [
+      "none",
+      "optional",
+      "required",
+      "unknown"
+    ]
+  },
+  {
+    "option_name": "min_version",
+    "how_to_obtain": [
+      {
+        "type": "network_test",
+        "instruction": "Try a handshake that offers only TLS 1.1.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> -tls1_1 </dev/null",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "A handshake failure means TLS 1.1 is refused. A completed handshake means Below TLS 1.2. Repeat with -tls1_2 to tell TLS 1.2 from TLS 1.3.",
+        "source": "NIST SP 800-52 Rev. 2"
+      },
+      {
+        "type": "config_file",
+        "instruction": "Inspect web.config.yml tls_server_config.min_version (exporter) and the scrape tls_config (client) for the configured floor.",
+        "command": "grep -A4 'tls_server_config' web.config.yml",
+        "file_path": "web.config.yml",
+        "navigation": null,
+        "expected_output": "min_version: TLS12 means TLS 1.2; TLS13 means TLS 1.3; a lower min_version means Below TLS 1.2.",
+        "source": "Prometheus exporter-toolkit web configuration"
+      }
+    ],
+    "option_description": "The oldest protocol version the server still accepts on this connection. Asked once encryption is Optional or Required.",
+    "security_impact": "Below TLS 1.2 and Other, legacy raise \"Weak protocol or cipher\". The answer is judged even beside a post-quantum key exchange: the weaker answer counts. With a post-quantum key exchange an empty answer is not counted as missing.",
+    "value_type": "enum",
+    "typical_values": [
+      "below_tls1_2",
+      "tls1_2",
+      "tls1_3",
+      "other_current",
+      "other_legacy",
+      "unknown"
+    ]
+  },
+  {
+    "option_name": "key_exchange",
+    "how_to_obtain": [
+      {
+        "type": "network_test",
+        "instruction": "Look at the key exchange group the server negotiates.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> -brief </dev/null",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "\"Negotiated TLS1.3 group: X25519MLKEM768\" or another ML-KEM group means post-quantum or hybrid; ECDHE or X25519 alone means ephemeral; an RSA key exchange suite (TLS_RSA_WITH_…) means static RSA.",
+        "source": "IETF draft-ietf-tls-ecdhe-mlkem"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "IKE with a pre-shared key still agrees its keys with Diffie-Hellman: record Ephemeral (ECDHE), not Pre-shared key.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      }
+    ],
+    "option_description": "How the two sides agree the keys that protect the connection, for its strongest encrypting layer. Post-quantum or hybrid means an ML-KEM group is negotiated with every client.",
+    "security_impact": "Static RSA raises \"No forward secrecy\". The answer is judged even beside TLS 1.3. With TLS 1.3 an empty answer is not counted as missing here; the quantum readiness assessment still asks for it.",
+    "value_type": "enum",
+    "typical_values": [
+      "classical_static",
+      "classical_ephemeral",
+      "post_quantum",
+      "symmetric_only",
+      "unknown"
+    ]
+  },
+  {
+    "option_name": "server_certificate",
+    "how_to_obtain": [
+      {
+        "type": "config_review",
+        "instruction": "Find the caller's TLS settings and look for verification turned off (verify=False, insecure_skip_verify, -k, rejectUnauthorized: false, sslmode=require without verify-full).",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "No such setting and a trusted CA bundle means Trusted CA; a fixed fingerprint means Pinned; verification off means Self-signed or not validated.",
+        "source": "OWASP Transport Layer Security Cheat Sheet"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "A peer known by a pre-shared key (IKE with a PSK) is Pinned. A certificate accepted after a warning that users click through is Self-signed or not validated.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      },
+      {
+        "type": "config_file",
+        "instruction": "Inspect prometheus.yml scrape_configs[].tls_config for insecure_skip_verify and ca_file.",
+        "command": "grep -E 'insecure_skip_verify|ca_file' prometheus.yml",
+        "file_path": "prometheus.yml (scrape_configs[].tls_config)",
+        "navigation": null,
+        "expected_output": "insecure_skip_verify: false (or absent, its default) with a ca_file naming the CA that issues the target certificates means Trusted CA (public or your own). insecure_skip_verify: true means Self-signed or not validated.",
+        "source": "Prometheus scrape_config configuration reference"
+      }
+    ],
+    "option_description": "How the caller checks the server: the chain up to a CA it trusts with the name and the expiry, a certificate or key known in advance, or no check.",
+    "security_impact": "Self-signed or not validated raises \"Server not authenticated\", whatever the key exchange.",
+    "value_type": "enum",
+    "typical_values": [
+      "trusted_ca",
+      "pinned",
+      "not_validated",
+      "unknown"
+    ]
+  },
+  {
+    "option_name": "cipher_policy",
+    "how_to_obtain": [
+      {
+        "type": "network_test",
+        "instruction": "List the cipher suites the server accepts.",
+        "command": "nmap --script ssl-enum-ciphers -p <port> <host>",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Only grade-A AEAD suites means Strong only; CBC, RC4, 3DES or export suites means Weak accepted; NULL or anonymous suites means Null or anonymous accepted.",
+        "source": "NIST SP 800-52 Rev. 2"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "Also Weak accepted: a Diffie-Hellman group below 2048 bits (IKEv1, IKEv2), a server certificate with an RSA key below 2048 bits or a SHA-1 signature, and insecure renegotiation on TLS 1.2.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      }
+    ],
+    "option_description": "Which cipher suites the server still accepts. Asked once the minimum version is answered and is not TLS 1.3, which allows strong suites only. SSH and IKEv2 can still accept weak ciphers with a post-quantum key exchange, so the question stays for them.",
+    "security_impact": "Weak accepted raises \"Weak protocol or cipher\". Null or anonymous accepted raises \"Null or anonymous ciphers accepted\": such suites let the session run without encryption or authentication. An answer left from before TLS 1.3 was chosen is not judged.",
+    "value_type": "enum",
+    "typical_values": [
+      "strong_only",
+      "weak_accepted",
+      "null_or_anonymous_accepted",
+      "unknown"
+    ]
+  },
+  {
+    "option_name": "mutual_tls",
+    "how_to_obtain": [
+      {
+        "type": "network_test",
+        "instruction": "Connect without a client certificate.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> </dev/null",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "\"Acceptable client certificate CA names\" followed by a handshake failure means Required; the names with a completed handshake means Optional; neither means No.",
+        "source": "IETF RFC 8446"
+      }
+    ],
+    "option_description": "Whether the server also checks a certificate from the caller. It is about who calls, not about secrecy.",
+    "security_impact": "No and Optional raise \"Caller not authenticated by the connection\" only where service-to-service traffic should authenticate its peers; elsewhere the answer is information only.",
+    "value_type": "enum",
+    "typical_values": [
+      "required",
+      "optional",
+      "no",
+      "unknown"
+    ]
+  },
+  {
     "option_name": "exporter_endpoint_authenticated",
     "option_description": "Whether the scrape target's /metrics endpoint requires authentication. node_exporter and most exporters serve /metrics with NO auth by default; the exporter-toolkit --web.config.file adds basic_auth_users (bcrypt) and/or tls_server_config so the endpoint is not anonymously readable.",
     "security_impact": "One of the OR-triggers for \"Unauthenticated /metrics endpoint exposure\" — firing when this is false (anonymous /metrics) — and contributes to \"/metrics not network-restricted to the monitoring segment\": an open endpoint that is also network-reachable is the full anonymous-exposure condition. Also frames the severity of \"Sensitive data leaked in metric labels\".",
@@ -246,108 +468,6 @@
         "navigation": null,
         "expected_output": "proxying-exporter target constrained to a validated allowlist (secure); any caller-supplied address accepted = open SSRF relay (insecure)",
         "source": "Prometheus security model"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
-    ]
-  },
-  {
-    "option_name": "scrape_scheme_https",
-    "option_description": "Whether the Prometheus scrape_config.scheme is https for this flow. scheme defaults to 'http' (plaintext); scraping over http exposes the often sensitive-labelled metrics and any basic_auth credential the scraper presents on the wire.",
-    "security_impact": "OR-trigger for \"Plaintext scrape transport\" — firing (is_false) when the scrape runs over plaintext http, exposing metrics and presented credentials to an adjacent sniffer.",
-    "how_to_obtain": [
-      {
-        "type": "config_file",
-        "instruction": "Inspect prometheus.yml scrape_configs[].scheme for this job.",
-        "command": "grep -E 'scheme:' prometheus.yml",
-        "file_path": "prometheus.yml (scrape_configs[].scheme)",
-        "navigation": null,
-        "expected_output": "scheme: https (secure); scheme: http or key absent = default http (insecure)",
-        "source": "Prometheus scrape_config configuration reference"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
-    ]
-  },
-  {
-    "option_name": "encryption_in_transit_enabled",
-    "option_description": "Shared workspace attestation that this flow's transport is encrypted end to end — both the client-side scheme (https) and the exporter serving /metrics under tls_server_config, neither plaintext push nor plaintext exporter response.",
-    "security_impact": "OR-trigger for \"Plaintext scrape transport\" — firing (is_false) when any leg of the scrape is carried in cleartext, exposing metrics and presented basic_auth credentials to an adjacent sniffer.",
-    "how_to_obtain": [
-      {
-        "type": "config_file",
-        "instruction": "Confirm the exporter serves /metrics under TLS by checking web.config.yml for a tls_server_config block.",
-        "command": "grep -A4 'tls_server_config' web.config.yml",
-        "file_path": "web.config.yml",
-        "navigation": null,
-        "expected_output": "tls_server_config with cert_file/key_file present (secure server leg); block absent = plaintext (insecure)",
-        "source": "Prometheus exporter-toolkit web configuration"
-      },
-      {
-        "type": "network_test",
-        "instruction": "Capture traffic on the scrape port to verify no cleartext metrics body crosses the wire on either leg.",
-        "command": "curl -s http://<target>:9100/metrics | head  # expect refused/empty if TLS-only; cleartext body = insecure",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "no cleartext metrics body observable (both legs TLS, secure); a readable plaintext metrics body (insecure leg)",
-        "source": "general-knowledge"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
-    ]
-  },
-  {
-    "option_name": "tls_min_version",
-    "option_description": "The minimum negotiated TLS version for this flow — the exporter-toolkit tls_server_config.min_version on the server side and the scrape tls_config on the client side. Secure floor is TLS1.2 or TLS1.3.",
-    "security_impact": "OR-trigger for \"Plaintext scrape transport\" — firing when the negotiated floor is in {SSLv3, TLS1.0, TLS1.1}, which permits downgrade/weak-cipher transport even when TLS is nominally present, leaving the scrape sniffable.",
-    "how_to_obtain": [
-      {
-        "type": "config_file",
-        "instruction": "Inspect web.config.yml tls_server_config.min_version (exporter) and the scrape tls_config (client) for the configured floor.",
-        "command": "grep -A4 'tls_server_config' web.config.yml",
-        "file_path": "web.config.yml",
-        "navigation": null,
-        "expected_output": "tls_server_config with min_version: TLS12 (or TLS13) (secure); block absent = plaintext, or min_version below TLS12 (insecure)",
-        "source": "Prometheus exporter-toolkit web configuration"
-      },
-      {
-        "type": "network_test",
-        "instruction": "Probe the exporter with a deprecated TLS version and confirm the handshake is refused.",
-        "command": "openssl s_client -connect <target>:9100 -tls1_1 </dev/null",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "handshake failure for TLS1.1 (secure floor) vs successful negotiation of TLS1.1/older (insecure)",
-        "source": "general-knowledge"
-      }
-    ],
-    "value_type": "enum",
-    "typical_values": [
-      "TLS1.2",
-      "TLS1.3"
-    ]
-  },
-  {
-    "option_name": "scrape_target_tls_certificate_verified",
-    "option_description": "Whether Prometheus validates the scrape target's server certificate on the HTTPS scrape. Secure when scrape_config.tls_config.insecure_skip_verify is false (its default) with a ca_file pinning the trusted CA. When validation is disabled, a MITM can impersonate the target over a secure-looking HTTPS scrape.",
-    "security_impact": "OR-trigger for \"Unverified target TLS (insecure_skip_verify / MITM)\" — firing when this is false (insecure_skip_verify: true / no trust anchor), letting a man-in-the-middle serve poisoned metrics or capture presented basic_auth/bearer credentials.",
-    "how_to_obtain": [
-      {
-        "type": "config_file",
-        "instruction": "Inspect prometheus.yml scrape_configs[].tls_config for insecure_skip_verify and ca_file.",
-        "command": "grep -E 'insecure_skip_verify|ca_file' prometheus.yml",
-        "file_path": "prometheus.yml (scrape_configs[].tls_config)",
-        "navigation": null,
-        "expected_output": "insecure_skip_verify: false (or absent) with ca_file present (secure); insecure_skip_verify: true (insecure)",
-        "source": "Prometheus scrape_config configuration reference"
       }
     ],
     "value_type": "boolean",

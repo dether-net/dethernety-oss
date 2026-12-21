@@ -15,8 +15,8 @@
 import { createHash } from 'node:crypto';
 import { Deadline } from './bounds';
 import { Component, Control, Exposure, Flow, FoldedModel } from './fold';
-import { AttributeBreaker, CAPABILITIES, ControlBreaker, derivedTierCap, EDGE_KINDS, EdgeKindRow, EdgeKindTable, PRIVILEGES, selectRows, Selection, Tier } from './table';
-import { HOST, isHiddenEdgeFlow, MANAGED_RUNTIME, RESPONSE_CARRIED, Topology, uniq } from './topology';
+import { AttributeBreaker, bypassesMet, CAPABILITIES, ControlBreaker, derivedTierCap, EDGE_KINDS, EdgeKindRow, EdgeKindTable, falseAnswerOf, PRIVILEGES, saysOf, selectRows, Selection, Tier } from './table';
+import { handsOut, HOST, isHiddenEdgeFlow, MANAGED_RUNTIME, reachKey, Topology, uniq } from './topology';
 
 /** Candidates per kind, a kind's unused share passed on in kind order: at most four kinds × 50 = 200 per answer. */
 export const PER_KIND_BUDGET = 50;
@@ -30,6 +30,10 @@ export const MAX_PAIRS_PER_ANCHOR = 1_000;
  * may offer one pair many times); every draw still yields and checks the deadline.
  */
 export const MAX_PAIRS_SCANNED_PER_ANCHOR = 10 * MAX_PAIRS_PER_ANCHOR;
+/** Further flows judged per (exposure, row), for the pairs a breaker closed over the first one; none is a new pair. */
+export const MAX_PAIRS_AGAIN_PER_ANCHOR = 10 * MAX_PAIRS_PER_ANCHOR;
+/** Further flows a recheck judges per call: over it the recheck is refused, as it must look at all of them. */
+export const MAX_RECHECK_AGAIN = 1_000_000;
 /** Pairs judged per call: over it the call is refused, never answered in part. */
 export const MAX_PAIRS_PER_CALL = 200_000;
 /** Entries kept per list of one candidate (exposures, facts, cited techniques); the full count is reported beside. */
@@ -123,6 +127,8 @@ export interface ExplainFact {
   value: boolean | number | string | null;
   effect: FactEffect;
   gate?: number;
+  /** Contract 3: on an open condition, the answer that meets it, where the question has several. */
+  needs?: string;
 }
 
 /** What keeps a pair below high (contract 2). */
@@ -282,6 +288,8 @@ class Relations {
     const t = this.t;
     const m = t.m;
     const row = sel.row;
+    // A finding about stored data says which items are exposed, and only the credential relation goes by items.
+    if (e.about && row.peer_relation !== 'shared-credential') return [];
     const reachedOk = (c: Component | undefined) => !!c && (this.recheck || row.reached_types.includes(c.type));
     const anchoredEnd = e.elementKind === 'dataFlow' ? this.anchorComponents(e, sel, 'within')[0]?.id ?? null : null;
 
@@ -402,18 +410,11 @@ class Relations {
   /** The flows a capture row takes the credential from, credential-bearing only. */
   private capturedFlows(e: Exposure): Flow[] {
     const t = this.t;
-    const m = t.m;
-    let flows: Flow[] = [];
-    if (e.elementKind === 'dataFlow') flows = [m.flows.get(e.elementId)!].filter(Boolean);
-    else if (e.elementKind === 'component') flows = [...(t.flowsFrom.get(e.elementId) ?? []), ...(t.flowsInto.get(e.elementId) ?? [])];
-    else if (e.elementKind === 'data') {
-      if (!t.isCredentialItem(e.elementId)) {
-        this.counts.items_not_credential += 1;
-        return [];
-      }
-      flows = t.item(e.elementId).flows;
-    } else if (e.elementKind === 'securityBoundary') flows = t.componentsUnder(e.elementId).flatMap((c) => t.flowsInto.get(c.id) ?? []);
-    const unique = [...new Map(flows.map((f) => [f.id, f])).values()].sort(byId);
+    if (e.elementKind === 'data' && !t.isCredentialItem(e.elementId)) {
+      this.counts.items_not_credential += 1;
+      return [];
+    }
+    const unique = t.flowsAt(e.elementKind, e.elementId);
     const bearing = unique.filter((f) => !isHiddenEdgeFlow(f) && t.isCredentialBearing(f));
     this.counts.flows_not_credential_bearing += unique.length - bearing.length;
     return bearing;
@@ -429,21 +430,13 @@ class Relations {
         if (!seg) this.counts.anchors_without_segment += 1;
         return seg?.peers ?? [];
       })).filter((c) => !ends.has(c.id)));
-      const items = t.credentialItemsOf(f);
-      const reachedByItem: Array<{ target: string; item: string | null }> = [];
-      if (items.length === 0) reachedByItem.push({ target: f.target, item: null });
-      for (const item of items) {
-        reachedByItem.push({ target: f.target, item });
-        if (RESPONSE_CARRIED.has(f.cls?.name ?? '')) for (const acc of t.item(item).acceptors) if (acc !== f.target) reachedByItem.push({ target: acc, item });
-      }
-      const transport = transportState(f);
       groups.push(
         roundRobin(
-          reachedByItem.filter((rb) => this.targets([rb.target]).length > 0).map((rb) =>
+          t.reachedBy(f).filter((rb) => this.targets([rb.target]).length > 0).map((rb) =>
             from(this.sources(footholds, rb.target), (fh) =>
               fh.id === rb.target
                 ? null
-                : mk(fh.id, rb.target, { shared: t.segmentOf(fh.id)?.boundary ?? null, item: rb.item, flow: f.id, fields: { transport_state: transport, capture_side: captureSide(t, fh.id, f) } }),
+                : mk(fh.id, rb.target, { shared: t.segmentOf(fh.id)?.boundary ?? null, item: rb.item, flow: f.id, fields: captureFields(t, fh.id, f) }),
             ),
           ),
         ),
@@ -452,27 +445,36 @@ class Relations {
     return roundRobin(groups);
   }
 
-  /** Holder → acceptor pairs of the credential items an anchor touches. */
+  /**
+   * Holder → acceptor pairs of the credential items an anchor touches; for a finding about stored data, of the
+   * credentials it is about only.
+   */
   private credentialPairs(e: Exposure, row: EdgeKindRow): Iterable<Pair> {
     const t = this.t;
     const m = t.m;
+    const about = e.about && new Set(e.about.filter((d) => t.isCredentialItem(d)));
+    if (about?.size === 0) {
+      this.counts.items_not_credential += 1;
+      return [];
+    }
+    const exposedOn = (f: Flow): string[] => t.credentialItemsOf(f).filter((item) => !about || about.has(item));
     const groups: Array<Iterable<Pair>> = [];
     const pair = (holder: string, acceptor: string, item: string): Pair | null => {
       if (holder === acceptor) return null;
       const info = t.item(item);
-      const into = info.flows.filter((f) => f.target === acceptor).sort(byId)[0];
+      const into = info.bringing.get(acceptor)?.[0];
       return mk(holder, acceptor, { item, flow: into?.id ?? null, lowReason: info.flows.length > GENERIC_ITEM_CARRIERS ? 'generic_item' : null, fields: { credential_basis: 'shared_item' } });
     };
     const asEnd = (c: string) => {
       const asSource = this.sources([c]).length > 0;
-      if (asSource) for (const f of t.flowsFrom.get(c) ?? []) for (const item of t.credentialItemsOf(f)) groups.push(from(this.targets(t.item(item).acceptors, c), (acc) => pair(c, acc, item)));
+      if (asSource) for (const f of t.flowsFrom.get(c) ?? []) for (const item of exposedOn(f)) groups.push(from(this.targets(t.item(item).acceptors, c), (acc) => pair(c, acc, item)));
       if (row.credential_flows === 'outbound') return;
       for (const f of t.flowsInto.get(c) ?? []) {
-        for (const item of t.credentialItemsOf(f)) {
+        for (const item of exposedOn(f)) {
           // `both`: an exposed stored credential at an acceptor, reached from its holders; `received`: what a host
           // holds after receiving it (cached logons, a store), used at the item's other acceptors
           if (row.credential_flows === 'both') {
-            if (this.targets([c]).length > 0) groups.push(from(this.sources(t.item(item).holders, c), (h) => pair(h, c, item)));
+            if (!handsOut(f) && this.targets([c]).length > 0) groups.push(from(this.sources(t.item(item).holders, c), (h) => pair(h, c, item)));
           } else if (asSource) groups.push(from(this.targets(t.item(item).acceptors, c), (acc) => pair(c, acc, item)));
         }
       }
@@ -493,7 +495,7 @@ class Relations {
       if (!t.isCredentialItem(e.elementId)) this.counts.items_not_credential += 1;
       else {
         const info = t.item(e.elementId);
-        const users = uniq([...info.holders, ...info.acceptors]);
+        const users = uniq([...info.holders, ...info.flows.map((f) => f.target)]);
         groups.push(roundRobin(this.targets(info.acceptors).map((acc) => from(this.sources(users, acc), (u) => pair(u, acc, e.elementId)))));
       }
     }
@@ -507,19 +509,54 @@ function uniqComponents(...lists: Component[][]): Component[] {
   return [...map.values()].sort(byId);
 }
 
-const TRANSPORT = ['flow_tls_encrypted', 'encryption_in_transit_enabled', 'tls_only_transport', 'service_to_service_mtls_enforced'];
-function transportState(f: Flow): string {
-  const a = f.attributes as Record<string, unknown>;
-  if (TRANSPORT.some((k) => a[k] === false)) return 'cleartext';
-  if (TRANSPORT.some((k) => a[k] === true) && a.server_certificate_validated === false) return 'tls_unverified';
-  return 'unstated';
+/** The versions whose ciphers are asked about; under any other the question is hidden, and its answer says nothing. */
+const CIPHERS_ASKED = ['below_tls1_2', 'tls1_2', 'other_current', 'other_legacy', 'unknown'];
+
+/**
+ * How a flow's answers say its connection is protected. A connection that may also run in plaintext, or under ciphers
+ * that do not encrypt or do not authenticate, can be made to: it is read as cleartext.
+ */
+export function connectionOf(a: Record<string, unknown>): 'cleartext' | 'unverified' | 'encrypted' | 'unstated' {
+  const encryption = a.encryption_in_transit;
+  if (encryption === 'none' || encryption === 'optional') return 'cleartext';
+  if (encryption !== 'required') return 'unstated';
+  if (a.cipher_policy === 'null_or_anonymous_accepted' && CIPHERS_ASKED.includes(a.min_version as string)) return 'cleartext';
+  return a.server_certificate === 'not_validated' ? 'unverified' : 'encrypted';
 }
+
+const TRANSPORT_STATE = { cleartext: 'cleartext', unverified: 'tls_unverified', encrypted: 'unstated', unstated: 'unstated' } as const;
+const transportState = (f: Flow): string => TRANSPORT_STATE[connectionOf(f.attributes as Record<string, unknown>)];
 
 function captureSide(t: Topology, foothold: string, f: Flow): string {
   const s = t.segmentOf(foothold)?.boundary;
   const a = t.segmentOf(f.source)?.boundary === s;
   const b = t.segmentOf(f.target)?.boundary === s;
   return a && b ? 'both' : a ? 'initiator_segment' : 'responder_segment';
+}
+
+const captureFields = (t: Topology, foothold: string, f: Flow) => ({ transport_state: transportState(f), capture_side: captureSide(t, foothold, f) });
+
+/** Whether a foothold can capture a flow: beside one of its ends, and neither of them. */
+function besides(t: Topology, foothold: string, f: Flow): boolean {
+  if (foothold === f.source || foothold === f.target) return false;
+  const seg = t.segmentOf(foothold)?.boundary;
+  return seg !== undefined && (t.segmentOf(f.source)?.boundary === seg || t.segmentOf(f.target)?.boundary === seg);
+}
+
+/**
+ * The same pair over each other flow that makes it, in id order. A relation offers a pair over one flow; what protects
+ * that one says nothing about the next, so a pair a breaker closed is judged over these before it is dropped. Drawn
+ * one at a time, so that a caller that stops pays for no more.
+ */
+export function* overOtherFlows(t: Topology, row: EdgeKindRow, e: Exposure, p: Pair): Generator<Pair> {
+  if (p.flow === null) return;
+  if (row.peer_relation === 'shared-credential' && p.item !== null) {
+    for (const f of t.item(p.item).bringing.get(p.target) ?? []) if (f.id !== p.flow) yield { ...p, flow: f.id };
+  } else if (row.peer_relation === 'capture-footholds') {
+    for (const f of t.reachingFrom(e.elementKind, e.elementId).get(reachKey(p.target, p.item)) ?? []) {
+      if (f.id !== p.flow && besides(t, p.source, f)) yield { ...p, flow: f.id, fields: captureFields(t, p.source, f) };
+    }
+  }
 }
 
 const CONFIGURATION_GROUP = ['container_privileged_mode_disabled', 'container_capabilities_dropped_to_minimal', 'container_host_namespaces_not_shared', 'container_no_sensitive_host_mounts'];
@@ -563,8 +600,6 @@ export function readElement(t: Topology, b: AttributeBreaker, e: Exposure, p: Pa
       return t.nearestAncestor(p.anchoredEnd ?? e.elementId, classes) ?? null;
     case 'flow':
       return p.flow;
-    case 'flow_responder':
-      return p.flow ? t.m.flows.get(p.flow)?.target ?? null : null;
     case 'credential_item':
       return p.item;
   }
@@ -583,18 +618,24 @@ interface Verdict {
 
 /**
  * The facts one gating breaker gives (contract 2): per attribute, or one for a group with no attribute stated false.
- * Only a stated `false` meets a condition and only a stated `true` contradicts one; any other value answers nothing.
+ * Only a value that says false meets a condition and only one that says true contradicts it; any other answers nothing.
  */
-function gateFacts(b: AttributeBreaker, el: string, attrs: Record<string, unknown>, allTrue: boolean, gate: number): ExplainFact[] {
-  const loc = (a: string) => `attributes:${el}#${a}`;
+function gateFacts(b: AttributeBreaker, loc: (a: string) => string, attrs: Record<string, unknown>, allTrue: boolean, gate: number): ExplainFact[] {
   const fact = (a: string, effect: FactEffect): ExplainFact => ({ at: [loc(a)], value: factValue(attrs[a]), effect, gate });
+  const says = (a: string) => saysOf(b, a, attrs[a]);
   if (allTrue) return b.attributes.map((a) => fact(a, 'misses_gate'));
-  if (b.high_when === 'all_false') return b.attributes.map((a) => fact(a, attrs[a] === false ? 'meets_gate' : attrs[a] === true ? 'misses_gate' : 'gate_unanswered'));
+  if (b.high_when === 'all_false') {
+    return b.attributes.map((a) => {
+      if (says(a) !== undefined) return fact(a, says(a) ? 'misses_gate' : 'meets_gate');
+      const needs = falseAnswerOf(b, a);
+      return { ...fact(a, 'gate_unanswered'), ...(needs === undefined ? {} : { needs }) };
+    });
+  }
   // any_false: one stated false meets the group's condition, and every other stated value is context; with none
   // false, the absent ones are one condition left open
-  const out = b.attributes.filter((a) => a in attrs).map((a) => fact(a, attrs[a] === false ? 'meets_gate' : 'context'));
+  const out = b.attributes.filter((a) => a in attrs).map((a) => fact(a, says(a) === false ? 'meets_gate' : 'context'));
   const absent = b.attributes.filter((a) => !(a in attrs));
-  if (!b.attributes.some((a) => attrs[a] === false) && absent.length > 0) out.push({ at: absent.map(loc), value: null, effect: 'gate_unanswered', gate });
+  if (!b.attributes.some((a) => says(a) === false) && absent.length > 0) out.push({ at: absent.map(loc), value: null, effect: 'gate_unanswered', gate });
   return out;
 }
 
@@ -610,17 +651,20 @@ function judge(t: Topology, row: EdgeKindRow, matched: string[], e: Exposure, p:
     if (!covers(b.techniques, matched)) continue;
     const el = readElement(t, b, e, p);
     if (!el || !b.classes.includes(t.className(el) ?? '')) continue;
-    const attrs = t.attributesOf(el) ?? {};
-    const values = b.attributes.map((a) => attrs[a]);
-    const allTrue = values.every((x) => x === true);
-    const facts = b.attributes.filter((a) => a in attrs).map((a) => `attributes:${el}#${a}`);
+    const attrs: Record<string, unknown> = t.attributesOf(el) ?? {};
+    const loc = (a: string) => `attributes:${el}#${a}`;
+    const says = b.attributes.map((a) => saysOf(b, a, attrs[a]));
+    const allTrue = says.every((x) => x === true);
+    // a step a whole group takes has no one value
+    const stepValue = b.attributes.length === 1 ? factValue(attrs[b.attributes[0]]) : null;
+    const facts = b.attributes.filter((a) => a in attrs).map(loc);
     const own = el === e.elementId && b.own_condition.some((o) => o.class === anchorClass && o.exposure === e.name);
     if (b.polarity === 'true_enables') {
       if (allTrue) {
         v.raises += 1;
         v.facts.push(...facts);
         // one step, one fact: a group's attributes together
-        if (detail) detail.push({ at: b.attributes.map((a) => `attributes:${el}#${a}`), value: b.attributes.length === 1 ? true : null, effect: 'raises' });
+        if (detail) detail.push({ at: b.attributes.map(loc), value: stepValue, effect: 'raises' });
       }
       continue;
     }
@@ -628,14 +672,14 @@ function judge(t: Topology, row: EdgeKindRow, matched: string[], e: Exposure, p:
     if (gating) {
       gate += 1;
       v.gates += 1;
-      const stated = b.high_when === 'any_false' ? values.some((x) => x === false) : values.every((x) => x === false);
+      const stated = b.high_when === 'any_false' ? says.some((x) => x === false) : says.every((x) => x === false);
       if (stated) {
         v.gatesFalse += 1;
         v.facts.push(...facts);
       }
-      if (detail) detail.push(...gateFacts(b, el, attrs, allTrue, gate));
+      if (detail) detail.push(...gateFacts(b, loc, attrs, allTrue, gate));
     }
-    if (allTrue && !own) {
+    if (allTrue && !own && bypassesMet(b, attrs).length === 0) {
       v.facts.push(...facts);
       if (b.strength === 'removes') {
         v.removed = true;
@@ -644,7 +688,7 @@ function judge(t: Topology, row: EdgeKindRow, matched: string[], e: Exposure, p:
       // a gating breaker that is true has already failed the gate: it lowers no further (each breaker counts once)
       else if (!gating) {
         v.lowers += 1;
-        if (detail) detail.push({ at: b.attributes.map((a) => `attributes:${el}#${a}`), value: b.attributes.length === 1 ? true : null, effect: 'lowers' });
+        if (detail) detail.push({ at: b.attributes.map(loc), value: stepValue, effect: 'lowers' });
       }
     }
   }
@@ -861,6 +905,7 @@ export async function matchCandidates(m: FoldedModel, table: EdgeKindTable, opti
   const includePending = options.include_pending !== false;
   const parts: Part[] = [];
   let judged = 0;
+  let judgedAgain = 0;
   let scannedInCall = 0;
   let order = 0;
   const footholdRelevance = (id: string) => Number(t.hasInboundExternal(id)) + Number((t.exposuresOn.get(id) ?? []).some((x) => x.lifecycle === 'confirmed'));
@@ -888,6 +933,15 @@ export async function matchCandidates(m: FoldedModel, table: EdgeKindTable, opti
       const seen = new Set<string>();
       let considered = 0;
       let scanned = 0;
+      let again = 0;
+      let cut = false;
+      /** The anchor's budget left something out: counted once, whichever bound it was. */
+      const overBudget = (): void => {
+        if (cut) return;
+        cut = true;
+        counts.pairs_over_anchor_budget += 1;
+        tally(row.edge_kind).anchors_over_budget += 1;
+      };
       for (const p of rel.pairs(e, sel)) {
         // every draw yields and checks the deadline, whatever becomes of it
         scannedInCall += 1;
@@ -900,8 +954,7 @@ export async function matchCandidates(m: FoldedModel, table: EdgeKindTable, opti
         seen.add(key);
         // every distinct pair counts toward the walk's own bound
         if (scanned >= MAX_PAIRS_SCANNED_PER_ANCHOR) {
-          counts.pairs_over_anchor_budget += 1;
-          tally(row.edge_kind).anchors_over_budget += 1;
+          overBudget();
           break;
         }
         scanned += 1;
@@ -914,8 +967,7 @@ export async function matchCandidates(m: FoldedModel, table: EdgeKindTable, opti
           continue;
         }
         if (considered >= MAX_PAIRS_PER_ANCHOR) {
-          counts.pairs_over_anchor_budget += 1;
-          tally(row.edge_kind).anchors_over_budget += 1;
+          overBudget();
           break;
         }
         considered += 1;
@@ -923,7 +975,26 @@ export async function matchCandidates(m: FoldedModel, table: EdgeKindTable, opti
         if (judged > MAX_PAIRS_PER_CALL) throw new MatchingOverBudget();
         const tgt = m.components.get(p.target);
         if (!tgt || p.source === p.target) continue;
-        const step = judgePair(t, row, sel.matched, e, p, start, tgt);
+        let step = judgePair(t, row, sel.matched, e, p, start, tgt);
+        if (step.reason === 'removed') {
+          // closed over this flow: open over another one, it stays; the further looks have bounds of their own
+          for (const other of overOtherFlows(t, row, e, p)) {
+            if (again >= MAX_PAIRS_AGAIN_PER_ANCHOR || judgedAgain >= MAX_PAIRS_PER_CALL) {
+              overBudget();
+              break;
+            }
+            again += 1;
+            judgedAgain += 1;
+            if (judgedAgain % YIELD_EVERY === 0) {
+              await new Promise((resolve) => setImmediate(resolve));
+              deadline?.check();
+            }
+            const next = judgePair(t, row, sel.matched, e, other, start, tgt);
+            if (next.reason === 'removed') continue;
+            step = next;
+            break;
+          }
+        }
         if (step.reason !== 'kept') {
           counts[STEP_COUNT[step.reason]] += 1;
           continue;
@@ -1036,6 +1107,7 @@ export async function recheckWalk(m: FoldedModel, table: EdgeKindTable, entries:
     else parts.set(id, [part]);
   };
   let drawn = 0;
+  let judgedAgain = 0;
   let walked = 0;
   for (const e of [...m.exposures.values()].sort(byId)) {
     deadline?.check();
@@ -1065,7 +1137,26 @@ export async function recheckWalk(m: FoldedModel, table: EdgeKindTable, entries:
         const tgt = m.components.get(p.target);
         if (!src || !tgt || p.source === p.target) continue;
         // a starting point the row cannot act from fails a type check like either end
-        const step: PairStep = footholdOk(row, src.type) ? judgePair(t, row, sel.matched, e, p, src, tgt) : { reason: 'reached_type' };
+        let step: PairStep = footholdOk(row, src.type) ? judgePair(t, row, sel.matched, e, p, src, tgt) : { reason: 'reached_type' };
+        if (step.reason === 'removed') {
+          const removing = [...step.removing];
+          for (const other of overOtherFlows(t, row, e, p)) {
+            judgedAgain += 1;
+            // a verdict on part of the flows could say "removed" of a path that is open
+            if (judgedAgain > MAX_RECHECK_AGAIN) throw new MatchingOverBudget();
+            if (judgedAgain % YIELD_EVERY === 0) {
+              await new Promise((resolve) => setImmediate(resolve));
+              deadline?.check();
+            }
+            const next = judgePair(t, row, sel.matched, e, other, src, tgt);
+            if (next.reason !== 'removed') {
+              step = next;
+              break;
+            }
+            removing.push(...next.removing);
+          }
+          if (step.reason === 'removed') step = { reason: 'removed', removing: uniq(removing) };
+        }
         if (step.reason === 'kept') add(id, { row: row.id, exposure: e.id, reason: 'kept', tier: step.tier, pending: e.lifecycle === 'pending' });
         else if (step.reason === 'removed') add(id, { row: row.id, exposure: e.id, reason: 'removed', facts: step.removing });
         else add(id, { row: row.id, exposure: e.id, reason: step.reason === 'declared_flow' ? 'declared_flow' : 'end_type' });

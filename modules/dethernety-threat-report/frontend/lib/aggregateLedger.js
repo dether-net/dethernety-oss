@@ -9,6 +9,8 @@
 // legacy-data note); NO single risk score, NO coverage %, NO "Covered: N".
 // Controls are context only — never coverage math.
 
+import { heldAboutText } from './heldItems.js'
+
 export const DISPOSITION_KIND_LABELS = {
   NOT_APPLICABLE: 'Not Applicable',
   FALSE_POSITIVE: 'False Positive',
@@ -139,6 +141,8 @@ function annotate(finding) {
     live: isLive(finding),
     lifecycle: lifecycleStatus(finding),
     stale: finding.dispositionStale === true,
+    // The line naming the data items a finding about held data is about; empty for any other.
+    aboutText: heldAboutText(finding),
   }
 }
 

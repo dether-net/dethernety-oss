@@ -69,6 +69,21 @@ describe('the rule order, on file shapes validation would refuse', () => {
   })
 })
 
+describe('a key in a file that is no contributed key', () => {
+  it('is dropped and counted, and never named', async () => {
+    const api = client()
+    const report = await writeLinkValuesFromFile(
+      api,
+      'M1',
+      target([{ id: 'c1', dataItemLinkValues: { d1: { at_rest: 'x', [LEVEL]: 'low' } } }]),
+      { readShown: false },
+    )
+    expect(plain(api.setLinkValues.mock.calls[0][1])).toEqual([{ holderId: 'C1', dataItemId: 'D1', values: { [LEVEL]: 'low' } }])
+    expect(report!.counts.dropped).toBe(1)
+    expect(JSON.stringify(report)).not.toContain('at_rest')
+  })
+})
+
 describe('writeLinkValuesFromFile', () => {
   it('reads and sends nothing for a file without link values', async () => {
     const api = client()

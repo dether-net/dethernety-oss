@@ -2,6 +2,171 @@ package _dt_built_in.exposures.authentication_tokens
 
 
 
+_stored_data_readable_through_holder_def := {
+    "name": "Readable through the holder",
+    "description": "This copy reads in clear to anyone who reads it through the holder: it is not encrypted, or only at storage level, which the holder removes when it reads the data, or it is held in memory only, or its key is weak or kept with the data.",
+    "type": "misconfiguration",
+    "category": "",
+    "criticality": "medium",
+    "score": 6.5,
+    "exploited_by": [
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1528",
+            "attributes": {
+                "justification": "Anyone who reads the holder's stored tokens through its normal access path, a compromised process or account on it, takes them in clear and replays them, since the copy is not encrypted, is encrypted only at storage level, or has a key that is weak or kept with the data (Steal Application Access Token, T1528)."
+            }
+        },
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1552",
+            "attributes": {
+                "justification": "Tokens stored readable at a holder are credentials left in clear, collected by anyone who reads that store (Unsecured Credentials, T1552)."
+            }
+        }
+    ],
+    "attack_vector": "NETWORK",
+    "question_key": "dtx_general_encryption_at_rest"
+}
+
+stored_data_readable_through_holder[_stored_data_readable_through_holder_def] if {
+    input.holding.general.encryption_at_rest in ["none", "storage", "memory_only"]
+}
+
+stored_data_readable_through_holder[_stored_data_readable_through_holder_def] if {
+    input.holding.general.encryption_at_rest == "application"
+    input.holding.general.key_protection == "weak"
+}
+
+stored_data_readable_through_holder[_stored_data_readable_through_holder_def] if {
+    input.holding.general.encryption_at_rest == "application"
+    input.holding.general.key_location == "with_data"
+}
+
+held_exposures contains _stored_data_readable_through_holder_def if {
+    count(stored_data_readable_through_holder) > 0
+}
+
+_stored_data_stolen_media_def := {
+    "name": "Readable from stolen media",
+    "description": "This copy reads in clear from the holder's disks, snapshots or files once they are taken: it is not encrypted, or its encryption, at any level, has a weak key or a key kept with the data, which the same theft takes.",
+    "type": "misconfiguration",
+    "category": "",
+    "criticality": "medium",
+    "score": 6,
+    "exploited_by": [
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1552.001",
+            "attributes": {
+                "justification": "An adversary who takes the holder's disk, a snapshot of it or the files the tokens are kept in reads the tokens from them, which an unencrypted copy, or one whose key is weak or kept with the data, leaves readable: the file and snapshot case of stolen media (Unsecured Credentials: Credentials In Files, T1552.001)."
+            }
+        }
+    ],
+    "attack_vector": "LOCAL",
+    "question_key": "dtx_general_encryption_at_rest"
+}
+
+stored_data_stolen_media[_stored_data_stolen_media_def] if {
+    input.holding.general.encryption_at_rest == "none"
+}
+
+stored_data_stolen_media[_stored_data_stolen_media_def] if {
+    input.holding.general.encryption_at_rest in ["storage", "application"]
+    input.holding.general.key_protection == "weak"
+}
+
+stored_data_stolen_media[_stored_data_stolen_media_def] if {
+    input.holding.general.encryption_at_rest in ["storage", "application"]
+    input.holding.general.key_location == "with_data"
+}
+
+held_exposures contains _stored_data_stolen_media_def if {
+    count(stored_data_stolen_media) > 0
+}
+
+_stored_data_backups_def := {
+    "name": "Backups not encrypted",
+    "description": "The backups of this copy are not encrypted, and the copy itself is not encrypted or only at storage level: every backup is a readable copy wherever it goes.",
+    "type": "misconfiguration",
+    "category": "",
+    "criticality": "medium",
+    "score": 5.5,
+    "exploited_by": [
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1552.001",
+            "attributes": {
+                "justification": "Tokens in an unencrypted backup are collected from the backup files (Unsecured Credentials: Credentials In Files, T1552.001)."
+            }
+        }
+    ],
+    "attack_vector": "NETWORK",
+    "question_key": "dtx_general_backup_encryption"
+}
+
+stored_data_backups[_stored_data_backups_def] if {
+    input.holding.general.encryption_at_rest in ["none", "storage"]
+    input.holding.general.backup_encryption == "none"
+}
+
+held_exposures contains _stored_data_backups_def if {
+    count(stored_data_backups) > 0
+}
+
+_stored_data_answers_not_recorded_def := {
+    "name": "Stored copy answers not recorded",
+    "description": "Some answers about how this copy is stored are missing or unknown, so its protection is not assessed.",
+    "type": "misconfiguration",
+    "category": "",
+    "criticality": "low",
+    "score": 2,
+    "exploited_by": []
+}
+
+stored_data_answers_not_recorded[_stored_data_answers_not_recorded_def] if {
+    input.holder.type in ["STORE", "BOUNDARY"]
+    input.holding.general.encryption_at_rest in ["unrecorded", "unknown"]
+}
+
+stored_data_answers_not_recorded[_stored_data_answers_not_recorded_def] if {
+    input.holder.type in ["STORE", "BOUNDARY"]
+    input.holding.general.encryption_at_rest == "application"
+    input.holding.general.key_protection in ["unrecorded", "unknown"]
+}
+
+stored_data_answers_not_recorded[_stored_data_answers_not_recorded_def] if {
+    input.holder.type in ["STORE", "BOUNDARY"]
+    input.holding.general.encryption_at_rest == "application"
+    input.holding.general.key_location in ["unrecorded", "unknown"]
+}
+
+stored_data_answers_not_recorded[_stored_data_answers_not_recorded_def] if {
+    input.holder.type in ["STORE", "BOUNDARY"]
+    input.holding.general.encryption_at_rest in ["storage", "application"]
+    input.holding.general.key_protection in ["unrecorded", "unknown"]
+}
+
+stored_data_answers_not_recorded[_stored_data_answers_not_recorded_def] if {
+    input.holder.type in ["STORE", "BOUNDARY"]
+    input.holding.general.encryption_at_rest in ["storage", "application"]
+    input.holding.general.key_location in ["unrecorded", "unknown"]
+}
+
+stored_data_answers_not_recorded[_stored_data_answers_not_recorded_def] if {
+    input.holder.type in ["STORE", "BOUNDARY"]
+    input.holding.general.encryption_at_rest in ["none", "storage"]
+    input.holding.general.backup_encryption in ["unrecorded", "unknown"]
+}
+
+held_exposures contains _stored_data_answers_not_recorded_def if {
+    count(stored_data_answers_not_recorded) > 0
+}
+
 _jwt_signature_algorithm_confusion_def := {
     "name": "JWT signature algorithm confusion",
     "description": "Verifier accepts attacker-controlled alg header (alg=none, RS256\u2192HS256 key-confusion using the public key as HMAC secret, or kid header injection pointing at attacker-chosen keys), letting an attacker forge tokens that pass signature checks. Defeats authentication entirely.",
@@ -271,10 +436,6 @@ _token_leakage_via_url_referer_or_telemetry_sinks_def := {
 
 token_leakage_via_url_referer_or_telemetry_sinks[_token_leakage_via_url_referer_or_telemetry_sinks_def] if {
     input.transmitted_in_url_or_query == true
-}
-
-token_leakage_via_url_referer_or_telemetry_sinks[_token_leakage_via_url_referer_or_telemetry_sinks_def] if {
-    not input.tls_only_transport
 }
 
 token_leakage_via_url_referer_or_telemetry_sinks[_token_leakage_via_url_referer_or_telemetry_sinks_def] if {

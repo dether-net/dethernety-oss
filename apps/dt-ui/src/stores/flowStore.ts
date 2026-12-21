@@ -25,7 +25,25 @@ import {
   MitreAttackTactic, MitreAttackTechnique,
   ChangeElementBindingResult,
   DispositionKind, DispositionMutationResult, Conduit,
+  HeldExposureAbout, ProtectionFactsResult,
 } from '@dethernety/dt-core'
+import type { SecrecyPeriod } from '@dethernety/dt-core/protection-facts'
+
+/** A data item's protection facts, absent until recorded. */
+type ItemFacts = Partial<Pick<DataItem, 'secrecyPeriod' | 'secretUntil'>>
+const ITEM_FACT_KEYS = ['secrecyPeriod', 'secretUntil'] as const
+/**
+ * A data item as the server answered a write, with the protection facts kept from the cached copy where the answer does
+ * not carry them: they are written apart (`setDataProtectionFacts`) and not every answer selects them.
+ */
+const withCachedFacts = (fresh: DataItem, cached: DataItem | undefined): DataItem => {
+  if (!cached) return fresh
+  const kept: ItemFacts = {}
+  for (const key of ITEM_FACT_KEYS) {
+    if (!(key in fresh) && key in cached) (kept as Record<string, unknown>)[key] = cached[key]
+  }
+  return Object.keys(kept).length > 0 ? { ...fresh, ...kept } : fresh
+}
 
 // Crown-jewel components carry a `crown-jewel` class on the canvas node's wrapper so the
 // gold treatment (main.css) can render. Riding `node.class` (not a manual DOM class)
@@ -282,6 +300,14 @@ export const useFlowStore = defineStore('flow', () => {
   // A reset starts a new generation; a save of an earlier one that answers afterwards writes nothing into this one.
   let storeEpoch = 0
 
+  /**
+   * Goes up when a write may have changed findings elsewhere than on what was edited: a holding's values, the items an
+   * element holds or a flow carries, a move, an item's secrecy. A view that shows findings watches it and reads its own
+   * again. The platform's answer is already up to date when it goes up.
+   */
+  const findingsRevision = ref(0)
+  const noteFindingsChanged = () => { findingsRevision.value++ }
+
   /** Counts a save of `key` in; the function returned counts it out. A save begun before a reset touches no count after it. */
   const beginCountedSave = (key: string): (() => void) => {
     const epoch = storeEpoch
@@ -426,7 +452,7 @@ export const useFlowStore = defineStore('flow', () => {
         || (mark !== undefined && (mark.busy.has(key) || (lastDataItemSaveStart.get(key) ?? 0) > mark.seq))
       if (index !== -1 && overlapped) return
       if (index !== -1) {
-        dataItems.value.splice(index, 1, dataItem)
+        dataItems.value.splice(index, 1, withCachedFacts(dataItem, dataItems.value[index]))
       } else {
         dataItems.value.push(dataItem)
       }
@@ -1476,7 +1502,7 @@ export const useFlowStore = defineStore('flow', () => {
       // An answer from before a reset belongs to the model as it was; this one may be another, or the same reopened.
       const idx = epoch === storeEpoch ? dataItems.value.findIndex(data => data.id === dataItemId) : -1
       if (idx !== -1) {
-        dataItems.value.splice(idx, 1, updatedDataItem)
+        dataItems.value.splice(idx, 1, withCachedFacts(updatedDataItem, dataItems.value[idx]))
         dataItems.value = [...dataItems.value]
       }
       
@@ -1501,10 +1527,44 @@ export const useFlowStore = defineStore('flow', () => {
   }
 
   /// ////////////////////////////////
+  // Protection facts of data items, written through their own mutation
+
+  /**
+   * How long an item must stay secret, as a period or as a last year: one or the other. Both are sent, the one not set
+   * as null, so the platform clears it. On success the item shows them; a refusal changes nothing.
+   */
+  const setDataProtectionFacts = async (
+    { dataItemId, secrecyPeriod, secretUntil }: { dataItemId: string, secrecyPeriod: SecrecyPeriod | null, secretUntil: number | null }
+  ): Promise<ProtectionFactsResult> => {
+    const facts: ItemFacts = secretUntil !== null
+      ? { secrecyPeriod: null, secretUntil }
+      : { secrecyPeriod, secretUntil: null }
+    const epoch = storeEpoch
+    try {
+      const result = await dtDataItem.setDataProtectionFacts({ dataItemId, ...facts })
+      if (result.success) noteFindingsChanged()
+      const index = epoch === storeEpoch ? dataItems.value.findIndex(data => data.id === dataItemId) : -1
+      if (result.success && index !== -1) {
+        dataItems.value.splice(index, 1, { ...dataItems.value[index], ...facts } as DataItem)
+        dataItems.value = [...dataItems.value]
+      }
+      return result
+    } catch (error) {
+      dtUtils.handleError({ action: 'setDataProtectionFacts', error })
+      return { success: false, errorCode: 'FAILED', errorMessage: 'Could not save how long the item stays secret' }
+    }
+  }
+
+  /// ////////////////////////////////
   // Exposures
 
   const getExposures = async ({ elementId }: { elementId: string }): Promise<Exposure[]> => {
     return dtExposure.getExposures({ elementId })
+  }
+
+  /** The findings about held data that name an item, each with the holder it is on. Throws as `getExposures` does. */
+  const getExposuresAboutItem = async ({ dataItemId }: { dataItemId: string }): Promise<HeldExposureAbout[]> => {
+    return dtExposure.getHeldExposuresAbout({ dataItemId })
   }
 
   const getExposure = async ({ exposureId }: { exposureId: string }): Promise<Exposure> => {
@@ -1726,6 +1786,7 @@ export const useFlowStore = defineStore('flow', () => {
     // State variables
     nodes, edges, defaultBoundary, defaultBoundaryId, selectedItem, currentModel, modelId,
     controls, dataItems, modules, mitreAttackTactics,
+    findingsRevision, noteFindingsChanged,
 
     // UI preferences
     editMode, openedEmpty, setEditMode,
@@ -1766,10 +1827,10 @@ export const useFlowStore = defineStore('flow', () => {
     createDataFlow, updateDataFlow, updateDataFlowClass, deleteDataFlow,
     
     // Data functions
-    createDataItem, getDataItem, updateDataItem, deleteDataItem,
+    createDataItem, getDataItem, updateDataItem, deleteDataItem, setDataProtectionFacts,
     
     // Exposures
-    getExposures, getExposure, createExposure, updateExposure, deleteExposure,
+    getExposures, getExposuresAboutItem, getExposure, createExposure, updateExposure, deleteExposure,
 
     // Disposition + supersede surface
     disposeExposure, clearDisposition, supersedeExposure,

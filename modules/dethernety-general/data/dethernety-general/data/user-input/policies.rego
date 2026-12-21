@@ -2,6 +2,103 @@ package _dt_built_in.exposures.user_input
 
 
 
+_stored_data_stolen_media_def := {
+    "name": "Readable from stolen media",
+    "description": "This copy reads in clear from the holder's disks, snapshots or files once they are taken: it is not encrypted, or its encryption, at any level, has a weak key or a key kept with the data, which the same theft takes.",
+    "type": "misconfiguration",
+    "category": "",
+    "criticality": "low",
+    "score": 3.5,
+    "exploited_by": [],
+    "attack_vector": "LOCAL",
+    "question_key": "dtx_general_encryption_at_rest"
+}
+
+stored_data_stolen_media[_stored_data_stolen_media_def] if {
+    input.holding.general.encryption_at_rest == "none"
+}
+
+stored_data_stolen_media[_stored_data_stolen_media_def] if {
+    input.holding.general.encryption_at_rest in ["storage", "application"]
+    input.holding.general.key_protection == "weak"
+}
+
+stored_data_stolen_media[_stored_data_stolen_media_def] if {
+    input.holding.general.encryption_at_rest in ["storage", "application"]
+    input.holding.general.key_location == "with_data"
+}
+
+held_exposures contains _stored_data_stolen_media_def if {
+    count(stored_data_stolen_media) > 0
+}
+
+_stored_data_backups_def := {
+    "name": "Backups not encrypted",
+    "description": "The backups of this copy are not encrypted, and the copy itself is not encrypted or only at storage level: every backup is a readable copy wherever it goes.",
+    "type": "misconfiguration",
+    "category": "",
+    "criticality": "low",
+    "score": 3.5,
+    "exploited_by": [
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1005",
+            "attributes": {
+                "justification": "An adversary on a system that holds a backup of the kept input, such as a backup server, reads it from its files in clear, since the backup is not encrypted and the copy it was taken from is not encrypted or is encrypted only at storage level, which is lifted when the copy is read to take the backup (Data from Local System, T1005)."
+            }
+        }
+    ],
+    "attack_vector": "NETWORK",
+    "question_key": "dtx_general_backup_encryption"
+}
+
+stored_data_backups[_stored_data_backups_def] if {
+    input.holding.general.encryption_at_rest in ["none", "storage"]
+    input.holding.general.backup_encryption == "none"
+}
+
+held_exposures contains _stored_data_backups_def if {
+    count(stored_data_backups) > 0
+}
+
+_stored_data_answers_not_recorded_def := {
+    "name": "Stored copy answers not recorded",
+    "description": "Some answers about how this copy is stored are missing or unknown, so its protection is not assessed.",
+    "type": "misconfiguration",
+    "category": "",
+    "criticality": "low",
+    "score": 2,
+    "exploited_by": []
+}
+
+stored_data_answers_not_recorded[_stored_data_answers_not_recorded_def] if {
+    input.holder.type in ["STORE", "BOUNDARY"]
+    input.holding.general.encryption_at_rest in ["unrecorded", "unknown"]
+}
+
+stored_data_answers_not_recorded[_stored_data_answers_not_recorded_def] if {
+    input.holder.type in ["STORE", "BOUNDARY"]
+    input.holding.general.encryption_at_rest in ["storage", "application"]
+    input.holding.general.key_protection in ["unrecorded", "unknown"]
+}
+
+stored_data_answers_not_recorded[_stored_data_answers_not_recorded_def] if {
+    input.holder.type in ["STORE", "BOUNDARY"]
+    input.holding.general.encryption_at_rest in ["storage", "application"]
+    input.holding.general.key_location in ["unrecorded", "unknown"]
+}
+
+stored_data_answers_not_recorded[_stored_data_answers_not_recorded_def] if {
+    input.holder.type in ["STORE", "BOUNDARY"]
+    input.holding.general.encryption_at_rest in ["none", "storage"]
+    input.holding.general.backup_encryption in ["unrecorded", "unknown"]
+}
+
+held_exposures contains _stored_data_answers_not_recorded_def if {
+    count(stored_data_answers_not_recorded) > 0
+}
+
 _missing_server_side_allowlist_input_validation_def := {
     "name": "Missing server-side allow-list input validation",
     "description": "Untrusted input is not validated server-side against an allow-list (syntactic format/length/charset plus semantic business-range) at the trust boundary \u2014 relying on bypassable deny-lists or client-side-only checks. The cross-cutting root cause that lets hostile data reach every downstream interpreter (OWASP Input Validation; A03:2021).",

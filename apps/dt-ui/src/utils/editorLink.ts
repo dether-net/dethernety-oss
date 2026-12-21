@@ -71,26 +71,33 @@ export function resolveEditorLink(
   return { ...target, tab }
 }
 
+/** A holding to open, and the question on it, when a finding names one. */
+export interface HoldingTarget {
+  itemId: string
+  holderId: string
+  key?: string
+}
+
 /**
  * A data item of the loaded model that `element=<id>` names. A data item is no canvas element, so resolveEditorLink
- * finds nothing for it; this tells such a link apart from one to an element the model does not have. The name is the
- * model's own, never the link's text. Null for anything else.
+ * finds nothing for it; this tells such a link apart from one to an element the model does not have, and the editor
+ * opens the item's dialog. The name is the model's own, never the link's text. `tab` is `exposures` when the link asks
+ * for that tab, the one of the settings window's tab names the item's dialog is asked for; any other is the dialog's
+ * default. Null for anything else.
  */
 export function resolveLinkedDataItem(
-  query: { element?: unknown },
+  query: { element?: unknown, tab?: unknown },
   dataItems: readonly { id?: unknown, name?: unknown }[] | null | undefined,
-): { id: string, name: string | null } | null {
+): { id: string, name: string | null, tab: 'exposures' | null } | null {
   const element = single(query.element)
   if (!element || !Array.isArray(dataItems)) return null
   const item = dataItems.find(entry => entry?.id === element)
   if (!item) return null
-  return { id: element, name: typeof item.name === 'string' && item.name.trim() !== '' ? item.name : null }
-}
-
-/** What the editor says for a link to a data item: where to find it, since it has no place on the canvas to select. */
-export function dataItemLandingMessage(name: string | null): string {
-  const item = name ? `“${name}” is a data item` : 'The linked element is a data item'
-  return `${item} of this model, so it has no place on the canvas. The Data tab of each element that holds it lists it.`
+  return {
+    id: element,
+    name: typeof item.name === 'string' && item.name.trim() !== '' ? item.name : null,
+    tab: single(query.tab) === 'exposures' ? 'exposures' : null,
+  }
 }
 
 /** The expanded view's one filter a link may ask for. */
@@ -200,6 +207,21 @@ export function resolveHoldingsLink(
   return { filter: oneOf(query.linkFilter, ['not-recorded'] as const), group: oneOf(query.group, ['holder', 'item'] as const) }
 }
 
+/**
+ * What `view=item&dataItem=<id>` asks for, with no element: a data item's dialog. The id counts only when it is one
+ * non-empty string and the loaded model has that item; any other ask is an item link whose item is missing (`item`
+ * null). Null for anything that is not an item link. The answer is the model's own item: the query's id is only
+ * compared, never kept.
+ */
+export function resolveItemLink<T extends { id: string }>(
+  query: { element?: unknown, view?: unknown, dataItem?: unknown },
+  dataItems: readonly T[],
+): { item: T | null } | null {
+  if (query.element !== undefined || single(query.view) !== 'item') return null
+  const asked = single(query.dataItem)
+  return { item: (asked === null ? undefined : dataItems.find(dataItem => dataItem.id === asked)) ?? null }
+}
+
 /** The pages a way back may lead to, by route name, with the title Back shows. */
 const BACK_ROUTES: Readonly<Record<string, string>> = Object.freeze({
   analysisresults: 'Analysis Results',
@@ -227,6 +249,10 @@ export function resolveBackLink(value: unknown, resolve: Resolve): BackLink | nu
   }
 }
 
+/** A module's `back` as a location keeps it: only when the editor would take it as a way back. */
+const allowedBack = (back: unknown, resolve: Resolve): string | undefined =>
+  resolveBackLink(back, resolve) ? back as string : undefined
+
 /** What a module asks for: a holder's link values (on an item), or the model's, and the way back to its view. */
 export interface LinkValuesLinkOptions {
   modelId: string
@@ -252,7 +278,7 @@ export function linkValuesLocation(
   const holderId = single(options.holderId)
   const dataItemId = single(options.dataItemId)
   const filter = oneOf(options.filter, ['not-recorded'] as const)
-  const back = resolveBackLink(options.back, resolve) ? options.back as string : undefined
+  const back = allowedBack(options.back, resolve)
   const query: Record<string, string> = { id: modelId }
   if (holderId) {
     Object.assign(query, { element: holderId, tab: 'data', dataFilter: 'own' })
@@ -265,6 +291,31 @@ export function linkValuesLocation(
     const group = oneOf(options.group, ['holder', 'item'] as const)
     if (group) query.group = group
   }
+  if (back) query.back = back
+  return { path: '/dataflow', query }
+}
+
+/** What a module asks for: a data item's dialog in its model, and the way back to its view. */
+export interface DataItemLinkOptions {
+  modelId: string
+  dataItemId: string
+  back?: string
+}
+
+/**
+ * A module's link onto a data item's dialog, as a route location: the model in the editor, with the item's Data
+ * dialog open on it (on General, where its secrecy is recorded). It carries ids only, and a way back the editor would
+ * take; null without a model or an item. The editor checks it all again.
+ */
+export function dataItemLocation(
+  options: DataItemLinkOptions,
+  resolve: Resolve,
+): { path: '/dataflow', query: Record<string, string> } | null {
+  const modelId = single(options?.modelId)
+  const dataItemId = single(options?.dataItemId)
+  if (!modelId || !dataItemId) return null
+  const query: Record<string, string> = { id: modelId, view: 'item', dataItem: dataItemId }
+  const back = allowedBack(options.back, resolve)
   if (back) query.back = back
   return { path: '/dataflow', query }
 }

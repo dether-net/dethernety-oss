@@ -34,8 +34,18 @@ export function mapExposureFinding(
     // Whole ref array passes through verbatim — each ref's `attributes` (e.g.
     // justification) survives for the edge writer. Only the interface type widened.
     exploitedBy: e.exploited_by || e.exploitedBy,
+    ...questionKeyOf(e.question_key ?? e.questionKey),
   };
 }
+
+/** The shape of a question's key: a class attribute's or a link field's (`dtx_<prefix>_<name>`). */
+const QUESTION_KEY = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
+
+/** Whether a value has the shape of a question's key. The platform checks a finding's `questionKey` with it too. */
+export const isQuestionKey = (value: unknown): value is string => typeof value === 'string' && QUESTION_KEY.test(value);
+
+/** `{ questionKey }` for a plain key, or nothing: a value of any other shape is dropped and the finding stays. */
+const questionKeyOf = (value: unknown): { questionKey?: string } => (isQuestionKey(value) ? { questionKey: value } : {});
 
 /**
  * Project one raw `countermeasures` finding into a Countermeasure.

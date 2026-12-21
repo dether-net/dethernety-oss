@@ -153,6 +153,8 @@ function makeFixture(opts: FixtureOptions) {
     runExclusive: jest.fn(async (_elementId: string, _type: string, operation: () => Promise<any>) =>
       operation(),
     ),
+    // The held re-evaluation after a binding change, outside the exclusion.
+    reevaluateHeldAfter: jest.fn(async () => undefined),
   };
 
   const service = new ElementBindingService(

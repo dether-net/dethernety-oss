@@ -14,9 +14,6 @@
       "least_privilege_access_enforced": false,
       "per_secret_access_scoping": false,
       "secret_access_audited": false,
-      "encrypted_at_rest": false,
-      "tls_only_transport": false,
-      "iac_state_secrets_encrypted": false,
       "hardened_baseline_documented": false,
       "default_accounts_removed_or_changed": false,
       "unnecessary_services_disabled": false,
@@ -35,13 +32,12 @@
       "rollback_tested": false
     },
     "expectedExposures": [
-      "Config and secrets unencrypted at rest or in transit",
       "Secrets in environment variables / .env or baked into image layers",
       "Configuration drift from the reviewed baseline undetected",
       "Hardcoded plaintext secrets in config/IaC committed to VCS",
       "Publicly exposed config / IaC and embedded secrets",
-      "Configuration / IaC tampering with no change detection or change control",
       "Insecure default settings shipped to production",
+      "Configuration / IaC tampering with no change detection or change control",
       "Over-broad write access to config and secret stores",
       "No config backup or rollback to a known-good state"
     ]
@@ -61,9 +57,6 @@
       "least_privilege_access_enforced": true,
       "per_secret_access_scoping": true,
       "secret_access_audited": true,
-      "encrypted_at_rest": true,
-      "tls_only_transport": true,
-      "iac_state_secrets_encrypted": true,
       "hardened_baseline_documented": true,
       "default_accounts_removed_or_changed": true,
       "unnecessary_services_disabled": true,
@@ -98,9 +91,6 @@
       "least_privilege_access_enforced": true,
       "per_secret_access_scoping": true,
       "secret_access_audited": true,
-      "encrypted_at_rest": true,
-      "tls_only_transport": true,
-      "iac_state_secrets_encrypted": true,
       "hardened_baseline_documented": true,
       "default_accounts_removed_or_changed": true,
       "unnecessary_services_disabled": true,
@@ -125,13 +115,12 @@
     "description": "Empty input — tests default value handling",
     "input": {},
     "expectedExposures": [
-      "Config and secrets unencrypted at rest or in transit",
       "Secrets in environment variables / .env or baked into image layers",
       "Configuration drift from the reviewed baseline undetected",
       "Hardcoded plaintext secrets in config/IaC committed to VCS",
       "Publicly exposed config / IaC and embedded secrets",
-      "Configuration / IaC tampering with no change detection or change control",
       "Insecure default settings shipped to production",
+      "Configuration / IaC tampering with no change detection or change control",
       "Over-broad write access to config and secret stores",
       "No config backup or rollback to a known-good state"
     ]

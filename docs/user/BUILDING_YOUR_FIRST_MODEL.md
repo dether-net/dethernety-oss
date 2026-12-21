@@ -268,9 +268,9 @@ The animation below shows the first flow, from Customer to Web Server.
 
 Each class you picked comes with policies that derive **exposures**: weaknesses that could be exploited on that element, each linked to the MITRE ATT&CK techniques that exploit it. You've been generating them all along. That's what the message after each class pick counted.
 
-1. Select **Customer Database** and open its **Exposures** tab. The tab shows a count, such as **EXPOSURES (9)**, and a table with each exposure's name, description, and the techniques that exploit it.
+1. Select **Customer Database** and open its **Exposures** tab. The tab shows a count, such as **EXPOSURES (7)**, and a table with each exposure's name, description, and the techniques that exploit it.
 2. Click the tab's expand button. The **Exposures of Customer Database** dialog opens.
-3. Click an exposure to see its score, attack vector, and the techniques that exploit it, such as *Network Sniffing (T1040)* or *Adversary-in-the-Middle (T1557)*.
+3. Click an exposure to see its score, attack vector, and the techniques that exploit it, such as *Exploit Public-Facing Application (T1190)* or *Valid Accounts (T1078)*.
 
 ![The "Exposures of Customer Database" dialog. A list of exposures, each marked pending, is on the left. On the right, under the selected exposure's name, are the Affirm, Dispose, and Customize buttons, with an issue button at the far right. Below them are the exposure's description, a score, the ADJACENT attack vector, a tag, and the techniques that exploit it.](images/first-model/exposures-dialog.webp)
 
@@ -314,7 +314,7 @@ The report opens on its **Posture** tab. The header reads *Analysis Results: Thr
 
 ![The Threat Report Posture tab for E-commerce Platform. It reads "7 components · 4 boundaries" and shows live exposures of 26 Critical, 84 High, and 16 Medium, a coverage summary, 126 open and 0 dispositioned findings, and 5 boundary crossings carrying data or posture. Recreate, Export JSON, and Export HTML buttons are at the top right.](images/first-model/threat-report-posture.webp)
 
-For this model, expect about seven components and four boundaries (the count includes the Default Boundary), a hundred or more open exposures spread across the Critical, High, and Medium bands, and five boundary crossings. Your numbers may differ, depending on the module versions on your deployment.
+For this model, expect about seven components and four boundaries (the count includes the Default Boundary), a hundred or more open exposures spread across the Critical, High, Medium, and Low bands, and five boundary crossings. Your numbers may differ, depending on the module versions on your deployment.
 
 | Tab | What it shows |
 |---|---|

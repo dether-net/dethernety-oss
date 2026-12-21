@@ -13,13 +13,7 @@
       "iam_policy_no_wildcard_actions": false,
       "presigned_url_short_expiry_enforced": false,
       "presigned_url_scope_limited": false,
-      "encrypted_at_rest": false,
-      "default_sse_enabled": false,
-      "customer_managed_key_used": false,
-      "tls_only_transport": false,
-      "insecure_transport_denied": false,
-      "weak_tls_versions_enabled": true,
-      "min_tls_version": "TLS1_0",
+      "key_control": "customer_alias",
       "object_versioning_enabled": false,
       "object_lock_worm_enabled": false,
       "mfa_delete_enabled": false,
@@ -39,14 +33,13 @@
       "data_residency_region_pinned": false
     },
     "expectedExposures": [
-      "Known-CVE exposure + open network surface & residency drift",
       "Public-access exposure (anonymous read/write)",
-      "Cleartext / weak-TLS transport",
+      "Known-CVE exposure + open network surface & residency drift",
       "Exposed / leaked storage credentials & root keys",
       "No ransomware resilience / immutability",
       "Over-permissive IAM / bucket policy & weak presigned URLs",
-      "Insufficient logging / undetected exfiltration",
-      "Missing encryption at rest"
+      "Customer key named by an alias",
+      "Insufficient logging / undetected exfiltration"
     ]
   },
   {
@@ -63,13 +56,7 @@
       "iam_policy_no_wildcard_actions": true,
       "presigned_url_short_expiry_enforced": true,
       "presigned_url_scope_limited": true,
-      "encrypted_at_rest": true,
-      "default_sse_enabled": true,
-      "customer_managed_key_used": true,
-      "tls_only_transport": true,
-      "insecure_transport_denied": true,
-      "weak_tls_versions_enabled": false,
-      "min_tls_version": "TLS1_2",
+      "key_control": "customer_owned",
       "object_versioning_enabled": true,
       "object_lock_worm_enabled": true,
       "mfa_delete_enabled": true,
@@ -92,7 +79,7 @@
   },
   {
     "name": "Mixed Typical",
-    "description": "Typical deployment: secure booleans, weak TLS enum choice",
+    "description": "Typical deployment: secure booleans, weak enum choices",
     "input": {
       "block_public_access_enabled": true,
       "public_bucket_acl_disabled": true,
@@ -104,13 +91,7 @@
       "iam_policy_no_wildcard_actions": true,
       "presigned_url_short_expiry_enforced": true,
       "presigned_url_scope_limited": true,
-      "encrypted_at_rest": true,
-      "default_sse_enabled": true,
-      "customer_managed_key_used": true,
-      "tls_only_transport": true,
-      "insecure_transport_denied": true,
-      "weak_tls_versions_enabled": false,
-      "min_tls_version": "TLS1_0",
+      "key_control": "customer_alias",
       "object_versioning_enabled": true,
       "object_lock_worm_enabled": true,
       "mfa_delete_enabled": true,
@@ -130,7 +111,7 @@
       "data_residency_region_pinned": true
     },
     "expectedExposures": [
-      "Cleartext / weak-TLS transport"
+      "Customer key named by an alias"
     ]
   },
   {
@@ -138,14 +119,12 @@
     "description": "Empty input — tests default value handling",
     "input": {},
     "expectedExposures": [
-      "Known-CVE exposure + open network surface & residency drift",
       "Public-access exposure (anonymous read/write)",
-      "Cleartext / weak-TLS transport",
+      "Known-CVE exposure + open network surface & residency drift",
       "Exposed / leaked storage credentials & root keys",
       "No ransomware resilience / immutability",
       "Over-permissive IAM / bucket policy & weak presigned URLs",
-      "Insufficient logging / undetected exfiltration",
-      "Missing encryption at rest"
+      "Insufficient logging / undetected exfiltration"
     ]
   }
 ]

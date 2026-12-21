@@ -198,6 +198,9 @@ export class ResponseCache {
  * So a hash of equal data is equal regardless of key order. Lives here rather than beside either
  * caller because both cache keys need it and a second copy would be one edit away from hashing
  * the same input differently.
+ *
+ * `canonicalInputHash` hashes with it too, and the platform stores that hash in its evaluation
+ * stamps: any change to this output changes every stored stamp.
  */
 export function stableStringify(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`;

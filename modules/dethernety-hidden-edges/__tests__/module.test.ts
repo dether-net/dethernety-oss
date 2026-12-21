@@ -89,10 +89,14 @@ describe('hiddenEdgeCandidates', () => {
     expect(asked.contract).toBe(1);
     const two: any = await mod.candidates({ modelId: 'm', options: JSON.stringify({ contract: 2 }) });
     expect([two.contract, two.mode]).toEqual([2, 'candidates']);
+    const three: any = await mod.candidates({ modelId: 'm', options: JSON.stringify({ contract: 3 }) });
+    expect([three.contract, three.mode]).toEqual([3, 'candidates']);
+    expect(three.candidates.length).toBeGreaterThan(0);
+    expect(three.candidates.every((c: any) => c.explain.parts.length > 0 && c.explain.parts.every((p: any) => 'transport_state' in p))).toBe(true);
     expect(two.candidates.map(({ explain: _x, ...c }: any) => c)).toEqual(plain.candidates);
     expect(two.candidates.every((c: any) => Array.isArray(c.explain.parts))).toBe(true);
     // options that do not parse are refused as contract 1, which every client reads
-    expect(await mod.candidates({ modelId: 'm', options: JSON.stringify({ contract: 3 }) })).toMatchObject({ contract: 1, refusal: { code: 'options_invalid', detail: 'contract' } });
+    expect(await mod.candidates({ modelId: 'm', options: JSON.stringify({ contract: 4 }) })).toMatchObject({ contract: 1, refusal: { code: 'options_invalid', detail: 'contract' } });
     expect(await mod.candidates({ modelId: 'm', options: JSON.stringify({ contract: 2, excluded: ['he:1'] }) })).toMatchObject({ contract: 1, refusal: { code: 'options_invalid' } });
     // once they parse, a refusal is in the contract asked for
     const missing = new DethernetyHiddenEdgesModule(fakeDriver({ missing: true }).driver, logger());

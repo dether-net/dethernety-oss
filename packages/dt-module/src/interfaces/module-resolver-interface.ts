@@ -1,5 +1,6 @@
 import { Logger } from '@nestjs/common';
 import type { EngineInfo } from '../engine';
+import type { LinkAttributeContribution } from '../link-fields';
 
 /**
  * Context passed to a module's getResolvers() at startup.
@@ -27,6 +28,19 @@ export interface ModuleResolverContext {
    * which probes the driver directly when this is absent.
    */
   getEngine?: () => Promise<EngineInfo>;
+  /**
+   * The link-field contributions the platform accepted from its loaded modules, each with its module's prefix, as the
+   * platform serves them to clients (`linkFieldContributions`). Read-only and deeply frozen. Read it when it is needed,
+   * not once: a module reload changes it. A module reads another module's link fields with it, through this package's
+   * `aggregateLinkEdges` and `hiddenLinkKeys`. Optional because older platforms do not supply it.
+   */
+  linkFieldContributions?: () => readonly LinkFieldContributionEntry[];
+}
+
+/** One accepted link-field contribution: its module's prefix and the contribution, as the platform serves it. */
+export interface LinkFieldContributionEntry {
+  readonly prefix: string;
+  readonly contribution: LinkAttributeContribution;
 }
 
 /**

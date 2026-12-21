@@ -515,9 +515,9 @@ describe('what it shows', () => {
   it('names a value with no short label by its title, never by its raw constant', async () => {
     const { RICH_CONTRIBUTIONS, RICH_REASON_CODE } = await import('@/components/DataFlow/__tests__/linkValuesHarness')
     m.getLinkFieldContributions.mockResolvedValue(RICH_CONTRIBUTIONS)
-    await ready([link('P1', 'd1', { [RICH_REASON_CODE]: 'done', dtx_rich_level: 'zzz' })])
+    await ready([link('P1', 'd1', { dtx_rich_state: 'skip', [RICH_REASON_CODE]: 'done', dtx_rich_level: 'zzz' })])
     // A value the contribution has no title for either stays as it is.
-    expect(store.recorded('P1', 'd1').lines).toEqual(['Level: zzz', 'Reason code: Done elsewhere'])
+    expect(store.recorded('P1', 'd1').lines).toEqual(['Level: zzz', 'State: Skip', 'Reason code: Done elsewhere'])
   })
 
   it('names the holders of an item, the root by its own label', async () => {
@@ -689,6 +689,7 @@ describe('item fields', () => {
     m.getLinkItemFieldValues.mockResolvedValue(answer(item('d1'), item('d2', {}, true, 'k2'), item('d3')))
     await ready([])
     m.getLinkItemFieldValues.mockClear()
+    const revision = flow.findingsRevision
     m.setInstantiationAttributesWithStaleCount
       .mockResolvedValueOnce({ success: true, staleFlippedCount: 0 })
       .mockRejectedValueOnce(new Error('refused'))
@@ -705,9 +706,10 @@ describe('item fields', () => {
     ])
     expect(results.map(r => [r.dataItemId, r.ok])).toEqual([['d1', true], ['d2', false], ['d3', true]])
     expect(results[1].error).toBeTruthy()
-    // Its own writes are not followed one by one: one read at the end.
+    // Its own writes are not followed one by one: one read at the end, and the views' findings once.
     await flushPromises()
     expect(m.getLinkItemFieldValues).toHaveBeenCalledTimes(1)
+    expect(flow.findingsRevision).toBe(revision + 1)
   })
 
   it('writes nothing for an item that is not writable, and says so', async () => {

@@ -109,27 +109,6 @@
         "title": "Webhook Source IP Allowlisted",
         "description": "Whether the callback endpoint restricts source traffic to the provider's published IP egress ranges as defense-in-depth alongside (not instead of) signature verification. Secure value is true. Supporting context for the forged/replayed inbound exposure; the cryptographic verification facets are the load-bearing triggers."
       },
-      "connection_encrypted": {
-        "type": "boolean",
-        "title": "Connection Encrypted in Transit",
-        "description": "Whether outbound calls to the third-party endpoint are made over TLS (https://) rather than plaintext (http://). The secure value is true (encrypted in transit); an insecure integration calls the provider over plaintext, exposing shared data and credentials to interception. Fires when false.",
-        "default": false
-      },
-      "upstream_tls_verification_enabled": {
-        "type": "boolean",
-        "title": "Upstream TLS Verification Enabled",
-        "description": "Whether the integration client validates the provider's TLS server certificate chain and hostname (verify=on / rejectUnauthorized:true) rather than disabling verification (verify=false, curl -k, rejectUnauthorized:false). Secure value is true. Disabled validation permits a man-in-the-middle to present a forged certificate and silently intercept or alter the channel. Fires when false.",
-        "default": false
-      },
-      "min_tls_version": {
-        "type": "string",
-        "enum": [
-          "tls1_2_or_higher",
-          "tls1_0_or_tls1_1_or_sslv3_accepted"
-        ],
-        "title": "Minimum TLS Version",
-        "description": "Minimum TLS protocol version negotiated on the channel to the third-party provider. Workspace-canonical TLS-version enum (shared with gateway/dataFlow): secure value tls1_2_or_higher; the insecure value tls1_0_or_tls1_1_or_sslv3_accepted is downgrade-vulnerable and broken, enabling interception/alteration in transit. Fires on the insecure value."
-      },
       "pii_minimized_to_purpose": {
         "type": "boolean",
         "title": "PII Minimized to Purpose",
@@ -205,9 +184,6 @@
       "audience_claim_validated",
       "issuer_claim_validated",
       "expiry_claim_validated",
-      "connection_encrypted",
-      "upstream_tls_verification_enabled",
-      "min_tls_version",
       "pii_minimized_to_purpose",
       "subprocessor_list_reviewed",
       "data_residency_restriction",
@@ -290,34 +266,6 @@
               {
                 "type": "Control",
                 "scope": "#/properties/outbound_token_scope_breadth"
-              }
-            ]
-          }
-        ]
-      },
-      {
-        "type": "Category",
-        "label": "Encryption & Data Protection",
-        "elements": [
-          {
-            "type": "HorizontalLayout",
-            "elements": [
-              {
-                "type": "Control",
-                "scope": "#/properties/connection_encrypted"
-              },
-              {
-                "type": "Control",
-                "scope": "#/properties/min_tls_version"
-              }
-            ]
-          },
-          {
-            "type": "HorizontalLayout",
-            "elements": [
-              {
-                "type": "Control",
-                "scope": "#/properties/upstream_tls_verification_enabled"
               }
             ]
           }

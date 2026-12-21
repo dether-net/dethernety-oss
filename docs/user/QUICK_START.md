@@ -198,7 +198,7 @@ Your model is finished:
 
 ## Why the model already has findings
 
-You haven't answered any of the classes' questions. That is enough for findings. An unanswered question counts as the protection being absent, so the class's rules fire. This is by design: nothing is assumed safe until you say so.
+You haven't answered any of the classes' questions. That is enough for findings. For most questions, no answer counts as the protection being absent, so the class's rules fire. This is by design: nothing is assumed safe until you say so.
 
 Have a look:
 

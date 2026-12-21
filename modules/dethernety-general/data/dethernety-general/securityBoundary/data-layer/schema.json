@@ -54,12 +54,6 @@
         "description": "Ingress rules scope source to per-app workload identity (per-service SG / SPIFFE SVID / per-app IAM DB role); no flat app-tier->all-databases allow rule.",
         "default": false
       },
-      "data_tier_transit_encrypted": {
-        "type": "boolean",
-        "title": "Data-Tier Transit Encrypted",
-        "description": "App-to-data-store traffic crossing into the data tier is TLS-encrypted with a modern profile (TLS 1.2+); cleartext listeners disabled at the data store.",
-        "default": false
-      },
       "backup_destinations_in_approved_region_and_account": {
         "type": "boolean",
         "title": "Backup Destinations in Approved Region and Account",
@@ -72,15 +66,38 @@
         "description": "Backup/snapshot channel emits its own audit trail (snapshot share events, backup-vault policy changes, cross-region copies) to a tamper-resistant store outside data-tier admin scope."
       },
       "kms_admin_separated_from_db_admin": {
-        "type": "boolean",
-        "title": "KMS Admin Separated from DB Admin",
-        "description": "Principals authorised for KMS key-admin actions (ScheduleKeyDeletion, DisableKey, PutKeyPolicy, key export) are disjoint from principals operating the data store.",
-        "default": false
-      },
-      "kms_key_protection_policy_enforced": {
-        "type": "boolean",
-        "title": "KMS Key Protection Policy Enforced",
-        "description": "Wrapping KMS/HSM key has automated rotation enabled per documented cryptoperiod AND multi-party approval / pause window for destructive lifecycle (scheduled deletion, disable, export)."
+        "type": "string",
+        "enum": [
+          "separate",
+          "same_people",
+          "provider_managed",
+          "key_service",
+          "unknown"
+        ],
+        "oneOf": [
+          {
+            "const": "separate",
+            "title": "Separate"
+          },
+          {
+            "const": "same_people",
+            "title": "Same people"
+          },
+          {
+            "const": "provider_managed",
+            "title": "Provider-managed key"
+          },
+          {
+            "const": "key_service",
+            "title": "Assessed on the key service"
+          },
+          {
+            "const": "unknown",
+            "title": "Unknown"
+          }
+        ],
+        "title": "Key administrators",
+        "description": "Whether the identities that administer the keys wrapping this tier's data (their policy, deletion and disabling) are separate from those that operate the data stores. Provider-managed key: the provider administers the key, so nobody here does. Assessed on the key service: choose this only when the key service is modelled with the Secret and Key Service class, which asks this question itself; a class for a specific key-service product does not ask it, so answer it here. Rotation and deletion of the keys are asked on the Secret and Key Service, so add that component if this tier's data depends on your own keys."
       },
       "data_tier_crossings_audit_logged_to_tamper_resistant_store": {
         "type": "boolean",
@@ -104,11 +121,9 @@
       "privileged_access_via_pam_with_session_recording",
       "mgmt_paths_subject_to_same_pep_controls",
       "data_tier_ingress_scoped_per_workload_identity",
-      "data_tier_transit_encrypted",
       "backup_destinations_in_approved_region_and_account",
       "backup_egress_audited_separately",
       "kms_admin_separated_from_db_admin",
-      "kms_key_protection_policy_enforced",
       "data_tier_crossings_audit_logged_to_tamper_resistant_store",
       "failed_auth_and_admin_events_alerted"
     ]
@@ -145,34 +160,6 @@
               {
                 "type": "Control",
                 "scope": "#/properties/privileged_access_via_pam_with_session_recording"
-              }
-            ]
-          }
-        ]
-      },
-      {
-        "type": "Category",
-        "label": "Encryption & Data Protection",
-        "elements": [
-          {
-            "type": "HorizontalLayout",
-            "elements": [
-              {
-                "type": "Control",
-                "scope": "#/properties/data_tier_transit_encrypted"
-              },
-              {
-                "type": "Control",
-                "scope": "#/properties/kms_admin_separated_from_db_admin"
-              }
-            ]
-          },
-          {
-            "type": "HorizontalLayout",
-            "elements": [
-              {
-                "type": "Control",
-                "scope": "#/properties/kms_key_protection_policy_enforced"
               }
             ]
           }
@@ -267,6 +254,21 @@
               {
                 "type": "Control",
                 "scope": "#/properties/backup_destinations_in_approved_region_and_account"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "Category",
+        "label": "Key Management",
+        "elements": [
+          {
+            "type": "HorizontalLayout",
+            "elements": [
+              {
+                "type": "Control",
+                "scope": "#/properties/kms_admin_separated_from_db_admin"
               }
             ]
           }

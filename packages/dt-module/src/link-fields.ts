@@ -33,14 +33,24 @@ export interface LinkAttributeContribution {
   optionalHint?: string
   /** For every enum key, its values from weakest to strongest: how disagreeing edges are read. */
   weakestFirst: Record<string, string[]>
-  /** A value of `key` that counts as incomplete until `missing` is filled, with the note shown for it. */
-  incompleteWhen?: { key: string; equals: string[]; missing: string; note: string }[]
+  /**
+   * A value of `key` that counts as incomplete until `missing` is filled, with the note shown for it. An entry without
+   * `missing` counts the value itself as incomplete, whatever else is recorded.
+   */
+  incompleteWhen?: { key: string; equals: string[]; missing?: string; note: string }[]
   /** A field shown only while another key holds one of the given values. */
   showWhen?: Record<string, { key: string; equals: string[] }>
   /** Text templates for a string key, each with the code it sets on an enum key; `otherCode` marks typed text. */
   suggestions?: Record<string, { codeKey: string; otherCode: string; items: { text: string; code: string }[] }>
   /** Guide entries for the same keys, in the class guide shape. */
   guide?: object[]
+  /**
+   * Keys of this contribution, as in `properties` (`dtx_<prefix>_<name>`), whose values a data class's held rules read,
+   * as `input.holding.<prefix>.<name>`. Enum keys only. A key not listed never reaches a rule.
+   */
+  judged?: string[]
+  /** Judged keys (as in `properties`) with the values that mean there is nothing to judge: the platform asks no rule about such a copy. */
+  noFinding?: Record<string, string[]>
 }
 
 /** A key whose edges disagree: the distinct values recorded, shown value first, and whether some edges lack it. */
@@ -223,17 +233,40 @@ export function linkValueGap(
   return contribution.columns.filter((key) => linkValueAbsent(own(values, key)))
 }
 
-/** The `incompleteWhen` entries a link meets: its `key` holds one of the values while `missing` is not recorded. */
+/**
+ * The `incompleteWhen` entries a link meets: its `key` holds one of the values while `missing` is not recorded, or,
+ * for an entry without `missing`, whenever its `key` holds one of the values. A met entry without `missing` is
+ * returned without it.
+ */
 export function linkValueIncomplete(
   values: Record<string, unknown>,
   contribution: LinkAttributeContribution,
-): { key: string; missing: string; note: string }[] {
+): { key: string; missing?: string; note: string }[] {
   return (contribution.incompleteWhen ?? [])
     .filter((entry) => {
       const value = own(values, entry.key)
-      return typeof value === 'string' && entry.equals.includes(value) && linkValueAbsent(own(values, entry.missing))
+      if (typeof value !== 'string' || !entry.equals.includes(value)) return false
+      return entry.missing === undefined || linkValueAbsent(own(values, entry.missing))
     })
-    .map(({ key, missing, note }) => ({ key, missing, note }))
+    .map(({ key, missing, note }) => (missing === undefined ? { key, note } : { key, missing, note }))
+}
+
+/**
+ * The keys of a contribution that do not count on a link with these values: a key with a `showWhen` counts only while
+ * the key its rule names holds one of the rule's values. Rules are one level deep (the key a rule names has no rule of
+ * its own). Whatever a key that does not count stores is not an answer: a reader shows it as hidden, and the held input
+ * passes it as null.
+ */
+export function hiddenLinkKeys(values: Record<string, unknown>, contribution: LinkAttributeContribution): Set<string> {
+  const rules = contribution.showWhen ?? {}
+  return new Set(
+    Object.keys(contribution.properties ?? {}).filter((key) => {
+      const rule = own(rules, key) as { key: string; equals: string[] } | undefined
+      if (rule === undefined) return false
+      const value = own(values, rule.key)
+      return !(typeof value === 'string' && rule.equals.includes(value))
+    }),
+  )
 }
 
 /**

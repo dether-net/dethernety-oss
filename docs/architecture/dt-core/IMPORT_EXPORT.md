@@ -10,6 +10,7 @@
 - [Boundary Zoning and Conduits](#boundary-zoning-and-conduits)
 - [Data Item Controls](#data-item-controls)
 - [Link Values](#link-values)
+- [Protection Facts](#protection-facts)
 - [Resolution Strategies](#resolution-strategies)
 - [Progress Tracking](#progress-tracking)
 - [Error Handling](#error-handling)
@@ -264,6 +265,7 @@ interface ImportResult {
   progress: ImportProgress
   resolvedControls?: Record<string, { id: string, name: string }[]>  // strict, on success only
   unresolvedControls?: UnresolvedControl[]  // lenient; see Control Resolution
+  reconcile?: ReconcileResult  // absent when the reconcile failed; see Held-data findings
 }
 ```
 
@@ -510,6 +512,10 @@ The export reads `linkValues` for the whole model and writes, for each holder, t
 - A holding with no value shown is left out, and a holder with none has no `dataItemLinkValues` key.
 - A key whose edges disagree exports its shown value: the weakest recorded one, or for a key with no weakest-to-strongest order, the latest. So a re-imported model holds one value for the holding, not the conflict.
 - Values of a module that is no longer loaded are exported like any other.
+- A value for a key that a show rule hides on its holding (the key the rule names does not hold one of its values) is
+  left out: it is not an answer, and the platform would refuse it on import. The rules are those of the loaded modules'
+  fields. If those fields cannot be read, no rule applies and every shown value is written; a later import drops the
+  hidden ones.
 
 If the values cannot be read, the export still writes the rest of the model with no link values, and sets `linkValuesOmitted: true` on the result. In the split format the flag is a member of the returned `SplitModel` and is written to none of its files. An absent value never changes anything on a later push, so the caller decides whether a file without them is good enough.
 
@@ -520,6 +526,7 @@ The import writes the links first, then the values last, once every link they si
 - The holder and the data item must map to elements on the platform, and the item must be among the holder's data items as this run's write of the holder returned them. Otherwise the entry is skipped, with a warning.
 - A key that is not of the contributed shape, or a value that is not a scalar, is dropped and counted, and never named.
 - A text is normalised as the platform stores it, and a text left empty is `null`. On a new model nothing is shown, so no `null` is sent.
+- A value for a key that a show rule hides on the holding, as it will be after the write, is dropped and counted, with one warning per run. The platform would refuse the whole holding's entry for it. A `null` for such a key is still sent.
 - A value for a key no loaded module declares is dropped, with one warning per prefix.
 
 The values go through `DtLinkValues.setLinkValues` (see [Sending](#sending)). Before planning, the import reads which keys the loaded modules declare. If that read fails, nothing is sent, every holding the file's values call for is counted as unsent, and the import reports `success: false` (see [The result](#the-result)), although the model and its links are written.
@@ -532,6 +539,7 @@ A push must keep the holdings it does not change, because a value lives on its e
 2. **The values go in a step of their own,** after every element, flow and attribute write, and before orphaned elements are deleted. That step:
    - reads the values the platform shows now, after this run's link writes;
    - sends a key only when the file's value differs from the shown one, with "not recorded" counting as `null`. A `null` the file gives for a key that has a value clears it.
+   - drops a value for a key that a show rule hides on the holding as it will be after the write: the file's values over the shown ones. So a push that changes only the controlling answer, and a later push of the same file, never resend a hidden value the platform would refuse;
    - drops a value for a key no loaded module declares, while a `null` for such a key is still sent, so the platform can clear it where it is stored;
    - applies to an entry only when the item is among the holder's data items as this run's write of the holder returned them, an unchanged link included, as on import.
 
@@ -561,6 +569,91 @@ The values go through `DtLinkValues.setLinkValues`, which splits them into reque
 | `unsent` | Holdings neither written nor refused: their request failed or was refused as a whole, the run stopped, or they were left after the second resend |
 
 Any unsent holding adds one error, step `link_values`, naming up to five holder and item pairs. The run then reports `success: false`, although everything else it wrote stays.
+
+---
+
+## Protection Facts
+
+A data item's secrecy is the platform's [protection fact](./PROTECTION_FACTS.md#a-data-items-secrecy): recorded on the item itself, not on a holding, and written only through `setDataProtectionFacts` (see [GraphQL Operations → DtDataItem](./GRAPHQL_OPERATIONS.md#dtdataitem)). Export, import and update round-trip it.
+
+**Source files:** `schemas/protection-facts-file.ts`, `dt-link-values/protection-facts-writes.ts`, `schemas/data-items.schema.ts`, `schemas/model.schema.ts`, `dt-export/dt-export-split.ts`, `dt-import/dt-import.ts`, `dt-update/dt-update.ts`.
+
+### In the file
+
+| File key | On | GraphQL field | Value |
+|----------|----|---------------|-------|
+| `secrecy_period` | A data item (`data-items.json`) | `secrecyPeriod` | One of `SECRECY_PERIOD_FACT`'s values |
+| `secret_until` | A data item (`data-items.json`) | `secretUntil` | A whole year from `2000` to `2100` |
+
+In the monolithic format the keys sit on the same entries, and `monolithicToSplit()` / `splitToMonolithic()` carry them across. A data item records **at most one** of `secrecy_period` and `secret_until`.
+
+```json
+{
+  "dataItems": [
+    { "id": "data-orders", "name": "Orders", "secrecy_period": "up_to_5y" },
+    { "id": "data-archive", "name": "Signed Archive", "secret_until": 2040 }
+  ]
+}
+```
+
+### Validation of the facts
+
+Import and update check the two keys with the same rules (`itemFactsOf`). An import checks them in `validateMonolithicModel`, which it runs (the split import too, on the converted model). An update checks them as it syncs them, one warning per problem. Each problem is a **warning**, never an error, and names the item and the field, **never the value**:
+
+| Case | Code | Effect |
+|------|------|--------|
+| A non-null value outside the vocabulary, or a year that is not a whole number from 2000 to 2100 | `INVALID_PROTECTION_FACT` | The value is not sent. On update, that stored fact is kept unless a valid fact of the same item replaces it (see Update (push) below) |
+| A data item gives both a valid `secrecy_period` and a valid `secret_until` | `SECRECY_PERIOD_AND_YEAR` | The year is written and the period left out; one warning |
+| An explicit `null` | none | A clear, not a bad value: no warning |
+
+A value these rules leave out is never sent.
+
+### Export
+
+`DtExportSplit` writes a fact **only when it is recorded**. A fact not recorded is absent from the file, never `null`.
+
+### Import
+
+`DtImport` writes the recorded facts on the data items it created, after the element and attribute writes and **before any holding exists**, so the platform's re-evaluation after each write has little to do. It is not a numbered progress step.
+
+- Only a recorded fact is sent. A `null` sends nothing, since a new item has nothing to clear.
+- The year is sent when the file gives one, otherwise the period.
+- A refused or failed write is a **warning naming the item**, never the value (`Data item <id>: its protection facts were not written (<code>)`), and the import goes on.
+
+### Update (push)
+
+`DtUpdate` syncs the facts after the element and attribute writes, before the link values. The push is a **full sync of the facts**:
+
+| The file gives… | Effect on the data item |
+|-----------------|-----------------------|
+| A valid value | Set |
+| `null`, or leaves the key out | Cleared |
+| A value outside the vocabulary or the year range | **Kept**: that stored fact stays as it is, with a [warning](#validation-of-the-facts), unless a valid fact of the same item replaces it (below) |
+| What the platform already holds | Not written |
+
+A data item's period and year exclude each other on the platform: writing one clears the other. So the item's facts are settled in this order:
+
+1. **A valid year in the file** is written, and the stored period goes with it, even when the file also gives a valid period.
+2. **Otherwise, a valid period in the file** is written, and a stored year goes with it, even when the file's year was bad.
+3. **Otherwise** (no valid fact in the file), a field the file gave a bad value for keeps its stored value, and an absent or `null` field is cleared.
+
+The result is written only when it differs from what the platform holds.
+
+The platform's values are read at the start of the run, so a pulled file pushed back writes no fact. A refused or failed write is a warning naming the item, never the value, and the update goes on.
+
+### Held-data findings
+
+After the [link values](#link-values), and on update after the orphan deletion when there is one, the run asks the platform to reconcile the model's held-data findings (`DtLinkValues.reconcileHeldFindings`, see [GraphQL Operations → DtLinkValues](./GRAPHQL_OPERATIONS.md#dtlinkvalues)). The result carries what it did as `reconcile`, on `ImportResult` and `UpdateResult`, and the split variants pass it through:
+
+```typescript
+interface ReconcileResult {
+  pairsEvaluated: number
+  findingsWritten: number
+  findingsDeleted: number
+}
+```
+
+`reconcile` is **absent when the reconcile failed**. That is a warning, not an error: `success` stays as it is, and the next reconcile of the model repairs the findings.
 
 ---
 
@@ -813,7 +906,7 @@ return {
 | **Error** | Element creation failed; or link values left unsent (step `link_values`, see [Link Values → The result](#the-result)) | Import continues, result.success = false; everything else the run wrote stays |
 | **Exception** | Critical failure (e.g., invalid JSON) | Import stops immediately |
 
-Refused link values, and values or entries dropped or skipped, are warnings: they leave `success` as it is.
+Refused link values, and values or entries dropped or skipped, are warnings: they leave `success` as it is. So are a protection fact left out or not written, and a failed reconcile of the held-data findings (see [Protection Facts](#protection-facts)).
 
 ---
 
@@ -838,6 +931,7 @@ Checks performed:
 - Default boundary is required with a valid ID
 - Data flow source/target references must exist in the hierarchy
 - Data item references are validated (orphaned refs produce warnings)
+- Protection facts (`secrecy_period`, `secret_until`): a bad value, or a period beside a year, produces a warning (see [Protection Facts → Validation of the facts](#validation-of-the-facts))
 
 ### Split Model Validation
 

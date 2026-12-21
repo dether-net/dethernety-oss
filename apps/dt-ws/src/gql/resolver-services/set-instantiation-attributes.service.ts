@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { Inject, Injectable, Logger, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ModuleRegistryService } from '../module-management-services/module-registry.service';
@@ -51,7 +52,13 @@ import {
 import { AuthorizationContext } from '../interfaces/authorization.interface';
 import { GqlConfig } from '../gql.config';
 import type { Countermeasure, DTModule } from '@dethernety/dt-module';
-import { CONTRIBUTED_ATTRIBUTE_PREFIX, unflattenFlatKeys } from '@dethernety/dt-module';
+import {
+  CONTRIBUTED_ATTRIBUTE_PREFIX,
+  RESERVED_ATTRIBUTE_PREFIX,
+  coerceNeoInt,
+  unflattenFlatKeys,
+} from '@dethernety/dt-module';
+import { sameIds, sortedIds } from './held/held-ids';
 import {
   STAMP_POLICY_CYPHER,
   UNSTAMP_POLICY_CYPHER,
@@ -210,6 +217,11 @@ interface FindingLinkScope {
 /** Joins a finding's name to a `linkKey` in the keep list; a unit separator, which no name or id carries. */
 const FINDING_KEY_SEPARATOR = '\u001f';
 
+/** What the save path asks of held evaluation after an answer change or a binding change. */
+export interface HeldEvaluationCallbacks {
+  reevaluateElement(elementId: string): Promise<unknown>;
+}
+
 const hasJustification = (target: ExternalObjectTarget) => {
   const value = target.attributes?.justification;
   return (typeof value === 'string' && value.length > 0) || typeof value === 'number' || typeof value === 'boolean';
@@ -220,6 +232,9 @@ export class SetInstantiationAttributesService implements OnModuleInit, OnModule
   private readonly logger = new Logger(SetInstantiationAttributesService.name);
   private readonly config: SetInstantiationConfig;
   private readonly concurrentOperations = new Map<string, ConcurrentOperation>();
+  /** The elements the current async call chain holds through `runExclusive`, to refuse a nested wait on one of them. */
+  private readonly exclusiveHeld = new AsyncLocalStorage<ReadonlySet<string>>();
+  private heldEvaluation: HeldEvaluationCallbacks | null = null;
   private readonly batchQueue = new Map<string, BatchOperationEntry[]>();
   private readonly batchTimeouts = new Map<string, NodeJS.Timeout>();
   private cleanupInterval: NodeJS.Timeout;
@@ -1243,6 +1258,8 @@ export class SetInstantiationAttributesService implements OnModuleInit, OnModule
     const session = this.neo4jDriver.session({
       database: this.configService.get('database.name'),
     }) as DatabaseSession;
+    // What the answers' write committed, reported even when the evaluation after it fails: the answers did change.
+    let committed: Pick<SetAttributesResult, 'valueChanged' | 'changedKeys' | 'elementType'> = {};
 
     try {
       this.logger.debug('Setting instantiation attributes', {
@@ -1445,6 +1462,8 @@ export class SetInstantiationAttributesService implements OnModuleInit, OnModule
             MATCH (c {id: $componentId})-[:HAS_EXPOSURE]->(e:Exposure)
             WHERE e.dispositionKind IS NOT NULL
               AND coalesce(e.dispositionStale, false) = false
+              // A held finding follows the held data's input, not the holder's own answers.
+              AND coalesce(e.heldData, false) = false
             SET e.dispositionStale = true
             RETURN count(e) AS staleFlippedCount
             `,
@@ -1500,6 +1519,7 @@ export class SetInstantiationAttributesService implements OnModuleInit, OnModule
       const valueChanged = txResult.valueChanged;
       const changedKeys = txResult.changedKeys;
       const staleFlippedCount = txResult.staleFlippedCount;
+      committed = { valueChanged, changedKeys, elementType: txResult.componentType };
 
       // Observability: log the stale-flip outcome.
       if (valueChanged && staleFlippedCount > 0) {
@@ -1601,6 +1621,7 @@ export class SetInstantiationAttributesService implements OnModuleInit, OnModule
 
       return {
         success: true,
+        ...committed,
         // Flagged by the attribute change, plus findings whose links this save changed.
         staleFlippedCount: staleFlippedCount + linkStaleFlipped,
         unresolvedReferences: unresolvedReferences?.length ? unresolvedReferences : undefined,
@@ -1640,6 +1661,7 @@ export class SetInstantiationAttributesService implements OnModuleInit, OnModule
       const structured = isSetInstantiationError(error);
       return {
         success: false,
+        ...committed,
         error: structured ? error.message : safeErrorMessage(error),
         errorCode: structured ? error.type : 'UNKNOWN_ERROR',
         metadata: {
@@ -2190,6 +2212,14 @@ export class SetInstantiationAttributesService implements OnModuleInit, OnModule
   // ============================================================================
 
   /**
+   * Runs `fn` outside every element's exclusion: whatever it starts (a background sweep, for one) holds no element, so
+   * it can take the exclusion of an element the caller is holding once the caller lets go, instead of being refused.
+   */
+  outsideExclusive<T>(fn: () => T): T {
+    return this.exclusiveHeld.exit(fn);
+  }
+
+  /**
    * Mutual exclusion on one element, for the whole of `operation`.
    *
    * THE RECORD IS REMOVED BY THE OPERATION THAT CREATED IT, AND BY NOTHING ELSE. Any other release —
@@ -2204,6 +2234,12 @@ export class SetInstantiationAttributesService implements OnModuleInit, OnModule
     operation: () => Promise<T>,
   ): Promise<T> {
     const operationId = `concurrent-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+
+    // A call made from inside an operation that already holds this element would wait for itself forever: refuse it.
+    const held = this.exclusiveHeld.getStore();
+    if (held?.has(elementId)) {
+      throw new Error(`runExclusive was called again for element ${elementId} by the operation that holds it`);
+    }
 
     // Check if operation is already in progress
     if (this.concurrentOperations.has(elementId)) {
@@ -2251,7 +2287,7 @@ export class SetInstantiationAttributesService implements OnModuleInit, OnModule
     this.concurrentOperations.set(elementId, concurrentOp);
 
     try {
-      const result = await operation();
+      const result = await this.exclusiveHeld.run(new Set([...(held ?? []), elementId]), operation);
       return result;
     } finally {
       clearTimeout(timeout);
@@ -2408,6 +2444,44 @@ export class SetInstantiationAttributesService implements OnModuleInit, OnModule
   // GraphQL Resolver Interface
   // ============================================================================
 
+  /** Held evaluation registers itself here: it depends on this service, so this one cannot depend on it. */
+  registerHeldEvaluation(callbacks: HeldEvaluationCallbacks): void {
+    this.heldEvaluation = callbacks;
+  }
+
+  /**
+   * After an element's answers or binding changed and its exclusion was released: re-evaluate the held findings it feeds. A
+   * failure is a warning and never changes the result of the write that triggered it; the next reconcile repairs it.
+   */
+  async reevaluateHeldAfter(elementId: string): Promise<void> {
+    if (!this.heldEvaluation) return;
+    try {
+      await this.heldEvaluation.reevaluateElement(elementId);
+    } catch (error) {
+      this.logger.warn('Held findings not re-evaluated after a change; the next reconcile repairs them', {
+        elementId,
+        error: safeErrorMessage(error),
+      });
+    }
+  }
+
+  /**
+   * The held re-evaluation a committed answer change calls for: a data item's holdings. Never run inside the element's
+   * `runExclusive`.
+   */
+  private async afterAnswersChanged(componentId: string, result: SetAttributesResult): Promise<void> {
+    if (result.valueChanged !== true || result.elementType !== 'Data') return;
+    const changedKeys = result.changedKeys ?? [];
+    // Platform-owned keys (contributed or reserved) are stripped from every held input: changing only those changes none.
+    const platformOwned = (key: string) => {
+      // A flat key can start with its path's own punctuation: `.name` or `[name]`.
+      const name = key.replace(/^[.[]+/, '');
+      return name.startsWith(CONTRIBUTED_ATTRIBUTE_PREFIX) || name.startsWith(RESERVED_ATTRIBUTE_PREFIX);
+    };
+    if (changedKeys.length > 0 && changedKeys.every(platformOwned)) return;
+    await this.reevaluateHeldAfter(componentId);
+  }
+
   getResolvers() {
     return {
       Mutation: {
@@ -2441,6 +2515,8 @@ export class SetInstantiationAttributesService implements OnModuleInit, OnModule
                 }
               },
             );
+            // The element's exclusion is released: held findings that read its answers follow them now.
+            await this.afterAnswersChanged(args.componentId, result);
             // setAttributes resolves (does not reject) on a handled failure,
             // carrying its diagnosis in result.error/result.errorCode — surface
             // those when success is false. A genuine throw is handled below.

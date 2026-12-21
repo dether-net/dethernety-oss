@@ -1,7 +1,7 @@
 [
   {
     "name": "All Insecure",
-    "description": "All attributes insecure",
+    "description": "All attributes set to insecure values — maximum exposures should fire",
     "input": {
       "ingress_default_deny_enforced": false,
       "waf_active_blocking_on_public_web": false,
@@ -15,19 +15,19 @@
       "perimeter_crossings_logged_and_centralized": false
     },
     "expectedExposures": [
-      "Application-layer egress C2",
       "External remote service compromise without MFA",
       "Unpatched edge-appliance KEV chain",
+      "Exploit of public-facing application",
+      "Application-layer egress C2",
       "DNS hijack or subdomain takeover",
       "Cloud-object anonymous exposure",
-      "Exploit of public-facing application",
       "Network denial of service",
       "Unmonitored perimeter crossings"
     ]
   },
   {
     "name": "All Secure",
-    "description": "All attributes secure - no fires",
+    "description": "All attributes set to secure values — no exposures should fire",
     "input": {
       "ingress_default_deny_enforced": true,
       "waf_active_blocking_on_public_web": true,
@@ -44,7 +44,7 @@
   },
   {
     "name": "Mixed Typical",
-    "description": "Typical deployment",
+    "description": "Typical deployment: secure booleans, weak enum choices",
     "input": {
       "ingress_default_deny_enforced": true,
       "waf_active_blocking_on_public_web": true,
@@ -61,15 +61,15 @@
   },
   {
     "name": "Minimal Input",
-    "description": "Empty input - default handling",
+    "description": "Empty input — tests default value handling",
     "input": {},
     "expectedExposures": [
-      "Application-layer egress C2",
       "External remote service compromise without MFA",
       "Unpatched edge-appliance KEV chain",
+      "Exploit of public-facing application",
+      "Application-layer egress C2",
       "DNS hijack or subdomain takeover",
       "Cloud-object anonymous exposure",
-      "Exploit of public-facing application",
       "Network denial of service",
       "Unmonitored perimeter crossings"
     ]

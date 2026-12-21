@@ -29,14 +29,14 @@
       "bindable_field_allowlist_enforced": false
     },
     "expectedExposures": [
-      "OS command injection",
       "Insecure deserialization of untrusted data",
-      "SQL / NoSQL / LDAP injection",
       "Unrestricted file upload (web shell)",
+      "SQL / NoSQL / LDAP injection",
+      "OS command injection",
+      "XXE and entity-expansion DoS",
       "Cross-site scripting (reflected / stored / DOM)",
       "Missing server-side allow-list input validation",
       "Path traversal and SSRF from un-allow-listed destinations",
-      "XXE and entity-expansion DoS",
       "Oversized/complex-payload DoS and mass assignment"
     ]
   },
@@ -107,14 +107,14 @@
     "description": "Empty input — tests default value handling",
     "input": {},
     "expectedExposures": [
-      "OS command injection",
       "Insecure deserialization of untrusted data",
-      "SQL / NoSQL / LDAP injection",
       "Unrestricted file upload (web shell)",
+      "SQL / NoSQL / LDAP injection",
+      "OS command injection",
+      "XXE and entity-expansion DoS",
       "Cross-site scripting (reflected / stored / DOM)",
       "Missing server-side allow-list input validation",
       "Path traversal and SSRF from un-allow-listed destinations",
-      "XXE and entity-expansion DoS",
       "Oversized/complex-payload DoS and mass assignment"
     ]
   }

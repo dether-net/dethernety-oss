@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { LinkAttributeContribution } from '@dethernety/dt-core/link-fields'
-import { commitLinkEdits, editsEqual, linkTextCode, planBulkEdit, sameLinkValue, setLinkKey } from '../linkEdits'
+import {
+  bulkFollowUps, changeCount, commitLinkEdits, countingValues, editsEqual, linkTextCode, planBulkEdit, recordedAnswers,
+  sameLinkValue, setLinkKey, withdrawLinkEdits,
+} from '../linkEdits'
 import type { ItemEdits } from '@/stores/linkValuesStore'
-import { rich, RICH_LEVEL, RICH_REASON, RICH_REASON_CODE, RICH_STATE } from '@/components/DataFlow/__tests__/linkValuesHarness'
+import {
+  COVER, PLACE, rich, RICH_LEVEL, RICH_REASON, RICH_REASON_CODE, RICH_STATE, sample, SPARE, STRENGTH,
+} from '@/components/DataFlow/__tests__/linkValuesHarness'
 
 /**
  * One link's edits after a change: the values, the heals, what a hide keeps and gives back, and the refusals. The
@@ -103,16 +108,18 @@ describe('keys a change sets itself', () => {
 })
 
 describe('keys a change sets on a field already hidden', () => {
-  it('keep what the edits held', () => {
-    const next = commitLinkEdits({
+  it('are not taken: a clear the edits held stays, and no value is held for a field that is not asked', () => {
+    const next = (shown: Record<string, unknown>, held: ItemEdits['values']) => commitLinkEdits({
       contributions,
-      shown: { [RICH_STATE]: 'on' },
-      edits: { ...empty(), values: { [RICH_REASON]: 'held' } },
-      values: { [RICH_STATE]: 'on', [RICH_REASON]: 'from the bar' },
+      shown,
+      edits: { ...empty(), values: held },
+      values: { ...held, [RICH_REASON]: 'from the bar' },
       heals: new Set(),
       explicit: [RICH_REASON],
-    })
-    expect(next.values[RICH_REASON]).toBe('held')
+    }).values
+    expect(next({ [RICH_STATE]: 'skip', [RICH_REASON]: 'Ours' }, { [RICH_STATE]: 'on', [RICH_REASON]: null }))
+      .toEqual({ [RICH_STATE]: 'on', [RICH_REASON]: null })
+    expect(next({ [RICH_STATE]: 'on' }, { [RICH_REASON]: 'held' })).toEqual({})
   })
 })
 
@@ -168,19 +175,18 @@ describe('a bulk edit of one link', () => {
     expect(next.heals).toEqual([RICH_REASON])
   })
 
-  it('keeps the recorded reason when none is typed', () => {
-    const next = planBulkEdit({
+  it('keeps the recorded reason when none is typed, but not one left behind while it was not asked', () => {
+    const set = (state: string) => planBulkEdit({
       contributions,
-      saved: { [RICH_STATE]: 'on', [RICH_REASON]: 'Ours', [RICH_REASON_CODE]: 'other' },
+      saved: { [RICH_STATE]: state, [RICH_REASON]: 'Ours', [RICH_REASON_CODE]: 'other' },
       edits: empty(),
       conflicts: {},
       column,
       chosen: 'skip',
       reason: null,
-    })
-    expect(next.values).toEqual({ [RICH_STATE]: 'skip' })
-    expect(next.values).not.toHaveProperty(RICH_REASON)
-    expect(next.values).not.toHaveProperty(RICH_REASON_CODE)
+    }).values
+    expect(set('skip')).toEqual({})
+    expect(set('on')).toEqual({ [RICH_STATE]: 'skip', [RICH_REASON]: null, [RICH_REASON_CODE]: null })
   })
 
   it('clears a reason the value hides, with its code, by the hide rule', () => {
@@ -235,6 +241,91 @@ describe('a bulk edit of one link', () => {
       reason: 'Handled upstream',
     })
     expect(next.values).toEqual({ [RICH_STATE]: 'skip', [RICH_REASON]: 'Handled upstream', [RICH_REASON_CODE]: 'done' })
+  })
+})
+
+describe('an answer left behind by a rule that hides its question', () => {
+  const asked = [sample as unknown as LinkAttributeContribution]
+  const column = { key: COVER, contribution: asked[0] }
+  // Stored, but not asked while the cover is None: no answer.
+  const left = { [COVER]: 'none', [STRENGTH]: 'weak', [SPARE]: 'closed' }
+  const set = (chosen: string | null, followUps: Record<string, string> = {}, saved: Record<string, unknown> = left, edits = empty()) =>
+    planBulkEdit({ contributions: asked, saved, edits, conflicts: {}, column, chosen, reason: null, followUps })
+
+  it('does not count', () => {
+    expect(countingValues(left, asked)).toEqual({ [COVER]: 'none', [SPARE]: 'closed' })
+    const all = { [COVER]: 'outer', [STRENGTH]: 'weak', [PLACE]: 'far' }
+    expect(countingValues(all, asked)).toEqual(all)
+  })
+
+  it('is cleared when a change asks its question again, unless the change answers it', () => {
+    expect(set('outer').values).toEqual({ [COVER]: 'outer', [STRENGTH]: null })
+    expect(set('outer', { [STRENGTH]: 'strong' }).values).toEqual({ [COVER]: 'outer', [STRENGTH]: 'strong' })
+    // Sent even when it is what was left behind: it was no answer before.
+    expect(set('outer', { [STRENGTH]: 'weak' }).values).toEqual({ [COVER]: 'outer', [STRENGTH]: 'weak' })
+  })
+
+  it('is never sent while its question is hidden', () => {
+    expect(set('absent', { [STRENGTH]: 'strong' }).values).toEqual({ [COVER]: 'absent', [SPARE]: null })
+    const asking = set('outer', { [STRENGTH]: 'strong' })
+    expect(set('none', {}, left, asking).values).toEqual({})
+  })
+
+  it('gives a follow-up set in bulk to the link, and leaves one that was not chosen as it was', () => {
+    const saved = { [COVER]: 'outer', [STRENGTH]: 'weak', [PLACE]: 'near' }
+    expect(set('inner', { [STRENGTH]: 'strong' }, saved).values).toEqual({ [COVER]: 'inner', [STRENGTH]: 'strong' })
+  })
+
+  it('drops the follow-ups a new first answer no longer asks', () => {
+    const saved = { [COVER]: 'outer', [STRENGTH]: 'weak', [PLACE]: 'near', [SPARE]: 'open' }
+    expect(set('none', {}, saved).values).toEqual({ [COVER]: 'none', [STRENGTH]: null, [PLACE]: null })
+  })
+
+  it('drops a value held for a question that is not asked, whatever the link stores', () => {
+    // Another person changed the first answer after the follow-up was typed.
+    const typed: ItemEdits = { ...empty(), values: { [STRENGTH]: 'strong' } }
+    expect(set('none', {}, { [COVER]: 'absent' }, typed).values).toEqual({ [COVER]: 'none' })
+  })
+
+  describe('where the link\'s edges disagree on the first answer', () => {
+    // One edge is Inner with a strength; another is None, the weaker, which is shown.
+    const saved = { [COVER]: 'none', [STRENGTH]: 'strong' }
+    const conflicts = { [COVER]: { recorded: ['none', 'inner'] }, [STRENGTH]: { recorded: ['strong'] } }
+    const all = (chosen: string, followUps: Record<string, string> = {}) =>
+      planBulkEdit({ contributions: asked, saved, edits: empty(), conflicts, column, chosen, reason: null, followUps })
+
+    it('keeps an answer one edge was asked for when all are set to an answer that asks it', () => {
+      expect(recordedAnswers({ values: saved, conflicts }, asked)).toEqual(saved)
+      expect(all('inner').values).toEqual({ [COVER]: 'inner' })
+      expect(all('inner', { [STRENGTH]: 'weak' }).values).toEqual({ [COVER]: 'inner', [STRENGTH]: 'weak' })
+    })
+
+    it('clears it openly when all are set to one that does not', () => {
+      expect(all('none').values).toEqual({ [COVER]: 'none', [STRENGTH]: null })
+      expect(changeCount(asked, all('none').values, { values: saved, conflicts })).toBe(2)
+    })
+  })
+
+  it('counts no change for the clearing of one that was no answer', () => {
+    expect(changeCount(asked, { [COVER]: 'outer', [STRENGTH]: null }, { values: left })).toBe(1)
+    expect(changeCount(asked, { [COVER]: 'outer', [STRENGTH]: 'weak' }, { values: left })).toBe(2)
+  })
+
+  it('stays cleared when its change is withdrawn, and goes with the first answer\'s', () => {
+    const edits = set('outer', { [STRENGTH]: 'strong' })
+    const withdraw = (keys: string[]) => withdrawLinkEdits({ contributions: asked, shown: left, edits }, keys).values
+    expect(withdraw([STRENGTH])).toEqual({ [COVER]: 'outer', [STRENGTH]: null })
+    expect(withdraw([COVER])).toEqual({})
+  })
+
+  it('names the follow-ups of an answer, a reason with templates not among them', () => {
+    expect(bulkFollowUps(asked[0], COVER, 'outer')).toEqual([STRENGTH, PLACE, SPARE])
+    expect(bulkFollowUps(asked[0], COVER, 'none')).toEqual([SPARE])
+    expect(bulkFollowUps(asked[0], COVER, null)).toEqual([])
+    expect(bulkFollowUps(contributions[0], RICH_STATE, 'skip')).toEqual([])
+    // nor its code, where the code is asked under a rule of its own
+    const coded = { ...contributions[0], showWhen: { ...contributions[0].showWhen, [RICH_REASON_CODE]: { key: RICH_STATE, equals: ['skip'] } } }
+    expect(bulkFollowUps(coded, RICH_STATE, 'skip')).toEqual([])
   })
 })
 

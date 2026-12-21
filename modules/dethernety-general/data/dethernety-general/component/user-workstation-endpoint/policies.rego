@@ -7,7 +7,7 @@ _phishing_driven_user_execution_initial_access_def := {
     "description": "A spearphishing email lures the user into opening a malicious attachment, link, or macro that executes a payload, giving the attacker an initial foothold on the endpoint. Mitigated by macro/script policy, DNS/web content filtering, application allowlisting, and EDR behavior monitoring.",
     "type": "misconfiguration",
     "category": "",
-    "criticality": "critical",
+    "criticality": "high",
     "score": 8.8,
     "exploited_by": [
         {
@@ -199,7 +199,7 @@ _lost_or_stolen_device_data_exposure_def := {
     "description": "Physical loss or theft of an unencrypted (or suspended-protector) device exposes local data and cached credentials to an offline attacker. Mitigated by full-disk encryption (BitLocker/FileVault) anchored to a TPM, short screen-lock timeout, and MDM remote wipe.",
     "type": "misconfiguration",
     "category": "",
-    "criticality": "high",
+    "criticality": "medium",
     "score": 6.8,
     "exploited_by": [],
     "attack_vector": "PHYSICAL"

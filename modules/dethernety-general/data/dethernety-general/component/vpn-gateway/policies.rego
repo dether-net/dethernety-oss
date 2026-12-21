@@ -140,24 +140,20 @@ exposures contains _valid_account_abuse_missing_mfa_def if {
 }
 
 _weak_cryptography_downgrade_def := {
-    "name": "Weak cryptography / downgrade",
-    "description": "IKEv1 aggressive mode exposing the PSK hash to offline cracking, weak ciphers (DES/3DES/MD5/SHA1), missing PFS, low Diffie-Hellman groups (1/2/5), or SSLv3/TLS1.0/1.1 on the SSL-VPN portal enable offline key recovery and on-path interception of the supposedly encrypted tunnel.",
+    "name": "IKEv1 aggressive mode exposes the pre-shared key",
+    "description": "With IKEv1 aggressive mode still enabled, the gateway answers an unauthenticated first message with a hash derived from the pre-shared key. Any host that reaches the gateway can collect that hash and crack the pre-shared key offline, then use it to authenticate as a peer.",
     "type": "misconfiguration",
     "category": "",
-    "criticality": "high",
-    "score": 7.4,
+    "criticality": "medium",
+    "score": 6.5,
     "exploited_by": [
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
-            "value": "T1689",
-            "attributes": {}
-        },
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1557",
-            "attributes": {}
+            "value": "T1110.002",
+            "attributes": {
+                "justification": "Password cracking: the pre-shared key hash returned in aggressive mode is cracked offline to recover the key."
+            }
         }
     ],
     "attack_vector": "NETWORK"
@@ -165,22 +161,6 @@ _weak_cryptography_downgrade_def := {
 
 weak_cryptography_downgrade[_weak_cryptography_downgrade_def] if {
     not input.vpn_ikev1_aggressive_mode_disabled
-}
-
-weak_cryptography_downgrade[_weak_cryptography_downgrade_def] if {
-    not input.vpn_cipher_suites_strong_only
-}
-
-weak_cryptography_downgrade[_weak_cryptography_downgrade_def] if {
-    not input.perfect_forward_secrecy_enabled
-}
-
-weak_cryptography_downgrade[_weak_cryptography_downgrade_def] if {
-    not input.strong_dh_group_enforced
-}
-
-weak_cryptography_downgrade[_weak_cryptography_downgrade_def] if {
-    input.min_tls_version == "tls1_0_or_tls1_1_or_sslv3_accepted"
 }
 
 exposures contains _weak_cryptography_downgrade_def if {

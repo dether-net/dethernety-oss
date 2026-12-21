@@ -26,9 +26,12 @@ and the **counts** of everything the matching left out. A refusal is answered
 in the same string, never thrown. The full contract is in
 [query-contract.md](../../docs/architecture/dethernety-hidden-edges/query-contract.md).
 
-`options` is a JSON string with at most two keys: `excluded` (candidate ids the
-caller has already decided on) and `include_pending` (whether unconfirmed
-exposures feed candidates; default `true`).
+`options` is a JSON string with at most four keys: `excluded` (candidate ids the
+caller has already decided on), `include_pending` (whether unconfirmed
+exposures feed candidates; default `true`), `contract` (`1`, the default, `2` or
+`3`: the last two explain each candidate and say what would remove it) and
+`recheck` (in contract 2 or 3: edges already decided, to judge again instead of
+proposing candidates).
 
 ## The four kinds and their classes
 

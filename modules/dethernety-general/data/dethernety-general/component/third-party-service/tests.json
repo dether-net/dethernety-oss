@@ -12,7 +12,7 @@
       "third_party_app_scope_least_privilege": false,
       "full_scope_allowed_clients": true,
       "outbound_token_scope_breadth": "full_access",
-      "api_credential_age_days": 0,
+      "api_credential_age_days": 91,
       "offboarding_credential_revocation_enforced": false,
       "webhook_signature_verified": false,
       "webhook_replay_timestamp_tolerance_enforced": false,
@@ -21,9 +21,6 @@
       "issuer_claim_validated": false,
       "expiry_claim_validated": false,
       "webhook_source_ip_allowlisted": false,
-      "connection_encrypted": false,
-      "upstream_tls_verification_enabled": false,
-      "min_tls_version": "tls1_0_or_tls1_1_or_sslv3_accepted",
       "pii_minimized_to_purpose": false,
       "subprocessor_list_reviewed": false,
       "data_residency_restriction": "unrestricted",
@@ -35,14 +32,13 @@
       "provider_security_monitoring_enabled": false
     },
     "expectedExposures": [
-      "Forged or replayed inbound webhook / federation assertion",
-      "Man-in-the-middle on the integration channel",
       "Stolen or over-scoped API credential abuse",
       "Trusted-relationship supply-chain pivot",
+      "Forged or replayed inbound webhook / federation assertion",
       "Availability dependency / cascading outage",
-      "Excessive data exposure across the data-sharing boundary",
       "Over-broad outbound token scope",
-      "Unmonitored third-party interactions"
+      "Unmonitored third-party interactions",
+      "Excessive data exposure across the data-sharing boundary"
     ]
   },
   {
@@ -67,9 +63,6 @@
       "issuer_claim_validated": true,
       "expiry_claim_validated": true,
       "webhook_source_ip_allowlisted": true,
-      "connection_encrypted": true,
-      "upstream_tls_verification_enabled": true,
-      "min_tls_version": "tls1_2_or_higher",
       "pii_minimized_to_purpose": true,
       "subprocessor_list_reviewed": true,
       "data_residency_restriction": "restricted_documented",
@@ -104,9 +97,6 @@
       "issuer_claim_validated": true,
       "expiry_claim_validated": true,
       "webhook_source_ip_allowlisted": true,
-      "connection_encrypted": true,
-      "upstream_tls_verification_enabled": true,
-      "min_tls_version": "tls1_0_or_tls1_1_or_sslv3_accepted",
       "pii_minimized_to_purpose": true,
       "subprocessor_list_reviewed": true,
       "data_residency_restriction": "unrestricted",
@@ -118,9 +108,8 @@
       "provider_security_monitoring_enabled": true
     },
     "expectedExposures": [
-      "Man-in-the-middle on the integration channel",
-      "Excessive data exposure across the data-sharing boundary",
-      "Over-broad outbound token scope"
+      "Over-broad outbound token scope",
+      "Excessive data exposure across the data-sharing boundary"
     ]
   },
   {
@@ -128,14 +117,13 @@
     "description": "Empty input — tests default value handling",
     "input": {},
     "expectedExposures": [
-      "Forged or replayed inbound webhook / federation assertion",
-      "Man-in-the-middle on the integration channel",
       "Stolen or over-scoped API credential abuse",
       "Trusted-relationship supply-chain pivot",
+      "Forged or replayed inbound webhook / federation assertion",
       "Availability dependency / cascading outage",
-      "Excessive data exposure across the data-sharing boundary",
       "Over-broad outbound token scope",
-      "Unmonitored third-party interactions"
+      "Unmonitored third-party interactions",
+      "Excessive data exposure across the data-sharing boundary"
     ]
   }
 ]

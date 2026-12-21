@@ -119,68 +119,6 @@ exposures contains _missing_edge_authentication_on_routes_def if {
     count(missing_edge_authentication_on_routes) > 0
 }
 
-_cleartext_or_weak_tls_termination_and_unverified_upstream_re_encryption_def := {
-    "name": "Cleartext or weak TLS termination and unverified upstream re-encryption",
-    "description": "A proxy listener without the ssl flag, weak ssl_protocols/ssl_cipher_suite (TLS1.0/1.1, CBC/RC4), or plaintext/unverified-TLS upstreams expose credentials, tokens and PII to sniffing and MITM at the edge and on the gateway-to-backend hop.",
-    "type": "misconfiguration",
-    "category": "",
-    "criticality": "high",
-    "score": 7.4,
-    "exploited_by": [
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1557",
-            "attributes": {
-                "justification": "Unverified upstream re-encryption (plaintext http upstreams or tls_verify disabled) and weak/absent edge TLS allow an adversary positioned on the network path to intercept and relay traffic \u2014 Adversary-in-the-Middle."
-            }
-        },
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1040",
-            "attributes": {
-                "justification": "Cleartext edge listener (no ssl flag) or downgraded weak TLS versions/ciphers expose credentials, tokens and PII to passive Network Sniffing at the edge and on the gateway-to-backend hop."
-            }
-        },
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1689",
-            "attributes": {}
-        }
-    ],
-    "attack_vector": "NETWORK"
-}
-
-cleartext_or_weak_tls_termination_and_unverified_upstream_re_encryption[_cleartext_or_weak_tls_termination_and_unverified_upstream_re_encryption_def] if {
-    not input.flow_tls_encrypted
-}
-
-cleartext_or_weak_tls_termination_and_unverified_upstream_re_encryption[_cleartext_or_weak_tls_termination_and_unverified_upstream_re_encryption_def] if {
-    input.min_tls_version == "tls1_0_or_tls1_1_or_sslv3_accepted"
-}
-
-cleartext_or_weak_tls_termination_and_unverified_upstream_re_encryption[_cleartext_or_weak_tls_termination_and_unverified_upstream_re_encryption_def] if {
-    input.weak_tls_versions_enabled == true
-}
-
-cleartext_or_weak_tls_termination_and_unverified_upstream_re_encryption[_cleartext_or_weak_tls_termination_and_unverified_upstream_re_encryption_def] if {
-    not input.cipher_suites_strong_only
-}
-
-cleartext_or_weak_tls_termination_and_unverified_upstream_re_encryption[_cleartext_or_weak_tls_termination_and_unverified_upstream_re_encryption_def] if {
-    not input.back_end_traffic_reencrypted_after_tls_termination
-}
-
-cleartext_or_weak_tls_termination_and_unverified_upstream_re_encryption[_cleartext_or_weak_tls_termination_and_unverified_upstream_re_encryption_def] if {
-    not input.server_certificate_validated
-}
-
-exposures contains _cleartext_or_weak_tls_termination_and_unverified_upstream_re_encryption_def if {
-    count(cleartext_or_weak_tls_termination_and_unverified_upstream_re_encryption) > 0
-}
-
 _unrestricted_resource_consumption_dos_def := {
     "name": "Unrestricted resource consumption (DoS)",
     "description": "No rate-limiting plugin and an unbounded request body (nginx_http_client_max_body_size=0) allow request floods, large-payload memory/bandwidth exhaustion, brute force and enumeration against backends (OWASP API4).",

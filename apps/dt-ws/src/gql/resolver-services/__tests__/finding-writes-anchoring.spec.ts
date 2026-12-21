@@ -5,6 +5,7 @@ import { ElementBindingService } from '../element-binding.service';
 import { ModuleRegistryService } from '../../module-management-services/module-registry.service';
 import { AuthorizationService } from '../../services/authorization.service';
 import { MonitoringService } from '../../services/monitoring.service';
+import { deleteObsoleteHeldCypher, flipHeldStaleCypher, heldFindingsCypher, markHeldCypher } from '../held/held-cypher';
 
 /**
  * Elements of one class are written concurrently (imports write attributes several at a time), and every one of
@@ -67,11 +68,16 @@ async function findingStatements(): Promise<string[]> {
   const binding = ElementBindingService.prototype as any;
   await binding.deleteDerivedExposuresSingleClass.call({}, tx, 'el-1', 'cls-1');
   await binding.deleteDerivedCountermeasuresControls.call({}, tx, 'el-1', ['cls-1']);
+  // The held writes, on both holder kinds.
+  for (const label of ['Component', 'SecurityBoundary'] as const) {
+    statements.push(heldFindingsCypher(label), markHeldCypher(label), deleteObsoleteHeldCypher(label), flipHeldStaleCypher(label));
+  }
   return statements;
 }
 
 const touchesClassEdge = (q: string) => /IS_EXPOSURE_OF|IS_COUNTERMEASURE_OF|IS_INSTANCE_OF/.test(q) || /\$classId/.test(q);
-const ELEMENT_ANCHOR = /^\s*(OPTIONAL )?MATCH \(c \{id: \$\w+\}\)\s*WITH c\b/;
+// The element, by id and optionally by its label, bound before anything expands from it.
+const ELEMENT_ANCHOR = /^\s*(OPTIONAL )?MATCH \(c(:\w+)? \{id: \$\w+\}\)\s*WITH c\b/;
 
 describe('finding writes start from the element', () => {
   it('anchors every statement that reaches a finding\'s class at the element, before any expansion', async () => {

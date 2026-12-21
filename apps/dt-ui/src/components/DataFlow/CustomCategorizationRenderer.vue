@@ -45,8 +45,9 @@
 -->
 
 <script lang="ts">
-import { defineComponent, computed, ref, inject, toRaw } from 'vue'
+import { defineComponent, computed, ref, inject, nextTick, toRaw, watch, type Ref } from 'vue'
 import { JsonForms, useDispatch, type JsonFormsChangeEvent } from '@jsonforms/vue'
+import { FOCUSABLE_CONTROL } from '@/utils/focusable'
 import { Actions, rankWith, isCategorization, type Category, type Categorization, type JsonFormsRendererRegistryEntry, type JsonFormsCellRendererRegistryEntry } from '@jsonforms/core'
 
 // Tester function to determine when this renderer should be used
@@ -326,7 +327,43 @@ export default defineComponent({
       return true
     }
 
+    // A QUESTION ASKED FOR BY ITS KEY (a finding names it): its category opens and the question takes focus. One the
+    // form does not ask now gives focus to the first question of its category; one it does not have, to the first of all.
+    const requestedQuestion = inject<Ref<{ key: string } | null> | null>('requestedQuestion', null)
+    const questionOpenedHandler = inject<(() => void) | null>('questionOpenedHandler', null)
+    const panels = ref<{ $el: HTMLElement } | null>(null)
+    const FOCUSABLE = FOCUSABLE_CONTROL
+    // A control's id, and those of its field and its label, start with its scope; a number follows where the form is on
+    // the page twice.
+    const controlOf = (within: Element, key: string): HTMLElement | null => {
+      const scope = `#/properties/${key}`
+      const marked = [...within.querySelectorAll<HTMLElement>('[id]')]
+        .find(el => el.id.startsWith(scope) && /^\d*(-input|-label)?$/.test(el.id.slice(scope.length)))
+      return marked?.matches(FOCUSABLE) ? marked : marked?.parentElement?.querySelector<HTMLElement>(FOCUSABLE) ?? null
+    }
+    const openQuestion = async (key: string) => {
+      const index = Math.max(0, visibleCategories.value.findIndex(category => extractVariableKeys(category).includes(key)))
+      if (!openPanels.value.includes(index)) handlePanelToggle([...openPanels.value, index])
+      // The panel renders its questions once it is open.
+      await nextTick()
+      await nextTick()
+      questionOpenedHandler?.()
+      const panel = panels.value?.$el.querySelectorAll('.categories-panel')[index]
+      const text = panel?.querySelector('.v-expansion-panel-text')
+      if (!panel || !text) return
+      const target = controlOf(text, key) ?? text.querySelector<HTMLElement>(FOCUSABLE)
+      target?.focus({ preventScroll: true })
+      // Into view once the panel has its height.
+      await new Promise(resolve => requestAnimationFrame(resolve))
+      await Promise.allSettled((panel.getAnimations?.({ subtree: true }) ?? []).map(animation => animation.finished))
+      target?.scrollIntoView?.({ block: 'nearest' })
+    }
+    watch(() => requestedQuestion?.value, request => {
+      if (request) void openQuestion(request.key)
+    }, { immediate: true })
+
     return {
+      panels,
       openPanels,
       visibleCategories,
       actualData,
@@ -341,6 +378,7 @@ export default defineComponent({
 <template>
   <v-expansion-panels
     v-if="visibleCategories.length > 0"
+    ref="panels"
     v-model="openPanels"
     class="elevation-0 mx-0 px-0"
     color="transparent"

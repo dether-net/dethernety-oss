@@ -2,46 +2,6 @@ package _dt_built_in.exposures.monitoring_agent
 
 
 
-_cleartext_telemetry_forwarding_sniffing_mitm_def := {
-    "name": "Cleartext telemetry forwarding (sniffing / MITM)",
-    "description": "Forwarding logs/metrics without TLS (plain Fluentd forward, http:// Filebeat output, plain TCP/UDP syslog) exposes the telemetry payload and any embedded backend credentials to passive sniffing and active MITM/injection on the network path. Disabling TLS verification (verification_mode: none / Fluentd insecure true) defeats the channel even when 'TLS on' \u2014 a control-bypass that re-enables MITM despite encryption appearing in place.",
-    "type": "misconfiguration",
-    "category": "",
-    "criticality": "high",
-    "score": 7.4,
-    "exploited_by": [
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1040",
-            "attributes": {}
-        },
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1557",
-            "attributes": {}
-        }
-    ],
-    "attack_vector": "NETWORK"
-}
-
-cleartext_telemetry_forwarding_sniffing_mitm[_cleartext_telemetry_forwarding_sniffing_mitm_def] if {
-    not input.encryption_in_transit_enabled
-}
-
-cleartext_telemetry_forwarding_sniffing_mitm[_cleartext_telemetry_forwarding_sniffing_mitm_def] if {
-    not input.server_certificate_validated
-}
-
-cleartext_telemetry_forwarding_sniffing_mitm[_cleartext_telemetry_forwarding_sniffing_mitm_def] if {
-    input.tls_min_version in ["TLS1.0", "TLS1.1", "SSLv3"]
-}
-
-exposures contains _cleartext_telemetry_forwarding_sniffing_mitm_def if {
-    count(cleartext_telemetry_forwarding_sniffing_mitm) > 0
-}
-
 _unauthenticated_agent_listening_endpoint_exposure_def := {
     "name": "Unauthenticated agent listening endpoint exposure",
     "description": "node_exporter and most Prometheus exporters serve /metrics with NO auth by default, and Fluentd in_http/in_forward / SNMP can bind 0.0.0.0. A world-reachable, unauthenticated scrape or forward endpoint leaks host inventory, mount points, process/network stats, and gives any network peer an attack surface. Mitigated by loopback binding behind a TLS proxy plus --web.config.file basic_auth/mTLS or a backend <security> block.",
@@ -78,7 +38,7 @@ exposures contains _unauthenticated_agent_listening_endpoint_exposure_def if {
 
 _weak_missing_agent_to_backend_authentication_def := {
     "name": "Weak / missing agent-to-backend authentication",
-    "description": "Without a Fluentd <security> shared_key/user_auth block (allow_anonymous_source defaults true), a Filebeat api_key/credential, or an mTLS client cert, a rogue forwarder can inject telemetry into the SIEM and a stolen channel can be replayed. Server-only TLS with no client identity authenticates the backend but not the agent \u2014 anyone on the path can impersonate a forwarder.",
+    "description": "When the agent presents no credential the backend verifies (no Fluentd <security> shared_key/user_auth block, no Filebeat api_key or other output credential), or the forward receiver accepts anonymous sources (Fluentd allow_anonymous_source defaults true without a <security> block), a rogue forwarder can inject telemetry into the SIEM and impersonate a legitimate agent.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "medium",
@@ -100,10 +60,6 @@ weak_missing_agent_to_backend_authentication[_weak_missing_agent_to_backend_auth
 
 weak_missing_agent_to_backend_authentication[_weak_missing_agent_to_backend_authentication_def] if {
     input.anonymous_forwarder_source_allowed == true
-}
-
-weak_missing_agent_to_backend_authentication[_weak_missing_agent_to_backend_authentication_def] if {
-    not input.mutual_tls_client_auth_enabled
 }
 
 exposures contains _weak_missing_agent_to_backend_authentication_def if {

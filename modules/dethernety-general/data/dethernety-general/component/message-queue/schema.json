@@ -48,33 +48,6 @@
         "description": "Interpreted boolean: whether per-topic/per-queue authorization is actually enforced — Kafka has authorizer.class.name set (StandardAuthorizer) with allow.everyone.if.no.acl.found = false AND explicit per-principal/per-topic ACLs present; RabbitMQ has scoped per-vhost permissions rather than a single broad grant. False means there is effectively no per-topic least-privilege boundary (no authorizer, default-allow, or a flat permission model), so any authenticated client reaches every topic/queue. False fires the exposure.",
         "default": false
       },
-      "flow_tls_encrypted": {
-        "type": "boolean",
-        "title": "Transport TLS Encrypted",
-        "description": "Whether broker transport (AMQP, Kafka client and inter-broker channels) runs over TLS rather than cleartext. INSECURE when false: a plaintext listener is reachable — RabbitMQ listeners.tcp on 5672 with no ssl_options, or Kafka listeners = PLAINTEXT://:9092 / security.inter.broker.protocol = PLAINTEXT — exposing credentials and message payloads to network sniffing and MITM modification. Secure value: true (AMQPS 5671 / Kafka SSL:// or SASL_SSL:// listeners and SSL/SASL_SSL inter-broker protocol).",
-        "default": false
-      },
-      "tls_only_transport": {
-        "type": "boolean",
-        "title": "TLS-Only Transport",
-        "description": "Whether the broker accepts ONLY TLS-protected connections, with no externally reachable cleartext listener remaining alongside the TLS one. INSECURE when false: a plaintext AMQP 5672 / Kafka PLAINTEXT 9092 listener is still reachable even though a TLS listener exists, so an attacker (or a misconfigured client) can be downgraded onto the cleartext port for sniffing/MITM. Secure value: true (plaintext listeners disabled or firewalled to trusted networks; only AMQPS/SSL/SASL_SSL reachable)."
-      },
-      "weak_tls_versions_enabled": {
-        "type": "boolean",
-        "title": "Weak TLS Versions Enabled",
-        "description": "Interpreted flag: whether the broker's TLS listener still permits legacy TLS versions (TLSv1.0 / TLSv1.1) in addition to or instead of TLSv1.2/1.3. Derived from the raw protocol-version directive (RabbitMQ ssl_options.versions, Kafka ssl.enabled.protocols) rather than substring-matched, since a hardened value (TLSv1.2,TLSv1.3) excludes the weak versions but a raw match would false-fire. INSECURE when true: legacy TLS enables downgrade/MITM against the transport. Secure value: false (only TLSv1.2/TLSv1.3 negotiable)."
-      },
-      "server_certificate_validated": {
-        "type": "boolean",
-        "title": "Server Certificate Validated",
-        "description": "Whether peer/certificate verification is enforced on the TLS connection (RabbitMQ ssl_options.verify = verify_peer; Kafka clients validate the broker via configured truststore). INSECURE when false: verify_none accepts any presented certificate, so an active attacker can terminate TLS with a forged certificate and perform a MITM even when 'TLS' is nominally enabled. Secure value: true (verify_peer / truststore-validated certificate chain).",
-        "default": false
-      },
-      "service_to_service_mtls_enforced": {
-        "type": "boolean",
-        "title": "Service-to-Service mTLS Enforced",
-        "description": "Whether mutual TLS is enforced so the broker requires a client certificate and rejects certless/anonymous TLS clients (RabbitMQ ssl_options.fail_if_no_peer_cert = true with verify_peer; Kafka ssl.client.auth = required). INSECURE when false: fail_if_no_peer_cert = false or ssl.client.auth = none lets an unauthenticated peer establish a connection, weakening the channel's resistance to impersonation/MITM on the inter-service path. Secure value: true (mTLS required, certless clients rejected)."
-      },
       "data_store_publicly_routable": {
         "type": "boolean",
         "title": "Broker Listeners Publicly Routable",
@@ -126,22 +99,16 @@
         "description": "Attested true when messages carry an anti-replay binding the consumer validates — a per-message nonce, a monotonic sequence number, or a signed timestamp enforced against a freshness/acceptance window — so a stale captured message is rejected on resubmission. False (the firing state) means messages carry no nonce/sequence/freshness binding, so previously captured legitimate messages remain indefinitely re-playable. Verified at the application/protocol layer, not a broker config knob.",
         "default": false
       },
-      "encrypted_at_rest": {
-        "type": "boolean",
-        "title": "Encrypted at Rest",
-        "description": "Whether the broker's persisted message store (Kafka log.dirs segments, RabbitMQ mnesia/quorum-queue data) sits on a volume encrypted at rest (LUKS or cloud KMS/EBS, AES-256). Brokers do not encrypt message bodies natively, so cleartext PII/secrets in message bodies persist on disk when this is false. Maps to the dossier config key broker_at_rest_encryption; insecure when the data directory is on an unencrypted disk.",
-        "default": false
-      },
       "retention_schedule_enforced": {
         "type": "boolean",
         "title": "Retention Schedule Enforced",
-        "description": "Whether messages carry a bounded TTL/retention so sensitive payloads are not retained indefinitely (Kafka retention.ms/retention.bytes set to a finite value, not -1; RabbitMQ x-message-ttl / message-ttl policy). False when retention is unbounded, allowing cleartext PII/secrets to accumulate on disk and leak into backups or readable storage. Maps to the dossier config key message_payload_sensitivity_and_ttl.",
+        "description": "Whether messages carry a bounded TTL/retention so sensitive payloads are not retained indefinitely (Kafka retention.ms/retention.bytes set to a finite value, not -1; RabbitMQ x-message-ttl / message-ttl policy). False when retention is unbounded, allowing PII/secrets in message bodies to accumulate on the broker and in its backups long after any consumer needs them. Maps to the dossier config key message_payload_sensitivity_and_ttl.",
         "default": false
       },
       "secrets_masked_in_logs": {
         "type": "boolean",
         "title": "Secrets Masked in Logs",
-        "description": "Whether sensitive message payload fields (PII, credentials, tokens) are masked/redacted before message bodies are written to broker logs or persisted diagnostics. False when payloads leak verbatim into local logs, compounding the at-rest exposure on an unencrypted volume."
+        "description": "Whether sensitive message payload fields (PII, credentials, tokens) are masked/redacted before message bodies are written to broker logs or persisted diagnostics. False when payloads leak verbatim into local logs, readable by anyone with log access."
       },
       "queue_length_limit_enforced": {
         "type": "boolean",
@@ -216,11 +183,6 @@
       "least_privilege_access_enforced",
       "wildcard_acls_used",
       "per_topic_acls_enforced",
-      "flow_tls_encrypted",
-      "tls_only_transport",
-      "weak_tls_versions_enabled",
-      "server_certificate_validated",
-      "service_to_service_mtls_enforced",
       "data_store_publicly_routable",
       "management_ui_internet_exposed",
       "segment_boundary_enforced",
@@ -230,7 +192,6 @@
       "wildcard_publish_authorization",
       "consumer_idempotency_or_dedup_enforced",
       "message_freshness_nonce_bound",
-      "encrypted_at_rest",
       "retention_schedule_enforced",
       "secrets_masked_in_logs",
       "queue_length_limit_enforced",
@@ -272,10 +233,6 @@
               {
                 "type": "Control",
                 "scope": "#/properties/producer_authentication_required"
-              },
-              {
-                "type": "Control",
-                "scope": "#/properties/service_to_service_mtls_enforced"
               }
             ]
           }
@@ -321,47 +278,6 @@
               {
                 "type": "Control",
                 "scope": "#/properties/wildcard_publish_authorization"
-              }
-            ]
-          }
-        ]
-      },
-      {
-        "type": "Category",
-        "label": "Encryption & Data Protection",
-        "elements": [
-          {
-            "type": "HorizontalLayout",
-            "elements": [
-              {
-                "type": "Control",
-                "scope": "#/properties/encrypted_at_rest"
-              },
-              {
-                "type": "Control",
-                "scope": "#/properties/flow_tls_encrypted"
-              }
-            ]
-          },
-          {
-            "type": "HorizontalLayout",
-            "elements": [
-              {
-                "type": "Control",
-                "scope": "#/properties/server_certificate_validated"
-              },
-              {
-                "type": "Control",
-                "scope": "#/properties/tls_only_transport"
-              }
-            ]
-          },
-          {
-            "type": "HorizontalLayout",
-            "elements": [
-              {
-                "type": "Control",
-                "scope": "#/properties/weak_tls_versions_enabled"
               }
             ]
           }

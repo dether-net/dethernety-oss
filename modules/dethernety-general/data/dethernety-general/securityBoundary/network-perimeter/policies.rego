@@ -7,7 +7,7 @@ _exploit_public_facing_app_def := {
     "description": "Unauthenticated vuln (SQLi/deserialization/RCE) in internet-exposed app.",
     "type": "EXPOSURE",
     "category": "NETWORK",
-    "criticality": "high",
+    "criticality": "critical",
     "score": 9.8,
     "exploited_by": [
         {
@@ -37,7 +37,7 @@ _external_remote_service_no_mfa_def := {
     "description": "Internet-facing VPN/RDP/Citrix accepts valid creds w/o MFA; flat internal LAN.",
     "type": "EXPOSURE",
     "category": "NETWORK",
-    "criticality": "high",
+    "criticality": "critical",
     "score": 9.1,
     "exploited_by": [
         {
@@ -69,7 +69,7 @@ _edge_appliance_kev_chain_def := {
     "description": "Mass-exploited n-day in perimeter device chains auth-bypass + RCE.",
     "type": "EXPOSURE",
     "category": "NETWORK",
-    "criticality": "high",
+    "criticality": "critical",
     "score": 9.8,
     "exploited_by": [
         {

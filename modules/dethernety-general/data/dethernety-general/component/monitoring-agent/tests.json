@@ -3,15 +3,11 @@
     "name": "All Insecure",
     "description": "All attributes set to insecure values — maximum exposures should fire",
     "input": {
-      "encryption_in_transit_enabled": false,
-      "server_certificate_validated": false,
-      "tls_min_version": "SSLv3",
       "listening_endpoint_authenticated": false,
       "agent_endpoint_bound_loopback_or_internal": false,
       "metrics_endpoint_internet_reachable": true,
       "agent_to_backend_authentication_enabled": false,
       "anonymous_forwarder_source_allowed": true,
-      "mutual_tls_client_auth_enabled": false,
       "backend_credential_storage_secure": false,
       "snmp_version_and_security_level": "v1",
       "snmp_default_community_string_in_use": true,
@@ -35,28 +31,23 @@
     "expectedExposures": [
       "SNMP cleartext community-string read/write (v1/v2c)",
       "Agent config tamper / SIEM blinding",
-      "Agent-root host privilege escalation",
       "Plaintext backend credentials in agent config",
+      "Agent-root host privilege escalation",
       "Agent parser / embedded-HTTP RCE (patch currency)",
-      "Cleartext telemetry forwarding (sniffing / MITM)",
-      "Unauthenticated agent listening endpoint exposure",
       "Weak / missing agent-to-backend authentication",
-      "Sensitive-data / PII over-collection (no masking)"
+      "Sensitive-data / PII over-collection (no masking)",
+      "Unauthenticated agent listening endpoint exposure"
     ]
   },
   {
     "name": "All Secure",
     "description": "All attributes set to secure values — no exposures should fire",
     "input": {
-      "encryption_in_transit_enabled": true,
-      "server_certificate_validated": true,
-      "tls_min_version": "TLS1.2",
       "listening_endpoint_authenticated": true,
       "agent_endpoint_bound_loopback_or_internal": true,
       "metrics_endpoint_internet_reachable": false,
       "agent_to_backend_authentication_enabled": true,
       "anonymous_forwarder_source_allowed": false,
-      "mutual_tls_client_auth_enabled": true,
       "backend_credential_storage_secure": true,
       "snmp_version_and_security_level": "disabled",
       "snmp_default_community_string_in_use": false,
@@ -83,15 +74,11 @@
     "name": "Mixed Typical",
     "description": "Typical deployment: secure booleans, weak enum choices",
     "input": {
-      "encryption_in_transit_enabled": true,
-      "server_certificate_validated": true,
-      "tls_min_version": "SSLv3",
       "listening_endpoint_authenticated": true,
       "agent_endpoint_bound_loopback_or_internal": true,
       "metrics_endpoint_internet_reachable": false,
       "agent_to_backend_authentication_enabled": true,
       "anonymous_forwarder_source_allowed": false,
-      "mutual_tls_client_auth_enabled": true,
       "backend_credential_storage_secure": true,
       "snmp_version_and_security_level": "v1",
       "snmp_default_community_string_in_use": false,
@@ -113,8 +100,7 @@
       "forwarding_tamper_monitored": true
     },
     "expectedExposures": [
-      "SNMP cleartext community-string read/write (v1/v2c)",
-      "Cleartext telemetry forwarding (sniffing / MITM)"
+      "SNMP cleartext community-string read/write (v1/v2c)"
     ]
   },
   {
@@ -123,13 +109,12 @@
     "input": {},
     "expectedExposures": [
       "Agent config tamper / SIEM blinding",
-      "Agent-root host privilege escalation",
       "Plaintext backend credentials in agent config",
+      "Agent-root host privilege escalation",
       "Agent parser / embedded-HTTP RCE (patch currency)",
-      "Cleartext telemetry forwarding (sniffing / MITM)",
-      "Unauthenticated agent listening endpoint exposure",
       "Weak / missing agent-to-backend authentication",
-      "Sensitive-data / PII over-collection (no masking)"
+      "Sensitive-data / PII over-collection (no masking)",
+      "Unauthenticated agent listening endpoint exposure"
     ]
   }
 ]

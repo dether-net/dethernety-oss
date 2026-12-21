@@ -1,7 +1,18 @@
 import { DtUtils } from '../dt-utils/dt-utils.js'
 import { gql } from 'graphql-tag'
 import * as Apollo from '@apollo/client'
-import { Model, ComponentData, BoundaryData, DataFlowData, DataItem, Module, Class, Control } from '../interfaces/core-types-interface.js'
+import {
+  Model,
+  ComponentData,
+  BoundaryData,
+  DataFlowData,
+  DataItem,
+  Module,
+  Class,
+  Control,
+  type ReconcileResult,
+} from '../interfaces/core-types-interface.js'
+import { writeProtectionFactsFromFile } from '../dt-link-values/protection-facts-writes.js'
 import { DtModel } from '../dt-model/dt-model.js'
 import { DtClass } from '../dt-class/dt-class.js'
 import { DtComponent } from '../dt-component/dt-component.js'
@@ -63,6 +74,8 @@ export interface ImportResult {
    * also an error, so `success` is false; refused links, and dropped or skipped values, are warnings.
    */
   linkValues?: LinkValuesCounts
+  /** What the reconcile of the model's held-data findings did after the import; absent when it failed (a warning says so). */
+  reconcile?: ReconcileResult
 }
 
 export interface ImportOptions {
@@ -102,6 +115,7 @@ export class DtImport {
   // links whose values the file may set.
   private writtenLinks: Map<string, Set<string>> = new Map()
   private linkValues: LinkValuesCounts | undefined
+  private reconcile: ReconcileResult | undefined
   // Create-time parent (originalElementId -> parent server id): the boundary a node was
   // actually created under, so later update passes derive parentNode from the creation
   // structure instead of trusting the file's per-element `parentBoundary.id` (which a
@@ -166,6 +180,7 @@ export class DtImport {
         this.elementParent.clear()
         this.writtenLinks = new Map()
         this.linkValues = undefined
+        this.reconcile = undefined
         this.classResolver = new ClassResolver(() => this.dtModule.getModules())
         this.strict = null
         this.controlResolver = new ControlResolver((folderId) => this.dtControl.getControls({ folderId }))
@@ -295,6 +310,10 @@ export class DtImport {
         await DtUtils.runWithConcurrency(this.attributeWrites, ATTRIBUTE_WRITE_CONCURRENCY)
         this.attributeWrites = []
 
+        // The protection facts, while no holding exists yet, so the platform's reconcile after each write has little
+        // to do; the one after the link values does the rest. Not a numbered step.
+        await this.writeProtectionFacts(jsonData)
+
         this.updateProgress(7, 'Associating data items with elements')
 
         // Step 7: Associate data items with their elements (now that all elements exist)
@@ -315,6 +334,10 @@ export class DtImport {
         // The values on holder links last, once every link they sit on has been written. Not a numbered step either.
         await this.writeLinkValues(jsonData)
 
+        // Then the model's held-data findings, from everything this import wrote. A failure is a warning: the
+        // platform's sweep, or the next reconcile, repairs it.
+        await this.reconcileHeldFindings()
+
         this.updateProgress(8, 'Import completed')
 
         return {
@@ -330,6 +353,7 @@ export class DtImport {
           // once returned.
           idMapping: new Map(this.idMapping),
           ...(this.linkValues ? { linkValues: this.linkValues } : {}),
+          ...(this.reconcile ? { reconcile: this.reconcile } : {}),
           ...(this.strict && this.errors.length === 0 ? { resolvedControls: this.strict.resolved() } : {})
         }
 
@@ -1262,6 +1286,33 @@ export class DtImport {
     this.warnings.push(...report.warnings)
     if (report.error) this.errors.push({ step: 'link_values', error: report.error })
     this.linkValues = report.counts
+  }
+
+  /**
+   * The file's protection facts on the data items this import created: an item's secrecy (the year winning over a
+   * period). Only recorded facts are sent, since a new item has nothing to clear; a value that is not the platform's was
+   * left out by the validation, which warned about it. A refused or failed write is a warning naming the item, never the
+   * value, and the import goes on.
+   */
+  private writeProtectionFacts = async (jsonData: any): Promise<void> => {
+    const warnings = await writeProtectionFactsFromFile({ dataItems: this.dtDataitem }, jsonData, {
+      serverId: (fileId) => this.idMapping.get(fileId),
+      // every item is new: nothing is stored, so only recorded facts are written
+      stored: () => undefined,
+      // the validation before the import already warned about the file's bad values
+      warnProblems: false,
+      concurrency: ATTRIBUTE_WRITE_CONCURRENCY,
+    })
+    this.warnings.push(...warnings)
+  }
+
+  /** The model's held-data findings, reconciled after everything the import wrote; a failure is a warning. */
+  private reconcileHeldFindings = async (): Promise<void> => {
+    try {
+      this.reconcile = await this.dtLinkValues.reconcileHeldFindings(this.currentModelId)
+    } catch {
+      this.warnings.push('The held-data findings were not reconciled after the import; the next reconcile of the model repairs them')
+    }
   }
 
   private findDefaultBoundaryId = (): string => {

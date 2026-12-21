@@ -8,7 +8,8 @@
   },
   "attributes": {
     "auth_failure_mode": "deny",
-    "encryption_in_transit": "TLS (sslmode=require, not verified)",
+    "encryption_in_transit": "required",
+    "server_certificate": "not_validated",
     "required_credentials": [
       "orders-db-admin"
     ],

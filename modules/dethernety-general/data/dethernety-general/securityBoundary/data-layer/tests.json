@@ -1,7 +1,7 @@
 [
   {
     "name": "All Insecure",
-    "description": "All attributes set to insecure values - maximum exposures should fire",
+    "description": "All attributes set to insecure values — maximum exposures should fire",
     "input": {
       "data_store_publicly_routable": true,
       "data_tier_crossing_only_via_app_pep": false,
@@ -12,29 +12,26 @@
       "privileged_access_via_pam_with_session_recording": false,
       "mgmt_paths_subject_to_same_pep_controls": false,
       "data_tier_ingress_scoped_per_workload_identity": false,
-      "data_tier_transit_encrypted": false,
       "backup_destinations_in_approved_region_and_account": false,
       "backup_egress_audited_separately": false,
-      "kms_admin_separated_from_db_admin": false,
-      "kms_key_protection_policy_enforced": false,
+      "kms_admin_separated_from_db_admin": "same_people",
       "data_tier_crossings_audit_logged_to_tamper_resistant_store": false,
       "failed_auth_and_admin_events_alerted": false
     },
     "expectedExposures": [
       "Lateral movement from a compromised peer workload",
-      "Cleartext intra-VPC capture",
       "Direct public exposure of the data store",
-      "Anonymous/shared-credential crossing of the boundary",
+      "KMS / key-administrator compromise (no separation of duties)",
       "Boundary bypass via trusted DBA / management-path channel",
       "Broken authorization at the crossing - over-privileged grants enabling bulk harvesting",
       "Backup / snapshot exfiltration outside the boundary",
-      "KMS / key-administrator compromise (no separation of duties)",
+      "Anonymous/shared-credential crossing of the boundary",
       "Unmonitored crossings - audit gap at the boundary"
     ]
   },
   {
     "name": "All Secure",
-    "description": "All attributes set to secure values - no exposures should fire",
+    "description": "All attributes set to secure values — no exposures should fire",
     "input": {
       "data_store_publicly_routable": false,
       "data_tier_crossing_only_via_app_pep": true,
@@ -45,11 +42,9 @@
       "privileged_access_via_pam_with_session_recording": true,
       "mgmt_paths_subject_to_same_pep_controls": true,
       "data_tier_ingress_scoped_per_workload_identity": true,
-      "data_tier_transit_encrypted": true,
       "backup_destinations_in_approved_region_and_account": true,
       "backup_egress_audited_separately": true,
-      "kms_admin_separated_from_db_admin": true,
-      "kms_key_protection_policy_enforced": true,
+      "kms_admin_separated_from_db_admin": "key_service",
       "data_tier_crossings_audit_logged_to_tamper_resistant_store": true,
       "failed_auth_and_admin_events_alerted": true
     },
@@ -57,7 +52,7 @@
   },
   {
     "name": "Mixed Typical",
-    "description": "Typical deployment",
+    "description": "Typical deployment: secure booleans, weak enum choices",
     "input": {
       "data_store_publicly_routable": false,
       "data_tier_crossing_only_via_app_pep": true,
@@ -68,29 +63,28 @@
       "privileged_access_via_pam_with_session_recording": true,
       "mgmt_paths_subject_to_same_pep_controls": true,
       "data_tier_ingress_scoped_per_workload_identity": true,
-      "data_tier_transit_encrypted": true,
       "backup_destinations_in_approved_region_and_account": true,
       "backup_egress_audited_separately": true,
-      "kms_admin_separated_from_db_admin": true,
-      "kms_key_protection_policy_enforced": true,
+      "kms_admin_separated_from_db_admin": "same_people",
       "data_tier_crossings_audit_logged_to_tamper_resistant_store": true,
       "failed_auth_and_admin_events_alerted": true
     },
-    "expectedExposures": []
+    "expectedExposures": [
+      "KMS / key-administrator compromise (no separation of duties)"
+    ]
   },
   {
     "name": "Minimal Input",
-    "description": "Empty input - tests default value handling",
+    "description": "Empty input — tests default value handling",
     "input": {},
     "expectedExposures": [
       "Lateral movement from a compromised peer workload",
-      "Cleartext intra-VPC capture",
-      "Anonymous/shared-credential crossing of the boundary",
+      "Key administrators not recorded",
       "Direct public exposure of the data store",
       "Boundary bypass via trusted DBA / management-path channel",
       "Broken authorization at the crossing - over-privileged grants enabling bulk harvesting",
       "Backup / snapshot exfiltration outside the boundary",
-      "KMS / key-administrator compromise (no separation of duties)",
+      "Anonymous/shared-credential crossing of the boundary",
       "Unmonitored crossings - audit gap at the boundary"
     ]
   }

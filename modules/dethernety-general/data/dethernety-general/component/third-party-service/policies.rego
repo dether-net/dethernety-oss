@@ -168,40 +168,6 @@ exposures contains _forged_or_replayed_inbound_webhook_federation_assertion_def 
     count(forged_or_replayed_inbound_webhook_federation_assertion) > 0
 }
 
-_man_in_the_middle_on_the_integration_channel_def := {
-    "name": "Man-in-the-middle on the integration channel",
-    "description": "Plaintext (http://) or unverified-TLS calls to the provider (verify=false, -k, TLS<=1.1) let an attacker intercept or alter shared data and credentials in transit. TLS 1.2/1.3 with enforced certificate validation closes the channel.",
-    "type": "misconfiguration",
-    "category": "",
-    "criticality": "high",
-    "score": 7.4,
-    "exploited_by": [
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1557",
-            "attributes": {}
-        }
-    ],
-    "attack_vector": "ADJACENT"
-}
-
-man_in_the_middle_on_the_integration_channel[_man_in_the_middle_on_the_integration_channel_def] if {
-    not input.connection_encrypted
-}
-
-man_in_the_middle_on_the_integration_channel[_man_in_the_middle_on_the_integration_channel_def] if {
-    not input.upstream_tls_verification_enabled
-}
-
-man_in_the_middle_on_the_integration_channel[_man_in_the_middle_on_the_integration_channel_def] if {
-    input.min_tls_version in ["tls1_0_or_tls1_1_or_sslv3_accepted"]
-}
-
-exposures contains _man_in_the_middle_on_the_integration_channel_def if {
-    count(man_in_the_middle_on_the_integration_channel) > 0
-}
-
 _excessive_data_exposure_across_the_data_sharing_boundary_def := {
     "name": "Excessive data exposure across the data-sharing boundary",
     "description": "Sharing more data than needed (or the provider over-returning), without data minimization, residency restriction, or sub-processor control, widens the blast radius of a provider breach and creates regulatory (GDPR/PII) exposure outside the org's control. SA-9(5) location restriction and data minimization bound what leaves the boundary.",

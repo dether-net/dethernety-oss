@@ -7,7 +7,7 @@ _data_store_direct_public_exposure_def := {
     "description": "Data-tier service becomes directly reachable from the internet through a misconfigured security group, a forgotten 0.0.0.0/0 rule, or a developer-convenience public IP.",
     "type": "EXPOSURE",
     "category": "NETWORK",
-    "criticality": "high",
+    "criticality": "critical",
     "score": 9.8,
     "exploited_by": [
         {
@@ -129,32 +129,6 @@ exposures contains _peer_lateral_into_data_tier_def if {
     count(peer_lateral_into_data_tier) > 0
 }
 
-_cleartext_intra_vpc_data_tier_def := {
-    "name": "Cleartext intra-VPC capture",
-    "description": "App-to-data-store traffic is unencrypted on the assumption that the private network is safe.",
-    "type": "EXPOSURE",
-    "category": "NETWORK",
-    "criticality": "high",
-    "score": 7.4,
-    "exploited_by": [
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1040",
-            "attributes": {}
-        }
-    ],
-    "attack_vector": "ADJACENT"
-}
-
-cleartext_intra_vpc_data_tier[_cleartext_intra_vpc_data_tier_def] if {
-    not input.data_tier_transit_encrypted
-}
-
-exposures contains _cleartext_intra_vpc_data_tier_def if {
-    count(cleartext_intra_vpc_data_tier) > 0
-}
-
 _backup_snapshot_exfil_def := {
     "name": "Backup / snapshot exfiltration outside the boundary",
     "description": "Backups or snapshots shared with an untrusted account, written to a public bucket, or copied to an unrestricted region. The boundary's runtime controls don't see the egress.",
@@ -187,10 +161,10 @@ exposures contains _backup_snapshot_exfil_def if {
 
 _kms_key_admin_no_sod_def := {
     "name": "KMS / key-administrator compromise (no separation of duties)",
-    "description": "The same identity that operates the database also administers the wrapping KMS key.",
+    "description": "The same identities that operate the data stores also administer the keys that wrap their data, so one compromised identity can both reach the data and change or destroy the key that protects it.",
     "type": "EXPOSURE",
     "category": "NETWORK",
-    "criticality": "high",
+    "criticality": "critical",
     "score": 9.1,
     "exploited_by": [
         {
@@ -198,7 +172,7 @@ _kms_key_admin_no_sod_def := {
             "property": "attack_id",
             "value": "T1485",
             "attributes": {
-                "justification": "ScheduleKeyDeletion by a compromised key-admin renders all data wrapped by the key permanently unrecoverable."
+                "justification": "A deletion that identity schedules and lets run leaves every copy the key wraps permanently unreadable."
             }
         },
         {
@@ -206,23 +180,40 @@ _kms_key_admin_no_sod_def := {
             "property": "attack_id",
             "value": "T1078",
             "attributes": {
-                "justification": "Attack premise: an attacker operating with the over-scoped identity that holds both DB-operator and KMS-key-admin permissions."
+                "justification": "An adversary using the one identity that both operates the data stores and administers their keys can decrypt the data or rewrite the key's policy."
             }
         }
     ],
-    "attack_vector": "NETWORK"
+    "attack_vector": "NETWORK",
+    "question_key": "kms_admin_separated_from_db_admin"
 }
 
 kms_key_admin_no_sod[_kms_key_admin_no_sod_def] if {
-    not input.kms_admin_separated_from_db_admin
-}
-
-kms_key_admin_no_sod[_kms_key_admin_no_sod_def] if {
-    not input.kms_key_protection_policy_enforced
+    input.kms_admin_separated_from_db_admin == "same_people"
 }
 
 exposures contains _kms_key_admin_no_sod_def if {
     count(kms_key_admin_no_sod) > 0
+}
+
+_key_administrators_not_recorded_def := {
+    "name": "Key administrators not recorded",
+    "description": "Nobody has recorded who administers the keys that wrap this tier's data, so whether one identity can both reach the data and destroy its key is not assessed.",
+    "type": "misconfiguration",
+    "category": "",
+    "criticality": "low",
+    "score": 2,
+    "exploited_by": [],
+    "attack_vector": "NETWORK",
+    "question_key": "kms_admin_separated_from_db_admin"
+}
+
+key_administrators_not_recorded[_key_administrators_not_recorded_def] if {
+    not object.get(input, "kms_admin_separated_from_db_admin", null) in ["separate", "same_people", "provider_managed", "key_service"]
+}
+
+exposures contains _key_administrators_not_recorded_def if {
+    count(key_administrators_not_recorded) > 0
 }
 
 _data_tier_audit_gap_def := {

@@ -1,0 +1,245 @@
+{
+  "schema": {
+    "type": "object",
+    "properties": {
+      "key_admin_separation": {
+        "type": "string",
+        "enum": [
+          "separate",
+          "same_people",
+          "unknown"
+        ],
+        "oneOf": [
+          {
+            "const": "separate",
+            "title": "Separate"
+          },
+          {
+            "const": "same_people",
+            "title": "Same people"
+          },
+          {
+            "const": "unknown",
+            "title": "Unknown"
+          }
+        ],
+        "title": "Key administrators",
+        "description": "Whether the people and identities who administer the keys (their policy, deletion and disabling) are separate from those who run the systems that use them. Same people means one identity can both reach the data and change or destroy the key that protects it."
+      },
+      "use_access": {
+        "type": "string",
+        "enum": [
+          "per_identity",
+          "broad",
+          "unknown"
+        ],
+        "oneOf": [
+          {
+            "const": "per_identity",
+            "title": "Each identity only its own"
+          },
+          {
+            "const": "broad",
+            "title": "Whole vault or all keys"
+          },
+          {
+            "const": "unknown",
+            "title": "Unknown"
+          }
+        ],
+        "title": "Who can read secrets or use keys",
+        "description": "Whether each identity may read only its own secrets and use only its own keys, or whether identities are granted the whole vault or all keys. A wildcard grant on secrets or keys, or a policy shared by every application, counts as Whole vault or all keys."
+      },
+      "use_logging": {
+        "type": "string",
+        "enum": [
+          "external",
+          "service_only",
+          "none",
+          "unknown"
+        ],
+        "oneOf": [
+          {
+            "const": "external",
+            "title": "Logged outside the service"
+          },
+          {
+            "const": "service_only",
+            "title": "Logged only in the service"
+          },
+          {
+            "const": "none",
+            "title": "Not logged"
+          },
+          {
+            "const": "unknown",
+            "title": "Unknown"
+          }
+        ],
+        "title": "Use of keys and secrets",
+        "description": "Whether each use of a key and each read of a secret is logged, and where. Logged outside the service means the records go to a log store that the service's own administrators cannot change or delete."
+      },
+      "key_deletion_protection": {
+        "type": "string",
+        "enum": [
+          "wait_and_alarm",
+          "wait_only",
+          "immediate",
+          "unknown"
+        ],
+        "oneOf": [
+          {
+            "const": "wait_and_alarm",
+            "title": "Waiting period with an alarm"
+          },
+          {
+            "const": "wait_only",
+            "title": "Waiting period, no alarm"
+          },
+          {
+            "const": "immediate",
+            "title": "Possible at once"
+          },
+          {
+            "const": "unknown",
+            "title": "Unknown"
+          }
+        ],
+        "title": "Deleting a key or secret",
+        "description": "What happens when someone deletes a key or a secret. A waiting period keeps it recoverable for some days, and a waiting period that an administrator can skip counts as Possible at once. An alarm tells someone outside the key administrators that a deletion is scheduled or that a key was disabled (disabling can be undone, so only its alarm counts); a second approver counts as an alarm."
+      },
+      "key_storage": {
+        "type": "string",
+        "enum": [
+          "hsm_fips_l3",
+          "hsm_fips_l2",
+          "software_non_exportable",
+          "software_exportable",
+          "unknown"
+        ],
+        "oneOf": [
+          {
+            "const": "hsm_fips_l3",
+            "title": "HSM, FIPS 140 level 3 or higher"
+          },
+          {
+            "const": "hsm_fips_l2",
+            "title": "HSM, FIPS 140 level 2"
+          },
+          {
+            "const": "software_non_exportable",
+            "title": "Software, keys not exportable"
+          },
+          {
+            "const": "software_exportable",
+            "title": "Software, keys exportable"
+          },
+          {
+            "const": "unknown",
+            "title": "Unknown"
+          }
+        ],
+        "title": "Key storage",
+        "description": "Where the key material lives and whether it can leave. An HSM key that may be extracted, or a software key that may be exported in the clear or wrapped for another system, counts as Software, keys exportable. For a vault that holds only secrets, answer for the key that encrypts them."
+      },
+      "key_rotation": {
+        "type": "string",
+        "enum": [
+          "scheduled",
+          "none",
+          "unknown"
+        ],
+        "oneOf": [
+          {
+            "const": "scheduled",
+            "title": "On a schedule"
+          },
+          {
+            "const": "none",
+            "title": "Not rotated"
+          },
+          {
+            "const": "unknown",
+            "title": "Unknown"
+          }
+        ],
+        "title": "Key rotation",
+        "description": "Whether the keys are rotated. A documented manual schedule that is followed counts as On a schedule. Rotating a cloud key keeps its older versions to decrypt older data; it does not re-encrypt."
+      }
+    },
+    "required": [
+      "key_admin_separation",
+      "use_access",
+      "use_logging",
+      "key_deletion_protection",
+      "key_storage"
+    ]
+  },
+  "uiSchema": {
+    "type": "Categorization",
+    "elements": [
+      {
+        "type": "Category",
+        "label": "Authorization & RBAC",
+        "elements": [
+          {
+            "type": "HorizontalLayout",
+            "elements": [
+              {
+                "type": "Control",
+                "scope": "#/properties/use_access"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "Category",
+        "label": "Logging & Monitoring",
+        "elements": [
+          {
+            "type": "HorizontalLayout",
+            "elements": [
+              {
+                "type": "Control",
+                "scope": "#/properties/use_logging"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "Category",
+        "label": "Key Management",
+        "elements": [
+          {
+            "type": "HorizontalLayout",
+            "elements": [
+              {
+                "type": "Control",
+                "scope": "#/properties/key_admin_separation"
+              },
+              {
+                "type": "Control",
+                "scope": "#/properties/key_deletion_protection"
+              }
+            ]
+          },
+          {
+            "type": "HorizontalLayout",
+            "elements": [
+              {
+                "type": "Control",
+                "scope": "#/properties/key_storage"
+              },
+              {
+                "type": "Control",
+                "scope": "#/properties/key_rotation"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

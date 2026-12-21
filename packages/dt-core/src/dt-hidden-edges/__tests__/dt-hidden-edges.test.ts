@@ -20,6 +20,8 @@ const answer1 = () => ({
 
 const answer2 = () => ({ ...answer1(), contract: 2, mode: 'candidates', rationale: [], limits: {} })
 
+const answer3 = () => ({ ...answer2(), contract: 3, version: '0.3.0' })
+
 const refusal = (contract = 1, over: Record<string, unknown> = {}) => ({
   contract,
   module: 'dethernety-hidden-edges',
@@ -70,8 +72,18 @@ describe('DtHiddenEdges.candidates — answers', () => {
     expect(await dt.candidates('m1', { contract: 2 })).toEqual(answer2())
   })
 
+  it('returns a contract-3 answer when contract 3 is asked: contract 2\'s keys, what is new is in the candidates', async () => {
+    const { dt, query } = answering(answer3())
+    expect(await dt.candidates('m1', { contract: 3 })).toEqual(answer3())
+    const { options } = (query.mock.calls[0]![0] as { variables: { options: string } }).variables
+    expect(JSON.parse(options)).toEqual({ contract: 3 })
+    expect(await codeOf(answering({ ...answer3(), extra: 1 }).dt.candidates('m1', { contract: 3 }))).toBe('bad_answer')
+  })
+
   it('refuses an answer in another contract than the one asked', async () => {
     expect(await codeOf(answering(answer1()).dt.candidates('m1', { contract: 2 }))).toBe('contract_mismatch')
+    expect(await codeOf(answering(answer2()).dt.candidates('m1', { contract: 3 }))).toBe('contract_mismatch')
+    expect(await codeOf(answering(answer3()).dt.candidates('m1', { contract: 2 }))).toBe('contract_mismatch')
     expect(await codeOf(answering(answer2()).dt.candidates('m1'))).toBe('contract_mismatch')
   })
 

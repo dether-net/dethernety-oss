@@ -133,6 +133,41 @@ describe('a report run', () => {
     expect(byId('c2').supportingControls).toEqual([]);
   });
 
+  it('names the data items a held finding is about: those the element handles, in id order, each once', async () => {
+    const row = (id: string, name: string, held: unknown, about: unknown) =>
+      [id, name, 5, null, null, null, null, null, [], [], [], 'SYSTEM', null, null, null, null, null, null, held, about];
+    const HELD: SimModel = {
+      ...MODEL,
+      data: [...MODEL.data!, { id: 'd3', name: 'Spare' }, { id: 'd4', name: '' }],
+      handles: [...MODEL.handles!, ['c3', 'd1'], ['c3', 'd2'], ['c3', 'd4'], ['bad', 'd2']],
+      findings: {
+        c3: [
+          row('x1', 'Readable from stolen media', true, ['d4', 'd2', 'd1', 'd3', 'd1']),
+          row('x2', 'Plain', null, []),
+          row('x3', 'Gone', true, ['d3']),
+          row('x4', 'Not marked', false, ['d1']),
+        ],
+        // a flow the graph drops still keeps the items it handles
+        bad: [row('x5', 'On a dropped flow', true, ['d2'])],
+      },
+    };
+    const { module, doc } = reportOver(HELD);
+    await module.runAnalysis('a', 'x', 'm', {});
+    const findings = (id: string) => Object.fromEntries(doc().ledger.find((e: any) => e.id === id).findings.map((f: any) => [f.id, f]));
+    const c3 = findings('c3');
+    expect(c3.x1).toMatchObject({
+      heldData: true,
+      about: [{ id: 'd1', name: 'Card' }, { id: 'd2', name: 'Note' }, { id: 'd4', name: '' }],
+    });
+    expect(c3.x3).toMatchObject({ heldData: true, about: [] });
+    // a finding that is not held carries neither key, as before
+    for (const id of ['x2', 'x4']) {
+      expect('heldData' in c3[id]).toBe(false);
+      expect('about' in c3[id]).toBe(false);
+    }
+    expect(findings('bad').x5.about).toEqual([{ id: 'd2', name: 'Note' }]);
+  });
+
   it('keeps a malformed flow out of zoning and the crossings, and flags it on the banner', async () => {
     const { module, doc } = reportOver(MODEL);
     await module.runAnalysis('a', 'x', 'm', {});

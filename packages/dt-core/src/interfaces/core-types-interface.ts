@@ -1,3 +1,5 @@
+import type { SecrecyPeriod } from '../dt-link-values/protection-facts.js'
+
 export interface User {
   id: string
   email: string
@@ -213,6 +215,10 @@ export interface DataItem extends Element {
   isCredential?: boolean | null
   /** Controls applied to this data item, as the platform returns them. Writers take the ids. */
   controls?: Control[]
+  /** How long the content must stay secret, as a period (`SECRECY_PERIOD_FACT`). Null ⇒ not recorded. */
+  secrecyPeriod?: SecrecyPeriod | null
+  /** For a single document: the last year it must stay secret (2000–2100). Null ⇒ not recorded. */
+  secretUntil?: number | null
 }
 
 export interface ComponentData extends Element {
@@ -393,6 +399,41 @@ export interface Exposure extends Element {
    * field). Set by the platform when it instantiates class-derived findings.
    */
   unresolvedReferences?: string[] | null
+  /**
+   * Read-only. The key of the question (a class attribute or a link field) whose answer caused the finding, from its
+   * rule; null when the rule names none. An editor opens that field.
+   */
+  questionKey?: string | null
+  /** True for a finding about data a holder holds, written by the platform's held-data evaluation. Null ⇒ false. */
+  heldData?: boolean | null
+  /**
+   * The data items a held-data finding is about, those of them that still exist, in no set order; empty for any other
+   * finding. Read-only. Selected with their controls, as every data item selection is, so a client that caches data
+   * items keeps them.
+   */
+  aboutData?: { id: string, name: string, controls?: { id: string }[] }[]
+  /** The id of the class the finding comes from; null for one authored by hand. */
+  ofClassId?: string | null
+}
+
+/** A held-data finding about a data item, with the holder it is attached to. */
+export interface HeldExposureAbout extends Exposure {
+  holder: { id: string, name: string } | null
+}
+
+/** The answer of a protection-fact write. Nothing was written when `success` is false. */
+export interface ProtectionFactsResult {
+  success: boolean
+  /** INCONSISTENT_VALUE, OUT_OF_RANGE, NOT_FOUND or INVALID_INPUT */
+  errorCode: string | null
+  errorMessage: string | null
+}
+
+/** What a reconcile of a model's held-data findings did. */
+export interface ReconcileResult {
+  pairsEvaluated: number
+  findingsWritten: number
+  findingsDeleted: number
 }
 
 /** A MITRE ATLAS tactic. ATLAS is its own matrix: its ids and names overlap ATT&CK's but are other tactics. */

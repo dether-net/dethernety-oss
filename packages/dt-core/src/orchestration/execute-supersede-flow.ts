@@ -87,6 +87,12 @@ export class SupersedeDisposeError extends Error {
 export async function executeSupersedeFlow(
   args: ExecuteSupersedeFlowArgs,
 ): Promise<ExecuteSupersedeFlowResult> {
+  // A finding about held data cannot be superseded: the platform refuses the dispose, which would leave the copy
+  // behind with nothing marking the original. Refused before anything is read or created.
+  if (args.systemExposure.heldData === true) {
+    throw new Error('Supersede refused: a finding about held data cannot be superseded; record the holding\'s protection instead')
+  }
+
   const cloneName = args.copyName ?? `${args.systemExposure.name}${args.cloneNameSuffix ?? ' (custom)'}`
 
   // Description annotation: lets the user correlate the USER copy back to its

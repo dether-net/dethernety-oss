@@ -15,6 +15,7 @@ const mockFlowStore = reactive<Record<string, unknown>>({
   defaultBoundaryId: 'b-default',
   controls: [],
   dataItems: [],
+  edges: [],
   isOperationLoading: () => false,
   isPendingNode: () => false,
   setSelectedItem: vi.fn(({ item }: { item: unknown }) => { mockFlowStore.selectedItem = item }),

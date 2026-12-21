@@ -1,0 +1,63 @@
+[
+  {
+    "name": "All Insecure",
+    "description": "All attributes set to insecure values — maximum exposures should fire",
+    "input": {
+      "key_admin_separation": "same_people",
+      "use_access": "broad",
+      "use_logging": "none",
+      "key_deletion_protection": "immediate",
+      "key_storage": "software_exportable",
+      "key_rotation": "none"
+    },
+    "expectedExposures": [
+      "KMS / key-administrator compromise (no separation of duties)",
+      "Secrets or keys open to too many identities",
+      "Keys not rotated",
+      "Keys can be deleted without warning",
+      "Keys can be exported",
+      "Use of keys and secrets not logged"
+    ]
+  },
+  {
+    "name": "All Secure",
+    "description": "All attributes set to secure values — no exposures should fire",
+    "input": {
+      "key_admin_separation": "separate",
+      "use_access": "per_identity",
+      "use_logging": "external",
+      "key_deletion_protection": "wait_and_alarm",
+      "key_storage": "hsm_fips_l2",
+      "key_rotation": "scheduled"
+    },
+    "expectedExposures": []
+  },
+  {
+    "name": "Mixed Typical",
+    "description": "Typical deployment: secure booleans, weak enum choices",
+    "input": {
+      "key_admin_separation": "same_people",
+      "use_access": "broad",
+      "use_logging": "none",
+      "key_deletion_protection": "immediate",
+      "key_storage": "software_exportable",
+      "key_rotation": "none"
+    },
+    "expectedExposures": [
+      "KMS / key-administrator compromise (no separation of duties)",
+      "Secrets or keys open to too many identities",
+      "Keys not rotated",
+      "Keys can be deleted without warning",
+      "Keys can be exported",
+      "Use of keys and secrets not logged"
+    ]
+  },
+  {
+    "name": "Minimal Input",
+    "description": "Empty input — tests default value handling",
+    "input": {},
+    "expectedExposures": [
+      "Key service answers not recorded"
+    ]
+  }
+]

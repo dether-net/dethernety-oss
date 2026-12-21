@@ -29,6 +29,15 @@ describe('actionsFor', () => {
     expect(events(f)).not.toContain('affirm')
   })
 
+  it('a finding about held data offers no Customize, pending or confirmed: the platform refuses it', () => {
+    const pending = { id: 'h1', name: 'Readable from stolen media', createdBy: 'SYSTEM', dispositionKind: null, heldData: true }
+    expect(keys(pending)).toEqual(['affirm', 'dispose', 'issue'])
+    const confirmed = { ...pending, dispositionKind: 'AFFIRMED', dispositionedBy: 'alice' }
+    expect(keys(confirmed)).toEqual(['add-note', 'issue'])
+    // only a true mark sets it apart
+    expect(keys({ ...pending, heldData: false })).toContain('supersede')
+  })
+
   it('SYSTEM disposed → edit (opens the dispose dialog) + issue', () => {
     const f = { id: 'e4', name: 'Open redirect', createdBy: 'SYSTEM', dispositionKind: 'RISK_ACCEPTED' }
     expect(keys(f)).toEqual(['edit', 'issue'])

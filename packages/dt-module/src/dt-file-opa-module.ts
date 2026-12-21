@@ -1,12 +1,13 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { Logger } from '@nestjs/common';
-import { DTModule, DTMetadata, Countermeasure, Exposure, DbOps } from './index';
+import { AttributeContributions, DTModule, DTMetadata, Countermeasure, Exposure, DbOps } from './index';
 import { EmbeddingFileCache } from './embedding-file-cache';
 import { RegoEngine } from './rego-engine';
 import { mapExposureFinding, mapCountermeasureFinding } from './rego-mapping';
 import { NO_POLICY_HASH, decodePolicySource, policySourceHash } from './policy-hash';
 import { classTypeFromPath, withOperationContent, withOperationFields, withoutPlatformAttributes } from './operation-fields';
+import { HeldInput, heldPolicyInput } from './policy-input';
 
 /**
  * V2 classType folder mapping.
@@ -111,6 +112,9 @@ const FALLBACK_GUIDE = [
     ],
   },
 ];
+
+/** The file in a module's data directory that declares its link fields. */
+export const LINK_FIELDS_FILE = 'link-fields.json';
 
 /**
  * The file-data module base class. Policies evaluate through the in-process Regorus WASM
@@ -229,6 +233,38 @@ export class DtFileOpaModule implements DTModule {
   // ---------------------------------------------------------------------------
   // DTModule interface
   // ---------------------------------------------------------------------------
+
+  /**
+   * The link fields the module's data declares in `data/<name>/link-fields.json`: `{ prefix, linkContributions }`,
+   * served with no class contributions. Null only when the file does not exist. Read at each call, so a reload serves a
+   * changed file. A file that cannot be read, does not parse or is not of that shape throws, and the platform then
+   * gives the module no contributions. What the answer holds is checked by the platform's registry, not here. A
+   * subclass that overrides this hook must call it and merge the answers, or the file is ignored.
+   */
+  async getAttributeContributions(): Promise<AttributeContributions | null> {
+    const file = path.join(this.moduleDataDir, this.moduleName, LINK_FIELDS_FILE);
+    this.validateModulePath(file);
+    let text: string;
+    try {
+      text = fs.readFileSync(file, 'utf8');
+    } catch (err: unknown) {
+      const code = (err as NodeJS.ErrnoException)?.code;
+      if (code === 'ENOENT') return null;
+      throw new Error(`${LINK_FIELDS_FILE} cannot be read (${code ?? 'unknown error'})`);
+    }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      throw new Error(`${LINK_FIELDS_FILE} does not parse`);
+    }
+    const members = typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed) ? Object.keys(parsed).sort() : null;
+    if (members === null || members.join(',') !== 'linkContributions,prefix') {
+      throw new Error(`${LINK_FIELDS_FILE} must be an object of exactly prefix and linkContributions`);
+    }
+    const { prefix, linkContributions } = parsed as AttributeContributions;
+    return { prefix, contributions: [], linkContributions };
+  }
 
   async getMetadata(): Promise<DTMetadata> {
     const startTime = Date.now();
@@ -402,32 +438,28 @@ export class DtFileOpaModule implements DTModule {
   }
 
   /**
-   * Evaluate one rule of a class's policy in-process.
+   * Evaluate one rule of a class's policy in-process, on the input `inputFor` builds from the class path.
    *
    * Returns `null` when there is nothing to evaluate — no `policies.rego`, or an empty
    * one — and the caller yields no findings. A real evaluation failure throws
-   * (`RegoEngine.evaluate` is fail-loud), so `null` never doubles as an error. A missing
-   * *element* (no graph node — `getInstantiationAttributes` returns `null`) also throws:
-   * reporting a non-existent element as "no findings" would fabricate a clean result,
-   * the same not-evaluated contract `DtRemoteModule.evaluate` enforces. An element that
-   * exists without instantiation attributes arrives as `{}` and evaluates normally.
+   * (`RegoEngine.evaluate` is fail-loud), so `null` never doubles as an error. The input is
+   * built before the policy file is looked at, so a failure to build it always throws.
    */
   private async evaluatePolicy(
-    id: string,
     classId: string,
-    rule: 'exposures' | 'countermeasures',
+    rule: 'exposures' | 'countermeasures' | 'held_exposures',
+    inputFor: (classDataPath: string) => Promise<unknown>,
   ): Promise<any[] | null> {
     const classDataPath = await this.dbOps.getAttribute(classId, 'path');
     const policiesPath = path.join(this.moduleDataDir, classDataPath, 'policies.rego');
     this.validateModulePath(policiesPath);
 
-    const attributes = await this.dbOps.getInstantiationAttributes(id, classId);
-    if (attributes === null) {
-      throw new Error(`Element "${id}" was not found for evaluation`);
-    }
+    const input = await inputFor(classDataPath);
 
     if (!fs.existsSync(policiesPath)) {
-      this.logger.warn(`Policies file not found: ${policiesPath}`);
+      // Held rules are evaluated once per held item, and most data classes have none: not worth a warning each time.
+      if (rule === 'held_exposures') this.logger.debug(`Policies file not found: ${policiesPath}`);
+      else this.logger.warn(`Policies file not found: ${policiesPath}`);
       return null;
     }
 
@@ -451,8 +483,7 @@ export class DtFileOpaModule implements DTModule {
     }
     let findings: any[];
     try {
-      // The platform-served fields are never policy input.
-      findings = this.regoEngine.evaluate(key, rule, withoutPlatformAttributes(attributes));
+      findings = this.regoEngine.evaluate(key, rule, input);
     } catch (err: unknown) {
       this.stats.halts += 1;
       throw err;
@@ -460,6 +491,43 @@ export class DtFileOpaModule implements DTModule {
     this.stats.evaluations += 1;
     this.stats.findingsServed += findings.length;
     return findings;
+  }
+
+  /**
+   * The input builder of an element rule: the element's attributes without the platform-served fields. A missing
+   * *element* (no graph node) throws: reporting a non-existent element as "no findings" would fabricate a clean result,
+   * the same not-evaluated contract `DtRemoteModule.evaluate` enforces. An element that exists without
+   * instantiation attributes arrives as `{}` and evaluates normally.
+   */
+  private elementInput(id: string, classId: string): () => Promise<Record<string, unknown>> {
+    return async () => {
+      const attributes = await this.dbOps.getInstantiationAttributes(id, classId);
+      if (attributes === null) {
+        throw new Error(`Element "${id}" was not found for evaluation`);
+      }
+      return withoutPlatformAttributes(attributes);
+    };
+  }
+
+  /** True when a class path is `<this module>/data/<class>`, the path `getMetadata` gives this module's data classes. */
+  private isOwnDataClass(classDataPath: unknown): boolean {
+    if (typeof classDataPath !== 'string') return false;
+    const segments = classDataPath.split(/[\\/]+/).filter(Boolean);
+    return segments.length === 3 && segments[0] === this.moduleName && segments[1] === 'data';
+  }
+
+  /** Named raw `exposures` or `held_exposures` findings, projected. */
+  private toExposures(result: any[], classId: string): Exposure[] {
+    return result
+      .filter((e: any) => e.name)
+      .map((e: any) =>
+        mapExposureFinding(e, (rawValue, exposureName) =>
+          this.logger.warn('Invalid attackVector in policy output, defaulting to UNSPECIFIED', {
+            moduleName: this.moduleName, rawValue, exposureName,
+            classId,
+          }),
+        ),
+      );
   }
 
   /**
@@ -484,21 +552,10 @@ export class DtFileOpaModule implements DTModule {
     const exposures: Exposure[] = [];
 
     try {
-      const result = await this.evaluatePolicy(id, classId, 'exposures');
+      const result = await this.evaluatePolicy(classId, 'exposures', this.elementInput(id, classId));
       if (result === null) return exposures;
 
-      exposures.push(
-        ...result
-          .filter((e: any) => e.name)
-          .map((e: any) =>
-            mapExposureFinding(e, (rawValue, exposureName) =>
-              this.logger.warn('Invalid attackVector in policy output, defaulting to UNSPECIFIED', {
-                moduleName: this.moduleName, rawValue, exposureName,
-                classId,
-              }),
-            ),
-          ),
-      );
+      exposures.push(...this.toExposures(result, classId));
     } catch (err: unknown) {
       this.logger.error('Error getting exposures', {
         moduleName: this.moduleName,
@@ -516,7 +573,7 @@ export class DtFileOpaModule implements DTModule {
     const countermeasures: Countermeasure[] = [];
 
     try {
-      const result = await this.evaluatePolicy(id, classId, 'countermeasures');
+      const result = await this.evaluatePolicy(classId, 'countermeasures', this.elementInput(id, classId));
       if (result === null) return countermeasures;
 
       countermeasures.push(...result.filter((c: any) => c.name).map((c: any) => mapCountermeasureFinding(c)));
@@ -531,5 +588,31 @@ export class DtFileOpaModule implements DTModule {
     }
 
     return countermeasures;
+  }
+
+  /**
+   * Evaluate the `held_exposures` rule of data class `classId` on one held item's input. A class whose policy has no
+   * such rule, or that has no policy, gives `[]`; a class that is not one of this module's data classes is refused.
+   * The policy receives exactly `HeldInput`'s keys, with the item's attributes stripped of platform-owned keys again
+   * here, whatever the caller did. Never varies by caller: `token` is unused.
+   */
+  async getHeldExposures(input: HeldInput, classId: string, token?: string): Promise<Exposure[]> {
+    try {
+      const result = await this.evaluatePolicy(classId, 'held_exposures', async (classDataPath) => {
+        if (!this.isOwnDataClass(classDataPath)) {
+          throw new Error(`Class "${classId}" is not a data class of this module`);
+        }
+        return heldPolicyInput(input);
+      });
+      if (result === null) return [];
+      return this.toExposures(result, classId);
+    } catch (err: unknown) {
+      this.logger.error('Error getting held exposures', {
+        moduleName: this.moduleName,
+        classId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      throw err;
+    }
   }
 }

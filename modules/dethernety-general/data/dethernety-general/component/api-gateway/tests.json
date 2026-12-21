@@ -14,13 +14,7 @@
       "expiry_claim_validated": false,
       "unauthenticated_route_exposed": true,
       "global_auth_plugin_enabled": false,
-      "routes_without_auth_plugin_count": 0,
-      "flow_tls_encrypted": false,
-      "min_tls_version": "tls1_0_or_tls1_1_or_sslv3_accepted",
-      "weak_tls_versions_enabled": true,
-      "cipher_suites_strong_only": false,
-      "back_end_traffic_reencrypted_after_tls_termination": false,
-      "server_certificate_validated": false,
+      "routes_without_auth_plugin_count": 1,
       "rate_limiting_or_lockout_enabled": false,
       "request_body_size_capped": false,
       "request_size_and_complexity_limits_enforced": false,
@@ -41,11 +35,10 @@
       "untrusted_plugins_allowed": true
     },
     "expectedExposures": [
-      "Cleartext or weak TLS termination and unverified upstream re-encryption",
-      "Exposed unauthenticated Admin / management API",
-      "HTTP request smuggling / desync and missing payload validation",
       "JWT / OAuth token validation bypass",
+      "Exposed unauthenticated Admin / management API",
       "Missing edge authentication on routes",
+      "HTTP request smuggling / desync and missing payload validation",
       "Secrets disclosure in logs or config; client-IP spoofing breaking audit",
       "Unrestricted resource consumption (DoS)",
       "Unverified gateway image / plugin supply chain"
@@ -67,12 +60,6 @@
       "unauthenticated_route_exposed": false,
       "global_auth_plugin_enabled": true,
       "routes_without_auth_plugin_count": 0,
-      "flow_tls_encrypted": true,
-      "min_tls_version": "tls1_2_or_higher",
-      "weak_tls_versions_enabled": false,
-      "cipher_suites_strong_only": true,
-      "back_end_traffic_reencrypted_after_tls_termination": true,
-      "server_certificate_validated": true,
       "rate_limiting_or_lockout_enabled": true,
       "request_body_size_capped": true,
       "request_size_and_complexity_limits_enforced": true,
@@ -110,12 +97,6 @@
       "unauthenticated_route_exposed": false,
       "global_auth_plugin_enabled": true,
       "routes_without_auth_plugin_count": 0,
-      "flow_tls_encrypted": true,
-      "min_tls_version": "tls1_0_or_tls1_1_or_sslv3_accepted",
-      "weak_tls_versions_enabled": false,
-      "cipher_suites_strong_only": true,
-      "back_end_traffic_reencrypted_after_tls_termination": true,
-      "server_certificate_validated": true,
       "rate_limiting_or_lockout_enabled": true,
       "request_body_size_capped": true,
       "request_size_and_complexity_limits_enforced": true,
@@ -136,7 +117,6 @@
       "untrusted_plugins_allowed": false
     },
     "expectedExposures": [
-      "Cleartext or weak TLS termination and unverified upstream re-encryption",
       "Exposed unauthenticated Admin / management API"
     ]
   },
@@ -145,10 +125,9 @@
     "description": "Empty input — tests default value handling",
     "input": {},
     "expectedExposures": [
-      "Cleartext or weak TLS termination and unverified upstream re-encryption",
+      "JWT / OAuth token validation bypass",
       "Exposed unauthenticated Admin / management API",
       "HTTP request smuggling / desync and missing payload validation",
-      "JWT / OAuth token validation bypass",
       "Secrets disclosure in logs or config; client-IP spoofing breaking audit",
       "Unrestricted resource consumption (DoS)",
       "Unverified gateway image / plugin supply chain"

@@ -362,7 +362,8 @@ export function useHostContext() {
 
     // Links into the editor, as route locations (see "Editor links")
     editorLinks: {
-      linkValues: (options) => linkValuesLocation(options, to => router.resolve(to))
+      linkValues: (options) => linkValuesLocation(options, to => router.resolve(to)),
+      dataItem: (options) => dataItemLocation(options, to => router.resolve(to))
     },
 
     // Pinia stores: analysisStore + issueStore only. This is an API-surface / coupling
@@ -510,9 +511,13 @@ if (services.classifyDataItem) {
 
 ### Editor links
 
-**Source:** `useHostContext.ts` (`editorLinks`), `utils/editorLink.ts` (`linkValuesLocation`)
+**Source:** `useHostContext.ts` (`editorLinks`), `utils/editorLink.ts` (`linkValuesLocation`, `dataItemLocation`, `resolveItemLink`), applied in `components/DataFlow/DataFlow.vue`
 
-`editorLinks.linkValues(options)` returns a route location into the data flow editor, `{ path: '/dataflow', query }`, or `null` without a `modelId`. A module resolves it with `router.resolve(location).href` or navigates with `router.push(location)`; it builds no editor URL of its own.
+`editorLinks` has two members, `linkValues` and `dataItem`. Each returns a route location into the data flow editor, `{ path: '/dataflow', query }`, or `null`. A module resolves it with `router.resolve(location).href` or navigates with `router.push(location)`; it builds no editor URL of its own.
+
+#### `linkValues`
+
+`editorLinks.linkValues(options)` opens link values: a holder's holdings, or the model's. It returns `null` without a `modelId`.
 
 ```typescript
 linkValues({ modelId, holderId?, dataItemId?, filter?, group?, back? })
@@ -525,10 +530,29 @@ linkValues({ modelId, holderId?, dataItemId?, filter?, group?, back? })
 | Without `holderId` | **Data holdings**: a dialog of its own, opened from a button on the editor's left rail, that shows every holding of the model (every data item a holder holds, with its holding details when a loaded module records any). It opens for every model, with or without such a module. The location carries `view=links`, with `linkFilter` and `group` when given |
 
 - **A data item's own fields.** When a module declares `holdingFields`, both views also show each data item's own fields beside the link fields. Grouped by data item, they are edited once per item under the item's group head; elsewhere they are read-only, with **Edit on the item**. See [DTModule Interface → A data item's own fields in the holding views](../../modules/DT_MODULE_INTERFACE.md#a-data-items-own-fields-in-the-holding-views).
-- **The way back.** `back` is the path of the page the module view is on; pass your own route's full path. It is kept only when the router resolves it to the analysis results or modules route; anything else is left out. The editor shows it as a **Back to Analysis Results** or **Back to Modules** control.
 - **Checked twice.** `modelId`, `holderId` and `dataItemId` must each be one non-empty string. `filter` and `group` come from fixed sets. `group` is ignored in the holder form, and `dataItemId` in the no-holder form. An invalid optional field is left out. The editor checks the link again when it is opened, because a URL can be typed: it then checks the ids against the loaded model.
+
+#### `dataItem`
+
+`editorLinks.dataItem(options)` opens one data item's **Data dialog** in its model. It returns `null` without a `modelId` or a `dataItemId`.
+
+```typescript
+dataItem({ modelId, dataItemId, back? })
+// returns { path: '/dataflow', query: { id, view: 'item', dataItem, back? } }
+```
+
+The location carries ids only. Once the model has loaded, the editor opens the item's Data dialog over the model, with nothing selected on the canvas. The dialog opens on **General**, where the item's secrecy is recorded, and saves an edit as it does from any other view.
+
+- **Checked twice.** `modelId` and `dataItemId` must each be one non-empty string. The editor reads `view=item&dataItem=<id>` only when the link has no `element`, and opens the dialog only when `dataItem` appears once, is not empty, and names an item the loaded model has. Otherwise it opens nothing and shows *The linked data item is not in this model.*
+- **What it says.** The editor's live region says `Opened <item>’s Data dialog.`, or, with a way back, `Opened <item>’s Data dialog from <title>. Back is at the top right once it closes.` The dialog is modal, so Back can be reached only once it has closed. The item is named as the model names it, never by the link's text.
+- **A holder's name** in the dialog's holders line closes the dialog (asking first about unsaved changes), selects that holder on the canvas and opens its **Data** tab, on its own data items, at the item's page. A holder the model no longer has shows *The linked element is not in this model.*, and focus goes back to the editor.
+- **Focus.** When the dialog closes, or its item is deleted, focus goes back to the editor.
+
+#### Both members
+
+- **The way back.** `back` is the path of the page the module view is on; pass your own route's full path. It is kept only when the router resolves it to the analysis results or modules route; anything else is left out. The editor shows it as a **Back to Analysis Results** or **Back to Modules** control.
 - **Navigate with `router.push(location)` on a plain click,** so the editor's Back returns through history to the module view with its state. Keep the `href` for a middle-click or a new tab.
-- **Feature-detect it.** `editorLinks` is an optional member of the host context: it only adds to the shape, so it needs no new `HOST_API_VERSION`, and a module that uses it declares `hostApi` `{ "min": 2, "max": 2 }` like any other frontend for today's host. Because it is optional, check `editorLinks?.linkValues` before using it. Keep your own links when it is missing, as for `reporting`.
+- **Feature-detect each member.** `editorLinks` is an optional member of the host context, and so is each of its members: they only add to the shape, so they need no new `HOST_API_VERSION`, and a module that uses them declares `hostApi` `{ "min": 2, "max": 2 }` like any other frontend for today's host. A host can have `linkValues` without `dataItem`, so check the member you call, `editorLinks?.linkValues` or `editorLinks?.dataItem`, before using it. Keep your own links when it is missing, as for `reporting`.
 
 ```javascript
 const { router, route, editorLinks } = useHostContext()
@@ -537,6 +561,10 @@ const location = editorLinks?.linkValues
   : null                                                 // an older host: keep your own link
 const href = location && router.resolve(location).href   // a middle-click or a new tab
 const open = () => location && router.push(location)     // a plain click
+
+const itemLocation = editorLinks?.dataItem               // a host without dataItem: keep your own link
+  ? editorLinks.dataItem({ modelId, dataItemId: item.id, back: route.fullPath })
+  : null
 ```
 
 ### Exposed Vue Primitives
@@ -1132,7 +1160,7 @@ watch(() => props.content, (newContent) => {
 | Router | From `useHostContext().router` | `router.push('/path')` |
 | Utilities | From `useHostContext().utils` | `utils.getPageDisplayName()` |
 | Report kit | From `useHostContext().reporting` or `window.__HOST_DEPENDENCIES__.reporting` (same object) | `if (kit && kit.version >= 1) kit.buildReport(...)`; pass `renderModelDiagram`'s `flowMarks` only when `kit.version >= 2`; see [Report Kit](#report-kit) |
-| Editor links | From `useHostContext().editorLinks` | `editorLinks?.linkValues?.({ modelId, holderId, back: route.fullPath })`; see [Editor links](#editor-links) |
+| Editor links | From `useHostContext().editorLinks` | `editorLinks?.linkValues?.({ modelId, holderId, back: route.fullPath })` or `editorLinks?.dataItem?.({ modelId, dataItemId, back: route.fullPath })`; check each member; see [Editor links](#editor-links) |
 | Data item classification | From `useHostContext().services` | `if (services.classifyDataItem) await services.classifyDataItem({ dataItemId })`; see [Exposed Services](#exposed-services) |
 | Other module components | Direct import | `import MyDialog from './MyDialog.vue'` |
 | Host components (Vuetify) | Use in template directly | `<v-card>`, `<v-btn>`; see [Host Vuetify](#host-vuetify) |

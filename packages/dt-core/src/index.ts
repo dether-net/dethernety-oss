@@ -5,6 +5,8 @@ export * from './dt-utils/flat-keys.js'
 export * from './dt-utils/link-delta.js'
 export * from './dt-utils/connect-id.js'
 export * from './dt-link-values/link-fields.js'
+// The platform's protection facts: pure data, also served alone as the `protection-facts` subpath.
+export * from './dt-link-values/protection-facts.js'
 export * from './dt-link-values/dt-link-values.js'
 // Pure holdings reader: no Apollo and no query, also served alone as the `holdings` subpath.
 export * from './dt-holdings/holdings.js'

@@ -1,7 +1,7 @@
 [
   {
     "name": "All Insecure",
-    "description": "All attributes set to insecure values - maximum exposures should fire",
+    "description": "All attributes set to insecure values — maximum exposures should fire",
     "input": {
       "email_phishing_defenses_layered": false,
       "user_awareness_training_current": false,
@@ -24,15 +24,15 @@
       "Unmanaged-device crossing without posture check",
       "Credential and session capture on endpoint",
       "Unmonitored crossing - endpoint audit gap",
-      "Trusted-relationship / supply-chain access abuse",
       "Endpoint ransomware impact across user segment",
+      "Trusted-relationship / supply-chain access abuse",
       "Phishing-driven initial access",
       "Stolen device with cleartext data and live session cookies"
     ]
   },
   {
     "name": "All Secure",
-    "description": "All attributes secure - no exposures fire",
+    "description": "All attributes set to secure values — no exposures should fire",
     "input": {
       "email_phishing_defenses_layered": true,
       "user_awareness_training_current": true,
@@ -54,7 +54,7 @@
   },
   {
     "name": "Mixed Typical",
-    "description": "Typical deployment",
+    "description": "Typical deployment: secure booleans, weak enum choices",
     "input": {
       "email_phishing_defenses_layered": true,
       "user_awareness_training_current": true,
@@ -76,15 +76,15 @@
   },
   {
     "name": "Minimal Input",
-    "description": "Empty input - tests default handling",
+    "description": "Empty input — tests default value handling",
     "input": {},
     "expectedExposures": [
       "Lateral movement from owned endpoint to internal services",
       "Unmanaged-device crossing without posture check",
       "Credential and session capture on endpoint",
       "Unmonitored crossing - endpoint audit gap",
-      "Trusted-relationship / supply-chain access abuse",
       "Endpoint ransomware impact across user segment",
+      "Trusted-relationship / supply-chain access abuse",
       "Phishing-driven initial access",
       "Stolen device with cleartext data and live session cookies"
     ]

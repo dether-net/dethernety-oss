@@ -1,0 +1,9 @@
+{
+  "id": "89858381-2301-4bab-adb0-596de1175c5a",
+  "name": "Secret and Key Service",
+  "classType": "component",
+  "type": "STORE",
+  "description": "A service that keeps cryptographic keys or secrets for other systems — also called a key management service (KMS), a hardware security module (HSM), a secret manager or a vault: AWS KMS, AWS Secrets Manager, AWS CloudHSM, Azure Key Vault, Google Cloud KMS, Google Secret Manager, HashiCorp Vault or OpenBao. Other systems use its keys to encrypt their data, or read their passwords, tokens and certificates from it. Where a class exists for the product, use that class; use this one for another product, or while the product is not yet decided, and never both for one service. Record the secrets and keys it keeps as data items linked to it.",
+  "category": "Identity & Access",
+  "status": "draft"
+}

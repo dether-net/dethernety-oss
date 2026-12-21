@@ -53,42 +53,42 @@
       "private_link_for_managed_services": {
         "type": "boolean",
         "title": "Private Link for Managed Services",
-        "description": "Attestation: traffic to the consumed managed cloud service traverses private connectivity (PrivateLink / Private Service Connect / a service-specific private endpoint) and stays on the provider backbone rather than the public internet. False (service reached over a public internet endpoint) fires this exposure: the consumer-to-service channel crosses the public internet, enlarging the interception/AiTM surface.",
+        "description": "Attestation: traffic to the consumed managed cloud service traverses private connectivity (PrivateLink / Private Service Connect / a service-specific private endpoint) and stays on the provider backbone rather than the public internet. False (service reached over a public internet endpoint) fires this exposure: the consumer-to-service channel leaves the provider backbone and the service's endpoint is reachable from the public internet. Whether that channel is encrypted and authenticated is judged on the connection to the service.",
         "default": false
       },
-      "flow_tls_encrypted": {
-        "type": "boolean",
-        "title": "Flow TLS Encrypted",
-        "description": "Attestation: all connections to the managed service enforce TLS (TLS 1.2+) so the channel carrying data and credentials is encrypted in transit; object stores deny non-TLS requests (e.g. bucket policy denies aws:SecureTransport=false, CIS S3.5). False (plaintext / TLS not enforced) fires this exposure: data and credentials on the consumer-to-service channel are exposed to interception.",
-        "default": false
-      },
-      "server_certificate_validated": {
-        "type": "boolean",
-        "title": "Server Certificate Validated",
-        "description": "Attestation: the consumer validates the managed service's TLS server certificate (chain and hostname) on every connection rather than disabling verification. False (certificate validation skipped) fires this exposure: an adversary-in-the-middle can present a substituted certificate and decrypt/relay the consumer-to-service traffic, defeating TLS even when nominally enabled.",
-        "default": false
-      },
-      "encrypted_at_rest": {
-        "type": "boolean",
-        "title": "Encrypted at Rest",
-        "description": "Attested true when data stored in the consumed managed cloud service is encrypted at rest (e.g. StorageEncrypted=true on managed DBs, KMS/EBS/EFS at-rest encryption — CIS RDS.3 / EC2.7 / EFS.1). False (the firing/insecure state) means data sits unencrypted at rest, fully exposed to anyone reading the underlying storage.",
-        "default": false
-      },
-      "keys_managed_in_hsm_or_kms": {
-        "type": "boolean",
-        "title": "Keys Managed in HSM or KMS",
-        "description": "Attested true when at-rest encryption uses a customer-managed key held in an HSM-backed KMS (CMEK/BYOK) so key custody stays with the org. False (firing/insecure) means reliance on a provider-default key with no customer key custody, so the org cannot control rotation, revocation, or cryptographic deletion of its data (AWS WA SEC08-BP01).",
-        "default": false
-      },
-      "key_rotation_enabled": {
-        "type": "boolean",
-        "title": "Key Rotation Enabled",
-        "description": "Attested true when automatic rotation is enabled on the customer-managed key protecting the data (CIS KMS.4) and any residual IAM-user access keys are rotated within the CIS IAM.3 window. False (firing/insecure) means a static, never-rotated key whose long-term compromise window is unbounded."
-      },
-      "envelope_encryption_kek_dek_split": {
-        "type": "boolean",
-        "title": "Envelope Encryption KEK/DEK Split",
-        "description": "Attested true when the service uses envelope encryption with a key-encryption-key / data-encryption-key split (the KEK in KMS/HSM wraps per-object DEKs), so revoking or rotating the KEK invalidates data access and enables cryptographic deletion. False (firing/insecure) means data keys are not separated from the master key, weakening revocation and crypto-shredding guarantees."
+      "key_control": {
+        "type": "string",
+        "enum": [
+          "customer_owned",
+          "customer_alias",
+          "provider",
+          "not_encrypted",
+          "unknown"
+        ],
+        "oneOf": [
+          {
+            "const": "customer_owned",
+            "title": "Customer-managed (your own key, named by its full ID or held by you)"
+          },
+          {
+            "const": "customer_alias",
+            "title": "Customer-managed, named by an alias"
+          },
+          {
+            "const": "provider",
+            "title": "Provider-managed (default key)"
+          },
+          {
+            "const": "not_encrypted",
+            "title": "Not encrypted by this service"
+          },
+          {
+            "const": "unknown",
+            "title": "Unknown"
+          }
+        ],
+        "title": "Key control",
+        "description": "Which key encrypts the service's data and who controls it. Customer-managed means a key the customer creates and controls in its own key service, or holds itself; Provider-managed means the default key that the service or product creates and manages for it. Not encrypted by this service means the service does not encrypt the data itself."
       },
       "secrets_hardcoded_in_config_or_iac": {
         "type": "boolean",
@@ -215,12 +215,6 @@
       "data_store_publicly_routable",
       "ingress_default_deny_enforced",
       "private_link_for_managed_services",
-      "flow_tls_encrypted",
-      "server_certificate_validated",
-      "encrypted_at_rest",
-      "keys_managed_in_hsm_or_kms",
-      "key_rotation_enabled",
-      "envelope_encryption_kek_dek_split",
       "secrets_hardcoded_in_config_or_iac",
       "cloud_metadata_endpoint_blocked",
       "access_audit_trail_enabled",
@@ -275,51 +269,6 @@
               {
                 "type": "Control",
                 "scope": "#/properties/wildcard_iam_policy_used"
-              }
-            ]
-          }
-        ]
-      },
-      {
-        "type": "Category",
-        "label": "Encryption & Data Protection",
-        "elements": [
-          {
-            "type": "HorizontalLayout",
-            "elements": [
-              {
-                "type": "Control",
-                "scope": "#/properties/encrypted_at_rest"
-              },
-              {
-                "type": "Control",
-                "scope": "#/properties/flow_tls_encrypted"
-              }
-            ]
-          },
-          {
-            "type": "HorizontalLayout",
-            "elements": [
-              {
-                "type": "Control",
-                "scope": "#/properties/keys_managed_in_hsm_or_kms"
-              },
-              {
-                "type": "Control",
-                "scope": "#/properties/server_certificate_validated"
-              }
-            ]
-          },
-          {
-            "type": "HorizontalLayout",
-            "elements": [
-              {
-                "type": "Control",
-                "scope": "#/properties/envelope_encryption_kek_dek_split"
-              },
-              {
-                "type": "Control",
-                "scope": "#/properties/key_rotation_enabled"
               }
             ]
           }
@@ -541,6 +490,21 @@
               {
                 "type": "Control",
                 "scope": "#/properties/config_object_storage_not_publicly_accessible"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "Category",
+        "label": "Key Management",
+        "elements": [
+          {
+            "type": "HorizontalLayout",
+            "elements": [
+              {
+                "type": "Control",
+                "scope": "#/properties/key_control"
               }
             ]
           }

@@ -2,7 +2,7 @@
   {
     "option_name": "public_endpoint_exposed",
     "option_description": "Records whether the workload's invocation endpoint can be reached from the internet, directly (a vendor-assigned default URL or public ingress) or through an internet-facing gateway or load balancer that passes unauthenticated requests to it, or only from the organization's private network or a designated front door that itself authenticates callers. It gates the public-invocation checks and never fires on its own.",
-    "security_impact": "A gating condition, not a standalone trigger. It is a required AND-condition in both condition groups of \"Unauthenticated invocation of an internet-reachable workload\": that exposure fires when public_endpoint_exposed is true together with invocation_authentication_required false, or together with invocation_path_non_bypassable false. It is also a required AND-condition of \"Exploitation of an unsupported runtime on a public endpoint\", which fires when public_endpoint_exposed is true and runtime_version_supported is false. It is also a required AND-condition of \"Plaintext HTTP accepted on a public endpoint\", and it selects which group of \"Invocation by any authenticated identity\" applies: when it is false, only that exposure's non-public group can fire.",
+    "security_impact": "A gating condition, not a standalone trigger. It is a required AND-condition in both condition groups of \"Unauthenticated invocation of an internet-reachable workload\": that exposure fires when public_endpoint_exposed is true together with invocation_authentication_required false, or together with invocation_path_non_bypassable false. It is also a required AND-condition of \"Exploitation of an unsupported runtime on a public endpoint\", which fires when public_endpoint_exposed is true and runtime_version_supported is false. It also selects which group of \"Invocation by any authenticated identity\" applies: when it is false, only that exposure's non-public group can fire.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -797,63 +797,6 @@
         "file_path": null,
         "navigation": null,
         "expected_output": "Secure: the runtime has no separate deployment or console site; command and shell access are runtime API operations authorized by policies on the agent runtime and the endpoint (SigV4 at WebSocket upgrade for the shell), so record TRUE. Insecure: not applicable on this platform.",
-        "source": "Amazon Bedrock AgentCore - Security best practices for AgentCore Runtime"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      "true",
-      "false"
-    ]
-  },
-  {
-    "option_name": "tls_only_transport",
-    "option_description": "Records whether the workload's public endpoint keeps plain HTTP from reaching the organization's code. TRUE when plain-HTTP requests are refused or redirected to HTTPS first. FALSE when they are passed to the code. When the workload is public only through a gateway or load balancer in front, record TRUE: that component is assessed on its own. Only relevant when the endpoint is public.",
-    "security_impact": "The condition of \"Plaintext HTTP accepted on a public endpoint\", together with public_endpoint_exposed true: that exposure fires when tls_only_transport is false and the endpoint is internet-reachable, because credentials, tokens and data a client sends to an http:// address cross the network unencrypted and can be captured on the network path (T1040). It has no effect when public_endpoint_exposed is false.",
-    "how_to_obtain": [
-      {
-        "type": "command",
-        "instruction": "Azure Container Apps: read the ingress allowInsecure flag. Empty output means the property is unset, which defaults to false.",
-        "command": "az containerapp show --name <APPNAME> --resource-group <RESOURCEGROUP> --query properties.configuration.ingress.allowInsecure",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Secure: false or empty (HTTP requests to port 80 are redirected to HTTPS on 443). Insecure: true (HTTP requests to port 80 are not redirected and reach the app in plaintext; the portal Ingress blade shows 'Insecure connections' selected).",
-        "source": "Azure Container Apps - Configure ingress"
-      },
-      {
-        "type": "command",
-        "instruction": "Azure App Service (use az functionapp show for a function app): read the HTTPS Only flag on the app, and repeat with --slot <SLOT> for every deployment slot. Do not assume a default; the documentation differs on it.",
-        "command": "az webapp show --resource-group <RESOURCEGROUP> --name <APPNAME> --query httpsOnly",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Secure: true (all HTTP traffic is redirected to HTTPS; portal Configuration > General settings > HTTPS Only = On). Insecure: false (the app answers plain HTTP on http://<app>.azurewebsites.net and on custom domains).",
-        "source": "Azure App Service - Configure an App Service App"
-      },
-      {
-        "type": "process_audit",
-        "instruction": "Google Cloud Run: the run.app URL requires HTTPS, and Cloud Run redirects plain-HTTP requests to HTTPS before they reach the container. Record TRUE for the run.app URL. A load balancer the organization put in front is assessed on that component.",
-        "command": null,
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Secure: the service is reached on its run.app URL (HTTPS required; HTTP redirected), so record TRUE. Insecure: no Cloud Run setting produces this state.",
-        "source": "Google Cloud Run - Invoke with an HTTPS request; Google Cloud Run - Security design overview"
-      },
-      {
-        "type": "command",
-        "instruction": "AWS Lambda function URL: first test only whether port 80 accepts a TCP connection, which sends no request to the function. If the connection is refused, record TRUE. A timeout proves nothing: retry from an unfiltered network before recording a value. If it is accepted and the URL's auth type is AWS_IAM, send one unsigned HEAD request over plain HTTP (curl -sS -o /dev/null -I --max-time 10 -w '%{http_code} %{redirect_url}' http://<url-id>.lambda-url.<region>.on.aws/), and only then: the URL's IAM authentication rejects it before the function runs, so a 301 or 308 redirect to https means TRUE and a 403 answered over plain HTTP means FALSE. If the auth type is NONE, send no request (it would run the function) and record FALSE. Never send credentials over plain HTTP. Lambda Web Function endpoints are documented HTTPS-only: record TRUE for them.",
-        "command": "nc -z -w 5 <url-id>.lambda-url.<region>.on.aws 80; aws lambda get-function-url-config --function-name <FUNCTION> --query AuthType",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Secure: port 80 refuses the connection, or an AWS_IAM function URL answers the unsigned plain-HTTP request with a redirect to https, or the workload is a Lambda Web Function endpoint. Insecure: port 80 is open on an auth-type NONE function URL, or an AWS_IAM function URL answers over plain HTTP (for example 403) instead of redirecting.",
-        "source": "AWS Lambda - Select a method to invoke your Lambda Event Function using an HTTP request; AWS Lambda - Control access to Lambda function URLs; AWS Lambda - Lambda Web Function runtimes"
-      },
-      {
-        "type": "process_audit",
-        "instruction": "Amazon Bedrock AgentCore Runtime: client-to-runtime traffic is TLS 1.2 or higher by default and plaintext WebSocket is not supported. Record TRUE.",
-        "command": null,
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Secure: invocation goes through the AgentCore endpoint over TLS 1.2+ (WebSocket only as wss://), so record TRUE. Insecure: no AgentCore Runtime setting produces this state.",
         "source": "Amazon Bedrock AgentCore - Security best practices for AgentCore Runtime"
       }
     ],

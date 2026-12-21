@@ -205,6 +205,7 @@ given and describes where they are enforced.
 | [`completenessFlags.js`](../../../modules/dethernety-threat-report/frontend/lib/completenessFlags.js) | Model-wide "silent-green" guards: under-analyzed high-value elements, orphan components outside any boundary, and the read-gap flags (`readGapFlags`) for what the model read left out. Surfaced banner-first, and carried into both exports. `routeGapNote` gives the note a "no route" or "reaches nothing" result carries when the read left something out. |
 | [`reportNavigation.js`](../../../modules/dethernety-threat-report/frontend/lib/reportNavigation.js) | Pure state-transition reducers for the in-component navigation (views, drills, filter chips). |
 | [`exportReport.js`](../../../modules/dethernety-threat-report/frontend/lib/exportReport.js) | Builders for the JSON export and the two forms of the HTML export: the standalone document (`buildHtmlExport`) and the report built through the host's report kit (`buildKitReport`, with its scoped CSS from `kitCss`). `exportHtml` picks the form; `downloadBlob` is the single DOM touch of the standalone form. See [Export](#7-export). |
+| [`heldItems.js`](../../../modules/dethernety-threat-report/frontend/lib/heldItems.js) | The words for a finding about held data (`heldData`, `about`; see [data-model.md](./data-model.md#ledgerfinding)): `heldItemNames` (the items' names in name order, an unnamed item by its id) and `heldAboutText`, the short line "about A", "about A and B", "about A, B and C" or "about A, B, C and 2 more", and `''` for any other finding. `aggregateLedger`'s per-finding annotation carries it as `aboutText`. |
 | [`moduleInfo.js`](../../../modules/dethernety-threat-report/frontend/lib/moduleInfo.js) | `MODULE_NAME` and `MODULE_VERSION`, the module as the export's cover names it. A test keeps `MODULE_VERSION` equal to the version in `package.json`. |
 
 ### How the engines reuse each other
@@ -844,6 +845,13 @@ snapshot-baked (see [data-model.md](./data-model.md)), so an exposure detail is
 frozen point-in-time with the report and travels into the export; a snapshot taken
 before the fields existed degrades gracefully to empty sections.
 
+**Findings about held data.** A finding the platform marks `heldData` names the data
+items it is about. The short line (`aboutText`, from `heldItems.js`) shows, muted,
+under the finding's name in the Residual Risk ledger and the Component Profile (own
+findings, live and dispositioned rows), and beside the name in the Posture Summary's
+top residual risks (`findingAbout`). The detail dialog lists every item, "About data
+this element holds: A, B, C" (`buildExposureDetail(...).about`).
+
 ### The per-finding action grid
 
 [`FindingActions.vue`](../../../modules/dethernety-threat-report/frontend/components/FindingActions.vue)
@@ -855,7 +863,10 @@ emits an intent the shell routes to the host's finding-action services
 `openFindingIssueSelector`) — the module owns no write path. The action set adapts to
 the derived lifecycle from `aggregateLedger` (a **confirmed** finding offers an Undo of
 its affirm; a **pending** one offers a one-click Affirm), and Affirm is rendered with an
-info accent, never green.
+info accent, never green. `actionsFor` offers no **Customize** (supersede) on a finding
+with `heldData === true`, pending or confirmed: the platform refuses to supersede a
+finding about held data, and its own Exposures view does not offer it either. Affirm,
+Dispose, Add note and Issue stay.
 
 ### Sensitivity and score-band encoding
 
@@ -1066,6 +1077,10 @@ Every format also carries the model-wide **completeness flags** the banner shows
 (since 2.6.0): the JSON export as `completenessFlags`, both HTML forms printed
 before the summary counts. In the HTML a `warning` flag carries "⚠"; an `info`
 flag is printed muted, without it (class `flag-info`).
+
+Since 2.7.0 both HTML forms print a held finding's short line under its name
+(`<div class="about">about …</div>`), and the JSON export carries `heldData` and
+`about` as stored, since it is the raw snapshot.
 
 The reachability section's headline in the HTML adds "· K only via inferred edge"
 and "· K unreachable (no modeled flow route)", as the view does. With no external

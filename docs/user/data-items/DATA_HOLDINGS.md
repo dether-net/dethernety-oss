@@ -13,17 +13,19 @@ tags: ['data-items', 'holdings', 'holding-details', 'bulk', 'how-to']
 
 **Data holdings** shows every holding of the model in one table: each data item on each element linked to it (stored in a store, within a boundary, handled by a process or an external entity), with the item's classification and the flows that carry it in and out. It also lists the elements that send or receive a data item by a flow but are not linked to it, so you can link them in a few clicks.
 
-Data holdings is there for every model. When an installed module adds holding details, the table also shows them: you can find what is missing across the whole model, fill it in, and set one value on many holdings at once. See [Record holding details for an element](./HOLDING_DETAILS.md).
+Data holdings is there for every model. When an installed module records values on holdings, the table also shows these holding details. You can then find what is missing across the whole model, fill it in, and set one value on many holdings at once. The **Dethernety General** module, which ships with the platform, records how each stored copy is encrypted. See [Record holding details for an element](./HOLDING_DETAILS.md).
+
+When no installed module records values on holdings, Data holdings still shows what is linked and what may be missing. It then has no ticks, no **Not recorded** chips, no bar to set values, and no **Save**.
 
 ## When to use it
 
 - You want to see, in one place, which elements are linked to each data item, starting with the most sensitive.
 - Your flows carry data items into and out of elements that are not linked to them, and you want to link them.
-- A module records holding details, and you want to know how much of the model is recorded, and where the gaps are, without opening every element.
+- You want to know how much of the model's holding details are recorded, and where the gaps are, without opening every element.
 - Many holdings take the same value, for example every copy of one data item, or everything linked to one kind of element.
 - A module's own page links you here, filtered to what it needs.
 
-To fill in one element's holdings, the element's own [expanded view](./HOLDING_DETAILS.md#record-holding-details) is quicker.
+To fill in one element's holdings, the element's own [expanded view](./HOLDING_DETAILS.md#record-holding-details) is quicker. It can also [answer for all of the element's items at once](./HOLDING_DETAILS.md#answer-for-all-items-at-once).
 
 ## Open it
 
@@ -42,10 +44,10 @@ A switch at the top shows one of two views, each with its count:
 
 ## What a holding shows
 
-- **Classification.** The data item's sensitivity, **Credential** when it is one, and its regulatory flags, for example *Confidential · Credential · PCI cardholder*. An item with none of these reads *Unclassified*. Grouped by **Holder**, it is a column of its own, left of any module's columns, and the rows within each holder are ordered by it. Grouped by **Data item**, it sits on the item's group heading, and the groups are ordered by it. See [the order](#the-order).
+- **Classification.** The data item's sensitivity, **Credential** when it is one, and its regulatory flags, for example *Confidential · Credential · PCI cardholder*. An item with none of these reads *Unclassified*. Grouped by **Holder**, it is a column of its own, left of the holding details' columns, and the rows within each holder are ordered by it. Grouped by **Data item**, it sits on the item's group heading, and the groups are ordered by it. See [the order](#the-order).
 - **Flows.** Beside a holding's name, for example *2 in · 1 out*: how many flows carry the item into and out of that element. Click it to open the pane, which names the flows (**In by** and **Out by**). A boundary is never a flow end, so its holdings show no flows.
 - **Zone.** Grouped by **Data item**, each element's zone, while no pane is open. Wherever Data holdings shows an element's zone, in either view, an element with no trust zone set on any boundary up its chain reads *Not set (Internal)*: Internal is the tier it counts as (see [Boundary Trust Zones](../BOUNDARY_TRUST_ZONES.md#terms)). An element reads *Unknown* when a boundary up its chain is not in the loaded model (see [Troubleshooting](#troubleshooting)).
-- **Holding details,** one column per detail, when a module adds them.
+- **Holding details,** one column for each detail a module shows there. **Dethernety General** shows **Encryption at rest**. A column's heading has the name of its section in the form above the detail's name.
 
 ## Find holdings
 
@@ -56,16 +58,16 @@ A switch at the top shows one of two views, each with its count:
 - **Credentials** narrows it to the data items that are credentials.
 - **Clear filters** takes every filter off at once.
 
-When a module adds holding details, the Linked view also has:
+When an installed module records values on holdings, the Linked view also has:
 
-- **Not recorded**, with a solid coloured ring, which lists the gaps: holdings with a detail missing where the module wants one.
+- **Not recorded**, with a solid coloured ring, which lists the gaps: holdings with a detail missing or incomplete where a value is expected on that kind of element. For **Encryption at rest**, that is on stores and boundaries.
 - **Not recorded, optional**, with a dashed grey ring, which lists the holdings with a detail missing where it is optional: the cells that show **Not recorded** with a dashed outline. It appears only when there are such holdings, or while it is pressed. With both **Not recorded** chips pressed, the list shows either kind.
 - **Values disagree** and **Not saved**, which appear when there are such holdings. Each chip shows its count.
-- **A value list per column**, which narrows it to one value, an incomplete value, or no value.
+- **A value list per column**, which narrows it to one value, an incomplete value, or no value (**Nothing recorded**). A value that is always incomplete, such as **Unknown**, is listed once, as the value.
 
 With more than 50 holdings, groups start collapsed. A filter opens the groups where it finds something. One button opens or closes every group: it reads **Expand all** while any group is closed, and **Collapse all** otherwise.
 
-The line at the foot counts the links and the elements linked, for example *12 linked · 4 holders*. When a module adds holding details, it also counts the gaps and incomplete values, unsaved changes included.
+The line at the foot counts the links and the elements linked, for example *12 linked · 4 holders*. When a module records values, it also counts the gaps, with how many of them hold an incomplete value, and the optional ones apart: *12 linked · 4 holders · 3 not recorded (1 incomplete) · 2 optional, not counted*. Unsaved changes are included.
 
 ## When nothing is linked yet
 
@@ -98,19 +100,19 @@ Rows come in order of how much the data item matters:
 
 A link is saved at once: it does not wait for **Save**, and **Revert** does not take it back. A message at the foot says how many were linked, and names any element that could not be.
 
-A row you linked stays in the list, marked **Linked**, until you change a filter, the search or the view. When a module adds holding details, the row offers **Record values**, which opens that holding in the Linked view with its pane open.
+A row you linked stays in the list, marked **Linked**, until you change a filter, the search or the view. When a module records values on holdings, the row offers **Record values**, which opens that holding in the Linked view with its pane open.
 
 ### Undo a link
 
-After a link, **Undo linking n** appears at the foot. It takes back the last link, but only the holdings that have no holding detail recorded on them yet, by any module. Before it unlinks anything, it reads the holding details again; if that read fails, it unlinks nothing and says so. Like a Set's **Undo**, it goes with your next edit, and it waits while a save is writing.
+After a link, **Undo linking n** appears at the foot. It takes back the last link, but only the holdings that have no holding detail recorded on them yet. Before it unlinks anything, it reads the holding details again; if that read fails, it unlinks nothing and says so. Like a Set's **Undo**, it goes with your next edit, and it waits while a save is writing.
 
 There is one undo at a time: setting a value on ticked holdings replaces it, and a new link replaces an earlier one.
 
 ## Edit one holding
 
-When a module adds holding details:
+When an installed module records values on holdings:
 
-1. Click a cell. A pane opens beside the table on that holding, with the module's form and guide, as in the element's expanded view.
+1. Click a cell. A pane opens beside the table on that holding, with the same form and guide as the element's expanded view.
 2. Fill in the details. The row is marked as changed.
 3. Click **Save** at the foot (see [Save](#save)).
 
@@ -118,22 +120,27 @@ Grouped by **Data item**, a data item's own fields, when a module shows any, are
 
 ## Set one value on many holdings
 
-When a module adds holding details:
+When an installed module records values on holdings:
 
 1. Tick the holdings. To tick quickly:
    - tick a group's box to tick the rows it shows;
    - click **Tick all … matching** (it names how many) to tick every row the filters leave, collapsed groups included.
-2. In the bar that appears, pick the field (when the module asks for more than one) and the value. **Not recorded (clear the value)** clears it.
-3. Read what the bar says before you set it: how many holdings already have a value that will be replaced.
-4. Click **Set for ticked**.
+2. In the bar that appears, pick the **Field** and the **Value**. When the table has only one holding detail column, the bar names that field instead of offering a list. **Not recorded (clear the value)** clears it.
+3. If the value asks follow-up questions, a list appears for each: **Key protection** and **Key location** when **Encryption at rest** is **App**, for example. Choose an answer to set it with the value, or keep **Leave as it is** so each holding keeps what it has.
+4. Read what the bar says before you set it, for example:
+   - how many holdings already have a value that will be replaced;
+   - what the value hides and will clear: a reason as *1 reason will be cleared*, any other field by its title, as *Backups will be cleared on 1 holding*. The review before you save lists these too;
+   - which follow-up answers will be replaced, as *Key location will be replaced on 1 holding*, and which are kept, as *1 keeps its recorded Key location*;
+   - what stays incomplete, with everything that is missing: *2 will be incomplete: Record where its key is kept.*
+5. Click **Set for ticked**.
 
 The ticks clear, and a message says what was set. **Undo** takes it back until your next edit. Nothing is saved yet: the changes wait for **Save**, like any other edit.
 
-Some values come with a text field, a reason for example, and ready-made texts to start from. The bar then offers that field too, and says how many holdings keep the text they already have.
+Some values come with a text field, a reason for example, and ready-made texts to start from (**Quick picks**). The bar then offers that field too, and says how many holdings keep the text they already have, or how many reasons a text you type will replace.
 
 ## Save
 
-**Save** and **Revert** are at the foot when a module adds holding details.
+When an installed module records values on holdings, **Save** is at the foot, with **Revert** beside it while something is unsaved.
 
 1. Click **Save** at the foot.
 2. A review opens, titled for example *Save 3 holdings (4 changes)?*. It lists every change, grouped by field and by what it changes from and to. Open a group to see the holdings in it. **Keep current** on a line takes that one change back.
@@ -157,6 +164,10 @@ Click an element's name: a group head when grouped by **Holder**, or the element
 
 A message at the top right says *Opened from Data holdings*, with **Back to Data holdings**. That opens the dialog again as you left it, with its grouping and filters.
 
+## Go to a flow
+
+The pane's **Flows that carry this item** lists every flow that carries the holding's data item, with how each one protects it (see [See the flows that carry the item](./HOLDING_DETAILS.md#see-the-flows-that-carry-the-item)). Click a flow's name: its settings open on the **Attributes** tab, and Data holdings closes. Unsaved changes are asked about first, and **Back to Data holdings** takes you back, as with an element.
+
 ## See where a data item is linked
 
 A data item's dialog lists the elements linked to it, read-only, on a line above the tab's content, whichever tab is open, for example:
@@ -171,7 +182,7 @@ When you opened the item from Data holdings, or from an element's **Data** tab, 
 
 | Symptom | Cause | What to do |
 |---------|-------|------------|
-| There are no ticks, no **Not recorded** chip and no **Save** | No installed module adds holding details. The holdings and the Not linked view still work | Check with whoever runs your platform which modules are installed, if you expect holding details |
+| There are no ticks, no **Not recorded** chip and no **Save** | No installed module records values on holdings. The holdings and the Not linked view still work | Check with whoever runs your platform which modules are installed, if you expect holding details |
 | The dialog says the values could not be read | The platform could not be reached | Click **Try again**. Unsaved changes are kept |
 | An element is under **Not linked** though its boundary is linked to the item | Only the element's own link counts | Link the element, or leave it if the item does not stay in it |
 | A row marked **Linked** is still under **Not linked** | A linked row stays in view so the list does not jump while you work | Change a filter or switch views to refresh the list |

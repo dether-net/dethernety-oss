@@ -1,12 +1,21 @@
 import { DtUtils } from '../dt-utils/dt-utils.js'
 import { gql } from 'graphql-tag'
 import * as Apollo from '@apollo/client'
-import { DispositionKind, DispositionMutationResult, Exposure, ExposureContent, ExposureTechniqueLinks, TechniqueLink } from '../interfaces/core-types-interface.js'
+import {
+  DispositionKind,
+  DispositionMutationResult,
+  Exposure,
+  ExposureContent,
+  ExposureTechniqueLinks,
+  HeldExposureAbout,
+  TechniqueLink,
+} from '../interfaces/core-types-interface.js'
 import { fromLinkConnection, techniqueLinkConnect, TechniqueLinkConnection } from '../dt-utils/technique-links.js'
 import { buildLinkOps } from '../dt-utils/link-delta.js'
 import {
   GET_EXPOSURES,
   GET_EXPOSURE,
+  GET_HELD_EXPOSURES_ABOUT,
   ADD_EXPOSURE,
   GET_EXPOSURE_TECHNIQUE_LINKS,
   UPDATE_EXPOSURE,
@@ -69,6 +78,24 @@ export class DtExposure {
       throw new ModelExposureReadError('model_too_large', `the model is too large to read at once: ${list.rows.length} exposures across ${list.elements.length} elements`)
     }
     return list
+  }
+
+  /**
+   * The held-data findings about one data item, at every holder of it: each finding with the holder it is attached to
+   * (a component or a boundary), as `holder`.
+   */
+  getHeldExposuresAbout = async ({ dataItemId }: { dataItemId: string }): Promise<HeldExposureAbout[]> => {
+    type Row = Exposure & { component?: { id: string, name: string }[], securityBoundary?: { id: string, name: string }[] }
+    const response = await this.dtUtils.performQuery<{ exposures: Row[] }>({
+      query: GET_HELD_EXPOSURES_ABOUT,
+      variables: { dataItemId },
+      action: 'getHeldExposuresAbout',
+      fetchPolicy: 'network-only',
+    })
+    return (response.exposures ?? []).map(({ component, securityBoundary, ...exposure }) => ({
+      ...exposure,
+      holder: component?.[0] ?? securityBoundary?.[0] ?? null,
+    }))
   }
 
   /**

@@ -8,7 +8,7 @@
   },
   "attributes": {
     "auth_failure_mode": "deny",
-    "encryption_in_transit": "TLS",
+    "encryption_in_transit": "required",
     "required_credentials": [
       "payvendor-api-key"
     ],

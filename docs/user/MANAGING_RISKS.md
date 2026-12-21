@@ -191,7 +191,7 @@ An exposure row also shows its score when it was linked: *Exposure score (CVSS-l
 
 **A gone element does not close a risk.** Deleting an element or an exposure, or muting an exposure, changes only what its evidence row says. The risk stays as you left it: open, with its ratings and treatment. Whether the risk still stands is your decision; review it, then edit, close or keep it.
 
-**The title of an element or exposure** opens it in the model while it is still there: the editor opens with the element selected, on its **General** or **Exposures** tab. Once the element or exposure is gone, its title is plain text. A risk with no evidence that opens an element offers **Open model** instead, which opens the model in the editor.
+**The title of an element or exposure** opens it in the model while it is still there: the editor opens with the element selected, on its **General** or **Exposures** tab. For a data item, or a data item's exposure, the title opens the data item's **Data** dialog instead, on its **General** or **Exposures** tab, because a data item has no place on the canvas to select. Once the element or exposure is gone, its title is plain text. A risk with no evidence that opens an element offers **Open model** instead, which opens the model in the editor.
 
 **Unlink** removes one piece of evidence from the risk. It asks *Remove evidence link?*: the element or finding itself stays. There is no undo.
 

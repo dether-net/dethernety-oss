@@ -18,18 +18,11 @@
       "listen_addresses_restricted": false,
       "host_access_rules_scoped": false,
       "network_firewall_restricts_db_port": false,
-      "tls_only_transport": false,
-      "server_certificate_validated": false,
-      "weak_tls_versions_enabled": true,
-      "min_tls_version": "SSLv3",
-      "storage_encryption_enabled": false,
-      "encrypted_at_rest": true,
-      "customer_managed_key_used": false,
+      "key_control": "customer_alias",
       "db_credentials_in_secret_manager": false,
       "dynamic_short_lived_db_credentials_used": false,
       "db_credentials_not_in_code_or_repo": false,
       "db_credentials_rotated_regularly": false,
-      "backups_encrypted": false,
       "point_in_time_recovery_enabled": false,
       "backup_access_restricted": false,
       "backup_immutability_enabled": false,
@@ -41,15 +34,14 @@
       "data_residency_region_pinned": false
     },
     "expectedExposures": [
-      "Missing encryption in transit / MITM",
       "SQL injection",
-      "Over-privileged application role / no least-privilege",
       "Exposed / static database credentials",
       "Backup tampering / recovery destruction",
       "Audit-logging gaps, unpatched engine & residency drift",
+      "Over-privileged application role / no least-privilege",
       "Public network exposure of the DB port",
       "Weak or trust authentication",
-      "Missing encryption at rest"
+      "Customer key named by an alias"
     ]
   },
   {
@@ -71,18 +63,11 @@
       "listen_addresses_restricted": true,
       "host_access_rules_scoped": true,
       "network_firewall_restricts_db_port": true,
-      "tls_only_transport": true,
-      "server_certificate_validated": true,
-      "weak_tls_versions_enabled": false,
-      "min_tls_version": "TLSv1.2",
-      "storage_encryption_enabled": true,
-      "encrypted_at_rest": true,
-      "customer_managed_key_used": true,
+      "key_control": "customer_owned",
       "db_credentials_in_secret_manager": true,
       "dynamic_short_lived_db_credentials_used": true,
       "db_credentials_not_in_code_or_repo": true,
       "db_credentials_rotated_regularly": true,
-      "backups_encrypted": true,
       "point_in_time_recovery_enabled": true,
       "backup_access_restricted": true,
       "backup_immutability_enabled": true,
@@ -97,7 +82,7 @@
   },
   {
     "name": "Mixed Typical",
-    "description": "Typical deployment: secure booleans, weak TLS + short retention",
+    "description": "Typical deployment: secure booleans, weak enum choices",
     "input": {
       "parameterized_queries_used": true,
       "dynamic_sql_avoided": true,
@@ -114,18 +99,11 @@
       "listen_addresses_restricted": true,
       "host_access_rules_scoped": true,
       "network_firewall_restricts_db_port": true,
-      "tls_only_transport": true,
-      "server_certificate_validated": true,
-      "weak_tls_versions_enabled": false,
-      "min_tls_version": "SSLv3",
-      "storage_encryption_enabled": true,
-      "encrypted_at_rest": true,
-      "customer_managed_key_used": true,
+      "key_control": "customer_alias",
       "db_credentials_in_secret_manager": true,
       "dynamic_short_lived_db_credentials_used": true,
       "db_credentials_not_in_code_or_repo": true,
       "db_credentials_rotated_regularly": true,
-      "backups_encrypted": true,
       "point_in_time_recovery_enabled": true,
       "backup_access_restricted": true,
       "backup_immutability_enabled": true,
@@ -137,8 +115,8 @@
       "data_residency_region_pinned": true
     },
     "expectedExposures": [
-      "Missing encryption in transit / MITM",
-      "Audit-logging gaps, unpatched engine & residency drift"
+      "Audit-logging gaps, unpatched engine & residency drift",
+      "Customer key named by an alias"
     ]
   },
   {
@@ -146,12 +124,11 @@
     "description": "Empty input — tests default value handling",
     "input": {},
     "expectedExposures": [
-      "Missing encryption in transit / MITM",
       "SQL injection",
-      "Over-privileged application role / no least-privilege",
       "Exposed / static database credentials",
       "Backup tampering / recovery destruction",
       "Audit-logging gaps, unpatched engine & residency drift",
+      "Over-privileged application role / no least-privilege",
       "Public network exposure of the DB port",
       "Weak or trust authentication"
     ]

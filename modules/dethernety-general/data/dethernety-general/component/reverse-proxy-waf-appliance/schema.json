@@ -2,40 +2,6 @@
   "schema": {
     "type": "object",
     "properties": {
-      "min_tls_version": {
-        "type": "string",
-        "enum": [
-          "SSLv3",
-          "TLSv1.0",
-          "TLSv1.1",
-          "TLSv1.2",
-          "TLSv1.3"
-        ],
-        "title": "Minimum TLS Version",
-        "description": "Lowest TLS/SSL protocol version the proxy will negotiate when terminating client connections (nginx ssl_protocols floor). Secure floor is TLSv1.2 or TLSv1.3; SSLv3/TLSv1.0/TLSv1.1 are broken (BEAST/POODLE-class) and enable downgrade. Exposure fires when the floor is a legacy version."
-      },
-      "weak_tls_versions_enabled": {
-        "type": "boolean",
-        "title": "Weak TLS Versions Enabled",
-        "description": "Interpreted assessment of nginx ssl_protocols: true when the negotiated set still includes any of SSLv3/TLSv1.0/TLSv1.1 (the secure config lists only 'TLSv1.2 TLSv1.3'). Modeled as an interpreted boolean rather than a substring match on the directive string so the composite value is read by interpretation, not pattern. Fires on the insecure state.",
-        "default": false
-      },
-      "strong_cipher_suite_enforced": {
-        "type": "boolean",
-        "title": "Strong Cipher Suite Enforced",
-        "description": "Interpreted assessment of nginx ssl_ciphers: true when the offered cipher list aligns with Mozilla intermediate/modern and excludes NULL/MD5/RC4/3DES/EXPORT/anonymous (aNULL) suites. Modeled as an interpreted boolean because the raw directive (e.g. 'HIGH:!aNULL:!MD5:!RC4') excludes weak ciphers with '!' yet still mentions their names as substrings — a regex/contains match would false-fire on the hardened value. As an exposure this fires when strong ciphers are NOT enforced (is_false).",
-        "default": false
-      },
-      "hsts_enabled": {
-        "type": "boolean",
-        "title": "HSTS Enabled",
-        "description": "Whether the proxy emits an HTTP Strict-Transport-Security response header (nginx 'add_header Strict-Transport-Security ... always') with a long max-age, forcing clients onto HTTPS and mitigating SSL-strip/downgrade per RFC 6797. Secure state is true; this exposure fires when HSTS is absent (is_false)."
-      },
-      "server_certificate_validated": {
-        "type": "boolean",
-        "title": "Server Certificate Validated",
-        "description": "Whether the proxy presents a currently-valid (not expired, correctly-chained, hostname-matching) server certificate on the client-facing TLS leg, with OCSP stapling enabling revocation checking. Secure state is true; this exposure fires when the served certificate is invalid/expired or revocation cannot be checked (is_false)."
-      },
       "waf_blocking_mode_enabled": {
         "type": "boolean",
         "title": "WAF Blocking Mode Enabled",
@@ -82,12 +48,6 @@
         "type": "boolean",
         "title": "Affected By Published Smuggling CVE",
         "description": "Interpreted-boolean derived from the running nginx/ModSecurity build (dossier config key 'nginx / ModSecurity version (patch level)'): the appliance runs a version affected by a published request-smuggling / desync advisory — notably nginx CVE-2019-20372 (error_page request smuggling) — or any open CISA KEV smuggling entry, i.e. it is below the relevant advisory fix version. Secure (false) when the build is past all relevant smuggling-advisory fix versions; insecure (true) when it is a pre-fix or EoL build. The condition fires on the insecure (true) state.",
-        "default": false
-      },
-      "upstream_tls_verification_enabled": {
-        "type": "boolean",
-        "title": "Upstream TLS Verification Enabled",
-        "description": "Whether the proxy validates the upstream (backend) HTTPS server certificate on the proxy-to-backend leg (nginx proxy_ssl_verify on, with proxy_ssl_trusted_certificate pointing at the backend CA bundle and proxy_ssl_name set). Secure = true. When false (proxy_ssl_verify off, the nginx default), the proxy-to-backend connection is unauthenticated and MITM-able, undermining end-to-end transport trust. Assessor interprets the raw proxy_ssl_verify / proxy_ssl_trusted_certificate directives into this boolean; fires when verification is absent.",
         "default": false
       },
       "backend_only_reachable_via_proxy": {
@@ -250,11 +210,6 @@
       }
     },
     "required": [
-      "min_tls_version",
-      "weak_tls_versions_enabled",
-      "strong_cipher_suite_enforced",
-      "hsts_enabled",
-      "server_certificate_validated",
       "waf_blocking_mode_enabled",
       "waf_request_body_inspection_enabled",
       "waf_anomaly_threshold_effective",
@@ -263,7 +218,6 @@
       "http_parsing_strict_consistent",
       "http2_downgrade_desync_mitigated",
       "affected_by_published_smuggling_cve",
-      "upstream_tls_verification_enabled",
       "backend_only_reachable_via_proxy",
       "ssrf_protection_on_proxied_requests",
       "forwarded_headers_sanitized",
@@ -320,51 +274,6 @@
               {
                 "type": "Control",
                 "scope": "#/properties/least_privilege_access_enforced"
-              }
-            ]
-          }
-        ]
-      },
-      {
-        "type": "Category",
-        "label": "Encryption & Data Protection",
-        "elements": [
-          {
-            "type": "HorizontalLayout",
-            "elements": [
-              {
-                "type": "Control",
-                "scope": "#/properties/min_tls_version"
-              },
-              {
-                "type": "Control",
-                "scope": "#/properties/strong_cipher_suite_enforced"
-              }
-            ]
-          },
-          {
-            "type": "HorizontalLayout",
-            "elements": [
-              {
-                "type": "Control",
-                "scope": "#/properties/upstream_tls_verification_enabled"
-              },
-              {
-                "type": "Control",
-                "scope": "#/properties/weak_tls_versions_enabled"
-              }
-            ]
-          },
-          {
-            "type": "HorizontalLayout",
-            "elements": [
-              {
-                "type": "Control",
-                "scope": "#/properties/hsts_enabled"
-              },
-              {
-                "type": "Control",
-                "scope": "#/properties/server_certificate_validated"
               }
             ]
           }

@@ -237,6 +237,10 @@ describe('SetInstantiationAttributesService — MITRE-link anchor scoping', () =
         if (query.includes('instantiatedName')) {
           return { records: [toRecord({ instantiatedName: 'X' })] };
         }
+        if (query.includes('AS carried')) {
+          // The flow about-list read: not a flow, so no row.
+          return { records: [] };
+        }
         throw new Error(`unrecognized query: ${query}`);
       }),
     };
@@ -457,7 +461,7 @@ describe('SetInstantiationAttributesService — reference pre-pass', () => {
       exposures: [{ name: 'A', type: 't', tags: ['x', null], mitigationTechniques: ['', 'M1'] } as any],
     });
 
-    expect(upserts(calls)[0].params.attributes).toEqual({ name: 'A', type: 't', mitigationTechniques: ['', 'M1'] });
+    expect(upserts(calls)[0].params.attributes).toEqual({ name: 'A', type: 't', mitigationTechniques: ['', 'M1'], questionKey: null });
     expect(result.instantiated).toEqual(['A']);
     expect(warnSpy).toHaveBeenCalledWith(
       'Dropping module finding attributes that cannot be stored',

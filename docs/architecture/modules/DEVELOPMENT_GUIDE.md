@@ -379,6 +379,40 @@ Returned by `getClassTemplate(id)`. Defines per-instance configuration for a cla
 
 When users configure component instances in the UI, attribute values are stored on the `IS_INSTANCE_OF` relationship between the element and its class. These attributes are what Rego policies evaluate.
 
+### Connection questions of a data flow class
+
+Two `options` in a data flow class's `uischema` tell the editor which questions are about the connection:
+
+| Option | On | Effect |
+|--------|----|--------|
+| `"block": "connection"` | A `Category` | Its controls are the class's connection questions. The editor offers their saved answers to the other flows to the same server that have none, and shows them under each holding of a data item the flow carries |
+| `"perCaller": true` | A `Control` in that category | The answer depends on the caller, so it is never copied to another flow |
+
+```json
+{
+  "type": "Category",
+  "label": "Connection",
+  "options": { "block": "connection" },
+  "elements": [
+    { "type": "Control", "scope": "#/properties/tls_version" },
+    {
+      "type": "Control",
+      "scope": "#/properties/server_certificate",
+      "options": { "perCaller": true }
+    }
+  ]
+}
+```
+
+- **One block per class.** The editor reads the first such category it finds.
+- **Scopes and values.** Scope each control to a top-level property (`#/properties/<key>`) that is a string with a list of values: `enum`, or `oneOf` with titles. Answers of any other kind are neither shown nor copied.
+- **Follow-up questions.** Put a `rule` on the control, or on a layout around it. An answer whose control is hidden by either is neither shown nor copied.
+- **Same keys across classes.** An answer is copied to a flow of another class only when that class's block has the same key and value.
+- **Findings.** Set the exposure's `question_key` to the property's key. The editor then shows the finding with the flow under a holding, and the finding's **Open the connection answers**, among the flow's exposures, opens that question in the form.
+- **The class's own layout only.** The category of a [contributed field](#contributing-fields-to-other-modules-classes) is served without its `options`, so it cannot be the block.
+
+How the editor uses them is in [Element Settings Window → A flow's connection answers](../frontend/LLD/SETTINGS_WINDOW.md#a-flows-connection-answers).
+
 ### Contributing fields to other modules' classes
 
 A module can add attribute fields to the classes of every loaded module, for the class types it names, by implementing `getAttributeContributions()`. The platform serves the fields with each class's own template and guide, and stores their values with the class attributes. No class policy reads them. The full contract is in [DTModule interface → Contributed attribute fields](./DT_MODULE_INTERFACE.md#contributed-attribute-fields).
@@ -391,7 +425,9 @@ import { AttributeContributions, DtFileOpaModule } from '@dethernety/dt-module';
 class ExampleModule extends DtFileOpaModule {
   // constructor as usual
 
-  getAttributeContributions(): AttributeContributions {
+  // async: the DtFileOpaModule method it overrides returns a Promise. A module that also has a
+  // link-fields.json must call super.getAttributeContributions() and merge the answers, or the file is ignored.
+  async getAttributeContributions(): Promise<AttributeContributions> {
     return {
       prefix: 'example',
       contributions: [
@@ -492,6 +528,8 @@ A class field records a fact about one element. Some facts belong to neither ele
 
 **A minimal link contribution** is the `handling` example in [DTModule interface → Example](./DT_MODULE_INTERFACE.md#example). It has the prefix `example`, one enumeration shown as a column titled **Kept as**, a gap on stores, and a note that shows only for one value. The code below uses the same `handling`.
 
+**A file module needs no code for it.** A `DtFileOpaModule` reads link fields from `data/<module name>/link-fields.json`, an object of exactly `prefix` and `linkContributions` (the `handling` object, as JSON). No file means no contributions; a file that cannot be read, does not parse, or has another member, is logged as rejected. The file counts in the module's content hash, so re-run `scripts/hash-module.mjs` after changing it. Class fields still need the hook in code, and an override must call `super.getAttributeContributions()` and merge the answers, or the file is ignored. See [DTModule interface → Link fields from a file module's data](./DT_MODULE_INTERFACE.md#link-fields-from-a-file-modules-data).
+
 Once the module loads, dt-ui adds a **Kept as** column to the Data tab of every holder (see [Element Settings Window → Link columns](../frontend/LLD/SETTINGS_WINDOW.md#link-columns)). A ticked item on a store with no value reads *Not recorded*, and the editor's holding views offer the form. Nothing else is needed in the module's frontend.
 
 **Things to get right:**
@@ -500,6 +538,7 @@ Once the module loads, dt-ui adds a **Kept as** column to the Data tab of every 
 - **Short labels are cell text,** at most 24 code points. The field's `title` is the column heading and the form label.
 - **`gapHolderTypes` is where a missing value matters.** On other holders the cell shows *Not recorded* with a dashed border, with your `optionalHint` as its tooltip, or *Nothing recorded* without one.
 - **Every text is checked as display text:** no control or invisible characters, within its code-point limit. The limits are in [What the registry accepts on a link](./DT_MODULE_INTERFACE.md#what-the-registry-accepts-on-a-link).
+- **`showWhen` rules are one level deep.** The key a rule names must have no rule of its own; several rules may name the same key. A key with a rule counts only while the key its rule names holds a listed value (`hiddenLinkKeys`). `setLinkValues` refuses a value for a key that does not count (`INCONSISTENT_VALUE`), and clears a stored one that no longer counts when the write names its rule's key.
 
 **Reading values in your own Cypher.** A value is a property of the `HANDLES` edge, named by its key, with `dethernety_recorded__<key>` beside it (`recordedAtKey(key)`). Read every edge of the holding and aggregate them with the same helpers the platform uses, all exported by `@dethernety/dt-module`:
 
@@ -529,7 +568,7 @@ for (const row of rows.records) {
 
 **Writing values.** Write through `setLinkValues` (from a frontend or a script, `DtLinkValues` in `@dethernety/dt-core`), not with your own Cypher. It checks the key, the value and the holding, writes every edge of the holding at once, and keeps the recorded times. See [Link Values](../backend/LLD/LINK_VALUES.md).
 
-**Linking to the editor.** A module page that lists holdings can open the editor on a holder's holdings, or on the model-wide **Data holdings** view, through `editorLinks.linkValues` (see [Module System → Editor links](../frontend/LLD/MODULE_SYSTEM.md#editor-links)). If a data item has no class yet, `classifyDataItem` opens the platform's classification dialog for it (see [Module System → Exposed Services](../frontend/LLD/MODULE_SYSTEM.md#exposed-services)).
+**Linking to the editor.** A module page that lists holdings can open the editor on a holder's holdings, or on the model-wide **Data holdings** view, through `editorLinks.linkValues`, and can open one data item's Data dialog through `editorLinks.dataItem`; check each member before calling it (see [Module System → Editor links](../frontend/LLD/MODULE_SYSTEM.md#editor-links)). If a data item has no class yet, `classifyDataItem` opens the platform's classification dialog for it (see [Module System → Exposed Services](../frontend/LLD/MODULE_SYSTEM.md#exposed-services)).
 
 **Checking it.** A rejected answer is logged as for class fields, `Attribute contributions rejected`, with the reason, and one problem in a link contribution rejects the whole answer. Once accepted, the `linkFieldContributions` query serves your contribution.
 

@@ -2,44 +2,6 @@
   "schema": {
     "type": "object",
     "properties": {
-      "weak_tls_versions_enabled": {
-        "type": "boolean",
-        "title": "Weak / Legacy TLS Versions Enabled",
-        "description": "Interpreted from the LB's client-facing listener TLS policy (nginx ssl_protocols / AWS ALB SslPolicy): TRUE when the listener still negotiates any of SSLv3 / TLS 1.0 / TLS 1.1. A secure listener offers only TLSv1.2/TLSv1.3 (nginx default since 1.23.4; ALB ELBSecurityPolicy-TLS13-1-2-* policies), so this is FALSE on a hardened config. Legacy ELBSecurityPolicy-2016-08 / -TLS-1-0-2015-04 still permit TLS 1.0/1.1 and make this TRUE. Modelled as an interpreted boolean rather than a raw protocol-string match to stay polarity-safe.",
-        "default": false
-      },
-      "min_tls_version": {
-        "type": "string",
-        "enum": [
-          "tls1_2_or_higher",
-          "tls1_0_or_tls1_1_or_sslv3_accepted"
-        ],
-        "title": "Minimum TLS Version",
-        "description": "The lowest TLS protocol version the LB's client-facing listener will negotiate (nginx ssl_protocols floor / AWS ALB SslPolicy floor). Shared-workspace vocabulary so a dataFlow's min_tls_version and this gateway field use one name and one value-set. Secure floor is TLSv1.2 or higher; a floor that accepts TLS 1.0/1.1/SSLv3 fires this exposure (POODLE/BEAST/FREAK/LOGJAM downgrade surface)."
-      },
-      "weak_ciphers_allowed": {
-        "type": "boolean",
-        "title": "Weak Cipher Suites Allowed",
-        "description": "Interpreted from the LB's negotiable cipher suites (nginx ssl_ciphers / the cipher set of the AWS ALB SslPolicy): TRUE when any non-forward-secret or broken cipher is offered — RC4, 3DES/DES, CBC-mode, EXPORT, static-RSA (no PFS), aNULL/eNULL/NULL, MD5. The complement of the strong-cipher posture: a hardened listener offers only ECDHE + AES-GCM / CHACHA20 (Mozilla Intermediate/Modern), so this is FALSE. Modelled as an interpreted boolean rather than a regex over the raw cipher string because the exclusion form mentions the weak tokens as substrings and would false-fire on a secure value.",
-        "default": false
-      },
-      "hsts_enforced": {
-        "type": "boolean",
-        "title": "HSTS Enforced",
-        "description": "Interpreted from the LB's HTTP Strict-Transport-Security response policy (nginx add_header Strict-Transport-Security ... always / equivalent at the ALB edge): TRUE when a long-lived HSTS header (max-age >= 31536000, includeSubDomains, sent on all responses) is enforced on the client-facing edge. FALSE when the header is absent or has a short/zero max-age, which enables SSL-strip / HTTPS-downgrade on the edge the LB terminates — that is when this exposure fires (is_false). The all-secure baseline sets it TRUE, so the hardened config stays silent."
-      },
-      "back_end_traffic_reencrypted_after_tls_termination": {
-        "type": "boolean",
-        "title": "Backend Traffic Re-encrypted After TLS Termination",
-        "description": "Whether, after terminating client TLS, the load balancer re-encrypts the proxied hop to the origin/backend (nginx proxy_pass https:// with TLS to upstream; ALB HTTPS target group) rather than forwarding plaintext (proxy_pass http://). Secure = true. When false the post-termination internal leg travels in cleartext and is sniffable / MITM-able, exposing credentials and PII. Shared workspace attribute reused across the data-flow and gateway components for the same internal-hop encryption concept.",
-        "default": false
-      },
-      "server_certificate_validated": {
-        "type": "boolean",
-        "title": "Backend Server Certificate Validated",
-        "description": "Whether the load balancer validates the backend/origin server's TLS certificate when re-encrypting the post-termination hop (nginx proxy_ssl_verify on with proxy_ssl_trusted_certificate; ALB target TLS verification). nginx proxy_ssl_verify defaults to off. Secure = true. When false the LB will accept any certificate from the upstream, so even an encrypted backend leg is MITM-able by an adversary that intercepts the internal connection. Shared workspace attribute reused across components for the same certificate-validation concept.",
-        "default": false
-      },
       "request_framing_normalized_front_back": {
         "type": "boolean",
         "title": "Request Framing Normalized Front-to-Back",
@@ -161,12 +123,6 @@
       }
     },
     "required": [
-      "weak_tls_versions_enabled",
-      "min_tls_version",
-      "weak_ciphers_allowed",
-      "hsts_enforced",
-      "back_end_traffic_reencrypted_after_tls_termination",
-      "server_certificate_validated",
       "request_framing_normalized_front_back",
       "desync_mitigation_strict",
       "drop_invalid_header_fields",
@@ -215,51 +171,6 @@
               {
                 "type": "Control",
                 "scope": "#/properties/xff_client_ip_correctly_handled"
-              }
-            ]
-          }
-        ]
-      },
-      {
-        "type": "Category",
-        "label": "Encryption & Data Protection",
-        "elements": [
-          {
-            "type": "HorizontalLayout",
-            "elements": [
-              {
-                "type": "Control",
-                "scope": "#/properties/back_end_traffic_reencrypted_after_tls_termination"
-              },
-              {
-                "type": "Control",
-                "scope": "#/properties/min_tls_version"
-              }
-            ]
-          },
-          {
-            "type": "HorizontalLayout",
-            "elements": [
-              {
-                "type": "Control",
-                "scope": "#/properties/server_certificate_validated"
-              },
-              {
-                "type": "Control",
-                "scope": "#/properties/weak_ciphers_allowed"
-              }
-            ]
-          },
-          {
-            "type": "HorizontalLayout",
-            "elements": [
-              {
-                "type": "Control",
-                "scope": "#/properties/weak_tls_versions_enabled"
-              },
-              {
-                "type": "Control",
-                "scope": "#/properties/hsts_enforced"
               }
             ]
           }
