@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-22
+
 **Before you upgrade: this release deletes findings, with the decisions people recorded on them.** The
 `dethernety-general` classes now ask about encryption in another place (see *Changed*). Most of their findings about
 encryption, on components, boundaries, data items and data flows, are deleted the first time the new version starts.
@@ -42,9 +44,9 @@ curl --proto '=https' --tlsv1.2 -fsSL https://github.com/dether-net/dethernety-o
 
 A deployment that skips releases reads the notes at the head of each skipped release in this changelog, so 0.20.0 to
 0.22.0 also reads 0.21.0's. The deployment's compose files and settings do not change in this release. The upgrade moves
-`dethernety-general` to 2.0.0 and `dethernety-hidden-edges` to 0.3.0; it adds no module. After it, the new questions are
-open on existing models: *Changed*, "`dethernety-general`: encryption is asked where it happens", lists what to answer,
-in order.
+`dethernety-general` to 2.0.0, `dethernety-hidden-edges` to 0.3.0 and `dethernety-threat-report` to 2.7.0; it adds no
+module. After it, the new questions are open on existing models: *Changed*, "`dethernety-general`: encryption is asked
+where it happens", lists what to answer, in order.
 
 **Module authors:** `@dethernety/dt-module` is 0.22.0. A module whose manifest declares `compatibility.dtModule` must
 move it to `^0.22.0` to be packaged against it: a caret on a 0.x version pins the minor, so `scripts/package-module.js`
@@ -89,6 +91,13 @@ findings is affected. A platform that loads the new version into an empty knowle
 - The generated mutations that create or delete a `Module` are gone, and the fields an install records are read-only.
 - The generated mutation `deleteModels` is gone, and so is the nested `delete` on every relationship that leads to a
   `Model`. Both left the model's data behind. Call `deleteModel(modelId)`, which removes everything the model owns.
+
+**Dethereal users:** `@dether.net/dethereal` 0.12.0 ships with this release, the first version published since 0.11.0,
+and includes everything since then. It brings the platform's risk register into the analysis and triage, and needs
+platform 0.22.0: on an older platform its register read fails, and it reports risks as not checked, never as none.
+A finding raised as a risk records it under a new `risk` key in the project's findings file; Dethereal 0.11.x and
+earlier cannot read such a file and list it as unparsable, so update every copy of Dethereal that works on the same
+project. Dethereal now has 49 tools, 48 of them listed by default, and 20 ask before they run. See *Added* and *Fixed*.
 
 ### Added
 
@@ -173,7 +182,8 @@ findings is affected. A platform that loads the new version into an empty knowle
   impact a person judges, a treatment, an owner, dates and notes. The platform computes no risk score. **Add risk** is
   in an element's settings window, in the actions of an exposure, in the **Data** dialog of a saved data item and in
   the **Model** dialog. Started from an element, a data item or an exposure, it links that as evidence, on a new risk
-  or on one already recorded. Each risk gets a reference id, such as `DT-CS-250314-3`, which can be edited. A change
+  or on one already recorded. Each risk gets a reference id, such as `DT-CS-250314-3`, which can be edited. The
+  platform never gives an id twice in a model, even after the risk that had it is deleted or given another id. A change
   made to a risk that someone else changed meanwhile is not saved over theirs: the dialog offers **Reload**. See the
   user guide, *Managing Risks*.
 - **The Risks page,** before **Issues** in the navigation, lists the risks of every model. It filters by model, status,
@@ -197,6 +207,23 @@ findings is affected. A platform that loads the new version into an empty knowle
 - **dt-core: `DtRiskRegister` and `DtReportDetails`.** The first is the risk register's client, with its contract as
   the subpath `./risk-register`. The second reads, suggests and saves a report's details. `DtRequestError` now carries
   the server's error code as `code`.
+- **Dethereal: open risks in the analysis.** The analysis overview, the dossier and the findings list name the open
+  risks on the model's elements, with each risk's reference, status, treatment, owner and revision, and count the
+  evidence that is no longer live (dispositioned or gone). A finding raised as a risk shows it in the findings list,
+  with how much of the finding's evidence the risk does not carry. A register that cannot be read whole says
+  `Risks: not checked`, never "none".
+- **Dethereal: triage holds what a risk rests on.** A mute or supersede of an exposure that is evidence of an open risk
+  is held: **accept-all** skips it, and the person decides it by its number. When the register cannot be read whole,
+  every mute and supersede is held. Applying the decisions and publishing them to the Triage workspace both read the
+  register again, and stop when an exposure became evidence since the review opened. An open risk on an exposure's
+  element is shown, not held.
+- **Dethereal: `raise_risk` and `manage_risks`,** each behind the person's yes, with the lines shown before it and a
+  plan bound to them. `raise_risk` raises a kept finding as a new risk, in the person's words (because, may occur,
+  resulting in), with a note of where the statement came from and the finding's live evidence linked. It can also link
+  the evidence a recorded risk is missing, or record an existing open risk on the finding's elements, showing which of
+  the finding's evidence that risk carries and which it does not. The agent never proposes likelihood, impact, owner,
+  review date or treatment. `manage_risks` closes, reopens or changes the treatment of a risk, bound to its revision and
+  evidence, and records each answer in `.dethereal/risk-log.json`, which is kept out of git.
 
 ### Changed
 
@@ -298,14 +325,21 @@ findings is affected. A platform that loads the new version into an empty knowle
   hidden-edge review again.
 - **Hidden edges leave out a remedy that only adds to another.** When one remedy asks for everything another asks for on
   the same element, and more, with no greater effect, only the shorter one is listed and counted in `remedies_total`.
+- **`dethernety-threat-report` 2.7.0 names the data a finding is about.** For a finding about stored data, the Residual
+  Risk table, the Component Profile, the Posture Summary and the HTML export name its data items under the finding's
+  name, the exposure detail lists them all, and the JSON export carries them. Such a finding offers no **Customize**. A
+  report on a model with such a finding reads stale once after the upgrade; **Recreate** shows the items.
 - **A holding's guide follows the question you are on.** Where the guide sits beside a holding's questions, the entry
   for the question that has focus scrolls into view.
 - **The generated API no longer deletes models.** `deleteModels` and the nested `delete` on relationships to a `Model`
   are gone, because they skipped the steps of `deleteModel` and left the model's data behind. `deleteModel` also
   deletes the model's risks, and the admin `sweepOrphans` counts and removes risks that no model holds.
-- **Buttons, tabs and sliders are readable on the dark theme.** Those with no colour of their own were dark slate on a
-  dark surface. They are now teal, in module pages too, and a filled teal button has dark text. A button in a toolbar
-  or a message keeps the colour of the text around it.
+- **Buttons, tabs, sliders and alerts are readable on the dark theme.** Buttons, tabs and sliders with no colour of
+  their own were dark slate on a dark surface. They are now teal, in module pages too, and a filled teal button has dark
+  text. A button in a toolbar or a message keeps the colour of the text around it. A filled red or orange button, chip
+  or alert now has dark text too. The chosen option of a switch, such as **Show** on an element's **Data** tab or
+  **Group by** in *Data holdings*, is a lighter teal. When a dialog asks you to confirm with a named button, such as
+  **Discard** or **Merge & close**, that button is filled.
 
 ### Fixed
 
@@ -325,6 +359,9 @@ findings is affected. A platform that loads the new version into an empty knowle
 - **Dethereal: triage no longer leaves a copy behind when it supersedes a finding about stored data.** The platform
   does not let a copy supersede such a finding, and refused it only after the copy existed. Triage now refuses that
   supersede when the review opens, and checks again just before it creates a copy.
+- **Dethereal: a dossier hop or technique row is cited by the number it prints.** The rows printed from 1 but were cited
+  from 0, so citing a row by its printed number named the next one. Routes, targets, reach and choke points are cited
+  as before.
 - **A module file that fails to load at start no longer loses its module.** The start-up install used to treat a
   module whose file failed to load as removed, and deleted its node, its classes and with them the stored answers
   of every element bound to those classes. It now deletes no module node at
@@ -6161,6 +6198,7 @@ greenfield ID rebinding, and append-only audit log (#104).
 - GraphQL API with real-time subscriptions
 - OIDC/JWT authentication support
 
+[0.22.0]: https://github.com/dether-net/dethernety-oss/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/dether-net/dethernety-oss/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/dether-net/dethernety-oss/compare/v0.19.2...v0.20.0
 [0.19.2]: https://github.com/dether-net/dethernety-oss/compare/v0.19.1...v0.19.2
