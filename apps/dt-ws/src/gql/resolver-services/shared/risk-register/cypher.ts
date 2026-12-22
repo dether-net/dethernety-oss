@@ -5,17 +5,25 @@
 
 import { RISK_ANCHOR_LABELS, writeLockClause } from '@dethernety/dt-module';
 
-/** Locks the model, then reads its name and its risks' refIds: the read the refId mint depends on. */
+/**
+ * Locks the model, then reads its name, its risks' refIds and its refId high-water marks: the read the refId mint
+ * depends on. The lock is held until the create commits, so the marks it writes back cannot be lost to another mint.
+ */
 export const MINT_REFID_READ = `
 MATCH (m:Model {id: $modelId})
 ${writeLockClause('m')}
 WITH m
 OPTIONAL MATCH (m)-[:HAS_RISK]->(r:AnalyzedRisk) WHERE r.refId IS NOT NULL
-RETURN m.name AS modelName, collect({refId: r.refId, createdAt: r.createdAt}) AS rows`;
+WITH m, collect({refId: r.refId, createdAt: r.createdAt}) AS rows
+RETURN m.name AS modelName, m.riskRefIdMarks AS marks, rows`;
 
-/** Creates the risk on its model. No row when there is no such model. */
+/**
+ * Creates the risk on its model and stores the model's refId high-water marks with it, so a refId once minted is not
+ * minted again. No row when there is no such model.
+ */
 export const CREATE_RISK = `
 MATCH (m:Model {id: $modelId})
+SET m.riskRefIdMarks = $marks
 CREATE (m)-[:HAS_RISK]->(r:AnalyzedRisk)
 SET r += $fields,
     r.riskId = $riskId, r.refId = $refId, r.status = 'open', r.rev = 0,

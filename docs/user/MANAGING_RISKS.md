@@ -68,7 +68,7 @@ In the element settings window, the data item dialog and the model dialog, the b
 3. Open **Details** if you want to record more: **Owner**, **Review by**, **Treatment** (**Undecided** until you choose), **Treatment plan**, **Treatment due** and **Notes**.
 4. Click **Save**.
 
-You see *Risk {reference id} recorded.* with a **View in Risks** button, which opens the Risks page on the new risk. The platform gives every risk a **reference id**, such as `DT-CS-250314-3`: a prefix from the model, the day it was created and a number. The id is unique within the model.
+You see *Risk {reference id} recorded.* with a **View in Risks** button, which opens the Risks page on the new risk. The platform gives every risk a **reference id**, such as `DT-CS-250314-3`: a prefix from the model, the day it was created and a number. The id is unique within the model, and the platform never gives an id it made to another risk, even after the risk is deleted.
 
 **When Save stays off,** the line beside it says why: *Save needs: …* lists the fields still empty, and *Fix: …* lists the fields to correct (too long, a control character, or not a date).
 

@@ -86,6 +86,25 @@ describe('N writers at once', () => {
     expect(new Set(refIds).size).toBe(N);
   });
 
+  it(`create after deletes: ${N} creates never mint a refId of a deleted risk or one edited away`, async () => {
+    const ids: string[] = [];
+    for (let i = 0; i < 3; i++) ids.push(await h.createRisk());
+    const retired = [(await riskRow(ids[2])).refId as string, (await riskRow(ids[1])).refId as string];
+    const stem = retired[0].replace(/\d+$/, ''); // `<prefix>-<day>-`
+    // The day's newest risk is deleted, and the one before it gets a hand-edited handle.
+    expect(await h.mutate('riskRegisterDelete', { riskId: ids[2], expectedRev: 0 })).toBe(true);
+    expect(await h.mutate('riskRegisterUpdate', { riskId: ids[1], expectedRev: 0, input: { refId: 'GRC-1' } })).toBe(true);
+    const results = await race(Array.from({ length: N }, () => () => h.createRisk()));
+    expect(results.filter((r) => r.error)).toEqual([]);
+    const refIds = (await h.readRegister()).map((r) => r.refId as string);
+    expect(refIds).toHaveLength(N + 2);
+    expect(new Set(refIds).size).toBe(N + 2);
+    for (const gone of retired) expect(refIds).not.toContain(gone);
+    const [stored] = await run(driver, `MATCH (m:Model {id: 'm1'}) RETURN m.riskRefIdMarks AS marks`);
+    // Every racing mint wrote its mark behind the model lock: none was lost, so the mark is the last of them.
+    expect(stored.marks).toEqual([`${stem}${3 + N}`]);
+  });
+
   it(`update: ${N} edits from one rev, exactly one lands and none is lost`, async () => {
     const id = await h.createRisk();
     const results = await race(
@@ -265,7 +284,8 @@ describe('a risk create and a delete of its model', () => {
     const held = holdTransaction();
     await held.tx.run(MINT_REFID_READ, { modelId: 'm1' });
     const fields = { ...RISK, treatment: 'undecided' };
-    await held.tx.run(CREATE_RISK, { modelId: 'm1', riskId: 'held-risk', refId: 'CS-1', fields, actor: 'a', iso: '2026-12-18T00:00:00.000Z' });
+    const refId = 'CS-261218-1';
+    await held.tx.run(CREATE_RISK, { modelId: 'm1', riskId: 'held-risk', refId, marks: [refId], fields, actor: 'a', iso: '2026-12-18T00:00:00.000Z' });
     const { pending } = await startedBehind(models().deleteModel('m1', {} as any));
     await held.tx.commit();
     await expect(pending).resolves.toEqual(expect.objectContaining({ nodesDeleted: expect.any(Number) }));
