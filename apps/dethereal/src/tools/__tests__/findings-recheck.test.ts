@@ -25,6 +25,8 @@ const MODEL = MODEL_ID
 const CONTEXT = { debug: false }
 const realHome = process.env.HOME
 const NEW_FP = `rg1:${'cd'.repeat(32)}`
+/** A finding's open risks when the register reads empty, as these tests' register does. */
+const NO_RISKS = { risk_ids: [], more: 0 }
 
 /** The platform side as a test sets it; what a held result rests on is read as the server reads it. */
 class FakeSources implements FindingSources {
@@ -102,7 +104,7 @@ beforeEach(() => {
   initProjectRoot({ cwd: repo, env: {} })
   sources = new FakeSources()
   for (const id of ['ext', 'gw', 'app', 'db', 'f1', 'f2', 'f3', 'he1', 'dmz', 'internal']) sources.facts.set(id, facts())
-  tool = new FindingsTool({ sources: () => sources, baseDir: repo, now: () => new Date('2026-12-13T10:00:00Z'), run: { sleep: async () => {} } })
+  tool = new FindingsTool({ sources: () => sources, register: () => async () => [], baseDir: repo, now: () => new Date('2026-12-13T10:00:00Z'), run: { sleep: async () => {} } })
   graph({})
   clearResults()
 })
@@ -227,7 +229,7 @@ describe('findings recheck: whole-graph findings', () => {
     expect(r.data.lines.join('\n')).toContain("A recheck never changes a finding's status: only the person does.")
     // The list now reads it unchanged against the new state.
     sources.fp = { rg1: NEW_FP, contract: 1, module_version: '0.1.0' }
-    expect((await run({ action: 'list' })).data.findings).toEqual([{ id: 'F-001', status: 'open', freshness: 'unchanged' }])
+    expect((await run({ action: 'list' })).data.findings).toEqual([{ id: 'F-001', status: 'open', freshness: 'unchanged', open_risks: NO_RISKS, risk: null }])
   })
 
   it('says nothing about re-baselining when the baseline is already current, and writes nothing', async () => {
@@ -471,13 +473,13 @@ describe('findings recorded on another machine', () => {
 
   it('same key: compared as before', async () => {
     await add({ category: 'control-gap', element_ids: ['gw'] })
-    expect((await listed()).findings).toEqual([{ id: 'F-001', status: 'open', freshness: 'unchanged' }])
+    expect((await listed()).findings).toEqual([{ id: 'F-001', status: 'open', freshness: 'unchanged', open_risks: NO_RISKS, risk: null }])
   })
 
   it("no key id: compared as before", async () => {
     await add({ category: 'control-gap', element_ids: ['gw'] })
     setKeyId('F-001', undefined)
-    expect((await listed()).findings).toEqual([{ id: 'F-001', status: 'open', freshness: 'unchanged' }])
+    expect((await listed()).findings).toEqual([{ id: 'F-001', status: 'open', freshness: 'unchanged', open_risks: NO_RISKS, risk: null }])
     expect((await recheck({ finding_id: 'F-001' })).data.results).toEqual([{ finding_id: 'F-001', outcome: 'still_holds' }])
   })
 
@@ -486,7 +488,7 @@ describe('findings recorded on another machine', () => {
     setKeyId('F-001', OTHER)
     sources.facts.set('gw', facts(['ctl-9']))
     const data = await listed()
-    expect(data.findings).toEqual([{ id: 'F-001', status: 'open', freshness: 'other_machine' }])
+    expect(data.findings).toEqual([{ id: 'F-001', status: 'open', freshness: 'other_machine', open_risks: NO_RISKS, risk: null }])
     expect(data.to_recheck).toEqual(['F-001'])
     expect(flat(data.lines)).toContain("can't tell (recorded on another machine); recheck F-001 to adopt this machine's key")
   })
@@ -516,7 +518,7 @@ describe('findings recorded on another machine', () => {
     )
     expect(entry('F-001').key_id).toBe(mine)
     expect(entry('F-001').status).toBe('open')
-    expect((await listed()).findings).toEqual([{ id: 'F-001', status: 'open', freshness: 'unchanged' }])
+    expect((await listed()).findings).toEqual([{ id: 'F-001', status: 'open', freshness: 'unchanged', open_risks: NO_RISKS, risk: null }])
   })
 
   it('another key, a local finding whose element is gone: not found now, nothing written', async () => {
@@ -533,13 +535,13 @@ describe('findings recorded on another machine', () => {
     const mine = entry('F-001').key_id
     setKeyId('F-001', OTHER)
     const data = await listed()
-    expect(data.findings).toEqual([{ id: 'F-001', status: 'open', freshness: 'other_machine' }])
+    expect(data.findings).toEqual([{ id: 'F-001', status: 'open', freshness: 'other_machine', open_risks: NO_RISKS, risk: null }])
     expect(flat(data.lines)).toContain("can't tell (recorded on another machine); recheck to re-baseline")
     graph({ routes: [answered(routesAnswer(), FINGERPRINT)] })
     const r = await recheck({ which: 'all' })
     expect(r.data.results).toEqual([{ finding_id: 'F-001', outcome: 'still_holds', rebaselined: true }])
     expect(entry('F-001').key_id).toBe(mine)
-    expect((await listed()).findings).toEqual([{ id: 'F-001', status: 'open', freshness: 'unchanged' }])
+    expect((await listed()).findings).toEqual([{ id: 'F-001', status: 'open', freshness: 'unchanged', open_risks: NO_RISKS, risk: null }])
   })
 
   it('refuses a key id that is not 16 hex characters as a file problem', async () => {

@@ -4,7 +4,8 @@
  * and finding it would refuse is left out here, each with its reason, and never sent.
  */
 import type { ExposureState } from '../triage/exposures.js'
-import { PICKABLE_KINDS, type Review, type ReviewGroup } from '../triage/review.js'
+import { GROUP_TEXT_MAX, groupText, PICKABLE_KINDS, REVIEW_LIMITS, type Review, type ReviewGroup } from '../triage/review.js'
+import { publishMarker, stalePerRow } from '../triage/risk-holds.js'
 import { shown } from '../triage/text.js'
 
 /** The platform's disposition kinds: a finding whose kind is none of these cannot carry its base. */
@@ -119,6 +120,16 @@ export function buildPublish({ review, drifted, late }: BuildInput): Built {
       findings.push({ exposureId: id, baseKind: kind, baseAt: at })
     }
     if (!findings.length) continue
+    // A review holds its groups per row at open; a stale review, decided here group by group, goes per row in the
+    // workspace for each group that is evidence of an open risk, or for all when the register was not read whole.
+    const perRow = g.per_row_only === true || (review.mode === 'stale' && stalePerRow(review.risks, g.group))
+    // Such a group says why where the person deciding it reads what to weigh.
+    const marker = publishMarker(review.risks, g.group, perRow)
+    const ambiguity = marker === null ? g.ambiguity : g.ambiguity === undefined ? marker : `${marker}; ${g.ambiguity}`
+    if (marker !== null && (ambiguity!.length > REVIEW_LIMITS.textChars || groupText(g) + ambiguity!.length - (g.ambiguity?.length ?? 0) > GROUP_TEXT_MAX)) {
+      left.push({ group: g.group, why: "with the marker of its open risks its text is over what the workspace holds: decide it here, or shorten what it must weigh" })
+      continue
+    }
     const proposal = proposalOf(g)
     // a group with no proposal is a person's; a late dispose is too; an edited copy never is (the workspace refuses it)
     const needsHuman = !proposal || (proposal.op !== 'supersede' && (g.needs_human === true || late))
@@ -126,12 +137,26 @@ export function buildPublish({ review, drifted, late }: BuildInput): Built {
       groupId: String(g.group),
       ...(proposal ? { proposal } : {}),
       needsHuman,
-      perRowOnly: g.per_row_only === true,
-      ...(g.ambiguity !== undefined ? { ambiguity: g.ambiguity } : {}),
+      perRowOnly: perRow,
+      ...(ambiguity !== undefined ? { ambiguity } : {}),
       findings,
     })
   }
   return { groups, left }
+}
+
+/**
+ * The findings a publish would have the workspace mute or supersede: a dispose of any kind but AFFIRMED, a reaffirm of
+ * a decision that is not AFFIRMED, and a supersede.
+ */
+export function mutedOrSuperseded(built: Built): string[] {
+  return built.groups.flatMap((g) => {
+    const op = g.proposal?.op
+    if (op === 'supersede') return g.findings.map((f) => f.exposureId)
+    if (op === 'dispose') return g.proposal!.kind === 'AFFIRMED' ? [] : g.findings.map((f) => f.exposureId)
+    if (op === 'reaffirm') return g.findings.filter((f) => f.baseKind !== 'AFFIRMED').map((f) => f.exposureId)
+    return []
+  })
 }
 
 /** Fill in each finding's fingerprint; a finding the module answers gone, or none for, is left out. */

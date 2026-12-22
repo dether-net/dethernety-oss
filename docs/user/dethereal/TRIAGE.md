@@ -151,7 +151,7 @@ Your command? One command per reply: accept, skip, show, edit, accept-all or don
 | `show <n>` | Shows one group in full: its decision so far, the dossier's facts, the evidence and citations and, with the knowledge graph, the corpus citations. |
 | `edit <n> rationale: <text>` | Replaces the group's reason with your own. |
 | `edit <n> kind: <KIND> [rationale: <text>]` | Changes the group's kind, and its reason when you give one. |
-| `accept-all` | Accepts every undecided group except the needs-human and per-row-only ones, and closes the review. |
+| `accept-all` | Accepts every undecided group except the needs-human and per-row-only ones, and closes the review. A group held for an open risk is per-row-only (see [Exposures That Are Evidence of an Open Risk](#exposures-that-are-evidence-of-an-open-risk)). |
 | `done` | Closes the review; every undecided group is skipped. |
 
 The rules:
@@ -172,6 +172,62 @@ A short review might go:
 > skip 5
 > done
 ```
+
+### Exposures That Are Evidence of an Open Risk
+
+In triage, a **finding** is a platform exposure, not a finding you keep in `/dethereal:analyze` (see [Risk, Issue or Finding?](ANALYSIS.md#risk-issue-or-finding)).
+
+When the review opens, triage reads the platform's **risk register** once (see [Managing Risks](../MANAGING_RISKS.md)). An exposure is **evidence of an open risk** when an open risk in the model's register carries that exposure as evidence. Muting such an exposure would hide the grounds of a risk someone recorded, so triage puts those groups to you one by one.
+
+After the workspace line, triage shows the risk lines as Dethereal returned them. For example:
+
+```
+Held per row, evidence of an open risk: 2 ("DT-PA-251219-1"), 5 ("DT-PA-251219-2", "DT-PA-251219-3"). Decide each by number (accept, edit or skip) before accept-all or done: accept-all skips these and closes the review.
+Also evidence of an open risk: 1 ("DT-PA-251219-1").
+Open risk on its element (not held): 4 ("DT-PA-251219-5").
+```
+
+- **Held per row.** In a review, a group whose proposal mutes an exposure (a dispose of any kind but `AFFIRMED`) or supersedes it is held when one of its exposures is evidence of an open risk. Decide it by number: `accept <n>`, an `edit`, or `skip <n>`.
+- **Shown, not held.** A group that proposes to affirm, and a needs-human group (which is never accepted as proposed), are named on the `Evidence of an open risk` line, or `Also evidence …` when some groups are held.
+- **A risk on the element only is shown, never held.** When an open risk carries an exposure's element, but not the exposure itself, the group is named on the `Open risk on its element (not held)` line. The hold is for evidence only: muting that exposure does not touch the risk's evidence, so `accept-all` can still take the group. Read the line before you do.
+- **`show <n>`** shows the group's open risks with it.
+- **The register's text is its owners'.** Each risk is named by its reference id, in double quotes, as data.
+
+**Decide held groups before `accept-all`.** `accept-all` skips every held group and closes the review: a skipped group stays undecided, nothing is written for it, and it comes back in the next triage run. Triage then says:
+
+```
+Skipped, held per row: 2, 5. Not decided; they come back in the next triage run.
+```
+
+`done` skips them too.
+
+**When the risks could not be checked, every mute is held.** When the register cannot be read, or not all of it (more open risks than one read takes, or evidence that could not be read), triage cannot tell which exposures are evidence of an open risk. It fails closed: every group that mutes or supersedes is held, and the first risk line says why:
+
+```
+Risks could not be checked (NETWORK: the platform could not be reached): every mute and supersede is held for a decision by number.
+```
+
+When part of the register was read, the line begins `Risks could not all be read (<n> more open risks were not read)` or `Risks could not all be read (<n> evidence ids of open risks could not be read)`.
+
+**A stale sweep and a revisit hold nothing.** Every decision there is already yours, row by row. Triage shows the same `Evidence of an open risk` and `Open risk on its element (not held)` lines, so you see which rows are evidence of an open risk. When the register was not read whole, the first line says why instead of holding anything:
+
+- `Risks: not checked (<reason>)` — the register could not be read;
+- `Risks: <n> more open risks were not read; the lists may be short` — more open risks than one read takes;
+- `Risks: <n> evidence ids of open risks could not be read; the lists may be short` — some evidence could not be read.
+
+**Closing the risk lifts the hold.** The hold follows the register: once the risk is closed, on the platform's Risks page or with `/dethereal:analyze` (see [Closing, Reopening and Changing the Treatment](ANALYSIS.md#closing-reopening-and-changing-the-treatment)), its exposures are not held in the next run.
+
+### RISK_ACCEPTED Is a Mute, Not a Treatment
+
+`RISK_ACCEPTED` is a **disposition**: it mutes the exposure. It does not accept a risk in the register. A risk's **Accept** treatment is set on the risk itself, on the platform's Risks page or through `/dethereal:analyze`.
+
+When you edit a group that is evidence of an open risk to `RISK_ACCEPTED`, triage says so after the decision:
+
+```
+RISK_ACCEPTED mutes this exposure; it does not set the treatment of "DT-PA-251219-1".
+```
+
+When the risks could not all be checked, the same edit on any group says `Risks could not all be checked: RISK_ACCEPTED mutes this exposure; it does not set any risk's treatment.`
 
 ---
 
@@ -222,6 +278,8 @@ Your reply goes to the server as you typed it:
 - Anything else writes nothing, and the question is asked again.
 
 **A changed model means prepare again.** Before writing, Dethereal reads the model again. If any finding in the plan changed since prepare (`plan_stale`), or the plan is more than 30 minutes old (`plan_expired`), nothing is written: triage prepares again from the same review, shows you the new result, and asks the apply question again.
+
+**A risk opened since the review means a new run.** Before writing, Dethereal also reads the risk register again. When an exposure the plan mutes or supersedes has become evidence of an open risk since the review showed the risks (a risk was opened or reopened, or the exposure was linked to one), nothing is written (`plan_stale`, with how many exposures). The same review cannot show you that risk, so triage stops and offers to run again. It stops the same way when the register cannot be read whole at that moment, unless it could not be read whole when the review opened either. In that case the review already told you the risks could not be checked: in a review, every mute and supersede was held for a decision by number; in a stale sweep or a revisit, nothing was held, but every decision was already yours, row by row.
 
 ### Outcomes
 
@@ -298,7 +356,7 @@ The lines name:
 - `More than 30 minutes have passed since the review opened: every proposal goes flagged for a person, so the workspace shows no Accept and each is decided with Edit or Reject; no edited copy is sent. To avoid this, cancel and run triage again.`, when that applies (see [The Window After Open](#the-window-after-open));
 - every group: what it proposes (`proposes <kind>`, `proposes to reaffirm the decision`, `proposes to clear the decision`, `proposes an edited copy`, or `no proposal, for a person to decide`), `, flagged for a person` and `, one at a time` when they apply, and its findings;
 - each group's reason, an edited copy's values (old → new, and the technique ids added or removed), the analyst's confidence, the objection, what a person must weigh, and the citations;
-- `Not sent (<n> items):`, then one line per group or finding left out, and why: changed since the review (judge it again), a current decision the workspace cannot carry, a reaffirm of a decision no person picked, a clear with no decision to clear, an edited copy past the window after open, a superseded finding in a stale sweep, or a finding no longer in the model;
+- `Not sent (<n> items):`, then one line per group or finding left out, and why: changed since the review (judge it again), a current decision the workspace cannot carry, a reaffirm of a decision no person picked, a clear with no decision to clear, an edited copy past the window after open, a superseded finding in a stale sweep, a group whose text with the marker of its open risks is over what the workspace holds, or a finding no longer in the model;
 - where they go: the model's Triage analysis, or `Creates the model's Triage analysis on the platform (none exists yet).`
 
 Every text is in double quotes, with a `"` or `\` inside it escaped; a long name is cut to 160 characters. When nothing in the review can be sent, prepare refuses `nothing_to_publish`, and the review goes on here.
@@ -309,9 +367,9 @@ For each group, the workspace gets:
 
 - the proposal: a dispose's kind and its **reason as drafted** (the triage marker is not part of it; the workspace adds it when a person accepts), or a supersede's edits (the changed fields, and the techniques added and removed), or a reaffirm or clear with no kind or reason;
 - the analyst's **confidence**;
-- a second reviewer's **objection**, and the **ambiguity**, what a person must weigh;
+- a second reviewer's **objection**, and the **ambiguity**, what a person must weigh. For every group that is evidence of an open risk, held or not, the ambiguity begins `evidence of open risk "<ref>"`. When the register was not read whole, a group with no such risk that goes one finding at a time begins `risks could not be checked` instead;
 - the **citations**, as locators only: `platform:<field>`, `kg:<id>`, `attributes:<path>` and `source:<path>:<line>[-<line>]`;
-- whether a person must decide it, and whether it goes one finding at a time;
+- whether a person must decide it, and whether it goes one finding at a time. A group held for an open risk goes one finding at a time. In a stale sweep, so does a group that is evidence of an open risk, and, when the register was not read whole, every group;
 - each finding's id, its **base** (the disposition kind and time it was judged on) and its **fingerprint**, the platform's digest of the facts it was judged on.
 
 The publish also carries the **review id**, so the workspace can group the proposals as you saw them.
@@ -333,6 +391,8 @@ The middle sentence appears only when the publish replaces waiting proposals; wh
 - Anything else sends nothing, and the question is asked again.
 
 **A plan that no longer holds sends nothing** (`plan_stale`): a reply was given to the review here since prepare, the review was published since, the model's Triage analysis changed, a finding changed, or 30 minutes passed since the review opened with the fingerprints still to read (checked before any analysis is created). A plan more than 30 minutes old is `plan_expired`. Either way triage prepares again and asks again.
+
+**A risk opened since the review stops a publish too.** On `yes`, Dethereal reads the risk register again, as a commit does. When a finding the publish would have the workspace mute or supersede has become evidence of an open risk since the review showed the risks, nothing is sent (`plan_stale`), since it would reach the workspace without its hold. It stops the same way when the register cannot be read whole then, unless it could not be read whole when the review opened either. The same review cannot show you that risk: run triage again.
 
 ### Publish Outcomes
 
@@ -421,6 +481,8 @@ Every stale finding is its own group, in two sections, each `# | Exposure | Elem
 - **Stale dispositions**: every stale disposition whose kind is not `SUPERSEDED`.
 - **SUPERSEDED-stale**: originals whose customized copy was deleted, which the platform then marked stale. They take only `clear` or `skip`, and every row carries: *clearing un-mutes the original that your deleted copy replaced*.
 
+The risk lines then name the rows that are evidence of an open risk; a sweep holds nothing for a risk, since every row is yours to decide (see [Exposures That Are Evidence of an Open Risk](#exposures-that-are-evidence-of-an-open-risk)).
+
 The commands:
 
 ```
@@ -458,7 +520,7 @@ A revisit reopens exposures that are **already decided** — affirmed or dispose
 # | Exposure | Element | Current decision | Reason | Created by
 ```
 
-`Current decision` is the disposition kind, or `none`; `Created by` reads `USER` for an exposure a person created. A note follows for an exposure you created that is the live copy of a superseded one: disposing it leaves neither of them live.
+`Current decision` is the disposition kind, or `none`; `Created by` reads `USER` for an exposure a person created. A note follows for an exposure you created that is the live copy of a superseded one: disposing it leaves neither of them live. Then come the risk lines, naming the rows that are evidence of an open risk; a revisit holds nothing for a risk (see [Exposures That Are Evidence of an Open Risk](#exposures-that-are-evidence-of-an-open-risk)).
 
 **The commands:**
 
@@ -596,7 +658,7 @@ One of these in more detail:
 |------|---------------|------------|
 | `review_not_found` | An open review lives only in the server's memory: at most 20 are held, one unused for 2 hours expires, and a restart of the server forgets it. Nothing was written. | Open it again: run triage again. |
 | `plan_expired` | The plan is more than 30 minutes old. Nothing was written. | Triage prepares again and asks the apply question again. |
-| `plan_stale` | The model changed since prepare. Nothing was written. For a publish, also: a reply here since prepare, another publish of the review, a changed Triage analysis, or 30 minutes passed with the fingerprints still to read; nothing was sent. | Triage prepares again and asks the apply question (or the publish question) again. If the model directory now names another platform model, run triage again. |
+| `plan_stale` | The model changed since prepare. Nothing was written. For a commit or a publish, also: an exposure the plan mutes or supersedes became evidence of an open risk after the review opened, or the risk register could not be read whole. For a publish, also: a reply here since prepare, another publish of the review, a changed Triage analysis, or 30 minutes passed with the fingerprints still to read; nothing was sent. | Triage prepares again and asks the apply question (or the publish question) again. If the model directory now names another platform model, or the refusal is about risks, run triage again. |
 | `echo_too_large` | The plan is too large to show whole: over the size the lines may take or, for a publish, over 400 lines. Nothing was written or sent. | Open a review of fewer groups. For a publish, decide the review here, or open a smaller part. |
 | `record_full` | The review's record holds as many replies or answers as it can. During the review: it has recorded 70 replies, and from then on takes only `done` and, in a review, `accept-all`. At the apply question: it has recorded 20 refused answers, and from then on takes only `yes` and `cancel`; or it has recorded 40 answers in all, and takes none. Or the record is still over its size after its older published reviews were compacted: a published review is never dropped, so the record refuses. | During the review: close it with `done` (or `accept-all` in a review); your decisions so far still go to the apply question. Run triage again for the rest. After 20 refused answers: answer `yes` or `cancel`. After 40 answers: the run stops; run triage again. When the record is at its size: copy `.dethereal/triage-log.json` elsewhere to keep it, then move it aside and try again. |
 | `record_too_large` | The review's record has grown too large to write. Nothing was taken, not even `done`, and the run stops. An open review is let go at once; a closed review is kept for prepare. | Run triage again: a new review can be opened at once. |

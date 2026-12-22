@@ -38,7 +38,7 @@ describe('what the install summary discloses', () => {
   it('OpenCode: the agents allow only read-only Dethereal tools, never a shell command, and the rest ask', async () => {
     const fragment = JSON.parse(await read('bundles/opencode/mcp.fragment.json')) as { permission: Record<string, string> }
     expect(Object.entries(fragment.permission).filter(([, v]) => v === 'ask').map(([k]) => k.replace(/^dethereal_/, '')).sort()).toEqual(PROMPT)
-    expect(PROMPT).toHaveLength(18)
+    expect(PROMPT).toHaveLength(20)
     const shell: string[] = []
     const edits: string[] = []
     for (const f of (await fs.readdir(path.join(pkgRoot, 'bundles/opencode/agents'))).sort()) {

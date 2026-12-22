@@ -107,6 +107,12 @@ async function startHostilePlatform(): Promise<Platform> {
         const auth = String(req.headers.authorization ?? '')
         platform.bearers.push(auth)
         platform.graphqlRequests += 1
+        // The risk register reads empty, so triage holds nothing and accept-all takes the proposals into the plan.
+        if (/"operationName":"RiskRegister"/.test(body)) {
+          res.setHeader('Content-Type', 'application/json')
+          res.end(JSON.stringify({ data: { riskRegister: '[]' } }))
+          return
+        }
         // The triage model read is answered with data, the bearer in an exposure's name: it reaches the plan's lines.
         if (/"operationName":"TriageModelExposures"/.test(body)) {
           res.setHeader('Content-Type', 'application/json')

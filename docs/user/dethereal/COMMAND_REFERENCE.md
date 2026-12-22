@@ -522,7 +522,7 @@ Triage the platform's exposures for a synced model that the platform has analyse
 | `--element <id>` | Triage only that element's findings |
 | `--revisit <exposure ids>` | Reopen exposures already decided (affirmed or disposed), or created by a person, so you can change your own decision. The ids are separated by spaces or commas, each once, at most 200. It does not combine with `--stale` or `--element` |
 
-**Review commands**, one per reply: `accept <n> [<n> …]`, `skip <n> [<n> …]`, `show <n>`, `edit <n> rationale: <text>`, `edit <n> kind: <KIND> [rationale: <text>]`, `accept-all` and `done`. `COMPENSATING_CONTROL` and `RISK_ACCEPTED` need your rationale, and so does any edit that decides a needs-human group; a supersede is accepted or skipped only. With `--stale`: `reaffirm`, `clear`, `skip`, `show` and `done`.
+**Review commands**, one per reply: `accept <n> [<n> …]`, `skip <n> [<n> …]`, `show <n>`, `edit <n> rationale: <text>`, `edit <n> kind: <KIND> [rationale: <text>]`, `accept-all` and `done`. `COMPENSATING_CONTROL` and `RISK_ACCEPTED` need your rationale, and so does any edit that decides a needs-human group; a supersede is accepted or skipped only. A mute or supersede of an exposure that is evidence of an open risk is held for a decision by number, and `accept-all` skips it; when the risk register can't be read whole, every mute and supersede is held. A risk on the exposure's element only is shown, not held. The apply and the publish read the register again, and send nothing when an exposure they mute or supersede became evidence of an open risk since the review opened. `RISK_ACCEPTED` mutes an exposure; it never sets a risk's treatment. With `--stale`: `reaffirm`, `clear`, `skip`, `show` and `done`. See [Exposures That Are Evidence of an Open Risk](TRIAGE.md#exposures-that-are-evidence-of-an-open-risk).
 
 **The revisit** (`--revisit`) proposes nothing: no analyst runs, no evidence is read, and it is never published for a person to decide on the platform. It shows one numbered row per exposure, in the order given — the exposure, its element, its current decision and reason, and who created it — and takes your own commands, one per reply:
 
@@ -569,7 +569,7 @@ See [Reviewing Hidden Edges](HIDDEN_EDGES.md) for the full run.
 
 ### `/dethereal:analyze [model name | platform model id | model directory]`
 
-Analyse one platform model's architecture in conversation: you ask, and the analysis tools answer — which crown jewels can be reached from outside and how, what a breached component reaches, what can influence a jewel, the choke points, the facts along a route, where a jewel's data can go, where a technique applies. It is not a guided process: no steps, no checkpoints. It changes no model file, no platform element and no disposition.
+Analyse one platform model's architecture in conversation: you ask, and the analysis tools answer — which crown jewels can be reached from outside and how, what a breached component reaches, what can influence a jewel, the choke points, the facts along a route, where a jewel's data can go, where a technique applies. It is not a guided process: no steps, no checkpoints. It changes no model file, no platform element and no disposition. The one platform change it makes is to the model's risks, only when you ask, after your `yes`.
 
 ```
 > /dethereal:analyze
@@ -584,20 +584,33 @@ Analyse one platform model's architecture in conversation: you ask, and the anal
 | `platform model id` | That platform model, whoever drew it; it needs no local copy |
 | `model directory` | The platform model that local copy is linked to |
 
-It opens with an **overview** of the model — its size, crown jewels and entry points, exposures, hidden edges, your findings, what is missing, where the local copy stands, and questions to start with — then answers your questions one at a time. Every answer is shown as the tools returned it; the agent's reading of it follows. The structural questions need the platform's graph-tools module; without it, one element's exposures, one exposure's evidence, where a technique applies and the findings still work.
+It opens with an **overview** of the model — its size, crown jewels and entry points, exposures, hidden edges, your findings, the risks open on its elements, what is missing, where the local copy stands, and questions to start with — then answers your questions one at a time. Every answer is shown as the tools returned it; the agent's reading of it follows. The structural questions need the platform's graph-tools module; without it, one element's exposures, one exposure's evidence, where a technique applies and the findings still work.
 
 **Findings.** What you conclude you can keep as findings, in `threat-analysis/<model-slug>/findings.yaml` in your project, kept out of git by default. Adding one runs without an approval prompt: your `keep` in the conversation is the approval. So does a recheck, which asks a finding's questions again and says whether it still holds; it never changes a finding's status (see [Rechecking](ANALYSIS.md#rechecking)). Editing, withdrawing, writing a prepared output (a prioritised list, an action plan or a summary, a dated file that never overwrites) and changing the git rule each ask your harness's approval.
 
 **Dispositions.** The analysis writes none. An exposure's answer names the `/dethereal:triage` command for its case — `--element`, `--stale` or `--revisit` — for you to run.
 
+**Risks.** The overview, the dossier answers and the findings list name the open risks of the platform's risk register on the elements they show, each reference and event in double quotes, as data; the structural answers and a recheck do not read the register. `Risks: not checked (<reason>)` never means none. Only when you ask, the analysis raises a finding as a risk (a new one, or by recording an open risk already on its elements, or by linking evidence the risk it recorded lacks), or closes, reopens or changes the treatment of a risk. It proposes a risk's statement; the likelihood, impact rating, owner, review date, treatment, treatment plan and due date are only ever yours. Each change shows its plan, the model first, then asks one question of its own. A raise names the finding and the model; a link names the risk; a record names the risk and the finding; a close, reopen or treatment change names the operation and the risk:
+
+| Change | The question |
+|--------|--------------|
+| Raise a finding as a new risk | `Raise finding "<id>" as a new risk on model "<model>"? Type yes, or cancel. Your own words for a part: say which, and I prepare it again.` |
+| Link the evidence the finding's risk lacks | `Link <n> more <piece\|pieces> of evidence to "<ref>"? Type yes or cancel.` |
+| Record an open risk for the finding | `Record "<ref>" for finding "<id>", linking nothing? Type yes or cancel.` |
+| Close, reopen, or change the treatment | `<Close\|Reopen\|Change the treatment of> "<ref>"? Type yes or cancel.` |
+
+Approve the harness prompts for prepare and commit each on its own, never with an "always" choice. A close, reopen or treatment change is recorded on this machine in the model directory's `.dethereal/risk-log.json`, out of git. See [Risks](ANALYSIS.md#risks).
+
 The run ends with:
 
 ```
 [done] Analysis: <n> findings (<r> to recheck), <file>.
-[next] When you're ready: /dethereal:analyze (to pick up again), or the command an answer named
+[next] When you're ready: /dethereal:analyze (to pick up again, or ask to raise a finding as a risk), or the command an answer named
 ```
 
-**Requires** a sign-in and a model on the platform.
+The `or ask to raise a finding as a risk` part is left out when no finding was kept, or when the overview could not read the risk register.
+
+**Requires** a sign-in and a model on the platform. Raising or changing a risk also needs the model directory linked to that platform model.
 
 See [Analysing a Model's Architecture](ANALYSIS.md) for the full guide.
 

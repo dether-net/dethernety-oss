@@ -3,7 +3,10 @@
  * why, so one publish is never refused whole for one group.
  */
 import { describe, it, expect } from 'vitest'
-import { openReview, type ReviewGroup } from '../../triage/review.js'
+import { GROUP_TEXT_MAX, groupText, openReview, REVIEW_LIMITS, type ReviewGroup } from '../../triage/review.js'
+import { applyRiskHolds } from '../../triage/risk-holds.js'
+import { readRisks } from '../../analysis/risks.js'
+import { riskRow } from '../../analysis/__tests__/risk-fixtures.js'
 import { row, viewFor } from '../../triage/__tests__/fixtures.js'
 import { buildPublish, payloadOf, withFingerprints } from '../payload.js'
 
@@ -57,5 +60,37 @@ describe('the payload', () => {
     const built = withFingerprints(buildPublish({ review, drifted: new Set(['e3']), late: false }), new Map([['e1', { fingerprint: FP, fpVersion: 3 }]]))
     expect(built.groups.map((g) => g.findings.map((f) => f.exposureId))).toEqual([['e1']])
     expect(built.left.map((l) => [l.exposure_id, l.why])).toEqual([['e3', 'changed since the review: open a new review to judge it again'], ['e2', 'no longer in the model']])
+  })
+
+  it("a group that is evidence of open risks carries the marker before what it must weigh; one the marker would push over the workspace's text is left out", async () => {
+    const groups: ReviewGroup[] = [
+      { group: 1, exposure_ids: ['e1'], proposal: { op: 'dispose', kind: 'FALSE_POSITIVE', reason: 'r' } },
+      { group: 2, exposure_ids: ['e2'], proposal: { op: 'dispose', kind: 'FALSE_POSITIVE', reason: 'r' }, ambiguity: 'weigh this' },
+      { group: 3, exposure_ids: ['e3'], proposal: { op: 'dispose', kind: 'FALSE_POSITIVE', reason: 'r' } },
+    ]
+    const review = openReview('r4', '/m', 'review', groups, viewFor(groups))
+    review.risks = applyRiskHolds(review, await readRisks(async () => [riskRow({ refId: 'DT-S-1', anchors: [['e1'], ['e2'], ['e3']] })], 'm'))
+    // as the workspace counts it, the third group is one character short of full before the marker
+    review.groups.set(3, { ...review.groups.get(3)!, ambiguity: 'x'.repeat(GROUP_TEXT_MAX - groupText(review.groups.get(3)!) - 1) })
+    const built = buildPublish({ review, drifted: new Set(), late: false })
+    expect(built.groups.map((g) => [g.groupId, g.ambiguity, g.perRowOnly])).toEqual([
+      ['1', 'evidence of open risk "DT-S-1"', true],
+      ['2', 'evidence of open risk "DT-S-1"; weigh this', true],
+    ])
+    expect(built.left).toEqual([{ group: 3, why: 'with the marker of its open risks its text is over what the workspace holds: decide it here, or shorten what it must weigh' }])
+  })
+
+  it("leaves out a group whose ambiguity, one open takes, passes the workspace's 1800 characters with the marker", async () => {
+    const full = 'w'.repeat(REVIEW_LIMITS.textChars)
+    const groups: ReviewGroup[] = [
+      { group: 1, exposure_ids: ['e1'], proposal: { op: 'dispose', kind: 'FALSE_POSITIVE', reason: 'r' }, ambiguity: full },
+      { group: 2, exposure_ids: ['e2'], proposal: { op: 'dispose', kind: 'FALSE_POSITIVE', reason: 'r' }, ambiguity: full },
+    ]
+    // open takes both: each ambiguity is within its 1800 characters
+    const review = openReview('r5', '/m', 'review', groups, viewFor(groups))
+    review.risks = applyRiskHolds(review, await readRisks(async () => [riskRow({ refId: 'DT-S-1', anchors: [['e1']] })], 'm'))
+    const built = buildPublish({ review, drifted: new Set(), late: false })
+    expect(built.groups.map((g) => [g.groupId, g.ambiguity?.length])).toEqual([['2', REVIEW_LIMITS.textChars]])
+    expect(built.left).toEqual([{ group: 1, why: 'with the marker of its open risks its text is over what the workspace holds: decide it here, or shorten what it must weigh' }])
   })
 })

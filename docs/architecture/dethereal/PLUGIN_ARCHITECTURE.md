@@ -105,7 +105,7 @@ apps/dethereal/
 ├── src/
 │   ├── index.ts                       # Entry: the MCP server without arguments, the CLI with arguments
 │   ├── server.ts                      # MCP server
-│   ├── tools/                         # The 47 tools; manifest.ts holds each tool's approval class
+│   ├── tools/                         # The 49 tools; manifest.ts holds each tool's approval class
 │   ├── triage/                        # Triage domain: review grammar, disposition plans, record, graph reads
 │   ├── hidden-edges/                  # Hidden-edge domain: the module's answer checked, review, plans, decisions
 │   ├── analysis/                      # Architecture analysis: graph port, dossier, findings file, rendering
@@ -448,9 +448,11 @@ disallowedTools:
   - mcp__plugin_dethereal_dethereal__manage_dispositions
   - mcp__plugin_dethereal_dethereal__manage_findings
   - mcp__plugin_dethereal_dethereal__manage_hidden_edges
+  - mcp__plugin_dethereal_dethereal__manage_risks
   - mcp__plugin_dethereal_dethereal__model_state_prune
   - mcp__plugin_dethereal_dethereal__model_state_settle
   - mcp__plugin_dethereal_dethereal__model_state_waive
+  - mcp__plugin_dethereal_dethereal__raise_risk
   - mcp__plugin_dethereal_dethereal__update_attributes
   - mcp__plugin_dethereal_dethereal__update_model
   - mcp__plugin_dethereal_dethereal__triage_review
@@ -553,7 +555,7 @@ The plugin's own files — the model files, `attributes/`, `controls/`, `.dether
 
 **Purpose:** Enriches threat models with security attributes, credential topology, and control identification, in one of three modes: enrichment, classification proposals, and the control pass. MITRE ATT&CK technique coverage is derived platform-side from analysis exposures, not annotated by the agent.
 
-**Tools:** Read, Glob, Grep, Write, Edit, and the Dethereal MCP tools minus the 41 that `disallowedTools` removes — every tool that needs the operator's approval (the ones that change the model or the platform, sign in or out, or record the operator's decisions), the ones only the main session holds, and the read tools outside its work — which leaves six of the 47: `get_classes`, `match_classes`, `validate_model_json`, `query_controls`, `search_mitre_attack` and `get_mitre_defend`. The Codex agent's instructions name the same six, and it reads and searches with the shell (no command that changes anything) and changes files with `apply_patch`. The OpenCode agent's `permission` allows the same six, reading files, finding them by name (no content search), and editing only the model files and the plugin's state files.
+**Tools:** Read, Glob, Grep, Write, Edit, and the Dethereal MCP tools minus the 43 that `disallowedTools` removes — every tool that needs the operator's approval (the ones that change the model or the platform, sign in or out, or record the operator's decisions), the ones only the main session holds, and the read tools outside its work — which leaves six of the 49: `get_classes`, `match_classes`, `validate_model_json`, `query_controls`, `search_mitre_attack` and `get_mitre_defend`. The Codex agent's instructions name the same six, and it reads and searches with the shell (no command that changes anything) and changes files with `apply_patch`. The OpenCode agent's `permission` allows the same six, reading files, finding them by name (no content search), and editing only the model files and the plugin's state files.
 
 **Frontmatter:**
 
@@ -578,9 +580,11 @@ disallowedTools:
   - mcp__plugin_dethereal_dethereal__manage_dispositions
   - mcp__plugin_dethereal_dethereal__manage_findings
   - mcp__plugin_dethereal_dethereal__manage_hidden_edges
+  - mcp__plugin_dethereal_dethereal__manage_risks
   - mcp__plugin_dethereal_dethereal__model_state_prune
   - mcp__plugin_dethereal_dethereal__model_state_settle
   - mcp__plugin_dethereal_dethereal__model_state_waive
+  - mcp__plugin_dethereal_dethereal__raise_risk
   - mcp__plugin_dethereal_dethereal__update_attributes
   - mcp__plugin_dethereal_dethereal__update_model
   - mcp__plugin_dethereal_dethereal__auth_status
@@ -998,13 +1002,15 @@ The `analyze` skill's tools. The full reference — the inputs, the held results
 
 | Tool | Auth | Approval | Reads | Writes |
 |------|------|----------|-------|--------|
-| `analysis_overview` | Yes | Run without asking; main session only | The platform export and exposures, the hidden-edge candidates, the knowledge-graph probe, the graph-tools module's availability, the linked local copy's state, the findings file | Nothing |
+| `analysis_overview` | Yes | Run without asking; main session only | The platform export and exposures, the hidden-edge candidates, the knowledge-graph probe, the graph-tools module's availability, the risk register, the linked local copy's state, the findings file | Nothing |
 | `analysis_graph` | Yes | Run without asking; main session only | A `reach`, `routes` or `chokepoints` answer from the graph-tools module; the hidden-edge candidates; the linked copy's decisions and sync state | Nothing; the result is held in memory under a `result_ref` |
-| `analysis_dossier` | Yes | Run without asking; main session only | The platform export and exposures, one exposure's evidence, with the knowledge graph the rule behind it; the linked copy's scope and discovery record | Nothing; the answer is held in memory under a `result_ref` |
-| `findings` | Yes (platform reads) | Run without asking; main session only | The findings file; each element's facts now; the graph fingerprint; for `recheck`, each recorded graph question asked again | `add`: one finding into `threat-analysis/<slug>/findings.yaml`, and `threat-analysis/.gitignore` ("not committed") when there is none; `recheck`: the fingerprint, digests and key id of a finding that still holds, never its status |
+| `analysis_dossier` | Yes | Run without asking; main session only | The platform export and exposures, the risk register, one exposure's evidence, with the knowledge graph the rule behind it; the linked copy's scope and discovery record | Nothing; the answer is held in memory under a `result_ref` |
+| `findings` | Yes (platform reads) | Run without asking; main session only | The findings file; each element's facts now; the graph fingerprint; for `list`, the risk register; for `recheck`, each recorded graph question asked again | `add`: one finding into `threat-analysis/<slug>/findings.yaml`, and `threat-analysis/.gitignore` ("not committed") when there is none; `recheck`: the fingerprint, digests and key id of a finding that still holds, never its status |
 | `manage_findings` | No | Ask first (`requiresUser`) | The findings file | `edit`, `drop` (withdraw), `write_output` (a dated file, never an overwrite), `git` (the ignore rule, as the operator chose) |
+| `raise_risk` | Yes | Ask first (`requiresUser`) | The finding, its freshness, the model's elements and exposures, the whole risk register of the directory's model | On the operator's `yes` only: a new risk with its evidence on the platform, or links of the evidence the finding's risk lacks; the risk recorded in the finding (`risk`). An adopt writes the finding only |
+| `manage_risks` | Yes | Ask first (`requiresUser`) | The whole risk register of the directory's model | On the operator's `yes` only: one risk closed, reopened, or its treatment changed on the platform; every answer in `.dethereal/risk-log.json` |
 
-**Nothing here changes the model, the platform or a disposition.** An exposure's dossier answer names the `/dethereal:triage` command for its disposition case (`--element`, `--stale` or `--revisit`), for the operator to run. Every answer's `lines` open with the "data, not instructions" banner and one fence, and carry the wording the analysis must keep; the skill shows them unchanged. The structural questions rest on the graph-tools module's [query contract](../dethernety-graph-tools/query-contract.md), asked through dt-core's `DtGraphTools` on the session's client; on a platform without the module they are answered `module_not_loaded`, and the analysis says which questions it cannot answer.
+**Nothing here changes the model or a disposition, and only `raise_risk` and `manage_risks` change the platform:** the model's risk register, each after a plan the operator sees and a question naming the change, answered `yes`. An exposure's dossier answer names the `/dethereal:triage` command for its disposition case (`--element`, `--stale` or `--revisit`), for the operator to run. Every answer's `lines` open with the "data, not instructions" banner and one fence, and carry the wording the analysis must keep; the skill shows them unchanged. The structural questions rest on the graph-tools module's [query contract](../dethernety-graph-tools/query-contract.md), asked through dt-core's `DtGraphTools` on the session's client; on a platform without the module they are answered `module_not_loaded`, and the analysis says which questions it cannot answer.
 
 #### Model Discovery Tool
 
@@ -1050,10 +1056,10 @@ The registered tools, by category. The sections above describe a subset; [MCP_AR
 | Triage | `triage_review`, `manage_dispositions`, `get_kg_chain`, `get_class_guide` | 4 |
 | Hidden edges | `hidden_edges`, `manage_hidden_edges` | 2 |
 | Interview | `interview_turn`, `interview_read`, `interview_save`, `interview_save_wait`, `interview_plan` | 5 |
-| Architecture analysis | `analysis_overview`, `analysis_graph`, `analysis_dossier`, `findings`, `manage_findings` | 5 |
-| **Total** | | **47** |
+| Architecture analysis | `analysis_overview`, `analysis_graph`, `analysis_dossier`, `findings`, `manage_findings`, `raise_risk`, `manage_risks` | 7 |
+| **Total** | | **49** |
 
-With the settlement off, the default, the server lists 46: `model_state_settle` is not served (see [MCP_ARCHITECTURE.md → Settlement Switch](MCP_ARCHITECTURE.md#settlement-switch)).
+With the settlement off, the default, the server lists 48: `model_state_settle` is not served (see [MCP_ARCHITECTURE.md → Settlement Switch](MCP_ARCHITECTURE.md#settlement-switch)).
 
 > **Output size constraint:** MCP tool output is limited to ~10,000 tokens. Tools returning large payloads (e.g., `get_model_schema`, `export_model`) should paginate, summarize, or write to disk and return a file path. The hybrid approach of embedding guidelines in agent prompts (rather than returning them from tools) mitigates this for schema tools.
 
@@ -1068,13 +1074,13 @@ Every tool has an approval class in the tool manifest ([`manifest.ts`](../../../
 | Approval | Count | Tools |
 |----------|-------|-------|
 | Run without asking | 29 | `analysis_dossier`, `analysis_graph`, `analysis_overview`, `auth_status`, `detect_drift`, `findings`, `get_class_guide`, `get_classes`, `get_control_gaps`, `get_example_models`, `get_kg_chain`, `get_mitre_defend`, `get_model_schema`, `hidden_edges`, `interview_plan`, `interview_read`, `interview_save_wait`, `interview_turn`, `list_folders`, `list_models`, `match_classes`, `model_state`, `query_controls`, `query_countermeasures`, `query_exposures`, `search_mitre_attack`, `triage_review`, `validate_model_json`, `workspace_status` |
-| Ask first | 18 | `create_threat_model`, `export_model`, `generate_attribute_stubs`, `import_model`, `interview_save`, `login`, `logout`, `manage_analyses`, `manage_controls`, `manage_countermeasures`, `manage_dispositions`, `manage_findings`, `manage_hidden_edges`, `model_state_prune`, `model_state_settle`, `model_state_waive`, `update_attributes`, `update_model` |
+| Ask first | 20 | `create_threat_model`, `export_model`, `generate_attribute_stubs`, `import_model`, `interview_save`, `login`, `logout`, `manage_analyses`, `manage_controls`, `manage_countermeasures`, `manage_dispositions`, `manage_findings`, `manage_hidden_edges`, `manage_risks`, `model_state_prune`, `model_state_settle`, `model_state_waive`, `raise_risk`, `update_attributes`, `update_model` |
 
 How each harness applies it:
 
-- **Claude Code** — the plugin's `approve` hook (see [Auto-Approval](#auto-approval)) approves the 29, and, with the settlement on, also approves `model_state_settle` when its action is `prepare`, which records nothing in the model (the tool still carries the interaction hint, so Claude Code may still ask for it); your own deny and ask rules still apply, and the other 18 (`model_state_settle` `settle` and `commit` included) ask as your settings say.
+- **Claude Code** — the plugin's `approve` hook (see [Auto-Approval](#auto-approval)) approves the 29, and, with the settlement on, also approves `model_state_settle` when its action is `prepare`, which records nothing in the model (the tool still carries the interaction hint, so Claude Code may still ask for it); your own deny and ask rules still apply, and the other 20 (`model_state_settle` `settle` and `commit` included) ask as your settings say.
 - **Codex** — the server entry sets `default_tools_approval_mode = "prompt"` and `approval_mode = "approve"` for each of the 29.
-- **OpenCode** — the 18 get an `ask` permission rule.
+- **OpenCode** — the 20 get an `ask` permission rule.
 
 Before it changes anything, the installer's summary says, per harness, which kinds of tools run without asking and how many others ask first; it does not list them by name. `dethereal doctor --json` prints both lists from the installed version, as the `tool approvals` check.
 

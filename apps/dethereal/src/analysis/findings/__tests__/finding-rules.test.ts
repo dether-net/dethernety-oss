@@ -71,6 +71,41 @@ describe('the closed key set', () => {
     ]
     for (const [from, to, code] of cases) expect(codes(VALID.replace(from, to)), code).toContain(code)
   })
+
+  describe('the risk a finding raised', () => {
+    const UUID = '0f8fad5b-d9cb-469f-a165-70867728950e'
+    const withRisk = (risk: string) => VALID.replace('    status: open\n', `    status: open\n    risk:\n${risk}`)
+
+    it('passes the platform id and its reference', () => {
+      expect(parse(withRisk(`      id: ${UUID}\n      ref_id: DT-S-251219-1\n`)).problems).toEqual([])
+      expect(parse(withRisk(`      id: ${UUID}\n      ref_id: "a reference, of 40 characters at most."\n`)).problems).toEqual([])
+    })
+
+    it('refuses anything else in it as bad_risk, and blocks writes', () => {
+      const RLO = String.fromCodePoint(0x202e)
+      const bad = [
+        `      id: ${UUID}\n`,
+        `      ref_id: DT-1\n`,
+        `      id: ${UUID}\n      ref_id: DT-1\n      rev: 3\n`,
+        `      id: ${UUID.toUpperCase()}\n      ref_id: DT-1\n`,
+        `      id: not-a-uuid\n      ref_id: DT-1\n`,
+        `      id: ${UUID}\n      ref_id: ""\n`,
+        `      id: ${UUID}\n      ref_id: "   "\n`,
+        `      id: ${UUID}\n      ref_id: ${'R'.repeat(41)}\n`,
+        `      id: ${UUID}\n      ref_id: "a\\nb"\n`,
+        `      id: ${UUID}\n      ref_id: "a${RLO}b"\n`,
+        `      id: ${UUID}\n      ref_id: 7\n`,
+        `      id: 7\n      ref_id: DT-1\n`,
+      ]
+      for (const risk of bad) {
+        const doc = parse(withRisk(risk))
+        expect(doc.problems.map((p) => p.code), risk).toEqual(['bad_risk'])
+        expect(doc.writable).toBe(false)
+      }
+      expect(codes(VALID.replace('    status: open\n', '    status: open\n    risk: DT-1\n'))).toEqual(['bad_risk'])
+      expect(codes(VALID.replace('    status: open\n', '    status: open\n    risk: [a]\n'))).toEqual(['bad_risk'])
+    })
+  })
 })
 
 describe('the narrow knowledge-graph term check', () => {

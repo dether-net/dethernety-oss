@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "harness": "codex",
   "version": "<VERSION>",
-  "generatedFrom": "00485c907f5a5a4d0d08f6d3f23715d06af9049fbe20d7065362573ca1231c11",
-  "contentHash": "5e265372665bcc46212524f7027afad208bb8f1d032d8452ea6e96417d44b56a",
+  "generatedFrom": "f684fe71a6be64516c2f5dd1ad7ff9e0151b1ef2e09cac6ae1fdc8d115af7348",
+  "contentHash": "36841451ed71f9d81aa5b108c16b656296fdf188f7cc9c13c8ee53b8918b929a",
   "files": [
     {
       "path": "bundles/codex/.agents/plugins/marketplace.json",
@@ -111,15 +111,15 @@
     },
     {
       "path": "bundles/codex/plugins/dethereal/skills/analyze/SKILL.md",
-      "sha256": "cdd86a7e17ed51b7d144246202ca96fc2a34b0423f704bb1286de4b205786f04"
+      "sha256": "ad752b94aadeb0ae476c46800a80bbfb7c09130f9b6b3a63d87ba8e64207f7b2"
     },
     {
       "path": "bundles/codex/plugins/dethereal/skills/analyze/analysis-moves.md",
-      "sha256": "92ad8db434dcc5d468c65e15bbfe8bbd2a43e90faf3ba7542a0b217aacd75e6a"
+      "sha256": "668edec7b0eddb3a935882eb382123a0446c0d772221baaea8dfb7be876572a5"
     },
     {
       "path": "bundles/codex/plugins/dethereal/skills/analyze/analysis-outputs.md",
-      "sha256": "6927440e573b0194b6373ea8a8d5a9abcbc8ac72ef6ffc29b8fed44730bb7eb2"
+      "sha256": "d2fd9334d5702b768dd371d0f97bbc1c6f20aeb1433747680dfdc962402c8a68"
     },
     {
       "path": "bundles/codex/plugins/dethereal/skills/analyze/analysis-wording.md",
@@ -419,7 +419,7 @@
     },
     {
       "path": "bundles/codex/plugins/dethereal/skills/triage/triage-review.md",
-      "sha256": "9527a5d768b86db9b7952c030975046ca9d0fd872274dfbd8a31739cfe90a6b4"
+      "sha256": "260432def22bde4ede211eb3fa56075f637d865ea5474d22ccf7ca8f6e337508"
     },
     {
       "path": "bundles/codex/plugins/dethereal/skills/triage/triage-stale.md",

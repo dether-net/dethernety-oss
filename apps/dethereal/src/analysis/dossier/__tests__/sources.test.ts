@@ -15,20 +15,37 @@ const held = (tool: HeldResult['tool'], action: string, result: unknown): HeldRe
 const hop: HopHeld = {
   subject: { id: 'gw', kind: 'component', hidden_edge: false },
   rows: [{ exposure_id: 'x-pend', techniques: ['T1040', 'T1557.002'] }, { exposure_id: 'x-conf', techniques: ['T1190', 'T1040'] }],
+  offset: 0,
 }
 
 describe('what a dossier result rests on', () => {
-  it('hop: the element, with every listed exposure, or the one at index', () => {
+  it('hop: the element, with every listed exposure, or the one at the row number its lines print', () => {
     expect(evidenceOf(held('analysis_dossier', 'hop', hop), undefined)).toEqual({
       restsOn: [{ id: 'gw', kind: 'element' }], exposureIds: ['x-pend', 'x-conf'], techniques: ['T1040', 'T1557.002', 'T1190'],
     })
-    expect(evidenceOf(held('analysis_dossier', 'hop', hop), 1)).toEqual({ restsOn: [{ id: 'gw', kind: 'element' }], exposureIds: ['x-conf'], techniques: ['T1190', 'T1040'] })
-    expect(evidenceOf(held('analysis_dossier', 'hop', hop), 2)).toEqual({ problem: 'this result lists 2 exposures: give index 0 to 1, or none for all of them', code: 'index_out_of_range' })
+    expect(evidenceOf(held('analysis_dossier', 'hop', hop), 1)).toEqual({ restsOn: [{ id: 'gw', kind: 'element' }], exposureIds: ['x-pend'], techniques: ['T1040', 'T1557.002'] })
+    expect(evidenceOf(held('analysis_dossier', 'hop', hop), 2)).toEqual({ restsOn: [{ id: 'gw', kind: 'element' }], exposureIds: ['x-conf'], techniques: ['T1190', 'T1040'] })
+    const out = { problem: 'this result lists 2 exposures: give index 1 to 2, or none for all of them', code: 'index_out_of_range' }
+    expect(evidenceOf(held('analysis_dossier', 'hop', hop), 0)).toEqual(out)
+    expect(evidenceOf(held('analysis_dossier', 'hop', hop), 3)).toEqual(out)
     expect(evidenceOf(held('analysis_dossier', 'hop', { ...hop, rows: [] }), 0)).toEqual({ problem: 'this result lists no exposures: cite it without an index', code: 'index_out_of_range' })
   })
 
+  it('hop: a later page is cited by the numbers it prints', () => {
+    const page2 = { ...hop, offset: 15 }
+    expect(evidenceOf(held('analysis_dossier', 'hop', page2), 16)).toEqual({ restsOn: [{ id: 'gw', kind: 'element' }], exposureIds: ['x-pend'], techniques: ['T1040', 'T1557.002'] })
+    expect(evidenceOf(held('analysis_dossier', 'hop', page2), 17)).toMatchObject({ exposureIds: ['x-conf'] })
+    const out = { problem: 'this result lists 2 exposures: give index 16 to 17, or none for all of them', code: 'index_out_of_range' }
+    expect(evidenceOf(held('analysis_dossier', 'hop', page2), 1)).toEqual(out)
+    expect(evidenceOf(held('analysis_dossier', 'hop', page2), 15)).toEqual(out)
+    expect(evidenceOf(held('analysis_dossier', 'hop', page2), 18)).toEqual(out)
+    // a held page without a readable offset can't be cited by number
+    expect(evidenceOf(held('analysis_dossier', 'hop', { ...hop, offset: -1 }), 1)).toEqual({ problem: 'this result cannot be cited: run the query again', code: 'evidence_invalid' })
+    expect(evidenceOf(held('analysis_dossier', 'hop', { subject: hop.subject, rows: hop.rows }), 1)).toEqual({ problem: 'this result cannot be cited: run the query again', code: 'evidence_invalid' })
+  })
+
   it('names the kind a finding rests on: a flow, an inferred edge, a boundary, a data item', () => {
-    const kindOf = (subject: HopHeld['subject']) => (evidenceOf(held('analysis_dossier', 'hop', { subject, rows: [] }), undefined) as { restsOn: unknown[] }).restsOn
+    const kindOf = (subject: HopHeld['subject']) => (evidenceOf(held('analysis_dossier', 'hop', { subject, rows: [], offset: 0 }), undefined) as { restsOn: unknown[] }).restsOn
     expect(kindOf({ id: 'f1', kind: 'flow', hidden_edge: false })).toEqual([{ id: 'f1', kind: 'flow' }])
     expect(kindOf({ id: 'he1', kind: 'flow', hidden_edge: true })).toEqual([{ id: 'he1', kind: 'inferred' }])
     expect(kindOf({ id: 'dmz', kind: 'boundary', hidden_edge: false })).toEqual([{ id: 'dmz', kind: 'boundary' }])
@@ -43,16 +60,19 @@ describe('what a dossier result rests on', () => {
     expect(evidenceOf(held('analysis_dossier', 'exposure', one), 1)).toEqual({ problem: 'this result is about one exposure: cite it without an index', code: 'index_out_of_range' })
   })
 
-  it('technique: every listed element, or the one at index', () => {
+  it('technique: every listed element, or the one at the row number its lines print, on any page', () => {
     const t: TechniqueHeld = {
       technique: 'T1040',
       elements: [{ id: 'gw', kind: 'component', hidden_edge: false, exposure_ids: ['x-pend'] }, { id: 'f1', kind: 'flow', hidden_edge: false, exposure_ids: ['x-flow'] }],
+      offset: 0,
     }
     expect(evidenceOf(held('analysis_dossier', 'technique', t), undefined)).toEqual({
       restsOn: [{ id: 'gw', kind: 'element' }, { id: 'f1', kind: 'flow' }], exposureIds: ['x-pend', 'x-flow'], techniques: ['T1040'],
     })
-    expect(evidenceOf(held('analysis_dossier', 'technique', t), 1)).toEqual({ restsOn: [{ id: 'f1', kind: 'flow' }], exposureIds: ['x-flow'], techniques: ['T1040'] })
-    expect(evidenceOf(held('analysis_dossier', 'technique', t), 5)).toEqual({ problem: 'this result lists 2 elements: give index 0 to 1, or none for all of them', code: 'index_out_of_range' })
+    expect(evidenceOf(held('analysis_dossier', 'technique', t), 2)).toEqual({ restsOn: [{ id: 'f1', kind: 'flow' }], exposureIds: ['x-flow'], techniques: ['T1040'] })
+    expect(evidenceOf(held('analysis_dossier', 'technique', t), 0)).toEqual({ problem: 'this result lists 2 elements: give index 1 to 2, or none for all of them', code: 'index_out_of_range' })
+    expect(evidenceOf(held('analysis_dossier', 'technique', { ...t, offset: 15 }), 16)).toMatchObject({ restsOn: [{ id: 'gw', kind: 'element' }] })
+    expect(evidenceOf(held('analysis_dossier', 'technique', { ...t, offset: 15 }), 2)).toEqual({ problem: 'this result lists 2 elements: give index 16 to 17, or none for all of them', code: 'index_out_of_range' })
   })
 
   it('refuses a result it cannot read', () => {

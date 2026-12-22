@@ -156,7 +156,7 @@ The compaction reminder is a `SessionStart` hook because a `PreCompact` hook's o
 - Entry: `src/index.ts` — Stdio transport; the server reports the package version (`serverVersion()` in `src/server.ts`)
 - Config: `src/config.ts` — validation, HTTPS enforcement, debug mode
 
-### Tools (`src/tools/`) — 47 total
+### Tools (`src/tools/`) — 49 total
 
 The registered tools are `TOOL_MANIFEST` in `src/tools/manifest.ts`; this table lists each once. A tool marked `unserved` there would be listed here but not registered; none is now. The analysis tools ask the graph questions through dt-core's `DtGraphTools` on the session's client; on a platform without the graph-tools module it answers `module_not_loaded`, and `analysis_graph` says the graph queries are not available there. Settlement — registering the operator's confirmed values — is off by default (`src/utils/settlement-switch.ts`); with it off `model_state_settle` is not served (it is served only with `DETHEREAL_SETTLEMENT=on`), and nothing blocks a review or a push on unregistered or pending values.
 
@@ -175,7 +175,7 @@ The registered tools are `TOOL_MANIFEST` in `src/tools/manifest.ts`; this table 
 | Triage (4) | triage_review, manage_dispositions, get_kg_chain, get_class_guide |
 | Hidden edges (2) | hidden_edges, manage_hidden_edges |
 | Interview (5) | interview_turn, interview_read, interview_save, interview_save_wait, interview_plan |
-| Architecture analysis (5) | analysis_overview, analysis_graph, analysis_dossier, findings, manage_findings |
+| Architecture analysis (7) | analysis_overview, analysis_graph, analysis_dossier, findings, manage_findings, manage_risks, raise_risk |
 
 `interview_save_wait` only waits for a save already running in the server, by its `save_id`; it starts no save and sends nothing about the model, so it runs without asking, unlike `interview_save`. `validate_model_json` covers validation, quality score, coverage, zoning and gates. The `query_*` tools are read-only; every control and countermeasure write goes through `manage_controls` and `manage_countermeasures`, and every disposition write through `manage_dispositions`.
 

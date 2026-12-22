@@ -68,6 +68,8 @@ export { AnalysisDossierTool, analysisDossierTool } from './analysis-dossier.too
 export { AnalysisOverviewTool, analysisOverviewTool } from './analysis-overview.tool.js'
 export { FindingsTool, findingsTool } from './findings.tool.js'
 export { ManageFindingsTool, manageFindingsTool } from './manage-findings.tool.js'
+export { ManageRisksTool, manageRisksTool } from './manage-risks.tool.js'
+export { RaiseRiskTool, raiseRiskTool } from './raise-risk.tool.js'
 
 import { BaseTool } from './base-tool.js'
 // Auth tools
@@ -127,6 +129,8 @@ import { analysisDossierTool } from './analysis-dossier.tool.js'
 import { analysisOverviewTool } from './analysis-overview.tool.js'
 import { findingsTool } from './findings.tool.js'
 import { manageFindingsTool } from './manage-findings.tool.js'
+import { manageRisksTool } from './manage-risks.tool.js'
+import { raiseRiskTool } from './raise-risk.tool.js'
 import { TOOL_MANIFEST } from './manifest.js'
 import { StubTool } from './stub-tool.js'
 import { SETTLEMENT_ONLY_TOOLS, settlementOn } from '../utils/settlement-switch.js'
@@ -185,6 +189,8 @@ const implementedTools: BaseTool[] = [
   analysisDossierTool,
   findingsTool,
   manageFindingsTool,
+  manageRisksTool,
+  raiseRiskTool,
   // Folders
   listFoldersTool,
   // Interview
@@ -270,6 +276,8 @@ const dataControlsCalls = new Map<BaseTool, (args: Record<string, unknown>) => b
   [analysisOverviewTool, () => true],
   // add, list and recheck each read the elements' facts from a model export.
   [findingsTool, () => true],
+  // prepare and commit each read the finding's elements' facts from a model export.
+  [raiseRiskTool, () => true],
 ])
 
 /** Whether this call of `tool` sends a document that selects a data item's controls. */
@@ -304,6 +312,9 @@ export const clientDependentTools: BaseTool[] = [
   manageDispositionsTool,
   getKgChainTool,
   getClassGuideTool,
+  // Architecture analysis: risk changes and raises write the platform's risk register
+  manageRisksTool,
+  raiseRiskTool,
   // Folders
   listFoldersTool,
   // Interview

@@ -21,6 +21,7 @@ import {
   manageControlsTool,
   needsDataControls,
   queryControlsTool,
+  raiseRiskTool,
   updateAttributesTool,
   updateModelTool,
 } from '../index.js'
@@ -56,8 +57,12 @@ describe('needsDataControls', () => {
     for (const action of ['add', 'list', 'recheck']) expect(needsDataControls(findingsTool, { action })).toBe(true)
   })
 
+  it('checks raise_risk on both steps: prepare and commit each read the finding\'s elements\' facts from a model export', () => {
+    for (const action of ['prepare', 'commit']) expect(needsDataControls(raiseRiskTool, { action })).toBe(true)
+  })
+
   it('checks no other tool', () => {
-    const gated = new Set<BaseTool>([importModelTool, exportModelTool, updateModelTool, createModelTool, updateAttributesTool, manageControlsTool, queryControlsTool, interviewSaveTool, analysisDossierTool, analysisOverviewTool, findingsTool])
+    const gated = new Set<BaseTool>([importModelTool, exportModelTool, updateModelTool, createModelTool, updateAttributesTool, manageControlsTool, queryControlsTool, interviewSaveTool, analysisDossierTool, analysisOverviewTool, findingsTool, raiseRiskTool])
     for (const tool of allTools.filter((t) => !gated.has(t))) expect(needsDataControls(tool, { action: 'list' })).toBe(false)
   })
 })

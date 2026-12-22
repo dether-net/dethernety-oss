@@ -411,6 +411,47 @@ export const TOOL_MANIFEST: readonly ManifestTool[] = Object.freeze<ManifestTool
       git: 'enum:not_committed|committed', // git: whether findings are kept in git
     },
   },
+  {
+    name: 'manage_risks', approval: 'prompt', status: 'conformant', requiresUser: true,
+    actions: ['prepare', 'commit'],
+    inputs: {
+      action: 'enum:prepare|commit',
+      directory_path: 'model_dir', // the change is made in the register of the model it is linked to; no model_id
+      risk_id: 'platform_id', // prepare
+      expected_rev: 'integer', // prepare: the revision the person saw
+      op: 'enum:close|reopen|treatment', // prepare
+      treatment: 'enum:undecided|accept|mitigate|transfer|avoid', // op treatment, case aside
+      treatment_plan: 'prose', // op treatment: one line here, at most 1800 characters
+      treatment_due: 'text', // op treatment: YYYY-MM-DD
+      plan_id: 'text', // commit: the plan prepare returned
+      lines: 'array', // commit: the plan's lines exactly as prepare returned them (lines_differ otherwise)
+      reply: 'text', // commit: the person's answer exactly as typed
+    },
+  },
+  {
+    name: 'raise_risk', approval: 'prompt', status: 'conformant', requiresUser: true,
+    actions: ['prepare', 'commit'],
+    inputs: {
+      action: 'enum:prepare|commit',
+      directory_path: 'model_dir', // the risk is in the register of the model it is linked to; no model_id
+      finding_id: 'text', // prepare
+      cause: 'prose', // prepare of a new risk: one line, at most 500 characters
+      event: 'prose', // prepare of a new risk: one line, at most 500 characters
+      impact: 'prose', // prepare of a new risk: one line, at most 500 characters
+      likelihood: 'text', // prepare: only as the person gave it
+      impact_rating: 'text', // prepare: only as the person gave it
+      owner: 'prose', // prepare: only as the person gave it
+      review_by: 'text', // prepare: YYYY-MM-DD, only as the person gave it
+      treatment: 'text', // prepare: only as the person gave it
+      treatment_plan: 'prose', // prepare: one line, at most 1800 characters
+      treatment_due: 'text', // prepare: YYYY-MM-DD, only as the person gave it
+      intent: 'enum:new|link|adopt', // prepare: only after the person chose it
+      risk_id: 'platform_id', // prepare with intent adopt: the risk risk_exists named
+      plan_id: 'text', // commit: the plan prepare returned
+      lines: 'array', // commit: the plan's lines exactly as prepare returned them (lines_differ otherwise)
+      reply: 'text', // commit: the person's answer exactly as typed
+    },
+  },
 ])
 
 export function manifestTool(name: string): ManifestTool | undefined {

@@ -7,6 +7,7 @@ No crown jewels are marked. Move 2 (assumed breach) works without them; mark
 Entry points (1): Internet [ext-01]
 Exposures: none
 Hidden edges: 0 accepted | 2 candidates not reviewed
+Risks: none open on this model
 Local copy: none
 Try: What can an attacker do from the API gateway?
 Try: Which flows carry customer data?

@@ -949,6 +949,38 @@ prompts:
     decides: whether a finding is written to threat-analysis/<slug>/findings.yaml, and in whose words its title and claim are
     free_text: true
     requires: ["Keep this as a finding?", "your own words", "not now"]
+  - id: analyze-risk-edit
+    skill: analyze
+    mandatory: true
+    when: manage_risks prepare returned a plan for a change the person asked for
+    after: the plan's lines, verbatim
+    decides: whether the risk is closed, reopened, or its treatment changed in the platform's risk register; the reply goes to commit as typed, so it is the word yes or the word cancel
+    free_text: true
+    requires: ["Close", "Reopen", "Change the treatment of", "? Type yes or cancel."]
+  - id: analyze-raise-risk
+    skill: analyze
+    mandatory: true
+    when: raise_risk prepare returned a plan for a finding the person asked to raise as a risk
+    after: the plan's lines, verbatim
+    decides: whether a new risk is created in the platform's risk register from the finding, and recorded in it; the reply goes to commit as typed, so it is the word yes or the word cancel, and their own words for a part are prepared again
+    free_text: true
+    requires: ["Raise finding", "as a new risk on model", "Type yes, or cancel.", "Your own words for a part"]
+  - id: analyze-raise-link
+    skill: analyze
+    mandatory: true
+    when: raise_risk prepare with intent link returned a plan, after the person chose to link the evidence the risk their finding records lacks
+    after: the plan's lines, verbatim, naming every key it links
+    decides: whether the named evidence is linked to the risk the finding records; the reply goes to commit as typed, so it is the word yes or the word cancel
+    free_text: true
+    requires: ["Link", "of evidence to", "? Type yes or cancel."]
+  - id: analyze-raise-adopt
+    skill: analyze
+    mandatory: true
+    when: raise_risk prepare with intent adopt returned a plan, after the person chose to record an open risk already on the finding's elements
+    after: the plan's lines, verbatim
+    decides: whether the finding records that risk, with nothing linked or changed on the platform; the reply goes to commit as typed, so it is the word yes or the word cancel
+    free_text: true
+    requires: ["Record", "for finding", "linking nothing? Type yes or cancel."]
   - id: analyze-git
     skill: analyze
     mandatory: true

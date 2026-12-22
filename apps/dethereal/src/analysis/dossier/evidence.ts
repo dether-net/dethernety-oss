@@ -27,9 +27,11 @@ export interface DossierSubject {
   hidden_edge: boolean
 }
 
+/** A page of a list: the rows shown, numbered from `offset + 1` as the lines print them. */
 export interface HopHeld {
   subject: DossierSubject
   rows: Array<{ exposure_id: string; techniques: string[] }>
+  offset: number
 }
 
 export interface ExposureHeld {
@@ -38,9 +40,11 @@ export interface ExposureHeld {
   techniques: string[]
 }
 
+/** A page of the elements a technique applies to, numbered from `offset + 1` as the lines print them. */
 export interface TechniqueHeld {
   technique: string
   elements: Array<DossierSubject & { exposure_ids: string[] }>
+  offset: number
 }
 
 /** One route of an analysis_graph routes result, as the dossier showed it. */
@@ -67,17 +71,28 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 /** An index the result can't take. */
 const badIndex = (problem: string): EvidenceProblem => ({ problem, code: 'index_out_of_range' })
 
-/** The refusal for an index outside a list of `n`; `whole` when the list may be cited without one. */
-function outOfRange(n: number, one: string, many: string | undefined, whole: boolean): EvidenceProblem {
+/**
+ * The refusal for an index outside a list of `n` whose first item is numbered `first`; `whole` when the list may be
+ * cited without one.
+ */
+function outOfRange(n: number, one: string, many: string | undefined, whole: boolean, first = 0): EvidenceProblem {
   if (n === 0) return badIndex(`this result lists no ${many ?? `${one}s`}: cite it without an index`)
-  return badIndex(`this result lists ${plural(n, one, many)}: give index 0 to ${n - 1}${whole ? ', or none for all of them' : ''}`)
+  return badIndex(`this result lists ${plural(n, one, many)}: give index ${first} to ${first + n - 1}${whole ? ', or none for all of them' : ''}`)
 }
 
-/** The whole list with no index, the one item at `index`, or null when `index` is outside it. */
-function pick<T>(list: readonly T[], index: number | undefined): readonly T[] | null {
+/**
+ * The whole list with no index, the one item `index` numbers, or null when `index` is outside it. `first` is the
+ * number the list's first item prints with.
+ */
+function pick<T>(list: readonly T[], index: number | undefined, first = 0): readonly T[] | null {
   if (index === undefined) return list
-  const item = list[index]
+  const item = list[index - first]
   return item === undefined ? null : [item]
+}
+
+/** The number a held page's first row prints with, or null when the page's offset can't be read. */
+function firstRow(r: Record<string, unknown>): number | null {
+  return typeof r.offset === 'number' && Number.isSafeInteger(r.offset) && r.offset >= 0 ? r.offset + 1 : null
 }
 
 export function restKindOf(s: Pick<DossierSubject, 'kind' | 'hidden_edge'>): RestKind {
@@ -120,10 +135,11 @@ const isSubject = (v: unknown): v is DossierSubject =>
 function dossierEvidence(action: string, result: unknown, index: number | undefined): Read {
   const r = (result ?? {}) as Record<string, unknown>
   if (action === 'hop') {
-    if (!isSubject(r.subject) || !Array.isArray(r.rows)) return UNREADABLE
+    const first = firstRow(r)
+    if (!isSubject(r.subject) || !Array.isArray(r.rows) || first === null) return UNREADABLE
     const rows = r.rows as HopHeld['rows']
-    const picked = pick(rows, index)
-    if (!picked) return outOfRange(rows.length, 'exposure', undefined, true)
+    const picked = pick(rows, index, first)
+    if (!picked) return outOfRange(rows.length, 'exposure', undefined, true, first)
     const c = new Collected().rest(r.subject.id, restKindOf(r.subject))
     for (const row of picked) c.exposure(row.exposure_id).technique(...row.techniques)
     return c.done()
@@ -134,10 +150,11 @@ function dossierEvidence(action: string, result: unknown, index: number | undefi
     return new Collected().rest(r.subject.id, restKindOf(r.subject)).exposure(r.exposure_id).technique(...(r.techniques as string[])).done()
   }
   if (action === 'technique') {
-    if (typeof r.technique !== 'string' || !Array.isArray(r.elements) || !r.elements.every(isSubject)) return UNREADABLE
+    const first = firstRow(r)
+    if (typeof r.technique !== 'string' || !Array.isArray(r.elements) || !r.elements.every(isSubject) || first === null) return UNREADABLE
     const elements = r.elements as TechniqueHeld['elements']
-    const picked = pick(elements, index)
-    if (!picked) return outOfRange(elements.length, 'element', undefined, true)
+    const picked = pick(elements, index, first)
+    if (!picked) return outOfRange(elements.length, 'element', undefined, true, first)
     const c = new Collected().technique(r.technique)
     for (const e of picked) c.rest(e.id, restKindOf(e)).exposure(...e.exposure_ids)
     return c.done()

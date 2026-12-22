@@ -13,6 +13,8 @@
  *   the first, every edge of the hop into it and every boundary it crosses. The route comes from the held result, so
  *   when the exposure read fails it is still shown, its counts marked not checked with the reason.
  * - `elements` shows the blocks of up to 12 components or boundaries.
+ * - Every action names the open risks of the platform's register whose evidence anchors on the elements it shows,
+ *   read once per call; a register that could not be read is one line at the end, and the rest is still given.
  *
  * Every answer is held under a `result_ref` a finding can cite. It reads no graph state itself, so it holds no
  * fingerprint, except a route: that is the graph result's, held on the graph state that result was computed on.
@@ -47,9 +49,14 @@ import { recordShown } from '../analysis/dossier/kg-shown.js'
 import { localCopyOf, localJoin, type LocalJoin } from '../analysis/dossier/joins.js'
 import type { DossierReads } from '../analysis/dossier/sources.js'
 import type { DossierSubject, ElementsHeld, ExposureHeld, HopHeld, RouteHeld, TechniqueHeld } from '../analysis/dossier/evidence.js'
+import { openRisksData, openRisksOn, readRisks, registerReadOf, quotedRiskList, riskStateLines, riskStatus, type RegisterRead, type RiskRead } from '../analysis/risks.js'
 
 /** How many rows a `hop` or `technique` page shows. */
 export const DOSSIER_PAGE = 15
+/** The furthest a `hop` or `technique` page may start. */
+export const DOSSIER_OFFSET_MAX = 100_000
+/** The highest row number a `hop` or `technique` page prints, the number a finding cites it by. */
+export const DOSSIER_ROW_MAX = DOSSIER_OFFSET_MAX + DOSSIER_PAGE
 
 /** One exposure's evidence fields, as the platform holds them. */
 export interface ExposureEvidence {
@@ -68,6 +75,8 @@ export interface DossierPlatform extends DossierReads {
   kgRules(classId: string): Promise<RawKgRule[]>
   /** The field names of a class's template; null when the class or a usable template can't be had. */
   classFields(classId: string, classType: string): Promise<string[] | null>
+  /** The model's risk register rows; a read that fails throws its `RiskRegisterRequestError`. */
+  riskRegister: RegisterRead
 }
 
 /** The platform's class type for each kind of element. */
@@ -119,6 +128,7 @@ export function livePlatform(client: ApolloClient): DossierPlatform {
       const cls = await new DtClass(client).getClassById({ classId, classType })
       return cls ? templateFieldsOf(cls) : null
     },
+    riskRegister: registerReadOf(client),
   }
 }
 
@@ -136,7 +146,7 @@ const InputSchema = z.object({
   element_id: PLATFORM_ID.optional().describe("For 'hop': one element, flow or boundary"),
   exposure_id: PLATFORM_ID.optional().describe("For 'exposure': one exposure"),
   technique: TECHNIQUE.optional().describe("For 'technique': an ATT&CK or ATLAS id; a technique also finds its sub-techniques"),
-  offset: z.number().int().min(0).max(100_000).optional().describe("For 'hop' and 'technique': where the page starts, from a previous answer's next_offset"),
+  offset: z.number().int().min(0).max(DOSSIER_OFFSET_MAX).optional().describe("For 'hop' and 'technique': where the page starts, from a previous answer's next_offset"),
 }).strict().superRefine((d, ctx) => {
   if (!d.model_id && !d.directory_path) need(ctx, false, 'model_id', d.action)
   if (d.action === 'hop') need(ctx, !!d.element_id, 'element_id', 'hop')
@@ -174,8 +184,19 @@ const NAME_MAX = 36
 class CallReads {
   private exposures?: Promise<ExposureIndex>
   private facts?: Promise<ModelFacts>
+  private register?: Promise<RiskRead>
 
   constructor(readonly platform: DossierPlatform, readonly modelId: string) {}
+
+  /** The model's risks; never throws. */
+  risks(): Promise<RiskRead> {
+    return (this.register ??= readRisks(this.platform.riskRegister, this.modelId))
+  }
+
+  /** The model's facts for the risks' element names; null when the export can't be read. */
+  factsOrNull(): Promise<ModelFacts | null> {
+    return this.model().catch(() => null)
+  }
 
   index(): Promise<ExposureIndex> {
     return (this.exposures ??= this.platform.listExposures(this.modelId).then(indexExposures))
@@ -261,7 +282,7 @@ async function exposuresOf(reads: CallReads): Promise<{ index: ExposureIndex | n
   }
 }
 
-function elementData(e: ElementFacts) {
+function elementData(e: ElementFacts, facts: ModelFacts, risks: RiskRead) {
   return {
     id: e.id,
     name: e.name,
@@ -271,8 +292,31 @@ function elementData(e: ElementFacts) {
     techniques: e.techniques,
     coverage: e.coverage,
     monitoring: e.monitoring,
+    open_risks: openRisksData(risks, e.id, facts),
   }
 }
+
+/** An element's block facts with the open risks on it. */
+const withRisks = (e: ElementFacts, read: RiskRead): ElementFacts => ({ ...e, openRisks: openRisksOn(read, e.id) })
+
+/**
+ * The open-risks line under a subject, when it has any. Under one exposure, the risks on its element are split: those
+ * whose evidence carries the exposure, and those on the element only.
+ */
+function risksLine(read: RiskRead, id: string, indent: string, exposureId?: string): string[] {
+  const on = openRisksOn(read, id)
+  if (!on.length) return []
+  if (exposureId === undefined) return [`${indent}open risks: ${quotedRiskList(on)}`]
+  const carries = on.filter((r) => r.anchor_ids.includes(exposureId))
+  const elementOnly = on.filter((r) => !r.anchor_ids.includes(exposureId))
+  return [
+    ...(carries.length ? [`${indent}open risks carrying this exposure: ${quotedRiskList(carries)}`] : []),
+    ...(elementOnly.length ? [`${indent}open risks on its element only: ${quotedRiskList(elementOnly)}`] : []),
+  ]
+}
+
+/** The register's state line at an answer's end, when its read was not full. */
+const riskEnd = (read: RiskRead): string[] => riskStateLines(read).map((l) => `  ${l}`)
 
 /** Every boundary a route crosses, once each, in the order first crossed. */
 function uniqueCrossings(hops: HopFacts[]): Crossing[] {
@@ -291,6 +335,7 @@ export class AnalysisDossierTool extends ClientDependentTool<Input> {
     "'route' (result_ref of an analysis_graph routes answer, index = its \"Route <i>\" number) shows that route element by element: each element's class, exposures, controls assigned and monitoring, and before it every edge of the hop into it and every boundary crossed, with their own exposures.",
     "'elements' (element_ids, 1 to 12 components or boundaries) shows the same block for each.",
     "With a linked local copy, the scope's crown-jewel reason and the files discovery read for the element.",
+    "Each element shown names the open risks of the platform's risk register on it.",
   ].join(' ')
   readonly inputSchema = InputSchema
 
@@ -341,22 +386,29 @@ export class AnalysisDossierTool extends ClientDependentTool<Input> {
     const page = rows.slice(offset, offset + DOSSIER_PAGE)
     const local = dir ? await localJoin(dir, { id: element.id, kind: subject.kind, name: element.name }) : null
     const short = shortIdsOf([element.id, ...page.map((r) => r.id)])
+    const risks = await reads.risks()
 
     const body = [
       `Move 6 exposures on ${named(element.name, element.id, short, NAME_MAX)} | ${pageWords(page.length, rows.length, offset)}, pending first`,
       `  ${kindWords(subject)} | exposures: ${exposureWords(countsOf(rows))}`,
+      ...risksLine(risks, element.id, '  '),
       ...(rows.length === 0 ? ['  no exposures on this element'] : page.map((r, i) => rowLine(offset + i + 1, r, short))),
       ...localLines(local),
+      ...riskEnd(risks),
     ]
-    const held: HopHeld = { subject, rows: page.map((r) => ({ exposure_id: r.id, techniques: techniquesOf(r) })) }
+    const held: HopHeld = { subject, rows: page.map((r) => ({ exposure_id: r.id, techniques: techniquesOf(r) })), offset }
     const facts = await reads.heldFacts([element.id])
+    const model = await reads.factsOrNull()
     const ref = storeResult(reads.modelId, { tool: 'analysis_dossier', action: 'hop', move: '6', params: { element_id: elementId, offset }, result: held, fingerprint: null, contract: null, moduleVersion: null, facts })
     const next = offset + page.length < rows.length ? { next_offset: offset + page.length } : {}
     return {
       success: true,
       data: {
         model_id: reads.modelId,
+        lines: fenced(wrapLines(body)),
+        risks: riskStatus(risks),
         subject: { id: element.id, name: element.name, kind: subject.kind, hidden_edge: subject.hidden_edge },
+        open_risks: openRisksData(risks, element.id, model),
         rows: page.map((r) => ({ exposure_id: r.id, name: r.name, lifecycle: r.lifecycle, stale: r.stale, user_created: r.createdBy === 'USER', techniques: techniquesOf(r) })),
         counts: countsOf(rows),
         total: rows.length,
@@ -364,7 +416,6 @@ export class AnalysisDossierTool extends ClientDependentTool<Input> {
         ...next,
         local,
         result_ref: ref,
-        lines: fenced(wrapLines(body)),
       },
     }
   }
@@ -384,23 +435,29 @@ export class AnalysisDossierTool extends ClientDependentTool<Input> {
     const disposition = row.dispositionKind
       ? { kind: row.dispositionKind, reason: row.dispositionReason, by: row.dispositionedBy, at: row.dispositionedAt }
       : null
+    const risks = await reads.risks()
 
     const body = [
       `Move 6 exposure ${named(row.name, row.id, short, NAME_MAX)} on ${named(element.name, element.id, short, 24)}`,
       `  ${kindWords(subject)} | ${row.lifecycle}${row.stale ? ', stale' : ''} | created by ${row.createdBy === 'USER' ? 'a person' : 'the platform'}${techniques.length ? ` | ${techniques.map((t) => neutral(t)).join(' ')}` : ''}`,
+      ...risksLine(risks, element.id, '  ', row.id),
       `  disposition: ${disposition ? `${neutral(disposition.kind)}${disposition.reason ? ` | ${neutral(disposition.reason)}` : ''}` : 'none'}`,
       `  case ${kase.row}: ${neutral(kase.says)}`,
       ...(kase.copyOf ? [`  ${neutral(kase.copyOf)}`] : []),
       `  knowledge graph: ${kg.line}`,
       ...localLines(local),
+      ...riskEnd(risks),
     ]
     const held: ExposureHeld = { subject, exposure_id: row.id, techniques }
     const facts = await reads.heldFacts([element.id])
+    const model = await reads.factsOrNull()
     const ref = storeResult(reads.modelId, { tool: 'analysis_dossier', action: 'exposure', move: '6', params: { exposure_id: exposureId }, result: held, fingerprint: null, contract: null, moduleVersion: null, facts })
     return {
       success: true,
       data: {
         model_id: reads.modelId,
+        lines: fenced(wrapLines(body)),
+        risks: riskStatus(risks),
         exposure: {
           id: row.id, name: row.name, lifecycle: row.lifecycle, stale: row.stale, created_by: row.createdBy, user_created: row.createdBy === 'USER',
           score: row.score, attack_vector: row.attackVector, disposition, techniques,
@@ -415,8 +472,8 @@ export class AnalysisDossierTool extends ClientDependentTool<Input> {
         case: { row: kase.row, says: kase.says, ...(kase.copyOf ? { copy_of: kase.copyOf } : {}) },
         knowledge_graph: kg.data,
         local,
+        open_risks: openRisksData(risks, element.id, model),
         result_ref: ref,
-        lines: fenced(wrapLines(body)),
       },
       ...(kg.warning ? { warnings: [kg.warning] } : {}),
     }
@@ -493,7 +550,9 @@ export class AnalysisDossierTool extends ClientDependentTool<Input> {
       ]
       return coded('model_changed', `the model changed after this result was computed: ${what.join('; ')}. Run the routes query again`, { missing: joined.missing, moved: joined.moved })
     }
-    const { elements, hops } = joined.join
+    const risks = await reads.risks()
+    const hops = joined.join.hops
+    const elements = joined.join.elements.map((e) => withRisks(e, risks))
     const short = shortIdsOf([...route.hops.map((h) => h.elementId), ...hops.flatMap((h) => [...h.edges.map((e) => e.id), ...h.crossings.map((c) => c.boundaryId)])])
     const first = elements[0]!
     const last = elements[elements.length - 1]!
@@ -503,7 +562,8 @@ export class AnalysisDossierTool extends ClientDependentTool<Input> {
       ...(route.passesThroughStandIn ? ['  The route passes through a stand-in for another model.'] : []),
       ...(reason ? [`  Exposures: not checked (${neutral(reason)}).`] : []),
       `  ${COVERAGE_NOTE}`,
-      ...routeBlockLines(joined.join, short, reason),
+      ...routeBlockLines({ elements, hops }, short, reason),
+      ...riskEnd(risks),
     ]
 
     const parts = routeParts(route, result.edges)
@@ -526,17 +586,18 @@ export class AnalysisDossierTool extends ClientDependentTool<Input> {
       success: true,
       data: {
         model_id: reads.modelId,
+        lines: fenced(wrapLines(body)),
+        risks: riskStatus(risks),
         move: 5,
         source: { result_ref: ref, index },
         route: { basis: route.basis, hops: route.hopCount, path: route.hops.map((h) => h.elementId) },
-        elements: elements.map(elementData),
+        elements: elements.map((e) => elementData(e, model.facts, risks)),
         edges: hops.flatMap((h) => h.edges.map((e) => (e.kind === 'flow'
           ? { id: e.id, kind: 'flow', exposures: e.exposures }
           : { id: e.id, kind: 'hidden', accepted: e.accepted && !!e.edgeKind }))),
         boundaries: uniqueCrossings(hops).map((c) => ({ id: c.boundaryId, exposures: c.exposures })),
         ...(reason ? { exposures_not_checked: reason } : {}),
         result_ref: stored,
-        lines: fenced(wrapLines(body)),
       },
     }
   }
@@ -553,13 +614,15 @@ export class AnalysisDossierTool extends ClientDependentTool<Input> {
     }
     const { index: exposures, reason } = await exposuresOf(reads)
     const listed = ids.map((id) => model.facts.get(id)!)
-    const facts = listed.map((e) => elementFactsOf(e, exposures))
+    const risks = await reads.risks()
+    const facts = listed.map((e) => withRisks(elementFactsOf(e, exposures), risks))
     const short = shortIdsOf(ids)
     const body = [
       `Move 6 elements | ${ids.length} shown`,
       ...(reason ? [`  Exposures: not checked (${neutral(reason)}).`] : []),
       `  ${COVERAGE_NOTE}`,
       ...facts.flatMap((f, i) => elementBlock(f, short, i, reason)),
+      ...riskEnd(risks),
     ]
     const held: ElementsHeld = {
       elements: listed.map((e) => {
@@ -575,11 +638,12 @@ export class AnalysisDossierTool extends ClientDependentTool<Input> {
       success: true,
       data: {
         model_id: reads.modelId,
+        lines: fenced(wrapLines(body)),
+        risks: riskStatus(risks),
         move: 6,
-        elements: facts.map(elementData),
+        elements: facts.map((e) => elementData(e, model.facts, risks)),
         ...(reason ? { exposures_not_checked: reason } : {}),
         result_ref: stored,
-        lines: fenced(wrapLines(body)),
       },
     }
   }
@@ -590,27 +654,37 @@ export class AnalysisDossierTool extends ClientDependentTool<Input> {
     const page = holders.slice(offset, offset + DOSSIER_PAGE)
     const listed = await Promise.all(page.map(async (h) => ({ ...h, subject: await reads.subject(h.element) })))
     const short = shortIdsOf(page.map((h) => h.element.id))
+    const risks = await reads.risks()
     const body = [
       `Move 8 where ${technique} applies | ${pageWords(page.length, holders.length, offset)} elements and flows`,
       ...(holders.length === 0
         ? [`  No live exposure carries ${technique} or its sub-techniques.`]
-        : listed.map((h, i) => `  ${offset + i + 1}  ${named(h.element.name, h.element.id, short, NAME_MAX)}  ${kindWords(h.subject)} | ${h.rows.length} live ${h.rows.length === 1 ? 'exposure' : 'exposures'}`)),
+        : listed.flatMap((h, i) => [
+            `  ${offset + i + 1}  ${named(h.element.name, h.element.id, short, NAME_MAX)}  ${kindWords(h.subject)} | ${h.rows.length} live ${h.rows.length === 1 ? 'exposure' : 'exposures'}`,
+            ...risksLine(risks, h.element.id, '       '),
+          ])),
+      ...riskEnd(risks),
     ]
-    const held: TechniqueHeld = { technique, elements: listed.map((h) => ({ ...h.subject, exposure_ids: h.rows.map((r) => r.id) })) }
+    const held: TechniqueHeld = { technique, elements: listed.map((h) => ({ ...h.subject, exposure_ids: h.rows.map((r) => r.id) })), offset }
     const facts = await reads.heldFacts(listed.map((h) => h.element.id))
+    const model = await reads.factsOrNull()
     const ref = storeResult(reads.modelId, { tool: 'analysis_dossier', action: 'technique', move: '8', params: { technique, offset }, result: held, fingerprint: null, contract: null, moduleVersion: null, facts })
     const next = offset + page.length < holders.length ? { next_offset: offset + page.length } : {}
     return {
       success: true,
       data: {
         model_id: reads.modelId,
+        lines: fenced(wrapLines(body)),
+        risks: riskStatus(risks),
         technique,
-        elements: listed.map((h) => ({ id: h.element.id, name: h.element.name, kind: h.subject.kind, hidden_edge: h.subject.hidden_edge, exposure_ids: h.rows.map((r) => r.id) })),
+        elements: listed.map((h) => ({
+          id: h.element.id, name: h.element.name, kind: h.subject.kind, hidden_edge: h.subject.hidden_edge, exposure_ids: h.rows.map((r) => r.id),
+          open_risks: openRisksData(risks, h.element.id, model),
+        })),
         total: holders.length,
         offset,
         ...next,
         result_ref: ref,
-        lines: fenced(wrapLines(body)),
       },
     }
   }

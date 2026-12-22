@@ -36,12 +36,14 @@ import {
   writeOperations,
   type PlannedOperation,
 } from '../triage/dispositions.js'
-import { Turns } from '../triage/turns.js'
+import { modelTurns } from '../triage/turns.js'
+import { knownEvidence, newlyEvidence, newlyEvidenceOf, type KnownEvidence } from '../triage/risk-holds.js'
+import { readRisks, registerReadOf } from '../analysis/risks.js'
 import { applyAsk, publishAsk } from '../triage/asks.js'
 import type { LoggedPublish } from '../triage/log.js'
 import { WAITING_STATUSES, REVIEW_LIMITS } from '../review-module/contract.js'
 import { createTriageAnalysis, findTriageAnalysis, probe, publishProposals, readProposals, readStates, type FindingState } from '../review-module/platform.js'
-import { buildPublish, LATE_FINGERPRINT_MS, NOT_STORED_WORDS, payloadOf, publishLines, withFingerprints, type Built } from '../review-module/payload.js'
+import { buildPublish, LATE_FINGERPRINT_MS, mutedOrSuperseded, NOT_STORED_WORDS, payloadOf, publishLines, withFingerprints, type Built } from '../review-module/payload.js'
 
 
 const InputSchema = z.object({
@@ -89,6 +91,8 @@ interface PlanInput {
   operations: PlannedOperation[]
   state: Map<string, ExposureState>
   evidence: Map<string, ExposureEvidence>
+  /** For a disposition plan: what the review showed of the risk register when it was opened */
+  known?: KnownEvidence
 }
 type DispositionPlanEnd = 'committed' | 'stale' | 'failed' | 'cancelled' | 'published' | 'refused' | 'unconfirmed'
 
@@ -136,14 +140,16 @@ export class ManageDispositionsTool extends ClientDependentTool<Input, Record<st
     "least 1, to end the message with exactly as returned. A commit refused for an answer that is neither 'yes' nor " +
     "'cancel' carries the same ask. 'commit' (plan_id, the lines exactly " +
     "as returned, and the operator's answer exactly as given) writes only on 'yes', and only if no exposure of the " +
-    "plan changed since prepare, returning {written, failed, outcomes}; 'cancel' writes nothing. 'prepare_publish' " +
+    'plan changed since prepare and none it mutes or supersedes became evidence of an open risk after the review was ' +
+    "opened, returning {written, failed, outcomes}; 'cancel' writes nothing. 'prepare_publish' " +
     "(review_id, an open review with no replies) instead shows what would go to the platform's Triage workspace for a " +
     "person to decide, returning {plan_id, groups, findings, not_sent, lines, ask?}; 'publish' (plan_id, the lines " +
     "exactly as returned, the answer exactly as given) sends it on 'yes', returning {analysis_id, results, not_stored}; " +
     'no disposition is written, and a published review is never committed. Call it from the main session only.'
   readonly inputSchema = InputSchema
   readonly plans = new SettlePlanStore<PlanInput, DispositionPlanEnd>()
-  private readonly turns = new Turns()
+  /** Shared with the other tools that write a platform model. */
+  readonly turns = modelTurns
 
   async execute(input: Input, context: ToolContext): Promise<ToolResult<Record<string, unknown>>> {
     try {
@@ -186,7 +192,7 @@ export class ManageDispositionsTool extends ClientDependentTool<Input, Record<st
     const echo = echoOf(review, planned)
     // Bounded at open and at every edit; this holds unless the platform changed in a way the review is not bound to.
     if (echoSize(echo) > ECHO_BUDGET) throw new Refusal('echo_too_large', `the plan is too large to show whole (${planned.length} operations): open a review of fewer groups`)
-    const plan = this.plans.add(dir, { kind: 'dispositions', review_id: reviewId, mode: review.mode, model_id: modelId, operations: planned, state, evidence }, null, fingerprintOf(planned, state), echo.lines)
+    const plan = this.plans.add(dir, { kind: 'dispositions', review_id: reviewId, mode: review.mode, model_id: modelId, operations: planned, state, evidence, known: knownEvidence(review.risks) }, null, fingerprintOf(planned, state), echo.lines)
     return { success: true, data: { plan_id: plan.id, expires_at: plan.expiresAtIso, ...echo, ...(echo.count > 0 ? { ask: applyAsk(echo.count) } : {}) } }
   }
 
@@ -290,6 +296,20 @@ export class ManageDispositionsTool extends ClientDependentTool<Input, Record<st
         const warnings = await this.settle(record, plan.id, { refused: 'plan_stale' })
         throw new Refusal('plan_stale', `the plan no longer holds (${changed.length} exposure(s) changed since prepare); nothing was written: prepare again`, { changed, ...warned(warnings) })
       }
+      // The register again, in the same turn as a risk change: an exposure that became evidence of an open risk since
+      // the review was opened was never held for the operator, so no mute or supersede of it is written on this yes.
+      const known = plan.input.known ?? { all: false, ids: [] }
+      if (!known.all) {
+        const fresh = newlyEvidence(plan.input.operations, known, await readRisks(registerReadOf(context.apolloClient!), plan.input.model_id))
+        if (fresh === null || fresh.length) {
+          this.plans.consume(plan, 'stale')
+          const warnings = await this.settle(record, plan.id, { refused: 'plan_stale' })
+          throw new Refusal('plan_stale', fresh === null
+            ? 'the risk register could not be read whole, so an exposure this plan mutes or supersedes may be evidence of an open risk now; nothing was written: prepare again, or open a new review'
+            : `${fresh.length} exposure(s) this plan mutes or supersedes are evidence of an open risk now, which the review did not show; nothing was written: open a new review to see them`,
+          { changed: ['risks'], ...(fresh ? { exposure_ids: fresh } : {}), ...warned(warnings) })
+        }
+      }
       let outcomes: Awaited<ReturnType<typeof writeOperations>>
       try {
         outcomes = await writeOperations(context.apolloClient!, plan.input.operations, plan.input.evidence)
@@ -371,6 +391,7 @@ export class ManageDispositionsTool extends ClientDependentTool<Input, Record<st
       operations: readyOf(ids),
       state,
       evidence: new Map(),
+      known: knownEvidence(review.risks),
       publish: { built, model_name: review.model_name, triage_class_id: ws.triage_class_id!, analysis_id: analysisId, fingerprints, source, opened_at_ms: ws.opened_at_ms, late, pending },
     }, null, fingerprintOf(readyOf(ids), state), lines)
     const groups = built.groups.length
@@ -404,6 +425,18 @@ export class ManageDispositionsTool extends ClientDependentTool<Input, Record<st
     // The review as prepared: untouched since, and not published by another plan
     const now = reviewStore.get(plan.input.review_id)
     if (!now || now.replies > 0 || (now.published && !now.published.unconfirmed)) return await stop('stale', 'plan_stale', 'the review changed since prepare (a reply here, or another publish); nothing was sent')
+    // The register again, as a commit reads it: a finding that became evidence of an open risk since the review was
+    // opened would reach the workspace without its hold, so nothing is sent, and a read that isn't whole sends nothing.
+    const known = plan.input.known ?? { all: false, ids: [] }
+    if (!known.all) {
+      const fresh = newlyEvidenceOf(mutedOrSuperseded(pub.built), known, await readRisks(registerReadOf(client), plan.input.model_id))
+      if (fresh === null || fresh.length) {
+        return await stop('stale', 'plan_stale', fresh === null
+          ? 'the risk register could not be read whole, so a finding this publish mutes or supersedes may be evidence of an open risk now; nothing was sent: prepare again, or open a new review'
+          : `${fresh.length} finding(s) this publish mutes or supersedes are evidence of an open risk now, which the review did not show; nothing was sent: open a new review to see them`,
+        { changed: ['risks'], ...(fresh ? { exposure_ids: fresh } : {}) })
+      }
+    }
     // Before any write: something to send, within one call's size (each finding's fingerprint still to add)
     if (!pub.built.groups.length) return await stop('refused', 'nothing_to_publish', 'nothing in this review can go to the Triage workspace; nothing was sent')
     if (Buffer.byteLength(payloadOf(plan.input.review_id, pub.built), 'utf8') + idsOf(pub.built).length * 100 > REVIEW_LIMITS.payloadBytes) return await stop('refused', 'payload_too_large', 'the proposals are too large for one publish: open a review of fewer groups')

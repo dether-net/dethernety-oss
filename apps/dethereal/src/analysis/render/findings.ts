@@ -5,6 +5,8 @@
  *
  *   F-002  open  Cleartext hop into the orders zone
  *          facts changed: cmp-12 controls, flw-07 encryption
+ *          raised as risk "DT-S-251219-2": open, treatment mitigate, owner "Ops team" (rev 3)
+ *          open risks on its elements: "DT-S-251219-1" (order data read by an outsider)
  *   2 to recheck: F-002 F-005
  *   Git: not committed (set in threat-analysis/.gitignore)
  */
@@ -15,6 +17,8 @@ import { fenced } from './fence.js'
 import { cutEnd, named, shortIdsOf, type ShortId } from './names.js'
 import { asciiId, neutral } from './neutral.js'
 import { wrapLine } from './wrap.js'
+import { evidenceLiveWords, quotedRiskList, type HeldRisk } from '../risks.js'
+import { quoted } from '../../triage/text.js'
 
 export type Freshness =
   | { state: 'unchanged' }
@@ -35,6 +39,53 @@ export interface FindingRow {
   status: string
   severity: string | null
   freshness: Freshness
+  /**
+   * The open risks of the platform's register on the elements the finding rests on. A line only when there are any
+   * and the finding is open or agreed: a decided finding's elements bear on no decision left to make.
+   */
+  openRisks?: HeldRisk[]
+  /** The risk raised from the finding, when it records one: shown whatever the finding's status and the risk's. */
+  raised?: RaisedRisk
+}
+
+/**
+ * A finding's recorded risk as the register answered for it: `held` with the risk as read; `gone` when a read of every
+ * row of this model's register lacks it (a model the platform doesn't know reads as an empty register, so this never
+ * says the risk was deleted); `not_checked` when the register was not read. `ref_id` is the reference the finding
+ * stored, neutral.
+ */
+export type RaisedRisk =
+  | { ref_id: string; state: 'held'; risk: HeldRisk; coverage: Coverage }
+  | { ref_id: string; state: 'gone' | 'not_checked' }
+
+/**
+ * How much of the finding's own evidence the risk carries, matched on the exact key: `missing`, its elements and
+ * exposures the risk has no key for; `onNone`, the risk anchors on none of them (a hand-edited or adopted record, or a
+ * seed unlinked in the platform's UI).
+ */
+export interface Coverage {
+  missing: number
+  onNone: boolean
+}
+
+/** The widest a reference or an owner is shown in the raised-risk line. */
+const RAISED_TEXT_MAX = 40
+
+/**
+ * `raised as risk "<ref>": <status>, treatment <t>, owner "<o>" (rev <n>)`, or why its state is not known. The
+ * reference and the owner are quoted, so neither can read as the words around it (an owner of `x (rev 1)` included).
+ */
+function raisedWords(r: RaisedRisk): string {
+  const shown = (text: string) => cutEnd(neutral(text), RAISED_TEXT_MAX)
+  if (r.state !== 'held') return `raised as risk ${quoted(shown(r.ref_id))}: ${r.state === 'gone' ? "not in this model's register" : 'not checked'}`
+  const risk = r.risk
+  const owner = risk.owner ? `owner ${quoted(shown(risk.owner))}` : 'no owner'
+  const notes = [
+    ...(r.coverage.missing ? [`${r.coverage.missing} of its evidence not on the risk`] : []),
+    ...(r.coverage.onNone ? ['on none of its elements'] : []),
+    ...[evidenceLiveWords(risk.evidence_live)].filter((w) => w !== ''),
+  ]
+  return `raised as risk ${quoted(shown(risk.ref_id ?? risk.risk_id))}: ${risk.status}, treatment ${shown(risk.treatment)}, ${owner} (rev ${risk.rev})${notes.length ? `; ${notes.join('; ')}` : ''}`
 }
 
 const STATUSES = new Set(['open', 'agreed', 'addressed', 'withdrawn'])
@@ -97,8 +148,12 @@ function idShown(id: string): string {
   return cutEnd(asciiId(id), 12)
 }
 
-/** The `list` lines: one block per finding, the summary line, the git line; framed. */
-export function findingsLines(rows: FindingRow[], ignore: IgnoreState, path: string): string[] {
+/**
+ * The `list` lines: one block per finding, the risk raised from it whatever its status, its open risks under it when it
+ * has any and is open or agreed, the summary
+ * line, the register's state when it gave no full read (`risksEnd`), the git line; framed.
+ */
+export function findingsLines(rows: FindingRow[], ignore: IgnoreState, path: string, risksEnd: readonly string[] = []): string[] {
   const lines: string[] = [...wrapLine(`Findings: ${rows.length}, ${cutEnd(neutral(path), 60)}`)]
   const short = shortsOf(changedIds(rows))
   for (const row of rows) {
@@ -106,9 +161,12 @@ export function findingsLines(rows: FindingRow[], ignore: IgnoreState, path: str
     const severity = row.severity ? `  severity ${cutEnd(neutral(row.severity), 12)}` : ''
     lines.push(...wrapLine(`${idShown(row.id).padEnd(5)}  ${status}${severity}  ${cutEnd(neutral(row.title), 60)}`))
     lines.push(...wrapLine(`${BODY}${freshnessWords(row.freshness, row.id, short)}`))
+    if (row.raised) lines.push(...wrapLine(`${BODY}${raisedWords(row.raised)}`))
+    if (row.openRisks?.length && RECHECKED_STATUSES.has(row.status)) lines.push(...wrapLine(`${BODY}open risks on its elements: ${quotedRiskList(row.openRisks)}`))
   }
   const stale = rows.filter(toRecheck).map((r) => idShown(r.id))
   lines.push(...wrapLine(stale.length ? `${stale.length} to recheck: ${stale.join(' ')}` : 'None to recheck.'))
+  for (const line of risksEnd) lines.push(...wrapLine(line))
   lines.push(gitLine(ignore))
   return fenced(lines)
 }

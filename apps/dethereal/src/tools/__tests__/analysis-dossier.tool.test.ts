@@ -20,6 +20,8 @@ import { widthOf } from '../../analysis/render/width.js'
 import { BANNER } from '../../analysis/render/fence.js'
 import { kgAbsent, type RawKgRule } from '../../triage/kg.js'
 import type { ModelExposureRow } from '@dethernety/dt-core'
+import { failingRegister, riskRow } from '../../analysis/__tests__/risk-fixtures.js'
+import { RISK_ROWS_MAX } from '../../analysis/risks.js'
 
 const PLATFORM = 'https://platform.example.test'
 const CONTEXT = { debug: false, apolloClient: {} as never }
@@ -42,6 +44,7 @@ function platform(over: Partial<DossierPlatform> = {}, rows: ModelExposureRow[] 
     kgProbe: async () => { calls.push('probe'); return { regime: 'kg_present' } },
     kgRules: async (classId) => { calls.push(`rules ${classId}`); return [RULE] },
     classFields: async (classId, classType) => { calls.push(`fields ${classId} ${classType}`); return ['authentication_type'] },
+    riskRegister: async () => [],
     ...over,
   }
 }
@@ -143,7 +146,20 @@ describe('analysis_dossier: hop', () => {
     expect(found.ok).toBe(true)
     if (!found.ok) return
     expect(found.held).toMatchObject({ move: '6', fingerprint: null, contract: null, moduleVersion: null, params: { element_id: 'gw', offset: 0 } })
-    expect(evidenceOf(found.held, 0)).toEqual({ restsOn: [{ id: 'gw', kind: 'element' }], exposureIds: ['x-pend'], techniques: ['T1040', 'T1557.002'] })
+    expect(r.data.lines.some((l: string) => l.startsWith('  1  ') && l.includes('[x-pend]'))).toBe(true)
+    expect(evidenceOf(found.held, 1)).toEqual({ restsOn: [{ id: 'gw', kind: 'element' }], exposureIds: ['x-pend'], techniques: ['T1040', 'T1557.002'] })
+  })
+
+  it('a later page is cited by the row numbers its lines print', async () => {
+    use(platform({}, many()))
+    const rest = await run({ action: 'hop', element_id: 'gw', offset: DOSSIER_PAGE })
+    const first = rest.data.rows[0].exposure_id as string
+    const printed = rest.data.lines.find((l: string) => l.includes(`[${first}]`))
+    expect(printed.startsWith(`  ${DOSSIER_PAGE + 1}  `)).toBe(true)
+    const found = lookupResult(MODEL_ID, rest.data.result_ref, { tool: 'analysis_dossier', actions: ['hop'] })
+    if (!found.ok) throw new Error('not held')
+    expect(evidenceOf(found.held, DOSSIER_PAGE + 1)).toMatchObject({ exposureIds: [first] })
+    expect(evidenceOf(found.held, 1)).toEqual({ problem: 'this result lists 5 exposures: give index 16 to 20, or none for all of them', code: 'index_out_of_range' })
   })
 
   it('marks a hidden-edge flow as inferred, reading the export and the exposures once each', async () => {
@@ -201,11 +217,27 @@ describe('analysis_dossier: technique', () => {
     fits(r.data.lines)
   })
 
+  it('a later page is cited by the row numbers its lines print', async () => {
+    const rows = Array.from({ length: 20 }, (_, i) => row({ id: `x-${i}`, attackIds: ['T1190.001'], element: { id: `c-${String(i).padStart(2, '0')}`, name: `Service ${String(i).padStart(2, '0')}`, kind: 'component', class: null } }))
+    const list = exposureList(rows)
+    list.elements.push(...rows.map((r) => ({ id: r.element.id, name: r.element.name, kind: 'component' as const })))
+    use(platform({ listExposures: async () => list }))
+    const rest = await run({ action: 'technique', technique: 'T1190', offset: DOSSIER_PAGE })
+    expect(rest.success, rest.error).toBe(true)
+    const first = rest.data.elements[0].id as string
+    const printed = rest.data.lines.find((l: string) => l.includes(`[${first}]`))
+    expect(printed.startsWith(`  ${DOSSIER_PAGE + 1}  `)).toBe(true)
+    const found = lookupResult(MODEL_ID, rest.data.result_ref, { tool: 'analysis_dossier', actions: ['technique'] })
+    if (!found.ok) throw new Error('not held')
+    expect(evidenceOf(found.held, DOSSIER_PAGE + 1)).toMatchObject({ restsOn: [{ id: first, kind: 'element' }] })
+    expect(evidenceOf(found.held, 1)).toEqual({ problem: 'this result lists 5 elements: give index 16 to 20, or none for all of them', code: 'index_out_of_range' })
+  })
+
   it('names the flows, and holds a result citable per element', async () => {
     const r = await run({ action: 'technique', technique: 'T1040' })
     expect(r.data.elements.map((e: { id: string }) => e.id)).toEqual(['gw', 'f1'])
     const found = lookupResult(MODEL_ID, r.data.result_ref, { tool: 'analysis_dossier', actions: ['technique'] })
-    expect(found.ok && evidenceOf(found.held, 1)).toEqual({ restsOn: [{ id: 'f1', kind: 'flow' }], exposureIds: ['x-flow'], techniques: ['T1040'] })
+    expect(found.ok && evidenceOf(found.held, 2)).toEqual({ restsOn: [{ id: 'f1', kind: 'flow' }], exposureIds: ['x-flow'], techniques: ['T1040'] })
     expect(found.ok && found.held.move).toBe('8')
     // The facts of every element listed, so any one cited is covered.
     expect(found.ok && Object.keys(found.held.facts?.byId ?? {})).toEqual(['gw', 'f1'])
@@ -520,5 +552,100 @@ describe('analysis_dossier: elements', () => {
     expect(r.data.exposures_not_checked).toBe('the exposure read timed out')
     const found = lookupResult(MODEL_ID, r.data.result_ref)
     expect(found.ok && found.held.facts).toMatchObject({ unread: ['exposures'], byId: { gw: { values: { exposures: null } } } })
+  })
+})
+
+describe("analysis_dossier: the platform's risk register", () => {
+  const onDb = () => riskRow({ refId: 'DT-S-1', eventText: 'order data read by an outsider', anchors: [['db']] })
+  const onGwExposure = () => riskRow({ refId: 'DT-S-2', eventText: 'admin panel taken over', anchors: [['x-user', 'gw']] })
+  const block = (r: { data?: { lines?: string[] } }) => (r.data?.lines ?? []).join(' ').replace(/\s+/g, ' ')
+
+  it("names the open risks on a hop's element, with the risk data, and reads the register once", async () => {
+    const register = vi.fn(async () => [onDb(), onGwExposure(), riskRow({ status: 'closed', anchors: [['db']] })])
+    use(platform({ riskRegister: register }))
+    const r = await run({ action: 'hop', element_id: 'db' })
+    expect(r.success, r.error).toBe(true)
+    fits(r.data.lines)
+    expect(register).toHaveBeenCalledTimes(1)
+    expect(block(r)).toContain('open risks: "DT-S-1" ("order data read by an outsider")')
+    expect(block(r)).not.toContain('DT-S-2')
+    expect(r.data.open_risks).toEqual({
+      risks: [{ risk_id: expect.any(String), ref_id: 'DT-S-1', rev: 1, status: 'open', treatment: 'undecided', owner: null, event: 'order data read by an outsider', elements: [{ id: 'db', name: 'Orders database' }], more_elements: 0 }],
+      more: 0,
+    })
+    expect(r.data.risks).toEqual({ state: 'read', open_left_out: 0 })
+    expect(Object.keys(r.data).slice(0, 3)).toEqual(['model_id', 'lines', 'risks'])
+  })
+
+  it("names the open risks on the exposure's element under the exposure, and under each element in the technique's list", async () => {
+    use(platform({ riskRegister: async () => [onGwExposure()] }))
+    const exposure = await run({ action: 'exposure', exposure_id: 'x-pend' })
+    expect(block(exposure)).toContain('open risks on its element only: "DT-S-2" ("admin panel taken over")')
+    expect(block(exposure)).not.toContain('carrying this exposure')
+    expect(exposure.data.open_risks.risks.map((x: { ref_id: string }) => x.ref_id)).toEqual(['DT-S-2'])
+    const technique = await run({ action: 'technique', technique: 'T1190' })
+    fits(technique.data.lines)
+    expect(block(technique)).toContain('open risks: "DT-S-2" ("admin panel taken over")')
+    expect(technique.data.elements.find((e: { id: string }) => e.id === 'gw').open_risks.risks).toHaveLength(1)
+  })
+
+  it('under one exposure, marks the risks that carry it apart from those on its element only, and says what of their evidence is no longer live', async () => {
+    const carrying = riskRow({ refId: 'DT-S-3', eventText: 'gateway abused', anchors: [['x-pend', 'gw']] })
+    carrying.evidence = carrying.evidence.map((e) => ({ ...e, live: { state: 'dispositioned' as const, disposition: null } }))
+    use(platform({ riskRegister: async () => [onGwExposure(), carrying] }))
+    const exposure = await run({ action: 'exposure', exposure_id: 'x-pend' })
+    expect(block(exposure)).toContain('open risks carrying this exposure: "DT-S-3" ("gateway abused"; 1 of its evidence dispositioned)')
+    expect(block(exposure)).toContain('open risks on its element only: "DT-S-2" ("admin panel taken over")')
+  })
+
+  it('adds the line to an element block only when the element has open risks', async () => {
+    use(platform({ riskRegister: async () => [onDb()] }))
+    const r = await run({ action: 'elements', element_ids: ['db', 'gw'] })
+    fits(r.data.lines)
+    expect(r.data.lines.filter((l: string) => l.includes('open risks:'))).toHaveLength(1)
+    expect(r.data.elements.map((e: { open_risks: { risks: unknown[] } }) => e.open_risks.risks.length)).toEqual([1, 0])
+    const route = await run({ action: 'route', result_ref: graphRef(), index: 1 })
+    expect(block(route)).toContain('open risks: "DT-S-1" ("order data read by an outsider")')
+    expect(route.data.elements.map((e: { open_risks: { risks: unknown[] } }) => e.open_risks.risks.length)).toEqual([0, 1])
+  })
+
+  it('lists at most three risks per element in its data, as its line names, counting the rest', async () => {
+    use(platform({ riskRegister: async () => Array.from({ length: 5 }, () => riskRow({ anchors: [['db']] })) }))
+    const r = await run({ action: 'elements', element_ids: ['db'] })
+    const [db] = r.data.elements
+    expect(db.open_risks.risks).toHaveLength(3)
+    expect(db.open_risks.more).toBe(2)
+    expect(block(r)).toContain('and 2 more')
+  })
+
+  it('says the open risks a bounded read left out, in its lines and its data', async () => {
+    use(platform({ riskRegister: async () => [riskRow({ anchors: [['db']] }), ...Array.from({ length: RISK_ROWS_MAX }, () => riskRow({ anchors: [['gw']] }))] }))
+    const r = await run({ action: 'hop', element_id: 'db' })
+    expect(r.data.lines.at(-2)).toBe('  Risks: 1 more open risks were not read; the lists may be short')
+    expect(r.data.risks).toEqual({ state: 'read', open_left_out: 1 })
+    expect(r.data.open_risks).toEqual({ risks: [], more: 0 })
+  })
+
+  it('ends with one line when the register is not checked, and gives the rest', async () => {
+    for (const [code, line] of [
+      ['GRAPHQL_VALIDATION_FAILED', 'Risks: not checked (GRAPHQL_VALIDATION_FAILED: the platform did not take the register read)'],
+      ['NETWORK', 'Risks: not checked (NETWORK: the platform could not be reached)'],
+      ['FORBIDDEN', "Risks: not checked (your account may not read this model's risks)"],
+    ] as const) {
+      use(platform({ riskRegister: failingRegister(code) }))
+      for (const input of [{ action: 'hop', element_id: 'db' }, { action: 'elements', element_ids: ['db'] }, { action: 'route', result_ref: graphRef(), index: 1 }]) {
+        const r = await run(input)
+        expect(r.success, r.error).toBe(true)
+        fits(r.data.lines)
+        // The last lines before the fence closes, a long reason wrapped.
+        expect(r.data.lines.slice(-4, -1).join(' ').replace(/\s+/g, ' ')).toContain(line)
+        expect(r.data.lines.at(-2)).toMatch(/^ {2}/)
+        expect(block(r)).not.toContain('server-only text')
+        expect(block(r)).toContain('Orders database [db]')
+        // Not read is never "none".
+        const open = 'elements' in r.data ? r.data.elements.map((e: { open_risks: unknown }) => e.open_risks) : [r.data.open_risks]
+        expect(open.every((x: unknown) => x === null)).toBe(true)
+      }
+    }
   })
 })

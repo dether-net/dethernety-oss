@@ -76,6 +76,72 @@ describe('the analyze workflow', () => {
     expect(plain(outputs)).toContain("ask the person for their own words; never rephrase it yourself")
   })
 
+  it('registers the risk-change question exactly as manage_risks returns it, and asks the person before every change', async () => {
+    const { RISK_EDIT_ASK, riskEditAsk } = await import('../../analysis/asks.js')
+    const m = source.match(/\{\{#ask id=analyze-risk-edit(?: [a-z]+)*\}\}([\s\S]*?)\{\{\/ask\}\}/)
+    expect(m).not.toBeNull()
+    expect(m![1]).toBe(RISK_EDIT_ASK)
+    const registry = parseYaml(read('shared/prompts.yaml')) as { prompts: Array<{ id: string; skill: string; requires?: string[] }> }
+    const entry = registry.prompts.find((p) => p.id === 'analyze-risk-edit')
+    expect(entry?.skill).toBe('analyze')
+    for (const required of entry?.requires ?? []) expect(RISK_EDIT_ASK, required).toContain(required)
+    expect(riskEditAsk('close', 'DT-S-1')).toBe('[prompt: analyze-risk-edit] Close "DT-S-1"? Type yes or cancel.')
+    expect(riskEditAsk('reopen', 'DT-S-1')).toBe('[prompt: analyze-risk-edit] Reopen "DT-S-1"? Type yes or cancel.')
+    expect(riskEditAsk('treatment', 'DT-S-1')).toBe('[prompt: analyze-risk-edit] Change the treatment of "DT-S-1"? Type yes or cancel.')
+    const named = new Set([...source.matchAll(/\{\{tool:([a-z_]+)\}\}/g)].map((x) => x[1]!))
+    expect(named).toContain('manage_risks')
+    expect(manifestTool('manage_risks')).toMatchObject({ approval: 'prompt', requiresUser: true })
+    expect(Object.keys(AUTO_ACTIONS)).not.toContain('manage_risks')
+    // the commit takes the person's own answer, as typed
+    expect(plain(read('shared/analysis-outputs.md'))).toContain("the person's own reply, exactly as typed: yes or cancel")
+  })
+
+  it('registers the raise question exactly as raise_risk returns it, and says what to do for every code it answers with', async () => {
+    const { RAISE_RISK_ASK, raiseRiskAsk } = await import('../../analysis/asks.js')
+    const m = source.match(/\{\{#ask id=analyze-raise-risk(?: [a-z]+)*\}\}([\s\S]*?)\{\{\/ask\}\}/)
+    expect(m).not.toBeNull()
+    expect(m![1]).toBe(RAISE_RISK_ASK)
+    const registry = parseYaml(read('shared/prompts.yaml')) as { prompts: Array<{ id: string; skill: string; requires?: string[] }> }
+    const entry = registry.prompts.find((p) => p.id === 'analyze-raise-risk')
+    expect(entry?.skill).toBe('analyze')
+    for (const required of entry?.requires ?? []) expect(RAISE_RISK_ASK, required).toContain(required)
+    expect(raiseRiskAsk('F-001', 'Shop')).toBe('[prompt: analyze-raise-risk] Raise finding "F-001" as a new risk on model "Shop"? Type yes, or cancel. Your own words for a part: say which, and I prepare it again.')
+    expect(manifestTool('raise_risk')).toMatchObject({ approval: 'prompt', requiresUser: true })
+    expect(Object.keys(AUTO_ACTIONS)).not.toContain('raise_risk')
+    const outputs = read('shared/analysis-outputs.md')
+    const section = outputs.slice(outputs.indexOf('### Raising a risk'), outputs.indexOf('### Risk changes'))
+    expect(section.length).toBeGreaterThan(0)
+    expect(section).toContain('{{tool:raise_risk}}')
+    for (const code of [
+      'already_raised', 'risk_exists', 'risk_deleted', 'finding_unknown', 'finding_withdrawn', 'finding_stale', 'finding_text_refused',
+      'evidence_gone', 'evidence_too_wide', 'value_invalid', 'text_invalid', 'kg_term', 'not_checked', 'risk_not_checked', 'plan_stale', 'plan_used',
+      'plan_expired', 'plan_not_found', 'plan_other_model', 'busy', 'lines_differ', 'reply_not_answer', 'write_failed',
+      'risk_gone', 'link_invalid', 'adopt_invalid', 'no_change',
+    ]) expect(section, code).toContain(`\`${code}\``)
+    // a create whose answer can't be read is never taken as "no such model"
+    expect(section).not.toContain('model_not_found')
+    // a recheck that differs leaves the finding stale: a new finding is kept, the old withdrawn, the new one raised
+    expect(plain(section)).toContain('A recheck that says the result differs leaves the finding stale: with the person, keep a new finding from the new answer, withdraw the old one, and raise the new one.')
+    // closed risks are reopened only on the person's choice; what an adopt's risk doesn't carry is linked after
+    expect(plain(section)).toContain('a closed one can be reopened with {{tool:manage_risks}} instead of raising a new one. Offer that once, only on the person\'s choice.')
+    expect(plain(section)).toContain("triage holds only what it carries, so offer to link the rest afterwards with intent: 'link'")
+    // the follow-ups: link and adopt, each with its own registered question, only on the person's choice
+    const { RAISE_LINK_ASK, raiseLinkAsk, RAISE_ADOPT_ASK, raiseAdoptAsk } = await import('../../analysis/asks.js')
+    for (const [id, text] of [['analyze-raise-link', RAISE_LINK_ASK], ['analyze-raise-adopt', RAISE_ADOPT_ASK]] as const) {
+      const asked = section.match(new RegExp(`\\{\\{#ask id=${id}(?: [a-z]+)*\\}\\}([\\s\\S]*?)\\{\\{/ask\\}\\}`))
+      expect(asked, id).not.toBeNull()
+      expect(asked![1], id).toBe(text)
+      const registered = registry.prompts.find((p) => p.id === id)
+      expect(registered?.skill, id).toBe('analyze')
+      for (const required of registered?.requires ?? []) expect(text, required).toContain(required)
+    }
+    expect(raiseLinkAsk(2, 'DT-S-4')).toBe('[prompt: analyze-raise-link] Link 2 more pieces of evidence to "DT-S-4"? Type yes or cancel.')
+    expect(raiseAdoptAsk('DT-S-1', 'F-001')).toBe('[prompt: analyze-raise-adopt] Record "DT-S-1" for finding "F-001", linking nothing? Type yes or cancel.')
+    expect(plain(section)).toContain("Only on their choice; an adopt ends your message with its ask")
+    // the judgement is the person's: never proposed
+    expect(plain(section)).toContain('Never propose a likelihood, an impact rating, an owner, a review date, a treatment, a treatment plan or a treatment due date yourself.')
+  })
+
   it('says what to do for every code the analysis tools refuse or answer with', () => {
     const codes = [
       // shared by the analysis tools
@@ -89,6 +155,19 @@ describe('the analyze workflow', () => {
       'finding_unknown', 'no_findings', 'names_taken', 'hand_written',
     ]
     for (const code of codes) expect(source, code).toContain(`\`${code}\``)
+  })
+
+  it('says, where risk changes are described, what to do for every code manage_risks answers with', () => {
+    const outputs = read('shared/analysis-outputs.md')
+    const section = outputs.slice(outputs.indexOf('### Risk changes'), outputs.indexOf('### Prepared outputs'))
+    expect(section.length).toBeGreaterThan(0)
+    for (const code of [
+      'risk_not_in_model', 'risk_not_checked', 'risk_changed', 'risk_gone', 'no_change', 'value_invalid', 'text_invalid', 'kg_term',
+      'plan_stale', 'plan_used', 'plan_expired', 'plan_not_found', 'plan_other_model', 'busy', 'lines_differ', 'reply_not_answer',
+      'record_unwritable', 'write_failed',
+    ]) expect(section, code).toContain(`\`${code}\``)
+    // it sets values only
+    expect(plain(section)).toContain("a treatment plan or due date is cleared in the platform's UI")
   })
 
   it('says what list, recheck and the git rule do, as the findings tool does it', async () => {

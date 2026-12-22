@@ -9,3 +9,8 @@ export function shown(text: string, max = Number.POSITIVE_INFINITY): string {
   const line = text.replace(/\r\n|\r|\n/g, ' ').replace(INVISIBLE, '?')
   return line.length > max ? `${line.slice(0, max - 1)}…` : line
 }
+
+/** A text inside a line's own words: shown, in double quotes, a quote or a backslash in it escaped. */
+export function quoted(text: string, max?: number): string {
+  return `"${shown(text, max).replace(/["\\]/g, '\\$&')}"`
+}

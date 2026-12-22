@@ -7,6 +7,8 @@
  * each reply the operator gives, exactly as given, and reads it as one command (or refuses it, changing nothing);
  * `get` shows the decisions so far. Every reply is recorded in `.dethereal/triage-log.json` before it takes
  * effect. A closed review is what `manage_dispositions prepare` checks and plans; nothing here writes the platform.
+ * `open` also reads the platform's risk register once (`triage/risk-holds.ts`): a review holds per row each mute or
+ * supersede of an exposure that is evidence of an open risk, and every one when the register can't be read whole.
  * `tasks` checks the remediation task list for the claims it may not make and writes it into the run's scratch
  * directory, in one call; it needs a session only to read the class guides the list quotes.
  */
@@ -48,6 +50,8 @@ import { citedPath, discoveredSources } from '../review-module/citations.js'
 import { probe } from '../review-module/platform.js'
 import { publishesOf, readBack } from '../review-module/readback.js'
 import { join } from 'node:path'
+import { readRisks, registerReadOf } from '../analysis/risks.js'
+import { applyRiskHolds, riskAcceptedLine } from '../triage/risk-holds.js'
 
 /** The model's discovery record, or null when there is none to read. */
 const readDiscovery = (dir: string): Promise<unknown> => readLocalJson(join(dir, '.dethereal', 'discovery.json'))
@@ -153,6 +157,15 @@ function targetsOf(review: Review): Array<Record<string, unknown>> {
   }))
 }
 
+/** The most groups `risk_holds` lists in an answer; the rest are counted in `more_groups`. */
+const HOLDS_LISTED = 50
+
+/** The register as the review read it at open, as `open` and `get` answer it: its state, the holds, the lines to show. */
+function risksOf(review: Review): Record<string, unknown> {
+  const r = review.risks
+  return r ? { risks: r.status, risk_holds: r.holds.slice(0, HOLDS_LISTED), more_groups: Math.max(0, r.holds.length - HOLDS_LISTED), risk_lines: r.lines } : {}
+}
+
 /** The class ids the model's elements name, in its structure, flows, data items and attribute files. */
 function modelClassIds(model: unknown): Set<string> {
   const ids = new Set<string>()
@@ -196,6 +209,10 @@ export class TriageReviewTool extends ClientFreeTool<Input, Record<string, unkno
     'or USER-created exposures only (superseded ones refused as target_superseded, ones pending triage as ' +
     "target_changed), runs no analyst and carries no proposal: every group needs the operator's edit (kind and " +
     'rationale) or clear, and it returns targets (each exposure as it stands) and notes (a supersede copy named). ' +
+    "'open' and 'get' also return the platform's risk register as read at open: risks (its state), risk_holds (the " +
+    'groups whose exposures are evidence of open risks) and risk_lines, shown after the table. In a review, a mute or ' +
+    'supersede of such a group is held per row, and every one is when the register could not be read whole; ' +
+    "'accept-all' returns skipped_held, the held groups it skipped undecided. " +
     'Nothing here changes the platform.'
   readonly inputSchema = InputSchema
   private readonly turns = new Turns()
@@ -213,7 +230,7 @@ export class TriageReviewTool extends ClientFreeTool<Input, Record<string, unkno
         const review = reviewStore.get(input.review_id!)
         if (!review) return coded('review_not_found', 'no such review in this session (a restart forgets reviews; one unused for two hours expires): open it again')
         if (input.action === 'get') {
-          return { success: true, data: { review_id: review.id, mode: review.mode, groups: [...review.groups.values()], decisions: decisionsOf(review), closed: review.closed, ...(review.closed ? {} : { ask: reviewAsk(review.mode) }) } }
+          return { success: true, data: { review_id: review.id, mode: review.mode, groups: [...review.groups.values()], decisions: decisionsOf(review), closed: review.closed, ...risksOf(review), ...(review.closed ? {} : { ask: reviewAsk(review.mode) }) } }
         }
         return await this.reply(review, input.reply!)
       })
@@ -336,12 +353,15 @@ export class TriageReviewTool extends ClientFreeTool<Input, Record<string, unkno
     if (bound > ECHO_BUDGET) {
       return coded('echo_too_large', `this review's plan could take ${bound} characters, over the ${ECHO_BUDGET} that can be shown at once: open it in parts`)
     }
+    // The risk register, once, after the exposure read: a read that fails, or leaves open risks out, holds every mute
+    // and supersede of a review (the read never throws).
+    review.risks = applyRiskHolds(review, await readRisks(registerReadOf(client), modelId))
     if (review.mode === 'revisit') {
       // Decided here only: the Triage workspace is never asked about a revisit.
       const { warnings } = await recordReview(dir, review.id, freshEntry(review), () => {})
       reviewStore.put(review)
       const notes = copyNotes(review)
-      return { success: true, data: { review_id: review.id, mode: review.mode, groups: review.groups.size, targets: targetsOf(review), ...(notes.length ? { notes } : {}), grammar: grammarOf(review.mode), ask: reviewAsk(review.mode), ...(warnings.length ? { warnings } : {}) } }
+      return { success: true, data: { review_id: review.id, mode: review.mode, groups: review.groups.size, targets: targetsOf(review), ...(notes.length ? { notes } : {}), ...risksOf(review), grammar: grammarOf(review.mode), ask: reviewAsk(review.mode), ...(warnings.length ? { warnings } : {}) } }
     }
     // The review module, read only: whether it is there, the model's Triage analysis, the findings' fingerprints.
     review.workspace = await workspaceAt(client, review.model_id, [...review.groups.values()].flatMap((g) => g.exposure_ids))
@@ -349,7 +369,7 @@ export class TriageReviewTool extends ClientFreeTool<Input, Record<string, unkno
     reviewStore.put(review)
     // Dethereal's own words for each group with a finding about held data, to show with the group.
     const heldNotes = [...review.groups].flatMap(([group, g]) => (g.held_note ? [{ group, note: g.held_note }] : []))
-    return { success: true, data: { review_id: review.id, mode: review.mode, groups: review.groups.size, ...(heldNotes.length ? { held_notes: heldNotes } : {}), grammar: grammarOf(review.mode), ask: reviewAsk(review.mode), review_workspace: workspaceView(review.workspace), ...(warnings.length ? { warnings } : {}) } }
+    return { success: true, data: { review_id: review.id, mode: review.mode, groups: review.groups.size, ...(heldNotes.length ? { held_notes: heldNotes } : {}), ...risksOf(review), grammar: grammarOf(review.mode), ask: reviewAsk(review.mode), review_workspace: workspaceView(review.workspace), ...(warnings.length ? { warnings } : {}) } }
   }
 
   private async reply(review: Review, reply: string): Promise<ToolResult<Record<string, unknown>>> {
@@ -399,14 +419,19 @@ export class TriageReviewTool extends ClientFreeTool<Input, Record<string, unkno
     if (refused) return coded(refused.code, refused.message, { ...refused.details, ...(full ? { recorded: false } : {}), ...(answerable ? { ask: reviewAsk(review.mode) } : {}) })
     const taken: Review = { ...next, replies: next.replies + 1 }
     reviewStore.put(taken)
+    const command = result!.command
+    const edited = command.verb === 'edit' ? riskAcceptedLine(taken.risks, command.groups[0]!, taken.decisions.get(command.groups[0]!)?.kind) : null
+    const shownHold = result!.show ? taken.risks?.holds.find((h) => h.group === result!.show!.group) : undefined
     return {
       success: true,
       data: {
         review_id: review.id,
-        command: result!.command,
+        command,
         decisions: decisionsOf(taken),
         closed: taken.closed,
-        ...(result!.show ? { show: result!.show } : {}),
+        ...(result!.show ? { show: { ...result!.show, ...(shownHold ? { risk_hold: shownHold } : {}) } } : {}),
+        ...(result!.skipped_held ? { skipped_held: result!.skipped_held } : {}),
+        ...(edited ? { risk_line: edited } : {}),
         ...(taken.closed ? {} : { ask: reviewAsk(taken.mode) }),
         ...(warnings.length ? { warnings } : {}),
       },

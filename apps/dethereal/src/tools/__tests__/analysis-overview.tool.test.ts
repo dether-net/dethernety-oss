@@ -23,7 +23,9 @@ import { OVERVIEW_LINES } from '../../analysis/render/overview.js'
 import { widthOf } from '../../analysis/render/width.js'
 import { kgAbsent, LOGIN_SENTENCE } from '../../triage/kg.js'
 import { registerSecret } from '../../auth/redact.js'
-import { GRAPH_REASON_MAX } from '../../analysis/overview.js'
+import { GRAPH_REASON_MAX, RISKS_LISTED } from '../../analysis/overview.js'
+import { failingRegister, riskRow } from '../../analysis/__tests__/risk-fixtures.js'
+import { RISK_ROWS_MAX } from '../../analysis/risks.js'
 import { CombinedGraphQLErrors } from '@apollo/client'
 
 const PLATFORM = 'https://platform.example.test'
@@ -38,6 +40,7 @@ function platform(over: Partial<OverviewPlatform> = {}): OverviewPlatform & { ca
     listExposures: async (id) => { calls.push(`exposures ${id}`); return exposureList(exposureRows()) },
     kgProbe: async () => { calls.push('probe'); return { regime: 'kg_present' } },
     listModels: async () => { calls.push('models'); return [{ id: MODEL_ID, name: 'Shop' }, { id: 'model-2', name: 'Billing' }] },
+    riskRegister: async () => [],
     ...over,
   }
 }
@@ -363,6 +366,85 @@ describe('analysis_overview: graph queries it could not check', () => {
     expect(r.success, r.error).toBe(true)
     expect(r.data.findings).toEqual({ count: 1, to_recheck: 1, path: rel })
     expect(r.data.graph).toBe('loaded')
+  })
+})
+
+describe("analysis_overview: the platform's risk register", () => {
+  it("names the open risks on the model's elements with the element, and counts every open risk", async () => {
+    const register = vi.fn(async () => [
+      riskRow({ refId: 'DT-S-1', eventText: 'order data read by an outsider', anchors: [['db']] }),
+      riskRow({ refId: 'DT-S-2', anchors: [['gone-element']] }),
+      riskRow({ refId: 'DT-S-3', status: 'closed', anchors: [['gw']] }),
+    ])
+    use(platform({ riskRegister: register }))
+    const r = await run()
+    expect(r.success, r.error).toBe(true)
+    fits(r.data.lines)
+    expect(register).toHaveBeenCalledTimes(1)
+    expect(register).toHaveBeenCalledWith(MODEL_ID)
+    expect(text(r)).toContain(`Risks: 1 open on this model's elements: "DT-S-1" ("order data read by an outsider") on Orders database [db]`)
+    expect(r.data.risks).toEqual({
+      state: 'read',
+      open_left_out: 0,
+      open: 2,
+      on_elements: [{ risk_id: expect.any(String), ref_id: 'DT-S-1', rev: 1, status: 'open', treatment: 'undecided', owner: null, event: 'order data read by an outsider', elements: [{ id: 'db', name: 'Orders database' }], more_elements: 0 }],
+      more: 0,
+    })
+  })
+
+  it("shows a risk on the first of the model's elements it anchors on, past an unknown id and an exposure id", async () => {
+    use(platform({ riskRegister: async () => [riskRow({ refId: 'DT-S-9', eventText: 'gateway taken over', anchors: [['not-in-model'], ['x-user', 'gw'], ['db']] })] }))
+    const r = await run()
+    expect(text(r)).toContain(`Risks: 1 open on this model's elements: "DT-S-9" ("gateway taken over") on API gateway [gw]`)
+    expect(r.data.risks.on_elements[0].elements).toEqual([{ id: 'gw', name: 'API gateway' }, { id: 'db', name: 'Orders database' }])
+  })
+
+  it('says the open risks a bounded read left out, so "none on its elements" is never taken as sure', async () => {
+    // The oldest risk, the only one on an element, is the one the read leaves out.
+    const rows = [riskRow({ anchors: [['db']] }), ...Array.from({ length: RISK_ROWS_MAX }, () => riskRow({ anchors: [['gone-element']] }))]
+    use(platform({ riskRegister: async () => rows }))
+    const r = await run()
+    fits(r.data.lines)
+    expect(text(r)).toContain(`Risks: ${RISK_ROWS_MAX + 1} open on this model, none on its elements`)
+    expect(text(r)).toContain('Risks: 1 more open risks were not read; the lists may be short')
+    expect(r.data.risks).toMatchObject({ state: 'read', open_left_out: 1, open: RISK_ROWS_MAX + 1, on_elements: [] })
+  })
+
+  it('says when risks are open on the model but none on its elements, and when none are open', async () => {
+    use(platform({ riskRegister: async () => [riskRow({ anchors: [['gone-element']] })] }))
+    expect(text(await run())).toContain('Risks: 1 open on this model, none on its elements')
+    use(platform())
+    const r = await run()
+    expect(text(r)).toContain('Risks: none open on this model')
+    expect(r.data.risks).toEqual({ state: 'read', open_left_out: 0, open: 0, on_elements: [], more: 0 })
+  })
+
+  it(`lists at most ${RISKS_LISTED} risks in its data and counts the rest`, async () => {
+    use(platform({ riskRegister: async () => Array.from({ length: RISKS_LISTED + 3 }, () => riskRow({ anchors: [['db']] })) }))
+    const r = await run()
+    fits(r.data.lines)
+    expect(r.data.risks.on_elements).toHaveLength(RISKS_LISTED)
+    expect(r.data.risks.more).toBe(3)
+    expect(text(r)).toContain(`Risks: ${RISKS_LISTED + 3} open on this model's elements`)
+  })
+
+  it('says a register it could not read is not checked, by its code, and gives the rest', async () => {
+    for (const [code, reason] of [
+      ['UNAUTHENTICATED', LOGIN_SENTENCE],
+      ['FORBIDDEN', "your account may not read this model's risks"],
+      ['NETWORK', 'NETWORK: the platform could not be reached'],
+      ['GRAPHQL_VALIDATION_FAILED', 'GRAPHQL_VALIDATION_FAILED: the platform did not take the register read'],
+    ] as const) {
+      use(platform({ riskRegister: failingRegister(code) }))
+      const r = await run()
+      expect(r.success, r.error).toBe(true)
+      fits(r.data.lines)
+      expect(r.data.risks).toEqual({ state: 'not_checked', reason })
+      expect(text(r)).toContain(`Risks: not checked (${reason}`)
+      expect(text(r)).not.toContain('server-only text')
+      expect(text(r)).toContain('Model: Shop')
+      expect(r.data.graph).toBe('loaded')
+    }
   })
 })
 
