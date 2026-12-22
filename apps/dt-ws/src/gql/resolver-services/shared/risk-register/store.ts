@@ -37,7 +37,7 @@ import { RiskRegisterError, inputInvalid, isConflictError, isNodeGone } from './
 import { Anchor, RiskOp, splitEvidence, validateRefIdPrefix, validateRiskInput, validateStatus } from './input';
 import { JudgedEvidence, PlatformEvidence, ResolvedEvidence, RiskJudges, RiskLog, callHook, checkOriginRule, resolveJudge } from './judge';
 import { nativeNotFound, readNativeLink } from './native-evidence';
-import { mintRefIdFrom } from './ref-id';
+import { marksAfterMint, mintRefIdFrom } from './ref-id';
 import { RiskRow, RiskSummaryRow, StoredEdge, canonicalEdges, plain, toRiskRow, toSummaryRow } from './rows';
 
 /** What both a Session's and a managed Transaction's `run` offer. */
@@ -163,8 +163,10 @@ export class RiskRegisterStore {
         const rec = read.records[0];
         if (!rec) return null; // no such model: nothing created
         const rows = (plain(rec.get('rows')) ?? []) as { refId: unknown; createdAt: unknown }[];
-        const refId = mintRefIdFrom(String(plain(rec.get('modelName')) ?? ''), rows, hintPrefix, iso);
-        const created = await tx.run(CREATE_RISK, { modelId, riskId, refId, fields, actor, iso });
+        const storedMarks = plain(rec.get('marks'));
+        const refId = mintRefIdFrom(String(plain(rec.get('modelName')) ?? ''), rows, hintPrefix, iso, storedMarks);
+        const marks = marksAfterMint(storedMarks, refId);
+        const created = await tx.run(CREATE_RISK, { modelId, riskId, refId, marks, fields, actor, iso });
         if (created.records.length === 0) return null;
         // One key on a risk this transaction created: within the evidence-key cap with nothing to count.
         if (plan) await this.linkEvidence(tx, riskId, modelId, plan, actor, iso, where);

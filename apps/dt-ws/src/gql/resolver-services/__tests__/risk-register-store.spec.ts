@@ -56,6 +56,9 @@ interface FakeOptions {
   otherKeys?: number;
   /** What the cross-model reads return. */
   allRows?: Row[];
+  /** The model's stored refId high-water marks, and its live risks' refIds, as the mint reads them. */
+  marks?: unknown;
+  mintRows?: Row[];
 }
 
 function fakeSession(opts: FakeOptions = {}) {
@@ -67,7 +70,7 @@ function fakeSession(opts: FakeOptions = {}) {
     calls.push({ q, p, inWrite });
     const failure = opts.fail?.(q);
     if (failure) throw failure;
-    if (q === MINT_REFID_READ) return { records: [rec({ modelName: 'Payments', rows: [] })] };
+    if (q === MINT_REFID_READ) return { records: [rec({ modelName: 'Payments', rows: opts.mintRows ?? [], marks: opts.marks ?? null })] };
     if (q === CREATE_RISK) return { records: [rec({ riskId: p.riskId })] };
     if (q === LOCK_RISK) {
       behindLock = true;
@@ -194,6 +197,29 @@ describe('create', () => {
     await store.create(fake.session, 'm1', { ...RISK, evidence: EVIDENCE }, 'alice', ISO);
     expect(hookCalls).toHaveLength(1);
     expect(hookCalls[0]).toMatchObject({ ctx: { op: 'create', origin: 'manual', treatment: 'undecided', stored: null } });
+  });
+
+  it("stores the high-water mark with the risk, so a deleted risk's refId is not minted again", async () => {
+    const { store } = makeStore();
+    // The day's newest risk, DT-PAYMENTS-261022-3, was deleted: only -1 is live, and the mark holds -3.
+    const fake = fakeSession({
+      mintRows: [{ refId: 'DT-PAYMENTS-261022-1', createdAt: ISO }],
+      marks: ['DT-PAYMENTS-261022-3', 'GRC-261022-2', 'DT-PAYMENTS-261021-9', 'DT-PAYMENTS-261020-5'],
+    });
+    await store.create(fake.session, 'm1', RISK, 'alice', ISO);
+    const create = fake.calls[1];
+    expect(create.q).toBe(CREATE_RISK);
+    expect(create.p.refId).toBe('DT-PAYMENTS-261022-4');
+    // The mark it supersedes and the mark of two days back go; another prefix's mark of the day, and yesterday's,
+    // stay.
+    expect(create.p.marks).toEqual(['GRC-261022-2', 'DT-PAYMENTS-261021-9', 'DT-PAYMENTS-261022-4']);
+  });
+
+  it('a model with no marks yet gets its first with its first risk', async () => {
+    const { store } = makeStore();
+    const fake = fakeSession();
+    await store.create(fake.session, 'm1', RISK, 'alice', ISO);
+    expect(fake.calls[1].p).toMatchObject({ refId: 'DT-PAYMENTS-261022-1', marks: ['DT-PAYMENTS-261022-1'] });
   });
 
   it('stamps a named treatment other than undecided at birth', async () => {

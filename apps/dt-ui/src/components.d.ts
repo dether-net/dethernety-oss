@@ -99,6 +99,7 @@ declare module 'vue' {
     RiskEvidenceList: typeof import('./components/Risks/RiskEvidenceList.vue')['default']
     RiskFilterBar: typeof import('./components/Risks/RiskFilterBar.vue')['default']
     RiskMatrix: typeof import('./components/Risks/RiskMatrix.vue')['default']
+    RiskTable: typeof import('./components/Risks/RiskTable.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
     SegmentedControl: typeof import('./components/DataFlow/SegmentedControl.vue')['default']

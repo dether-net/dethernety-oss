@@ -104,16 +104,18 @@ Each `EVIDENCED_BY` edge of a key stores:
 
 A reference id (`refId`) is a short handle people quote, such as `DT-CS-250314-3`. It is unique within a model, not across models, so a client shows the model beside it.
 
-**Minting.** At create, behind the model's lock, the platform reads the model's name and its risks' refIds and mints `<prefix>-<YYMMDD>-<n>` (`mintRefIdFrom`):
+**Minting.** At create, behind the model's lock, the platform reads the model's name, its risks' refIds and its high-water marks, and mints `<prefix>-<YYMMDD>-<n>` (`mintRefIdFrom`):
 
 - **The day** is the UTC day of the create, the same instant stamped into `createdAt`.
 - **The prefix**, in order of preference:
   1. The create input's `refIdPrefix` hint: 1 to 12 characters of `A–Z`, `a–z`, `0–9` or `-`, not starting or ending with `-`. A malformed hint is refused. The hint is used for this mint only and never stored.
   2. The prefix of the model's newest canonical refId, if it is still a valid prefix. A canonical refId is one that matches `^(.+)-(\d{6})-(\d+)$`; a hand-edited handle of another shape is skipped.
   3. `DT-` followed by the initials of the model name's words, up to eight, upper-cased (a one-word name gives the word itself). A name with no letters or digits gives `DT`.
-- **The sequence** is one more than the highest `n` among the model's refIds with the same prefix and day. A remainder that is not a whole number, or is wider than six digits, is not counted, and the mint steps past any refId that already exists. So an edited refId can neither poison nor duplicate a later mint.
+- **The sequence** is one more than the highest `n` among the model's refIds and its high-water mark with the same prefix and day. In a refId, a remainder that is not a whole number, or is wider than six digits, is not counted, and the mint steps past any refId that already exists. So an edited refId can neither poison nor duplicate a later mint. The mark is counted whatever its width: only the mint writes it.
 
-There is no counter node and no write to the model: the refIds themselves are the state.
+**High-water marks.** The model node stores `riskRefIdMarks`: the last refId minted for each prefix and day. The mint starts above the current day's mark for its prefix, and the create writes the updated list back in the same transaction. So a refId once minted for a model is never minted again, even after its risk is deleted or its refId is edited away. A mint only uses its server's current day, so the next mint drops the marks older than the day before. The day before is kept so that a server whose clock is still before midnight, or steps back across it, cannot re-issue that day's refIds; a later day's mark is kept for the same reason. The list holds at most one mark per prefix and day. A stored value that is not a list, or an entry that is not a canonical refId, is ignored. There is no counter node.
+
+The marks track minted refIds only. A hand-edited handle that was never minted is not reserved: it is unique only while a risk holds it. Once that risk is deleted or its refId is edited again, a later mint may issue it.
 
 **Editing.** `riskRegisterUpdate` accepts `refId`: any non-blank text of at most 40 characters, with no control character. It cannot be cleared, and a create that sends one is refused. Before the write, the platform checks that no other risk of the model holds it; if one does, the update is refused with `RISK_REFID_COLLISION`. The guarded write checks again behind the model's lock, and a collision found only there answers `false`.
 
@@ -136,7 +138,7 @@ Every check-then-write takes a node lock first, with dt-module's [`writeLockClau
 
 | Write | Locks | Why |
 |-------|-------|-----|
-| Create | The model (`MINT_REFID_READ`) | Two creates cannot mint the same refId. The mint, the risk and its seed evidence commit in one transaction |
+| Create | The model (`MINT_REFID_READ`) | Two creates cannot mint the same refId, and neither loses the high-water marks the other writes. The mint, the marks, the risk and its seed evidence commit in one transaction |
 | Update, set status | The risk; a refId edit also locks the model, after the risk | The revision compare reads the latest committed `rev`. Only refId edits take the model lock, so edits of different risks do not conflict |
 | Link, relink | The risk (`LOCK_RISK`), then the key's edges are read again | A concurrent link of the same key, or a change to the edges a relink replaces, is seen behind the lock |
 | Unlink | The risk | |
