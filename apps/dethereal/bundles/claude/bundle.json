@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "harness": "claude",
   "version": "0.11.1",
-  "generatedFrom": "00485c907f5a5a4d0d08f6d3f23715d06af9049fbe20d7065362573ca1231c11",
-  "contentHash": "2ccf688735561f22aa4beeccc270456c30f2f28ccd8ec9d14dba494137901517",
+  "generatedFrom": "f684fe71a6be64516c2f5dd1ad7ff9e0151b1ef2e09cac6ae1fdc8d115af7348",
+  "contentHash": "0aa9ebc71219d627f067e57be3afd6abb5af181bede3466fffb37ea33f459499",
   "files": [
     {
       "path": ".claude-plugin/plugin.json",
@@ -39,11 +39,11 @@
     },
     {
       "path": "bundles/claude/agents/security-enricher.md",
-      "sha256": "ed348d129c112d4b25e90b28aa8ed5ef803b95f14327f376f4c5ded5ec2fdf03"
+      "sha256": "c323d920ae4a743609bbc6b022933ea546438e61a616a1a74ba004e613ce02df"
     },
     {
       "path": "bundles/claude/agents/threat-modeler.md",
-      "sha256": "aebddc087809e67a8067a74984a4dc75c918b210425d55acfc604577f686e843"
+      "sha256": "b1ed0e6a754fd26c00f34951ae249195d461ec587c97098c04d2ab570246460a"
     },
     {
       "path": "bundles/claude/agents/triage-analyst.md",
@@ -79,15 +79,15 @@
     },
     {
       "path": "bundles/claude/skills/analyze/SKILL.md",
-      "sha256": "294a273f03a836bc9bdea697e5059970062167070ba2ed1516e26823f2dbf54e"
+      "sha256": "eb42a37c73ba5ad77d9564efc4b1a38c1eee55282b96b4a1a92af25200c3b50c"
     },
     {
       "path": "bundles/claude/skills/analyze/analysis-moves.md",
-      "sha256": "874dae7f88cc30edec2bd2a8355a2240072268ccd2adf0dd5fb4be665bd7c7fd"
+      "sha256": "aefd16131102c9836278e6afc8c3ea9c1180e0cb7c30dc061348a2b1340d4e85"
     },
     {
       "path": "bundles/claude/skills/analyze/analysis-outputs.md",
-      "sha256": "7d069507d4616af0bdeef0a73a9956ba2c59ce394a157b8e65e6e78fc6ffc6c7"
+      "sha256": "92ac70fbde4111453349d0a79eed857e8fb7fd98bd3e0079bb6cdee0023c633f"
     },
     {
       "path": "bundles/claude/skills/analyze/analysis-wording.md",
@@ -379,7 +379,7 @@
     },
     {
       "path": "bundles/claude/skills/triage/triage-review.md",
-      "sha256": "3ac1dd56ed816efd2b1ed4e11b53e5f01ac5632513540666557ab9e9dbd238d5"
+      "sha256": "e353a83c38640aadc04d08d14d0aa5284398548f2a57e2fb9ef9d8d3370f37f2"
     },
     {
       "path": "bundles/claude/skills/triage/triage-stale.md",

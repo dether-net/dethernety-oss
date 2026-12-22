@@ -326,7 +326,7 @@ export async function updateState(
 /** The `.dethereal/` files the store may rewrite. */
 const WRITABLE_FILES: ReadonlySet<string> = new Set([
   STATE_FILE, 'scope.json', 'quality.json', 'loop-back.json', 'triage-log.json',
-  'hidden-edges-log.json', 'hidden-edges-decisions.json',
+  'hidden-edges-log.json', 'hidden-edges-decisions.json', 'risk-log.json',
 ])
 
 /**
@@ -336,7 +336,7 @@ const WRITABLE_FILES: ReadonlySet<string> = new Set([
  * kept as `mutate` returns them, and no write when nothing changed.
  *
  * `file` is one of WRITABLE_FILES (`state.json`, `scope.json`, `quality.json`, `loop-back.json`,
- * `triage-log.json`, and the hidden-edge records); anything else is refused. The lock is
+ * `triage-log.json`, the hidden-edge records, and `risk-log.json`); anything else is refused. The lock is
  * not reentrant: never call this from inside another store update.
  */
 export async function updateDetherealJson(

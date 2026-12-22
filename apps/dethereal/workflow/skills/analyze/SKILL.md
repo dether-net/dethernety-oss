@@ -60,7 +60,7 @@ When the person is done:
 
 ```
 [done] Analysis: <n> findings (<r> to recheck), <file>.
-[next] When you're ready: {{cmd:analyze}} (to pick up again), or the command an answer named
+[next] When you're ready: {{cmd:analyze}} (to pick up again, or ask to raise a finding as a risk), or the command an answer named
 ```
 
-The counts and the file as {{tool:findings}} `list` returns them; with no findings, `[done] Analysis: no findings kept.`
+The counts and the file as {{tool:findings}} `list` returns them; with no findings, `[done] Analysis: no findings kept.` Leave out `or ask to raise a finding as a risk` when no finding was kept or the overview could not read the risk register.

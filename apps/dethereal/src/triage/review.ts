@@ -14,6 +14,7 @@ import type { ExposureEvidence, ExposureState } from './exposures.js'
 import type { KnownTechniques } from './dispositions.js'
 import { citationProblem } from '../review-module/citations.js'
 import { shown } from './text.js'
+import type { ReviewRisks } from './risk-holds.js'
 import { heldDetail } from './held.js'
 
 /** Disposition kinds a proposal or an edit may name (the platform's pickable set without SUPERSEDED). */
@@ -132,6 +133,8 @@ export interface Review {
   workspace?: ReviewWorkspace
   /** Set by a publish: the review is then decided in the workspace, never committed here */
   published?: { at: string; analysis_id: string; unconfirmed?: true }
+  /** The platform's risk register as read at open: each group's open risks and the holds */
+  risks?: ReviewRisks
 }
 
 /** A refusal of an open or a reply: a code and a message; nothing changed. */
@@ -159,6 +162,12 @@ const checkText = (text: string | undefined, what: string): void => {
   if (text === undefined) return
   const problem = textProblem(text, what)
   if (problem) refuse('text_invalid', problem)
+}
+
+/** One group's text as the workspace counts it against `GROUP_TEXT_MAX`: reason, objection, ambiguity, citations, edits. */
+export function groupText(g: ReviewGroup): number {
+  const p = g.proposal
+  return (p?.reason?.length ?? 0) + (p?.objection?.length ?? 0) + (g.ambiguity?.length ?? 0) + JSON.stringify(p?.citations ?? []).length + (p?.modifications ? JSON.stringify(p.modifications).length : 0)
 }
 
 /** Check the groups of an open on their own, before anything is read: their numbers, exposures, proposals and texts. */
@@ -209,7 +218,7 @@ export function checkGroups(mode: ReviewMode, groups: ReviewGroup[]): { byNumber
     if (p?.op === 'supersede' && p.confidence === 'low') refuse('argument_invalid', `group ${g.group}: a supersede with a low confidence is not proposed: mark the group needs_human without a proposal`)
     if (p?.op === 'supersede' && p.objection !== undefined && !g.per_row_only) refuse('argument_invalid', `group ${g.group}: a supersede with an objection is marked per_row_only`)
     // The workspace holds at most this much text for one group's proposal.
-    const text = (p?.reason?.length ?? 0) + (p?.objection?.length ?? 0) + (g.ambiguity?.length ?? 0) + JSON.stringify(p?.citations ?? []).length + (p?.modifications ? JSON.stringify(p.modifications).length : 0)
+    const text = groupText(g)
     if (text > GROUP_TEXT_MAX) refuse('text_invalid', `group ${g.group}'s text (reason, objection, ambiguity, citations, edits) is ${text} characters; at most ${GROUP_TEXT_MAX}`)
     const m = p?.modifications
     if (m) for (const key of ['name', 'description', 'attackVector', 'category'] as const) checkText(m[key], `group ${g.group}'s ${key}`)
@@ -321,6 +330,8 @@ export interface ReplyResult {
   command: Command
   /** A group as it was opened, for `show` */
   show?: ReviewGroup & { decision: Decision }
+  /** For `accept-all`: the pending groups held per row that it skipped, undecided */
+  skipped_held?: number[]
 }
 
 function groupNumbers(review: Review, verb: string, rest: string, single = false): number[] {
@@ -384,16 +395,20 @@ export function applyReply(review: Review, reply: string): ReplyResult {
     case 'done': {
       if (rest) refuse('argument_invalid', `${verb} takes no argument; ${grammarOf(review.mode)}`)
       const accepted: number[] = []
+      const held: number[] = []
       for (const [n, d] of review.decisions) {
         if (d.decision !== 'pending') continue
         const g = review.groups.get(n)!
         if (verb === 'accept-all' && !g.needs_human && !g.per_row_only) {
           review.decisions.set(n, { decision: 'accept' })
           accepted.push(n)
-        } else review.decisions.set(n, { decision: 'skip' })
+        } else {
+          if (verb === 'accept-all' && g.per_row_only && !g.needs_human) held.push(n)
+          review.decisions.set(n, { decision: 'skip' })
+        }
       }
       review.closed = true
-      return { command: { verb, groups: accepted } }
+      return { command: { verb, groups: accepted }, ...(verb === 'accept-all' ? { skipped_held: held } : {}) }
     }
   }
   return refuse('reply_unparsed', `the reply is not a command; ${grammarOf(review.mode)}`)

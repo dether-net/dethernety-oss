@@ -31,7 +31,9 @@
     "dethereal_manage_dispositions": "ask",
     "dethereal_manage_hidden_edges": "ask",
     "dethereal_interview_save": "ask",
-    "dethereal_manage_findings": "ask"
+    "dethereal_manage_findings": "ask",
+    "dethereal_manage_risks": "ask",
+    "dethereal_raise_risk": "ask"
   },
   "agent": {
     "explore": {

@@ -259,7 +259,7 @@ describe.each(GOLDEN_HARNESSES)('the triage workflow’s gates and knowledge-gra
 
   it('relays the question each answer returns, exactly as returned, and asks nothing when there is none', () => {
     expect(review).toContain('The question comes from the tool. Every answer after which the operator is asked next carries ask: the question, its tag first, as registered. End your message with it exactly as returned — every character, nothing added, shortened or merged — as its own last paragraph, then end your turn.')
-    expect(review).toContain('A refusal: its error as returned, then its ask; nothing changed. No ask in the answer: ask nothing, and go on as this file says. After a compaction during the review: get, then its ask.')
+    expect(review).toContain('A refusal: its error as returned, then its ask; nothing changed. No ask in the answer: ask nothing, and go on as this file says. After a compaction during the review: get, then each of its risk_lines as Open says, then its ask.')
     expect(review).toContain('review_not_found, not_model_dir, record_unwritable or record_too_large: show it, say nothing was written, and stop.')
     expect(skill).toContain('then this question — the ask each answer returns, until the review closes (review file):')
     const stale = plain(skillFile(harness, 'triage-stale.md'))

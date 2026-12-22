@@ -13,6 +13,8 @@ Exposures: 212 pending, 48 confirmed, 30 disposed, 9 stale
 Hidden edges: 3 accepted | candidates: not known (module not loaded)
 Findings: 17 (5 to recheck),
   threat-analysis/payments-plat...on-eu-west-all/findings.yaml
+Risks: 16 open on this model's elements
+Risks: 5 more open risks were not read; the lists may be short
 Graph queries: not usable (contract 2)
 Knowledge graph: not checked (the probe failed)
 Local copy: linked: /work/repositories/...-models/production; baseline not

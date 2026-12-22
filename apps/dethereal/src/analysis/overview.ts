@@ -7,6 +7,8 @@
  *   their availability could not be read);
  * - the findings file's count and how many open or agreed findings to recheck, by the same freshness `findings list`
  *   shows; a file that may be there but can't be read is said, never shown as none;
+ * - the risks open on the model's elements, from the platform's register; a register that could not be read is said,
+ *   never shown as none;
  * - where the local copy stands: its own edits from its content hash, the platform's from the signed record of the
  *   platform model at the last pull or push. Without a record this machine can verify, it can't tell; the push's own
  *   check is never run here.
@@ -14,7 +16,8 @@
 
 import { ModelExposureReadError, type SplitModel } from '@dethernety/dt-core'
 import type { DossierElement, ModelFacts } from './dossier/facts.js'
-import type { LocalCopy, NamedElement } from './render/overview.js'
+import type { LocalCopy, NamedElement, OverviewFacts } from './render/overview.js'
+import { riskData, riskStatus, type RiskData, type RiskRead, type RiskStatus } from './risks.js'
 import { localEdits } from './review-state.js'
 import { lookupFindings } from './findings/lookup.js'
 import { findingEntryCheck } from './findings/schema.js'
@@ -59,6 +62,36 @@ export function structureOf(facts: ModelFacts): OverviewStructure {
     jewels: components.filter((e) => e.crownJewel).map(namedOf).sort(byName),
     entryPoints: [...entry.values()].map(namedOf).sort(byName),
     acceptedHiddenEdges: flows.filter((f) => f.hiddenEdge).length,
+  }
+}
+
+/** The most risks open on the model's elements that the overview's data lists; the rest are counted. */
+export const RISKS_LISTED = 10
+
+/** The register in the overview's data: the status every answer gives, and with a read, the risks it shows. */
+export type OverviewRisksData = RiskStatus | (Extract<RiskStatus, { state: 'read' }> & { open: number; on_elements: RiskData[]; more: number })
+
+/**
+ * The register as the overview shows it: how many risks are open on the model (those a bounded read left out
+ * included), and those open on its elements, each shown with the first of the model's elements it anchors on. Open
+ * risks the read left out are said, since any of them may be on the model's elements.
+ */
+export function overviewRisks(read: RiskRead, facts: ModelFacts): { render: OverviewFacts['risks']; data: OverviewRisksData } {
+  if (read.state === 'not_checked') return { render: { notChecked: read.reason }, data: riskStatus(read) }
+  const onElements = read.open.flatMap((risk) => {
+    const element = risk.anchor_ids.map((id) => facts.get(id)).find((e) => e !== undefined)
+    return element ? [{ risk, element: namedOf(element) }] : []
+  })
+  const open = read.open.length + read.left_out.open
+  return {
+    render: { open, onElements, leftOut: read.left_out.open },
+    data: {
+      state: 'read',
+      open_left_out: read.left_out.open,
+      open,
+      on_elements: onElements.slice(0, RISKS_LISTED).map(({ risk }) => riskData(risk, facts)),
+      more: Math.max(0, onElements.length - RISKS_LISTED),
+    },
   }
 }
 

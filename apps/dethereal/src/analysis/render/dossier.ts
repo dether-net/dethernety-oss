@@ -6,11 +6,13 @@
  *     3  Orders Service [cmp-12]  process
  *          exposures: 4 pending, 1 confirmed | T1190 T1078
  *          controls assigned: 1 | coverage: not checked per element | monitoring: none recorded
+ *          open risks: DT-S-251219-1 (order data read by an outsider)
  */
 
 import { cutEnd, named, type ShortId } from './names.js'
 import { neutral } from './neutral.js'
 import { wrapLines } from './wrap.js'
+import { quotedRiskList, type HeldRisk } from '../risks.js'
 
 /** The widest a name may be in a block line, before its short id. */
 const NAME_MAX = 36
@@ -46,6 +48,8 @@ export interface ElementFacts {
   techniques: string[]
   coverage: Coverage
   monitoring: string[]
+  /** The open risks whose evidence anchors on the element, newest first; a line only when there are any. */
+  openRisks?: HeldRisk[]
 }
 
 export interface FlowEdge {
@@ -126,6 +130,7 @@ export function elementBlock(e: ElementFacts, short: ShortId, index: number | nu
     head.join('  '),
     `${BODY}exposures: ${exposureWords(e.exposures, uncheckedReason)}${techniques}`,
     `${BODY}${coverageWords(e.coverage)} | monitoring: ${monitoring.length ? monitoring.join(', ') : 'none recorded'}`,
+    ...(e.openRisks?.length ? [`${BODY}open risks: ${quotedRiskList(e.openRisks)}`] : []),
   ])
 }
 

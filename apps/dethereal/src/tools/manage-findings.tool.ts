@@ -5,6 +5,8 @@
  * - `edit` changes a finding's text fields, the person's `severity` and its `status`, in place: comments and order
  *   are kept.
  * - `drop` sets `withdrawn`; nothing is deleted (the person may delete an entry by hand).
+ * - A finding's recorded risk (`risk`) is never an input and is kept as it is; when the finding is withdrawn or
+ *   addressed, the answer says the risk is not changed.
  * - `write_output` writes a prepared output (a prioritised list, an action plan, a summary) as the person approved
  *   it, under a dated name beside the findings. It never overwrites a file: a name already taken gets the next
  *   `-2`, `-3`, ... and the result says which file was written.
@@ -22,7 +24,10 @@ import { lookupFindings, writeBlock, type FindingsFile } from '../analysis/findi
 import { readAnalysisFile, writeAnalysisFile } from '../analysis/findings/writer.js'
 import { FINDINGS_DIR, FINDINGS_FILE, FindingsFileError, IGNORE_FILE } from '../analysis/findings/paths.js'
 import { ignoreRuleText, ignoreStateOf, type IgnoreRule } from '../analysis/findings/gitignore.js'
-import { findingEntryCheck, STATUSES } from '../analysis/findings/schema.js'
+import { findingEntryCheck, RISK_REF_MAX, STATUSES } from '../analysis/findings/schema.js'
+import { cutEnd } from '../analysis/render/names.js'
+import { neutral } from '../analysis/render/neutral.js'
+import { quoted } from '../triage/text.js'
 import { NO_TERMS_SHOWN, type ShownTerms } from '../analysis/findings/terms.js'
 import { checkedOutput, OUTPUTS, OUTPUT_LIMITS, writeOutput } from '../analysis/findings/outputs.js'
 import { checkedTexts, lineRefusal, modelIdOf, workingFolderOf } from '../analysis/findings/tool-input.js'
@@ -30,6 +35,19 @@ import { shownTerms } from '../analysis/dossier/kg-shown.js'
 
 /** The person's severity: their own word, one short line. */
 export const SEVERITY_CHARS = 40
+
+/** The statuses that decide a finding; a risk raised from it is not changed by them. */
+const DECIDED = new Set(['addressed', 'withdrawn'])
+
+/**
+ * What a decided finding's answer says of the risk it raised: that the risk stays as it is. No register read: the
+ * reference is the one the finding stored, neutral and quoted, since the file may come from a clone.
+ */
+function riskNote(risk: unknown): string | null {
+  const ref = (risk as { ref_id?: unknown } | undefined)?.ref_id
+  if (typeof ref !== 'string') return null
+  return `The risk it raised, ${quoted(cutEnd(neutral(ref), RISK_REF_MAX))}, is not changed: it stays as it is until someone decides, on the platform's Risks page or with a risk change here.`
+}
 
 const TEXT_INPUT = z.string().max(4000)
 
@@ -148,7 +166,8 @@ export class ManageFindingsTool extends ClientFreeTool<Input> {
 
     match.doc.update(id, { ...Object.fromEntries(changed.map((k) => [k, changes[k]])), updated: this.now().toISOString() })
     await writeAnalysisFile({ workingFolder, rel: `${match.slug}/${FINDINGS_FILE}`, content: match.doc.toString(), expected: match.hash, baseDir: this.options.baseDir })
-    return { success: true, data: { finding_id: id, file: match.rel, changed, ...(input.action === 'drop' ? { status: 'withdrawn' } : {}) } }
+    const note = changed.includes('status') && DECIDED.has(String(changes.status)) ? riskNote(entry.toJSON().risk) : null
+    return { success: true, data: { finding_id: id, file: match.rel, changed, ...(input.action === 'drop' ? { status: 'withdrawn' } : {}), ...(note ? { risk_note: note } : {}) } }
   }
 
   private async writeOutput(workingFolder: string, modelId: string, input: Input, shown: ShownTerms): Promise<ToolResult> {

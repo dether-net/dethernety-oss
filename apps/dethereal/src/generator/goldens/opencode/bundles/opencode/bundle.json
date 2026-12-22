@@ -3,15 +3,15 @@
   "harness": "opencode",
   "version": "<VERSION>",
   "generatedFrom": "59708494500ba79a9f0642def6442660eb88b6049e1a079633f1c86214c380a5",
-  "contentHash": "55579af5afd2aab8a97a974bcfad0ee1ccaf365eef5cacd525f6e7c424ab8ee9",
+  "contentHash": "5522414d9e445d4389a07e5a1bd51b281a67916d839cea15d4f542c3868c66be",
   "files": [
     {
       "path": "bundles/opencode/agents/dethereal-enricher.md",
-      "sha256": "24f4df035ef0bb40e59dccb814e6c10064503659862f9186ef75fd429b4b7fdc"
+      "sha256": "5acde7d34f5bb022f26432b3aceb07a9e89fb04b2adecfcf507c696f442896c7"
     },
     {
       "path": "bundles/opencode/agents/dethereal-lead.md",
-      "sha256": "cb84842f496d72fb9858245cbbfc21224c46951c5fc2482aeee119135bf8d5ca"
+      "sha256": "8e27725fbd2a3116321e23846e4bd3e272154a34a7d1d71bc5ed231827d14e98"
     },
     {
       "path": "bundles/opencode/agents/dethereal-reviewer.md",
@@ -39,11 +39,11 @@
     },
     {
       "path": "bundles/opencode/mcp.fragment.json",
-      "sha256": "27e3039248ea90ab3820fb5f2e0de7cb0c251a502b181369c44c3760902cd3d4"
+      "sha256": "de0be0c42d5e755562cb42efe9a06bdeeec4f70cd793e109ec9d27211832973f"
     },
     {
       "path": "bundles/opencode/plugins/dethereal.ts",
-      "sha256": "261f363dcd67b2774701f4b424a0ba3a44c09438d40fed00d8bee74ecd40a747"
+      "sha256": "098ff75a91e4b624b97daa3ce9f954edac673068cdc55f5c5d681de6ed77fde1"
     },
     {
       "path": "bundles/opencode/skills/dethereal-audit/SKILL.md",

@@ -90,7 +90,7 @@ export interface Registration {
  * The files the server keeps out of git: this machine's attestations and records, never shared, and the class cache
  * and template-field lists generate_attribute_stubs fetches again, whose guide text is not the user's data.
  */
-export const PER_MACHINE_FILES = ['settlement-baseline.json', 'settlements.json', 'sync.json', 'control-audit.log', 'relay/', 'triage-log.json', 'triage-run/', 'hidden-edges-log.json', 'class-cache/', 'template-fields/', 'read-backup/'] as const
+export const PER_MACHINE_FILES = ['settlement-baseline.json', 'settlements.json', 'sync.json', 'control-audit.log', 'relay/', 'triage-log.json', 'triage-run/', 'hidden-edges-log.json', 'risk-log.json', 'class-cache/', 'template-fields/', 'read-backup/'] as const
 const GITIGNORE_REL = '.dethereal/.gitignore'
 
 interface Context {

@@ -4,11 +4,14 @@
  * could hide in.
  *
  * The server fills `category` from the agent's proposal and everything from `evidence` to `techniques` itself; the
- * agent supplies only `title`, `claim`, `recommendation`, `note` and `owner`. `severity` is the person's alone.
+ * agent supplies only `title`, `claim`, `recommendation`, `note` and `owner`. `severity` is the person's alone. `risk`
+ * is written only when a risk is raised from the finding; an older Dethereal refuses an entry holding it, as any key
+ * outside its set.
  */
 
 import { isMap, isScalar, isSeq, type YAMLMap } from 'yaml'
 import type { EntryCheck } from './document.js'
+import { replyProblem } from '../../utils/settlement.js'
 
 export const CATEGORIES = ['route', 'choke-point', 'control-gap', 'monitoring-gap', 'weak-crossing', 'exposure', 'anti-pattern', 'other'] as const
 export type Category = (typeof CATEGORIES)[number]
@@ -72,15 +75,34 @@ export interface FindingEntry {
   note?: string
   owner?: string
   severity?: string
+  /** The platform risk raised from this finding; written by the raise only, never from tool input. */
+  risk?: RecordedRisk
   created: string
   updated: string
 }
 
+/** A risk a finding raised: the platform's id for it, and its reference when it was recorded. */
+export interface RecordedRisk {
+  id: string
+  ref_id: string
+}
+
+/** The id the platform mints for a risk: a UUID, lower case. */
+export const RISK_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+
+/** The longest reference the platform gives a risk. */
+export const RISK_REF_MAX = 40
+
 /** Every key an entry may hold. */
 export const ENTRY_KEYS = new Set<string>([
   'id', 'title', 'category', 'claim', 'claim_class', 'evidence', 'rests_on', 'facts', 'key_id', 'model_fingerprint',
-  'exposure_ids', 'techniques', 'severity', 'status', 'recommendation', 'note', 'owner', 'created', 'updated',
+  'exposure_ids', 'techniques', 'severity', 'status', 'recommendation', 'note', 'owner', 'risk', 'created', 'updated',
 ])
+
+/** A recorded reference: one non-blank line of at most `RISK_REF_MAX` characters, nothing invisible in it. */
+export function recordedRefOk(v: unknown): boolean {
+  return isString(v) && v.length <= RISK_REF_MAX && !/[\r\n]/.test(v) && replyProblem(v) === null
+}
 const REQUIRED = ['title', 'category', 'claim', 'claim_class', 'evidence', 'rests_on', 'status', 'created', 'updated']
 const EVIDENCE_KEYS = new Set(['tool', 'action', 'move', 'params', 'index', 'target', 'found', 'named_elements'])
 const FINGERPRINT_KEYS = new Set(['rg1', 'contract', 'module_version'])
@@ -140,6 +162,13 @@ export const findingEntryCheck: EntryCheck = (entry: YAMLMap) => {
   for (const key of ['exposure_ids', 'techniques']) {
     const list = entry.get(key, true)
     if (list !== undefined && (!isSeq(list) || !list.items.every((i) => isScalar(i) && isString(i.value)))) return `bad_${key}`
+  }
+  const risk = entry.get('risk', true)
+  if (risk !== undefined) {
+    if (!isMap(risk)) return 'bad_risk'
+    const keys = risk.items.map((p) => keyOf(p.key))
+    const id = risk.get('id')
+    if (keys.length !== 2 || !keys.includes('id') || !keys.includes('ref_id') || !isString(id) || !RISK_ID.test(id) || !recordedRefOk(risk.get('ref_id'))) return 'bad_risk'
   }
   return null
 }

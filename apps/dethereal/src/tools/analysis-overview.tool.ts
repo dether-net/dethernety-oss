@@ -5,9 +5,10 @@
  * links; with none or several, it answers `model_needed` with the models to choose from, the linked copies first.
  *
  * The overview: the counts, the crown jewels and entry points, the exposures by lifecycle with the top techniques, the
- * hidden edges, the findings and how many to recheck, the modules that are missing, where the local copy stands, and
- * two or three questions to start with. Each part that could not be read says so, and that line is never cut. It
- * reads the export and the exposures once each, and writes nothing.
+ * hidden edges, the findings and how many to recheck, the risks open on the model's elements, the modules that are
+ * missing, where the local copy stands, and two or three questions to start with. Each part that could not be read
+ * says so, and that line is never cut. It reads the export, the exposures and the risk register once each, and writes
+ * nothing.
  */
 
 import { createHash } from 'node:crypto'
@@ -30,7 +31,8 @@ import { createFindingSources, type GraphFingerprintRead } from '../analysis/dos
 import { currentFingerprint } from '../analysis/graph/fingerprint.js'
 import { graphPort } from '../analysis/graph/ports.js'
 import { reviewState, type CandidateReader } from '../analysis/review-state.js'
-import { findingsSummary, graphFailureReason, localStateOf, questionsOf, structureOf, type FindingsRead, type GraphState } from '../analysis/overview.js'
+import { findingsSummary, graphFailureReason, localStateOf, overviewRisks, questionsOf, structureOf, type FindingsRead, type GraphState } from '../analysis/overview.js'
+import { readRisks } from '../analysis/risks.js'
 import { overviewLines, type OverviewFacts } from '../analysis/render/overview.js'
 import { fenced } from '../analysis/render/fence.js'
 import { cutMiddle, named, shortIdsOf } from '../analysis/render/names.js'
@@ -41,7 +43,7 @@ import { wrapLines } from '../analysis/render/wrap.js'
 export const MODELS_LISTED = 18
 
 /** The platform reads the overview makes. */
-export interface OverviewPlatform extends Pick<DossierPlatform, 'exportModel' | 'listExposures' | 'kgProbe'> {
+export interface OverviewPlatform extends Pick<DossierPlatform, 'exportModel' | 'listExposures' | 'kgProbe' | 'riskRegister'> {
   listModels(): Promise<Array<{ id: string; name: string }>>
 }
 
@@ -52,6 +54,7 @@ export function liveOverviewPlatform(client: ApolloClient): OverviewPlatform {
     exportModel: (id) => exportSplitModel(client as never, id),
     listExposures: dossier.listExposures,
     kgProbe: dossier.kgProbe,
+    riskRegister: dossier.riskRegister,
     listModels: async () =>
       (await new DtModel(client).getModels({}))
         .filter((m): m is typeof m & { id: string; name: string } => typeof m?.id === 'string' && typeof m.name === 'string')
@@ -92,7 +95,7 @@ const projectRelative = (dir: string, root: string): string => (dir.startsWith(`
 export class AnalysisOverviewTool extends ClientDependentTool<Input> {
   readonly name = 'analysis_overview'
   readonly description = [
-    "One screen about a platform model to start an architecture analysis from: its size, crown jewels and entry points, exposures, hidden edges, findings, missing modules, the linked local copy's standing, and questions to start with.",
+    "One screen about a platform model to start an architecture analysis from: its size, crown jewels and entry points, exposures, hidden edges, findings, the risks open on its elements, missing modules, the linked local copy's standing, and questions to start with.",
     'Show `lines` unchanged. Without a model named or one linked copy, it answers model_needed with the models to choose from: ask the person, then call again with model_id.',
   ].join(' ')
   readonly inputSchema = InputSchema
@@ -140,6 +143,8 @@ export class AnalysisOverviewTool extends ClientDependentTool<Input> {
     const listed = platform.listExposures(modelId)
     exported.catch(() => undefined)
     listed.catch(() => undefined)
+    // Never throws: a register that can't be read is its own line, and the rest is still given.
+    const risksRead = readRisks(platform.riskRegister, modelId)
 
     let list: ModelExposureList | null = null
     let notChecked: string | null = null
@@ -165,6 +170,7 @@ export class AnalysisOverviewTool extends ClientDependentTool<Input> {
     const prints = fingerprintSplitModel(split)
     const review = await reviewState(context.apolloClient!, modelId, `export:${sha(canonicalJson(prints))}`, dir, this.options.candidates)
     const local = await localStateOf(dir, modelId, split)
+    const risks = overviewRisks(await risksRead, facts)
 
     const warnings: string[] = []
     let findings: FindingsRead = { state: 'unreadable', reason: 'no project folder' }
@@ -190,6 +196,7 @@ export class AnalysisOverviewTool extends ClientDependentTool<Input> {
         ? { accepted: structure.acceptedHiddenEdges, candidatesNotKnown: review.candidatesUnknown ?? 'not known' }
         : { accepted: structure.acceptedHiddenEdges, candidates: review.openCandidates },
       findings: findings.state === 'read' ? findings.summary : findings.state === 'unreadable' ? { notChecked: findings.reason } : null,
+      risks: risks.render,
       modules: { graphTools: graph.render, knowledgeGraph: kg.render },
       // The lines name the folder from the project; the data keeps the path a later call passes as directory_path.
       local: 'dir' in local.copy && root ? { ...local.copy, dir: projectRelative(local.copy.dir, root) } : local.copy,
@@ -211,6 +218,7 @@ export class AnalysisOverviewTool extends ClientDependentTool<Input> {
         findings: findings.state === 'read'
           ? { count: findings.summary.count, to_recheck: findings.summary.toRecheck, path: findings.summary.path }
           : findings.state === 'unreadable' ? { status: 'unreadable', reason: findings.reason } : null,
+        risks: risks.data,
         graph: graph.state,
         ...(graph.contract !== undefined ? { graph_contract: graph.contract } : {}),
         ...(graph.reason ? { graph_reason: graph.reason } : {}),

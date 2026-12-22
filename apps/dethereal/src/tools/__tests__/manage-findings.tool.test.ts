@@ -84,7 +84,7 @@ beforeEach(() => {
   initProjectRoot({ cwd: repo, env: {} })
   const options = { baseDir: repo, now: () => NOW, shownTerms: () => CANARIES }
   manage = new ManageFindingsTool(options)
-  findings = new FindingsTool({ ...options, sources: () => sources })
+  findings = new FindingsTool({ ...options, sources: () => sources, register: () => async () => [] })
 })
 afterEach(() => {
   resetProjectRoot()
@@ -178,6 +178,54 @@ describe('manage_findings: drop', () => {
     expect(entry('F-001')).toMatchObject({ title: 'Cleartext hop', status: 'withdrawn' })
     expect((await run({ action: 'drop', finding_id: 'F-001' })).data.changed).toEqual([])
     expect((await add('Next')).data.finding_id).toBe('F-002')
+  })
+})
+
+describe('manage_findings: a finding that raised a risk', () => {
+  const UUID = '0f8fad5b-d9cb-469f-a165-70867728950e'
+  /** Records a risk on F-001 as the raise does, the reference given. */
+  const raised = (ref: string) =>
+    fs.writeFileSync(file(), fs.readFileSync(file(), 'utf8').replace('    status: open\n', `    status: open\n    risk:\n      id: ${UUID}\n      ref_id: ${JSON.stringify(ref)}\n`))
+  const unchanged = 'is not changed: it stays as it is until someone decides, on the platform\'s Risks page or with a risk change here.'
+
+  it('keeps the risk as it is on every edit, and never takes it as input', async () => {
+    await add()
+    raised('DT-S-251219-1')
+    const r = await run({ action: 'edit', finding_id: 'F-001', title: 'Cleartext hop, retitled', severity: 'high' })
+    expect(r.success, r.error).toBe(true)
+    expect(entry('F-001').risk).toEqual({ id: UUID, ref_id: 'DT-S-251219-1' })
+    expect(r.data).not.toHaveProperty('risk_note')
+    expect((await run({ action: 'edit', finding_id: 'F-001', risk: { id: UUID, ref_id: 'x' } })).error).toMatch(/Invalid input|Unrecognized key/)
+  })
+
+  it('says the risk is not changed when its finding is withdrawn or addressed', async () => {
+    await add()
+    await add('Second')
+    raised('DT-S-251219-1')
+    const dropped = await run({ action: 'drop', finding_id: 'F-001' })
+    expect(dropped.data.risk_note).toBe(`The risk it raised, "DT-S-251219-1", ${unchanged}`)
+    expect(entry('F-001').risk).toEqual({ id: UUID, ref_id: 'DT-S-251219-1' })
+    // reopened, then addressed by an edit
+    expect((await run({ action: 'edit', finding_id: 'F-001', status: 'agreed' })).data).not.toHaveProperty('risk_note')
+    expect((await run({ action: 'edit', finding_id: 'F-001', status: 'addressed' })).data.risk_note).toBe(`The risk it raised, "DT-S-251219-1", ${unchanged}`)
+    // already addressed: nothing changes, nothing said
+    expect((await run({ action: 'edit', finding_id: 'F-001', status: 'addressed' })).data).not.toHaveProperty('risk_note')
+    // a finding with no risk says nothing about one
+    expect((await run({ action: 'drop', finding_id: 'F-002' })).data).not.toHaveProperty('risk_note')
+  })
+
+  it('says it too when an edit, not a drop, withdraws the finding', async () => {
+    await add()
+    raised('DT-S-251219-1')
+    const r = await run({ action: 'edit', finding_id: 'F-001', status: 'withdrawn' })
+    expect(r.data).toMatchObject({ changed: ['status'], risk_note: `The risk it raised, "DT-S-251219-1", ${unchanged}` })
+  })
+
+  it('shows a stored reference neutral and quoted: the file may be a clone', async () => {
+    await add()
+    raised('R"1 `x`, accepted')
+    const note = (await run({ action: 'drop', finding_id: 'F-001' })).data.risk_note as string
+    expect(note).toBe(`The risk it raised, "R\\"1 'x', accepted", ${unchanged}`)
   })
 })
 

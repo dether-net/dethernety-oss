@@ -16,3 +16,9 @@ export class Turns {
     return mine
   }
 }
+
+/**
+ * The turns of the tools that write a platform model, keyed by its id: a disposition commit and a risk change of
+ * one model run one after the other in this process, never interleaved.
+ */
+export const modelTurns = new Turns()

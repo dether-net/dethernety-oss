@@ -18,9 +18,11 @@ disallowedTools:
   - mcp__plugin_dethereal_dethereal__manage_dispositions
   - mcp__plugin_dethereal_dethereal__manage_findings
   - mcp__plugin_dethereal_dethereal__manage_hidden_edges
+  - mcp__plugin_dethereal_dethereal__manage_risks
   - mcp__plugin_dethereal_dethereal__model_state_prune
   - mcp__plugin_dethereal_dethereal__model_state_settle
   - mcp__plugin_dethereal_dethereal__model_state_waive
+  - mcp__plugin_dethereal_dethereal__raise_risk
   - mcp__plugin_dethereal_dethereal__update_attributes
   - mcp__plugin_dethereal_dethereal__update_model
   - mcp__plugin_dethereal_dethereal__triage_review

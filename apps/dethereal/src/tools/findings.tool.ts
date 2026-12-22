@@ -11,7 +11,9 @@
  *   is refused (`result_stale`): a dossier answer whose captured facts differ now, a graph answer on another graph
  *   state; one that can't be compared is recorded with a warning.
  * - `list` shows each finding with its freshness, the summary line and the git rule, neutralised and framed, since
- *   the file may come from a cloned repository.
+ *   the file may come from a cloned repository. Each open or agreed finding names the open risks of the platform's
+ *   register on the elements it rests on; the data lists each such risk once, and every finding names its risks by
+ *   id. A register that can't be read is one line, and the findings are still listed.
  * - `recheck` takes one finding, the stale ones or every open and agreed one. Each graph question its evidence records
  *   (a dossier route's through the routes question it came from) is asked again through the graph port, one question
  *   once and one call at a time, and the answer compared with what the finding recorded (`findings/recheck.ts`);
@@ -33,7 +35,7 @@ import { lookupFindings, slugFor, writeBlock } from '../analysis/findings/lookup
 import { readAnalysisFile, writeAnalysisFile } from '../analysis/findings/writer.js'
 import { FINDINGS_DIR, FINDINGS_FILE, FindingsFileError, IGNORE_FILE } from '../analysis/findings/paths.js'
 import { ignoreRuleText, ignoreStateOf, type IgnoreState } from '../analysis/findings/gitignore.js'
-import { CATEGORIES, FACT_CATEGORIES, findingEntryCheck, type Evidence, type FactCategory, type FindingEntry, type ModelFingerprint, type RestKind, type RestsOn } from '../analysis/findings/schema.js'
+import { CATEGORIES, FACT_CATEGORIES, findingEntryCheck, RISK_REF_MAX, type Evidence, type FactCategory, type FindingEntry, type ModelFingerprint, type RecordedRisk, type RestKind, type RestsOn } from '../analysis/findings/schema.js'
 import { NO_TERMS_SHOWN, type ShownTerms } from '../analysis/findings/terms.js'
 import { canonical, changedCategories, factDigests, factKey, factKeyId, type ElementFacts, type ElementKind } from '../analysis/findings/facts.js'
 import type { HeldFacts } from '../analysis/dossier/facts.js'
@@ -41,12 +43,16 @@ import { citesExposures, claimClassOf, freshnessOf, type StoredFinding } from '.
 import type { FindingSources } from '../analysis/findings/sources.js'
 import { ask, combine, compareFound, foundOf, howText, notAnsweredReason, questionOf, recordedFound, routeEvidenceParams, type GraphResult, type How, type PieceOutcome } from '../analysis/findings/recheck.js'
 import type { Run, RunOptions } from '../analysis/graph/run.js'
-import { findingsLines, OTHER_MACHINE, recheckLines, RECHECKED_STATUSES, toRecheck, type FindingRow, type Freshness, type RecheckRow } from '../analysis/render/findings.js'
+import { findingsLines, OTHER_MACHINE, recheckLines, RECHECKED_STATUSES, toRecheck, type FindingRow, type Freshness, type RaisedRisk, type RecheckRow } from '../analysis/render/findings.js'
+import { cutEnd } from '../analysis/render/names.js'
+import { neutral } from '../analysis/render/neutral.js'
 import { MAX_RESTS } from '../analysis/dossier/evidence.js'
 import { createFindingSources } from '../analysis/dossier/sources.js'
 import { shownTerms } from '../analysis/dossier/kg-shown.js'
 import { currentFingerprint } from '../analysis/graph/fingerprint.js'
-import { livePlatform } from './analysis-dossier.tool.js'
+import { DOSSIER_ROW_MAX, livePlatform } from './analysis-dossier.tool.js'
+import { openRisksOn, readRisks, registerReadOf, riskData, riskStateLines, riskStatus, RISKS_NAMED, type ElementNames, type HeldRisk, type RegisterRead, type RiskData, type RiskRead, type RiskReadWithRecorded } from '../analysis/risks.js'
+import { coverageOf } from '../analysis/raise.js'
 
 /**
  * At most this many pieces of evidence, named elements, and ids rested on in one finding (the file is capped). The
@@ -63,10 +69,10 @@ const InputSchema = z.object({
   directory_path: z.string().max(4096).optional().describe('A linked local copy of the model; with model_id, a copy of that model'),
   evidence: z.array(z.object({
     result_ref: RESULT_REF,
-    index: z.number().int().min(0).max(1000).optional(),
+    index: z.number().int().min(0).max(DOSSIER_ROW_MAX).optional(),
     target: z.number().int().min(0).max(1000).optional(),
   }).strict()).max(FINDING_LIMITS.evidence).optional()
-    .describe("For 'add': query results this server returned, each with the number its lines print for the route, row or target where the result has several: index for a route (\"Route <i>\"), a reached row or a choke-points target; target for a routes answer's \"Target <i>\""),
+    .describe("For 'add': query results this server returned, each with the number its lines print for the route, row or target where the result has several: index for a route (\"Route <i>\"), a reached row, a choke-points target, or a dossier hop's or technique's row (the number its row prints, on a later page too); target for a routes answer's \"Target <i>\""),
   element_ids: z.array(PLATFORM_ID).max(FINDING_LIMITS.elements).optional().describe("For 'add': elements the person named, for an observation no query produced"),
   category: z.enum(CATEGORIES).optional().describe("For 'add': the finding's category, as proposed; the person may change it"),
   title: TEXT_INPUT.optional().describe("For 'add': one line, in the person's words where they gave them"),
@@ -98,6 +104,8 @@ type Input = z.infer<typeof InputSchema>
 export interface FindingsToolOptions {
   /** Where the facts and the fingerprint come from; a reason string when they can't be had for this call. */
   sources: (context: ToolContext) => FindingSources | string
+  /** The platform's risk register read, for the open risks `list` names; asked only once `sources` gave sources. */
+  register: (context: ToolContext) => RegisterRead
   /** The knowledge-graph terms the dossier showed for a model in this process. */
   shownTerms?: (modelId: string) => ShownTerms
   /** The folder `threat-analysis/` is in: the project root. Set by the server, never from tool input. */
@@ -118,7 +126,7 @@ export class FindingsTool extends ClientFreeTool<Input> {
     "The person's findings about a platform model's architecture, in threat-analysis/<slug>/findings.yaml of the working folder.",
     "'add' records one finding from query results this server returned (result_ref) and/or elements the person named; the server fills what it rests on and its fact digests, and you give only the category and the person's words, one line each.",
     "Text naming a knowledge-graph term shown in this session is refused: say it in the person's own words.",
-    "'list' shows each finding's freshness (unchanged, facts changed, structure changed, analysis engine changed, evidence removed, can't tell) and what to recheck.",
+    "'list' shows each finding's freshness (unchanged, facts changed, structure changed, analysis engine changed, evidence removed, can't tell), the open risks of the platform's risk register on its elements, and what to recheck.",
     "'recheck' asks each finding's questions again and reads its facts again: still holds (the finding is re-baselined), result differs, not found now, or not checked; it never changes a status.",
   ].join(' ')
   readonly inputSchema = InputSchema
@@ -139,7 +147,8 @@ export class FindingsTool extends ClientFreeTool<Input> {
     const { modelId } = named
     try {
       if (input.action === 'add') return await this.add(input, modelId, sources)
-      if (input.action === 'list') return await this.list(modelId, sources)
+      // The register is made inside the read `readRisks` guards: a factory that throws is a register not checked.
+      if (input.action === 'list') return await this.list(modelId, sources, (id) => this.options.register(context)(id))
       return await this.recheck(input, modelId, sources, { ...this.options.run, client: context.apolloClient })
     } catch (err) {
       if (err instanceof FindingsFileError) return coded(err.code, err.message)
@@ -278,7 +287,7 @@ export class FindingsTool extends ClientFreeTool<Input> {
     }
   }
 
-  private async list(modelId: string, sources: FindingSources): Promise<ToolResult> {
+  private async list(modelId: string, sources: FindingSources, register: RegisterRead): Promise<ToolResult> {
     const workingFolder = this.workingFolder()
     const lookup = await lookupFindings(workingFolder, modelId, { baseDir: this.options.baseDir, entryCheck: findingEntryCheck })
     const warnings = [
@@ -291,26 +300,59 @@ export class FindingsTool extends ClientFreeTool<Input> {
     if (!match.doc.writable) return coded('unparsable', `${match.rel} has problems at line ${match.doc.lines.join(', ')}: fix them by hand first`)
 
     const stored = storedFindings(match.doc)
+    const recordedIds = new Set(stored.flatMap(({ entry }) => (entry.risk ? [entry.risk.id] : [])))
+    // Never throws: a register that can't be read is one line, and the findings are still listed.
+    const risksRead = readRisks(register, modelId, recordedIds)
     const freshness = await freshnessReader(modelId, stored, sources)
-    const rows: FindingRow[] = stored.map(({ id, entry }) => ({
+    const risks = await risksRead
+    const raised = stored.map(({ entry }) => raisedOf(entry, risks))
+    // A finding's own risk is named on its own line, not again among the open risks on its elements.
+    const onEach = stored.map(({ entry }) => openRisksOn(risks, entry.rests_on.map((r) => r.id)).filter((r) => r.risk_id !== entry.risk?.id))
+    const named = await this.listedRisks(modelId, risks, onEach, raised, sources)
+    const listed = named?.listed ?? null
+    const rows: FindingRow[] = stored.map(({ id, entry }, i) => ({
       id,
       title: String(entry.title),
       status: String(entry.status),
       severity: typeof entry.severity === 'string' ? entry.severity : null,
       freshness: freshness(entry),
+      openRisks: onEach[i],
+      ...(raised[i] ? { raised: raised[i] } : {}),
     }))
     const ignore = ignoreStateOf((await readAnalysisFile(workingFolder, IGNORE_FILE, this.options.baseDir)).bytes)
     return {
       success: true,
       data: {
         file: match.rel,
-        findings: rows.map((r) => ({ id: r.id, status: r.status, freshness: r.freshness.state })),
+        lines: findingsLines(rows, ignore, match.rel, riskStateLines(risks)),
+        risks: listed ? { ...riskStatus(risks), listed } : riskStatus(risks),
+        findings: rows.map((row, i) => ({
+          id: row.id, status: row.status, freshness: row.freshness.state,
+          open_risks: listed ? { risk_ids: onEach[i]!.slice(0, RISKS_NAMED).map((r) => r.risk_id), more: Math.max(0, onEach[i]!.length - RISKS_NAMED) } : null,
+          risk: raisedData(stored[i]!.entry.risk, raised[i] ?? null, named?.names ?? null),
+        })),
         to_recheck: rows.filter(toRecheck).map((r) => r.id),
         git: ignore,
-        lines: findingsLines(rows, ignore, match.rel),
       },
       ...(warnings.length ? { warnings } : {}),
     }
+  }
+
+  /**
+   * Each open risk the findings' data names, once, by risk id: the first `RISKS_NAMED` on each finding's ids, so the
+   * answer grows with the register's bounded read, never with the findings. Their elements, and those of the findings'
+   * recorded risks, are named from one more element read, of only their anchors; the names are null when that read
+   * fails. Null when the register wasn't read.
+   */
+  private async listedRisks(modelId: string, risks: RiskRead, onEach: HeldRisk[][], raised: Array<RaisedRisk | null>, sources: FindingSources): Promise<{ listed: Record<string, RiskData>; names: ElementNames | null } | null> {
+    if (risks.state !== 'read') return null
+    const named = new Map(onEach.flatMap((on) => on.slice(0, RISKS_NAMED)).map((r) => [r.risk_id, r]))
+    const held = raised.flatMap((r) => (r?.state === 'held' ? [r.risk] : []))
+    const anchors = [...new Set([...named.values(), ...held].flatMap((r) => r.anchor_ids))]
+    const read = anchors.length ? await platformRead(() => sources.elementFacts(modelId, anchors)) : null
+    const names = read && 'value' in read ? read.value : null
+    // fromEntries makes own properties, so a risk id such as `__proto__` is kept as a key like any other.
+    return { listed: Object.fromEntries([...named].map(([id, risk]) => [id, riskData(risk, names)])), names }
   }
 
   /**
@@ -470,7 +512,31 @@ export class FindingsTool extends ClientFreeTool<Input> {
   }
 }
 
-type StoredEntry = Record<string, unknown> & StoredFinding
+type StoredEntry = Record<string, unknown> & StoredFinding & { risk?: RecordedRisk }
+
+/**
+ * A finding's recorded risk as the register answered: null when it records none. Only a read that looked through every
+ * row for it says it is not there; without that lookup it is not checked, never gone.
+ */
+function raisedOf(entry: StoredEntry, risks: RiskReadWithRecorded): RaisedRisk | null {
+  const recorded = entry.risk
+  if (!recorded) return null
+  const ref_id = cutEnd(neutral(recorded.ref_id), RISK_REF_MAX)
+  if (risks.state !== 'read' || !risks.recorded) return { ref_id, state: 'not_checked' }
+  const risk = risks.recorded.get(recorded.id)
+  if (!risk) return { ref_id, state: 'gone' }
+  const exposure_ids = Array.isArray(entry.exposure_ids) ? entry.exposure_ids.filter((x): x is string => typeof x === 'string') : []
+  return { ref_id, state: 'held', risk, coverage: coverageOf({ category: String(entry.category), rests_on: entry.rests_on, exposure_ids }, risk) }
+}
+
+/** A finding's recorded risk as the data carries it: its id, the reference it stored, and the risk when held, with what it lacks. */
+function raisedData(recorded: RecordedRisk | undefined, raised: RaisedRisk | null, names: ElementNames | null): Record<string, unknown> | null {
+  if (!recorded || !raised) return null
+  return {
+    risk_id: recorded.id, ref_id: raised.ref_id, state: raised.state,
+    ...(raised.state === 'held' ? { risk: riskData(raised.risk, names), evidence_not_on_risk: raised.coverage.missing, on_none_of_its_elements: raised.coverage.onNone, evidence_not_live: raised.risk.evidence_live } : {}),
+  }
+}
 
 /** Every finding in the file, read as plain values, with the fields freshness reads made present. */
 function storedFindings(doc: FindingsDocument): Array<{ id: string; entry: StoredEntry }> {
@@ -578,4 +644,9 @@ export function liveFindingSources(context: ToolContext): FindingSources | strin
   return createFindingSources(livePlatform(client), (modelId) => currentFingerprint(modelId, { client }))
 }
 
-export const findingsTool = new FindingsTool({ sources: liveFindingSources, shownTerms })
+/** The platform's risk register through the session's client; `sources` has already refused a call without one. */
+export function liveRegister(context: ToolContext): RegisterRead {
+  return registerReadOf(context.apolloClient!)
+}
+
+export const findingsTool = new FindingsTool({ sources: liveFindingSources, register: liveRegister, shownTerms })

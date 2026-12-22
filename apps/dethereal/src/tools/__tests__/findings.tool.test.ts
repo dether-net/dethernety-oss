@@ -18,6 +18,9 @@ import { ModelExposureReadError } from '@dethernety/dt-core'
 import { ManageFindingsTool } from '../manage-findings.tool.js'
 import type { ModelFingerprint } from '../../analysis/findings/schema.js'
 import { initProjectRoot, resetProjectRoot } from '../../utils/project-root.js'
+import { RISK_ROWS_MAX, type RegisterRead } from '../../analysis/risks.js'
+import { failingRegister, riskRow } from '../../analysis/__tests__/risk-fixtures.js'
+import { LOGIN_SENTENCE } from '../../triage/kg.js'
 
 const MODEL = 'model-0001'
 const CONTEXT = { debug: false }
@@ -59,6 +62,7 @@ let tmp: string
 let repo: string
 let sources: FakeSources
 let tool: FindingsTool
+let register: RegisterRead
 
 const run = (input: Record<string, unknown>) => tool.run({ model_id: MODEL, ...input }, CONTEXT)
 const add = (extra: Record<string, unknown> = {}) =>
@@ -82,7 +86,8 @@ beforeEach(() => {
   sources.facts.set('c-1', component())
   sources.facts.set('c-2', component())
   sources.facts.set('f-1', { kind: 'flow', values: { structure: 'c-1>c-2', controls: null, monitoring: null, encryption_authentication: 'none', exposures: null } })
-  tool = new FindingsTool({ sources: () => sources, baseDir: repo, now: () => new Date('2026-12-13T10:00:00Z') })
+  register = async () => []
+  tool = new FindingsTool({ sources: () => sources, register: () => (id) => register(id), baseDir: repo, now: () => new Date('2026-12-13T10:00:00Z') })
   clearResults()
 })
 afterEach(() => {
@@ -97,7 +102,7 @@ describe('findings tool: served, with the platform as its sources', () => {
   })
 
   it('refuses when its sources are not available', async () => {
-    tool = new FindingsTool({ sources: () => 'the element facts are not available yet' })
+    tool = new FindingsTool({ sources: () => 'the element facts are not available yet', register: () => async () => [] })
     const r = await add()
     expect(r.success).toBe(false)
     expect(r.data.codes).toEqual(['not_available'])
@@ -272,7 +277,7 @@ describe('findings tool: add', () => {
 
   it('refuses a knowledge-graph term shown in this session, and passes remediation advice', async () => {
     tool = new FindingsTool({
-      sources: () => sources, baseDir: repo,
+      sources: () => sources, register: () => async () => [], baseDir: repo,
       shownTerms: () => ({ threatNames: new Set(['Adversary-in-the-Middle']), conditionKeys: new Set(['tls_termination_mode']), exposureNames: new Set(['Cleartext transport']) }),
     })
     expect((await add({ claim: 'pasted: kg:rule/x requires tls_termination_mode = none' })).data).toMatchObject({ codes: ['kg_term'], field: 'claim' })
@@ -378,6 +383,247 @@ describe('findings tool: list', () => {
     }
     r = await run({ action: 'list' })
     expect(r.data.lines.join(' ')).toContain('not checked (model read failed)')
+  })
+})
+
+describe("findings tool: list, the platform's risk register", () => {
+  const text = (r: { data?: { lines?: string[] } }) => (r.data?.lines ?? []).join(' ').replace(/\s+/g, ' ')
+  const riskLines = (r: { data?: { lines?: string[] } }) => (r.data?.lines ?? []).filter((l) => l.includes('open risks on its elements'))
+
+  it('names the open risks on the elements each finding rests on, lists each once in the data, reading the register once', async () => {
+    await add({ element_ids: ['c-1'] })
+    await add({ element_ids: ['c-2'], title: 'Second' })
+    await add({ element_ids: ['c-1'], title: 'Third' })
+    sources.facts.set('c-1', { ...component(), name: 'Orders database' })
+    const read = vi.fn(async () => [
+      riskRow({ riskId: 'r-1', refId: 'DT-S-1', eventText: 'order data read by an outsider', anchors: [['exp-9', 'c-1']] }),
+      riskRow({ riskId: 'r-2', refId: 'DT-S-2', status: 'closed', anchors: [['c-1']] }),
+      riskRow({ riskId: 'r-3', refId: 'DT-S-3', anchors: [['c-9']] }),
+    ])
+    register = read
+    const r = await run({ action: 'list' })
+    expect(r.success, r.error).toBe(true)
+    expect(read).toHaveBeenCalledTimes(1)
+    expect(read).toHaveBeenCalledWith(MODEL)
+    expect(text(r)).toContain('F-001 open Cleartext hop')
+    expect(text(r)).toContain('open risks on its elements: "DT-S-1" ("order data read by an outsider")')
+    expect(riskLines(r)).toHaveLength(2)
+    expect(r.data.risks).toEqual({
+      state: 'read',
+      open_left_out: 0,
+      listed: {
+        'r-1': { risk_id: 'r-1', ref_id: 'DT-S-1', rev: 1, status: 'open', treatment: 'undecided', owner: null, event: 'order data read by an outsider', elements: [{ id: 'c-1', name: 'Orders database' }], more_elements: 0 },
+      },
+    })
+    expect(r.data.findings.map((f: { open_risks: unknown }) => f.open_risks)).toEqual([
+      { risk_ids: ['r-1'], more: 0 },
+      { risk_ids: [], more: 0 },
+      { risk_ids: ['r-1'], more: 0 },
+    ])
+    expect(Object.keys(r.data).slice(0, 3)).toEqual(['file', 'lines', 'risks'])
+  })
+
+  it('names at most three per finding and counts the rest, in the lines and the data', async () => {
+    await add({ element_ids: ['c-1'] })
+    register = async () => Array.from({ length: 5 }, (_, i) => riskRow({ riskId: `r-${i}`, anchors: [['c-1']] }))
+    const r = await run({ action: 'list' })
+    expect(text(r)).toContain('and 2 more')
+    expect(r.data.findings[0].open_risks).toEqual({ risk_ids: ['r-4', 'r-3', 'r-2'], more: 2 })
+    expect(Object.keys(r.data.risks.listed)).toEqual(['r-4', 'r-3', 'r-2'])
+  })
+
+  it('shows no risk line under a decided finding, and still gives its risks in the data', async () => {
+    await add({ element_ids: ['c-1'] })
+    const manage = new ManageFindingsTool({ baseDir: repo })
+    expect((await manage.run({ action: 'edit', model_id: MODEL, finding_id: 'F-001', status: 'addressed' }, CONTEXT)).success).toBe(true)
+    register = async () => [riskRow({ riskId: 'r-1', anchors: [['c-1']] })]
+    const r = await run({ action: 'list' })
+    expect(riskLines(r)).toHaveLength(0)
+    expect(r.data.findings[0]).toMatchObject({ status: 'addressed', open_risks: { risk_ids: ['r-1'], more: 0 } })
+  })
+
+  it("lists the findings when only the read of the risks' element names fails, those elements null", async () => {
+    await add({ element_ids: ['c-1'] })
+    const facts = sources.elementFacts.bind(sources)
+    sources.elementFacts = async (m, ids) => {
+      if (ids.includes('exp-9')) throw new Error('export failed: 502')
+      return facts(m, ids)
+    }
+    register = async () => [riskRow({ riskId: 'r-1', anchors: [['exp-9', 'c-1']] })]
+    const r = await run({ action: 'list' })
+    expect(r.success, r.error).toBe(true)
+    expect(r.data.findings[0]).toMatchObject({ freshness: 'unchanged', open_risks: { risk_ids: ['r-1'], more: 0 } })
+    expect(r.data.risks.listed['r-1'].elements).toBeNull()
+    expect(text(r)).toContain('open risks on its elements: "DT-S-')
+  })
+
+  it("reads no element names when no listed risk is on a finding's elements", async () => {
+    await add({ element_ids: ['c-1'] })
+    const spy = vi.spyOn(sources, 'elementFacts')
+    register = async () => [riskRow({ anchors: [['c-9']] })]
+    const r = await run({ action: 'list' })
+    expect(spy).toHaveBeenCalledTimes(1)
+    expect(r.data.risks.listed).toEqual({})
+  })
+
+  it('says a register it could not read, never as none, and still lists the findings', async () => {
+    await add({ element_ids: ['c-1'] })
+    for (const [code, line] of [
+      ['GRAPHQL_VALIDATION_FAILED', 'Risks: not checked (GRAPHQL_VALIDATION_FAILED: the platform did not take the register read)'],
+      ['UNAUTHENTICATED', `Risks: not checked (${LOGIN_SENTENCE}`],
+      ['NETWORK', 'Risks: not checked (NETWORK: the platform could not be reached)'],
+    ] as const) {
+      register = failingRegister(code)
+      const r = await run({ action: 'list' })
+      expect(r.success, r.error).toBe(true)
+      expect(text(r)).toContain(line)
+      expect(text(r)).not.toContain('server-only text')
+      expect(text(r)).toContain('F-001 open Cleartext hop')
+      expect(r.data.findings[0]).toMatchObject({ id: 'F-001', freshness: 'unchanged', open_risks: null })
+      expect(r.data.risks).not.toHaveProperty('listed')
+      expect(r.data.lines.at(-2)).toMatch(/^Git: /)
+    }
+  })
+
+  it('says a register that could not be made as not checked, and still lists the findings', async () => {
+    await add({ element_ids: ['c-1'] })
+    tool = new FindingsTool({
+      sources: () => sources,
+      register: () => {
+        throw new Error('server-only text')
+      },
+      baseDir: repo,
+    })
+    const r = await run({ action: 'list' })
+    expect(r.success, r.error).toBe(true)
+    expect(r.data.risks).toEqual({ state: 'not_checked', reason: 'the risk register read failed with an unexpected error' })
+    expect(text(r)).toContain('Risks: not checked (the risk register read failed with an unexpected error)')
+    expect(text(r)).not.toContain('server-only text')
+    expect(r.data.findings[0].open_risks).toBeNull()
+  })
+
+  describe('the risk a finding raised', () => {
+    const UUID = '0f8fad5b-d9cb-469f-a165-70867728950e'
+    /** Records a risk on the n-th finding (1-based) as the raise does. */
+    const raised = (n: number, ref = 'DT-S-251219-1', id = UUID) => {
+      const parts = fs.readFileSync(file(), 'utf8').split('    status: ')
+      parts[n] = parts[n]!.replace(/^(\w+)\n/, `$1\n    risk:\n      id: ${id}\n      ref_id: ${JSON.stringify(ref)}\n`)
+      fs.writeFileSync(file(), parts.join('    status: '))
+    }
+    const raisedLines = (r: { data?: { lines?: string[] } }) => (r.data?.lines ?? []).filter((l) => l.includes('raised as risk'))
+
+    it('shows the recorded risk from the register, whatever its status and the finding’s, with the rev an edit needs', async () => {
+      await add({ element_ids: ['c-1'] })
+      await add({ element_ids: ['c-2'], title: 'Second' })
+      raised(1)
+      sources.facts.set('c-1', { ...component(), name: 'Orders database' })
+      const manage = new ManageFindingsTool({ baseDir: repo })
+      expect((await manage.run({ action: 'drop', model_id: MODEL, finding_id: 'F-001' }, CONTEXT)).success).toBe(true)
+      const closed = riskRow({ riskId: UUID, refId: 'DT-S-251219-1', status: 'closed', treatment: 'accept', owner: 'Ops team', rev: 3, eventText: 'order data read', anchors: [['c-1']] })
+      closed.evidence[0]!.evidenceKey = 'element:c-1'
+      register = async () => [closed]
+      const r = await run({ action: 'list' })
+      expect(r.success, r.error).toBe(true)
+      // one line, wrapped at the width
+      expect(raisedLines(r)).toHaveLength(1)
+      expect(text(r)).toContain('F-001 withdrawn Cleartext hop unchanged raised as risk "DT-S-251219-1": closed, treatment accept, owner "Ops team" (rev 3)')
+      expect(r.data.findings[0].risk).toEqual({
+        risk_id: UUID,
+        ref_id: 'DT-S-251219-1',
+        state: 'held',
+        risk: { risk_id: UUID, ref_id: 'DT-S-251219-1', rev: 3, status: 'closed', treatment: 'accept', owner: 'Ops team', event: 'order data read', elements: [{ id: 'c-1', name: 'Orders database' }], more_elements: 0 },
+        evidence_not_on_risk: 0,
+        on_none_of_its_elements: false,
+        evidence_not_live: { dispositioned: 0, gone: 0 },
+      })
+      expect(r.data.findings[1].risk).toBeNull()
+    })
+
+    it("finds a closed recorded risk the bounded read would leave out, and never reads it as gone", async () => {
+      await add({ element_ids: ['c-1'] })
+      raised(1)
+      // the register answers oldest first: the recorded risk, closed, is the oldest of more than the bounded read keeps
+      register = async () => [
+        riskRow({ riskId: UUID, refId: 'DT-S-251219-1', status: 'closed', anchors: [['c-1']] }),
+        ...Array.from({ length: RISK_ROWS_MAX }, () => riskRow({ anchors: [['c-9']] })),
+      ]
+      const r = await run({ action: 'list' })
+      expect(r.data.findings[0].risk).toMatchObject({ state: 'held', risk: { status: 'closed' } })
+      expect(raisedLines(r)[0]).toContain('raised as risk "DT-S-251219-1": closed')
+    })
+
+    it("says a recorded risk this model's register does not hold, and one it could not read is not checked", async () => {
+      await add({ element_ids: ['c-1'] })
+      raised(1, 'DT-OLD-1')
+      register = async () => [riskRow({ riskId: 'r-other', anchors: [['c-9']] })]
+      let r = await run({ action: 'list' })
+      // a model the platform doesn't know reads as an empty register too: never "deleted"
+      expect(raisedLines(r)).toEqual(['       raised as risk "DT-OLD-1": not in this model\'s register'])
+      expect(r.data.findings[0].risk).toEqual({ risk_id: UUID, ref_id: 'DT-OLD-1', state: 'gone' })
+      register = failingRegister('NETWORK')
+      r = await run({ action: 'list' })
+      expect(raisedLines(r)).toEqual(['       raised as risk "DT-OLD-1": not checked'])
+      expect(r.data.findings[0].risk).toEqual({ risk_id: UUID, ref_id: 'DT-OLD-1', state: 'not_checked' })
+      expect(text(r)).toContain('Risks: not checked (NETWORK: the platform could not be reached)')
+    })
+
+    it("names the recorded risk once under its own finding, and still among another finding's open risks", async () => {
+      await add({ element_ids: ['c-1'] })
+      await add({ element_ids: ['c-1'], title: 'Second' })
+      raised(1)
+      register = async () => [
+        riskRow({ riskId: UUID, refId: 'DT-S-251219-1', anchors: [['c-1']] }),
+        riskRow({ riskId: 'r-2', refId: 'DT-S-2', anchors: [['c-1']] }),
+      ]
+      const r = await run({ action: 'list' })
+      expect(raisedLines(r)).toHaveLength(1)
+      expect(riskLines(r)).toHaveLength(2)
+      expect(riskLines(r)[0]).toContain('open risks on its elements: "DT-S-2" (')
+      expect(riskLines(r)[0]).not.toContain('DT-S-251219-1')
+      expect(r.data.findings[0].open_risks).toEqual({ risk_ids: ['r-2'], more: 0 })
+      // the second finding records no risk: the first one's is an open risk on its elements like any other
+      // once on the first finding's raised line, once among the second's open risks (that line may wrap)
+      expect(text(r).split('"DT-S-251219-1"')).toHaveLength(3)
+      expect(text(r)).toMatch(/"DT-S-251219-1" \("event \d+"\)/)
+      expect(r.data.findings[1].open_risks).toEqual({ risk_ids: ['r-2', UUID], more: 0 })
+      expect(Object.keys(r.data.risks.listed).sort()).toEqual([UUID, 'r-2'].sort())
+    })
+
+    it("shows the register's text, and a stored reference, neutral and quoted", async () => {
+      await add({ element_ids: ['c-1'] })
+      raised(1, 'stored `ref`')
+      const RLO = String.fromCodePoint(0x202e)
+      register = async () => [riskRow({ riskId: UUID, refId: `DT"1${RLO}\`x\``, owner: `own\`er${RLO}`, anchors: [['c-1']] })]
+      let r = await run({ action: 'list' })
+      expect(text(r)).toContain(`raised as risk "DT\\"1?'x'": open, treatment undecided, owner "own'er?" (rev`)
+      register = async () => []
+      r = await run({ action: 'list' })
+      expect(raisedLines(r)).toEqual(['       raised as risk "stored \'ref\'": not in this model\'s register'])
+      expect(r.data.findings[0].risk.ref_id).toBe("stored 'ref'")
+    })
+
+    it("quotes the owner, so an owner's words can't read as the risk's revision", async () => {
+      await add({ element_ids: ['c-1'] })
+      raised(1)
+      register = async () => [riskRow({ riskId: UUID, refId: 'DT-S-251219-1', owner: 'x (rev 1)', rev: 7, anchors: [['c-1']] })]
+      expect(text(await run({ action: 'list' }))).toContain('owner "x (rev 1)" (rev 7)')
+    })
+
+    it('says no owner when the risk has none', async () => {
+      await add({ element_ids: ['c-1'] })
+      raised(1)
+      register = async () => [riskRow({ riskId: UUID, refId: 'DT-S-251219-1', owner: null, rev: 0, anchors: [['c-1']] })]
+      expect(text(await run({ action: 'list' }))).toContain('raised as risk "DT-S-251219-1": open, treatment undecided, no owner (rev 0)')
+    })
+  })
+
+  it('says the open risks a bounded read left out', async () => {
+    await add({ element_ids: ['c-1'] })
+    register = async () => [riskRow({ anchors: [['c-1']] }), ...Array.from({ length: RISK_ROWS_MAX }, () => riskRow({ anchors: [['c-9']] }))]
+    const r = await run({ action: 'list' })
+    expect(text(r)).toContain('Risks: 1 more open risks were not read; the lists may be short')
+    expect(r.data.risks).toEqual({ state: 'read', open_left_out: 1, listed: {} })
+    expect(r.data.findings[0].open_risks).toEqual({ risk_ids: [], more: 0 })
   })
 })
 
