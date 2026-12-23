@@ -118,7 +118,7 @@ Here is what each action does:
 | **Add note** | `✎` | Revisit an affirmation. Opens the same dialog with the kind locked to **Affirmed** (titled *Re-affirm Exposure*), so you can adjust the note without any risk of converting a confirmation into a disposal. |
 | **Edit disposition** | `✎` | Reopen a recorded disposition with its kind and reason loaded, to change either — or to lift it entirely with **Remove disposition** (a two-tap confirm). |
 | **Review** | `⟳` | The single action a stale decision offers. It reopens the right dialog for the decision you made — the re-affirm dialog for a confirmed finding, the dispose dialog for a muted one — so you can re-record it and clear the stale flag. |
-| **Issue** | `⚑` | Raise an issue from the finding. Opens a picker to copy it to an issue board or create a new issue against the element, so the finding becomes tracked work. |
+| **Issue** | `⚑` | Raise an issue from the finding. Opens the platform's **Add issue** dialog, where you create a new issue or add the finding to an existing one, so the finding becomes tracked work. See [Issue Management Guide](../ISSUE_MANAGEMENT_GUIDE.md#raise-an-issue). |
 | **Delete** | `🗑` | Remove a finding you authored. It is a two-step confirm in place: the first click arms the button (it turns red), the second deletes. System findings are never deletable — customize or dispose them instead. |
 
 Every dialog on this path demands a **reason** (up to 2000 characters). It travels with the finding and is what a later reviewer reads, so write for them.

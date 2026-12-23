@@ -331,8 +331,6 @@ type Model implements Element  @authentication @mutation(operations: [CREATE, UP
   representedBy: [Element!]! @relationship(type: "REPRESENTS_MODEL", direction: IN, nestedOperations: [CONNECT, DISCONNECT])
   "Analyses run against this model"
   analyses: [Analysis!]! @relationship(type: "ANALYZED_BY", direction: OUT)
-  "Issues associated with this model"
-  issues: [Issue!]! @relationship(type: "HAS_ISSUE", direction: OUT)
   "Folder containing this model"
   folder: [Folder!]! @relationship(type: "FOLDER_CONTAINS", direction: IN)
   "Modeling depth asserted by the author (architecture / design / implementation)"
@@ -375,8 +373,6 @@ type Component implements Element  @authentication @node {
   representedModel: [Model!]! @relationship(type: "REPRESENTS_MODEL", direction: OUT, nestedOperations: [CREATE, UPDATE, CONNECT, DISCONNECT])
   "Analyses run against this component"
   analyses: [Analysis!]! @relationship(type: "ANALYZED_BY", direction: OUT)
-  "Issues associated with this component"
-  issues: [Issue!]! @relationship(type: "HAS_ISSUE", direction: OUT)
   "X position on the canvas"
   positionX: Float
   "Y position on the canvas"
@@ -417,8 +413,6 @@ type DataFlow implements Element  @authentication @node {
   dataItems: [Data!]! @relationship(type: "HANDLES", direction: OUT)
   "Class this data flow is an instance of"
   dataFlowClass: [DataFlowClass!]! @relationship(type: "IS_INSTANCE_OF", direction: OUT)
-  "Issues associated with this data flow"
-  issues: [Issue!]! @relationship(type: "HAS_ISSUE", direction: OUT)
 }
 
 """A trust boundary separating zones of different trust levels (e.g., network boundary, DMZ)."""
@@ -461,8 +455,6 @@ type SecurityBoundary implements Element  @authentication @node {
   representedModel: [Model!]! @relationship(type: "REPRESENTS_MODEL", direction: OUT, nestedOperations: [CREATE, UPDATE, CONNECT, DISCONNECT])
   "Analyses run against this boundary"
   analyses: [Analysis!]! @relationship(type: "ANALYZED_BY", direction: OUT)
-  "Issues associated with this boundary"
-  issues: [Issue!]! @relationship(type: "HAS_ISSUE", direction: OUT)
   "Peers this boundary is declared/intended to reach (egress) — CONDUIT edges OUT. Edge direction = approved flow direction. Declared intent, not an enforced permission."
   outboundConduits: [SecurityBoundary!]!
     @relationship(type: "CONDUIT", direction: OUT, properties: "ConduitProperties")
@@ -560,8 +552,6 @@ type Data implements Element  @authentication @node {
   controls: [Control!]! @relationship(type: "SUPPORTS", direction: IN, nestedOperations: [CONNECT, DISCONNECT])
   "Analyses involving this data"
   analyses: [Analysis!]! @relationship(type: "ANALYZED_BY", direction: OUT)
-  "Issues associated with this data"
-  issues: [Issue!]! @relationship(type: "HAS_ISSUE", direction: OUT)
   "Author-asserted sensitivity classification of this data. Null ⇒ unclassified."
   sensitivity: SensitivityLevel
   "Regulatory scopes this data falls under (free-text, e.g. \"PCI cardholder\", \"PHI\"). Null ⇒ []."
@@ -608,8 +598,6 @@ type Control implements Element  @authentication @node {
   folder: [Folder!]! @relationship(type: "FOLDER_CONTAINS", direction: IN)
   "Analyses involving this control"
   analyses: [Analysis!]! @relationship(type: "ANALYZED_BY", direction: OUT)
-  "Issues associated with this control"
-  issues: [Issue!]! @relationship(type: "HAS_ISSUE", direction: OUT)
 }
 
 """An executable module that provides component classes, analysis logic, controls, and other domain-specific functionality. Written by the platform's install; a client may update its configuration attributes only."""
@@ -1012,8 +1000,6 @@ type Exposure implements Element  @authentication @node {
   exploitedBy: [MitreAttackTechnique!]! @relationship(type: "EXPLOITED_BY", direction: OUT, properties: "TechniqueLinkProperties", nestedOperations: [CONNECT, DISCONNECT])
   "ATLAS techniques that exploit this exposure (EXPLOITED_BY)"
   exploitedByAtlas: [MitreAtlasTechnique!]! @relationship(type: "EXPLOITED_BY", direction: OUT, properties: "TechniqueLinkProperties", nestedOperations: [CONNECT, DISCONNECT])
-  "Issues associated with this exposure"
-  issues: [Issue!]! @relationship(type: "HAS_ISSUE", direction: OUT)
 }
 
 # MITRE reference data (ATT&CK, ATLAS, D3FEND) is loaded by the mitre-frameworks data module and is
@@ -1356,8 +1342,6 @@ type Countermeasure implements Element  @authentication @node {
   control: [Control!]! @relationship(type: "HAS_COUNTERMEASURE", direction: IN)
   "Control class this countermeasure belongs to"
   controlClass: [ControlClass!]! @relationship(type: "IS_COUNTERMEASURE_OF", direction: OUT)
-  "Issues associated with this countermeasure"
-  issues: [Issue!]! @relationship(type: "HAS_ISSUE", direction: OUT)
 }
 
 """Status of a running or completed analysis."""
@@ -1413,8 +1397,6 @@ type Analysis implements Element  @authentication @node {
   data: [Data!]! @relationship(type: "ANALYZED_BY", direction: IN)
   "All elements being analyzed. Correct on both engines in this build via a pinned patch of @neo4j/graphql 7.2.0; the typed fields and `elementConnection` are preferred for filtering and performance."
   element: [Element!]! @relationship(type: "ANALYZED_BY", direction: IN, nestedOperations: [CONNECT, DISCONNECT])
-  "Issues associated with this analysis"
-  issues: [Issue!]! @relationship(type: "HAS_ISSUE", direction: OUT)
   "Analysis lifecycle status (active, complete, archived)"
   analysisStatus: String
   "Free-text scope description"
@@ -1466,119 +1448,6 @@ type AnalysisClass implements Element  @authentication @node {
     )
 }
 
-"""Extended element info returned by Issue.elementsWithExtendedInfo (computed via Cypher)."""
-type IssueElement  @authentication @node {
-  "Element identifier"
-  id: ID!
-  "Element name"
-  name: String
-  "Element description"
-  description: String
-  "Element type"
-  type: String
-  "Graph label of the element (e.g., Component, DataFlow)"
-  element_type: String
-  "Element category"
-  category: String
-  "ID of the model containing this element"
-  model_id: ID
-  "Name of the model containing this element"
-  model_name: String
-  "Description of the model containing this element"
-  model_description: String
-  "ID of the component affected by the exposure (if element is an Exposure)"
-  exposed_component_id: ID
-  "Name of the exposed component"
-  exposed_component_name: String
-  "Description of the exposed component"
-  exposed_component_description: String
-}
-
-"""A tracked issue created from analysis findings, linked to affected model elements."""
-type Issue implements Element  @authentication @node {
-  "Unique identifier"
-  id: ID! @id
-  "Issue name"
-  name: String!
-  "Free-text description"
-  description: String
-  "Issue type"
-  type: String
-  "Issue category"
-  category: String
-  "Current status (e.g., open, in_progress, resolved)"
-  issueStatus: String
-  "Discussion comments"
-  comments: [String!]
-  # Explicit per-type relationships (the Element interface can't be used here for performance reasons)
-  "Affected models"
-  models: [Model!]! @relationship(type: "HAS_ISSUE", direction: IN, nestedOperations: [CREATE, UPDATE, CONNECT, DISCONNECT])
-  "Affected components"
-  components: [Component!]! @relationship(type: "HAS_ISSUE", direction: IN)
-  "Affected data flows"
-  dataFlows: [DataFlow!]! @relationship(type: "HAS_ISSUE", direction: IN)
-  "Affected security boundaries"
-  securityBoundaries: [SecurityBoundary!]! @relationship(type: "HAS_ISSUE", direction: IN)
-  "Affected controls"
-  controls: [Control!]! @relationship(type: "HAS_ISSUE", direction: IN)
-  "Affected data elements"
-  data: [Data!]! @relationship(type: "HAS_ISSUE", direction: IN)
-  "Related analyses"
-  analyses: [Analysis!]! @relationship(type: "HAS_ISSUE", direction: IN)
-  "Related exposures"
-  exposures: [Exposure!]! @relationship(type: "HAS_ISSUE", direction: IN)
-  "Related countermeasures"
-  countermeasures: [Countermeasure!]! @relationship(type: "HAS_ISSUE", direction: IN)
-  "External system attributes (JSON string)"
-  attributes: String
-  "Timestamp of last external sync"
-  lastSyncAt: String
-  "Creation timestamp"
-  createdAt: String
-  "Last update timestamp"
-  updatedAt: String
-  "Attributes synced from external system (resolved at runtime)"
-  syncedAttributes: JSON @customResolver(requires: "id lastSyncAt attributes issueClass { module { name } }")
-  "Class this issue is an instance of"
-  issueClass: [IssueClass!]! @relationship(type: "IS_INSTANCE_OF", direction: OUT)
-  "All linked elements with model context and exposure info (computed via Cypher)"
-  elementsWithExtendedInfo: [IssueElement!]! @cypher(
-    statement: """
-    MATCH (this)-[:HAS_ISSUE]-(e)
-    // Resolve the owning Model via DIRECTED, depth-bounded routes (mirrors
-    // getControlsAssignedModels). The prior undirected six-relationship
-    // variable-length expansion to (:Model) exploded on hub elements (e.g. a
-    // busy DataFlow) and aborted at the Memgraph transaction timeout; directed
-    // bounded containment walks stay tree-bounded.
-    OPTIONAL MATCH (e)-[:BELONGS_TO*0..50]->(:SecurityBoundary)<-[:CONTAINS]-(mA:Model)
-    OPTIONAL MATCH (e)-[:FLOWS]-(:Component)-[:BELONGS_TO*0..50]->(:SecurityBoundary)<-[:CONTAINS]-(mB:Model)
-    OPTIONAL MATCH (e)<-[:CONTAINS]-(mC:Model)
-    OPTIONAL MATCH (e)<-[:HAS_EXPOSURE]-(hx)
-    OPTIONAL MATCH (hx)-[:BELONGS_TO*0..50]->(:SecurityBoundary)<-[:CONTAINS]-(mD:Model)
-    OPTIONAL MATCH (hx)-[:FLOWS]-(:Component)-[:BELONGS_TO*0..50]->(:SecurityBoundary)<-[:CONTAINS]-(mE:Model)
-    OPTIONAL MATCH (hx)<-[:CONTAINS]-(mF:Model)
-    OPTIONAL MATCH (e)<-[:ANALYZED_BY]-(mG:Model)
-    WITH e, coalesce(mA, mB, mC, mD, mE, mF, mG) AS m
-    OPTIONAL MATCH (e)<-[:HAS_EXPOSURE]-(c)
-    RETURN DISTINCT {
-      id: e.id,
-      name: e.name,
-      description: e.description,
-      type: COALESCE(e.type, labels(e)[0]),
-      element_type: labels(e)[0],
-      category: COALESCE(e.category, ''),
-      model_id: CASE WHEN 'Model' IN labels(e) THEN e.id ELSE m.id END,
-      model_name: CASE WHEN 'Model' IN labels(e) THEN e.name ELSE m.name END,
-      model_description: CASE WHEN 'Model' IN labels(e) THEN e.description ELSE m.description END,
-      exposed_component_id: COALESCE(c.id, ''),
-      exposed_component_name: COALESCE(c.name, ''),
-      exposed_component_description: COALESCE(c.description, '')
-    } AS issueElement
-    """
-    columnName: "issueElement"
-  )
-}
-
 """An issue class definition provided by a module."""
 type IssueClass implements Element @authentication @node {
   "Unique identifier"
@@ -1595,8 +1464,6 @@ type IssueClass implements Element @authentication @node {
   category: String
   "Configuration template (resolved at runtime)"
   template: String @customResolver(requires: "id module { name }")
-  "Issues that are instances of this class"
-  issues: [Issue!]! @relationship(type: "IS_INSTANCE_OF", direction: IN)
   "Timestamp at which this class was last orphaned (HAS_CLASS → HAS_ORPHANED_CLASS rename). Null if never orphaned."
   orphanedAt: DateTime
   "Count of incoming :IS_INSTANCE_OF edges. Read by operators before invoking deleteOrphanedClass to decide cascade safety."
@@ -1634,10 +1501,255 @@ type Session {
   sessionId: ID!
 }
 
-"""Result of adding elements to an issue."""
-type AddElementsToIssueResult {
-  "Number of elements successfully added"
-  elementsAdded: String!
+"The lifecycle of an issue. An issue is born open."
+enum IssueStatus {
+  open
+  in_progress
+  on_hold
+  closed
+}
+
+"Why an issue is closed. duplicate is set only by closing an issue as the duplicate of another."
+enum IssueCloseReason {
+  fixed
+  wont_do
+  duplicate
+}
+
+"How severe an issue is, as a person judged it. An issue may have none."
+enum IssueSeverity {
+  critical
+  high
+  medium
+  low
+}
+
+"What an issue can be linked to."
+enum IssueLinkKind {
+  exposure
+  risk
+  component
+  data_flow
+  boundary
+  data
+  control
+  countermeasure
+  analysis
+  model
+}
+
+"What a link points at now, worked out on every read."
+enum IssueLinkState {
+  "The target exists. An exposure that was affirmed is present: affirming says the risk is real."
+  present
+  "An exposure replaced by a user's own copy"
+  superseded
+  "An exposure someone disposed of; dispositionKind says how"
+  dispositioned
+  "A risk that is open"
+  open
+  "A risk that is closed"
+  closed
+  "The target no longer exists, or it is an exposure whose element no longer exists. This does not mean fixed."
+  gone
+}
+
+"What an entry of an issue's log records."
+enum IssueEntryKind {
+  "Written by hand, and the only kind that can be edited or deleted, by its author"
+  note
+  "The issue was made"
+  created
+  "The status, the reason or the status note changed"
+  status
+  "The severity, the owner or the due date changed"
+  changed
+  "The name, the description, the external link or the class's fields changed"
+  edited
+  "Links were added, by hand or from issues closed as duplicates of this one"
+  linked
+  "Links were removed"
+  unlinked
+  "Other issues were closed as duplicates of this one"
+  duplicates
+}
+
+"A named thing an issue refers to. The id is null when the thing no longer exists and only its name is remembered."
+type IssueRef {
+  id: ID
+  name: String!
+}
+
+"What an issue is linked to, with the state of it now."
+type IssueLink {
+  id: ID!
+  kind: IssueLinkKind!
+  targetId: ID!
+  "The target's current name; the name it had when linked, once it is gone"
+  name: String!
+  "What the target hung off when it was linked: the element of an exposure, the control of a countermeasure, the owner of an analysis"
+  parentKind: IssueLinkKind
+  parentId: ID
+  parentName: String
+  "The models the target belonged to when it was linked, those deleted since left out"
+  modelIds: [ID!]!
+  linkedBy: String!
+  "ISO 8601, UTC"
+  linkedAt: String!
+  state: IssueLinkState!
+  "The disposition of a linked exposure that still exists, AFFIRMED included"
+  dispositionKind: DispositionKind
+  dispositionedBy: String
+  dispositionedAt: String
+  "Whether the exposure's disposition is outdated: what it was decided on has changed since"
+  needsReview: Boolean!
+  "The treatment of a linked risk that still exists"
+  treatment: String
+}
+
+"""
+An issue with everything it is linked to. Read and written only through the issue* fields of Query and Mutation.
+"""
+type IssueRecord {
+  id: ID!
+  name: String!
+  description: String
+  "Null when no one set one"
+  severity: IssueSeverity
+  status: IssueStatus!
+  "Set only while the issue is closed"
+  closeReason: IssueCloseReason
+  "The reason given with the current status"
+  statusNote: String
+  "Who closed the issue for the current reason, and when; null while it is not closed. Changing only the note keeps them."
+  closedBy: String
+  closedAt: String
+  owner: String
+  "YYYY-MM-DD"
+  dueDate: String
+  "An absolute http or https URL, in normalized form"
+  externalUrl: String
+  "The values of the class's own fields, a flat JSON object; null when there are none"
+  attributes: JSON
+  "The class of the issue; its id is null when the class no longer exists"
+  issueClass: IssueRef!
+  "The models the issue belongs to: every model a link of it points into"
+  models: [IssueRef!]!
+  links: [IssueLink!]!
+  "How many notes the log holds"
+  noteCount: Int!
+  "The issue this one was closed as a duplicate of; its id is null when that issue no longer exists"
+  duplicateOf: IssueRef
+  "The revision to pass to issueUpdate and issueSetStatus"
+  rev: Int!
+  createdBy: String!
+  createdAt: String!
+  updatedBy: String!
+  updatedAt: String!
+}
+
+"An entry of an issue's log. Which fields are set depends on the kind."
+type IssueEntry {
+  id: ID!
+  kind: IssueEntryKind!
+  "note: the note. status: the reason given with the status"
+  text: String
+  by: String!
+  "ISO 8601, UTC"
+  at: String!
+  "When a note was last edited; null when it never was"
+  editedAt: String
+  "changed: the field that changed. status: the reason the issue was closed for"
+  field: String
+  "changed: the value before. status: the status before"
+  from: String
+  "changed: the value after. status: the status after"
+  to: String
+  "edited: the names of the fields. linked, unlinked, duplicates: the names of the targets or issues. status: the name of the issue this one was closed as a duplicate of"
+  items: [String!]!
+}
+
+"The answer of issueList."
+type IssueList {
+  issues: [IssueRecord!]!
+  "Whether issues were left out: there were more than limit, or the links of all of them came to more than 50,000"
+  truncated: Boolean!
+  limit: Int!
+}
+
+"The answer of issueDetail."
+type IssueDetail {
+  issue: IssueRecord!
+  "The newest 1000 entries of the log, newest first"
+  entries: [IssueEntry!]!
+  "Whether the log holds more entries"
+  entriesTruncated: Boolean!
+  "The issues closed as duplicates of this one"
+  duplicates: [IssueRef!]!
+}
+
+"What a link to a target would record."
+type IssueLinkTarget {
+  id: ID!
+  kind: IssueLinkKind!
+  name: String!
+  parentKind: IssueLinkKind
+  parentId: ID
+  parentName: String
+  "An exposure's score; null when it has none, and for every other kind"
+  score: Float
+  "The models the target belongs to; none for a control, a countermeasure or an analysis of either"
+  models: [IssueRef!]!
+}
+
+"The issues that deleting a model would delete with it."
+type IssueModelDeleteCount {
+  total: Int!
+  "Those that are not closed"
+  unfinished: Int!
+}
+
+"An issue and the revision its caller read."
+input IssueRevInput {
+  id: ID!
+  expectedRev: Int!
+}
+
+"A new issue. Its id, its status, its revision and every who/when stamp are set by the server."
+input IssueRecordCreateInput {
+  classId: ID!
+  "1 to 200 characters"
+  name: String!
+  "At most 2000 characters"
+  description: String
+  severity: IssueSeverity
+  "At most 200 characters"
+  owner: String
+  "YYYY-MM-DD"
+  dueDate: String
+  "An absolute http or https URL without a user name or password, at most 2000 characters"
+  externalUrl: String
+  "A flat JSON object: each value a string, a number, a boolean or a list of those; at most 8000 characters in all"
+  attributes: JSON
+  "What to link the issue to, by id: at most 256"
+  targetIds: [ID!]
+}
+
+"The fields of an issue to change. A field left out stays as it is; null clears it, except the name."
+input IssueRecordUpdateInput {
+  "1 to 200 characters"
+  name: String
+  "At most 2000 characters"
+  description: String
+  severity: IssueSeverity
+  "At most 200 characters"
+  owner: String
+  "YYYY-MM-DD"
+  dueDate: String
+  "An absolute http or https URL without a user name or password, at most 2000 characters"
+  externalUrl: String
+  "Replaces every value: a flat JSON object as at creation"
+  attributes: JSON
 }
 
 # Deprecation marker for the auto-generated `createAnalyses` mutation.
@@ -1796,57 +1908,6 @@ type FindingEvaluationContext {
 }
 
 type Mutation {
-  "Link one or more elements to an issue"
-  addElementsToIssue(
-    issueId: String!
-    elementIds: [String!]!
-  ): AddElementsToIssueResult!
-    @cypher(
-      statement: """
-      MATCH (issue:Issue {id: $issueId})
-      UNWIND $elementIds as elementId
-      // Per-label id lookups so each branch hits the :Label(id) index. A single
-      // label-less MATCH (element {id}) cannot use any index (indexes are
-      // per-label) and degrades to a full all-nodes scan per UNWIND row — which
-      // on a graph with the full MITRE ATT&CK/D3FEND ingested stalls indefinitely.
-      OPTIONAL MATCH (mdl:Model {id: elementId})
-      OPTIONAL MATCH (cmp:Component {id: elementId})
-      OPTIONAL MATCH (df:DataFlow {id: elementId})
-      OPTIONAL MATCH (sb:SecurityBoundary {id: elementId})
-      OPTIONAL MATCH (ctl:Control {id: elementId})
-      OPTIONAL MATCH (dat:Data {id: elementId})
-      OPTIONAL MATCH (ana:Analysis {id: elementId})
-      OPTIONAL MATCH (exp:Exposure {id: elementId})
-      OPTIONAL MATCH (cm:Countermeasure {id: elementId})
-      WITH issue, coalesce(mdl, cmp, df, sb, ctl, dat, ana, exp, cm) AS element
-      WHERE element IS NOT NULL
-      MERGE (issue)<-[:HAS_ISSUE]-(element)
-      // DISTINCT so a repeated id in $elementIds isn't double-counted (MERGE is
-      // idempotent); toString because the elementsAdded field is String!.
-      RETURN {
-        elementsAdded: toString(size(collect(DISTINCT element)))
-      } AS result
-      """
-      columnName: "result"
-    )
-    @authentication
-
-  "Remove an element from an issue"
-  removeElementFromIssue(
-    issueId: String!
-    elementId: String!
-  ): Boolean!
-    @cypher(
-      statement: """
-      MATCH (issue:Issue {id: $issueId})<-[r:HAS_ISSUE]-(element {id: $elementId})
-      WHERE any(label IN labels(element) WHERE label IN ['Model','Component','DataFlow','SecurityBoundary','Control','Data','Analysis','Exposure','Countermeasure'])
-      DELETE r
-      RETURN TRUE as result
-      """
-      columnName: "result"
-    )
-    @authentication
-
   """
   Idempotently create or update an Analysis bound to its element and AnalysisClass.
   MERGE-by-id throughout — re-runs produce no duplicate IS_INSTANCE_OF edges.
@@ -1898,11 +1959,9 @@ type Mutation {
 
   # Perf note: the polymorphic `MATCH (e {id: $elementId})` above is an
   # unlabeled MATCH + label filter — Memgraph's planner can't use a
-  # per-label `id` index here, so this scans all nodes and filters. The
-  # same shape exists in addElementsToIssue / removeElementFromIssue. A
-  # consistent rewrite to per-label CALL/UNION branches across all three
-  # @cypher mutations is tracked as a perf follow-up; the per-label `id`
-  # indexes are in place to back that rewrite.
+  # per-label `id` index here, so this scans all nodes and filters. A
+  # rewrite to per-label CALL/UNION branches is tracked as a perf
+  # follow-up; the per-label `id` indexes are in place to back it.
 
   """
   Set configuration attributes on a component's class instantiation
@@ -1987,7 +2046,11 @@ type Mutation {
   resetModule(moduleId: ID!): Boolean!
     @authentication
 
-  "Delete a model and all its contained elements (boundaries, components, data flows, exposures)"
+  """
+  Delete a model and all its contained elements (boundaries, components, data flows, exposures), its risk register, and
+  the issues that belong to no other model, with their links and logs (issueModelDeleteCount says how many). An issue
+  that is also linked into another model stays. One linked to this model and to a control has no other model, and goes.
+  """
   deleteModel(modelId: ID!): DeletionStats!
     @authentication
 
@@ -2076,6 +2139,72 @@ type Mutation {
     @authentication
 
   """
+  Create an issue with all its links, in one transaction. Returns its id. Refused, with nothing written, when the
+  class (ISSUE_CLASS_NOT_FOUND) or a target (ISSUE_TARGET_NOT_FOUND) does not exist.
+  """
+  issueCreate(input: IssueRecordCreateInput!): ID!
+    @authentication
+
+  """
+  Edit the fields of an issue. Pass the revision you read: false for a stale revision, a write that lost a race, or an
+  issue that does not exist; read it again. An edit that changes nothing answers true and leaves the revision as it is.
+  The class cannot change.
+  """
+  issueUpdate(id: ID!, expectedRev: Int!, input: IssueRecordUpdateInput!): Boolean!
+    @authentication
+
+  """
+  Set the status of an issue, revision-guarded like issueUpdate. closeReason is required with closed and refused with
+  any other status; duplicate is refused here. note is required with wont_do. Every call replaces the reason and the
+  note, and an issue closed as a duplicate stops being one.
+  """
+  issueSetStatus(id: ID!, expectedRev: Int!, status: IssueStatus!, closeReason: IssueCloseReason, note: String): Boolean!
+    @authentication
+
+  """
+  Close issues (at most 50) as duplicates of the one that stays, all or none. false when one of them has another
+  revision than the one passed, or does not exist. Their status, close reason, status note and closing stamps are
+  replaced, and a duplicate of another issue moves to the new one; they keep their links, their logs and their other
+  fields. The one that stays gains a link for each target of theirs it lacks, with who made it and when, and its own
+  links gain the models theirs are recorded in. Its revision does not change. Refused with ISSUE_DUPLICATE_INVALID when
+  the one that stays does not exist, is in the list or is itself closed as a duplicate, and with ISSUE_INPUT_INVALID
+  when it would hold more than 256 links.
+  """
+  issueCloseAsDuplicates(survivorId: ID!, duplicates: [IssueRevInput!]!): Boolean!
+    @authentication
+
+  """
+  Link an issue to each target (at most 256 links on an issue). A target it is already linked to stays as it is.
+  Refused, with nothing written, when a target does not exist (ISSUE_TARGET_NOT_FOUND). false when the issue does not
+  exist. The revision does not change.
+  """
+  issueLink(id: ID!, targetIds: [ID!]!): Boolean!
+    @authentication
+
+  "Remove a link from an issue. false when the issue does not exist or has no such link. The revision does not change."
+  issueUnlink(id: ID!, linkId: ID!): Boolean!
+    @authentication
+
+  "Add a note of 1 to 4000 characters to an issue's log (at most 500 notes). Returns its id; null when the issue does not exist. The revision does not change."
+  issueAddNote(id: ID!, text: String!): ID
+    @authentication
+
+  "Replace the text of a note. Its author only: false for anyone else, for an entry that is not a note, and when there is none."
+  issueUpdateNote(id: ID!, entryId: ID!, text: String!): Boolean!
+    @authentication
+
+  "Delete a note. Its author only: false for anyone else, for an entry that is not a note, and when there is none."
+  issueDeleteNote(id: ID!, entryId: ID!): Boolean!
+    @authentication
+
+  """
+  Delete an issue with its links and its log, revision-guarded like issueUpdate. What it is linked to stays. An issue
+  closed as its duplicate stays closed, and keeps the name.
+  """
+  issueDelete(id: ID!, expectedRev: Int!): Boolean!
+    @authentication
+
+  """
   Set or clear values on the model's holder links, on every edge of each link. All or nothing: any refusal writes
   nothing. At most 500 links, each named once.
   """
@@ -2144,9 +2273,11 @@ type Mutation {
   Admin: hard-delete an orphaned class. With cascade=false (default),
   refuses if any :IS_INSTANCE_OF edges exist — operator should query
   `incomingInstanceCount` first to know the cascade scope. With
-  cascade=true, DETACH DELETE removes the class AND every incident
-  instance node (Analyses, Components, etc. depending on classKind) —
-  irreversible at the data layer.
+  cascade=true, it deletes the class AND every incident
+  instance node (Analyses, Components, etc. depending on classKind; an
+  issue with its links and its log) — irreversible at the data layer.
+  Refused above 1000 instances, the links and log entries of issues
+  included.
   """
   deleteOrphanedClass(
     classId: ID!
@@ -2169,7 +2300,10 @@ type Mutation {
   deleted before the delete path cascaded fully). dryRun=true (default) counts
   the orphans per label without writing; dryRun=false deletes them. The
   platform sweeps core labels and dispatches an orphan-sweep hook to every
-  loaded module for its own labels, aggregating the per-label counts.
+  loaded module for its own labels, aggregating the per-label counts. It also
+  removes every issue without a revision, which issueList and issueDetail do not
+  return: those made before this version and any still written in that shape,
+  however recent. With them go links and log entries that no issue holds.
   Idempotent — a second apply is a no-op.
   """
   sweepOrphans(dryRun: Boolean! = true): OrphanSweepReport!
@@ -2705,6 +2839,26 @@ type Query {
   `truncated` says whether there were more.
   """
   riskRegisterAll(modelIds: [ID!]): String
+    @authentication
+
+  """
+  Issues, unfinished first, then the last changed; of one model when modelId is given. At most `limit` issues with at
+  most 50,000 links in all; the list ends before the first issue that no longer fits, so each one returned has all of
+  its links. `truncated` says whether any were left out.
+  """
+  issueList(modelId: ID): IssueList!
+    @authentication
+
+  "One issue with its log and the issues closed as its duplicates. Null when there is none."
+  issueDetail(id: ID!): IssueDetail
+    @authentication
+
+  "What a link to each id would record, in the order given (at most 256 ids). An id that names nothing an issue can be linked to is left out."
+  issueLinkTargets(ids: [ID!]!): [IssueLinkTarget!]!
+    @authentication
+
+  "How many issues deleteModel would delete with this model: those that belong to it and to no other."
+  issueModelDeleteCount(modelId: ID!): IssueModelDeleteCount!
     @authentication
 
   "Every holder–data-item link of the model, with its values. holderId narrows to one holder."

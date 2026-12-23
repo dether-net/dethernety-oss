@@ -1,12 +1,13 @@
 <script setup lang="ts">
   import { computed, onMounted, onUnmounted, ref } from 'vue'
   import { useRouter } from 'vue-router'
-  import type { ContentIndex, Control, Issue, Model } from '@dethernety/dt-core'
+  import type { ContentIndex, Control, Model } from '@dethernety/dt-core'
   import { useFolderStore } from '@/stores/folderStore'
-  import { useIssueStore } from '@/stores/issueStore'
+  import { useIssuesStore } from '@/stores/issuesStore'
   import { useModelsStore } from '@/stores/modelsStore'
   import { useRecentModels } from '@/composables/useRecentModels'
   import { getNewName } from '@/utils/dataFlowUtils'
+  import { isUnfinished } from '@/utils/issues/issueFilters'
 
   interface SnackBar {
     show: boolean
@@ -16,7 +17,7 @@
 
   const router = useRouter()
   const folderStore = useFolderStore()
-  const issueStore = useIssueStore()
+  const issuesStore = useIssuesStore()
   const modelsStore = useModelsStore()
   const { recent, reconcile } = useRecentModels()
 
@@ -28,9 +29,8 @@
   const indexLoading = ref(true)
   const indexFailed = ref(false)
 
-  const openIssues = ref<Issue[] | null>(null)
-  const issuesLoading = ref(true)
-  const issuesFailed = ref(false)
+  const issuesLoading = computed(() => issuesStore.listState === 'idle' || issuesStore.listState === 'loading')
+  const unfinishedIssues = computed(() => (issuesStore.listState === 'ready' ? issuesStore.issues.filter(isUnfinished).length : null))
 
   const isEmptyWorkspace = computed(() => contentIndex.value !== null && contentIndex.value.models.length === 0)
 
@@ -49,23 +49,10 @@
     indexLoading.value = false
   }
 
-  const loadIssues = async (): Promise<void> => {
-    issuesLoading.value = true
-    issuesFailed.value = false
-    try {
-      openIssues.value = await issueStore.findIssues({ issueStatus: 'open' })
-    } catch (err) {
-      console.error('Home page issues:', err)
-      openIssues.value = null
-      issuesFailed.value = true
-    } finally {
-      issuesLoading.value = false
-    }
-  }
-
-  const loadAll = (): Promise<unknown> => Promise.all([loadIndex(), loadIssues()])
-
-  onMounted(loadAll)
+  onMounted(() => {
+    void loadIndex()
+    void issuesStore.fetchAll()
+  })
 
   // Open model: the model picker, then the editor.
   const showContentSelectDialog = ref(false)
@@ -208,7 +195,7 @@
           v-if="!indexLoading && !issuesLoading"
           :controls="contentIndex?.controls.length ?? null"
           :models="contentIndex?.models.length ?? null"
-          :open-issues="openIssues?.length ?? null"
+          :unfinished-issues="unfinishedIssues"
         />
       </div>
       <v-row>
@@ -222,7 +209,7 @@
           />
         </v-col>
         <v-col cols="12" md="6">
-          <OpenIssuesCard :failed="issuesFailed" :issues="openIssues" :loading="issuesLoading" @retry="loadIssues" />
+          <UnfinishedIssuesCard />
         </v-col>
       </v-row>
     </v-sheet>
@@ -246,7 +233,6 @@
     @model:deleted="onNewModelDeleted"
     @model:moved="onNewModelMoved"
     @model:saved="onNewModelSaved"
-    @redirect:issue="router.push({ path: '/issues' })"
   />
 
   <ImportModelDialog

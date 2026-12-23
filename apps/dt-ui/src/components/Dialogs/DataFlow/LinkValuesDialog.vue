@@ -45,13 +45,12 @@
   const router = useRouter()
   // `leave` comes just before the `close` of a close that leaves the editor (Back, or a leave the editor's guard
   // stopped), so the editor does not show its own Back for the moment between them. The Data dialog it opens over itself
-  // passes on its issue redirect and its messages.
+  // passes on its messages.
   const emit = defineEmits<{
     close: []
     leave: []
     /** A flow's name was followed: the owner closes this dialog and opens the flow. */
     'open-flow': [flowId: string]
-    'redirect:issue': []
     'update:snackBar': [payload: { show: boolean; message: string; color: string }]
   }>()
 
@@ -684,7 +683,6 @@
     @closed="onEditorClosed"
     @deleted="onItemDeleted"
     @deleting="onItemDeleting"
-    @redirect:issue="emit('redirect:issue')"
     @update:snack-bar="emit('update:snackBar', $event)"
   />
   <UnsavedChangesPrompt

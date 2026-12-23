@@ -1411,14 +1411,12 @@ describe('Edit on the item: the item\'s Data dialog, over the view', () => {
     expect(document.activeElement).toBe(w.find('.lv-filter-all').element)
   })
 
-  it('passes on the Data dialog\'s issue redirect and messages', async () => {
+  it('passes on the Data dialog\'s messages', async () => {
     const w = await mountDialog([])
     await editOnItem(w)
     const editorView = w.findComponent({ name: 'DataItemEditor' })
-    editorView.vm.$emit('redirect:issue')
     editorView.vm.$emit('update:snackBar', { show: true, message: 'Saved', color: 'success' })
     await flushPromises()
-    expect(w.emitted('redirect:issue')).toHaveLength(1)
     expect(w.emitted('update:snackBar')).toEqual([[{ show: true, message: 'Saved', color: 'success' }]])
   })
 })

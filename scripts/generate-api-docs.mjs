@@ -122,7 +122,7 @@ for (const def of doc.definitions) {
         mitreTypes.push(def)
       } else if (name.endsWith('Class')) {
         classTypes.push(def)
-      } else if (['AnalysisStatus', 'DeletionStats', 'Session', 'AddElementsToIssueResult', 'ResponseMetadata', 'AIResponse', 'IssueElement'].includes(name)) {
+      } else if (['AnalysisStatus', 'DeletionStats', 'Session', 'ResponseMetadata', 'AIResponse'].includes(name)) {
         utilityTypes.push(def)
       } else {
         coreTypes.push(def)

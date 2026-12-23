@@ -430,14 +430,15 @@ describe('Finding links follow the class policy (e2e)', () => {
              f.dispositionedBy = 'auth0|prior', f.dispositionedAt = '2026-01-01T00:00:00.000Z',
              f.dispositionStale = false`,
       );
-      // Edges from class A's SYSTEM finding to nodes outside the reference labels: one of an
-      // owned type, one of another type.
+      // Edges of class A's SYSTEM finding to nodes outside the reference labels: one of an
+      // owned type, one of another type, and the link of an issue raised on it.
       await runWrite(
         mg.driver,
         `MATCH (:Control {id: 'ctrl-1'})-[:HAS_COUNTERMEASURE]->(f:Countermeasure {name: 'MFA', createdBy: 'SYSTEM'})
                  -[:IS_COUNTERMEASURE_OF]->({id: 'ccls-A'})
          CREATE (f)-[:COUNTERMEASURE_MITIGATES]->(:Note {id: 'note-1'})
-         CREATE (f)-[:HAS_ISSUE]->(:Issue {id: 'issue-1', name: 'Follow up'})`,
+         CREATE (f)-[:NOTED_IN]->(:Note {id: 'note-2'})
+         CREATE (:Issue {id: 'issue-1', name: 'Follow up', rev: 0})-[:HAS_LINK]->(:IssueLink {id: 'link-1'})-[:LINKS_TO]->(f)`,
       );
 
       // Class A's policy drops T1110 and M1032.
@@ -452,8 +453,10 @@ describe('Finding links follow the class policy (e2e)', () => {
       expect(systemA.links).toEqual([
         'COUNTERMEASURE_MITIGATES MitreAttackTechnique T1078',
         'COUNTERMEASURE_MITIGATES Note note-1',
-        'HAS_ISSUE Issue issue-1',
+        'NOTED_IN Note note-2',
       ]);
+      const issueLinks = await runWrite(mg.driver, `MATCH (:IssueLink {id: 'link-1'})-[:LINKS_TO]->(f) RETURN f.id AS id`);
+      expect(issueLinks.records.map((rec: any) => rec.get('id'))).toEqual([systemA.id]);
       // The superseded original is still a dispositioned SYSTEM finding whose links changed.
       expect(systemA.dispositionKind).toBe('SUPERSEDED');
       expect(systemA.dispositionStale).toBe(true);

@@ -40,7 +40,6 @@
     'open-answers': [key: string];
     'link-data': [];
     'updateForm': [];
-    'redirect:issue': [];
     /** Parent renders the badge using this count. */
     'update:staleCount': [count: number];
     /** Parent renders the "awaiting review" badge using this count. */
@@ -90,7 +89,6 @@
       :not-assessed="notAssessed"
       @link-data="emit('link-data')"
       @update-form="emit('updateForm')"
-      @redirect:issue="emit('redirect:issue')"
       @update:stale-count="emit('update:staleCount', $event)"
       @update:pending-count="emit('update:pendingCount', $event)"
       @maximize="openExpanded(null)"
@@ -108,7 +106,6 @@
       @close="onDialogClose"
       @open-answers="onOpenAnswers"
       @update-form="emit('updateForm')"
-      @redirect:issue="emit('redirect:issue')"
       @record-holding="onRecordHolding"
     />
   </div>

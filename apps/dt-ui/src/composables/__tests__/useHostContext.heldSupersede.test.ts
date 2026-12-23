@@ -38,7 +38,6 @@ vi.mock('vue-router', () => ({
   useRoute: () => ({ path: '/analysisresults', query: {} }),
 }))
 vi.mock('@/stores/analysisStore', () => ({ useAnalysisStore: () => ({}) }))
-vi.mock('@/stores/issueStore', () => ({ useIssueStore: () => ({}) }))
 vi.mock('@/services/ComponentRegistry', () => ({ componentRegistry: {} }))
 vi.mock('@/utils/dataFlowUtils', () => ({ getPageDisplayName: () => 'Analysis Results' }))
 

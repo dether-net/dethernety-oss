@@ -4,7 +4,7 @@
  * register component, the dialog and the page hold neither `success` nor `green`, and neither does any component they
  * mount, followed through their imports: a shared component (a confirm or unsaved-changes prompt) shows on the
  * register as much as the register's own. The unsaved-changes prompt is also rendered, to check the colour it gives
- * its buttons.
+ * its buttons. The Issues page is held to the same rule: a closed issue or a gone exposure is not "safe" either.
  */
 import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
@@ -26,7 +26,10 @@ const SURFACES = [
   'components/Risks/RiskMatrix.vue',
   'components/Risks/RiskTable.vue',
   'components/Dialogs/Risks/RiskDialog.vue',
+  'components/Dialogs/Issues/IssueEditorDialog.vue',
+  'components/Issues/AddIssueButton.vue',
   'pages/risks.vue',
+  'pages/issues.vue',
 ]
 
 /** The `.vue` files a source imports, as keys of RAW. */

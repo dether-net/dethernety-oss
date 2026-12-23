@@ -1,6 +1,5 @@
 <script setup lang="ts">
   import { useFlowStore } from '@/stores/flowStore'
-  import { useIssueStore } from '@/stores/issueStore'
   import DataItemHolders from '@/components/Dialogs/DataFlow/DataItemHolders.vue'
   import { computed, onMounted, onUnmounted, ref, shallowRef, useId, watch, nextTick } from 'vue'
   import type { UISchemaElement } from '@jsonforms/core'
@@ -9,20 +8,19 @@
   import AttributesForm from '@/components/DataFlow/AttributesForm.vue'
   import AttributesDialog from '@/components/DataFlow/AttributesDialog.vue'
   import ClassPicker from '@/components/DataFlow/ClassPicker/ClassPicker.vue'
-  import IssueDialog from '@/components/Dialogs/Issues/IssueDialog.vue'
   import SettingsExposuresTab from '@/components/DataFlow/SettingsTabs/SettingsExposuresTab.vue'
   import SettingsControlsTab from '@/components/DataFlow/SettingsTabs/SettingsControlsTab.vue'
   import StaleBadge from '@/components/Disposition/StaleBadge.vue'
   import PendingBadge from '@/components/Disposition/PendingBadge.vue'
-  import { useRouter } from 'vue-router'
-  import { Class, Control } from '@dethernety/dt-core'
-  import { getPageDisplayName } from '@/utils/dataFlowUtils'
+  import { Control } from '@dethernety/dt-core'
   import { SECRECY_PERIOD_FACT, SECRET_UNTIL_FACT, type SecrecyPeriod } from '@dethernety/dt-core/protection-facts'
   import { factGuideLayers, type GuideEntry } from '@/utils/guide'
   import { NO_CLASS } from '@/utils/notAssessed'
   import FactGuideMenu from '@/components/DataFlow/FactGuideMenu.vue'
   import SegmentedControl from '@/components/DataFlow/SegmentedControl.vue'
+  import AddIssueButton from '@/components/Issues/AddIssueButton.vue'
   import AddRiskButton from '@/components/Risks/AddRiskButton.vue'
+  import type { IssueSubject } from '@/utils/issues/issueForm'
   import { RISK_COPY } from '@/utils/riskRegister/riskCopy'
   import type { RiskSubject } from '@/utils/riskRegister/riskForm'
 
@@ -37,7 +35,6 @@
   }
 
   const flowStore = useFlowStore()
-  const issueStore = useIssueStore()
 
   const name = ref('')
   const description = ref('')
@@ -134,7 +131,7 @@
   const attributesTemplateWarning = ref(false)
 
   // `delete-data`: the item's Delete; the host confirms, deletes the item from the model, and closes the dialog.
-  const emit = defineEmits(['update:show', 'data-added', 'cancel-data', 'redirect:issue', 'update:snackBar', 'delete-data', 'open-holding'])
+  const emit = defineEmits(['update:show', 'data-added', 'cancel-data', 'update:snackBar', 'delete-data', 'open-holding'])
 
   const props = defineProps<Props>()
   const tab = ref<string>(props.initialTab ?? 'general')
@@ -145,6 +142,12 @@
   const riskSubject = computed<RiskSubject | null>(() =>
     action.value === 'edit' && dataId.value && flowStore.modelId
       ? { kind: 'element', modelId: flowStore.modelId, elementId: dataId.value, elementLabel: name.value || RISK_COPY.untitledDataItem }
+      : null,
+  )
+  // The Add issue button's, under the same rule.
+  const issueSubject = computed<IssueSubject | null>(() =>
+    action.value === 'edit' && dataId.value && flowStore.modelId
+      ? { finding: null, element: { id: dataId.value, name: name.value || RISK_COPY.untitledDataItem }, modelId: flowStore.modelId }
       : null,
   )
   const exposures = ref<Exposure[]>([])
@@ -233,11 +236,6 @@
     if (exposuresShow.value === 'about') void readAbout()
   })
   const showAttributesDialog = ref(false)
-  const showIssueDialog = ref(false)
-  const issueClass = ref<Class | null>(null)
-  const issueExposureId = ref('')
-  const issueName = ref('')
-  const issueDescription = ref('')
 
   // Dirty tracking — initialState mirrors the persisted (or default-empty) state of the General-tab
   // fields; attributesDirty (declared above) signals the Attributes-tab portion. isDirty drives
@@ -311,9 +309,6 @@
     factsRefusal.value = result.errorMessage || 'Could not save how long the item stays secret'
     return false
   }
-
-  const router = useRouter()
-
 
   watch(
     () => props.show,
@@ -858,39 +853,6 @@
     }
   })
 
-  const onAddIssue = (data: {issueClass: Class, id: string, name: string, description: string}) => {
-    issueClass.value = data.issueClass
-    issueExposureId.value = data.id
-    // The selector is the data item's own: data.name is the item's name.
-    issueName.value = data.name + ' Issue'
-    issueDescription.value =  data.description
-    showIssueDialog.value = true
-  }
-
-  const onCopyToIssue = (data: {id: string, name: string, description: string}) => {
-    // Get current route information dynamically
-    const currentRoute = router.currentRoute.value
-    const returnTo = {
-      name: getPageDisplayName(currentRoute.path),
-      path: currentRoute.path,
-      query: { ...currentRoute.query },
-    }
-
-    issueStore.setIssueDataClipboard({
-      name: data.name,
-      description: data.description,
-      elementIds: [data.id, dataId.value || '', flowStore.selectedItem?.id || '', flowStore.modelId || ''],
-      returnTo,
-    })
-    emit('redirect:issue')
-  }
-
-  const onIssueAdded = () => {
-    showIssueDialog.value = false
-    issueClass.value = null
-    issueExposureId.value = ''
-  }
-
   // Delete's own focus, for its host: back on it when the delete's confirm is cancelled or the delete fails.
   const deleteButton = ref<HTMLElement | { $el?: HTMLElement } | null>(null)
   const focusDelete = () => {
@@ -1184,7 +1146,6 @@
                         :exposures="exposures"
                         :not-assessed="notAssessed"
                         @updateForm="readOwnExposures"
-                        @redirect:issue="emit('redirect:issue')"
                         @update:staleCount="exposureStaleCount = $event"
                         @update:pendingCount="exposurePendingCount = $event"
                       />
@@ -1209,7 +1170,6 @@
                         :record-holdings="holdingLinks"
                         :selected-item="dataExposureHost"
                         @open-holding="openHolding($event.holderId)"
-                        @redirect:issue="emit('redirect:issue')"
                         @updateForm="flowStore.noteFindingsChanged()"
                       />
                     </template>
@@ -1239,16 +1199,7 @@
           <v-spacer />
           <div class="d-flex align-center">
             <!-- Only for a data item that exists: an issue or a risk links to its id. -->
-            <IssueSelector
-              v-if="action === 'edit' && dataId"
-              :id="dataId"
-              :name="name || RISK_COPY.untitledDataItem"
-              :description="description"
-              size="x-large"
-              variant="outlined"
-              @add:issue="onAddIssue"
-              @copy:issue="onCopyToIssue"
-            />
+            <AddIssueButton v-if="issueSubject" look="icon" :subject="issueSubject" />
             <AddRiskButton
               v-if="riskSubject"
               class="ml-3"
@@ -1327,17 +1278,6 @@
     :attributes-template-warning="attributesTemplateWarning"
     @attributes:changed="onAttributesChanged"
     @close="showAttributesDialog = false"
-    @redirect:issue="emit('redirect:issue')"
-  />
-  <IssueDialog
-    v-if="showIssueDialog"
-    :element-ids="[dataId || '', flowStore.selectedItem?.id || '', flowStore.modelId || '', issueExposureId || '']"
-    :issue-class="issueClass || undefined"
-    :issue-description="issueDescription"
-    :issue-name="issueName"
-    :show="showIssueDialog"
-    @cancel:issue="showIssueDialog = false"
-    @issue:added="onIssueAdded"
   />
 </template>
 

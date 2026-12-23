@@ -22,13 +22,9 @@ const mocks = vi.hoisted(() => ({
     selectedItem: { id: 'el1' } as { id: string } | null,
     modelId: 'm1',
   },
-  issue: {},
-  router: { push: vi.fn() },
 }))
 
 vi.mock('@/stores/flowStore', () => ({ useFlowStore: () => mocks.flow }))
-vi.mock('@/stores/issueStore', () => ({ useIssueStore: () => mocks.issue }))
-vi.mock('vue-router', () => ({ useRouter: () => mocks.router }))
 vi.mock('@jsonforms/vue-vuetify', () => ({ extendedVuetifyRenderers: [], ControlWrapper: {}, useVuetifyControl: () => ({}) }))
 
 import DataDialog from '../DataDialog.vue'

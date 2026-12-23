@@ -1,7 +1,7 @@
 <script setup lang="ts">
   /**
    * An expanded risk on the Risks page: the statement as its author wrote it and its fields on the left, its evidence
-   * on the right, read from the model's register on first open, and its actions under both. The treatment stays among
+   * and issues on the right, the evidence read from the model's register on first open, and its actions under both. The treatment stays among
    * the fields, never merged into the evidence.
    */
   import { computed, onMounted } from 'vue'
@@ -14,7 +14,9 @@
   import { IMPACT_LABELS, LIKELIHOOD_LABELS, RISK_COPY, STATUS_LABELS, TREATMENT_LABELS } from '@/utils/riskRegister/riskCopy'
   import { evidenceElementLink } from '@/utils/riskRegister/riskEvidence'
   import { renderStatement } from '@/utils/riskRegister/riskStatement'
+  import { ISSUE_COPY } from '@/utils/issues/issueCopy'
   import RiskEvidenceList from './RiskEvidenceList.vue'
+  import RiskIssues from './RiskIssues.vue'
 
   const props = defineProps<{ row: RiskSummaryRow; installedModules: ReadonlySet<string> | null }>()
   const emit = defineEmits<{
@@ -106,25 +108,31 @@
         </p>
       </div>
 
-      <section :aria-label="RISK_COPY.evidence" class="risk-section">
-        <h3 class="risk-section-band">{{ RISK_COPY.evidence }}</h3>
-        <p v-if="!full && state === 'loading'" class="pa-3 ma-0 text-body-medium text-medium-emphasis">{{ RISK_COPY.loadingEvidence }}</p>
-        <p v-else-if="!full && (state === 'failed' || state === 'forbidden')" class="risk-evidence-failed pa-3 ma-0 text-body-medium">
-          {{ RISK_COPY.evidenceLoadFailed }}
-          <v-btn class="text-none" color="secondary" size="small" variant="text" @click="register.fetchModelRegister(row.modelId)">
-            {{ RISK_COPY.tryAgain }}
-          </v-btn>
-        </p>
-        <RiskEvidenceList
-          v-else-if="full"
-          :busy="busy"
-          :evidence="full.evidence"
-          :installed-modules="installedModules"
-          :model-id="row.modelId"
-          @open="(id, tab) => emit('open-model', id, tab)"
-          @unlink="(key) => emit('unlink', key)"
-        />
-      </section>
+      <div class="risk-detail-side">
+        <section :aria-label="RISK_COPY.evidence" class="risk-section">
+          <h3 class="risk-section-band">{{ RISK_COPY.evidence }}</h3>
+          <p v-if="!full && state === 'loading'" class="pa-3 ma-0 text-body-medium text-medium-emphasis">{{ RISK_COPY.loadingEvidence }}</p>
+          <p v-else-if="!full && (state === 'failed' || state === 'forbidden')" class="risk-evidence-failed pa-3 ma-0 text-body-medium">
+            {{ RISK_COPY.evidenceLoadFailed }}
+            <v-btn class="text-none" color="secondary" size="small" variant="text" @click="register.fetchModelRegister(row.modelId)">
+              {{ RISK_COPY.tryAgain }}
+            </v-btn>
+          </p>
+          <RiskEvidenceList
+            v-else-if="full"
+            :busy="busy"
+            :evidence="full.evidence"
+            :installed-modules="installedModules"
+            :model-id="row.modelId"
+            @open="(id, tab) => emit('open-model', id, tab)"
+            @unlink="(key) => emit('unlink', key)"
+          />
+        </section>
+        <section :aria-label="ISSUE_COPY.riskIssues" class="risk-section">
+          <h3 class="risk-section-band">{{ ISSUE_COPY.riskIssues }}</h3>
+          <RiskIssues :row="row" />
+        </section>
+      </div>
     </div>
 
     <div class="risk-actions">
@@ -174,6 +182,10 @@
       grid-template-columns: minmax(0, 1fr);
     }
   }
+  .risk-detail-side {
+    display: grid;
+    gap: 12px;
+  }
   .risk-statement {
     margin: 0 0 8px;
     white-space: normal;
@@ -200,7 +212,7 @@
   .risk-provenance {
     margin: 0;
   }
-  /* The evidence card, as the editor's section cards: a band of small tertiary capitals, then its rows. */
+  /* The evidence and issues cards, as the editor's section cards: a band of small tertiary capitals, then its rows. */
   .risk-section {
     border: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
     border-radius: 8px;

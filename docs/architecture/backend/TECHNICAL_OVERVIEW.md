@@ -25,8 +25,8 @@ Dethernety's backend is a NestJS application with a Bolt/Cypher graph database, 
 │                                                                         │
 │  ┌──────────────┐ ┌──────────────┐ ┌──────────────┐ ┌──────────────┐    │
 │  │   Analysis   │ │   Template   │ │    Issue     │ │   Module     │    │
-│  │   Service    │ │   Service    │ │    Sync      │ │   System     │    │
-│  │  (AI Int.)   │ │  (Content)   │ │  (External)  │ │  (Plugins)   │    │
+│  │   Service    │ │   Service    │ │   Service    │ │   System     │    │
+│  │  (AI Int.)   │ │  (Content)   │ │  (Tracking)  │ │  (Plugins)   │    │
 │  └──────────────┘ └──────────────┘ └──────────────┘ └──────────────┘    │
 │                                                                         │
 │    Features: Caching │ Monitoring │ Error Handling │ Type Safety        │
@@ -52,7 +52,7 @@ Dethernety's backend is a NestJS application with a Bolt/Cypher graph database, 
 │  ┌─────────────────────────────────────────┐  ┌───────────────┐         │
 │  │ DTModule Interface                      │  │ Identity      │         │
 │  │ (Analysis, Design Classes, Security     │  │ (OIDC/JWT)    │         │
-│  │  Logic, Issue Sync, Configuration)      │  └───────────────┘         │
+│  │  Logic, Configuration)                  │  └───────────────┘         │
 │  └─────────────────────────────────────────┘                            │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
@@ -83,7 +83,7 @@ All extensibility flows through the `DTModule` interface:
 
 - **Design Classes**: ComponentClass, SecurityBoundaryClass, DataFlowClass, ControlClass, DataClass
 - **Security Logic**: Exposure detection rules and countermeasure mappings via pluggable rule engines (OPA/Rego or custom)
-- **Issue Integration**: External issue tracker synchronization (Jira, GitHub, Azure DevOps, ServiceNow)
+- **Issue Classes**: The kinds of issues a person can raise, with their own fields
 - **Analysis Engines**: Pluggable AI, query-based, or rule-based analysis with unified result retrieval
 - **Configuration**: Dynamic UI schemas and documentation per class
 

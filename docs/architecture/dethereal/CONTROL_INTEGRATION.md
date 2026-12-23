@@ -1072,7 +1072,7 @@ New enhancements are split across three layers based on what each layer has acce
 
 #### Layer 1: Graph queries (graph data, no app logic)
 
-Queries that are single Cypher traversals with no multi-phase orchestration. The design put them in `schema.graphql` as `@cypher` directives with `@authentication`, following existing `@cypher` operations (`getExposuresForElement`, `addElementsToIssue`, `removeElementFromIssue`, etc.). Both control queries below shipped differently: each is declared in the schema with `@authentication` and no `@cypher` directive, and served by a custom resolver service.
+Queries that are single Cypher traversals with no multi-phase orchestration. The design put them in `schema.graphql` as `@cypher` directives with `@authentication`, following existing `@cypher` operations (`getExposuresForElement`, `getControlsAssignedModels`, etc.). Both control queries below shipped differently: each is declared in the schema with `@authentication` and no `@cypher` directive, and served by a custom resolver service.
 
 | Query | Purpose | Cypher |
 |-------|---------|--------|

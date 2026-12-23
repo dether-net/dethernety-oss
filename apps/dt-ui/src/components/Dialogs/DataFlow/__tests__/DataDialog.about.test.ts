@@ -29,8 +29,6 @@ const mocks = vi.hoisted(() => ({
     nodes: [] as unknown[],
     defaultBoundary: null as unknown,
   },
-  issue: {},
-  router: { push: vi.fn() },
 }))
 
 // Reactive, so a change of `findingsRevision` is seen; a case changes it through `mocks.flow`.
@@ -39,8 +37,6 @@ vi.mock('@/stores/flowStore', async () => {
   mocks.flow = reactive(mocks.flow) as typeof mocks.flow
   return { useFlowStore: () => mocks.flow }
 })
-vi.mock('@/stores/issueStore', () => ({ useIssueStore: () => mocks.issue }))
-vi.mock('vue-router', () => ({ useRouter: () => mocks.router }))
 vi.mock('@jsonforms/vue-vuetify', () => ({ extendedVuetifyRenderers: [], ControlWrapper: {}, useVuetifyControl: () => ({}) }))
 
 import DataDialog from '../DataDialog.vue'

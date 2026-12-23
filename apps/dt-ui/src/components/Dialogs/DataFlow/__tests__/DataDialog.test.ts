@@ -37,19 +37,15 @@ const mocks = vi.hoisted(() => ({
     selectedItem: { id: 'el1' } as { id: string } | null,
     modelId: 'm1',
   },
-  issue: {},
-  router: { push: vi.fn() },
 }))
 
 vi.mock('@/stores/flowStore', () => ({ useFlowStore: () => mocks.flow }))
-vi.mock('@/stores/issueStore', () => ({ useIssueStore: () => mocks.issue }))
-vi.mock('vue-router', () => ({ useRouter: () => mocks.router }))
-// Several stubbed-out children (AttributesForm, IssueDialog→IssueCard) statically import
-// @jsonforms/vue-vuetify, which pulls Vuetify component CSS that Vitest's node env can't parse.
+// The stubbed-out AttributesForm statically imports @jsonforms/vue-vuetify, which pulls Vuetify component CSS that Vitest's node env can't parse.
 // Mock the package to cut that chain for every importer in the graph at once.
 vi.mock('@jsonforms/vue-vuetify', () => ({ extendedVuetifyRenderers: [], ControlWrapper: {}, useVuetifyControl: () => ({}) }))
 
 import DataDialog from '../DataDialog.vue'
+import AddIssueButton from '@/components/Issues/AddIssueButton.vue'
 import AddRiskButton from '@/components/Risks/AddRiskButton.vue'
 import dataDialogSource from '../DataDialog.vue?raw'
 
@@ -471,15 +467,17 @@ describe('DataDialog — issue and risk controls', () => {
     expect(risk.exists()).toBe(true)
     expect(risk.props('subject')).toEqual({ kind: 'element', modelId: 'm1', elementId: 'd1', elementLabel: 'N' })
     expect(risk.props('look')).toBe('icon')
-    const issue = w.find('issueselector')
-    expect(issue.exists()).toBe(true)
-    expect(issue.attributes('name')).toBe('N')
+    const issue = w.findComponent(AddIssueButton)
+    expect(issue.props('subject')).toEqual({ finding: null, element: { id: 'd1', name: 'N' }, modelId: 'm1' })
+    expect(issue.props('look')).toBe('icon')
+    // Issue first, then risk.
+    expect(issue.element.compareDocumentPosition(risk.element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('offers neither while the data item is being created', async () => {
     const w = shallowMount(DataDialog, { props: { show: true, action: 'create', id: '' }, global: { stubs } })
     await flushPromises()
     expect(w.findComponent(AddRiskButton).exists()).toBe(false)
-    expect(w.find('issueselector').exists()).toBe(false)
+    expect(w.findComponent(AddIssueButton).exists()).toBe(false)
   })
 })

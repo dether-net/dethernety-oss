@@ -79,7 +79,7 @@ Record one or the other. Choosing a period empties **Secret until**, and typing 
   When an element holds the item, a **Show** control above the table switches between **Own**, the item's own exposures, and **About this item, on holders**, the findings about this item on the elements that hold it. See [Managing Findings → Findings about held data](../MANAGING_FINDINGS.md#findings-about-held-data).
 
   While the item has no class, the tab says *Not assessed: no class found.* above the list. [Pick a class](#pick-or-change-the-class) to have the item assessed.
-- **Raise an issue** with the alert-plus button (a warning triangle with a plus) at the bottom right. See [Issue Management Guide](../ISSUE_MANAGEMENT_GUIDE.md).
+- **Raise an issue** with the **Add issue** button (a warning triangle with a plus) at the bottom right, before the **Add risk** button. The issue links to the data item. See [Issue Management Guide](../ISSUE_MANAGEMENT_GUIDE.md).
 
 ## Delete a data item from the model
 

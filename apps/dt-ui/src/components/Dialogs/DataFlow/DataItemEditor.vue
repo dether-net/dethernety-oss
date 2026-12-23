@@ -27,7 +27,6 @@
     deleting: [itemId: string]
     deleted: [itemId: string]
     'open-holding': [target: { itemId: string, holderId: string }]
-    'redirect:issue': []
     'update:snackBar': [payload: SnackBar]
   }>()
 
@@ -106,7 +105,6 @@
     @data-added="finish('added')"
     @delete-data="askDelete"
     @open-holding="openHolding"
-    @redirect:issue="emit('redirect:issue')"
     @update:snack-bar="emit('update:snackBar', $event)"
   />
   <ConfirmUnlinkDataDialog

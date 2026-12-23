@@ -12,10 +12,9 @@ vi.mock('@/stores/authStore', () => ({ useAuthStore: () => ({ user: { name: 'Jan
 vi.mock('@/stores/modulesStore', () => ({ useModulesStore: () => ({}) }))
 vi.mock('vue-router', () => ({ useRouter: () => ({}), useRoute: () => ({}) }))
 vi.mock('@/stores/analysisStore', () => ({ useAnalysisStore: () => ({}) }))
-vi.mock('@/stores/issueStore', () => ({ useIssueStore: () => ({}) }))
 vi.mock('@/stores/flowStore', () => ({ useFlowStore: () => ({}) }))
 vi.mock('@/stores/dispositionDialogStore', () => ({ useDispositionDialogStore: () => ({}) }))
-vi.mock('@/stores/issueDialogStore', () => ({ useIssueDialogStore: () => ({}) }))
+vi.mock('@/stores/issueEditorStore', () => ({ useIssueEditorStore: () => ({}) }))
 vi.mock('@/stores/classifyDataItemStore', () => ({ useClassifyDataItemStore: () => ({}) }))
 vi.mock('@/utils/dataFlowUtils', () => ({ getPageDisplayName: () => '' }))
 // The report details are read through dt-core's own client, against the stubbed Apollo client above.

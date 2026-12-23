@@ -2,70 +2,69 @@
   "schema": {
     "type": "object",
     "properties": {
-      "severity": {
-        "type": "string",
-        "title": "Severity",
-        "enum": [
-          "critical",
-          "high",
-          "medium",
-          "low"
-        ],
-        "default": "medium",
-        "description": "Configuration error severity level"
-      },
-      "status": {
-        "type": "string",
-        "title": "Status",
-        "enum": [
-          "new",
-          "investigating",
-          "in-progress",
-          "resolved",
-          "verified",
-          "closed"
-        ],
-        "default": "new"
-      },
       "configType": {
         "type": "string",
         "title": "Config Type",
-        "enum": [
-          "database",
-          "network",
-          "application",
-          "security",
-          "infrastructure",
-          "deployment"
-        ],
-        "description": "Type of configuration that has the error"
+        "oneOf": [
+          {
+            "const": "database",
+            "title": "Database"
+          },
+          {
+            "const": "network",
+            "title": "Network"
+          },
+          {
+            "const": "application",
+            "title": "Application"
+          },
+          {
+            "const": "identity-and-access",
+            "title": "Identity and access"
+          },
+          {
+            "const": "infrastructure",
+            "title": "Infrastructure"
+          },
+          {
+            "const": "deployment",
+            "title": "Deployment"
+          },
+          {
+            "const": "other",
+            "title": "Other"
+          }
+        ]
       },
       "environment": {
         "type": "string",
         "title": "Environment",
-        "enum": [
-          "development",
-          "staging",
-          "production",
-          "testing"
-        ],
-        "description": "Environment where the error occurred"
-      },
-      "impactLevel": {
-        "type": "string",
-        "title": "Impact Level",
-        "enum": [
-          "system-down",
-          "degraded-performance",
-          "feature-unavailable",
-          "minor-issue"
-        ],
-        "description": "Level of impact on system operations"
+        "oneOf": [
+          {
+            "const": "development",
+            "title": "Development"
+          },
+          {
+            "const": "testing",
+            "title": "Testing"
+          },
+          {
+            "const": "staging",
+            "title": "Staging"
+          },
+          {
+            "const": "production",
+            "title": "Production"
+          },
+          {
+            "const": "all",
+            "title": "All"
+          }
+        ]
       },
       "rootCause": {
         "type": "string",
-        "title": "Root Cause",
-        "description": "Identified root cause of the configuration error"
+        "title": "Root Cause"
       },
       "resolutionSteps": {
         "type": "string",
@@ -74,8 +73,6 @@
       }
     },
     "required": [
-      "severity",
-      "status",
       "configType",
       "environment"
     ]
@@ -92,19 +89,6 @@
             "elements": [
               {
                 "type": "Control",
-                "scope": "#/properties/severity"
-              },
-              {
-                "type": "Control",
-                "scope": "#/properties/status"
-              }
-            ]
-          },
-          {
-            "type": "HorizontalLayout",
-            "elements": [
-              {
-                "type": "Control",
                 "scope": "#/properties/configType"
               },
               {
@@ -112,10 +96,6 @@
                 "scope": "#/properties/environment"
               }
             ]
-          },
-          {
-            "type": "Control",
-            "scope": "#/properties/impactLevel"
           }
         ]
       },

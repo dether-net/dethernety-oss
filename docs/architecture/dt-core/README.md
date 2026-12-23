@@ -77,7 +77,7 @@ Defines all entities in the threat modeling domain:
 |-----------------|----------|
 | **Organizational** | `Folder`, `Module`, `Control` |
 | **Model Elements** | `Model`, `ComponentData`, `BoundaryData`, `DataFlowData` |
-| **Security Data** | `Exposure`, `Countermeasure`, `Issue` |
+| **Security Data** | `Exposure`, `Countermeasure`, `IssueRecord` |
 | **Frameworks** | `MitreAttackTechnique`, `MitreDefendTechnique` |
 | **Analysis** | `Analysis`, `AnalysisClass`, `AnalysisSession` |
 
@@ -97,7 +97,7 @@ Each domain area has a dedicated class:
 | `DtControl` | Security control management |
 | `DtAnalysis` | AI analysis workflows |
 | `DtReportDetails` | An analysis's report details (client, author, project, custom fields): read, suggest and set |
-| `DtIssue` | Issue tracking |
+| `DtIssues` | Issues: fields, status, links, log and duplicates |
 | `DtExport` | Model serialization to JSON |
 | `DtImport` | Model deserialization from JSON |
 | `DtGraphTools` | Reach, routes and choke points over a model, answered by the graph-tools module; validates every answer and resolves to a status union |
@@ -156,9 +156,10 @@ dt-core/src/
 ├── dt-report-details/
 │   ├── dt-report-details.ts     # DtReportDetails; types in interfaces/report-details-interface.ts
 │   └── dt-report-details-gql.ts
-├── dt-issue/
-│   ├── dt-issue.ts
-│   └── dt-issue-gql.ts
+├── dt-issues/
+│   ├── dt-issues.ts             # DtIssues; types in interfaces/issues-interface.ts
+│   ├── dt-issues-gql.ts
+│   └── issues.ts                # Vocabularies, caps and error codes shared with the platform
 ├── dt-folder/
 │   ├── dt-folder.ts
 │   └── dt-folder-gql.ts

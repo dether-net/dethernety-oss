@@ -25,7 +25,7 @@ src/gql/
 │   ├── template-resolver.service.ts
 │   ├── module-management-resolver.service.ts
 │   ├── analysis-resolver.service.ts
-│   ├── issue-resolver.service.ts
+│   ├── issue-service-resolver.service.ts
 │   └── set-instantiation-attributes.service.ts
 ├── README.md                   # Main documentation (this file)
 ├── ARCHITECTURE.md             # Detailed architecture overview
@@ -434,7 +434,7 @@ logger.log('GraphQL module initialized successfully', {
 ### **Service-Specific Documentation**
 - [Module Registry Service](./MODULE_REGISTRY_DOCUMENTATION.md) - External module loading and management
 - [Module Management Service](./MODULE_MANAGEMENT_SERVICE_IMPROVEMENTS.md) - Database operations and module lifecycle
-- [Issue Resolver Improvements](./ISSUE_RESOLVER_IMPROVEMENTS.md) - Issue synchronization service details
+- [Issue Service](../../../../docs/architecture/backend/LLD/ISSUE_RESOLVER.md) - Issues, their links, log and duplicates
 - [Analysis Resolver Improvements](./ANALYSIS_RESOLVER_IMPROVEMENTS.md) - AI analysis service documentation
 - [Set Instantiation Attributes Improvements](./SET_INSTANTIATION_ATTRIBUTES_IMPROVEMENTS.md) - Component attribute management
 

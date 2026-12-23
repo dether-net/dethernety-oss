@@ -120,7 +120,7 @@ The buttons along the bottom of the dialog have icons but no tooltips:
 
 | # | Button | What it does |
 |---|---|---|
-| 1 | **Add Issue** | Raises an issue against the whole model. |
+| 1 | **Add Issue** | Raises an issue on the whole model. |
 | 2 | **Save** (green) | Saves the dialog and keeps it open. |
 | 3 | **Export** (download icon) | Saves, then exports the model as a ZIP archive. See [Export and import your model](#export-and-import-your-model). |
 | 4 | **Move to folder** | Moves the model to another folder. |
@@ -334,40 +334,42 @@ The report is a snapshot. If you change the model afterwards, the marker changes
 
 ## Raise an issue from a finding
 
-An **issue** is a unit of tracked work: it gives a finding a place on a board, a severity, and a status that outlive the next report.
+An **issue** is a piece of work to track: it gives a finding an owner, a severity, and a status that outlive the next report.
 
-1. On the **Residual Risk** tab, find a finding you want to act on. Click its **Issue** action (the flag icon). A dialog titled **Raise an issue from this finding** opens, with the finding's name under the title.
-2. Under *Or create an issue:*, click **Vulnerability**.
+1. On the **Residual Risk** tab, find a finding you want to act on. Click its **Issue** action (the flag icon). The **Add issue** dialog opens on **New issue**. After **Links to**, it names the finding and its element.
 
-   ![The "Raise an issue from this finding" dialog. The finding's name is under the title, followed by an "Add to Issue board" button, then "Or create an issue:" with six issue classes: Architecture anti-pattern, Configuration Error, Missing Security Control, Other, Threat Vector, and Vulnerability.](images/first-model/raise-issue-dialog.webp)
+   ![The Add issue dialog. At the top, "Links to JWT signature bypass (alg=none / alg-confusion)", an exposure on API requests with a score of 9.3. New issue is chosen, beside Add to existing. Below are Class, which reads General, Name, filled in from the finding and its element, Severity, not rated, and Description. Details is folded. Cancel and Create are at the bottom right.](images/first-model/raise-issue-dialog.webp)
 
-3. The issue is created straight away and its card opens. It is named after the finding and the element, in the form *`<finding>` Issue on `<element>`*, and its description is copied from the finding. Rename it to something you'll recognise later.
+2. In **Class**, choose **Vulnerability**. The class's own fields, such as **CVE ID** and **Remediation Steps**, appear below. You can leave them empty.
+3. Check the **Name**. It starts as *`<finding>` on `<element>`*.
+4. Choose a **Severity**. It is your judgement: the finding's score is shown for reference only.
+5. Click **Create**. A message says that the issue is created. Click **View in Issues** in it.
 
-   ![The issue card for a new Vulnerability issue named "JWT signature bypass (alg=none / alg-confusion) Issue on API requests", with its description copied from the finding. The General, Attributes, Associated Elements, and Comments tabs are along the top, and Close Issue and delete buttons are at the bottom.](images/first-model/issue-card.webp)
+The **Issues** page opens with your issue expanded: its fields, what it links to, and its log.
 
-4. Open the **Attributes** tab and fill in the fields the issue's class defines. Each class defines its own fields, and every class that ships with the platform has a **severity** and a **status**.
-5. In the left rail, click **Issues**. Your new issue is listed under the default **Open** filter.
+![The issue "JWT signature bypass (alg=none / alg-confusion) on API requests", expanded on the Issues page. Its row shows the class Vulnerability, High, the model, Open and 1 exposure. Below, its description and model are on the left; the Linked band, with the exposure, and the Log band, with a field for a note, are on the right. Along the bottom are Edit, Start, Put on hold, the Close as choices Fixed, Won't do and Duplicate of, and Delete.](images/first-model/issue-card.webp)
 
-![The Issues page listing the new issue under the Open filter, with a query search bar and filter chips for Class, Issue status, Status, Severity, and Likelihood.](images/first-model/issues-page.webp)
+Later, click **Issues** in the left rail to come back. The page lists the unfinished issues, with search and filters above them. Here, the **Model** filter shows only this model's issues.
 
-The six issue classes come from the platform's general module. A deployment with more modules installed may offer more. See [Where issue classes come from](ISSUE_MANAGEMENT_GUIDE.md#where-issue-classes-come-from).
+![The Issues page. At the top are the search field, the Status and Group by choices, and New issue; below them, the Model, Class, Severity and Owner filters, with Model set to E-commerce Platform, and a line that says how many issues the filters hide. The list has one issue, with its severity, status and links. The folded Issue counts panel is on the left.](images/first-model/issues-page.webp)
 
-> **Note:** The issue links to the finding, the element it was raised on, and the model, but **not** to the analysis that showed the finding. To record which report it came from, add the analysis yourself on the issue's **Associated Elements** tab. See [What actually gets associated](ISSUE_MANAGEMENT_GUIDE.md#what-actually-gets-associated).
+When somebody starts the work, click **Start** in the expanded row. When it is done, click **Fixed** next to **Close as**. Closing the issue doesn't change the finding: change the model, then recreate the report.
 
-> **Important:** Two different things are called "status". The **Close Issue** / **Open Issue** button sets the platform's open or closed flag. The **status** attribute on the **Attributes** tab moves through the values the class defines, such as `confirmed`, `mitigating`, and `verified`. Changing one doesn't change the other. See [Status: two different things](ISSUE_MANAGEMENT_GUIDE.md#status-two-different-things).
+The five issue classes come from the platform's general module. A deployment with more modules installed may offer more. See [Where issue classes come from](ISSUE_MANAGEMENT_GUIDE.md#where-issue-classes-come-from).
+
+> **Note:** The issue links to the finding, but **not** to the analysis that showed it. See [What gets linked](ISSUE_MANAGEMENT_GUIDE.md#what-gets-linked).
 
 ### Add another finding to the same issue
 
 Related findings often belong on one issue. To add a finding to an issue that already exists:
 
-1. In the **Raise an issue from this finding** dialog, click **Add to Issue board**. The finding is copied to the platform's clipboard, and the **Issues** page opens.
-2. Click the target issue's row to expand its card.
-3. Click **Add from clipboard**. The finding is linked to the issue, and a comment records what was added.
-4. Click **Return to `<page>`** to go back to where you were.
+1. Click the finding's **Issue** action.
+2. In the dialog, click **Add to existing**.
+3. Choose the issue and click **Add to issue**.
 
-> **Warning:** The clipboard holds **one** item, and it expires after 30 minutes. Copying a second finding replaces the first. To collect several findings on one issue, repeat the whole loop for each one: copy, add, return. See [Adding elements to an existing issue](ISSUE_MANAGEMENT_GUIDE.md#adding-elements-to-an-existing-issue).
+You stay on the report, so you can go on with the next finding. See [Add to an existing issue](ISSUE_MANAGEMENT_GUIDE.md#add-to-an-existing-issue).
 
-Issues live on the platform. Dethernety ships with no tracker integration, so nothing you do here reaches Jira, GitHub, or any other tracker. See [External system integration](ISSUE_MANAGEMENT_GUIDE.md#external-system-integration).
+Issues live on the platform. Dethernety ships with no tracker integration, so nothing you do here reaches Jira, GitHub, or any other tracker. See [Another issue tracker](ISSUE_MANAGEMENT_GUIDE.md#another-issue-tracker).
 
 ---
 
@@ -436,5 +438,5 @@ You built a complete threat model and worked it through to a tracked issue. Alon
 - **[Working with Security Controls](WORKING_WITH_SECURITY_CONTROLS.md)**: add the controls that counter your exposures.
 - **[Component Configuration Guide](COMPONENT_CONFIGURATION_GUIDE.md)**: fill in class attributes and classify the data your components handle.
 - **[Security Analysis Workflow](SECURITY_ANALYSIS_WORKFLOW.md)**: how analyses run, and what other analysis types can offer.
-- **[Issue Management Guide](ISSUE_MANAGEMENT_GUIDE.md)**: filter, merge, and track issues with your team.
+- **[Issue Management Guide](ISSUE_MANAGEMENT_GUIDE.md)**: find, track, and close issues with your team.
 - **[Dethereal plugin](dethereal/README.md)**: build and enrich models in conversation with Claude Code, Codex or OpenCode.

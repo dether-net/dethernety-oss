@@ -117,16 +117,6 @@ describe('setAttributes stamps the policy it evaluated', () => {
     expect(stamps(statements).map(s => s.params)).toEqual([stampPolicyParams('comp-1', 'cc-1', 'h9')]);
   });
 
-  it('neither stamps nor unstamps an issue, which derives nothing', async () => {
-    const element = elementWith(policyStamp('cc-1', 'h0'));
-    const before = structuredClone(element.properties);
-    const { service, statements } = makeService({ moduleName: 'mod-1', type: 'Issue', policyHash: 'h1' }, element);
-    await service.setAttributes(request);
-    expect(stamps(statements)).toHaveLength(0);
-    expect(unstamps(statements)).toHaveLength(0);
-    expect(element.properties).toEqual(before);
-  });
-
   it('does not stamp when the class has no policy hash, and removes the older stamp instead', async () => {
     const element = elementWith(policyStamp('cc-1', 'h0'), policyStamp('cc-2', 'h7'));
     const { service, statements } = makeService({ ...CONTROL, policyHash: null }, element);
@@ -611,13 +601,6 @@ describe('a save that changes only contributed fields', () => {
     expect(flips(h.statements)).toHaveLength(2);
     expect(unstamps(h.statements)).toHaveLength(1);
     expect(h.exposures).toHaveBeenCalledTimes(1);
-  });
-
-  it('an issue is never unstamped, even when a class answer changes', async () => {
-    const h = makeSaveHarness({ type: 'Issue', policyHash: 'h1', rows: [CLASS_CHANGE] }, elementWith());
-    await saveTo(h.service, { name: 'api' });
-    expect(unstamps(h.statements)).toHaveLength(0);
-    expect(stamps(h.statements)).toHaveLength(0);
   });
 });
 

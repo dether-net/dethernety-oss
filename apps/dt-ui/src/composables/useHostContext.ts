@@ -1,10 +1,9 @@
 // src/composables/useHostContext.ts
 import { useRouter, useRoute } from 'vue-router'
 import { useAnalysisStore } from '@/stores/analysisStore'
-import { useIssueStore } from '@/stores/issueStore'
 import { useFlowStore } from '@/stores/flowStore'
 import { useDispositionDialogStore, type OpenDispositionArgs } from '@/stores/dispositionDialogStore'
-import { useIssueDialogStore, type FindingIssueResult } from '@/stores/issueDialogStore'
+import { useIssueEditorStore } from '@/stores/issueEditorStore'
 import {
   useClassifyDataItemStore,
   type ClassifyDataItemArgs,
@@ -13,6 +12,8 @@ import {
 import { affirmReasonFor } from '@/composables/useFindingDisposition'
 import { componentRegistry } from '@/services/ComponentRegistry'
 import { getPageDisplayName } from '@/utils/dataFlowUtils'
+import { focusOpener } from '@/utils/focusable'
+import type { SuggestedClass } from '@/utils/issues/issueForm'
 import { dataItemLocation, linkValuesLocation, type DataItemLinkOptions, type LinkValuesLinkOptions } from '@/utils/editorLink'
 import { DtUtils, DtModel, DtClass, DtMitreAttack, DtGraphTools, type DispositionMutationResult } from '@dethernety/dt-core'
 import apolloClient from '@/plugins/apolloClient'
@@ -30,7 +31,10 @@ interface FindingRef {
   description?: string | null
 }
 
-import { 
+/** What became of a finding's issue dialog: a new issue, the finding added to an existing one, or nothing. */
+export type FindingIssueResult = { created: true } | { linked: true } | null
+
+import {
   resolveComponent, 
   ref, 
   reactive, 
@@ -49,10 +53,9 @@ export function useHostContext() {
   const route = useRoute()
   
   const analysisStore = useAnalysisStore()
-  const issueStore = useIssueStore()
   const flowStore = useFlowStore()
   const dispositionDialogStore = useDispositionDialogStore()
-  const issueDialogStore = useIssueDialogStore()
+  const issueEditorStore = useIssueEditorStore()
   const classifyDataItemStore = useClassifyDataItemStore()
 
   const safeResolveComponent = (name: string) => {
@@ -80,8 +83,7 @@ export function useHostContext() {
       dataItem: (options: DataItemLinkOptions) => dataItemLocation(options, to => router.resolve(to)),
     },
     stores: {
-      analysisStore,
-      issueStore
+      analysisStore
     },
     services: {
       componentRegistry,
@@ -129,23 +131,30 @@ export function useHostContext() {
       deleteFinding: ({ finding }: { finding: FindingRef }): Promise<boolean> =>
         flowStore.deleteExposure({ exposureId: finding.id, exposureName: finding.name ?? undefined }),
 
-      // Open the platform's full finding→issue workflow from anywhere (incl. module
-      // bundles): the same menu as the exposures tab's IssueSelector — "Add to Issue
-      // board" (copy + redirect) AND one entry per issue class that creates a real
-      // issue attached to the element via the unchanged IssueDialog. The host owns all
-      // issue logic (no drift); the module only triggers it. Resolves with the outcome
-      // ({ created } / { copied }) or null on cancel.
+      // Open the platform's issue dialog for a finding from anywhere (incl. module bundles): the exposures tab's own,
+      // for a new issue or an existing one to add the finding to. The issue is linked to the finding when `finding.id`
+      // names something in the graph, else to the element, and the dialog says which. Resolves with { created: true }
+      // or { linked: true }, or null on cancel. The dialog tells the user the outcome itself, and focus goes back to
+      // the button it was opened with. `suggestedClass` is where a new issue starts: a class by its category, and
+      // values for its own fields. The person can change both.
       openFindingIssueSelector: async (
-        { finding, elementId, modelId, elementLabel }:
-        { finding: FindingRef, elementId: string, modelId: string, elementLabel?: string },
+        { finding, elementId, modelId, elementLabel, suggestedClass }:
+        { finding: FindingRef, elementId?: string, modelId: string, elementLabel?: string, suggestedClass?: SuggestedClass },
       ): Promise<FindingIssueResult> => {
-        // Issue classes load app-wide in layouts/default.vue; ensure present as a
-        // safety net before the picker offers the create path (board copy still works
-        // even if this fails).
-        if (!issueStore.issueClasses.length) {
-          try { await issueStore.fetchIssueClasses({}) } catch { /* picker still offers board copy */ }
-        }
-        return issueDialogStore.open({ finding, elementId, modelId, elementLabel })
+        const opener = document.activeElement === document.body ? null : document.activeElement
+        const result = await issueEditorStore.openFor({
+          finding: { id: finding.id, name: finding.name ?? '' },
+          element: elementId ? { id: elementId, name: elementLabel ?? '' } : null,
+          modelId,
+          // A module may raise a finding on the model itself.
+          place: elementId && elementId === modelId ? 'model' : undefined,
+          description: finding.description ?? undefined,
+          suggested: suggestedClass,
+        })
+        // Unless the dialog now shows something else.
+        if (!issueEditorStore.show) await focusOpener(opener)
+        if (!result) return null
+        return result.done === 'linked' ? { linked: true } : { created: true }
       },
 
       // Open the platform's classification dialog for a data item (its class picker, with similarity search) from

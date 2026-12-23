@@ -279,8 +279,6 @@ export interface DTModule {
    */
   afterInstall?(ctx: ModuleInstallContext): Promise<void>;
 
-  getSyncedIssueAttributes?(issueId: string, attributes: string, lastSyncAt: string): Promise<string>;
-
   /**
    * Return a pre-computed embedding vector for a class by name.
    *

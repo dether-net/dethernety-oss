@@ -1,0 +1,9 @@
+{
+  "id": "21e27749-78fe-4d90-8619-14be5ff3b7f4",
+  "name": "General",
+  "classType": "issue",
+  "type": "Issue",
+  "description": "Security work to track that fits none of the other issue classes. The issue's name and description say what it is about.",
+  "category": "General",
+  "status": "draft"
+}

@@ -10,7 +10,8 @@ import { createVuetify } from 'vuetify'
 import { allFixture, readFixture } from '@/utils/riskRegister/__tests__/riskFixtures'
 
 const dt = vi.hoisted(() => ({ read: vi.fn() }))
-vi.mock('@dethernety/dt-core', () => ({
+vi.mock('@dethernety/dt-core', async (original) => ({
+  ...(await original<typeof import('@dethernety/dt-core')>()),
   DtRiskRegister: class {
     constructor() {
       return dt
@@ -27,6 +28,7 @@ const stubs = {
   'v-chip': { template: '<span><slot /></span>' },
   'v-spacer': true,
   RiskEvidenceList: true,
+  RiskIssues: true,
 }
 const vuetify = createVuetify()
 
@@ -102,11 +104,12 @@ describe('RiskDetail', () => {
     expect(gone.find('.risk-open-model').exists()).toBe(true)
   })
 
-  it('heads the evidence as its own section, with Try again when it cannot be read', async () => {
+  it('heads the evidence and the issues as sections of their own, with Try again when the evidence cannot be read', async () => {
     dt.read.mockRejectedValue(Object.assign(new Error('x'), { code: 'NETWORK' }))
     const w = mountDetail()
     await flushPromises()
-    expect(w.find('.risk-section-band').text()).toBe('Evidence')
+    expect(w.findAll('.risk-section-band').map((band) => band.text())).toEqual(['Evidence', 'Issues'])
+    expect(w.findComponent({ name: 'RiskIssues' }).props('row')).toEqual(allFixture().risks[0]!)
     expect(w.find('.risk-evidence-failed').text()).toContain("Couldn't load the evidence.")
     expect(w.find('.risk-evidence-failed button').text()).toBe('Try again')
     // No evidence row can open an element now, so Open model stands in, though r-1's summary counts platform evidence.

@@ -477,7 +477,8 @@ describe('FindingReevaluationService — re-evaluation after a class policy chan
        CREATE (u)-[:COUNTERMEASURE_MITIGATES]->(t), (u)-[:RESPONDS_WITH]->(m)
        CREATE (c)-[:HAS_COUNTERMEASURE]->(i:Countermeasure {id: 'issue-cm', name: 'Patch window', createdBy: 'USER', authoredBy: 'analyst-7'})
        CREATE (i)-[:COUNTERMEASURE_MITIGATES]->(t)
-       CREATE (i)-[:HAS_ISSUE]->(issue:Issue {id: 'issue-1', name: 'Track patching'})-[:IS_INSTANCE_OF]->(ic)`,
+       CREATE (issue:Issue {id: 'issue-1', name: 'Track patching', rev: 0})-[:IS_INSTANCE_OF]->(ic)
+       CREATE (issue)-[:HAS_LINK]->(:IssueLink {id: 'link-1'})-[:LINKS_TO]->(i)`,
     );
     // A supersede copy of class A's MFA, and the original disposed as SUPERSEDED.
     await runWrite(
@@ -524,7 +525,9 @@ describe('FindingReevaluationService — re-evaluation after a class policy chan
     ]);
     expect(only(rows, 'Retired', 'USER', null).links).toEqual(['COUNTERMEASURE_MITIGATES T1110', 'RESPONDS_WITH M1026']);
     expect(only(rows, 'MFA (custom)', 'USER', null).links).toEqual(['COUNTERMEASURE_MITIGATES T1110']);
-    expect(only(rows, 'Patch window', 'USER', null).links).toEqual(['COUNTERMEASURE_MITIGATES T1110', 'HAS_ISSUE issue-1']);
+    expect(only(rows, 'Patch window', 'USER', null).links).toEqual(['COUNTERMEASURE_MITIGATES T1110']);
+    const issueLinks = await runWrite(mg.driver, `MATCH (:IssueLink {id: 'link-1'})-[:LINKS_TO]->(f) RETURN f.id AS id`);
+    expect(issueLinks.records.map((rec: any) => rec.get('id'))).toEqual(['issue-cm']);
     // Class B's stamp is untouched; class A's moves to the new hash.
     expect(await readStamps(mg.driver, 'ctrl-1')).toEqual([stamp('ccls-A', 'h2'), stamp('ccls-B', 'h1')].sort());
   });

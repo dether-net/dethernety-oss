@@ -246,6 +246,106 @@ THIRD_PARTY, ARBITRARY_PUBLIC and NOT_ASSESSED are untrusted.
 | `ARBITRARY_PUBLIC` | Anyone can write it |
 | `NOT_ASSESSED` | Answered as not established; treated as untrusted |
 
+### SecrecyPeriod
+
+How long a data item's content stays valuable to an attacker who records it. A platform protection fact: the values
+and their titles are dt-core's SECRECY_PERIOD_FACT.
+
+| Value | Description |
+|-------|-------------|
+| `not_secret` | Not secret (public) |
+| `up_to_1y` | Up to 1 year |
+| `up_to_5y` | Up to 5 years |
+| `up_to_10y` | Up to 10 years |
+| `up_to_25y` | Up to 25 years |
+| `over_25y` | More than 25 years |
+
+### IssueStatus
+
+The lifecycle of an issue. An issue is born open.
+
+| Value | Description |
+|-------|-------------|
+| `open` |  |
+| `in_progress` |  |
+| `on_hold` |  |
+| `closed` |  |
+
+### IssueCloseReason
+
+Why an issue is closed. duplicate is set only by closing an issue as the duplicate of another.
+
+| Value | Description |
+|-------|-------------|
+| `fixed` |  |
+| `wont_do` |  |
+| `duplicate` |  |
+
+### IssueSeverity
+
+How severe an issue is, as a person judged it. An issue may have none.
+
+| Value | Description |
+|-------|-------------|
+| `critical` |  |
+| `high` |  |
+| `medium` |  |
+| `low` |  |
+
+### IssueLinkKind
+
+What an issue can be linked to.
+
+| Value | Description |
+|-------|-------------|
+| `exposure` |  |
+| `risk` |  |
+| `component` |  |
+| `data_flow` |  |
+| `boundary` |  |
+| `data` |  |
+| `control` |  |
+| `countermeasure` |  |
+| `analysis` |  |
+| `model` |  |
+
+### IssueLinkState
+
+What a link points at now, worked out on every read.
+
+| Value | Description |
+|-------|-------------|
+| `present` | The target exists. An exposure that was affirmed is present: affirming says the risk is real. |
+| `superseded` | An exposure replaced by a user's own copy |
+| `dispositioned` | An exposure someone disposed of; dispositionKind says how |
+| `open` | A risk that is open |
+| `closed` | A risk that is closed |
+| `gone` | The target no longer exists, or it is an exposure whose element no longer exists. This does not mean fixed. |
+
+### IssueEntryKind
+
+What an entry of an issue's log records.
+
+| Value | Description |
+|-------|-------------|
+| `note` | Written by hand, and the only kind that can be edited or deleted, by its author |
+| `created` | The issue was made |
+| `status` | The status, the reason or the status note changed |
+| `changed` | The severity, the owner or the due date changed |
+| `edited` | The name, the description, the external link or the class's fields changed |
+| `linked` | Links were added, by hand or from issues closed as duplicates of this one |
+| `unlinked` | Links were removed |
+| `duplicates` | Other issues were closed as duplicates of this one |
+
+### FindingEvaluationKind
+
+Whether a finding comes from an element's own policy or from a data class's held-data rules
+
+| Value | Description |
+|-------|-------------|
+| `element` |  |
+| `held` |  |
+
 ### ElementBindingKind
 
 Discriminator for the desired binding kind on an element.
@@ -325,7 +425,6 @@ class-picker design. (→ `HAS_MODULE`) |
 | `dataItems` | `[Data!]!` | Data elements defined in this model (→ `CONTAINS`) |
 | `representedBy` | `[Element!]!` | Components that represent this model (for model-in-model composition). Correct on both engines in this build via a pinned patch of @neo4j/graphql 7.2.0; `representedByConnection` is preferred for filtering and performance. (← `REPRESENTS_MODEL`) |
 | `analyses` | `[Analysis!]!` | Analyses run against this model (→ `ANALYZED_BY`) |
-| `issues` | `[Issue!]!` | Issues associated with this model (→ `HAS_ISSUE`) |
 | `folder` | `[Folder!]!` | Folder containing this model (← `FOLDER_CONTAINS`) |
 | `depth` | `ModelingDepth` | Modeling depth asserted by the author (architecture / design / implementation) |
 | `modelingIntent` | `ModelingIntent` | Why this model is being built (drives the analysis-phase emphasis) |
@@ -354,7 +453,6 @@ Implements: `Element`
 | `componentClass` | `[ComponentClass!]!` | Class this component is an instance of (→ `IS_INSTANCE_OF`) |
 | `representedModel` | `[Model!]!` | Model represented by this component (for model-in-model composition) (→ `REPRESENTS_MODEL`) |
 | `analyses` | `[Analysis!]!` | Analyses run against this component (→ `ANALYZED_BY`) |
-| `issues` | `[Issue!]!` | Issues associated with this component (→ `HAS_ISSUE`) |
 | `positionX` | `Float` | X position on the canvas |
 | `positionY` | `Float` | Y position on the canvas |
 | `dimensionsWidth` | `Float` | Width on the canvas |
@@ -382,7 +480,6 @@ Implements: `Element`
 | `controls` | `[Control!]!` | Controls applied to this data flow (← `SUPPORTS`) |
 | `dataItems` | `[Data!]!` | Data elements carried by this data flow (→ `HANDLES`) |
 | `dataFlowClass` | `[DataFlowClass!]!` | Class this data flow is an instance of (→ `IS_INSTANCE_OF`) |
-| `issues` | `[Issue!]!` | Issues associated with this data flow (→ `HAS_ISSUE`) |
 
 ### SecurityBoundary
 
@@ -409,7 +506,6 @@ Implements: `Element`
 | `securityBoundaryClass` | `[SecurityBoundaryClass!]!` | Class this boundary is an instance of (→ `IS_INSTANCE_OF`) |
 | `representedModel` | `[Model!]!` | Model represented by this boundary (for model-in-model composition) (→ `REPRESENTS_MODEL`) |
 | `analyses` | `[Analysis!]!` | Analyses run against this boundary (→ `ANALYZED_BY`) |
-| `issues` | `[Issue!]!` | Issues associated with this boundary (→ `HAS_ISSUE`) |
 | `outboundConduits` | `[SecurityBoundary!]!` | Peers this boundary is declared/intended to reach (egress) — CONDUIT edges OUT. Edge direction = approved flow direction. Declared intent, not an enforced permission. (→ `CONDUIT`) |
 | `inboundConduits` | `[SecurityBoundary!]!` | Peers declared/intended to be able to reach this boundary (ingress) — CONDUIT edges IN. Declared intent, not an enforced permission. (← `CONDUIT`) |
 | `positionX` | `Float` | X position on the canvas |
@@ -459,11 +555,12 @@ Implements: `Element`
 | `exposures` | `[Exposure!]!` | Security exposures related to this data (→ `HAS_EXPOSURE`) |
 | `controls` | `[Control!]!` | Controls applied to this data element. Connect and disconnect only: a nested create or delete here would mint or remove library Controls. (← `SUPPORTS`) |
 | `analyses` | `[Analysis!]!` | Analyses involving this data (→ `ANALYZED_BY`) |
-| `issues` | `[Issue!]!` | Issues associated with this data (→ `HAS_ISSUE`) |
 | `sensitivity` | `SensitivityLevel` | Author-asserted sensitivity classification of this data. Null ⇒ unclassified. |
 | `regulatoryFlags` | `[String!]` | Regulatory scopes this data falls under (free-text, e.g. "PCI cardholder", "PHI"). Null ⇒ []. |
 | `origin` | `DataOrigin` | Author-asserted origin of this data's content: who can write it. Null ⇒ unclassified. |
 | `isCredential` | `Boolean` | Author-asserted: this data is a credential (password, token, key, secret, certificate). Null ⇒ unknown. |
+| `secrecyPeriod` | `SecrecyPeriod` | How long this data's content stays valuable to an attacker who records it, as a period. Null ⇒ not recorded. Exclusive with secretUntil. Written only through setDataProtectionFacts. |
+| `secretUntil` | `Int` | For a single document: the last year it must stay secret, 2000 to 2100. Null ⇒ not recorded. Exclusive with secrecyPeriod. Written only through setDataProtectionFacts. |
 
 ### Control
 
@@ -487,20 +584,19 @@ Implements: `Element`
 | `countermeasures` | `[Countermeasure!]!` | Countermeasures provided by this control (→ `HAS_COUNTERMEASURE`) |
 | `folder` | `[Folder!]!` | Folder containing this control (← `FOLDER_CONTAINS`) |
 | `analyses` | `[Analysis!]!` | Analyses involving this control (→ `ANALYZED_BY`) |
-| `issues` | `[Issue!]!` | Issues associated with this control (→ `HAS_ISSUE`) |
 
 ### Module
 
-An executable module that provides component classes, analysis logic, controls, and other domain-specific functionality.
+An executable module that provides component classes, analysis logic, controls, and other domain-specific functionality. Written by the platform's install; a client may update its configuration attributes only.
 
 Implements: `Element`
 
 | Field | Type | Description |
 |-------|------|-------------|
 | `id` | `ID!` | Unique identifier |
-| `name` | `String!` | Module name |
-| `version` | `String!` | Module version |
-| `description` | `String` | Free-text description |
+| `name` | `String!` | Module name. Read-only. |
+| `version` | `String!` | Module version, as the last install recorded it. Read-only. |
+| `description` | `String` | Free-text description. Read-only. |
 | `model` | `[Model!]!` | Models this module is loaded in (← `HAS_MODULE`) |
 | `componentClasses` | `[ComponentClass!]!` | Component classes provided by this module (→ `HAS_CLASS`) |
 | `orphanedComponentClasses` | `[ComponentClass!]!` | Component classes retired by this module (still attached to existing instances) (→ `HAS_ORPHANED_CLASS`) |
@@ -518,7 +614,7 @@ Implements: `Element`
 | `orphanedIssueClasses` | `[IssueClass!]!` | Issue classes retired by this module (still attached to existing issues) (→ `HAS_ORPHANED_CLASS`) |
 | `template` | `String` | Module configuration template (resolved at runtime) (custom resolver) |
 | `attributes` | `String` | Module configuration attributes (JSON string) |
-| `path` | `String` | File system path to the module |
+| `path` | `String` | File system path to the module. Read-only. |
 | `idRebindPolicy` | `String` | Effective ID rebind policy from the module's metadata at last install ('audit' | 'strict' | 'silent'). |
 | `lastInstallStatus` | `String` | Status of the most recent install attempt: 'authoritative' | 'partial' | 'unavailable' | 'error'. Null if the module has never been installed. |
 | `lastAttemptedInstall` | `DateTime` | ISO timestamp of the most recent install attempt (success or failure). Null if never installed. |
@@ -555,6 +651,10 @@ Implements: `Element`
 | `dispositionedAt` | `DateTime` | ISO-8601 timestamp when the current disposition was authored or last modified / re-affirmed. Stamped by the resolver. Null when dispositionKind is null. Updated on every dispose call. Server-stamped only — @settable directives prevent backdating via direct-GraphQL. |
 | `dispositionStale` | `Boolean` | True when an instantiation attribute value has changed since the disposition was last authored or re-affirmed. Flipped by SetInstantiationAttributesService inside the same transaction that writes the attribute change, and by the USER-copy-delete companion stale-flip (via the generated update mutation). Cleared by a subsequent disposeExposure call (re-affirm). Meaningful only when dispositionKind is non-null; null / false otherwise. After clearDisposition the field is null alongside the other four; null and false are semantically equivalent across all consumers. Intentionally settable via the generated update mutation so the companion flip can write it — the GUI approval dialogs are the guard on the direct-GraphQL power-user surface (a self-affecting review flag does not warrant a backend lock; cf dispositionedBy / dispositionedAt which stay @settable-locked). |
 | `unresolvedReferences` | `[String!]` | Technique references the class declares for this exposure that could not be linked: the id is not in the loaded MITRE data, or the reference is not an allowed target for its field (written `Label.key=value`). Set by the instantiation writer on every save of a class-derived exposure and cleared when every reference links. Read-only. |
+| `questionKey` | `String` | The key of the question (a class attribute or a link field, as the class or module declares it) whose answer caused this finding, from its rule; null when the rule names none. An editor opens that field. Read-only. |
+| `heldData` | `Boolean` | True for a finding about data a holder holds: written by the platform's held-data evaluation, attached to the holder, and bound to the data class. Null ⇒ false. Read-only. |
+| `aboutData` | `[Data!]!` | The data items this held-data finding is about, those of them that still exist, in no set order (AFFECTS_DATA); empty for any other finding. Written by the platform's held-data evaluation. Read-only: no input writes it. (→ `AFFECTS_DATA`) |
+| `ofClassId` | `ID` | The id of the class this finding comes from (IS_EXPOSURE_OF); null for a finding authored by hand. Readers group findings by it. (computed) |
 | `component` | `[Component!]!` | Components affected by this exposure (← `HAS_EXPOSURE`) |
 | `securityBoundary` | `[SecurityBoundary!]!` | Boundaries affected by this exposure (← `HAS_EXPOSURE`) |
 | `dataFlow` | `[DataFlow!]!` | Data flows affected by this exposure (← `HAS_EXPOSURE`) |
@@ -562,7 +662,6 @@ Implements: `Element`
 | `element` | `[Element!]!` | All elements affected by this exposure. Correct on both engines in this build via a pinned patch of @neo4j/graphql 7.2.0; the typed fields and `elementConnection` are preferred for filtering and performance. (← `HAS_EXPOSURE`) |
 | `exploitedBy` | `[MitreAttackTechnique!]!` | ATT&CK techniques that exploit this exposure (→ `EXPLOITED_BY`) |
 | `exploitedByAtlas` | `[MitreAtlasTechnique!]!` | ATLAS techniques that exploit this exposure (EXPLOITED_BY) (→ `EXPLOITED_BY`) |
-| `issues` | `[Issue!]!` | Issues associated with this exposure (→ `HAS_ISSUE`) |
 
 ### AtlasCrosswalkProperties
 
@@ -618,7 +717,6 @@ Implements: `Element`
 | `respondsToAtlas` | `[MitreAtlasTechnique!]!` | ATLAS techniques this countermeasure responds to (COUNTERMEASURE_RESPONDS_TO) (→ `COUNTERMEASURE_RESPONDS_TO`) |
 | `control` | `[Control!]!` | Control that provides this countermeasure (← `HAS_COUNTERMEASURE`) |
 | `controlClass` | `[ControlClass!]!` | Control class this countermeasure belongs to (→ `IS_COUNTERMEASURE_OF`) |
-| `issues` | `[Issue!]!` | Issues associated with this countermeasure (→ `HAS_ISSUE`) |
 
 ### Analysis
 
@@ -644,44 +742,135 @@ Implements: `Element`
 | `control` | `[Control!]!` | Controls being analyzed (← `ANALYZED_BY`) |
 | `data` | `[Data!]!` | Data elements being analyzed (← `ANALYZED_BY`) |
 | `element` | `[Element!]!` | All elements being analyzed. Correct on both engines in this build via a pinned patch of @neo4j/graphql 7.2.0; the typed fields and `elementConnection` are preferred for filtering and performance. (← `ANALYZED_BY`) |
-| `issues` | `[Issue!]!` | Issues associated with this analysis (→ `HAS_ISSUE`) |
 | `analysisStatus` | `String` | Analysis lifecycle status (active, complete, archived) |
 | `scope_description` | `String` | Free-text scope description |
 | `scope_elements` | `[String!]` | Element IDs defining the analysis scope (soft marker, not enforced) |
 | `risk_mode` | `String` | Risk assessment mode (simple or graph_informed) |
 | `notes` | `[String!]` | Analysis-level notes |
 
-### Issue
+### IssueRef
 
-A tracked issue created from analysis findings, linked to affected model elements.
-
-Implements: `Element`
+A named thing an issue refers to. The id is null when the thing no longer exists and only its name is remembered.
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `id` | `ID!` | Unique identifier |
-| `name` | `String!` | Issue name |
-| `description` | `String` | Free-text description |
-| `type` | `String` | Issue type |
-| `category` | `String` | Issue category |
-| `issueStatus` | `String` | Current status (e.g., open, in_progress, resolved) |
-| `comments` | `[String!]` | Discussion comments |
-| `models` | `[Model!]!` | Affected models (← `HAS_ISSUE`) |
-| `components` | `[Component!]!` | Affected components (← `HAS_ISSUE`) |
-| `dataFlows` | `[DataFlow!]!` | Affected data flows (← `HAS_ISSUE`) |
-| `securityBoundaries` | `[SecurityBoundary!]!` | Affected security boundaries (← `HAS_ISSUE`) |
-| `controls` | `[Control!]!` | Affected controls (← `HAS_ISSUE`) |
-| `data` | `[Data!]!` | Affected data elements (← `HAS_ISSUE`) |
-| `analyses` | `[Analysis!]!` | Related analyses (← `HAS_ISSUE`) |
-| `exposures` | `[Exposure!]!` | Related exposures (← `HAS_ISSUE`) |
-| `countermeasures` | `[Countermeasure!]!` | Related countermeasures (← `HAS_ISSUE`) |
-| `attributes` | `String` | External system attributes (JSON string) |
-| `lastSyncAt` | `String` | Timestamp of last external sync |
-| `createdAt` | `String` | Creation timestamp |
-| `updatedAt` | `String` | Last update timestamp |
-| `syncedAttributes` | `JSON` | Attributes synced from external system (resolved at runtime) (custom resolver) |
-| `issueClass` | `[IssueClass!]!` | Class this issue is an instance of (→ `IS_INSTANCE_OF`) |
-| `elementsWithExtendedInfo` | `[IssueElement!]!` | All linked elements with model context and exposure info (computed via Cypher) |
+| `id` | `ID` |  |
+| `name` | `String!` |  |
+
+### IssueLink
+
+What an issue is linked to, with the state of it now.
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `id` | `ID!` |  |
+| `kind` | `IssueLinkKind!` |  |
+| `targetId` | `ID!` |  |
+| `name` | `String!` | The target's current name; the name it had when linked, once it is gone |
+| `parentKind` | `IssueLinkKind` | What the target hung off when it was linked: the element of an exposure, the control of a countermeasure, the owner of an analysis |
+| `parentId` | `ID` |  |
+| `parentName` | `String` |  |
+| `modelIds` | `[ID!]!` | The models the target belonged to when it was linked, those deleted since left out |
+| `linkedBy` | `String!` |  |
+| `linkedAt` | `String!` | ISO 8601, UTC |
+| `state` | `IssueLinkState!` |  |
+| `dispositionKind` | `DispositionKind` | The disposition of a linked exposure that still exists, AFFIRMED included |
+| `dispositionedBy` | `String` |  |
+| `dispositionedAt` | `String` |  |
+| `needsReview` | `Boolean!` | Whether the exposure's disposition is outdated: what it was decided on has changed since |
+| `treatment` | `String` | The treatment of a linked risk that still exists |
+
+### IssueRecord
+
+An issue with everything it is linked to. Read and written only through the issue* fields of Query and Mutation.
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `id` | `ID!` |  |
+| `name` | `String!` |  |
+| `description` | `String` |  |
+| `severity` | `IssueSeverity` | Null when no one set one |
+| `status` | `IssueStatus!` |  |
+| `closeReason` | `IssueCloseReason` | Set only while the issue is closed |
+| `statusNote` | `String` | The reason given with the current status |
+| `closedBy` | `String` | Who closed the issue for the current reason, and when; null while it is not closed. Changing only the note keeps them. |
+| `closedAt` | `String` |  |
+| `owner` | `String` |  |
+| `dueDate` | `String` | YYYY-MM-DD |
+| `externalUrl` | `String` | An absolute http or https URL, in normalized form |
+| `attributes` | `JSON` | The values of the class's own fields, a flat JSON object; null when there are none |
+| `issueClass` | `IssueRef!` | The class of the issue; its id is null when the class no longer exists |
+| `models` | `[IssueRef!]!` | The models the issue belongs to: every model a link of it points into |
+| `links` | `[IssueLink!]!` |  |
+| `noteCount` | `Int!` | How many notes the log holds |
+| `duplicateOf` | `IssueRef` | The issue this one was closed as a duplicate of; its id is null when that issue no longer exists |
+| `rev` | `Int!` | The revision to pass to issueUpdate and issueSetStatus |
+| `createdBy` | `String!` |  |
+| `createdAt` | `String!` |  |
+| `updatedBy` | `String!` |  |
+| `updatedAt` | `String!` |  |
+
+### IssueEntry
+
+An entry of an issue's log. Which fields are set depends on the kind.
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `id` | `ID!` |  |
+| `kind` | `IssueEntryKind!` |  |
+| `text` | `String` | note: the note. status: the reason given with the status |
+| `by` | `String!` |  |
+| `at` | `String!` | ISO 8601, UTC |
+| `editedAt` | `String` | When a note was last edited; null when it never was |
+| `field` | `String` | changed: the field that changed. status: the reason the issue was closed for |
+| `from` | `String` | changed: the value before. status: the status before |
+| `to` | `String` | changed: the value after. status: the status after |
+| `items` | `[String!]!` | edited: the names of the fields. linked, unlinked, duplicates: the names of the targets or issues. status: the name of the issue this one was closed as a duplicate of |
+
+### IssueList
+
+The answer of issueList.
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `issues` | `[IssueRecord!]!` |  |
+| `truncated` | `Boolean!` | Whether issues were left out: there were more than limit, or the links of all of them came to more than 50,000 |
+| `limit` | `Int!` |  |
+
+### IssueDetail
+
+The answer of issueDetail.
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `issue` | `IssueRecord!` |  |
+| `entries` | `[IssueEntry!]!` | The newest 1000 entries of the log, newest first |
+| `entriesTruncated` | `Boolean!` | Whether the log holds more entries |
+| `duplicates` | `[IssueRef!]!` | The issues closed as duplicates of this one |
+
+### IssueLinkTarget
+
+What a link to a target would record.
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `id` | `ID!` |  |
+| `kind` | `IssueLinkKind!` |  |
+| `name` | `String!` |  |
+| `parentKind` | `IssueLinkKind` |  |
+| `parentId` | `ID` |  |
+| `parentName` | `String` |  |
+| `score` | `Float` | An exposure's score; null when it has none, and for every other kind |
+| `models` | `[IssueRef!]!` | The models the target belongs to; none for a control, a countermeasure or an analysis of either |
+
+### IssueModelDeleteCount
+
+The issues that deleting a model would delete with it.
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `total` | `Int!` |  |
+| `unfinished` | `Int!` | Those that are not closed |
 
 ### ReportDetails
 
@@ -716,8 +905,8 @@ Read and written only through linkValues and setLinkValues.
 | `holderId` | `ID!` |  |
 | `dataItemId` | `ID!` |  |
 | `values` | `JSON!` | Contributed key to the value shown, keys of modules no longer loaded included |
-| `recordedAt` | `JSON!` | Contributed key to when the shown value was recorded on this platform (ISO 8601), where that is known |
-| `conflicts` | `JSON!` | Contributed key to { recorded: the distinct values recorded, shown first; missingOnSome }, for every key whose edges disagree |
+| `recordedAt` | `JSON!` | Key to when the shown value was recorded on this platform (ISO 8601), where that is known |
+| `conflicts` | `JSON!` | Key to { recorded: the distinct values recorded, shown first; missingOnSome }, for every key whose edges disagree |
 | `edgeCount` | `Int!` | How many edges the link has |
 
 ### LinkValueRefusal
@@ -727,7 +916,7 @@ One problem with a setLinkValues request. Nothing is written when there is any.
 | Field | Type | Description |
 |-------|------|-------------|
 | `index` | `Int!` | The link's place in the request, or -1 for the request as a whole |
-| `code` | `String!` | TOO_MANY, INVALID_INPUT, DUPLICATE_PAIR, BAD_KEY, UNREGISTERED_KEY, INVALID_VALUE, NOT_IN_MODEL, NO_LINK or NOT_A_HOLDER |
+| `code` | `String!` | TOO_MANY, INVALID_INPUT, DUPLICATE_PAIR, BAD_KEY, UNREGISTERED_KEY, INVALID_VALUE, NOT_IN_MODEL, NO_LINK, NOT_A_HOLDER or INCONSISTENT_VALUE |
 | `keys` | `[String!]!` | The keys concerned, with control and invisible characters replaced; never a value |
 
 ### SetLinkValuesResult
@@ -739,6 +928,47 @@ One problem with a setLinkValues request. Nothing is written when there is any.
 | `refusals` | `[LinkValueRefusal!]!` |  |
 | `errorCode` | `String` | Set when the request failed without refusals: INVALID_INPUT or WRITE_MISMATCH |
 | `errorMessage` | `String` |  |
+
+### ProtectionFactsResult
+
+The answer of setDataProtectionFacts. Nothing is written when success is false.
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `success` | `Boolean!` |  |
+| `errorCode` | `String` | INCONSISTENT_VALUE, OUT_OF_RANGE, NOT_FOUND or INVALID_INPUT |
+| `errorMessage` | `String` |  |
+
+### ReconcileResult
+
+What a reconcile of a model's held-data findings did.
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `pairsEvaluated` | `Int!` | Holdings evaluated: every holding of each data class evaluated, in the holders found out of date |
+| `findingsWritten` | `Int!` | Held-data findings written |
+| `findingsDeleted` | `Int!` | Held-data findings deleted because their items are no longer held |
+
+### FindingEvaluationInput
+
+One input a finding's policy evaluated
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `dataItemId` | `ID` | The data item the input is about; null for an element finding |
+| `input` | `JSON!` | The policy input, as the policy saw it |
+| `stampedHash` | `String` | The input hash stamped when the finding was written; null where no stamp exists |
+
+### FindingEvaluationContext
+
+How a finding was evaluated: the class, its current policy hash and the inputs, for evidence
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `kind` | `FindingEvaluationKind!` |  |
+| `classId` | `ID!` |  |
+| `classPolicyHash` | `String` | The policy hash the graph records for the class now (not a stamp); null when none is recorded |
+| `inputs` | `[FindingEvaluationInput!]!` |  |
 
 ### OrphanSweepLabelCount
 
@@ -1372,7 +1602,6 @@ Implements: `Element`
 | `type` | `String` | Issue type |
 | `category` | `String` | Issue category |
 | `template` | `String` | Configuration template (resolved at runtime) (custom resolver) |
-| `issues` | `[Issue!]!` | Issues that are instances of this class (← `IS_INSTANCE_OF`) |
 | `orphanedAt` | `DateTime` | Timestamp at which this class was last orphaned (HAS_CLASS → HAS_ORPHANED_CLASS rename). Null if never orphaned. |
 | `incomingInstanceCount` | `Int!` | Count of incoming :IS_INSTANCE_OF edges. Read by operators before invoking deleteOrphanedClass to decide cascade safety. (computed) |
 | `incomingInstancesByType` | `[TypeCount!]!` | Breakdown of incoming :IS_INSTANCE_OF edges by parent node label. Used by CascadeDeleteDialog to surface 'this includes user work (Analyses)' warnings via the parent-label rows. (computed) |
@@ -1607,25 +1836,6 @@ Status of a running or completed analysis.
 | `messages` | `[JSON!]` | Analysis messages and log entries |
 | `metadata` | `JSON` | Additional metadata |
 
-### IssueElement
-
-Extended element info returned by Issue.elementsWithExtendedInfo (computed via Cypher).
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `id` | `ID!` | Element identifier |
-| `name` | `String` | Element name |
-| `description` | `String` | Element description |
-| `type` | `String` | Element type |
-| `element_type` | `String` | Graph label of the element (e.g., Component, DataFlow) |
-| `category` | `String` | Element category |
-| `model_id` | `ID` | ID of the model containing this element |
-| `model_name` | `String` | Name of the model containing this element |
-| `model_description` | `String` | Description of the model containing this element |
-| `exposed_component_id` | `ID` | ID of the component affected by the exposure (if element is an Exposure) |
-| `exposed_component_name` | `String` | Name of the exposed component |
-| `exposed_component_description` | `String` | Description of the exposed component |
-
 ### DeletionStats
 
 Statistics returned after deleting a model.
@@ -1642,14 +1852,6 @@ An analysis session identifier.
 | Field | Type | Description |
 |-------|------|-------------|
 | `sessionId` | `ID!` | Session ID for subscribing to analysis results via streamResponse |
-
-### AddElementsToIssueResult
-
-Result of adding elements to an issue.
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `elementsAdded` | `String!` | Number of elements successfully added |
 
 ### ResponseMetadata
 
@@ -1683,6 +1885,45 @@ A streamed response from an AI analysis agent.
 
 Input object types passed as arguments to queries and mutations.
 
+### IssueRevInput
+
+An issue and the revision its caller read.
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `id` | `ID!` |  |
+| `expectedRev` | `Int!` |  |
+
+### IssueRecordCreateInput
+
+A new issue. Its id, its status, its revision and every who/when stamp are set by the server.
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `classId` | `ID!` |  |
+| `name` | `String!` | 1 to 200 characters |
+| `description` | `String` | At most 2000 characters |
+| `severity` | `IssueSeverity` |  |
+| `owner` | `String` | At most 200 characters |
+| `dueDate` | `String` | YYYY-MM-DD |
+| `externalUrl` | `String` | An absolute http or https URL without a user name or password, at most 2000 characters |
+| `attributes` | `JSON` | A flat JSON object: each value a string, a number, a boolean or a list of those; at most 8000 characters in all |
+| `targetIds` | `[ID!]` | What to link the issue to, by id: at most 256 |
+
+### IssueRecordUpdateInput
+
+The fields of an issue to change. A field left out stays as it is; null clears it, except the name.
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `name` | `String` | 1 to 200 characters |
+| `description` | `String` | At most 2000 characters |
+| `severity` | `IssueSeverity` |  |
+| `owner` | `String` | At most 200 characters |
+| `dueDate` | `String` | YYYY-MM-DD |
+| `externalUrl` | `String` | An absolute http or https URL without a user name or password, at most 2000 characters |
+| `attributes` | `JSON` | Replaces every value: a flat JSON object as at creation |
+
 ### ReportDetailsInput
 
 The report details a set writes. A key given is written, null clears it, and a key left out stays as it is.
@@ -1712,7 +1953,7 @@ The values to set on one link. A key given a value is set; null, or a text that 
 |-------|------|-------------|
 | `holderId` | `ID!` | At most 128 characters |
 | `dataItemId` | `ID!` | At most 128 characters |
-| `values` | `JSON!` | Contributed key to its value: at most 32 keys. A value is set only on a key a loaded module declares. |
+| `values` | `JSON!` | Key to its value: at most 32 keys. A value is set only on a key a loaded module declares. A key with a show rule (its field's showWhen) may hold a value only while the key its rule names holds one of the rule's values. |
 
 ### MatchElementInput
 
@@ -1934,6 +2175,56 @@ state); read one model's register for the evidence itself. At most `limit` risks
 |----------|------|
 | `modelIds` | `[ID!]` |
 
+### issueList
+
+Issues, unfinished first, then the last changed; of one model when modelId is given. At most `limit` issues with at
+most 50,000 links in all; the list ends before the first issue that no longer fits, so each one returned has all of
+its links. `truncated` says whether any were left out.
+
+**Returns:** `IssueList!`
+
+**Arguments:**
+
+| Argument | Type |
+|----------|------|
+| `modelId` | `ID` |
+
+### issueDetail
+
+One issue with its log and the issues closed as its duplicates. Null when there is none.
+
+**Returns:** `IssueDetail`
+
+**Arguments:**
+
+| Argument | Type |
+|----------|------|
+| `id` | `ID!` |
+
+### issueLinkTargets
+
+What a link to each id would record, in the order given (at most 256 ids). An id that names nothing an issue can be linked to is left out.
+
+**Returns:** `[IssueLinkTarget!]!`
+
+**Arguments:**
+
+| Argument | Type |
+|----------|------|
+| `ids` | `[ID!]!` |
+
+### issueModelDeleteCount
+
+How many issues deleteModel would delete with this model: those that belong to it and to no other.
+
+**Returns:** `IssueModelDeleteCount!`
+
+**Arguments:**
+
+| Argument | Type |
+|----------|------|
+| `modelId` | `ID!` |
+
 ### linkValues
 
 Every holder–data-item link of the model, with its values. holderId narrows to one holder.
@@ -1946,6 +2237,18 @@ Every holder–data-item link of the model, with its values. holderId narrows to
 |----------|------|
 | `modelId` | `ID!` |
 | `holderId` | `ID` |
+
+### findingEvaluationContext
+
+How a class-derived finding was evaluated, for evidence; null for a finding authored by hand.
+
+**Returns:** `FindingEvaluationContext`
+
+**Arguments:**
+
+| Argument | Type |
+|----------|------|
+| `exposureId` | `ID!` |
 
 ### linkItemFieldValues
 
@@ -2112,32 +2415,6 @@ deployments. Filter by `kind` ('rebind' | 'rebind-conflict' |
 
 All mutations require authentication (`@authentication`).
 
-### addElementsToIssue
-
-Link one or more elements to an issue
-
-**Returns:** `AddElementsToIssueResult!`
-
-**Arguments:**
-
-| Argument | Type |
-|----------|------|
-| `issueId` | `String!` |
-| `elementIds` | `[String!]!` |
-
-### removeElementFromIssue
-
-Remove an element from an issue
-
-**Returns:** `Boolean!`
-
-**Arguments:**
-
-| Argument | Type |
-|----------|------|
-| `issueId` | `String!` |
-| `elementId` | `String!` |
-
 ### createAnalysisIdempotent
 
 Idempotently create or update an Analysis bound to its element and AnalysisClass.
@@ -2286,7 +2563,9 @@ Reset a module, clearing its cached state and reloading from disk
 
 ### deleteModel
 
-Delete a model and all its contained elements (boundaries, components, data flows, exposures)
+Delete a model and all its contained elements (boundaries, components, data flows, exposures), its risk register, and
+the issues that belong to no other model, with their links and logs (issueModelDeleteCount says how many). An issue
+that is also linked into another model stays. One linked to this model and to a control has no other model, and goes.
 
 **Returns:** `DeletionStats!`
 
@@ -2468,6 +2747,154 @@ Delete a risk and its evidence links for good; the linked elements stay. Revisio
 | `riskId` | `ID!` |
 | `expectedRev` | `Int!` |
 
+### issueCreate
+
+Create an issue with all its links, in one transaction. Returns its id. Refused, with nothing written, when the
+class (ISSUE_CLASS_NOT_FOUND) or a target (ISSUE_TARGET_NOT_FOUND) does not exist.
+
+**Returns:** `ID!`
+
+**Arguments:**
+
+| Argument | Type |
+|----------|------|
+| `input` | `IssueRecordCreateInput!` |
+
+### issueUpdate
+
+Edit the fields of an issue. Pass the revision you read: false for a stale revision, a write that lost a race, or an
+issue that does not exist; read it again. An edit that changes nothing answers true and leaves the revision as it is.
+The class cannot change.
+
+**Returns:** `Boolean!`
+
+**Arguments:**
+
+| Argument | Type |
+|----------|------|
+| `id` | `ID!` |
+| `expectedRev` | `Int!` |
+| `input` | `IssueRecordUpdateInput!` |
+
+### issueSetStatus
+
+Set the status of an issue, revision-guarded like issueUpdate. closeReason is required with closed and refused with
+any other status; duplicate is refused here. note is required with wont_do. Every call replaces the reason and the
+note, and an issue closed as a duplicate stops being one.
+
+**Returns:** `Boolean!`
+
+**Arguments:**
+
+| Argument | Type |
+|----------|------|
+| `id` | `ID!` |
+| `expectedRev` | `Int!` |
+| `status` | `IssueStatus!` |
+| `closeReason` | `IssueCloseReason` |
+| `note` | `String` |
+
+### issueCloseAsDuplicates
+
+Close issues (at most 50) as duplicates of the one that stays, all or none. false when one of them has another
+revision than the one passed, or does not exist. Their status, close reason, status note and closing stamps are
+replaced, and a duplicate of another issue moves to the new one; they keep their links, their logs and their other
+fields. The one that stays gains a link for each target of theirs it lacks, with who made it and when, and its own
+links gain the models theirs are recorded in. Its revision does not change. Refused with ISSUE_DUPLICATE_INVALID when
+the one that stays does not exist, is in the list or is itself closed as a duplicate, and with ISSUE_INPUT_INVALID
+when it would hold more than 256 links.
+
+**Returns:** `Boolean!`
+
+**Arguments:**
+
+| Argument | Type |
+|----------|------|
+| `survivorId` | `ID!` |
+| `duplicates` | `[IssueRevInput!]!` |
+
+### issueLink
+
+Link an issue to each target (at most 256 links on an issue). A target it is already linked to stays as it is.
+Refused, with nothing written, when a target does not exist (ISSUE_TARGET_NOT_FOUND). false when the issue does not
+exist. The revision does not change.
+
+**Returns:** `Boolean!`
+
+**Arguments:**
+
+| Argument | Type |
+|----------|------|
+| `id` | `ID!` |
+| `targetIds` | `[ID!]!` |
+
+### issueUnlink
+
+Remove a link from an issue. false when the issue does not exist or has no such link. The revision does not change.
+
+**Returns:** `Boolean!`
+
+**Arguments:**
+
+| Argument | Type |
+|----------|------|
+| `id` | `ID!` |
+| `linkId` | `ID!` |
+
+### issueAddNote
+
+Add a note of 1 to 4000 characters to an issue's log (at most 500 notes). Returns its id; null when the issue does not exist. The revision does not change.
+
+**Returns:** `ID`
+
+**Arguments:**
+
+| Argument | Type |
+|----------|------|
+| `id` | `ID!` |
+| `text` | `String!` |
+
+### issueUpdateNote
+
+Replace the text of a note. Its author only: false for anyone else, for an entry that is not a note, and when there is none.
+
+**Returns:** `Boolean!`
+
+**Arguments:**
+
+| Argument | Type |
+|----------|------|
+| `id` | `ID!` |
+| `entryId` | `ID!` |
+| `text` | `String!` |
+
+### issueDeleteNote
+
+Delete a note. Its author only: false for anyone else, for an entry that is not a note, and when there is none.
+
+**Returns:** `Boolean!`
+
+**Arguments:**
+
+| Argument | Type |
+|----------|------|
+| `id` | `ID!` |
+| `entryId` | `ID!` |
+
+### issueDelete
+
+Delete an issue with its links and its log, revision-guarded like issueUpdate. What it is linked to stays. An issue
+closed as its duplicate stays closed, and keeps the name.
+
+**Returns:** `Boolean!`
+
+**Arguments:**
+
+| Argument | Type |
+|----------|------|
+| `id` | `ID!` |
+| `expectedRev` | `Int!` |
+
 ### setLinkValues
 
 Set or clear values on the model's holder links, on every edge of each link. All or nothing: any refusal writes
@@ -2481,6 +2908,34 @@ nothing. At most 500 links, each named once.
 |----------|------|
 | `modelId` | `ID!` |
 | `links` | `[LinkValuesInput!]!` |
+
+### setDataProtectionFacts
+
+Records a data item's secrecy: a period, or the last year it must stay secret (2000 to 2100). An argument left out
+stays as it is; null clears it; setting one clears the other, and both at once is INCONSISTENT_VALUE. The item must
+belong to exactly one model. Afterwards the model's held-data findings are reconciled.
+
+**Returns:** `ProtectionFactsResult!`
+
+**Arguments:**
+
+| Argument | Type |
+|----------|------|
+| `dataItemId` | `ID!` |
+| `secrecyPeriod` | `SecrecyPeriod` |
+| `secretUntil` | `Int` |
+
+### reconcileHeldFindings
+
+Evaluates every holding in the model's holders found out of date (a held-data stamp missing or old), and deletes held-data findings whose items are no longer held.
+
+**Returns:** `ReconcileResult!`
+
+**Arguments:**
+
+| Argument | Type |
+|----------|------|
+| `modelId` | `ID!` |
 
 ### reindexClassEmbeddings
 
@@ -2543,9 +2998,11 @@ rename.
 Admin: hard-delete an orphaned class. With cascade=false (default),
 refuses if any :IS_INSTANCE_OF edges exist — operator should query
 `incomingInstanceCount` first to know the cascade scope. With
-cascade=true, DETACH DELETE removes the class AND every incident
-instance node (Analyses, Components, etc. depending on classKind) —
-irreversible at the data layer.
+cascade=true, it deletes the class AND every incident
+instance node (Analyses, Components, etc. depending on classKind; an
+issue with its links and its log) — irreversible at the data layer.
+Refused above 1000 instances, the links and log entries of issues
+included.
 
 **Returns:** `Boolean!`
 
@@ -2578,7 +3035,10 @@ Admin: one-time sweep of pre-existing orphan nodes (nodes whose owner was
 deleted before the delete path cascaded fully). dryRun=true (default) counts
 the orphans per label without writing; dryRun=false deletes them. The
 platform sweeps core labels and dispatches an orphan-sweep hook to every
-loaded module for its own labels, aggregating the per-label counts.
+loaded module for its own labels, aggregating the per-label counts. It also
+removes every issue without a revision, which issueList and issueDetail do not
+return: those made before this version and any still written in that shape,
+however recent. With them go links and log entries that no issue holds.
 Idempotent — a second apply is a no-op.
 
 **Returns:** `OrphanSweepReport!`

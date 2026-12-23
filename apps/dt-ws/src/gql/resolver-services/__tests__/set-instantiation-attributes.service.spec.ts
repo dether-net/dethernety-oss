@@ -634,6 +634,52 @@ describe('SetInstantiationAttributesService — per-element lock spans the batch
   });
 });
 
+describe('SetInstantiationAttributesService — an issue is refused', () => {
+  // The database's side: the write leaves an issue out, and the diagnosis reads what the id is.
+  function withIssue(service: any) {
+    const run = jest.fn(async (query: string) => ({
+      records: query.includes('AS elementFound')
+        ? [toRecord(baseRow({ elementLabels: ['Issue'], classLabels: ['IssueClass'], className: 'Task' }))]
+        : [],
+    }));
+    let rolledBack = false;
+    service.neo4jDriver.session = jest.fn(() => ({
+      executeWrite: jest.fn(async (work: any) => {
+        try {
+          return await work({ run });
+        } catch (error) {
+          rolledBack = true;
+          throw error;
+        }
+      }),
+      close: jest.fn(async () => {}),
+    }));
+    return { run, rolledBack: () => rolledBack };
+  }
+
+  it.each([
+    ['values', { priority: 'high' }],
+    ['no values', {}],
+  ])('with %s: the transaction fails, nothing is evaluated, and the error says what to use', async (_, attributes) => {
+    const { service } = makeService();
+    const { run, rolledBack } = withIssue(service);
+    const exposures = jest.spyOn(service as any, 'processComponentExposures');
+    const countermeasures = jest.spyOn(service as any, 'processControlCountermeasures');
+
+    const result = await service.setAttributes({ componentId: 'issue-1', classId: 'icls-1', attributes });
+
+    expect(result.success).toBe(false);
+    expect(JSON.stringify(result.error)).toContain('is an issue: its fields are changed with issueUpdate');
+    expect(rolledBack()).toBe(true);
+    expect(exposures).not.toHaveBeenCalled();
+    expect(countermeasures).not.toHaveBeenCalled();
+    expect((service as any).moduleRegistry.getModuleByName).not.toHaveBeenCalled();
+    const write = run.mock.calls.map(([query]) => query).find((query) => query.includes('SET r += newAttrs')) ?? '';
+    expect(write.indexOf('WHERE NOT c:Issue')).toBeGreaterThan(-1);
+    expect(write.indexOf('WHERE NOT c:Issue')).toBeLessThan(write.indexOf('SET r += newAttrs'));
+  });
+});
+
 describe('SetInstantiationAttributesService — empty attributes evaluate the element as it stands', () => {
   function withWrite(service: any, row: RecordMap) {
     const run = jest.fn().mockResolvedValue({ records: [toRecord(row)] });

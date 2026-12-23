@@ -3,7 +3,7 @@
   "name": "Configuration Error",
   "classType": "issue",
   "type": "Error",
-  "description": "A software configuration error is a mistake in the system settings that can lead to incorrect operations or system failures. Common causes include human error, system malfunctions, and issues during data integration.",
+  "description": "The design is right, but a setting is wrong.",
   "category": "Configuration",
   "status": "draft"
 }

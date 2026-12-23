@@ -57,7 +57,12 @@ export const m = {
 export const dtCoreMock = async () => {
   // The pure link-field rules, unmocked: they come from their own subpath.
   const actual = await vi.importActual<typeof import('@dethernety/dt-core')>('@dethernety/dt-core/link-fields')
+  // What the Add issue button knows of issues, unmocked.
+  const { ISSUE_CAPS, ISSUE_SEVERITIES, ISSUE_STATUSES } = await vi.importActual<typeof import('@dethernety/dt-core')>('@dethernety/dt-core')
   return {
+    ISSUE_CAPS,
+    ISSUE_SEVERITIES,
+    ISSUE_STATUSES,
     DtBoundary: class {
       updateBoundaryNode = m.updateBoundaryNode
       deleteBoundary = m.deleteBoundary

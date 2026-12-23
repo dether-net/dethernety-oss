@@ -332,7 +332,7 @@ export interface ModuleOperationResult<T> {
 /**
  * Component type enumeration
  */
-export type ComponentType = 'Issue' | 'Control' | 'Component' | 'DataFlow' | 'SecurityBoundary' | 'Data';
+export type ComponentType = 'Control' | 'Component' | 'DataFlow' | 'SecurityBoundary' | 'Data';
 
 /**
  * MITRE technique reference (string or object)

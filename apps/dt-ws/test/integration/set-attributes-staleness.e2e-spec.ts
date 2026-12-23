@@ -23,6 +23,7 @@
 //     only `tools: []`, counts as a change, reads back as [] through the export's
 //     query, and the same `[]` again is no change
 //   - Case J (entry over an empty list): `tools[0]` replaces a stored `tools: []`
+//   - Case K (issue): refused, its class edge and node unchanged, nothing evaluated
 
 import * as fs from 'fs';
 import * as path from 'path';
@@ -490,6 +491,34 @@ describe('SetInstantiationAttributesService — staleness extension (e2e)', () =
     const result = await svc.setAttributes({ componentId: 'cmp-1', classId: 'cls-1', attributes: { 'tools[0]': 'siem' } });
     expect(result.success).toBe(true);
     expect(await readProps(mg.driver)).toEqual({ 'tools[0]': 'siem' });
+  });
+
+  it('Case K — an issue is refused, and its class edge and node stay as they were', async () => {
+    await runWrite(
+      mg.driver,
+      `CREATE (:Module {id: 'mod-1-id', name: 'mod-1'})-[:HAS_CLASS]->(k:IssueClass {id: 'icls-1', name: 'Task'})
+       CREATE (:Issue {id: 'issue-1', name: 'Fix it', status: 'open', rev: 3})-[:IS_INSTANCE_OF {priority: 'low'}]->(k)`,
+    );
+    const read = async () => {
+      const r = await runWrite(
+        mg.driver,
+        `MATCH (i:Issue {id: 'issue-1'})-[r:IS_INSTANCE_OF]->(:IssueClass {id: 'icls-1'})
+         RETURN properties(i) AS node, properties(r) AS edge`,
+      );
+      return r.records.map((rec: any) => ({ node: rec.get('node'), edge: rec.get('edge') }));
+    };
+    const before = await read();
+    expect(before).toHaveLength(1);
+
+    for (const attributes of [{ priority: 'high' }, {}]) {
+      const result = await svc.setAttributes({ componentId: 'issue-1', classId: 'icls-1', attributes });
+      expect(result.success).toBe(false);
+      expect(JSON.stringify(result.error)).toContain('is an issue');
+    }
+
+    expect(await read()).toEqual(before);
+    expect(registry.module.getExposures).not.toHaveBeenCalled();
+    expect(registry.module.getCountermeasures).not.toHaveBeenCalled();
   });
 
   // ===========================================================================

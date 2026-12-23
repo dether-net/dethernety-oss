@@ -168,7 +168,7 @@ vi.mock('@/components/Dialogs/Model/ModelDialog.vue', () => ({
   default: {
     name: 'ModelDialog',
     props: ['show', 'id', 'showFileActions'],
-    emits: ['model:closed', 'model:saved', 'redirect:issue'],
+    emits: ['model:closed', 'model:saved'],
     template: '<div class="model-dialog-stub" />',
   },
 }))
@@ -189,7 +189,7 @@ vi.mock('@/components/Dialogs/DataFlow/DataItemEditor.vue', async () => {
     default: defineComponent({
       name: 'DataItemEditor',
       props: { holdingLinks: { type: Boolean, default: false } },
-      emits: ['closed', 'open-holding', 'deleting', 'deleted', 'redirect:issue', 'update:snackBar'],
+      emits: ['closed', 'open-holding', 'deleting', 'deleted','update:snackBar'],
       setup: (_, { expose }) => { expose({ open: itemOpen }); return () => null },
     }),
   }

@@ -183,32 +183,23 @@ A module's results view can hand a finding to the platform's issue workflow. Wha
 
 ### Raising a new issue from a finding
 
-1. **Trigger the issue action** on the finding in the results view.
-2. A dialog opens, titled **Raise an issue from this finding**, naming the finding underneath.
-3. Under *Or create an issue:*, **click an issue class**. The class list is whatever your installed modules provide — on a stock OSS install, the six from `dethernety-general`.
-4. The issue is created immediately and its card opens for editing. It is pre-named *`<Finding> Issue on <element>`* and pre-described from the finding's own description.
+1. **Trigger the issue action** on the finding in the results view. The **Add issue** dialog opens on **New issue**. Its first line says what the issue will link to.
+2. Choose the **Class** and check the **Name**, which starts as *{finding} on {element}*.
+3. Choose the **Severity**, and set the **Owner** and the **Due** date under **Details**.
+4. Click **Create**. You stay on the results, and a message confirms the issue, with **View in Issues**.
 
-**What gets linked:** the finding, the element it was raised on, and the model. **Not the analysis run** — nothing records which analysis produced the finding. If that traceability matters, add the analysis by hand from the issue's **Associated Elements** tab.
-
-For the full picture of what each creation path links, see [What actually gets associated](ISSUE_MANAGEMENT_GUIDE.md#what-actually-gets-associated).
+**What gets linked:** the finding, or its element when the finding is not in the model. **Not the analysis run**: nothing on the issue says which analysis produced the finding. See [What gets linked](ISSUE_MANAGEMENT_GUIDE.md#what-gets-linked).
 
 **Why raise an issue at all:**
-- **Traceability**: a link from the tracked work back to the element and model it concerns
-- **Team coordination**: an owner, a severity, and a class-defined lifecycle to work through
-- **Progress tracking**: an open/closed board that survives the next analysis run
+- **Traceability**: a link from the tracked work back to the finding it is about
+- **Team coordination**: an owner, a severity, a due date and a status
+- **Progress tracking**: a record that survives the next analysis run
 
-Issues are tracked entirely within Dethernety; no integration with an external tracker ships with the platform. See [External system integration](ISSUE_MANAGEMENT_GUIDE.md#external-system-integration).
+Issues are tracked entirely within Dethernety. See [Another issue tracker](ISSUE_MANAGEMENT_GUIDE.md#another-issue-tracker).
 
 ### Adding a finding to an existing issue
 
-The same dialog's **Add to Issue board** button copies the finding to Dethernety's clipboard and sends you to the Issues page:
-
-1. Click **Add to Issue board**. You land on the Issues page.
-2. Find the target issue and click its row to expand the card.
-3. Click **Add from clipboard**. The finding's elements are linked and a timestamped comment records what was added.
-4. Click **Return to `<page>`** to go back to the results.
-
-**The clipboard holds one finding at a time.** Copying a second overwrites the first, so build a multi-finding issue by repeating the loop — copy, paste, return, copy the next — rather than copying several and pasting once. The clipboard also expires after 30 minutes. See [Adding elements to an existing issue](ISSUE_MANAGEMENT_GUIDE.md#adding-elements-to-an-existing-issue).
+In the same dialog, click **Add to existing**, choose the issue and click **Add to issue**. You stay on the results, so you can go on with the next finding. See [Add to an existing issue](ISSUE_MANAGEMENT_GUIDE.md#add-to-an-existing-issue).
 
 ## Best Practices
 
@@ -233,7 +224,7 @@ The same dialog's **Add to Issue board** button copies the finding to Dethernety
 **Documentation:**
 - **Accept decisions**: Document business justification for accepted risks
 - **Mitigation plans**: Track implementation of security controls
-- **Progress updates**: Regular status updates in issue comments
+- **Progress updates**: Regular notes in the issue's log
 
 ### Team collaboration
 

@@ -28,13 +28,12 @@
   const props = withDefaults(defineProps<Props>(), { initialView: undefined, back: undefined, landing: false })
   // open-holder: a holder's name was followed. landing: what became of a link's ask, once known: 'shown', or
   // 'unreadable' (the link fields could not be read).
-  // redirect:issue and update:snackBar: passed on from the item's Data dialog, which it opens over itself.
+  // update:snackBar: passed on from the item's Data dialog, which it opens over itself.
   const emit = defineEmits<{
     close: []
     'open-holder': [target: { holderId: string, itemId?: string, view: HoldingsView }]
     'open-flow': [target: { flowId: string, view: HoldingsView }]
     'landing': [outcome: 'shown' | 'unreadable']
-    'redirect:issue': []
     'update:snackBar': [payload: { show: boolean; message: string; color: string }]
   }>()
 
@@ -172,7 +171,6 @@
     @open-holding="onOpenHolding"
     @deleted="onItemDeleted"
     @deleting="onItemDeleting"
-    @redirect:issue="emit('redirect:issue')"
     @update:snack-bar="emit('update:snackBar', $event)"
   />
 

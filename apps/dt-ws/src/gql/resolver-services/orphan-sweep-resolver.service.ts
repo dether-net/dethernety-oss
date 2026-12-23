@@ -4,6 +4,7 @@ import { ModuleRegistryService } from '../module-management-services/module-regi
 import { ResolverMap, ResolverService } from '../interfaces/resolver.interface';
 import { requireAdmin, UserClaims } from '../../common/guards/is-admin';
 import { safeErrorMessage } from '../../common/utils/safe-error-message';
+import { SWEPT_ISSUE_LABELS, sweepIssuesStatement } from './shared/issues/cypher';
 import { sweepOrphanRisksStatement } from './shared/risk-register/cypher';
 
 interface GqlContext {
@@ -103,8 +104,9 @@ interface OrphanSweepReport {
  *
  * Pre-existing orphans — nodes whose owner was deleted before the delete path
  * cascaded fully (the cascade-delete fix) — are removed here. The resolver owns
- * only the **core** labels (`Data`/`Exposure`, and the risk register's
- * `AnalyzedRisk`); it dispatches the
+ * only the **core** labels (`Data`/`Exposure`, the risk register's
+ * `AnalyzedRisk`, and the issues' `Issue`/`IssueLink`/`IssueEntry`); it
+ * dispatches the
  * `onOrphanSweep` lifecycle hook to every loaded module so each removes its own
  * (private-label) orphans on the same transaction, then aggregates every
  * module's per-label counts into one operator-facing report. The resolver names
@@ -171,6 +173,15 @@ export class OrphanSweepResolverService implements ResolverService {
       if (riskRow) {
         add('AnalyzedRisk', toNumber(riskRow.get('nodes')));
         if (apply) totalRelationships += toNumber(riskRow.get('relationships'));
+      }
+
+      // 0b. Issues of the older shape, which no read returns, and the links and log entries no issue holds. In the
+      //     same place for the same reason: a link's edge to an orphan Data is counted once, here.
+      for (const label of SWEPT_ISSUE_LABELS) {
+        const [row] = (await tx.run(sweepIssuesStatement(label, apply))).records;
+        if (!row) continue;
+        add(label, toNumber(row.get('nodes')));
+        if (apply) totalRelationships += toNumber(row.get('relationships'));
       }
 
       // 1. Dispatch the orphan-sweep hook to every loaded module that

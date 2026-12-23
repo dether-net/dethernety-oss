@@ -1,1097 +1,839 @@
 <script setup lang="ts">
-  import { computed, nextTick, onMounted, ref, watch } from 'vue'
-  import { useIssueStore } from '@/stores/issueStore'
-  import { Class, Issue } from '@dethernety/dt-core'
-  import { LocationQueryRaw, onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
+  /**
+   * The Issues page: the work to track across models, in one shell over the canvas. The filter bar on top narrows the
+   * list the store holds; under it one table, grouped as asked, whose rows expand into the issue with its links and
+   * log, and the line for the ticked rows below it. Every write goes through the store; its outcome is one message.
+   */
+  import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
+  import { useRoute, useRouter, type LocationQuery } from 'vue-router'
+  import type { IssueEntry, IssueLink, IssueRecord, IssueStatusChange } from '@dethernety/dt-core'
+  import { useIssueEditorStore } from '@/stores/issueEditorStore'
+  import { useSidePanelOpen } from '@/composables/useSidePanelOpen'
+  import { useToday } from '@/composables/useToday'
+  import { useIssuesStore, type IssueStatusWrite, type IssueWriteResult } from '@/stores/issuesStore'
+  import { ISSUE_COPY, issueErrorMessage, type IssueWriteFailure } from '@/utils/issues/issueCopy'
+  import { MAX_DUPLICATES } from '@/utils/issues/issueDuplicates'
   import {
-    applyLocalFiltering,
-    buildRemoteFilterParams,
-    type FetchIssuesParams,
-    findUnrecognizedRemoteKeys,
-    type ParsedSearch,
-    parseSearchQuery,
-    validateSearchQuery,
-  } from '@/utils/issueSearchUtils'
-  import { severityOf, SEVERITY_COLOR, type Severity } from '@/utils/issueSeverity'
+    DEFAULT_ISSUE_FILTERS,
+    DEFAULT_ISSUE_SORT,
+    NO_MODEL,
+    SEVERITY_FILTERS,
+    applyIssueFilters,
+    capGroups,
+    groupIssues,
+    isUnfinished,
+    issueFilterItems,
+    issueFiltersActive,
+    liveExposureCount,
+    matchesIssueFilters,
+    modelsDiffer,
+    type IssueFilters,
+    type IssueGroupBy,
+    type IssueSort,
+  } from '@/utils/issues/issueFilters'
+  import { issueSpread, toggleSpread, type IssueSpreadBy } from '@/utils/issues/issueSpread'
   import { hasIssuesDeepLink, parseIssuesDeepLink } from '@/utils/issuesDeepLink'
-  import IssueCard from '@/components/Dialogs/Issues/IssueCard.vue'
+  import { todayLocal } from '@/utils/riskRegister/riskFilters'
   import ConfirmDeleteDialog from '@/components/Dialogs/General/ConfirmDeleteDialog.vue'
+  import CloseDuplicatesDialog from '@/components/Issues/CloseDuplicatesDialog.vue'
+  import IssueDetail from '@/components/Issues/IssueDetail.vue'
+  import IssueFilterBar, { type IssueFilterCounts } from '@/components/Issues/IssueFilterBar.vue'
+  import IssueSpreadPanel from '@/components/Issues/IssueSpreadPanel.vue'
+  import IssueTable from '@/components/Issues/IssueTable.vue'
+  import NotesRow from '@/components/ListPage/NotesRow.vue'
+  import PageShell from '@/components/ListPage/PageShell.vue'
+  import StateBlock from '@/components/ListPage/StateBlock.vue'
 
-  interface SnackBar {
-    show: boolean
-    message: string
-    color: string
-  }
-
-  const router = useRouter()
   const route = useRoute()
+  const router = useRouter()
+  const store = useIssuesStore()
+  const editor = useIssueEditorStore()
 
-  const issueStore = useIssueStore()
-  const snackBar = ref<SnackBar>({ show: false, message: '', color: '' })
-  // Only what the user types into the search box — NOT filter state. The filter
-  // menus are their own structured refs; the two are combined at read-time into
-  // `effectiveQuery`. (Before S3b a single `search` ref held both, kept in sync by
-  // a brittle string round-trip.)
-  const manualQuery = ref('')
-  const searchError = ref('')
-  const isSearching = ref(false)
-  const statusStrings = ['identified', 'analyzing', 'mitigating', 'monitored', 'resolved', 'accepted']
-  const severityStrings = ['critical', 'high', 'medium', 'low']
-  const likelihoodStrings = ['very-high', 'high', 'medium', 'low', 'very-low']
+  const filters = ref<IssueFilters>({ ...DEFAULT_ISSUE_FILTERS })
+  const groupBy = ref<IssueGroupBy>('none')
+  const sort = ref<IssueSort>({ ...DEFAULT_ISSUE_SORT })
   const expanded = ref<string[]>([])
-  const currentOpenPanelId = ref<string | null>(null)
-  const showConfirmDeleteDialog = ref(false)
-  const issueToDelete = ref<Issue | null>(null)
-  const showConfirmMergeDialog = ref(false)
-  const pendingMergeClass = ref<Class | null>(null)
-  const isMerging = ref(false)
-  const selectedIssueIds = ref<string[]>([])
-  // The Issue Status remote filter — the open-on-load default lives here as the
-  // ref's initial value (was previously seeded into the search string on mount).
-  const issueStatusFilter = ref<string>('open')
-  const showSearchHelp = ref(false)
+  /** The groups folded away, by their key. */
+  const collapsed = ref<string[]>([])
+  const selected = ref<string[]>([])
+  const today = useToday()
 
-  // Filter selections
-  const selectedClass = ref<Class | null>(null)
-  const selectedStatuses = ref<string[]>([])
-  const selectedSeverities = ref<string[]>([])
-  const selectedLikelihoods = ref<string[]>([])
+  // ── What shows ───────────────────────────────────────────────────────────────────────────────────────────────────
 
-  // Serialize the structured filter selections into the search mini-language.
-  // Remote filters are bare key:value; local filters are one parenthesized group
-  // per dimension (applyLocalFiltering ANDs across groups, ORs within one).
-  const buildSearchFromFilters = (): string => {
-    const parts: string[] = []
-
-    // Remote filters (bare key:value)
-    if (selectedClass.value) parts.push(`classId:"${selectedClass.value.id}"`)
-    if (issueStatusFilter.value) parts.push(`issueStatus:"${issueStatusFilter.value}"`)
-
-    // Local filters — one self-contained group per dimension (no outer nesting).
-    const pushLocalGroup = (key: string, values: string[]) => {
-      if (values.length === 0) return
-      parts.push(`(${values.map(v => `${key}:"${v}"`).join(' OR ')})`)
+  const shown = computed(() => applyIssueFilters(store.issues, filters.value, today.value))
+  const hidden = computed(() => store.issues.length - shown.value.length)
+  const groups = computed(() => groupIssues(shown.value, groupBy.value, sort.value))
+  const showModel = computed(() => groupBy.value !== 'model' && modelsDiffer(shown.value))
+  const items = computed(() => issueFilterItems(store.issues))
+  const counts = computed<IssueFilterCounts>(() => {
+    const count = (change: Partial<IssueFilters>) =>
+      applyIssueFilters(store.issues, { ...filters.value, ...change }, today.value).length
+    return {
+      severities: Object.fromEntries(SEVERITY_FILTERS.map((s) => [s, count({ severities: [s] })])) as IssueFilterCounts['severities'],
+      overdue: count({ due: ['overdue'] }),
+      noLiveExposure: count({ noLiveExposure: true }),
     }
-    pushLocalGroup('status', selectedStatuses.value)
-    pushLocalGroup('severity', selectedSeverities.value)
-    pushLocalGroup('likelihood', selectedLikelihoods.value)
-
-    return parts.join(' ')
-  }
-
-  // The query that actually drives parse/fetch: the user's typed text plus the
-  // structured filters. Filters are appended LAST so that for a duplicated remote
-  // key, the structured filter wins (buildRemoteFilterParams is last-write-wins).
-  const effectiveQuery = computed(() =>
-    [manualQuery.value.trim(), buildSearchFromFilters()].filter(Boolean).join(' '))
-
-  // Search functionality
-  const parsedSearch = computed((): ParsedSearch => {
-    if (!effectiveQuery.value.trim()) {
-      return { remoteConditions: [], localGroups: [] }
-    }
-    return parseSearchQuery(effectiveQuery.value)
   })
 
-  // True when any structured filter is active — drives the active-filter chip row
-  // and the filter-remove icon's disabled state.
-  const hasActiveFilters = computed(() =>
-    !!selectedClass.value ||
-    !!issueStatusFilter.value ||
-    selectedStatuses.value.length > 0 ||
-    selectedSeverities.value.length > 0 ||
-    selectedLikelihoods.value.length > 0)
+  // ── Side panel ───────────────────────────────────────────────────────────────────────────────────────────────────
 
-  // The single rendered list — derived from the store, not a local copy. Remote
-  // conditions narrow the fetched set (issueStore.issues); local groups narrow the
-  // render here. Reading the store directly is what makes optimistic CRUD render
-  // without a refetch, and the store swaps its array only after a fetch resolves,
-  // so the list never blanks mid-refetch (stale-while-revalidate).
-  const displayedIssues = computed(() =>
-    applyLocalFiltering(issueStore.issues, parsedSearch.value.localGroups))
-
-  // A fetch is in flight (store-level or this page's search wrapper).
-  const isListLoading = computed(() => issueStore.isLoading || isSearching.value)
-
-  // Single discriminant driving the list region. `list` wins first so a background
-  // refetch keeps the prior rows (stale-while-revalidate) instead of flashing
-  // skeletons; only a genuinely empty list shows loading/error/empty.
-  const listState = computed<'list' | 'loading' | 'error' | 'remote-empty' | 'local-empty'>(() => {
-    if (displayedIssues.value.length > 0) return 'list'
-    if (isListLoading.value) return 'loading'
-    if (issueStore.error) return 'error'
-    if (issueStore.issues.length === 0) return 'remote-empty'
-    return 'local-empty' // rows were fetched but local filters hid them all
-  })
-
-  // Remote-empty copy adapts to the Issue Status filter so the default Open view
-  // doesn't claim the whole dataset is empty when a closed backlog may exist.
-  const remoteEmptyTitle = computed(() => {
-    if (issueStatusFilter.value === 'open') return 'No open issues'
-    if (issueStatusFilter.value === 'closed') return 'No closed issues'
-    return 'No issues yet'
-  })
-  const remoteEmptySubtitle = computed(() => {
-    if (issueStatusFilter.value === 'open') return 'Nothing needs triage right now. Create one with the + button.'
-    if (issueStatusFilter.value === 'closed') return 'Nothing has been closed yet.'
-    return 'Create your first issue with the + button.'
-  })
-
-  // Advisory, non-blocking hint for bare keys the server-side filter silently
-  // drops (e.g. `severity:high` typed without parentheses). Debounced via
-  // `debouncedQuery`, and suppressed while a syntax error already occupies the box.
-  const debouncedQuery = ref('')
-  const searchHint = computed(() => {
-    if (searchError.value) return ''
-    const unknown = findUnrecognizedRemoteKeys(debouncedQuery.value)
-    if (unknown.length === 0) return ''
-    const quoted = unknown.map(k => `"${k}"`).join(', ')
-    const verb = unknown.length === 1 ? "isn't a server-side filter" : "aren't server-side filters"
-    return `${quoted} ${verb} — wrap in ( ) to filter loaded issues, or use a known key: name, classId, issueStatus…`
-  })
-
-  const performSearch = async () => {
-    searchError.value = ''
-
-    // Validate the combined query (typed text + filters)
-    const validation = validateSearchQuery(effectiveQuery.value)
-    if (!validation.valid) {
-      searchError.value = validation.error || 'Invalid search syntax'
-      return
-    }
-
-    try {
-      const parsed = parsedSearch.value
-
-      // Perform remote filtering if there are remote conditions. The fetch updates
-      // issueStore.issues, which drives the displayedIssues computed — no local copy.
-      if (parsed.remoteConditions.length > 0) {
-        const remoteParams = buildRemoteFilterParams(parsed.remoteConditions)
-        await fetchIssues(remoteParams)
-      } else {
-        // Fetch all issues if no remote conditions
-        await fetchIssues({})
-      }
-
-      // The refetch reset detailLoaded — re-hydrate any still-open panel so its
-      // card doesn't silently revert to the summary shape.
-      if (currentOpenPanelId.value) {
-        await issueStore.fetchIssueDetail(currentOpenPanelId.value)
-      }
-    } catch (error) {
-      // Syntax errors own the box (searchError); fetch failures route to the inline
-      // error state via issueStore.error. Only toast when stale rows are still shown
-      // (SWR) — otherwise the inline Retry block owns the empty case (no double-message).
-      console.error('Search error:', error)
-      if (displayedIssues.value.length > 0) {
-        snackBar.value = {
-          show: true,
-          message: issueStore.error || 'Couldn’t refresh issues. Please try again.',
-          color: 'error',
-        }
-      }
-    }
+  /** Whether the panel is open, or collapsed to a rail that gives the table its width; and what it counts by. */
+  const spreadOpen = useSidePanelOpen('dt-ui:issues:spread-open', false)
+  const spreadBy = ref<IssueSpreadBy>('severity')
+  const spreadRows = computed(() =>
+    spreadOpen.value ? issueSpread(store.issues, filters.value, spreadBy.value, items.value.models, today.value) : [],
+  )
+  const onSpreadToggle = (key: string) => {
+    filters.value = { ...filters.value, ...toggleSpread(filters.value, spreadBy.value, key) }
   }
 
-  // The search box's clear-X clears only the typed text — structured filters
-  // persist (they have their own clear: the filter-remove icon / the chip row).
-  // The manualQuery watcher issues the single refetch.
-  const clearSearch = () => {
-    manualQuery.value = ''
-    searchError.value = ''
+  /** One discriminant for the list region; `list` wins whenever rows are shown, so a refetch never blanks it. */
+  const pageState = computed<'list' | 'loading' | 'forbidden' | 'failed' | 'empty' | 'filtered-empty'>(() => {
+    if (store.listState === 'forbidden') return 'forbidden'
+    if (shown.value.length > 0) return 'list'
+    if (store.issues.length > 0) return 'filtered-empty'
+    if (store.listState === 'failed') return 'failed'
+    return store.listState === 'ready' ? 'empty' : 'loading'
+  })
+  const refreshFailed = computed(() => store.listState === 'failed' && store.issues.length > 0)
+
+  /** The default filters hide every issue (all of them closed): Clear would change nothing, so it shows all. */
+  const defaultsHideAll = computed(
+    () => store.issues.length > 0 && applyIssueFilters(store.issues, { ...DEFAULT_ISSUE_FILTERS }, today.value).length === 0,
+  )
+  const clearLabel = computed(() => (defaultsHideAll.value ? ISSUE_COPY.showAll : ISSUE_COPY.clearFilters))
+  const clearShown = computed(() => (defaultsHideAll.value ? hidden.value > 0 : issueFiltersActive(filters.value)))
+  const showAll = () => {
+    filters.value = { ...DEFAULT_ISSUE_FILTERS, status: 'all' }
+  }
+  const clearFilters = () => {
+    if (defaultsHideAll.value) showAll()
+    else filters.value = { ...DEFAULT_ISSUE_FILTERS }
   }
 
-  const clearAllFilters = () => {
-    selectedClass.value = null
-    issueStatusFilter.value = ''
-    selectedStatuses.value = []
-    selectedSeverities.value = []
-    selectedLikelihoods.value = []
-  }
-
-  // Reset only the local (client-side) filters — leaves Class + Issue Status, since
-  // the rows are present precisely because the remote fetch succeeded. Drives the
-  // local-filtered-empty state's "Show all N issues" action (no refetch).
-  const clearLocalFilters = () => {
-    selectedStatuses.value = []
-    selectedSeverities.value = []
-    selectedLikelihoods.value = []
-  }
-
-  // Watchers
-  watch(expanded, newVal => {
-    if (!newVal || (Array.isArray(newVal) && newVal.length === 0)) {
-      currentOpenPanelId.value = null
-      return
-    }
-
-    nextTick(() => {
-      const targetId = Array.isArray(newVal) ? newVal[newVal.length - 1] : newVal
-      currentOpenPanelId.value = targetId
-
-      // Fetch the heavy detail for the just-opened row (store guards re-fetch).
-      issueStore.fetchIssueDetail(targetId)
-
-      // Settle past the expand transition's first frame, then bring the row's title
-      // to the top (block:'start') so the downward-growing card has room — without
-      // yanking an already-visible row the way block:'center' did.
-      requestAnimationFrame(() => {
-        const panel = document.getElementById(`issue-${targetId}`)
-        if (!panel) return
-        panel.scrollIntoView({ behavior: 'smooth', block: 'start' })
-      })
-    })
+  // Folded groups are keyed by the grouping: another grouping starts with every group open.
+  watch(groupBy, () => {
+    collapsed.value = []
   })
 
-  const fetchIssueClasses = async () => {
-    await issueStore.fetchIssueClasses({})
-    // The finder returns [] and sets issueStore.error on failure (no throw), so
-    // read the error state rather than the (always-truthy) array return.
-    if (issueStore.error) {
-      snackBar.value.show = true
-      snackBar.value.message = 'Failed to fetch issue classes'
-      snackBar.value.color = 'error'
-    }
-  }
-
-  const fetchIssues = async (remoteParams: FetchIssuesParams = {}) => {
-    isSearching.value = true
-    try {
-      // fetchIssues returns the list or throws; performSearch reports a failure.
-      return await issueStore.fetchIssues(remoteParams)
-    } finally {
-      isSearching.value = false
-    }
+  /** How many rows are drawn at first, and how many more each time: drawing them all is what makes a long list slow. */
+  const ROWS_DRAWN = 200
+  const limit = ref(ROWS_DRAWN)
+  /** The rows opened since the list was last narrowed or put in another order: drawn wherever they sort, also once closed. */
+  const opened = ref<string[]>([])
+  watch([filters, sort, groupBy], () => {
+    limit.value = ROWS_DRAWN
+    opened.value = [...expanded.value]
+  })
+  const drawnGroups = computed(() =>
+    capGroups(groups.value, collapsed.value, limit.value, new Set([...expanded.value, ...opened.value])),
+  )
+  /** The rows of the groups that are not folded, in their order, and those of them that are drawn. */
+  const rowIds = computed(() =>
+    groups.value.filter((g) => !collapsed.value.includes(g.key)).flatMap((g) => g.rows.map((i) => i.id)),
+  )
+  const drawnIds = computed(() => drawnGroups.value.flatMap((g) => g.rows.map((i) => i.id)))
+  /** Draw more rows; focus goes to the first new one, as the button moves down or goes. */
+  const showMore = async () => {
+    const before = new Set(drawnIds.value)
+    limit.value += ROWS_DRAWN
+    await nextTick()
+    const first = drawnIds.value.find((id) => !before.has(id))
+    if (first) focusName(first)
   }
 
   const refresh = () => {
-    fetchIssueClasses()
-    // Re-run the current query as-is — never re-snaps to the open default, so a
-    // user who chose "All Issues" stays there.
-    performSearch()
-    selectedIssueIds.value = []
+    today.value = todayLocal()
+    void store.refresh()
   }
 
-  const deleteIssue = async () => {
-    if (!issueToDelete.value?.id) return
-    const id = issueToDelete.value.id
-    showConfirmDeleteDialog.value = false
-    issueToDelete.value = null
-    try {
-      await issueStore.deleteIssue(id)
-    } catch {
-      snackBar.value = { show: true, message: 'Failed to delete issue', color: 'error' }
-    }
+  const newIssue = async () => {
+    const [only, ...others] = filters.value.models
+    const model = only !== undefined && only !== NO_MODEL && others.length === 0 ? items.value.models.find((m) => m.value === only) : undefined
+    rememberOpener()
+    const made = await editor.openNew(model ? { id: model.value, name: model.title } : null)
+    if (!alive) return
+    if (made) await openIssue(made.issueId, ISSUE_COPY.created(made.name))
+    else await returnFocus()
+  }
+  const editIssue = async (id: string) => {
+    rememberOpener()
+    const edited = await editor.openEdit(id)
+    if (!alive) return
+    if (edited) say(ISSUE_COPY.saved(edited.name))
+    await returnFocus()
   }
 
-  const createIssue = (issueClass: Class, name?: string, description?: string, comments?: string[], elementIds?: string[]): Promise<Issue | null> => {
-    const issue: Issue = {
-      name: name || `New ${issueClass.name} Issue`,
-      issueClass,
-      id: '',
-      description: description || '',
-      type: issueClass.type || '',
-      category: issueClass.category || '',
-      createdAt: '',
-      updatedAt: '',
-      attributes: '',
-      comments: comments || [],
-    }
-    return issueStore.createIssue(issue).then(async result => {
-      if (result) {
-        // Guard length — addElementsToIssue rejects on an empty array, and an
-        // empty `[]` is truthy (e.g. merging issues that carry no elements).
-        if (elementIds && elementIds.length > 0) {
-          await issueStore.addElementsToIssue({ issueId: result.id, elementIds })
-        }
-        // Settle the list first, then expand — so the new row's detail fetch
-        // (triggered by the expand) isn't clobbered by the refetch reassign.
-        await performSearch()
-        expanded.value = [result.id]
-      }
-      return result ?? null
-    })
+  // ── Messages ─────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  /** The page's one message. `seq` keys the snackbar, so each message is a new one with its full timeout. */
+  interface Snack {
+    show: boolean
+    message: string
+    /** The status changes that take the last one back; none for a message without Undo. */
+    undo: IssueStatusWrite[]
+    seq: number
+  }
+  const snack = ref<Snack>({ show: false, message: '', undo: [], seq: 0 })
+  const say = (message: string, undo: IssueStatusWrite[] = []) => {
+    snack.value = { show: true, message, undo, seq: snack.value.seq + 1 }
+  }
+  const sayFailure = (reason: IssueWriteFailure) => say(issueErrorMessage(reason))
+  /** A write asked for by a form in an expanded row: its failure is said also when the row is closed by then. */
+  const saved = async (write: Promise<IssueWriteResult>): Promise<boolean> => {
+    const result = await write
+    if (!result.ok) sayFailure(result.reason)
+    return result.ok
   }
 
-  // Speed-dial "New issue" click: createIssue returns a promise, so a bare
-  // template @click would drop a rejection silently. Catch it and surface a
-  // snackbar (mergeIssues has its own try/catch and stays as-is).
-  const onCreateIssueClick = async (issueClass: Class) => {
-    try {
-      await createIssue(issueClass)
-    } catch {
-      snackBar.value = { show: true, message: 'Failed to create issue', color: 'error' }
-    }
+  // ── Focus ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  const main = ref<HTMLElement | null>(null)
+  /** The row that had focus last. */
+  let focusRow: string | null = null
+  const onFocusIn = (event: FocusEvent) => {
+    focusRow = (event.target as HTMLElement).closest<HTMLElement>('[data-issue]')?.dataset.issue ?? null
+  }
+  const rowElement = (id: string) => main.value?.querySelector<HTMLElement>(`.issues-row[data-issue="${CSS.escape(id)}"]`)
+  const detailElement = (id: string) =>
+    main.value?.querySelector<HTMLElement>(`.issues-detail-row[data-issue="${CSS.escape(id)}"]`) ?? null
+  const focusName = (id: string) => rowElement(id)?.querySelector<HTMLElement>('.issues-name')?.focus()
+
+  /** Focus is nowhere: what had it was removed or disabled while its write ran, or is in a dialog that is closing. */
+  const focusLost = () => {
+    const active = document.activeElement
+    return !active || active === document.body || active.closest('.v-overlay:not(.v-overlay--active)') !== null
   }
 
-  // Merge is destructive (closes the originals) — gate it behind a confirm that
-  // states the consequence, rather than firing straight from the FAB.
-  const mergeConfirmMessage = computed(() => {
-    const n = selectedIssueIds.value.length
-    const cls = pendingMergeClass.value?.name ?? ''
-    const leavesView = issueStatusFilter.value === 'open'
-      ? ' — they will leave this view while the Open filter is active'
-      : ''
-    return `Close ${n} issues and create one merged ${cls} issue. The originals are closed, not deleted${leavesView}, and remain available under the Closed filter.`
+  // Runs before the rows are taken out of the page, so it still sees whether focus was in one of them.
+  watch(drawnIds, async (now, before) => {
+    if (focusRow === null || now.includes(focusRow) || !before.includes(focusRow)) return
+    const active = document.activeElement
+    // Focus went somewhere of its own since, such as the search that hides the row: it stays there.
+    if (!focusLost() && active?.closest<HTMLElement>('[data-issue]')?.dataset.issue !== focusRow && !active?.closest('.v-overlay')) return
+    const at = before.indexOf(focusRow)
+    const still = new Set(now)
+    const next = before.slice(at + 1).find((id) => still.has(id)) ?? before.slice(0, at).findLast((id) => still.has(id))
+    await nextTick()
+    if (next) focusName(next)
+    else main.value?.focus()
   })
 
-  const requestMerge = (issueClass: Class) => {
-    if (selectedIssueIds.value.length < 2) return
-    pendingMergeClass.value = issueClass
-    showConfirmMergeDialog.value = true
-  }
-
-  const confirmMerge = async () => {
-    if (isMerging.value) return
-    showConfirmMergeDialog.value = false
-    const issueClass = pendingMergeClass.value
-    pendingMergeClass.value = null
-    if (!issueClass) return
-    // Let the dialog fully unmount (v-if) before the merge's heavy refetch
-    // re-renders — otherwise the close races the dialog transition and sticks.
+  /**
+   * After a write to a row that is still listed: focus lost with a button goes to what `find` names, without moving
+   * the list, or else to the row's name.
+   */
+  const keepFocus = async (id: string, find?: () => HTMLElement | null) => {
     await nextTick()
-    isMerging.value = true
-    try {
-      await mergeIssues(issueClass)
-    } finally {
-      isMerging.value = false
-    }
+    if (!focusLost()) return
+    const element = find?.()
+    if (element) element.focus({ preventScroll: true })
+    else if (rowElement(id)) focusName(id)
+    else if (drawnIds.value.length > 0) main.value?.focus()
+  }
+  const firstAction = (id: string) => () =>
+    detailElement(id)?.querySelector<HTMLElement>('.issue-actions button:not(:disabled)') ?? null
+
+  /** Where focus was when a dialog opened: it returns there on Cancel. */
+  let opener: HTMLElement | null = null
+  const rememberOpener = () => {
+    opener = document.activeElement as HTMLElement | null
+  }
+  const returnFocus = async () => {
+    await nextTick()
+    if (opener?.isConnected) opener.focus()
   }
 
-  const mergeIssues = async (issueClass: Class) => {
-    const selectedIds = [...selectedIssueIds.value]
+  // A row that a filter or a folded group hides loses its tick.
+  watch(rowIds, (now) => {
+    const ids = new Set(now)
+    if (selected.value.some((id) => !ids.has(id))) selected.value = selected.value.filter((id) => ids.has(id))
+  })
 
-    // Phase 1: ensure each selected issue's heavy detail (its `elements`) is
-    // loaded — the list summary carries no relationship collections.
-    await Promise.all(selectedIds.map(id => issueStore.fetchIssueDetail(id)))
+  // ── Expanded rows ────────────────────────────────────────────────────────────────────────────────────────────────
 
-    // Abort if any selected issue's detail didn't resolve — merging would
-    // silently drop its (unknown) elements and still close the original.
-    const unresolved = selectedIds.filter(id => !issueStore.detailLoaded.has(id))
-    if (unresolved.length > 0) {
-      snackBar.value = {
-        show: true,
-        message: 'Could not load all selected issues — merge cancelled. Please retry.',
-        color: 'error',
+  watch(expanded, (now, before) => {
+    for (const id of before) if (!now.includes(id)) store.dropDetail(id)
+    opened.value = [...new Set([...opened.value, ...now])]
+    for (const id of now) {
+      if (before.includes(id) || store.detailOf(id)) continue
+      void store.fetchDetail(id).then((outcome) => {
+        // One closed again, or deleted here, meanwhile needs no message.
+        if (outcome !== 'gone' || !expanded.value.includes(id)) return
+        expanded.value = expanded.value.filter((one) => one !== id)
+        say(ISSUE_COPY.issueGone)
+      })
+    }
+  })
+
+  // ── Status ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  /**
+   * What takes a status change back. It is held to the revision the change made, so it never undoes what someone else
+   * did since.
+   */
+  const undoOf = (issue: IssueRecord): IssueStatusWrite => ({
+    id: issue.id,
+    expectedRev: issue.rev + 1,
+    change: { status: issue.status, ...(issue.statusNote ? { note: issue.statusNote } : {}) },
+  })
+  /** "Closed as fixed. 2 linked exposures are still live." */
+  const closedMessage = (message: string, issues: IssueRecord[]): string => {
+    const live = liveExposureCount(...issues.map((i) => store.issueOf(i.id) ?? i))
+    return live > 0 ? `${message} ${ISSUE_COPY.stillLive(live)}` : message
+  }
+  /** The message, and that a note typed for an issue the change took off the list is kept. */
+  const withKeptNotes = (message: string, ids: string[]): string => {
+    const listed = new Set(shown.value.map((i) => i.id))
+    const kept = ids.filter((id) => !listed.has(id) && store.draftOf(id, 'note')?.trim())
+    return kept.length > 0 ? `${message} ${ISSUE_COPY.notesKept(kept.length)}` : message
+  }
+
+  const onSetStatus = async (issue: IssueRecord, change: IssueStatusChange) => {
+    const result = await store.setStatus({ id: issue.id, expectedRev: issue.rev, change })
+    const { id, name } = issue
+    const done = (message: string, undo: IssueStatusWrite[] = []) => say(withKeptNotes(message, [id]), undo)
+    if (!result.ok) sayFailure(result.reason)
+    else if (change.status === 'open' && issue.status === 'closed') done(ISSUE_COPY.reopened(name))
+    else if (change.status === 'open') done(ISSUE_COPY.backOpen(name), [undoOf(issue)])
+    else if (change.status === 'in_progress') done(ISSUE_COPY.started(name), [undoOf(issue)])
+    else if (change.status === 'on_hold') done(ISSUE_COPY.held(name), [undoOf(issue)])
+    else {
+      const message = change.closeReason === 'fixed' ? ISSUE_COPY.closedFixed([name]) : ISSUE_COPY.closedWontDo(name)
+      done(closedMessage(message, [issue]), [undoOf(issue)])
+    }
+    await keepFocus(id, firstAction(id))
+  }
+
+  /** The message whose Undo was used: its button can be hit again while the message goes. */
+  let undoneSeq = 0
+  const undo = async () => {
+    const { undo: writes, seq } = snack.value
+    if (seq === undoneSeq) return
+    undoneSeq = seq
+    snack.value.show = false
+    const results = await store.setStatuses(writes)
+    const reasons = results.flatMap((r) => (r.ok ? [] : [r.reason]))
+    const ids = writes.map((w) => w.id)
+    const [first] = reasons
+    if (!first) say(withKeptNotes(ISSUE_COPY.undone, ids))
+    else if (writes.length === 1) sayFailure(first)
+    else {
+      const count = ISSUE_COPY.partlyUndone(writes.length - reasons.length, writes.length)
+      say(withKeptNotes(`${count} ${issueErrorMessage(first)}`, ids))
+    }
+    if (ids.length === 1) await keepFocus(ids[0]!, firstAction(ids[0]!))
+    else await focusAfterSelection()
+  }
+  /** Ctrl+Z (Cmd+Z) is the message's Undo while it shows: by Tab the button comes after the whole page. Never while typing. */
+  const onUndoKey = (event: KeyboardEvent) => {
+    if (event.key.toLowerCase() !== 'z' || !(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey) return
+    if (!snack.value.show || snack.value.undo.length === 0) return
+    // A dialog keeps its own keys. The message is an overlay too, and its Undo button may have the focus.
+    const elsewhere = 'input:not([type="checkbox"]), textarea, [contenteditable="true"], .v-overlay:not(.issues-snackbar)'
+    if ((event.target as HTMLElement | null)?.closest?.(elsewhere)) return
+    event.preventDefault()
+    void undo()
+  }
+  onMounted(() => document.addEventListener('keydown', onUndoKey))
+  onUnmounted(() => document.removeEventListener('keydown', onUndoKey))
+
+  // ── Ticked rows ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+  const ticked = computed(() => groups.value.flatMap((g) => g.rows).filter((i) => selected.value.includes(i.id)))
+  const tickedUnfinished = computed(() => ticked.value.filter(isUnfinished))
+  const canCloseDuplicates = computed(() => ticked.value.length >= 2 && ticked.value.length <= MAX_DUPLICATES + 1)
+  const closing = ref(false)
+
+  const closeTicked = async () => {
+    const issues = tickedUnfinished.value
+    closing.value = true
+    const results = await store.setStatuses(
+      issues.map((i) => ({ id: i.id, expectedRev: i.rev, change: { status: 'closed', closeReason: 'fixed' } })),
+    )
+    closing.value = false
+    const done = issues.filter((_, i) => results[i]!.ok)
+    const failures = results.flatMap((r) => (r.ok ? [] : [r.reason]))
+    const messages = [
+      ...(done.length > 0 ? [closedMessage(ISSUE_COPY.closedFixed(done.map((i) => i.name)), done)] : []),
+      ...(failures.length > 0 ? [ISSUE_COPY.notClosed(failures.length), issueErrorMessage(failures[0]!)] : []),
+    ]
+    say(withKeptNotes(messages.join(' '), done.map((i) => i.id)), done.map(undoOf))
+    // Those that could not be closed stay ticked, to try again.
+    selected.value = selected.value.filter((id) => !done.some((i) => i.id === id))
+    await focusAfterSelection()
+  }
+  const clearSelection = async () => {
+    selected.value = []
+    await focusAfterSelection()
+  }
+  /** The selection line goes with its last tick, and the focus on its buttons with it. */
+  const focusAfterSelection = async () => {
+    await nextTick()
+    if (!focusLost()) return
+    const [first] = rowIds.value
+    if (first) focusName(first)
+    else main.value?.focus()
+  }
+
+  // ── Closing as duplicates ────────────────────────────────────────────────────────────────────────────────────────
+
+  /** The dialog's subject: the ticked issues, or the one issue to close as a duplicate of another. */
+  type Duplicating = { ids: string[] } | { id: string }
+  /** It outlives `duplicatesShown`, so the dialog keeps its words while it closes. */
+  const duplicating = shallowRef<Duplicating>({ ids: [] })
+  const duplicatesShown = ref(false)
+  const duplicatesError = ref<string | null>(null)
+  const duplicatesBusy = ref(false)
+  const theDuplicate = computed(() => ('id' in duplicating.value ? (store.issueOf(duplicating.value.id) ?? null) : null))
+  const duplicatesChoice = computed<IssueRecord[]>(() => {
+    if ('id' in duplicating.value) return theDuplicate.value ? store.issues : []
+    return duplicating.value.ids.map((id) => store.issueOf(id)).filter((i): i is IssueRecord => i !== undefined)
+  })
+  const askDuplicates = (subject: Duplicating) => {
+    rememberOpener()
+    duplicatesError.value = null
+    duplicating.value = subject
+    duplicatesShown.value = true
+  }
+  const cancelDuplicates = () => {
+    duplicatesShown.value = false
+    void returnFocus()
+  }
+  const closeDuplicates = async (survivorId: string) => {
+    const survivor = store.issueOf(survivorId)
+    const others = theDuplicate.value ? [theDuplicate.value] : duplicatesChoice.value.filter((i) => i.id !== survivorId)
+    if (!survivor || others.length === 0) return
+    duplicatesBusy.value = true
+    duplicatesError.value = null
+    const result = await store.closeAsDuplicates(survivorId, others.map((i) => ({ id: i.id, expectedRev: i.rev })))
+    duplicatesBusy.value = false
+    if (!result.ok) {
+      // The issues were read again: with too few of them left there is nothing more to choose.
+      if (duplicatesChoice.value.length >= 2) duplicatesError.value = issueErrorMessage(result.reason)
+      else {
+        duplicatesShown.value = false
+        say(ISSUE_COPY.issueGone)
       }
       return
     }
-
-    // Phase 2: snapshot elements + comments BEFORE any status write. The
-    // UPDATE_ISSUE response omits some collections, so writing status first would
-    // shrink `elements` and the merged issue would lose them.
-    const comments: string[] = []
-    const elementIds: string[] = []
-    const issuesToClose: Issue[] = []
-    for (const issueId of selectedIds) {
-      const issue = issueStore.getIssueById(issueId)
-      if (issue) {
-        if (issue.elements && Array.isArray(issue.elements)) {
-          elementIds.push(...issue.elements.map((element: any) => element.id))
-        }
-        // Only carry a "Comments from X" header when X actually has comments —
-        // otherwise the merged description gets an empty header per source issue.
-        if (issue.comments && Array.isArray(issue.comments) && issue.comments.length > 0) {
-          comments.push(`Comments from ${issue.name}`)
-          comments.push(...issue.comments)
-        }
-        issuesToClose.push(issue)
-      }
-    }
-
-    // Phase 3: close the originals — sequentially awaited + counted, so a partial
-    // failure is surfaced rather than silently leaving originals open. (Closing them
-    // concurrently raced the store's optimistic updates and dropped one.)
-    let failed = 0
-    for (const issue of issuesToClose) {
-      try {
-        await issueStore.updateIssue({ ...issue, issueStatus: 'closed' })
-      } catch {
-        failed++
-      }
-    }
-
-    // Phase 4: create the merged issue carrying the originals' elements/comments.
-    // createIssue rejects on a store failure (and addElementsToIssue can reject
-    // after the issue already exists), so catch here — otherwise a throw escapes
-    // with the originals already closed and no feedback shown.
-    let merged: Issue | null = null
-    try {
-      merged = await createIssue(
-        issueClass,
-        `New ${issueClass.name} Issue from ${issuesToClose.length} issues`,
-        `Merged issues: \n- ${issuesToClose.map(issue => issue.name).join('\n - ')}`,
-        comments,
-        elementIds,
-      )
-    } catch (err) {
-      console.error('Error creating merged issue:', err)
-    }
-    selectedIssueIds.value = []
-
-    // Report the outcome honestly — name the result, and don't pretend atomicity.
-    if (!merged) {
-      const closed = issuesToClose.length - failed
-      snackBar.value = {
-        show: true,
-        message: closed > 0
-          ? `Couldn’t create the merged issue, but ${closed} of ${issuesToClose.length} selected issue(s) were already closed — review them manually.`
-          : 'Couldn’t create the merged issue — please retry.',
-        color: 'error',
-      }
-    } else if (failed > 0) {
-      snackBar.value = {
-        show: true,
-        message: `Created "${merged.name}", but ${failed} of ${issuesToClose.length} original issues couldn't be closed — review them manually.`,
-        color: 'warning',
-      }
-    } else {
-      snackBar.value = {
-        show: true,
-        message: `Merged ${issuesToClose.length} issues into "${merged.name}".`,
-        color: 'success',
-      }
-    }
+    duplicatesShown.value = false
+    // The ticked rows were the choice; closing one issue from its own row has nothing to do with them.
+    if (!theDuplicate.value) selected.value = []
+    const message = ISSUE_COPY.closedDuplicates(others.map((i) => i.name), survivor.name)
+    say(withKeptNotes(message, others.map((i) => i.id)))
+    await keepFocus(survivorId)
   }
 
-  const navigateToElement = (path: string, query: LocationQueryRaw) => {
-    router.push({ path, query })
+  // ── Confirmations: delete, unlink, delete a note ─────────────────────────────────────────────────────────────────
+
+  type Confirming =
+    | { kind: 'delete'; issue: IssueRecord }
+    | { kind: 'unlink'; issue: IssueRecord; link: IssueLink }
+    | { kind: 'note'; issue: IssueRecord; entry: IssueEntry }
+  /** What is asked. It outlives `confirmShown`, so the dialog keeps its words while it closes. */
+  const confirming = shallowRef<Confirming | null>(null)
+  const confirmShown = ref(false)
+  const ask = (next: Confirming) => {
+    rememberOpener()
+    confirming.value = next
+    confirmShown.value = true
+  }
+  const confirmView = computed(() => {
+    const asked = confirming.value
+    if (asked?.kind === 'unlink') {
+      return {
+        title: ISSUE_COPY.unlinkTitle,
+        message: ISSUE_COPY.unlinkMessage(asked.link.name),
+        confirmLabel: ISSUE_COPY.unlink,
+        confirmColor: 'secondary',
+        confirmIcon: 'mdi-link-variant-off',
+        icon: 'mdi-link-variant-off',
+      }
+    }
+    if (asked?.kind === 'note') {
+      return { title: ISSUE_COPY.deleteNoteTitle, message: ISSUE_COPY.deleteNoteMessage, confirmLabel: ISSUE_COPY.delete }
+    }
+    return { title: ISSUE_COPY.deleteTitle, message: ISSUE_COPY.deleteMessage(asked?.issue.name ?? ''), confirmLabel: ISSUE_COPY.delete }
+  })
+  const cancelConfirm = () => {
+    confirmShown.value = false
+    void returnFocus()
+  }
+  /**
+   * Where focus goes once a link or a note is removed, worked out while it is still there: for a link the next one's
+   * Unlink, else the one's before, else "Link a model…"; for a note the next own one's Edit, else the note field. One
+   * that could not be removed keeps it.
+   */
+  const afterRemoval = (asked: Exclude<Confirming, { kind: 'delete' }>) => {
+    const detail = () => detailElement(asked.issue.id)
+    const [attribute, removed, button, last] =
+      asked.kind === 'unlink'
+        ? ['data-link', asked.link.id, '.issue-link-unlink', '.issue-link-model']
+        : ['data-entry', asked.entry.id, '.issue-note-edit', '.issue-note-add textarea:not([aria-hidden="true"])']
+    const ids = [...(detail()?.querySelectorAll(`[${attribute}]`) ?? [])].map((el) => el.getAttribute(attribute)!)
+    const at = ids.indexOf(removed!)
+    const order = [...ids.slice(at), ...(asked.kind === 'unlink' ? ids.slice(0, at).reverse() : [])]
+    return (): HTMLElement | null => {
+      for (const id of order) {
+        const found = detail()?.querySelector<HTMLElement>(`[${attribute}="${CSS.escape(id)}"] ${button}`)
+        if (found) return found
+      }
+      return detail()?.querySelector<HTMLElement>(last!) ?? null
+    }
+  }
+  const onConfirmed = async () => {
+    const asked = confirming.value
+    confirmShown.value = false
+    if (!asked) return
+    const { id, rev, name } = asked.issue
+    const next = asked.kind === 'delete' ? firstAction(id) : afterRemoval(asked)
+    const result = await (asked.kind === 'delete'
+      ? store.deleteIssue({ id, expectedRev: rev })
+      : asked.kind === 'unlink'
+        ? store.unlink(id, asked.link.id)
+        : store.deleteNote(id, asked.entry.id))
+    if (!result.ok) sayFailure(result.reason)
+    else if (asked.kind === 'delete') {
+      expanded.value = expanded.value.filter((one) => one !== id)
+      say(ISSUE_COPY.deleted(name))
+    }
+    await keepFocus(id, next)
   }
 
-  // The Issue Status radio binds `issueStatusFilter` directly (the remote-filter
-  // watcher refetches). Drives the activator button colour.
-  const hasIssueStatusFilter = computed(() => issueStatusFilter.value !== '')
+  // ── Links to one issue ───────────────────────────────────────────────────────────────────────────────────────────
 
-  // The Class radio binds by id (selectedClass is the Class object).
-  const onSelectClass = (id: string | null) => {
-    selectedClass.value = id ? (issueStore.issueClasses.find(c => c.id === id) ?? null) : null
+  let alive = true
+  /** The issue being read to open its row. */
+  let opening: string | null = null
+  onUnmounted(() => {
+    alive = false
+    for (const id of expanded.value) store.dropDetail(id)
+    if (opening) store.dropDetail(opening)
+  })
+
+  /**
+   * Open an issue's row, reading the issue when the list does not hold it and widening the filters that hide it. The
+   * message starts with `news`, when there is some.
+   */
+  const openIssue = async (id: string, news = '') => {
+    const tell = (message = '') => {
+      if (news || message) say([news, message].filter(Boolean).join(' '))
+    }
+    if (!store.issueOf(id)) {
+      opening = id
+      const outcome = await store.fetchDetail(id)
+      if (!alive) return
+      opening = null
+      if (outcome !== 'ready') {
+        store.dropDetail(id)
+        tell(outcome === 'gone' ? ISSUE_COPY.issueGone : ISSUE_COPY.issueLoadFailed)
+        return
+      }
+    }
+    const issue = store.issueOf(id)
+    if (!issue) return
+    if (matchesIssueFilters(issue, filters.value, today.value)) tell()
+    else {
+      filters.value = { ...DEFAULT_ISSUE_FILTERS, status: isUnfinished(issue) ? 'unfinished' : 'all' }
+      tell(ISSUE_COPY.filtersChanged)
+    }
+    collapsed.value = []
+    expanded.value = [id]
+    await nextTick()
+    if (!alive) return
+    focusName(id)
+    rowElement(id)?.scrollIntoView?.({ block: 'center' })
   }
 
-  // Typed text refetches on a debounce (per-keystroke). Empty manual text just
-  // means "query = filters only" — still a valid refetch, no special-casing.
-  let searchTimeout: ReturnType<typeof setTimeout> | undefined
-  watch(manualQuery, () => {
-    if (searchTimeout) {
-      clearTimeout(searchTimeout)
-    }
-    searchTimeout = setTimeout(() => {
-      debouncedQuery.value = manualQuery.value
-      performSearch()
-    }, 500)
-  })
+  /** A linked issue whose list could not be read: it opens after the next read that succeeds. */
+  let waitingLink: string | null = null
+  watch(
+    () => store.listState,
+    (state) => {
+      if (state !== 'ready' || !waitingLink) return
+      const id = waitingLink
+      waitingLink = null
+      void openIssue(id)
+    },
+  )
 
-  // Remote filters (Class, Issue Status) refetch on change — discrete clicks, no
-  // debounce. Local filters (status/severity/likelihood) are deliberately NOT
-  // watched: they flow through effectiveQuery → parsedSearch → displayedIssues and
-  // narrow the already-fetched list client-side, with zero network round-trip.
-  watch([selectedClass, issueStatusFilter], () => {
-    performSearch()
-  })
+  /** Apply `?severity=<level>` and `?issue=<id>` once, on a list read for it, and drop them from the address. */
+  const applyDeepLink = async (query: LocationQuery, reading: Promise<unknown>) => {
+    const link = parseIssuesDeepLink(query)
+    const rest = { ...query }
+    delete rest.severity
+    delete rest.issue
+    void router.replace({ query: rest })
+    if (link.severity) filters.value = { ...DEFAULT_ISSUE_FILTERS, severities: [link.severity] }
+    if (!link.issue) return
+    waitingLink = null
+    await reading
+    // Only from a list that was read: rows held from before are older than the link.
+    const settled = await store.whenListSettled()
+    if (!alive) return
+    if (settled) await openIssue(link.issue)
+    else waitingLink = link.issue
+  }
 
-  onMounted(async () => {
-    fetchIssueClasses()
-    // A deep link (`?severity=<level>`, `?issue=<id>`, from the home page) is applied once, on top of the
-    // open-issues default, and then dropped from the address so a refresh or a later filter change does not
-    // re-apply it. Severity is a local filter, so setting it needs no fetch of its own.
-    const link = parseIssuesDeepLink(route.query)
-    if (link.severity) selectedSeverities.value = [link.severity]
-    if (hasIssuesDeepLink(route.query)) {
-      const query = { ...route.query }
-      delete query.severity
-      delete query.issue
-      router.replace({ query })
-    }
-    if (issueStore.getIssueDataClipboard()) {
-      snackBar.value.show = true
-      snackBar.value.message = 'Select an issue to add the data'
-      // An instruction, not an outcome: no colour.
-      snackBar.value.color = ''
-    }
-    // issueStatusFilter defaults to 'open', so effectiveQuery is issueStatus:"open"
-    // here — this explicit call is the single mount fetch (no watcher fires on
-    // initial ref values).
-    await performSearch()
-    // Open the linked issue when it is in the list; a closed or deleted one opens nothing.
-    if (link.issue && displayedIssues.value.some(issue => issue.id === link.issue)) {
-      expanded.value = [link.issue]
-    }
+  onMounted(() => {
+    const reading = store.fetchAll()
+    if (hasIssuesDeepLink(route.query)) void applyDeepLink(route.query, reading)
   })
-
-  onBeforeRouteLeave(() => {
-    issueStore.resetIssue()
-  })
+  watch(
+    () => route.query,
+    (query) => {
+      if (route.path === '/issues' && hasIssuesDeepLink(query)) void applyDeepLink(query, store.fetchAll())
+    },
+  )
 </script>
 
 <template>
-  <!-- eslint-disable vue/no-lone-template -->
-  <v-container class="pa-0 ma-0" fluid>
-    <v-row>
-      <v-col cols="12">
-        <v-card class="mx-5 mt-2 mb-2 pa-0 rounded-lg" color="background">
-          <v-card-title
-            class="ma-0 pa-0 mb-2"
-            color="background"
-            density="compact"
-            variant="flat"
-          >
-            <v-sheet class="d-flex align-center justify-space-between border-b-thin align-row px-2" color="transparent" height="30">
-              <v-menu class="mx-2 py-2">
-                <template #activator="{ props: activatorProps }">
-                  <v-icon color="secondary" icon="mdi-magnify" size="x-small" />
-                  <v-btn
-                    v-bind="activatorProps"
-                    :color="selectedClass ? 'tertiary' : 'secondary'"
-                    size="small"
-                    :variant="selectedClass ? 'tonal' : 'text'"
-                  >Class</v-btn>
-                </template>
-                <v-list>
-                  <v-radio-group
-                    class="ma-0 px-4 py-2"
-                    color="tertiary"
-                    hide-details
-                    :model-value="selectedClass?.id ?? null"
-                    @update:model-value="onSelectClass"
-                  >
-                    <v-radio class="text-color" label="All Classes" :value="null" />
-                    <v-radio
-                      v-for="issueClass in issueStore.issueClasses"
-                      :key="issueClass.id"
-                      class="text-color"
-                      :label="issueClass.name"
-                      :value="issueClass.id"
-                    />
-                  </v-radio-group>
-                </v-list>
-              </v-menu>
-              <v-menu class="mx-2">
-                <template #activator="{ props: activatorProps }">
-                  <v-btn
-                    v-bind="activatorProps"
-                    :color="hasIssueStatusFilter ? 'tertiary' : 'secondary'"
-                    size="small"
-                    :variant="hasIssueStatusFilter ? 'tonal' : 'text'"
-                  >Issue Status</v-btn>
-                </template>
-                <v-list>
-                  <v-radio-group
-                    v-model="issueStatusFilter"
-                    class="ma-0 px-4 py-2"
-                    color="tertiary"
-                    hide-details
-                  >
-                    <v-radio class="text-color" label="All Issues" :value="''" />
-                    <v-radio class="text-color" label="Open Issues" value="open" />
-                    <v-radio class="text-color" label="Closed Issues" value="closed" />
-                  </v-radio-group>
-                </v-list>
-              </v-menu>
-              <v-menu class="mx-2">
-                <template #activator="{ props: activatorProps }">
-                  <v-btn
-                    v-bind="activatorProps"
-                    :color="selectedStatuses.length > 0 ? 'tertiary' : 'secondary'"
-                    size="small"
-                    :variant="selectedStatuses.length > 0 ? 'tonal' : 'text'"
-                  >Status</v-btn>
-                </template>
-                <v-list>
-                  <v-list-item v-for="status in statusStrings" :key="status" @click.stop>
-                    <v-list-item-title class="text-color text-capitalize">
-                      <v-checkbox
-                        v-model="selectedStatuses"
-                        class="ml-1 mr-3 my-0 pa-0"
-                        color="tertiary"
-                        density="compact"
-                        hide-details
-                        :label="status"
-                        :value="status"
-                        @click.stop
-                      />
-                    </v-list-item-title>
-                  </v-list-item>
-                </v-list>
-              </v-menu>
-              <v-menu class="mx-2">
-                <template #activator="{ props: activatorProps }">
-                  <v-btn
-                    v-bind="activatorProps"
-                    :color="selectedSeverities.length > 0 ? 'tertiary' : 'secondary'"
-                    size="small"
-                    :variant="selectedSeverities.length > 0 ? 'tonal' : 'text'"
-                  >Severity</v-btn>
-                </template>
-                <v-list>
-                  <v-list-item v-for="severity in severityStrings" :key="severity" @click.stop>
-                    <v-list-item-title class="text-color text-capitalize">
-                      <v-checkbox
-                        v-model="selectedSeverities"
-                        class="ml-1 mr-3 my-0 pa-0"
-                        color="tertiary"
-                        density="compact"
-                        hide-details
-                        :label="severity"
-                        :value="severity"
-                        @click.stop
-                      />
-                    </v-list-item-title>
-                  </v-list-item>
-                </v-list>
-              </v-menu>
-              <v-menu class="mx-2">
-                <template #activator="{ props: activatorProps }">
-                  <v-btn
-                    v-bind="activatorProps"
-                    :color="selectedLikelihoods.length > 0 ? 'tertiary' : 'secondary'"
-                    size="small"
-                    :variant="selectedLikelihoods.length > 0 ? 'tonal' : 'text'"
-                  >Likelihood</v-btn>
-                </template>
-                <v-list>
-                  <v-list-item v-for="likelihood in likelihoodStrings" :key="likelihood" @click.stop>
-                    <v-list-item-title class="text-color text-capitalize">
-                      <v-checkbox
-                        v-model="selectedLikelihoods"
-                        class="ml-1 mr-3 my-0 pa-0"
-                        color="tertiary"
-                        density="compact"
-                        hide-details
-                        :label="likelihood"
-                        :value="likelihood"
-                        @click.stop
-                      />
-                    </v-list-item-title>
-                  </v-list-item>
-                </v-list>
-              </v-menu>
-              <v-spacer />
-              <v-btn
-                class="mr-2 elevation-0"
-                color="secondary"
-                :disabled="!hasActiveFilters"
-                icon
-                size="small"
-                variant="text"
-                @click="clearAllFilters"
-              >
-                <v-icon icon="mdi-filter-remove" />
-                <v-tooltip activator="parent" location="bottom" text="Clear filters" />
-              </v-btn>
-              <v-btn
-                class="mr-2 elevation-0"
-                color="secondary"
-                icon="mdi-refresh"
-                size="small"
-                variant="text"
-                @click="refresh"
-              />
-              <v-btn
-                class="mr-2 elevation-0"
-                color="secondary"
-                icon
-                size="small"
-                variant="text"
-                @click="showSearchHelp = !showSearchHelp"
-              >
-                <v-icon icon="mdi-help" />
-                <v-tooltip activator="parent" location="bottom" text="Search help" />
-              </v-btn>
-            </v-sheet>
-          </v-card-title>
-          <v-card-text class="py-0 pt-2">
-            <div class="d-flex align-center justify-start flex-column w-100 px-5">
-              <v-text-field
-                v-model="manualQuery"
-                class="ma-0 pa-0 w-100"
-                clearable
-                :error="!!searchError"
-                :error-messages="searchError"
-                label="Search (e.g., name:'Threat Vector' (id:123 OR type:security))"
-                :loading="isSearching"
-                prepend-inner-icon="mdi-magnify"
-                @click:clear="clearSearch"
-              />
+  <v-container class="issues-page pa-0 ma-0" fluid>
+    <PageShell class="issues-shell">
+      <div class="issues-bar">
+        <IssueFilterBar
+          v-model:filters="filters"
+          v-model:group-by="groupBy"
+          :clear-label="clearLabel"
+          :clear-shown="clearShown"
+          :counts="counts"
+          :items="items"
+          :loading="store.listState === 'loading'"
+          @clear="clearFilters"
+          @new-issue="newIssue"
+          @refresh="refresh"
+        />
+        <NotesRow v-if="refreshFailed || (hidden > 0 && pageState === 'list') || store.truncated">
+          <span v-if="refreshFailed" class="issues-refresh-failed" role="status">
+            <span class="note-text">{{ ISSUE_COPY.refreshFailed }}</span>
+            <v-btn class="text-none ml-2" color="secondary" size="small" variant="text" @click="refresh">{{ ISSUE_COPY.tryAgain }}</v-btn>
+          </span>
+          <span v-if="hidden > 0 && pageState === 'list'" class="issues-hidden">
+            <span class="note-text">{{ ISSUE_COPY.hiddenByFilters(hidden) }}</span>
+            <v-btn class="issues-show-all text-none" color="secondary" size="small" variant="text" @click="showAll">{{ ISSUE_COPY.showAll }}</v-btn>
+          </span>
+          <span v-if="store.truncated" class="issues-truncated note-text">{{ ISSUE_COPY.truncated(store.issues.length) }}</span>
+        </NotesRow>
+      </div>
 
-              <!-- Active-filter chips — the always-visible, individually-removable
-                   view of the structured filters (the box itself only shows typed
-                   text). Remote-filter chips refetch on removal; local ones recompute. -->
-              <div
-                v-if="hasActiveFilters"
-                class="d-flex align-center flex-wrap justify-start w-100 mb-2"
-                style="gap: 4px;"
-              >
-                <v-chip
-                  v-if="issueStatusFilter"
-                  closable
-                  color="tertiary"
-                  size="small"
-                  variant="tonal"
-                  @click:close="issueStatusFilter = ''"
-                >
-                  {{ issueStatusFilter === 'open' ? 'Open' : 'Closed' }}
-                </v-chip>
-                <v-chip
-                  v-if="selectedClass"
-                  closable
-                  color="tertiary"
-                  size="small"
-                  variant="tonal"
-                  @click:close="selectedClass = null"
-                >
-                  Class: {{ selectedClass.name }}
-                </v-chip>
-                <v-chip
-                  v-for="status in selectedStatuses"
-                  :key="`chip-status-${status}`"
-                  class="text-capitalize"
-                  closable
-                  color="tertiary"
-                  size="small"
-                  variant="tonal"
-                  @click:close="selectedStatuses = selectedStatuses.filter(s => s !== status)"
-                >
-                  Status: {{ status }}
-                </v-chip>
-                <v-chip
-                  v-for="severity in selectedSeverities"
-                  :key="`chip-severity-${severity}`"
-                  class="text-capitalize"
-                  closable
-                  :color="SEVERITY_COLOR[severity as Severity] ?? 'tertiary'"
-                  size="small"
-                  variant="tonal"
-                  @click:close="selectedSeverities = selectedSeverities.filter(s => s !== severity)"
-                >
-                  Severity: {{ severity }}
-                </v-chip>
-                <v-chip
-                  v-for="likelihood in selectedLikelihoods"
-                  :key="`chip-likelihood-${likelihood}`"
-                  class="text-capitalize"
-                  closable
-                  color="tertiary"
-                  size="small"
-                  variant="tonal"
-                  @click:close="selectedLikelihoods = selectedLikelihoods.filter(l => l !== likelihood)"
-                >
-                  Likelihood: {{ likelihood }}
-                </v-chip>
-              </div>
-
-              <!-- Advisory, non-blocking: bare keys the server-side filter silently
-                   drops (e.g. `severity:high` without parentheses). Never blocks search. -->
-              <div v-if="searchHint" class="d-flex align-center w-100 text-body-small text-medium-emphasis mb-2">
-                <v-icon class="mr-1" icon="mdi-information-outline" size="x-small" />
-                <span>{{ searchHint }}</span>
-              </div>
-
-              <v-expand-transition>
-                <v-card
-                  v-if="showSearchHelp"
-                  class="mt-2 mb-5 w-100"
-                  variant="tonal"
-                >
-                  <v-card-text class="pa-3 text-body-medium">
-                    <v-row density="compact">
-                      <v-col cols="12" sm="6">
-                        <div class="font-weight-bold mb-1">Server-side · <code>key:value</code></div>
-                        <div class="text-medium-emphasis mb-1">Narrows what's fetched. No operators.</div>
-                        <div>name, issueId, classId, elementIds, classType, moduleId, moduleName, issueStatus</div>
-                      </v-col>
-                      <v-col cols="12" sm="6">
-                        <div class="font-weight-bold mb-1">Loaded issues · <code>(key:value AND/OR …)</code></div>
-                        <div class="text-medium-emphasis mb-1">Narrows the loaded list. Wrap in ( ).</div>
-                        <div>id, name, description, type, category, open, class.name, class.type</div>
-                        <div class="text-medium-emphasis mt-1">+ any custom attribute (e.g. severity, likelihood) — searched in synced attributes.</div>
-                      </v-col>
-                    </v-row>
-                    <v-divider class="my-2" />
-                    <div class="font-weight-bold mb-1">Examples</div>
-                    <div><code>issueStatus:open</code> · <code>name:'Security Issue'</code></div>
-                    <div><code>(severity:high OR severity:critical)</code></div>
-                    <div><code>classType:vulnerability (name:SQL OR description:injection)</code></div>
-                    <div class="text-medium-emphasis mt-1">The filter buttons above add these for you. Open issues are shown by default.</div>
-                  </v-card-text>
-                </v-card>
-              </v-expand-transition>
-            </div>
-          </v-card-text>
-        </v-card>
-      </v-col>
-    </v-row>
-
-    <v-row>
-      <v-col class="pa-0 px-10 ma-0 position-relative" cols="12">
-        <v-sheet class="position-absolute top-0 right-0 mt-2 mb-1 actions-container" color="transparent" style="z-index: 1000;">
-          <v-speed-dial
-            id="merge-issues"
-            key="merge-issues"
-            location="bottom left"
-            transition="slide-y-transition"
-          >
-            <template #activator="{ props: activatorProps }">
-              <!-- Span owns the tooltip so it still shows while the FAB is disabled
-                   (a disabled Vuetify button swallows hover). -->
-              <span style="display: inline-block;">
-                <v-fab
-                  v-bind="activatorProps"
-                  class="ma-0 mr-2"
-                  color="tertiary"
-                  :disabled="selectedIssueIds.length < 2"
-                  elevation="4"
-                  icon="mdi-link-variant"
-                  size="x-large"
-                  variant="outlined"
-                />
-                <v-tooltip
-                  activator="parent"
-                  location="bottom"
-                  :text="selectedIssueIds.length < 2 ? 'Select 2 or more issues to merge' : 'Merge selected issues'"
-                />
-              </span>
-            </template>
-            <v-btn
-              v-for="issueClass in issueStore.issueClasses"
-              :key="issueClass.id"
-              class="issue-link-class-btn"
-              color="tertiary"
-              elevation="4"
-              size="large"
-              variant="plain"
-              @click="requestMerge(issueClass)"
-            >
-              <span class="text-color">
-                {{ issueClass.name }}
-              </span>
-            </v-btn>
-          </v-speed-dial>
-          <v-speed-dial
-            id="add-issue"
-            key="add-issue"
-            location="bottom left"
-            transition="slide-y-transition"
-          >
-            <template #activator="{ props: activatorProps }">
-              <span style="display: inline-block;">
-                <v-fab
-                  v-bind="activatorProps"
-                  class="ma-0"
-                  color="secondary"
-                  elevation="4"
-                  icon="mdi-plus"
-                  size="x-large"
-                  variant="outlined"
-                />
-                <v-tooltip
-                  activator="parent"
-                  location="bottom"
-                  text="New issue"
-                />
-              </span>
-            </template>
-            <v-btn
-              v-for="issueClass in issueStore.issueClasses"
-              :key="issueClass.id"
-              class="issue-class-btn"
-              color="secondary"
-              elevation="4"
-              size="large"
-              variant="plain"
-              @click="onCreateIssueClick(issueClass)"
-            >
-              <span class="text-color">
-                {{ issueClass.name }}
-              </span>
-            </v-btn>
-          </v-speed-dial>
-        </v-sheet>
-        <v-sheet
-          border="opacity-50 quinary thin"
-          class="d-flex flex-column align-center justify-start elevation-0 pa-0 pt-10 mx-10 rounded-lg pa-1 overflow-y-auto issues-content"
+      <div class="issues-box">
+        <div class="issues-split">
+        <aside
+          v-if="store.issues.length > 0 && pageState !== 'forbidden'"
+          :class="['issues-spread-col', { 'issues-spread-col--rail': !spreadOpen }]"
         >
-          <v-divider class="my-3" color="tertiary" />
-
-          <!-- Loading: skeletons on cold load only. A refetch keeps the prior rows
-               (stale-while-revalidate), so this never flashes mid-refresh. -->
-          <div v-if="listState === 'loading'" class="w-100 px-10">
-            <v-skeleton-loader
-              v-for="i in 5"
-              :key="`issue-sk-${i}`"
-              class="mb-2"
-              type="list-item-two-line"
-            />
+          <IssueSpreadPanel v-model:by="spreadBy" v-model:open="spreadOpen" :rows="spreadRows" @toggle="onSpreadToggle" />
+        </aside>
+        <div ref="main" :aria-label="ISSUE_COPY.pageTitle" class="issues-main" role="region" tabindex="-1" @focusin="onFocusIn">
+          <StateBlock v-if="pageState === 'forbidden'" class="issues-forbidden" icon="mdi-lock-outline" :title="ISSUE_COPY.forbidden" />
+          <div v-else-if="pageState === 'loading'" class="issues-loading pa-3">
+            <v-skeleton-loader v-for="n in 5" :key="n" class="mb-1" type="list-item-two-line" />
           </div>
-
-          <!-- Error: surface the store's specific message inline with a Retry. -->
-          <div
-            v-else-if="listState === 'error'"
-            class="d-flex flex-column align-center justify-center text-center text-medium-emphasis py-10 px-4"
+          <StateBlock
+            v-else-if="pageState === 'failed'"
+            class="issues-failed"
+            failed
+            icon="mdi-alert-circle-outline"
+            :title="ISSUE_COPY.loadFailed"
           >
-            <v-icon class="mb-3" color="error" icon="mdi-alert-circle-outline" size="48" />
-            <div class="text-body-large mb-1">{{ issueStore.error }}</div>
-            <v-btn class="mt-3" color="tertiary" variant="tonal" @click="performSearch">Retry</v-btn>
-          </div>
-
-          <!-- Remote-empty: the server-side filter returned nothing (status-aware copy). -->
-          <div
-            v-else-if="listState === 'remote-empty'"
-            class="d-flex flex-column align-center justify-center text-center text-medium-emphasis py-10 px-4"
+            <v-btn class="mt-3" color="secondary" variant="outlined" @click="refresh">{{ ISSUE_COPY.tryAgain }}</v-btn>
+          </StateBlock>
+          <StateBlock
+            v-else-if="pageState === 'empty'"
+            class="issues-empty"
+            :hint="ISSUE_COPY.issueVsRisk"
+            icon="mdi-alert-outline"
+            :title="ISSUE_COPY.empty"
           >
-            <v-icon class="mb-3" color="secondary" icon="mdi-inbox-outline" size="48" />
-            <div class="text-body-large mb-1">{{ remoteEmptyTitle }}</div>
-            <div class="text-body-small text-disabled">{{ remoteEmptySubtitle }}</div>
-          </div>
-
-          <!-- Local-empty: rows were fetched but the local filters hid them all. -->
-          <div
-            v-else-if="listState === 'local-empty'"
-            class="d-flex flex-column align-center justify-center text-center text-medium-emphasis py-10 px-4"
+            <v-btn class="mt-3" color="secondary" prepend-icon="mdi-plus" variant="outlined" @click="newIssue">{{ ISSUE_COPY.newIssue }}</v-btn>
+          </StateBlock>
+          <StateBlock
+            v-else-if="pageState === 'filtered-empty'"
+            class="issues-filtered-empty"
+            icon="mdi-filter-variant-remove"
+            :title="issueFiltersActive(filters) ? ISSUE_COPY.filteredEmpty : ISSUE_COPY.noneUnfinished"
           >
-            <v-icon class="mb-3" color="secondary" icon="mdi-filter-variant-remove" size="48" />
-            <div class="text-body-large mb-1">No issues match your filters.</div>
-            <v-btn class="mt-3" color="tertiary" variant="tonal" @click="clearLocalFilters">
-              Show all {{ issueStore.issues.length }} issues
-            </v-btn>
+            <v-btn class="mt-3" color="secondary" variant="outlined" @click="clearFilters">{{ clearLabel }}</v-btn>
+          </StateBlock>
+
+          <IssueTable
+            v-else
+            v-model:collapsed="collapsed"
+            v-model:expanded="expanded"
+            v-model:selected="selected"
+            v-model:sort="sort"
+            :groups="drawnGroups"
+            :show-model="showModel"
+            :today="today"
+          >
+            <template #detail="{ issue }">
+              <IssueDetail
+                :add-note="(text) => saved(store.addNote(issue.id, text))"
+                :issue="issue"
+                :link-model="(modelId) => saved(store.link(issue.id, [modelId]))"
+                :save-note="(entryId, text) => saved(store.updateNote(issue.id, entryId, text))"
+                @delete="ask({ kind: 'delete', issue })"
+                @delete-note="(entry) => ask({ kind: 'note', issue, entry })"
+                @duplicate-of="askDuplicates({ id: issue.id })"
+                @edit="editIssue(issue.id)"
+                @open="(to) => router.push(to)"
+                @open-issue="openIssue"
+                @set-status="(change) => onSetStatus(issue, change)"
+                @unlink="(link) => ask({ kind: 'unlink', issue, link })"
+              />
+            </template>
+          </IssueTable>
+          <div v-if="pageState === 'list' && drawnIds.length < rowIds.length" class="issues-more">
+            <span class="issues-more-count" role="status">{{ ISSUE_COPY.showingRows(drawnIds.length, rowIds.length) }}</span>
+            <v-btn class="issues-show-more text-none" color="secondary" size="small" variant="text" @click="showMore">{{ ISSUE_COPY.showMore }}</v-btn>
           </div>
+        </div>
+        </div>
 
-          <v-expansion-panels v-else v-model="expanded" class="mx-10 px-10 pt-0 elevation-0" multiple static>
-            <v-expansion-panel
-              v-for="issue in displayedIssues"
-              :id="`issue-${issue.id}`"
-              :key="issue.id"
-              class="mb-2 elevation-0 opacity-80 issues-panel"
-              color="background"
-              :value="issue.id"
-            >
-              <v-expansion-panel-title
-                class="elevation-4 rounded-lg pa-2 ma-0 issue-title"
-              >
-                <v-sheet class="d-flex align-center justify-start elevation-0" color="background" variant="flat">
-                  <v-checkbox
-                    v-model="selectedIssueIds"
-                    class="ml-2 mr-3 my-0 pa-0"
-                    color="tertiary"
-                    hide-details
-                    :value="issue.id"
-                    @click.stop
-                  />
-                  <span class="ma-0 mr-2 pa-0 text-truncate" style="min-width: 0" :title="issue.name">
-                    {{ issue.name }} |
-                  </span>
-                  <v-chip
-                    v-if="severityOf(issue)"
-                    class="ml-2 text-capitalize flex-shrink-0"
-                    :color="SEVERITY_COLOR[severityOf(issue)!]"
-                    size="small"
-                    variant="flat"
-                  >
-                    {{ severityOf(issue) }}
-                  </v-chip>
-                  <v-chip class="ml-2 flex-shrink-0" color="tertiary" size="small" variant="tonal">
-                    {{ issue.issueClass?.name }}
-                  </v-chip>
-                </v-sheet>
-              </v-expansion-panel-title>
-              <v-expansion-panel-text class="border-0 elevation-0 pa-0 ma-0 mt-2 issue-text">
-                <IssueCard
-                  v-if="expanded.includes(issue.id) && issueStore.detailLoaded.has(issue.id)"
-                  :key="issue.id"
-                  class="elevation-0"
-                  :issue="issue"
-                  :show-close="false"
-                  @delete:issue="issueToDelete = issue; showConfirmDeleteDialog = true"
-                  @navigate:element="navigateToElement"
-                  @update:issue="refresh"
-                />
-              </v-expansion-panel-text>
-            </v-expansion-panel>
+        <!-- Below the table, so ticking a row never moves the rows. The announcement is always there to be changed. -->
+        <span class="d-sr-only" role="status">{{ ticked.length > 0 ? ISSUE_COPY.selected(ticked.length) : '' }}</span>
+        <div v-if="ticked.length > 0" :aria-label="ISSUE_COPY.selection" class="issues-selection" role="group">
+          <span aria-hidden="true" class="issues-selection-count">{{ ISSUE_COPY.selected(ticked.length) }}</span>
+          <v-btn
+            class="issues-close-fixed text-none"
+            color="secondary"
+            :disabled="tickedUnfinished.length === 0"
+            :loading="closing"
+            size="small"
+            variant="text"
+            @click="closeTicked"
+          >{{ ISSUE_COPY.closeAsFixed }}</v-btn>
+          <v-btn
+            class="issues-close-duplicates text-none"
+            color="secondary"
+            :disabled="!canCloseDuplicates || closing"
+            size="small"
+            variant="text"
+            @click="askDuplicates({ ids: ticked.map((i) => i.id) })"
+          >{{ ISSUE_COPY.closeAsDuplicates }}</v-btn>
+          <v-btn class="issues-clear-selection text-none" color="secondary" :disabled="closing" size="small" variant="text" @click="clearSelection">
+            {{ ISSUE_COPY.clearSelection }}
+          </v-btn>
+          <span v-if="!canCloseDuplicates" class="issues-selection-hint">{{ ISSUE_COPY.duplicatesLimit(MAX_DUPLICATES) }}</span>
+        </div>
+      </div>
+    </PageShell>
 
-          </v-expansion-panels>
-        </v-sheet>
-      </v-col>
-    </v-row>
+    <ConfirmDeleteDialog v-bind="confirmView" :show="confirmShown" @delete:canceled="cancelConfirm" @delete:confirmed="onConfirmed" />
+    <CloseDuplicatesDialog
+      :busy="duplicatesBusy"
+      :duplicate="theDuplicate"
+      :error="duplicatesError"
+      :issues="duplicatesChoice"
+      :show="duplicatesShown"
+      @cancel="cancelDuplicates"
+      @confirm="closeDuplicates"
+    />
+
+    <v-snackbar :key="snack.seq" v-model="snack.show" class="issues-snackbar" timeout="8000">
+      {{ snack.message }}
+      <template v-if="snack.undo.length > 0" #actions>
+        <v-btn aria-keyshortcuts="Control+Z Meta+Z" class="issues-undo" variant="text" @click="undo">{{ ISSUE_COPY.undo }}</v-btn>
+      </template>
+    </v-snackbar>
   </v-container>
-
-  <v-snackbar v-model="snackBar.show" :color="snackBar.color" timeout="5000" top>
-    {{ snackBar.message }}
-  </v-snackbar>
-
-  <ConfirmDeleteDialog
-    :message="`Are you sure you want to delete this issue?`"
-    :show="showConfirmDeleteDialog"
-    @delete:canceled="showConfirmDeleteDialog = false"
-    @delete:confirmed="deleteIssue"
-  />
-
-  <ConfirmDeleteDialog
-    v-if="showConfirmMergeDialog"
-    confirm-color="tertiary"
-    confirm-icon="mdi-link-variant"
-    confirm-label="Merge & close"
-    icon="mdi-link-variant"
-    :message="mergeConfirmMessage"
-    :show="showConfirmMergeDialog"
-    title="Merge issues"
-    @delete:canceled="showConfirmMergeDialog = false; pendingMergeClass = null"
-    @delete:confirmed="confirmMerge"
-  />
 </template>
 
 <style scoped>
-.actions-container {
-  padding-right: 90px;
-}
-
-.issues-content {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  min-height: 0; /* Important for flex child to shrink */
-  overflow-x: hidden; /* Prevent content area from growing; the overflow-y-auto class scrolls it */
-  background-color: rgba(var(--v-theme-foreground), 0);
-  height: calc(100vh - 210px); /* Account for app bar and some padding */
-}
-
-.issues-panel {
-  background-color: rgba(var(--v-theme-background), 0);
-  border-width: 0;
-}
-
-/* Flattens the panel's buttons and other parts; an element with an elevation (prop or class) keeps its shadow. */
-.issues-panel *:not([class*='elevation-']) {
-  box-shadow: none;
-}
-
-.issue-title {
-  border-width: 1px;
-  border-style: solid;
-  border-color: rgba(var(--v-theme-quaternary), 1);
-}
-
-.issue-text {
-  border-width: 0;
-  background-color: rgba(var(--v-theme-background), 0.1);
-}
-
-.issue-link-class-btn {
-  border-width: 1px;
-  border-style: solid;
-  border-color: rgba(var(--v-theme-tertiary), 1);
-  background-color: rgba(var(--v-theme-tertiary), 1);
-  .text-color {
-    color: rgba(var(--v-theme-background), 1);
-    font-weight: 600;
+  .issues-bar {
+    flex: none;
+    padding: 12px 16px 8px;
   }
-}
-
-.issue-class-btn {
-  border-width: 1px;
-  border-style: solid;
-  border-color: rgba(var(--v-theme-secondary), 1);
-  background-color: rgba(var(--v-theme-primary), 1);
-  .text-color {
-    color: rgba(var(--v-theme-tertiary), 1);
-    font-weight: 600;
+  /* The table and the line for its ticked rows, in one bordered box under the bar. */
+  .issues-box {
+    position: relative;
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    margin: 0 16px 12px;
+    border: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
+    border-radius: 8px;
+    overflow: hidden;
   }
-}
+  .issues-split {
+    flex: 1 1 auto;
+    display: flex;
+    min-height: 0;
+  }
+  .issues-spread-col {
+    position: relative;
+    flex: 0 0 300px;
+    min-width: 0;
+    border-right: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
+    overflow-y: auto;
+  }
+  /* Collapsed to its rail: the table takes the rest. */
+  .issues-spread-col--rail {
+    flex-basis: 40px;
+    overflow: hidden;
+  }
+  /* Below 960px the panel stacks above the table. */
+  @media (max-width: 959.98px) {
+    .issues-split {
+      flex-direction: column;
+    }
+    .issues-spread-col,
+    .issues-spread-col--rail {
+      flex: none;
+      max-height: 50%;
+      border-right: 0;
+      border-bottom: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
+    }
+  }
+  /* The message stands clear of an expanded issue's buttons and of the line for the ticked rows. */
+  .issues-snackbar {
+    margin-bottom: 64px;
+  }
+  /* The scrolling part is positioned: the hidden texts in it then overflow it, not the shell. */
+  .issues-main {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+    /* An expanded issue sizes itself by this part's width; what takes focus stays clear of the sticky head and foot. */
+    container-type: inline-size;
+    scroll-padding: 40px 0 56px;
+  }
+  /* The list's last line, held at the left while a narrow window scrolls the columns. */
+  .issues-more {
+    position: sticky;
+    left: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100cqi;
+    padding: 6px 12px;
+  }
+  .issues-more-count {
+    opacity: 0.7;
+    font-size: 0.8125rem;
+  }
+  .issues-main:focus {
+    outline: none;
+  }
+  .issues-selection {
+    flex: none;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    padding: 6px 12px;
+    background: rgba(var(--v-theme-on-surface), 0.04);
+    border-top: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
+  }
+  .issues-selection-count {
+    font-weight: 500;
+  }
+  .issues-selection-hint {
+    opacity: 0.7;
+    font-size: 0.8125rem;
+  }
 </style>

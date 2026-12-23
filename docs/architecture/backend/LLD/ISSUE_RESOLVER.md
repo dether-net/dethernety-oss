@@ -1,445 +1,247 @@
-# IssueResolverService
+# Issue Service
 
 ## Overview
 
-The `IssueResolverService` is a synchronization service with error handling, monitoring, validation, and shared service integration.
+An **issue** is a piece of work to track. It has a class, a severity a person chose, a status, an owner and a due date. It links to the things in a model that it is about, and it keeps a log. `IssueServiceResolverService` owns the issues: the fields, the storage, the links, the log and every write.
 
-- Structured logging with error context
-- Input validation for all parameters and GraphQL inputs
-- Neo4j v5 transactions with `executeWrite()` patterns
-- Safe database operations with proper session management
-- Performance monitoring and sync statistics
-- Full type safety with typed interfaces
-- Safe array handling with validation
-- Authorization framework ready for future enhancement
-- Graceful error handling with detailed fallback mechanisms
-- Timeout protection for external sync operations (30s)
-- JSON parsing with validation and error recovery
+An issue is not a risk and not a finding:
 
-## No Caching by Design
+- An **exposure** is a finding a module derives from an element's class and attributes. Its disposition is its own state. See [Disposition fields](./SCHEMA.md#disposition-fields-on-exposure-and-countermeasure).
+- A **risk** is something that may happen, judged by people. See [Risk Register](./RISK_REGISTER.md).
+- An **issue** is work. Closing one changes no exposure and no risk, and no exposure or risk changes an issue.
 
-This service intentionally does not implement caching because:
+**Source:**
 
-- **Real-time Sync**: Must always fetch fresh data from external issue tracking systems
-- **Data Consistency**: Synchronized attributes reflect current external system state
-- **Business Logic**: Modules contain complex business logic that must execute on each sync
-- **Audit Trail**: Every sync operation needs to be tracked and logged
-- **External Dependencies**: Issue tracking systems (Jira, GitHub, etc.) are the source of truth
+- The service: [`issue-service-resolver.service.ts`](../../../../apps/dt-ws/src/gql/resolver-services/issue-service-resolver.service.ts).
+- The store and its parts: [`shared/issues/`](../../../../apps/dt-ws/src/gql/resolver-services/shared/issues/). `store.ts` runs the operations, `cypher.ts` holds the statements, `input.ts` checks the input, `rows.ts` builds the read rows, `delete.ts` holds the deletes that run with a model, `errors.ts` maps refusals to codes.
+- The contract: [`contract.ts`](../../../../apps/dt-ws/src/gql/resolver-services/shared/issues/contract.ts) holds the vocabularies, caps and error codes. [`dt-core`'s `issues.ts`](../../../../packages/dt-core/src/dt-issues/issues.ts) is a byte-identical copy, and a dt-ws test holds the two equal.
+- The access check shared with the risk register: [`resolver-gate.ts`](../../../../apps/dt-ws/src/gql/resolver-services/shared/resolver-gate.ts).
 
-Every `syncedAttributes` call performs a fresh synchronization with the external system via the module's business logic.
+What users see is in the [Issue Management Guide](../../../user/ISSUE_MANAGEMENT_GUIDE.md).
 
-## Shared Services Integration
+## Operations
 
-Leverages the established shared services architecture:
+| Operation | Kind | Answer |
+|-----------|------|--------|
+| `issueList(modelId: ID)` | Query | `IssueList!`: the issues with their links, `truncated` and `limit`. Without `modelId`, the issues of every model |
+| `issueDetail(id: ID!)` | Query | `IssueDetail`: one issue with its log and the issues closed as duplicates of it, or `null` |
+| `issueLinkTargets(ids: [ID!]!)` | Query | What each id names, with its current name, models and score. An id that names nothing linkable is left out |
+| `issueModelDeleteCount(modelId: ID!)` | Query | `{ total, unfinished }`: the issues a delete of this model would delete |
+| `issueCreate(input)` | Mutation | The new issue's id |
+| `issueUpdate(id, expectedRev, input)` | Mutation | `true` when the fields are as asked |
+| `issueSetStatus(id, expectedRev, status, closeReason, note)` | Mutation | `true` when the status is as asked |
+| `issueCloseAsDuplicates(survivorId, duplicates)` | Mutation | `true` when every listed issue was closed as a duplicate of the survivor |
+| `issueLink(id, targetIds)` | Mutation | `true` when the issue links every target |
+| `issueUnlink(id, linkId)` | Mutation | `true` when the link was removed |
+| `issueAddNote(id, text)` | Mutation | The note's id, or `null` when there is no such issue |
+| `issueUpdateNote(id, entryId, text)` | Mutation | `true` when the note was changed. Only its author can |
+| `issueDeleteNote(id, entryId)` | Mutation | `true` when the note was deleted. Only its author can |
+| `issueDelete(id, expectedRev)` | Mutation | `true` when the issue, its links and its log were deleted |
 
-### AuthorizationService
-```typescript
-// Future-ready authorization (currently pass-through to schema @authentication)
-const authResult = await this.authorizationService.checkAuthorization(context, {
-  operationType: 'query',
-  operationName: 'syncIssueAttributes',
-  resourceType: 'issue',
-  resourceId: issueId,
-});
+**Only through these fields.** The answer types carry no `@node`, so the schema generates no query, filter, `connect` or delete for an issue. Every read and write goes through this service.
+
+**Access.** Every field carries `@authentication`. The resolver gate then requires a verified user when authentication is on, runs the authorization check, and takes the actor of a write from the token's `sub` claim. A write without one is refused as unauthenticated.
+
+## Data model
+
+```mermaid
+graph LR
+  I[":Issue"] -- IS_INSTANCE_OF --> C[":IssueClass"]
+  I -- HAS_LINK --> L[":IssueLink"]
+  L -- LINKS_TO --> T["the linked thing"]
+  L -- IN_MODEL --> M[":Model"]
+  I -- HAS_ENTRY --> E[":IssueEntry"]
+  I -- DUPLICATE_OF --> S[":Issue"]
 ```
 
-### MonitoringService
-```typescript
-this.monitoringService.recordOperation({
-  operationName: 'syncIssueAttributes',
-  duration,
-  success: true,
-  metadata: { issueId, moduleName, attributeCount: Object.keys(attributes).length },
-});
-```
+- **`IssueLink`** is a node, not only an edge, so it outlives what it points at. When the target is deleted, `LINKS_TO` goes with it and the link keeps the remembered name.
+- **`IN_MODEL`** names the models the target belongs to: none, one or several. An issue belongs to the models of its links. It has no model of its own.
+- **`IssueEntry`** is one line of the log.
 
-## Key Features
+`Issue.id`, `IssueLink.id` and `IssueEntry.id` are among the platform's required indexes ([`ensure-indexes.service.ts`](../../../../apps/dt-ws/src/bootstrap/ensure-indexes.service.ts)).
 
-### Neo4j v5 Transaction Management
-```typescript
-// Using executeWrite as per Neo4j documentation
-const session = this.neo4jDriver.session({
-  database: this.configService.get('database.name') || 'neo4j',
-});
+### The issue's fields
 
-const result = await session.executeWrite(async (tx: any) => {
-  return await tx.run(query, parameters);
-});
-```
+| Field | Set by | Rules |
+|-------|--------|-------|
+| `id` | Server | A client never sends it on create |
+| `issueClass` | Client, at create only | Required. The class cannot change afterwards |
+| `name` | Client | Required, at most 200 characters |
+| `description` | Client | At most 2000 characters |
+| `severity` | Client | `critical`, `high`, `medium`, `low`, or `null` (not rated). Nothing computes it |
+| `status` | `issueSetStatus` | `open`, `in_progress`, `on_hold`, `closed`. A new issue is `open` |
+| `closeReason` | `issueSetStatus`, `issueCloseAsDuplicates` | `fixed`, `wont_do`, `duplicate`. Set only while the issue is closed |
+| `statusNote` | `issueSetStatus` | At most 1000 characters |
+| `closedBy`, `closedAt` | Server | Set when the issue closes |
+| `owner` | Client | Text, at most 200 characters |
+| `dueDate` | Client | An ISO date |
+| `externalUrl` | Client | An absolute `http` or `https` address without credentials, at most 2000 characters. Stored in normalized form |
+| `attributes` | Client | The class's own fields as one flat object of strings, numbers, booleans and lists of those, at most 8000 characters. The server does not check them against the class's schema |
+| `rev` | Server | The revision, see [Revisions](#revisions-and-stale-writes) |
+| `createdBy`, `createdAt`, `updatedBy`, `updatedAt` | Server | The actor's `sub` and the server's clock |
 
-### Input Validation
-```typescript
-private validateSyncRequest(request: SyncRequest): SyncValidationResult {
-  const errors: string[] = [];
+The issue also remembers its class's name. When the class is no longer in the graph, the issue stays, shows the remembered name, and `issueClass.id` is `null`.
 
-  if (!request.issueId || typeof request.issueId !== 'string') {
-    errors.push('Issue ID is required and must be a string');
-  }
+**Issues of an earlier format.** Every statement matches only issues that have a `rev`. An `Issue` node without one is neither listed nor written, and it is not converted. The [orphan sweep](#orphan-sweep) removes it.
 
-  if (request.issueId && request.issueId.length > 200) {
-    errors.push('Issue ID too long (max 200 characters)');
-  }
+## Revisions and stale writes
 
-  // Module name validation
-  if (request.moduleName && !/^[a-zA-Z0-9_.-]+$/.test(request.moduleName)) {
-    warnings.push('Module name contains special characters');
-  }
+`issueUpdate`, `issueSetStatus`, `issueCloseAsDuplicates` and `issueDelete` take the revision the client read. The write runs only when the stored `rev` still equals it.
 
-  return { isValid: errors.length === 0, errors, warnings };
-}
-```
+- They answer `false`, never an error, when the revision is stale, the write lost a race, or the id names no issue. The cases are not told apart.
+- A write that would change nothing answers `true` and writes nothing.
+- **Links and notes do not raise `rev`.** They set `updatedBy` and `updatedAt`. So a note added by one person does not stop another person's edit.
 
-### Safe Database Operations
-```typescript
-private async setSyncedDate(issueId: string): Promise<DatabaseOperationResult<string>> {
-  const session = this.neo4jDriver.session();
-  try {
-    const result = await session.run(
-      'MATCH (i:Issue {id: $issueId}) SET i.lastSyncAt = $syncedAt RETURN i.lastSyncAt',
-      { issueId, syncedAt: new Date().toISOString() }
-    );
+**Locking.** Each write is one transaction. It locks the models it needs in id order, then the issues in id order, and then reads again before it decides. The fixed order keeps two writes from waiting for each other.
 
-    return {
-      success: true,
-      data: result.records[0]?.get('lastSyncAt'),
-      duration: Date.now() - startTime,
-    };
-  } catch (error) {
-    return {
-      success: false,
-      error: error.message,
-      duration: Date.now() - startTime,
-    };
-  } finally {
-    await session.close();
-  }
-}
-```
+## Status
 
-### Timeout Protection for External Sync
-```typescript
-// 30-second timeout for external system synchronization
-const syncedAttributes = await Promise.race([
-  moduleInstance.getSyncedIssueAttributes(issueId, attributes, lastSyncAt),
-  new Promise<never>((_, reject) =>
-    setTimeout(() => reject(new Error('Sync operation timeout')), this.operationTimeout)
-  ),
-]);
-```
+`issueSetStatus` moves an issue between any two statuses. There is no fixed path.
 
-### JSON Parsing
-```typescript
-private parseAttributes(attributesJson: string | null): IssueAttributes {
-  if (!attributesJson) return {};
+- `closeReason` is required with `closed` and refused with any other status.
+- `wont_do` needs a note. `fixed` and `on_hold` may have one.
+- `duplicate` is refused here. Use [`issueCloseAsDuplicates`](#duplicates).
+- Each call replaces the reason and the note, and removes the `DUPLICATE_OF` edge.
+- Changing only the note of a closed issue keeps `closedBy` and `closedAt`.
 
-  if (typeof attributesJson !== 'string') {
-    this.logger.warn('Attributes is not a string, returning empty object');
-    return {};
-  }
+## Links
 
-  try {
-    const parsed = JSON.parse(attributesJson);
+An issue can link ten kinds of things: `exposure`, `risk`, `component`, `data_flow`, `boundary`, `data`, `control`, `countermeasure`, `analysis` and `model`. The client sends ids only. The server looks each one up in a closed list of labels, and `ISSUE_TARGET_NOT_FOUND` refuses the whole write when one names nothing linkable.
 
-    // Ensure parsed result is a valid object
-    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-      this.logger.warn('Parsed attributes is not a valid object');
-      return {};
-    }
+Each link stores:
 
-    return parsed;
-  } catch (error) {
-    this.logger.error('Failed to parse attributes JSON', {
-      error: error.message,
-      attributesJson: attributesJson?.substring(0, 200),
-    });
-    return {};
-  }
-}
-```
+| Property | Meaning |
+|----------|---------|
+| `kind`, `targetId` | What it links to |
+| `name` | The target's name at the time of the link, on one line, at most 200 characters. A risk's name is its reference id and its event |
+| `parentKind`, `parentId`, `parentName` | The element of an exposure, the control of a countermeasure, or the owner of an analysis |
+| `linkedBy`, `linkedAt` | Who linked it and when |
 
-### Sync Statistics
-```typescript
-interface IssueOperationStatistics {
-  totalSyncRequests: number;
-  successfulSyncs: number;
-  failedSyncs: number;
-  averageSyncTime: number;
-  syncsByModule: Map<string, {
-    requests: number;
-    successes: number;
-    failures: number;
-    averageTime: number;
-  }>;
-}
+**The models of a link** are read from the graph when the link is written:
 
-// Track statistics per module and overall
-private recordSyncOperation(moduleName: string, success: boolean, duration: number): void {
-  this.statistics.totalSyncRequests++;
+| Target | Models |
+|--------|--------|
+| Model | Itself |
+| Risk | The model that holds it |
+| Component, boundary, data flow, data item, exposure | Every model it is in, by the same routes as [the risk register's anchors](./RISK_REGISTER.md#anchors-inside-the-model) |
+| Analysis | The models of its owner |
+| Control, countermeasure, or an analysis of one | None |
 
-  // Update module-specific statistics
-  const moduleStats = this.statistics.syncsByModule.get(moduleName) || {
-    requests: 0, successes: 0, failures: 0, averageTime: 0,
-  };
+An exposure that no longer hangs off anything counts as gone and cannot be linked.
 
-  moduleStats.requests++;
-  if (success) moduleStats.successes++; else moduleStats.failures++;
+### Link state
 
-  const moduleTime = moduleStats.averageTime * (moduleStats.requests - 1) + duration;
-  moduleStats.averageTime = moduleTime / moduleStats.requests;
+A read works out the state of each link from the graph as it is now. The state is never stored and never changes the issue.
 
-  this.statistics.syncsByModule.set(moduleName, moduleStats);
-}
-```
+| State | When |
+|-------|------|
+| `present` | The target exists. An affirmed exposure is also present, with who affirmed it and when |
+| `superseded` | The exposure was replaced by a user's copy |
+| `dispositioned` | The exposure has another disposition. `needsReview` is set when that disposition is outdated |
+| `open`, `closed` | A risk's own status, with its treatment |
+| `gone` | The target no longer exists, or the exposure's element is gone |
 
-### GraphQL Resolver
-```typescript
-getResolvers() {
-  return {
-    Issue: {
-      syncedAttributes: async (
-        { id, attributes, issueClass, lastSyncAt }: IssueResolverInput,
-        context?: any
-      ): Promise<SyncedAttributesResponse> => {
-        // Extract authorization context
-        const authContext = this.authorizationService.extractAuthContext(context);
+A present target shows its current name, a gone one the remembered name.
 
-        // Input validation
-        const validation = this.validateResolverInput({ id, attributes, issueClass, lastSyncAt });
-        if (!validation.isValid) {
-          return {
-            attributes: this.parseAttributes(attributes),
-            _metadata: {
-              lastSyncAt: lastSyncAt || '',
-              syncedAt: new Date().toISOString(),
-              synced: false,
-              message: `Validation failed: ${validation.errors.join(', ')}`,
-            },
-          };
-        }
+**Settled links.** `isExposureLinkSettled` in the contract says whether an exposure link still needs attention. It is settled when the exposure is gone, or has a disposition of not applicable, false positive, compensating control or risk accepted that is not outdated. A waived exposure is not settled. Clients use this to warn, never to close an issue.
 
-        // Mutex handling for concurrent requests
-        if (this.syncMutex.has(id)) {
-          return await this.syncMutex.get(id)!;
-        }
+## The log
 
-        // Safe module name extraction
-        const moduleName = issueClass[0]?.module[0]?.name;
-        if (!moduleName) {
-          this.logger.warn('No module name found, returning local attributes');
-          return fallbackResponse;
-        }
+| Kind | Holds |
+|------|-------|
+| `note` | A person's text. `editedAt` is set once it is changed |
+| `created` | Who raised the issue and when |
+| `status` | The old and new status, the close reason, the note, and the survivor's name for a duplicate |
+| `changed` | Severity, owner or due date, with the old and new value |
+| `edited` | Which of name, description, external link or attributes changed, without the values |
+| `linked`, `unlinked` | The names of the things linked or unlinked |
+| `duplicates` | The names of the issues closed as duplicates of this one |
 
-        // Perform sync with error handling
-        const syncPromise = this.performSyncWithFallback(
-          id, attributes, moduleName, lastSyncAt, authContext
-        );
+Only a note can be edited or deleted, and only by its author. The other entries are written by the service in the same transaction as the change they describe. Deleting a note or an issue leaves one line in the server log, without its text.
 
-        this.syncMutex.set(id, syncPromise);
-        try {
-          return await syncPromise;
-        } finally {
-          this.syncMutex.delete(id);
-        }
-      },
-    },
-  };
-}
-```
+## Duplicates
 
-## Monitoring and Observability
+`issueCloseAsDuplicates` closes up to 50 issues as duplicates of one **survivor**, in one transaction.
 
-### Sync Statistics Example
-```typescript
-{
-  totalSyncRequests: 1247,
-  successfulSyncs: 1189,
-  failedSyncs: 58,
-  averageSyncTime: 2340, // milliseconds
-  syncsByModule: {
-    "jira-module": {
-      requests: 856,
-      successes: 834,
-      failures: 22,
-      averageTime: 2100
-    },
-    "github-module": {
-      requests: 391,
-      successes: 355,
-      failures: 36,
-      averageTime: 2800
-    }
-  }
-}
-```
+- The survivor gains a link for every target it did not link yet, with the original `linkedBy` and `linkedAt`. Links it already has gain the models that the duplicates' links have.
+- The survivor's `rev` does not change.
+- The duplicates keep their links, their log and their fields. Each gets the reason `duplicate` and a `DUPLICATE_OF` edge to the survivor.
+- An issue that is already a duplicate of another moves to the new survivor.
+- The survivor must exist, must not be in the list, and must not itself be closed as a duplicate (`ISSUE_DUPLICATE_INVALID`).
+- When the survivor would have more than 256 links, the write is refused (`ISSUE_INPUT_INVALID`).
 
-### Health Monitoring
-```typescript
-getHealthStatus() {
-  return {
-    healthy: successRate >= 85, // 85%+ success rate threshold
-    syncStatistics: {
-      successRate: 95.3,
-      averageSyncTime: 2340,
-      totalSyncRequests: 1247,
-      activeModules: 2,
-    },
-    monitoring: {
-      healthy: true,
-      averageResponseTime: 145,
-      totalOperations: 3521,
-    },
-  };
-}
-```
+When the survivor is deleted later, its duplicates stay closed and keep its name. `duplicateOf.id` is then `null`.
 
-### Structured Logging
-```typescript
-// Successful sync
-this.logger.log('Issue synchronization completed successfully', {
-  issueId,
-  moduleName,
-  duration: 2340,
-  attributeCount: 15,
-  syncedAt: '2024-01-15T10:30:45.123Z',
-  userId: 'user-123',
-});
+## Reading the list
 
-// Failed sync with fallback
-this.logger.error('Issue synchronization failed', {
-  issueId,
-  moduleName,
-  error: 'Connection timeout to external system',
-  stack: error.stack,
-  duration: 30000,
-  fallbackUsed: true,
-  userId: 'user-123',
-});
-```
+- **Order:** unfinished issues first, then the last changed, then by id.
+- **Caps:** at most 2000 issues and 50,000 links. The list ends before the first issue whose links do not fit, so an issue never shows only a part of its links. `truncated` says that there are more.
+- **The log is not in the list.** `issueDetail` reads it, newest first, at most 1000 entries, with `entriesTruncated`.
 
-## Error Handling and Resilience
+## What a delete removes
 
-### Fallback Behavior
-```typescript
-// Always returns a valid response, even on complete failure
-return {
-  attributes: this.parseAttributes(attributes), // Local fallback
-  _metadata: {
-    lastSyncAt: lastSyncAt || '',
-    syncedAt: new Date().toISOString(),
-    synced: false,
-    message: 'Sync failed: External system unavailable',
-  },
-};
-```
+### Deleting a model
 
-### Validation Layers
-- **GraphQL Input Validation**: Validates resolver parameters
-- **Sync Request Validation**: Validates sync operation parameters
-- **JSON Parsing Validation**: Validates attribute structure
-- **Database Operation Validation**: Handles database errors gracefully
+`deleteModel` also deletes the issues that belong only to that model. It runs `deleteIssuesOnlyInModel` in the delete's own transaction, after the model's lock and before the risks, the module hooks and the structural delete.
 
-### Error Context
-```typescript
-this.logger.error('Issue synchronization failed', {
-  issueId: 'ISSUE-123',
-  moduleName: 'jira-module',
-  error: 'HTTP 503: Service Unavailable',
-  stack: error.stack,
-  duration: 15000,
-  retryAttempt: 1,
-  externalSystemStatus: 'DOWN',
-  userId: 'user-456',
-  timestamp: '2024-01-15T10:30:45.123Z',
-});
-```
+| The issue's links | What happens |
+|-------------------|--------------|
+| All in this model | Deleted, with its links and its log |
+| In this model, and to something without a model, such as a control | Deleted |
+| In this model and in another one | Stays. Its links to this model's things read `gone` |
+| None in this model | Stays |
 
-## Type Safety
+The counts are part of the returned `DeletionStats`. `issueModelDeleteCount` gives the same number before the delete, so a client can show it in the confirmation.
 
-### Interface Definitions
-```typescript
-interface IssueResolverInput {
-  id: string;
-  attributes: string | null;
-  issueClass: Array<{ module: Array<{ name: string; }>; }>;
-  lastSyncAt: string | null;
-}
+**Known limits.** An analysis that is bound to a second model while the delete runs may be missed. An issue that stays because its analysis moved to another model shows no model afterwards, and a delete of that second model does not remove it.
 
-interface SyncResult {
-  success: boolean;
-  attributes: IssueAttributes;
-  metadata: SyncMetadata;
-  duration: number;
-  error?: string;
-}
+### Deleting an element, exposure, risk or control
 
-interface DatabaseOperationResult<T = any> {
-  success: boolean;
-  data?: T;
-  error?: string;
-  duration: number;
-}
-```
+The issue stays. Its link reads `gone` and keeps the remembered name.
 
-## External System Integration
+### Deleting a retired class
 
-### Real-time Synchronization
-- **No Caching**: Always fetches fresh data from external systems
-- **Module Business Logic**: Leverages complex sync logic in modules
-- **Timeout Protection**: 30-second limit prevents hanging operations
-- **Fallback Strategy**: Returns local attributes when external systems fail
+`deleteOrphanedClass` with the cascade deletes the issues of the class with their links and logs, and counts those nodes against its limit. It runs in one transaction behind a lock on the class. When an issue of the class arrives in the meantime, the delete is refused and can be tried again. See [Schema → Mutations](./SCHEMA.md#mutations).
 
-### Supported External Systems
-- **Jira**: Issue tracking and project management
-- **GitHub Issues**: Development issue tracking
-- **Azure DevOps**: Work item tracking
-- **ServiceNow**: IT service management
-- **Custom Systems**: Via module business logic
+### Orphan sweep
 
-### Sync Metadata Tracking
-```typescript
-{
-  lastSyncAt: "2024-01-15T10:25:30.000Z",    // Previous sync timestamp
-  syncedAt: "2024-01-15T10:30:45.123Z",      // Current sync timestamp
-  synced: true,                               // Sync success status
-  message: null                               // Error message if failed
-}
-```
+The admin `sweepOrphans` counts (dry run) or deletes:
 
-## Issue `@cypher` Query-Shape Notes
+- an `IssueLink` or `IssueEntry` that no issue holds;
+- every `Issue` without a `rev`, whatever its age.
 
-`syncedAttributes` is the only field on `Issue` backed by this service. The
-`elementsWithExtendedInfo` field and the `addElementsToIssue` mutation are
-resolved directly by `@cypher` statements in the schema. Both carry
-query-shape hazards on Memgraph that the statements were tuned to avoid.
+See [Lifecycle Hooks → onOrphanSweep](../../modules/DT_MODULE_INTERFACE.md#onorphansweeptx-opts).
 
-### `Issue.elementsWithExtendedInfo`
+## Errors
 
-This field resolves each linked element's owning `Model` via **directed,
-depth-bounded `*0..50` containment routes** (`BELONGS_TO` / `CONTAINS` /
-`FLOWS` walks), mirroring the directed shape used elsewhere for assigned-model
-resolution.
+A refusal is a GraphQL error whose `extensions.code` is one of these. Clients match the code, never the message.
 
-It previously used an **undirected `*1..10` multi-relationship variable-length
-expansion** to reach `(:Model)`. On a hub element — a busy `DataFlow` with many
-incident relationships — that walk fans out combinatorially and aborts at the
-Memgraph transaction timeout. The directed, bounded containment routes stay
-tree-bounded and complete predictably.
+| Code | When |
+|------|------|
+| `ISSUE_INPUT_INVALID` | A wrong type or value, a cap, a missing close reason or note, or too many links |
+| `ISSUE_CLASS_NOT_FOUND` | The class of a new issue does not exist |
+| `ISSUE_TARGET_NOT_FOUND` | A link target does not exist, or cannot be linked |
+| `ISSUE_DUPLICATE_INVALID` | The survivor cannot be the survivor |
 
-### `addElementsToIssue`
+Authentication and authorization failures carry their usual codes (`UNAUTHENTICATED`, `FORBIDDEN`).
 
-The mutation links each `elementId` to the issue with **per-label indexed `id`
-lookups** — one `OPTIONAL MATCH (:Label {id: elementId})` branch per allowed
-element label, then `coalesce` to the single non-null match. Each branch hits
-its label's `id` index.
+## Caps
 
-A single label-less `MATCH (n {id: elementId})` **cannot use an index** —
-indexes are per-label — so it degrades to an all-nodes scan per `UNWIND` row,
-which stalls on a graph with the full MITRE ATT&CK/D3FEND corpus ingested.
+| Cap | Value |
+|-----|-------|
+| `name`, `owner`, a link's name | 200 characters each |
+| `description`, `externalUrl` | 2000 characters each |
+| `statusNote` | 1000 characters |
+| `attributes` | 8000 characters |
+| A note | 4000 characters |
+| Notes per issue | 500 |
+| Links per issue, ids per request | 256 |
+| Duplicates per call | 50 |
+| Log entries per read | 1000 |
+| Issues per list | 2000 |
+| Links per list | 50,000 |
 
-### Backing indexes
+## Clients
 
-The per-label `id` lookups for findings are backed by `Exposure.id` and
-`Countermeasure.id` indexes, created idempotently at application bootstrap by
-[`EnsureIndexesService`](../../../../apps/dt-ws/src/bootstrap/ensure-indexes.service.ts).
-These were the only allowed element labels that previously lacked an `id`
-index, so their `OPTIONAL MATCH` branch fell back to a label scan per row.
+- **dt-core:** `DtIssues` wraps these fields and turns every failure into an `IssueRequestError` with a code. See [GraphQL Operations → DtIssues](../../dt-core/GRAPHQL_OPERATIONS.md#dtissues).
+- **dt-ui:** the Issues page, the issue dialog and the Add issue buttons, through `issuesStore` and `issueEditorStore`. See [Frontend Architecture → Issues page](../../frontend/FRONTEND_ARCHITECTURE.md#12-issues-page).

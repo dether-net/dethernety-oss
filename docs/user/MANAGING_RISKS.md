@@ -26,7 +26,7 @@ The **Add risk** dialog says it in one line when you add a risk on a model, and 
 | What it is | Something that may happen, stated and judged by people | Work to track | A weakness a module derived from an element's class and attributes |
 | Who creates it | You | You | A module, automatically |
 | Where you see it | The **Risks** page | The **Issues** page | An element's **Exposures** tab |
-| Its decision | A **treatment** | An open or closed status | A **disposition** |
+| Its decision | A **treatment** | A status, and a reason when it is closed | A **disposition** |
 
 Two things that sound alike are not risks in the register:
 
@@ -44,13 +44,13 @@ Every place below has an **Add risk** button with a scale icon. It opens the **A
 
 | Start from | Where the button is | The dialog says | Evidence linked |
 |---|---|---|---|
-| An exposure | Open an element's settings window, go to the **Exposures** tab and click the exposure's name. The button is in the exposure's action row, before the issue button | *On {exposure} · {element}* | The exposure |
-| An element | The element's settings window (double-click the node or the flow on the canvas): in the column of buttons on the right, under the round alert-plus issue button | *On {element}* | The element |
-| A data item | The data item's **Data** dialog, at the bottom right after the issue button, for a data item that already exists. See [Edit, Classify and Delete a Data Item](data-items/EDITING_DATA_ITEMS.md) | *On {data item}* | The data item |
+| An exposure | Open an element's settings window, go to the **Exposures** tab and click the exposure's name. The button is in the exposure's action row, after **Add issue** | *On {exposure} · {element}* | The exposure |
+| An element | The element's settings window (double-click the node or the flow on the canvas): in the column of buttons on the right, under **Add issue** | *On {element}* | The element |
+| A data item | The data item's **Data** dialog, at the bottom right after **Add issue**, for a data item that already exists. See [Edit, Classify and Delete a Data Item](data-items/EDITING_DATA_ITEMS.md) | *On {data item}* | The data item |
 | The model | The **Model** dialog's footer, in the **Add Risk** card (right-click a model card in the Browser, or click **Model settings**) | *On the model {name}* | None |
 | The Risks page | **New risk** | *On the model {name}*, or a **Model** field to pick one | None |
 
-In the element settings window, the data item dialog and the model dialog, the button is a round teal scales icon, raised like the orange issue button next to it; in the settings window and the data item dialog a thin line sets the two apart from the Save button. In the exposure's action row the button is labelled **Add risk**. On an element, an exposure or a data item, the button counts the open risks already on that element and gives the count in its tooltip, such as *2 open risks already on this element*; the button itself shows no number. On an exposure the count is its element's: *…already on this exposure's element*.
+In the element settings window, the data item dialog and the model dialog, the button is a round teal scales icon, raised like the **Add issue** button next to it; in the settings window and the data item dialog a thin line sets the two apart from the Save button. In the exposure's action row the button is labelled **Add risk**. On an element, an exposure or a data item, the button counts the open risks already on that element and gives the count in its tooltip, such as *2 open risks already on this element*; the button itself shows no number. On an exposure the count is its element's: *…already on this exposure's element*.
 
 ### Write the statement
 
@@ -166,7 +166,7 @@ The other columns take the width of what they show, model and owner at most abou
 
 The table is ordered by reference id within each group. Click the **Ref**, **Model**, **Treatment**, **Owner** or **Due** heading to sort by that column; click it again to reverse the order. Each group's heading row shows its name and how many risks it holds, and its arrow folds the group away. Choosing another **Group by** opens every group again.
 
-Click a row, or its reference id, to expand it. The expanded row shows the statement, the model's full name and every field that is set, with who created and last changed the risk (*By {who} on {day} · last changed by {who} on {day}*), beside the risk's **Evidence**. Under them are **Edit**, **Close risk** (or **Reopen**) and **Delete**, and **Open model** when no evidence opens an element in the model, or when the evidence could not be loaded.
+Click a row, or its reference id, to expand it. The expanded row shows the statement, the model's full name and every field that is set, with who created and last changed the risk (*By {who} on {day} · last changed by {who} on {day}*), beside the risk's **Evidence** and its **Issues**: the issues linked to the risk, with their status and severity, or *No issues linked to this risk.* **Add issue** there raises an issue on the risk or adds the risk to an existing one; see [Issue Management Guide](ISSUE_MANAGEMENT_GUIDE.md). Under them are **Edit**, **Close risk** (or **Reopen**) and **Delete**, and **Open model** when no evidence opens an element in the model, or when the evidence could not be loaded.
 
 ## Evidence and what happens when the model changes
 

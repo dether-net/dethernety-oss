@@ -6,6 +6,7 @@ import { AuthorizationContext } from '../interfaces/authorization.interface';
 import { ResolverMap, ResolverService } from '../interfaces/resolver.interface';
 import { safeErrorMessage } from '../../common/utils/safe-error-message';
 import { writeLockClause } from '@dethernety/dt-module';
+import { deleteIssuesOnlyInModel } from './shared/issues/delete';
 import { DELETE_MODEL_RISKS } from './shared/risk-register/cypher';
 
 /** Node + relationship counts removed by a delete, matching `DeletionStats`. */
@@ -147,8 +148,9 @@ export class ModelResolverService implements ResolverService {
   }
 
   /**
-   * Delete a model, its risk register, its structural subgraph, and (via
-   * module hooks) its model-scoped module nodes — atomically. Returns the summed
+   * Delete a model, the issues that belong to no other model, its risk register,
+   * its structural subgraph, and (via module hooks) its model-scoped module
+   * nodes — atomically. Returns the summed
    * `DeletionStats`. A non-existent model is a no-op `{0, 0}` (idempotent on
    * retry). Any failure — in a hook or the structural delete — rolls the whole
    * transaction back and propagates as a GraphQL error.
@@ -163,19 +165,24 @@ export class ModelResolverService implements ResolverService {
     if (!authResult.allowed) {
       throw new ForbiddenException(authResult.reason || 'Not authorized to delete model');
     }
+    const actor = (authContext.user as { sub?: unknown } | undefined)?.sub;
 
     const session = this.neo4jDriver.session({
       database: this.configService.get('database.name'),
     });
 
     try {
-      const stats = await session.executeWrite(async (tx: any) => {
+      const { issuesDeleted, ...stats } = await session.executeWrite(async (tx: any) => {
         // 0. Lock the model before anything is read (see LOCK_MODEL_FOR_DELETE).
         await tx.run(LOCK_MODEL_FOR_DELETE, { modelId });
 
         // 1. Enumerate the model's owned analyses (passed to every hook).
         const enumRes = await tx.run(ENUMERATE_MODEL_ANALYSES, { modelId });
         const analysisIds: string[] = enumRes.records[0]?.get('analysisIds') ?? [];
+
+        // 1a. The issues that belong to this model alone, with their links and logs. Before anything they are
+        //     linked to is deleted: what a link points at says whether its issue also belongs to another model.
+        const issues = await deleteIssuesOnlyInModel(tx, modelId);
 
         // 1b. The model's risk register: its risks and their evidence edges. Before the hooks and the
         //     structural delete, so each evidence edge is counted once, here.
@@ -208,19 +215,23 @@ export class ModelResolverService implements ResolverService {
         const structRels = toNumber(structRow?.get('relationshipsDeleted'));
 
         return {
-          nodesDeleted: riskNodes + structNodes + hookNodes,
-          relationshipsDeleted: riskRels + structRels + hookRels,
+          issuesDeleted: issues.issuesDeleted,
+          nodesDeleted: issues.nodesDeleted + riskNodes + structNodes + hookNodes,
+          relationshipsDeleted: issues.relationshipsDeleted + riskRels + structRels + hookRels,
         };
       });
 
       this.logger.log('Model deleted', {
+        actor,
         modelId,
+        issuesDeleted,
         nodesDeleted: stats.nodesDeleted,
         relationshipsDeleted: stats.relationshipsDeleted,
       });
       return stats;
     } catch (error) {
       this.logger.error('Failed to delete model', {
+        actor,
         modelId,
         error: safeErrorMessage(error),
       });

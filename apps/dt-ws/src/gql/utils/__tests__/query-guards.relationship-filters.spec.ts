@@ -123,12 +123,15 @@ describe('single on a relationship to an interface or union', () => {
   });
 });
 
+/** How many types implement Element. */
+const MEMBERS = 27;
+
 describe('the relationship-filter budget', () => {
   const { maxBudget } = RELATIONSHIP_FILTER_LIMITS;
 
-  it('costs a filter on Element its 28 member types, and one on a concrete type 1', () => {
-    const onElement = Math.floor(maxBudget / 28);
-    const rest = maxBudget - onElement * 28;
+  it('costs a filter on Element its 27 member types, and one on a concrete type 1', () => {
+    const onElement = Math.floor(maxBudget / MEMBERS);
+    const rest = maxBudget - onElement * MEMBERS;
     const mixed = (concrete: number) => ({
       OR: [...orOf(onElement, ELEMENT_SOME).OR, ...orOf(concrete, CLASS_SOME).OR],
     });
@@ -140,8 +143,8 @@ describe('the relationship-filter budget', () => {
 
   it('costs `all` twice', () => {
     const elementAll = { element: { all: { id: { eq: 'x' } } } };
-    expect(() => check(BY_VARIABLE, { c: orOf(Math.floor(maxBudget / 56), elementAll) })).not.toThrow();
-    expect(() => check(BY_VARIABLE, { c: orOf(Math.floor(maxBudget / 56) + 1, elementAll) })).toThrow(BUDGET_REFUSED);
+    expect(() => check(BY_VARIABLE, { c: orOf(Math.floor(maxBudget / (2 * MEMBERS)), elementAll) })).not.toThrow();
+    expect(() => check(BY_VARIABLE, { c: orOf(Math.floor(maxBudget / (2 * MEMBERS)) + 1, elementAll) })).toThrow(BUDGET_REFUSED);
   });
 
   it('refuses the 1000-filter OR on Element', () => {
@@ -150,7 +153,7 @@ describe('the relationship-filter budget', () => {
 
   it('prices an aggregate filter at the member count of what it aggregates', () => {
     const aggregate = { elementAggregate: { count: { eq: 1 } } };
-    const n = Math.floor(maxBudget / 28);
+    const n = Math.floor(maxBudget / MEMBERS);
     expect(() => check(BY_VARIABLE, { c: orOf(n, aggregate) })).not.toThrow();
     expect(() => check(BY_VARIABLE, { c: orOf(n + 1, aggregate) })).toThrow(BUDGET_REFUSED);
     const connectionAggregate = { elementConnection: { aggregate: { count: { nodes: { eq: 1 } } } } };
@@ -177,7 +180,7 @@ describe('the relationship-filter budget', () => {
   });
 
   it('counts a fragment once for every place it is spread', () => {
-    const n = Math.floor(maxBudget / 28);
+    const n = Math.floor(maxBudget / MEMBERS);
     const filter = Array.from({ length: n }, () => '{ element: { some: { id: { eq: "x" } } } }').join(', ');
     const fragment = `fragment F on Model { analyses(where: { OR: [${filter}] }) { id } }`;
     expect(() => check(`{ models { ...F } } ${fragment}`)).not.toThrow();
@@ -218,7 +221,7 @@ describe('the input-size limits', () => {
   });
 
   it('counts an operand on Element once per member type', () => {
-    const n = Math.floor(RELATIONSHIP_FILTER_LIMITS.maxRelationshipOperands / 28);
+    const n = Math.floor(RELATIONSHIP_FILTER_LIMITS.maxRelationshipOperands / MEMBERS);
     const connect = (count: number) => Array.from({ length: count }, () => ({}));
     expect(() => check(ASSIGN, { controlId: 'c', input: { elements: { connect: connect(n) } } })).not.toThrow();
     expect(() => check(ASSIGN, { controlId: 'c', input: { elements: { connect: connect(n + 1) } } })).toThrow(
@@ -227,14 +230,14 @@ describe('the input-size limits', () => {
   });
 
   it('counts the objects under a filter on Element once per member type', () => {
-    // 28 per object: an OR of 40 under one `some` on Element renders 40 conditions in each of 28 subqueries.
+    // 27 per object: an OR of 40 under one `some` on Element renders 40 conditions in each of 27 subqueries.
     const or = Array.from({ length: 40 }, () => ({ name: { eq: 'x' } }));
     expect(() => check(BY_VARIABLE, { c: { element: { some: { OR: or } } } })).toThrow(/where arguments hold more than/);
     expect(() => check(BY_VARIABLE, { c: { element: { some: { OR: or.slice(0, 10) } } } })).not.toThrow();
   });
 
   it('counts the objects under `all` on Element twice per member type', () => {
-    // Under `some`, each `{ name: { eq } }` is 2 objects × 28; under `all`, × 56.
+    // Under `some`, each `{ name: { eq } }` is 2 objects × 27; under `all`, × 54.
     const or = Array.from({ length: 12 }, () => ({ name: { eq: 'x' } }));
     expect(() => check(BY_VARIABLE, { c: { element: { some: { OR: or } } } })).not.toThrow();
     expect(() => check(BY_VARIABLE, { c: { element: { all: { OR: or } } } })).toThrow(/where arguments hold more than/);
@@ -290,7 +293,7 @@ describe('the input-size limits', () => {
     });
 
     it('counts a value under a filter on Element once per member type', () => {
-      const text = 'x'.repeat(Math.floor(maxScalarSize / 28) + 1);
+      const text = 'x'.repeat(Math.floor(maxScalarSize / MEMBERS) + 1);
       expect(() => check(BY_VARIABLE, { c: { element: { some: { name: { eq: text } } } } })).toThrow(SCALAR_REFUSED);
       expect(() => check(BY_VARIABLE, { c: { name: { eq: text } } })).not.toThrow();
     });

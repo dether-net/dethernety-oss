@@ -38,7 +38,6 @@
   const emit = defineEmits<{
     'close': [];
     'updateForm': [];
-    'redirect:issue': [];
     /** Record the protection of a held finding's holding: the host closes this dialog and opens the holding. */
     'record-holding': [target: HoldingTarget];
     /** Open the element's answers on a question: the host closes this dialog first. */
@@ -107,7 +106,6 @@
             :record-holdings="recordHoldings"
             @open-answers="emit('open-answers', $event)"
             @update-form="emit('updateForm')"
-            @redirect:issue="emit('redirect:issue')"
             @record-holding="emit('record-holding', $event)"
           />
         </v-card>

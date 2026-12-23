@@ -6,7 +6,7 @@ The **risk register** records **risks** on a model: things that may happen, stat
 
 A risk is not an issue and not a finding:
 - An **exposure** is a finding a module derives from an element's class and attributes. Its disposition (including **Affirmed**, shown as *Confirmed risk*) is the exposure's own state. See [Disposition fields](./SCHEMA.md#disposition-fields-on-exposure-and-countermeasure).
-- An **issue** is tracked work. See [Issue Resolver](./ISSUE_RESOLVER.md).
+- An **issue** is tracked work. See [Issue Service](./ISSUE_RESOLVER.md).
 - A **risk** is a statement in three parts (cause, event, impact) with a likelihood and an impact that a person assessed, a treatment decision, an owner and dates. Nothing in the register computes a risk score.
 
 **Source:**

@@ -13,7 +13,7 @@ export const resetEditor = () => {
 
 export const DataItemEditorStub = defineComponent({
   name: 'DataItemEditor',
-  emits: ['closed', 'deleting', 'deleted', 'redirect:issue', 'update:snackBar'],
+  emits: ['closed', 'deleting', 'deleted','update:snackBar'],
   setup (_props, { emit, expose }) {
     const root = ref<HTMLElement | null>(null)
     const close = () => {

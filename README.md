@@ -198,7 +198,7 @@ authentication (OIDC), database, policy engine, and module installation. See the
 - **Executable module system** -- Component classes, analysis logic, controls, issue types, and analysis types are all provided by JavaScript modules loaded at runtime
 - **MITRE ATT&CK / D3FEND** -- Exposure-to-technique mapping and defensive countermeasure recommendations
 - **File-based persistence** -- Export models as JSON files you can version-control alongside your code, edit offline, and re-import
-- **Issue tracking** -- Create issues from findings with automatic element association, filtering, and merge
+- **Issue tracking** -- Raise issues from findings, elements and risks, linked to what they are about, with a status, an owner, a log, and closing as duplicates
 - **Dethereal — plugin for Claude Code, Codex and OpenCode** -- 15 commands, 8 specialized AI agents, 34 MCP tools, and an 11-step guided workflow for AI-assisted threat modeling. Includes a per-Control library mirrored to local files (`controls/<id>.json`) with shared-ownership safety prompts on push, an append-only control-decision audit log, and a WAL-protected ID-rebinding mechanism for crash-safe greenfield Controls. See [Dethereal Plugin docs](docs/user/dethereal/README.md).
 
 ## Architecture
@@ -236,7 +236,7 @@ Built with Vue 3, NestJS, Neo4j/Memgraph, GraphQL, OPA/Rego, and TypeScript MCP.
 | [Security Analysis](docs/user/SECURITY_ANALYSIS_WORKFLOW.md) | Running analysis and interpreting results |
 | [Security Controls](docs/user/WORKING_WITH_SECURITY_CONTROLS.md) | Creating, configuring, and assigning controls |
 | [Modules](docs/user/UNDERSTANDING_MODULES.md) | How the module system works |
-| [Issue Management](docs/user/ISSUE_MANAGEMENT_GUIDE.md) | Issue creation, element association, filtering, and merging |
+| [Issue Management](docs/user/ISSUE_MANAGEMENT_GUIDE.md) | Raising, finding, tracking and closing issues |
 | [Dethereal Plugin](docs/user/dethereal/README.md) | AI-assisted threat modeling with the plugin for Claude Code, Codex and OpenCode |
 
 ### Architecture

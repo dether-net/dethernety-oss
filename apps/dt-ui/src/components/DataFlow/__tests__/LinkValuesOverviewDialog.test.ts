@@ -1033,15 +1033,13 @@ describe('Edit on the item: the item\'s Data dialog, over the view', () => {
     expect(document.activeElement).toBe(wrapper!.find('.mlv-find').element)
   })
 
-  it('passes on the Data dialog\'s issue redirect and messages', async () => {
+  it('passes on the Data dialog\'s messages', async () => {
     await mountDialog()
     await openPane('S1', 'd1')
     await editOnItem()
     const editorView = wrapper!.findComponent({ name: 'DataItemEditor' })
-    editorView.vm.$emit('redirect:issue')
     editorView.vm.$emit('update:snackBar', { show: true, message: 'Saved', color: 'success' })
     await flushPromises()
-    expect(dialog().emitted('redirect:issue')).toHaveLength(1)
     expect(dialog().emitted('update:snackBar')).toEqual([[{ show: true, message: 'Saved', color: 'success' }]])
   })
 })

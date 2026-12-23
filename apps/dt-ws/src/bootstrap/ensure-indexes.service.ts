@@ -119,10 +119,8 @@ export class EnsureIndexesService implements OnApplicationBootstrap {
     // for Countermeasure under HAS_COUNTERMEASURE.
     { label: 'Exposure', property: 'name' },
     { label: 'Countermeasure', property: 'name' },
-    // Back the per-label id match in the `addElementsToIssue` @cypher mutation —
-    // a finding (Exposure) or countermeasure linked to an issue is matched by id.
-    // These two were the only allowed element labels without an id index, so their
-    // OPTIONAL MATCH branch would fall back to a label scan per UNWIND row.
+    // Back per-label id matches of a finding, such as the target of an issue's
+    // link; without them each match falls back to a label scan.
     { label: 'Exposure', property: 'id' },
     { label: 'Countermeasure', property: 'id' },
     // MITRE reference keys: the instantiation writer and the technique picker look
@@ -135,6 +133,9 @@ export class EnsureIndexesService implements OnApplicationBootstrap {
     { label: 'MitreAtlasMitigation', property: 'atlas_id' },
     // The risk register: every register mutation starts from its risk's id.
     { label: 'AnalyzedRisk', property: 'riskId' },
+    // Issues: a link and a log entry are each found by their own id.
+    { label: 'IssueLink', property: 'id' },
+    { label: 'IssueEntry', property: 'id' },
   ];
 
   private finished?: Promise<void>;

@@ -8,7 +8,6 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 
 const getFoldersMock = vi.fn()
-const findIssueClassesMock = vi.fn()
 const findAnalysesMock = vi.fn()
 const findAnalysisClassesMock = vi.fn()
 const getModelsMock = vi.fn()
@@ -17,7 +16,6 @@ const getModulesMock = vi.fn()
 vi.mock('@dethernety/dt-core', () => ({
   DtFolder: class { getFolders = getFoldersMock },
   DtClass: class {},
-  DtIssue: class { findIssueClasses = findIssueClassesMock },
   DtAnalysis: class { findAnalyses = findAnalysesMock; findAnalysisClasses = findAnalysisClassesMock },
   DtMitreAttack: class {},
   DtMitreDefend: class {},
@@ -28,7 +26,6 @@ vi.mock('@dethernety/dt-core', () => ({
 vi.mock('@/plugins/apolloClient', () => ({ default: {} }))
 
 let useFolderStore: typeof import('../folderStore').useFolderStore
-let useIssueStore: typeof import('../issueStore').useIssueStore
 let useAnalysisStore: typeof import('../analysisStore').useAnalysisStore
 let useModelsStore: typeof import('../modelsStore').useModelsStore
 
@@ -36,7 +33,6 @@ beforeEach(async () => {
   vi.clearAllMocks()
   setActivePinia(createPinia())
   useFolderStore = (await import('../folderStore')).useFolderStore
-  useIssueStore = (await import('../issueStore')).useIssueStore
   useAnalysisStore = (await import('../analysisStore')).useAnalysisStore
   useModelsStore = (await import('../modelsStore')).useModelsStore
 })
@@ -75,21 +71,6 @@ describe('folderStore.fetchFolders', () => {
     await expect(store.fetchFolders({ quiet: true })).resolves.toBeUndefined()
     expect(store.error).toBe('')
     expect(store.folders.length).toBe(2)
-  })
-})
-
-describe('issueStore.fetchIssueClasses', () => {
-  it('returns [] and sets error (no throw) on failure', async () => {
-    findIssueClassesMock.mockRejectedValue(boom())
-    const store = useIssueStore()
-    await expect(store.fetchIssueClasses({})).resolves.toEqual([])
-    expect(store.error).toBeTruthy()
-  })
-  it('returns the classes and leaves error clear on success', async () => {
-    findIssueClassesMock.mockResolvedValue([{ id: 'c1' }])
-    const store = useIssueStore()
-    await expect(store.fetchIssueClasses({})).resolves.toEqual([{ id: 'c1' }])
-    expect(store.error).toBe('')
   })
 })
 

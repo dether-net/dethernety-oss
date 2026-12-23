@@ -10,10 +10,8 @@ import { VBtnStub, VDialogStub } from './linkValuesHarness'
  * save and close); without them, or outside the buffered mode, it closes.
  */
 
-vi.mock('vue-router', () => ({ useRouter: () => ({ currentRoute: { value: { path: '/', query: {} } } }) }))
-vi.mock('@/stores/issueStore', () => ({ useIssueStore: () => ({}) }))
 vi.mock('@/stores/flowStore', () => ({ useFlowStore: () => ({}) }))
-vi.mock('@/utils/dataFlowUtils', () => ({ getPageDisplayName: () => '' }))
+vi.mock('@/components/Issues/AddIssueButton.vue', () => ({ default: { render: () => null } }))
 vi.mock('@dethernety/dt-core', () => ({}))
 
 import AttributesDialog from '../AttributesDialog.vue'

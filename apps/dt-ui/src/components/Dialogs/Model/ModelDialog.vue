@@ -1,10 +1,10 @@
 <script setup lang="ts">
   import { onMounted, ref, watch } from 'vue'
+  import { useIssuesStore } from '@/stores/issuesStore'
   import { useModelsStore } from '@/stores/modelsStore'
   import { useRouter } from 'vue-router'
-  import { Class, Control, Model, ModelScopeLocal, RECOMMENDED_COMPLIANCE_DRIVERS, platformScopeToLocal } from '@dethernety/dt-core'
-  import { useIssueStore } from '@/stores/issueStore'
-  import { getPageDisplayName } from '@/utils/dataFlowUtils'
+  import { Control, Model, ModelScopeLocal, RECOMMENDED_COMPLIANCE_DRIVERS, platformScopeToLocal } from '@dethernety/dt-core'
+  import AddIssueButton from '@/components/Issues/AddIssueButton.vue'
   import AddRiskButton from '@/components/Risks/AddRiskButton.vue'
   import { RISK_COPY } from '@/utils/riskRegister/riskCopy'
 
@@ -28,9 +28,9 @@
   const tab = ref<string | unknown>('general')
   const router = useRouter()
   const modelsStore = useModelsStore()
-  const issueStore = useIssueStore()
+  const issuesStore = useIssuesStore()
   const model = ref<Model | null>(null)
-  const emits = defineEmits(['model:saved', 'model:open', 'model:moved', 'model:deleted', 'model:closed', 'redirect:issue'])
+  const emits = defineEmits(['model:saved', 'model:open', 'model:moved', 'model:deleted', 'model:closed'])
   const showFolderSelectDialog = ref(false)
   const deleteModelDialog = ref(false)
   const exportModelDialog = ref(false)
@@ -74,9 +74,6 @@
     ...(platformScopeToLocal(model.value ?? {}) ?? {}),
     compliance_drivers: complianceDrivers.value,
   })
-
-  const showIssueDialog = ref(false)
-  const issueClass = ref<Class | null>(null)
 
   const headers = [
     { title: 'Name', key: 'name' },
@@ -244,6 +241,8 @@
   const onDeleteModel = () => {
     modelsStore.deleteModel({ modelId: modelId.value }).then(ret => {
       if (ret) {
+        // Its issues went with it: a list already read still holds them.
+        if (issuesStore.listState !== 'idle') void issuesStore.refresh()
         emits('model:deleted', true)
       } else {
         emits('model:deleted', false)
@@ -273,29 +272,6 @@
     saveModel().then(success => {
       emits('model:saved', success)
     })
-  }
-
-  const onAddIssue = (data: {issueClass: Class, id: string, name: string, description: string}) => {
-    issueClass.value = data.issueClass
-    showIssueDialog.value = true
-  }
-
-  const onCopyToIssue = (data: {id: string, name: string, description: string}) => {
-    // Get current route information dynamically
-    const currentRoute = router.currentRoute.value
-    const returnTo = {
-      name: getPageDisplayName(currentRoute.path),
-      path: currentRoute.path,
-      query: { ...currentRoute.query },
-    }
-
-    issueStore.setIssueDataClipboard({
-      name: data.name || '',
-      description: data.description || '',
-      elementIds: [data.id || ''],
-      returnTo,
-    })
-    emits('redirect:issue')
   }
 
   watch(
@@ -463,14 +439,10 @@
                     <span class="ml-2 text-body-large">Add Issue</span>
                   </v-card-title>
                   <v-card-text class="d-flex flex-row align-center justify-center">
-                    <IssueSelector
-                      :id="modelId || ''"
-                      :name="modelName || ''"
-                      :description="newDescription || ''"
-                      size="x-large"
-                      variant="outlined"
-                      @copy:issue="onCopyToIssue"
-                      @add:issue="onAddIssue"
+                    <AddIssueButton
+                      v-if="modelId"
+                      look="icon"
+                      :subject="{ finding: null, element: { id: modelId, name: modelName }, modelId, place: 'model' }"
                     />
                   </v-card-text>
                 </v-card>
@@ -564,6 +536,7 @@
 
         <ConfirmDeleteModelDialog
           v-if="deleteModelDialog"
+          :model-id="modelId"
           :model-name="model?.name || ''"
           :show="deleteModelDialog"
           @delete:canceled="deleteModelDialog = false"
@@ -601,13 +574,6 @@
           @close="showContentSelectDialog = false"
           @select="onSelectControl"
         />
-        <IssueDialog
-          v-if="showIssueDialog"
-          :element-ids="[modelId || '']"
-          :issue-class="issueClass || undefined"
-          :show="showIssueDialog"
-          @cancel:issue="showIssueDialog = false"
-        />
 
         <v-snackbar v-model="snackBar.show" :color="snackBar.color" timeout="5000" top>
           {{ snackBar.message }}
@@ -623,15 +589,5 @@
 .model-tab {
   height: 400px;
   overflow-y: auto;
-}
-
-.issue-class-btn {
-  border-width: 1px;
-  border-style: solid;
-  border-color: rgba(var(--v-theme-secondary), 1);
-  background-color: rgba(var(--v-theme-primary), 1);
-  .text-color {
-    color: rgba(var(--v-theme-tertiary), 1);
-  }
 }
 </style>

@@ -234,123 +234,9 @@ interface TemplateOperationStatistics {
 
 ---
 
-## 3. IssueResolverService
+## 3. IssueServiceResolverService
 
-### GraphQL Schema
-
-```graphql
-type Issue {
-  # ... other Issue fields
-  syncedAttributes: SyncedAttributesResponse!
-}
-
-type SyncedAttributesResponse {
-  attributes: JSON!
-  _metadata: SyncMetadata!
-}
-
-type SyncMetadata {
-  lastSyncAt: String!
-  syncedAt: String!
-  synced: Boolean!
-  message: String
-}
-```
-
-### TypeScript API
-
-```typescript
-class IssueResolverService {
-  // Main Resolver (attached to Issue type)
-  getResolvers(): ResolverMap
-
-  // Statistics & Monitoring
-  getStatistics(): IssueOperationStatistics
-  resetStatistics(): void
-  getHealthStatus(): HealthStatus
-
-  // Internal Methods
-  private getUpdatedIssue(issueId: string, attributes: string | null, moduleName: string, lastSyncAt: string | null, context?: AuthorizationContext): Promise<SyncResult>
-  private setSyncedDate(issueId: string): Promise<DatabaseOperationResult<string>>
-  private parseAttributes(attributesJson: string | null): IssueAttributes
-  private validateSyncRequest(request: SyncRequest): SyncValidationResult
-  private validateResolverInput(input: IssueResolverInput): SyncValidationResult
-  private recordSyncOperation(moduleName: string, success: boolean, duration: number): void
-  private performSyncWithFallback(issueId: string, attributes: string | null, moduleName: string, lastSyncAt: string | null, authContext: AuthorizationContext): Promise<SyncedAttributesResponse>
-}
-```
-
-### Interfaces
-
-```typescript
-interface IssueResolverInput {
-  id: string;
-  attributes: string | null;
-  issueClass: Array<{
-    module: Array<{
-      name: string;
-    }>;
-  }>;
-  lastSyncAt: string | null;
-}
-
-interface SyncedAttributesResponse {
-  attributes: IssueAttributes;
-  _metadata: SyncMetadata;
-}
-
-interface SyncMetadata {
-  lastSyncAt: string;
-  syncedAt: string;
-  synced: boolean;
-  message: string | null;
-}
-
-interface IssueAttributes {
-  [key: string]: any;
-}
-
-interface SyncRequest {
-  issueId: string;
-  attributes: string | null;
-  moduleName: string;
-  lastSyncAt: string | null;
-}
-
-interface SyncResult {
-  success: boolean;
-  attributes: IssueAttributes;
-  metadata: SyncMetadata;
-  duration: number;
-  error?: string;
-}
-
-interface SyncValidationResult {
-  isValid: boolean;
-  errors: string[];
-  warnings: string[];
-}
-
-interface DatabaseOperationResult<T> {
-  success: boolean;
-  data?: T;
-  error?: string;
-  duration: number;
-}
-
-interface IssueOperationStatistics {
-  totalSyncRequests: number;
-  successfulSyncs: number;
-  failedSyncs: number;
-  averageSyncTime: number;
-  syncsByModule: Map<string, {
-    requests: number;
-    successes: number;
-    failures: number;
-    averageTime: number;
-  }>;
-}
-```
+The operations, fields, rules and error codes are in [Issue Service](./ISSUE_RESOLVER.md). The exact GraphQL types are in the [GraphQL API Reference](../GRAPHQL_API_REFERENCE.md).
 
 ---
 
@@ -1135,25 +1021,13 @@ console.log(`Template cached: ${template.metadata.cached}`);
 const guide = await templateResolver.getClassGuide("scanner", "VulnerabilityClass");
 ```
 
-### Issue Synchronization
+### Issues
 
 ```typescript
-// The resolver is automatically called by GraphQL
-// when accessing Issue.syncedAttributes field
-const query = `
-  query GetIssue($id: ID!) {
-    issue(id: $id) {
-      id
-      title
-      syncedAttributes {
-        attributes
-        _metadata {
-          synced
-          syncedAt
-          message
-        }
-      }
-    }
+// Close an issue. The answer is false when someone else changed it since it was read.
+const mutation = `
+  mutation CloseIssue($id: ID!, $expectedRev: Int!, $note: String) {
+    issueSetStatus(id: $id, expectedRev: $expectedRev, status: closed, closeReason: fixed, note: $note)
   }
 `;
 ```

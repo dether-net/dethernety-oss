@@ -2,7 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
-import { defineComponent, h, reactive } from 'vue'
+import { defineComponent, h } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { deferred, m, node, VBtnStub, VTooltipStub } from './linkValuesHarness'
 import { connectionClass } from './connectionBlock'
@@ -16,9 +16,10 @@ vi.mock('@dethernety/dt-core', async () => ({
   ...await (await import('./linkValuesHarness')).dtCoreMock(),
   // The window turns stored keys into the form's data and back with the real helpers.
   ...await vi.importActual<object>('@dethernety/dt-core/flat-keys'),
+  // What the Add issue button counts.
+  DtIssues: class { list = async () => ({ issues: [], truncated: false, limit: 2000 }) },
 }))
 vi.mock('@/plugins/apolloClient', () => ({ default: {} }))
-vi.mock('@/stores/issueStore', () => ({ useIssueStore: () => reactive({ issueClasses: [], setIssueDataClipboard: vi.fn() }) }))
 vi.mock('vue-router', () => ({
   useRouter: () => ({
     push: vi.fn(), currentRoute: { value: { path: '/dataflow', query: {} } }, afterEach: () => () => {}, onError: () => () => {},
@@ -28,6 +29,7 @@ vi.mock('@jsonforms/vue-vuetify', () => ({ extendedVuetifyRenderers: [], autocom
 
 import SettingsWindow from '../SettingsWindow.vue'
 import { useFlowStore } from '@/stores/flowStore'
+import { useIssueEditorStore } from '@/stores/issueEditorStore'
 import { emptyForm, type RiskSubject } from '@/utils/riskRegister/riskForm'
 
 const offer = vi.fn()
@@ -74,7 +76,7 @@ afterEach(() => {
   wrapper = null
 })
 
-const openOn = async (item: unknown) => {
+const openOn = async (item: unknown, stubs: Record<string, unknown> = {}) => {
   flow.setSelectedItem({ item: item as any })
   wrapper = mount(SettingsWindow, {
     props: { freshlyCreatedId: null },
@@ -88,7 +90,8 @@ const openOn = async (item: unknown) => {
         VBtn: VBtnStub,
         VTooltip: VTooltipStub,
         FlowAnswersOffer: OfferStub,
-      },
+        ...stubs,
+      } as any,
     },
   })
   await flushPromises()
@@ -212,4 +215,33 @@ it('names a flow in the risk its Add risk raises, in the risk\'s cause too', asy
   const subject = w.findComponent({ name: 'AddRiskButton' }).props('subject') as RiskSubject
   expect(subject).toEqual({ kind: 'element', modelId: 'M1', elementId: 'F1', elementLabel: 'Query' })
   expect(emptyForm(subject).causeText).toBe('Query')
+})
+
+it('raises an issue on the flow, by its name, beside Add risk and before it', async () => {
+  const w = await openOn(flow.edges[0])
+  const issue = w.findComponent({ name: 'AddIssueButton' })
+  expect(issue.props('subject')).toEqual({ finding: null, element: { id: 'F1', name: 'Query' }, modelId: 'M1' })
+  expect(issue.props('look')).toBe('icon')
+  const risk = w.findComponent({ name: 'AddRiskButton' })
+  expect(issue.element.compareDocumentPosition(risk.element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+})
+
+it('stays open with its unsaved edits while an issue is raised', async () => {
+  const w = await openOn(flow.edges[0], {
+    AddIssueButton: false,
+    VFab: { emits: ['click'], template: '<button @click="$emit(\'click\')"><slot /></button>' },
+  })
+  const general = () => w.findComponent({ name: 'SettingsGeneralTab' })
+  general().vm.$emit('update:formData', { ...general().props('formData'), name: 'Renamed' })
+  await flushPromises()
+  await w.find('.add-issue-fab button').trigger('click')
+  const editor = useIssueEditorStore()
+  expect(editor.show).toBe(true)
+  expect(editor.args).toMatchObject({ mode: 'add', subject: { element: { id: 'F1' } } })
+  editor.close(null)
+  await flushPromises()
+  expect(w.emitted()).not.toHaveProperty(['update:open-settings'])
+  expect(flow.selectedItem?.id).toBe('F1')
+  expect(general().props('formData').name).toBe('Renamed')
+  expect(w.vm.isDirty).toBe(true)
 })

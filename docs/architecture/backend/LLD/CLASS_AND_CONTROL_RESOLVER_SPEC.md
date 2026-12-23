@@ -44,7 +44,6 @@ Additionally, the **embedding pipeline** (Section 7) extends module ingestion to
 |---------|------------------------|----------|
 | Custom resolver service | `TemplateResolverService` | `dt-ws/src/gql/resolver-services/template-resolver.service.ts` |
 | Custom resolver registration | `CustomResolverModule` | `dt-ws/src/gql/custom-resolver.module.ts` |
-| dt-core query method | `DtIssue.findIssues()` | `dt-core/src/dt-issue/dt-issue.ts` (lines 83-173) |
 | dt-core mutation with disconnect/connect | `DtControl.updateControl()` | `dt-core/src/dt-control/dt-control.ts` (lines 190-272) |
 | Module ingestion | `ModuleManagementService.upsertModule()` | `dt-ws/src/gql/module-management-services/module-management.service.ts` (lines 438-547) |
 | Bulk Cypher ingestion | `mitre-frameworks/ingest.py` | `modules/mitre-frameworks/ingest.py` |
@@ -552,7 +551,7 @@ The MCP tool should detect this and return a message: "No exposures found — ru
 
 ### Purpose
 
-Flexible query method for controls, equivalent to `DtIssue.findIssues()`. The current `DtControl.getControls()` only filters by `folderId`. This method adds filtering by class, element, module, and name.
+Flexible query method for controls. The current `DtControl.getControls()` only filters by `folderId`. This method adds filtering by class, element, module, and name.
 
 ### Method signature
 
@@ -624,12 +623,9 @@ query FindControls($condition: ControlWhere) {
 
 ### Condition builder
 
-Follow the `DtIssue.findIssues()` pattern (lines 88-143 of `dt-issue.ts`):
-
 The condition builder has two paths depending on whether `elementIds` is provided.
 
-**Path 1: `elementIds` provided — helper query on dt-ws.** The `elements` relationship on `Control` is typed as `[Element!]!` (the interface). The auto-generated `ControlWhere` queries through the `Element` interface, which causes poor performance on Memgraph (5+ second response times due to missing index usage on interface queries). This is the same problem `DtIssue.findIssues()` encountered — its interface-based filter is commented out (line 133 of `dt-issue.ts`).
-
+**Path 1: `elementIds` provided — helper query on dt-ws.** The `elements` relationship on `Control` is typed as `[Element!]!` (the interface). The auto-generated `ControlWhere` queries through the `Element` interface, which causes poor performance on Memgraph (5+ second response times due to missing index usage on interface queries).
 Since dt-core uses Apollo Client (not Bolt), it cannot execute Cypher directly. A small helper query on dt-ws provides the element-to-control lookup:
 
 ```graphql

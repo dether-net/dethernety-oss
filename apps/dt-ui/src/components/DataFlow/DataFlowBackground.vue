@@ -32,7 +32,7 @@
   const showZoningOverview = ref(false)
   const showAnalyses = ref(false)
   const props = defineProps<Props>()
-  const emits = defineEmits(['update:openSettings', 'update:snackBar', 'update:analysisResults', 'openModel', 'editModel', 'delete:node', 'delete:edge', 'redirect:issue', 'clear-freshly-created', 'requested-tab-applied', 'requested-data-applied', 'back-carried', 'link-leave', 'link-message', 'open-search', 'open-holdings', 'open-flow'])
+  const emits = defineEmits(['update:openSettings', 'update:snackBar', 'update:analysisResults', 'openModel', 'editModel', 'delete:node', 'delete:edge', 'clear-freshly-created', 'requested-tab-applied', 'requested-data-applied', 'back-carried', 'link-leave', 'link-message', 'open-search', 'open-holdings', 'open-flow'])
   // The shortcut is DataFlow.vue's (it owns the search); the tooltip names the one this platform uses.
   const searchTooltip = `Search the canvas (${typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+'}F)`
   const openSettings = ref(props.openSettings)
@@ -256,7 +256,6 @@
                 @open-flow="emits('open-flow', $event)"
                 @open-holdings="openHoldingsOn"
                 @open-model="openModel"
-                @redirect:issue="emits('redirect:issue')"
                 @requested-data-applied="emits('requested-data-applied')"
                 @requested-tab-applied="emits('requested-tab-applied')"
                 @update:open-settings="emits('update:openSettings', $event)"

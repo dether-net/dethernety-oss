@@ -84,7 +84,7 @@ graph TB
         HR1[TemplateResolverService]
         HR2[ModuleManagementResolverService]
         HR3[AnalysisResolverService]
-        HR4[IssueResolverService]
+        HR4[IssueServiceResolverService]
         HR5[SetInstantiationAttributesService]
     end
 
