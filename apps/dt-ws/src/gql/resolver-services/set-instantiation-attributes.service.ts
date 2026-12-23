@@ -1349,6 +1349,8 @@ export class SetInstantiationAttributesService implements OnModuleInit, OnModule
           `
           MATCH (c {id: $componentId})
           WITH c
+          // The fields of an issue are written by the issue mutations only, with its revision and its log.
+          WHERE NOT c:Issue
           // The class is reached over the element's own binding (never from the class's side, whose edges other
           // writes are changing); only its HAS_CLASS edges, which module installs write, are read backwards.
           MATCH (c)-[r:IS_INSTANCE_OF]->(t)
@@ -1493,10 +1495,7 @@ export class SetInstantiationAttributesService implements OnModuleInit, OnModule
           // The class answers changed, so the findings no longer follow them until the evaluation below succeeds and
           // stamps again. Removed in this write, so an evaluation that fails leaves the binding unstamped, for the
           // re-evaluation sweep, rather than stamped over findings a contributed-only save would then leave alone.
-          // An issue derives nothing, so it is neither stamped nor unstamped.
-          if (r1.records[0].get('type') !== 'Issue') {
-            await this.unstampPolicyInTx(tx, request.componentId, request.classId);
-          }
+          await this.unstampPolicyInTx(tx, request.componentId, request.classId);
         }
 
         // Read before the module evaluates, so the stamp written after it never names a newer policy than the one
@@ -1568,12 +1567,6 @@ export class SetInstantiationAttributesService implements OnModuleInit, OnModule
           changedAttributeKeys: changedKeys,
           operationId,
         });
-      } else if (metadata.componentType === 'Issue') {
-        // Issues don't require additional processing
-        this.logger.debug('Issue component processed', {
-          componentId: request.componentId,
-          operationId,
-        });
       } else if (metadata.componentType === 'Control') {
         // Handle countermeasures for controls
         ({ unresolved: unresolvedReferences, staleFlipped: linkStaleFlipped } = await this.processControlCountermeasures(
@@ -1595,8 +1588,8 @@ export class SetInstantiationAttributesService implements OnModuleInit, OnModule
           context?.token
         ));
       }
-      // An issue derives nothing, so it is neither stamped nor unstamped; findings left alone keep their stamp.
-      if (!txResult.leavesFindings && metadata.componentType !== 'Issue') {
+      // Findings left alone keep their stamp.
+      if (!txResult.leavesFindings) {
         const stampHash = await this.policyHashToStamp(moduleInstance, request.classId, txResult.policyHash);
         await this.stampPolicy(session, request.componentId, request.classId, stampHash, operationId);
       }
@@ -2020,10 +2013,11 @@ export class SetInstantiationAttributesService implements OnModuleInit, OnModule
    *
    * The happy-path write is a single round trip; this runs ONLY on the
    * zero-records failure path, so its extra read costs nothing on success. It
-   * pinpoints the cause — element missing, class missing, the class id resolves
-   * to the wrong kind (e.g. a ComponentClass bound to a Control), the class is
-   * orphaned (no active module), or there is simply no IS_INSTANCE_OF edge — so
-   * callers get an actionable message instead of the opaque "not found".
+   * pinpoints the cause — element missing, element is an issue, class missing,
+   * the class id resolves to the wrong kind (e.g. a ComponentClass bound to a
+   * Control), the class is orphaned (no active module), or there is simply no
+   * IS_INSTANCE_OF edge — so callers get an actionable message instead of the
+   * opaque "not found".
    *
    * The expected class label is derived from the element's own label
    * (`Control` -> `ControlClass`), so the same diagnosis works for every
@@ -2071,6 +2065,9 @@ export class SetInstantiationAttributesService implements OnModuleInit, OnModule
       const classFound = row.get('classFound') as boolean;
       if (!elementFound) {
         return `element "${componentId}" not found`;
+      }
+      if (((row.get('elementLabels') as string[] | null) ?? []).includes('Issue')) {
+        return `"${componentId}" is an issue: its fields are changed with issueUpdate, not with setInstantiationAttributes`;
       }
       if (!classFound) {
         return `class "${classId}" not found`;

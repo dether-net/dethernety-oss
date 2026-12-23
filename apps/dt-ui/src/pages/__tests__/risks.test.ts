@@ -21,7 +21,8 @@ const dt = vi.hoisted(() => ({
   setStatus: vi.fn(),
   delete: vi.fn(),
 }))
-vi.mock('@dethernety/dt-core', () => ({
+vi.mock('@dethernety/dt-core', async (original) => ({
+  ...(await original<typeof import('@dethernety/dt-core')>()),
   DtRiskRegister: class {
     constructor() {
       return dt
@@ -38,6 +39,7 @@ vi.mock('@/stores/folderStore', () => ({
 }))
 
 import RisksPage from '../risks.vue'
+import { useIssuesStore } from '@/stores/issuesStore'
 import { useRiskRegisterStore } from '@/stores/riskRegisterStore'
 
 /** Counts the snackbar's mounts: each message mounts a new one, with its full timeout. */
@@ -191,6 +193,20 @@ describe('the Risks page — matrix column', () => {
   })
 })
 
+describe('the Risks page — the day', () => {
+  afterEach(() => vi.useRealTimers())
+
+  it('finds what is overdue anew when the page is looked at again on a later day', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2000, 0, 1) })
+    const w = await mountPage()
+    expect(filterBar(w).props('counts').overdue).toBe(0)
+    vi.setSystemTime(new Date(2100, 0, 1))
+    document.dispatchEvent(new Event('visibilitychange'))
+    await flushPromises()
+    expect(filterBar(w).props('counts').overdue).toBeGreaterThan(0)
+  })
+})
+
 describe('the Risks page — list', () => {
   it('says how many the filters hide, and Clear shows them', async () => {
     const w = await mountPage()
@@ -303,6 +319,17 @@ describe('the Risks page — list', () => {
     expect(dt.readAll).toHaveBeenCalledTimes(1)
     expect(dt.readAll).toHaveBeenCalledWith(['m-1'])
     expect(w.find('.risks-refresh-failed').exists()).toBe(false)
+  })
+
+  it('reads the issues again on a refresh, once something has read them', async () => {
+    const w = await mountPage()
+    const issues = useIssuesStore()
+    const fetchAll = vi.spyOn(issues, 'fetchAll').mockResolvedValue(undefined as never)
+    filterBar(w).vm.$emit('refresh')
+    expect(fetchAll).not.toHaveBeenCalled()
+    issues.listState = 'ready'
+    filterBar(w).vm.$emit('refresh')
+    expect(fetchAll).toHaveBeenCalledTimes(1)
   })
 
   it('keeps earlier rows after a failed refresh, and says so with Try again', async () => {

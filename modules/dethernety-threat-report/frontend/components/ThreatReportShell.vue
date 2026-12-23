@@ -264,7 +264,7 @@
   const clearFindingDisposition = hostServices.clearFindingDisposition
   const supersedeFinding = hostServices.supersedeFinding
   const deleteFinding = hostServices.deleteFinding
-  // Full finding→issue workflow (board copy + per-class create), host-owned.
+  // The platform's issue dialog for a finding (a new issue, or add to an existing one), host-owned.
   const openFindingIssueSelector = hostServices.openFindingIssueSelector
   // Only offer the action affordances when the host actually exposes the services
   // (older host builds won't) — avoids silently-inert buttons.
@@ -672,10 +672,9 @@
     }
   }
 
-  // Open the full finding→issue workflow: the host shows the IssueSelector menu —
-  // "Add to Issue board" (copy + navigate) AND one entry per issue class that creates
-  // a real issue attached to the element. The host owns all issue logic (no drift);
-  // we only resolve the element label for the "<Finding> Issue on <label>" name.
+  // Open the platform's issue dialog for the finding: a new issue linked to it, or an
+  // existing issue to add it to. The host owns all issue logic (no drift) and tells the
+  // outcome; we only resolve the element label for the "<Finding> on <label>" name.
   const handleIssue = ({ finding, elementId } = {}) => {
     if (!finding) return
     if (!openFindingIssueSelector) return // host doesn't expose the workflow (older build)

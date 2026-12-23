@@ -2,7 +2,7 @@
 
 import { describe, it, expect, vi, afterEach, beforeEach, type MockInstance } from 'vitest'
 import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
-import { defineComponent, h, nextTick, onMounted, reactive } from 'vue'
+import { defineComponent, h, nextTick, onMounted } from 'vue'
 import { VDataTableStub, VMenuStub, vuetifyStubs } from '@/components/DataFlow/__tests__/linkValuesHarness'
 
 /**
@@ -12,7 +12,6 @@ import { VDataTableStub, VMenuStub, vuetifyStubs } from '@/components/DataFlow/_
 
 vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn(), currentRoute: { value: { path: '/dataflow', query: {} } } }) }))
 vi.mock('@/stores/flowStore', () => ({ useFlowStore: () => ({}) }))
-vi.mock('@/stores/issueStore', () => ({ useIssueStore: () => reactive({ issueClasses: [], setIssueDataClipboard: vi.fn() }) }))
 vi.mock('@/stores/authStore', () => ({ useAuthStore: () => ({ user: null }) }))
 const { stub } = vi.hoisted(() => ({
   stub: (name: string) => ({ default: { name, props: ['id', 'show', 'attackId'], render: () => null } }),
@@ -21,8 +20,7 @@ vi.mock('@/components/Dialogs/DataFlow/ExposureDialog.vue', () => stub('Exposure
 vi.mock('@/components/Dialogs/Exposure/DispositionDialog.vue', () => stub('DispositionDialog'))
 vi.mock('@/components/Dialogs/Mitre/AttackTechniqueDialog.vue', () => stub('AttackTechniqueDialog'))
 vi.mock('@/components/Dialogs/General/ConfirmDeleteDialog.vue', () => stub('ConfirmDeleteDialog'))
-vi.mock('@/components/Dialogs/Issues/IssueDialog.vue', () => stub('IssueDialog'))
-vi.mock('@/components/Dialogs/General/IssueSelector.vue', () => stub('IssueSelector'))
+vi.mock('@/components/Issues/AddIssueButton.vue', () => stub('AddIssueButton'))
 
 import SettingsExposuresTab from '../SettingsExposuresTab.vue'
 import ExposuresPanel from '@/components/DataFlow/ExposuresPanel.vue'
@@ -384,7 +382,9 @@ describe('the compact table', () => {
     for (const label of ['Delete exposure', 'Affirm exposure', 'Dispose', 'Edit exposure', 'Customize as an editable copy']) {
       expect(w.find(`.stub-row [aria-label="${label}"]`).exists()).toBe(false)
     }
-    expect(w.find('.stub-row issueselector').exists()).toBe(false)
+    const rows = w.findAll('.stub-row')
+    expect(rows.length).toBeGreaterThan(1)
+    for (const row of rows) expect(row.findComponent({ name: 'AddIssueButton' }).exists()).toBe(false)
   })
 })
 

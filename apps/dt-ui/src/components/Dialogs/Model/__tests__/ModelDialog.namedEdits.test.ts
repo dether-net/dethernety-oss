@@ -39,9 +39,7 @@ const mockModelsStore = reactive<Record<string, any>>({
 })
 
 vi.mock('@/stores/modelsStore', () => ({ useModelsStore: () => mockModelsStore }))
-vi.mock('@/stores/issueStore', () => ({
-  useIssueStore: () => reactive({ issueClasses: [], setIssueDataClipboard: vi.fn() }),
-}))
+vi.mock('@/stores/issuesStore', () => ({ useIssuesStore: () => ({ listState: 'idle' }) }))
 vi.mock('vue-router', () => ({
   useRouter: () => ({ push: vi.fn(), currentRoute: { value: { path: '/browser', query: {} } } }),
 }))

@@ -6,7 +6,7 @@
 |---------|---------|--------------|---------|----------|
 | ModuleManagementResolverService | Module operations | Install, reset, health monitoring | No | Yes |
 | TemplateResolverService | Template generation | Module/class templates with caching | Yes | Yes |
-| IssueResolverService | Issue synchronization | Real-time sync with external systems | No | Yes |
+| IssueServiceResolverService | Issues | Issues with their status, links and log; revision-guarded writes; close as duplicates. See [Issue Service](./ISSUE_RESOLVER.md) | No | Yes |
 | AnalysisResolverService | AI analysis operations | Long-running sessions, subscriptions | Yes* | Yes |
 | SetInstantiationAttributesService | Component attributes | Batch processing, concurrency control | No | Yes |
 | ClassIdentityResolverService | Class-identity admin surface | Admin gate + audit log; rebind conflicts, orphan reconciliation, identity migration | No | Yes |
@@ -28,12 +28,9 @@ mutation { resetModule(input: {moduleName: "scanner"}) }
 # Template Generation
 query { getModuleTemplate(moduleName: "scanner") { template metadata } }
 
-# Issue Synchronization
-query {
-  issue(id: "ISSUE-123") {
-    syncedAttributes { attributes _metadata }
-  }
-}
+# Issues
+query { issueList { issues { id name status rev } truncated limit } }
+mutation { issueSetStatus(id: "issue-123", expectedRev: 3, status: closed, closeReason: fixed) }
 
 # Analysis Operations
 mutation { runAnalysis(input: {analysisId: "analysis-456", scope: "security"}) }
@@ -79,22 +76,23 @@ invalidateModuleCache(moduleName: string): void
 getHealthStatus(): HealthStatus
 ```
 
-### IssueResolverService
+### IssueServiceResolverService
 
-```typescript
-// Field Resolver
-Issue.syncedAttributes: Promise<SyncedAttributesResponse>
+```graphql
+# Queries
+issueList(modelId)  issueDetail(id)  issueLinkTargets(ids)  issueModelDeleteCount(modelId)
 
-// Core Operations (Internal)
-getUpdatedIssue(issueId, attributes, moduleName, lastSyncAt): Promise<SyncResult>
-setSyncedDate(issueId: string): Promise<DatabaseOperationResult<string>>
-parseAttributes(attributesJson: string): IssueAttributes
+# Mutations guarded by the revision
+issueUpdate  issueSetStatus  issueCloseAsDuplicates  issueDelete
 
-// Monitoring
-getStatistics(): IssueOperationStatistics
-resetStatistics(): void
-getHealthStatus(): HealthStatus
+# Mutations that do not change the revision
+issueLink  issueUnlink  issueAddNote  issueUpdateNote  issueDeleteNote
+
+# Create
+issueCreate
 ```
+
+See [Issue Service](./ISSUE_RESOLVER.md) for the arguments and answers.
 
 ### AnalysisResolverService
 
@@ -363,7 +361,7 @@ private async debouncedOperation(key: string, operation: () => Promise<any>): Pr
 |-------|---------|----------|
 | Module not found | ModuleManagement | Check module registry and whitelist |
 | Template timeout | Template | Increase `TEMPLATE_OPERATION_TIMEOUT_MS` |
-| Sync not working | Issue | Verify external system connectivity |
+| An issue write answers `false` | Issue | The issue changed since it was read, or is gone. Read it again |
 | Analysis stuck | Analysis | Check long-running analysis tracking |
 | Attribute conflicts | SetAttributes | Review concurrency control settings |
 
@@ -378,7 +376,6 @@ console.log(`${service.constructor.name}: ${health.healthy ? 'OK' : 'FAILED'}`);
 const services = [
   moduleManagementResolver,
   templateResolver,
-  issueResolver,
   analysisResolver,
   setInstantiationAttributesService,
 ];
@@ -420,7 +417,6 @@ console.log(`Cache Hit Rate: ${(cacheStats.hits / (cacheStats.hits + cacheStats.
 | `TEMPLATE_CACHE_TTL_MS` | 300000 | Template cache TTL (5 min) |
 | `ANALYSIS_CACHE_SIZE` | 50 | Analysis cache max items |
 | `TEMPLATE_OPERATION_TIMEOUT_MS` | 30000 | Template and guide timeout; a value below 20000 is raised to 20000 |
-| `ISSUE_SYNC_TIMEOUT_MS` | 30000 | Issue sync timeout |
 | `ANALYSIS_NO_TIMEOUT` | true | Disable analysis timeouts |
 | `BATCH_PROCESSING_DEBOUNCE_MS` | 1000 | Batch processing debounce |
 | `MONITORING_ENABLED` | true | Enable monitoring |
@@ -439,9 +435,8 @@ TemplateResolverService: [
   AuthorizationService, MonitoringService, TemplateCacheService
 ]
 
-IssueResolverService: [
-  NEO4J_DRIVER, ModuleRegistryService, ConfigService,
-  AuthorizationService, MonitoringService
+IssueServiceResolverService: [
+  NEO4J_DRIVER, ConfigService, AuthorizationService
 ]
 
 AnalysisResolverService: [

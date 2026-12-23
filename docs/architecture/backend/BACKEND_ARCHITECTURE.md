@@ -32,7 +32,7 @@ graph TB
     subgraph "Business Logic Resolvers"
         ANALYSIS[Analysis Resolver<br/>AI Integration]
         TEMPLATE[Template Resolver<br/>Content Management]
-        ISSUE[Issue Resolver<br/>External Sync]
+        ISSUE[Issue Service<br/>Tracked Work]
         ATTR[Attributes Resolver<br/>Component Configuration]
     end
 
@@ -173,10 +173,9 @@ Dynamic plugin system enabling unlimited integrations through the `DTModule` int
 
 | Capability | Interface Methods | Purpose |
 |------------|------------------|---------|
-| **Design Classes** | `getMetadata()` | ComponentClass, SecurityBoundaryClass, DataFlowClass, ControlClass, DataClass definitions |
+| **Design Classes** | `getMetadata()` | ComponentClass, SecurityBoundaryClass, DataFlowClass, ControlClass, DataClass, IssueClass definitions |
 | **Configuration** | `getModuleTemplate()`, `getClassTemplate()`, `getClassGuide()` | Dynamic UI schemas and documentation |
 | **Security Logic** | `getExposures()`, `getCountermeasures()` | Exposure detection and countermeasure mapping rules |
-| **Issue Integration** | `getSyncedIssueAttributes()` | External issue tracker synchronization |
 | **Analysis Engine** | `runAnalysis()`, `getDocument()`, etc. | Pluggable analysis implementations |
 
 **Registry Features:**
@@ -201,7 +200,7 @@ Business logic implementation for specialized operations.
 |----------|---------|
 | **AnalysisResolver** | AI-powered security analysis with long-running operation support |
 | **TemplateResolver** | Module template and configuration guide retrieval |
-| **IssueResolver** | External issue tracking system synchronization |
+| **IssueServiceResolverService** | Issues: tracked work with a status, links to what it is about, and a log. See [Issue Service](./LLD/ISSUE_RESOLVER.md) |
 | **SetInstantiationAttributes** | Component configuration with MITRE framework integration |
 | **ModuleManagementResolver** | Module lifecycle and class management |
 | **DispositionResolverService** | Records user decisions (dispositions) on SYSTEM-generated exposures and countermeasures |
@@ -360,10 +359,6 @@ The `DTModule` interface (`@dethernety/dt-module`) is the core abstraction enabl
 │  Security Logic        │ Exposure detection rules                       │
 │  (getExposures,        │ Countermeasure mapping to MITRE frameworks     │
 │   getCountermeasures)  │                                                │
-├────────────────────────┼────────────────────────────────────────────────┤
-│  Issue Integration     │ External issue tracker synchronization         │
-│  (getSyncedIssue       │ (interface supports Jira, GitHub, etc.)        │
-│   Attributes)          │                                                │
 ├────────────────────────┼────────────────────────────────────────────────┤
 │  Analysis Engine       │ AI, query-based, rule-based, or hybrid         │
 │  (runAnalysis,         │ analysis with document/result retrieval        │
@@ -534,36 +529,9 @@ interface DTModule {
 
 Templates can be stored in various backends (files, database, CMS) and retrieved dynamically, enabling centralized management of security guidance.
 
-### Issue Tracker Integration Capabilities
+### Issue Trackers
 
-The `DTModule` interface supports external issue tracker synchronization. Currently, issues are stored in the graph database; external integrations can be built via the interface:
-
-```typescript
-// Key DTModule interface method (simplified)
-interface DTModule {
-  getSyncedIssueAttributes?(
-    issueId: string,
-    attributes: string,    // Which attributes to fetch
-    lastSyncAt: string     // Incremental sync support
-  ): Promise<string>;
-}
-```
-
-**Potential Integrations:**
-
-| Platform | Integration Type | Capabilities |
-|----------|-----------------|--------------|
-| **Jira** | REST API | Sync status, assignee, priority, custom fields |
-| **GitHub Issues** | GraphQL/REST | Link to security issues, pull request status |
-| **Azure DevOps** | REST API | Work item synchronization |
-| **ServiceNow** | REST API | ITSM integration for enterprise workflows |
-| **Custom Systems** | Webhook/API | Any system exposing issue attributes via API |
-
-**Interface Benefits:**
-
-- **Real-Time Sync**: No caching, always current data from external systems
-- **Timeout Protection**: 30-second limit prevents blocking on slow systems
-- **Fallback**: Returns local data when external system is unreachable
+The platform does not synchronize issues with another tracker. An issue has one external link: the address of the matching ticket elsewhere, which a person enters. A client that keeps its own tracker in step reads and writes issues through the `issue*` GraphQL fields. See [Issue Service](./LLD/ISSUE_RESOLVER.md).
 
 ### Reference Implementations
 
@@ -645,7 +613,7 @@ The database stores interconnected security model data:
 - **Control** - Security controls supporting elements
 - **Exposure** - Identified vulnerabilities linked to MITRE ATT&CK techniques
 - **Countermeasure** - Defensive measures linked to MITRE D3FEND techniques
-- **Issue** - Tracked issues associated with any element
+- **Issue** - Tracked work, linked to elements, findings, risks, analyses or models, with a log
 - **Analysis** - Analysis instances with status tracking
 
 **MITRE Framework Entities:**
@@ -724,7 +692,7 @@ For implementation-level details, refer to the Low-Level Design (LLD) documentat
 | [Database Module](./LLD/DATABASE_MODULE.md) | Database service and configuration |
 | [Module Registry](./LLD/MODULE_REGISTRY_DOCUMENTATION.md) | Plugin system architecture |
 | [Analysis Resolver](./LLD/ANALYSIS_RESOLVER.md) | AI integration service |
-| [Issue Resolver](./LLD/ISSUE_RESOLVER.md) | External system synchronization |
+| [Issue Service](./LLD/ISSUE_RESOLVER.md) | Issues: status, links, log, duplicates and deletes |
 | [Template Resolver](./LLD/TEMPLATE_RESOLVER.md) | Content management service |
 | [Module Management](./LLD/MODULE_MANAGEMENT_SERVICE.md) | Module database operations |
 | [Architecture Diagrams](./LLD/ARCHITECTURE.md) | Detailed architecture diagrams |

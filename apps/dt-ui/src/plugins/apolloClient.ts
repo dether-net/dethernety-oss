@@ -272,22 +272,6 @@ async function createApolloClient() {
             },
           },
         },
-        Issue: {
-          fields: {
-            elements: {
-              merge (existing, incoming) {
-                // Always replace the entire array to avoid cache merge conflicts
-                return incoming
-              },
-            },
-            elementsWithExtendedInfo: {
-              merge (existing, incoming) {
-                // Always replace the entire array to avoid cache merge conflicts
-                return incoming
-              },
-            },
-          },
-        },
       },
     }),
   })

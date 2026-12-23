@@ -716,7 +716,7 @@ beforeAll(async () => {
   CLASSES = await catalogue();
 });
 /** The catalogue as it was surveyed: a floor, so a moved folder cannot make these tests pass on nothing. */
-const AT_LEAST = { component: 29, securityBoundary: 10, dataFlow: 20, data: 6, control: 16, issue: 6 };
+const AT_LEAST = { component: 29, securityBoundary: 10, dataFlow: 20, data: 6, control: 16, issue: 5 };
 
 /** One sample contribution for every class type that may receive one. */
 const SAMPLE: AttributeContributions = {
@@ -776,7 +776,8 @@ describe('the catalogue', () => {
   });
 
   it('has no class root with a rule or a read-only option that would reach a contributed category', () => {
-    for (const c of CLASSES) {
+    // An issue class receives no contribution, and its form need not have categories.
+    for (const c of CLASSES.filter((of) => of.type !== 'issue')) {
       const uischema = JSON.parse(c.template).uischema;
       expect(uischema.type, c.file).toBe('Categorization');
       expect(uischema.rule, c.file).toBeUndefined();

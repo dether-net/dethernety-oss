@@ -328,7 +328,7 @@ export class DtControl {
       const condition: Record<string, any> = {}
 
       // Path 1: elementIds provided — use Cypher helper for performance
-      // (polymorphic interface queries are slow on Memgraph, same issue as findIssues)
+      // (polymorphic interface queries are slow on Memgraph)
       if (elementIds && elementIds.length > 0) {
         const helperResponse = await this.dtUtils.performQuery<{ controlIdsByElements: string[] }>({
           query: CONTROL_IDS_BY_ELEMENTS,

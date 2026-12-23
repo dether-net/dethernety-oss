@@ -254,13 +254,6 @@ export class EnvironmentVariables {
   @Transform(({ value }) => value ? parseInt(value, 10) : undefined)
   TEMPLATE_OPERATION_TIMEOUT_MS?: number = 30000;
 
-  @IsOptional()
-  @IsNumber()
-  @Min(5000)
-  @Max(300000)
-  @Transform(({ value }) => value ? parseInt(value, 10) : undefined)
-  ISSUE_SYNC_TIMEOUT_MS?: number = 30000;
-
   // Batch Processing
   @IsOptional()
   @IsNumber()

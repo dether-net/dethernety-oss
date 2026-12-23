@@ -236,7 +236,7 @@ export function buildGraphqlWsOnSubscribe(schema: GraphQLSchema, config: QueryGu
  * Limits on how much Cypher a request's arguments make @neo4j/graphql write, and how much of it the database has to
  * plan. dt-ws translates on its event loop, so a request past them stalls every other request while it is translated.
  * The counts follow how the library renders an input: a relationship filter once per type the relationship can lead to
- * (28 for the `Element` interface) and `all` twice, an aggregate filter like a `some`, a filter on a `@cypher` field at
+ * (27 for the `Element` interface) and `all` twice, an aggregate filter like a `some`, a filter on a `@cypher` field at
  * {@link CYPHER_FILTER_COST} (more for one that walks a variable-length path), and everything under a filter or an
  * operand on an interface once per member type. A condition on a stored property costs nothing against the budget; its
  * values count against the scalar size.
@@ -244,7 +244,7 @@ export function buildGraphqlWsOnSubscribe(schema: GraphQLSchema, config: QueryGu
 export const RELATIONSHIP_FILTER_LIMITS = {
   /**
    * The largest weighted cost of a request's filters, summed over every place they run. The largest a platform client
-   * sends is 58 (dt-core's component delete: `some` on Exposure.element and Analysis.element, 28 each, and two concrete
+   * sends is 56 (dt-core's component delete: `some` on Exposure.element and Analysis.element, 27 each, and two concrete
    * ones); no client's cost grows with a list it sends, as lists go into scalar `in` conditions.
    */
   maxBudget: 300,
@@ -324,11 +324,11 @@ export function registerCypherFields(schema: GraphQLSchema, typeDefs: string): v
  * Refuses a request whose relationship filters Neo4j cannot plan or should not have to:
  * - a `single` filter on a relationship whose target is an interface or a union. @neo4j/graphql renders it as a XOR
  *   of one `single(...)` predicate per member type, and Neo4j's planner rewrites a XOR chain into a form that grows
- *   exponentially with its length: on `Element`'s 28 members one request exhausts the database's heap while it is
+ *   exponentially with its length: on `Element`'s 27 members one request exhausts the database's heap while it is
  *   still being planned, and the database answers nothing until a restart. Ids are unique, so `some` answers what
  *   `single` was meant to; `some`, `all` and `none` render as an OR or an AND, which grows linearly;
  * - arguments past any of {@link RELATIONSHIP_FILTER_LIMITS}: filters whose weighted cost exceeds the budget (the
- *   linear forms still multiply: 28 predicates for each `some` on `Element`), too many input objects in all or in the
+ *   linear forms still multiply: 27 predicates for each `some` on `Element`), too many input objects in all or in the
  *   `where` arguments, too many relationship operands in a mutation's inputs, scalar values too large once counted
  *   for every place they are used, and input nested too deep.
  *
@@ -386,7 +386,7 @@ const REFUSAL_OF: Record<keyof typeof LIMIT_OF, (path: string) => string> = {
   operands: (path) =>
     `The request's mutation inputs hold more than ${LIMIT_OF.operands} relationship operands, exceeded at "${path}": ` +
     'each connect, disconnect, create, update or delete under a relationship counts once per type its target can be ' +
-    '(28 on Element).',
+    '(27 on Element).',
   scalarSize: (path) =>
     `The request's scalar values come to more than ${LIMIT_OF.scalarSize} characters, exceeded at "${path}": a value ` +
     'counts once for every place it is used, including each place a variable is referenced.',
@@ -619,7 +619,7 @@ class FilterWalk {
     if (this.budget > RELATIONSHIP_FILTER_LIMITS.maxBudget) {
       throw new Refusal(
         `The request's filters cost more than the limit of ${RELATIONSHIP_FILTER_LIMITS.maxBudget}, exceeded at ` +
-          `"${path}": each relationship or aggregate filter costs the number of types it can match (28 on Element), ` +
+          `"${path}": each relationship or aggregate filter costs the number of types it can match (27 on Element), ` +
           '"all" twice, and a filter on a computed field more.',
       );
     }

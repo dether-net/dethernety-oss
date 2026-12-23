@@ -56,6 +56,9 @@ read as high severity next to the severity scale.
 - Severity always comes with the word, never with colour alone.
 - **The risk matrix has no colour.** Likelihood and impact are management's judgement. A heat map would read as a
   computed score.
+- **Counts are bars, not pies.** The Issues page's side panel has one row for each value: the word, the count and a
+  6px bar measured against the longest one. Severity bars take the severity colours; all others are neutral
+  (`on-surface` 0.55). A row is a toggle button that filters the list.
 
 ### Status marks
 
@@ -150,7 +153,7 @@ dark theme; nothing switches to the light one today.
 - A toolbar row at the top (`12px 16px 8px` padding).
 - Under it, one bordered box (thin border, 8px radius, `16px` side margin). It holds the page's parts, divided by
   thin borders.
-- **A side panel** (the risk matrix) folds to a 40px rail. The rail keeps the panel's name, read upwards, and a
+- **A side panel** (the risk matrix, the Issues page's counts; `ListPage/SidePanel.vue`) folds to a 40px rail. The rail keeps the panel's name, read upwards, and a
   chevron. The panel never hides completely. Below 960px it stacks above the main part.
 - **No page heading in a list page.** The sidebar names the page, so the shell starts with its toolbar.
 
@@ -247,11 +250,11 @@ Status, group by, link vs new: use the shared `SegmentedControl`.
 
 ### Section band
 
-The risk matrix's panel band:
+The band of a side panel:
 
 - 30px minimum height, an `on-surface` 0.04 tint and a bottom border;
 - the title in the uppercase `tertiary` style;
-- a collapse button before the title and an information button after it.
+- a collapse button before the title, and the panel's own buttons after it (the risk matrix has an information button).
 
 A lighter card-label form exists for content without controls, as in the editor's holdings dialog: a `6px 12px`
 label over a bordered card with an 8px radius, and no buttons.

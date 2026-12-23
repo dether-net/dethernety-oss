@@ -181,7 +181,6 @@ Represents a system model containing components, boundaries, and data flows.
 - `(Model)-[:CONTAINS]->(Data)` — Data elements within the model
 - `(Model)<-[:REPRESENTS_MODEL]-(Element)` — Elements representing the model (for nested models)
 - `(Model)-[:ANALYZED_BY]->(Analysis)` — Analyses of the model
-- `(Model)-[:HAS_ISSUE]->(Issue)` — Issues associated with the model
 - `(Model)-[:HAS_RISK]->(AnalyzedRisk)` — Risks of the model (not in the GraphQL schema; see [Risk Register](./RISK_REGISTER.md))
 - `(Model)<-[:FOLDER_CONTAINS]-(Folder)` — Parent folder
 
@@ -210,7 +209,6 @@ Represents a key entity in the system (process, store, external entity).
 - `(Component)-[:IS_INSTANCE_OF]->(ComponentClass)` — Component class
 - `(Component)-[:REPRESENTS_MODEL]->(Model)` — Model represented by this component (nested models)
 - `(Component)-[:ANALYZED_BY]->(Analysis)` — Analyses of this component
-- `(Component)-[:HAS_ISSUE]->(Issue)` — Issues associated with this component
 
 ### DataFlow
 
@@ -232,7 +230,6 @@ Represents the flow of data between two components.
 - `(DataFlow)-[:HANDLES]->(Data)` — Data elements carried by this flow
 - `(DataFlow)-[:IS_INSTANCE_OF]->(DataFlowClass)` — Data flow class
 - `(DataFlow)-[:ANALYZED_BY]->(Analysis)` — Analyses of this data flow
-- `(DataFlow)-[:HAS_ISSUE]->(Issue)` — Issues associated with this data flow
 
 ### SecurityBoundary
 
@@ -264,7 +261,6 @@ Represents a trust boundary within the system.
 - `(SecurityBoundary)-[:IS_INSTANCE_OF]->(SecurityBoundaryClass)` — Boundary class
 - `(SecurityBoundary)-[:REPRESENTS_MODEL]->(Model)` — Model represented by this boundary
 - `(SecurityBoundary)-[:ANALYZED_BY]->(Analysis)` — Analyses of this boundary
-- `(SecurityBoundary)-[:HAS_ISSUE]->(Issue)` — Issues associated with this boundary
 - `(SecurityBoundary)-[:CONDUIT {justification, controlRefs}]->(SecurityBoundary)` — Approved channel to a peer boundary. Edge direction is the approved flow direction: OUT = `outboundConduits` (egress), IN = `inboundConduits` (ingress). Edge properties carried by [`ConduitProperties`](#conduitproperties).
 
 #### Zoning
@@ -337,7 +333,6 @@ Represents data elements within the system.
 - `(Data)-[:HAS_EXPOSURE]->(Exposure)` — Exposures on this data
 - `(Data)<-[:SUPPORTS]-(Control)` — Controls supporting this data element (nested `connect` / `disconnect` only)
 - `(Data)-[:ANALYZED_BY]->(Analysis)` — Analyses of this data
-- `(Data)-[:HAS_ISSUE]->(Issue)` — Issues associated with this data
 
 A `HANDLES` edge from a component or a boundary can carry values that modules declare for the link (keys `dtx_<prefix>_<name>`), each with a `dethernety_recorded__<key>` time. The schema declares no edge properties, so the generated operations never reach them. They are read and written only through `linkValues` and `setLinkValues`; see [Link Values](./LINK_VALUES.md).
 
@@ -377,7 +372,6 @@ Represents a potential security vulnerability.
 - `(Exposure)-[:AFFECTS_DATA]->(Data)` — The data items a held-data finding is about (`aboutData`). The finding also stores `aboutDataCount`, the number of items it was written for; internal, not in the GraphQL schema
 - `(Exposure)-[:EXPLOITED_BY]->(MitreAttackTechnique)` — ATT&CK techniques exploiting this exposure (`exploitedBy`)
 - `(Exposure)-[:EXPLOITED_BY]->(MitreAtlasTechnique)` — ATLAS techniques exploiting this exposure (`exploitedByAtlas`)
-- `(Exposure)-[:HAS_ISSUE]->(Issue)` — Issues associated with this exposure
 
 Both `EXPLOITED_BY` fields carry [`TechniqueLinkProperties`](#techniquelinkproperties) and allow only nested `connect` / `disconnect` (see [MITRE types are read-only](#mitre-types-are-read-only)).
 
@@ -398,7 +392,6 @@ Represents a security control.
 - `(Control)-[:HAS_COUNTERMEASURE]->(Countermeasure)` — Countermeasures for this control
 - `(Control)<-[:FOLDER_CONTAINS]-(Folder)` — Parent folder
 - `(Control)-[:ANALYZED_BY]->(Analysis)` — Analyses of this control
-- `(Control)-[:HAS_ISSUE]->(Issue)` — Issues associated with this control
 
 ### Countermeasure
 
@@ -434,7 +427,6 @@ Represents a specific countermeasure implementation.
 - `(Countermeasure)-[:COUNTERMEASURE_<VERB>]->(MitreAtlasTechnique)` — ATLAS techniques, one sibling field per verb, named after the ATT&CK field with an `Atlas` suffix: `mitigatesAtlas`, `protectsAgainstAtlas`, `detectsAtlas`, `isolatesAtlas`, `deceivesAtlas`, `evictsAtlas`, `restoresAtlas`, `respondsToAtlas`
 - `(Countermeasure)<-[:HAS_COUNTERMEASURE]-(Control)` — Parent control
 - `(Countermeasure)-[:IS_COUNTERMEASURE_OF]->(ControlClass)` — Control class
-- `(Countermeasure)-[:HAS_ISSUE]->(Issue)` — Issues associated with this countermeasure
 
 All nineteen MITRE link fields carry [`TechniqueLinkProperties`](#techniquelinkproperties) and allow only nested `connect` / `disconnect`. An ATT&CK field and its ATLAS sibling share one edge type and differ only in the target label: a disconnect-all on the ATT&CK field leaves the ATLAS edges of the same type in place.
 
@@ -485,30 +477,17 @@ A *disposition* lets a user record a decision on a SYSTEM-generated finding inst
 
 ## Issue Tracking
 
-### Issue
+### Issue (no generated operations)
 
-Represents an issue linked to model elements, typically synced with external trackers.
-
-**Properties:**
-- `id` (ID!) — Unique identifier
-- `name` (String!) — Issue name
-- `description` (String) — Issue description
-- `type` (String) — Issue type
-- `category` (String) — Issue category
-- `issueStatus` (String) — Current status
-- `comments` ([String!]) — Comments
-- `attributes` (String) — Custom attributes
-- `lastSyncAt` (String) — Last sync timestamp
-- `createdAt` (String) — Creation timestamp
-- `updatedAt` (String) — Last update timestamp
+A piece of tracked work, with links to what it is about and a log. The labels are in the graph. The GraphQL types that show them (`IssueRecord`, `IssueLink`, `IssueEntry`) are plain answer types without `@node`, so no generated operation reaches an issue. It is read and written only through the `issue*` fields below. Its properties, rules and caps are in [Issue Service](./ISSUE_RESOLVER.md).
 
 **Relationships:**
-- `(Issue)<-[:HAS_ISSUE]-(Model|Component|DataFlow|SecurityBoundary|Control|Data|Analysis|Exposure|Countermeasure)` — Linked elements
 - `(Issue)-[:IS_INSTANCE_OF]->(IssueClass)` — Issue class
-
-**Computed fields:**
-- `syncedAttributes` — Attributes merged with external tracker data (custom resolver)
-- `elementsWithExtendedInfo` — Linked elements with model context (Cypher query)
+- `(Issue)-[:HAS_LINK]->(IssueLink)` — One link per linked thing. The link remembers the thing's name
+- `(IssueLink)-[:LINKS_TO]->(Exposure|AnalyzedRisk|Component|DataFlow|SecurityBoundary|Data|Control|Countermeasure|Analysis|Model)` — The linked thing. Gone when the thing is deleted
+- `(IssueLink)-[:IN_MODEL]->(Model)` — The models the linked thing belongs to
+- `(Issue)-[:HAS_ENTRY]->(IssueEntry)` — The log: notes, and what changed
+- `(Issue)-[:DUPLICATE_OF]->(Issue)` — The issue this one was closed as a duplicate of
 
 ### IssueClass
 
@@ -523,7 +502,7 @@ Represents a class of issues, provided by a module.
 
 **Relationships:**
 - `(IssueClass)<-[:HAS_CLASS]-(Module)` — Parent module
-- `(IssueClass)<-[:IS_INSTANCE_OF]-(Issue)` — Issues of this class
+- `(IssueClass)<-[:IS_INSTANCE_OF]-(Issue)` — Issues of this class. In the graph only: the type has no field for it
 
 **Computed fields:**
 - `template` — UI template (custom resolver)
@@ -631,7 +610,6 @@ Represents an analysis run on a model element.
 **Relationships:**
 - `(Analysis)-[:IS_INSTANCE_OF]->(AnalysisClass)` — Analysis class
 - `(Analysis)<-[:ANALYZED_BY]-(Model|Component|DataFlow|SecurityBoundary|Control|Data)` — Analyzed elements
-- `(Analysis)-[:HAS_ISSUE]->(Issue)` — Issues from this analysis
 
 **Computed fields:**
 - `status` — Current analysis status including messages and metadata (custom resolver)
@@ -750,6 +728,10 @@ enum VectorDisabledReason { EMBEDDING_DISABLED, NO_VECTORS, MODEL_MISMATCH, EMBE
 | `findingEvaluationContext` | `exposureId` | `FindingEvaluationContext` | How a system-written finding is evaluated now, for evidence: its class, the class's policy hash and the inputs; null for a finding authored by hand and other cases. See [Held-Data Evaluation → findingEvaluationContext](./HELD_EVALUATION.md#findingevaluationcontext) |
 | `riskRegister` | `modelId` | `String` | One model's risks with their evidence, as JSON. See [Risk Register](./RISK_REGISTER.md#reading-a-models-register) |
 | `riskRegisterAll` | `modelIds?` | `String` | Risks across models with an evidence summary, as JSON `{ risks, truncated, limit }`. See [Risk Register](./RISK_REGISTER.md#risks-across-models-riskregisterall) |
+| `issueList` | `modelId?` | `IssueList!` | The issues of one model or of all, with their links and `truncated`. See [Issue Service](./ISSUE_RESOLVER.md#reading-the-list) |
+| `issueDetail` | `id` | `IssueDetail` | One issue with its log and its duplicates |
+| `issueLinkTargets` | `ids` | `[IssueLinkTarget!]!` | What each id names, for a client about to link it |
+| `issueModelDeleteCount` | `modelId` | `IssueModelDeleteCount!` | How many issues a delete of the model would delete: `total` and `unfinished` |
 
 ### Mutations
 
@@ -760,7 +742,7 @@ enum VectorDisabledReason { EMBEDDING_DISABLED, NO_VECTORS, MODEL_MISMATCH, EMBE
 | `setDataProtectionFacts` | `dataItemId`, `secrecyPeriod?`, `secretUntil?` | `ProtectionFactsResult!` | Record a data item's secrecy, as a period or as a year; left out stays, `null` clears, setting one clears the other. See [Link Values → A data item's secrecy](./LINK_VALUES.md#a-data-items-secrecy) |
 | `reconcileHeldFindings` | `modelId` | `ReconcileResult!` | Evaluates every holding in the model's holders found out of date (a held-data stamp missing or old), and deletes held-data findings whose items are no longer held. See [Held-Data Evaluation → reconcileHeldFindings](./HELD_EVALUATION.md#reconcileheldfindings) |
 | `changeElementBinding` | `elementId`, `target: ElementBindingInput` | `ChangeElementBindingResult!` | Atomically change an element's `IS_INSTANCE_OF` / `REPRESENTS_MODEL` binding. Single sanctioned write path: destructive sweep of stale SYSTEM-derived findings → rewire → constructive upsert, all in one `executeWrite`. See [Atomic binding mutation](#atomic-binding-mutation-changeelementbinding) below. |
-| `deleteModel` | `modelId` | `DeletionStats!` | Delete a model, all contained elements and its risks |
+| `deleteModel` | `modelId` | `DeletionStats!` | Delete a model, all contained elements, its risks, and the issues that belong to no other model. See [Issue Service → Deleting a model](./ISSUE_RESOLVER.md#deleting-a-model) |
 | `riskRegisterCreate` | `modelId`, `input: JSON!` | `String` | Create a risk, with optional seed evidence; the new risk's id. See [Risk Register](./RISK_REGISTER.md) |
 | `riskRegisterUpdate` | `riskId`, `expectedRev`, `input: JSON!` | `Boolean` | Change a risk's fields, revision-guarded |
 | `riskRegisterSetStatus` | `riskId`, `status`, `expectedRev` | `Boolean` | Open or close a risk, revision-guarded |
@@ -773,17 +755,25 @@ enum VectorDisabledReason { EMBEDDING_DISABLED, NO_VECTORS, MODEL_MISMATCH, EMBE
 | `resumeAnalysis` | `analysisId`, `userInput` | `Session!` | Resume an analysis with user input |
 | `deleteAnalysis` | `analysisId` | `Boolean!` | Delete an analysis |
 | `resetModule` | `moduleId` | `Boolean!` | Reset a module's state |
-| `addElementsToIssue` | `issueId`, `elementIds` | `AddElementsToIssueResult!` | Link elements to an issue |
-| `removeElementFromIssue` | `issueId`, `elementId` | `Boolean!` | Remove an element from an issue |
+| `issueCreate` | `input: IssueRecordCreateInput!` | `ID!` | Create an issue with its links, all or nothing; the new issue's id. See [Issue Service](./ISSUE_RESOLVER.md) |
+| `issueUpdate` | `id`, `expectedRev`, `input: IssueRecordUpdateInput!` | `Boolean!` | Change an issue's fields, revision-guarded |
+| `issueSetStatus` | `id`, `expectedRev`, `status`, `closeReason?`, `note?` | `Boolean!` | Set the status, with a close reason and a note, revision-guarded |
+| `issueCloseAsDuplicates` | `survivorId`, `duplicates: [IssueRevInput!]!` | `Boolean!` | Close issues as duplicates of one that stays, which gains their links. See [Duplicates](./ISSUE_RESOLVER.md#duplicates) |
+| `issueLink` | `id`, `targetIds` | `Boolean!` | Link things to an issue |
+| `issueUnlink` | `id`, `linkId` | `Boolean!` | Remove a link from an issue |
+| `issueAddNote` | `id`, `text` | `ID` | Add a note to the log |
+| `issueUpdateNote` | `id`, `entryId`, `text` | `Boolean!` | Change a note; its author only |
+| `issueDeleteNote` | `id`, `entryId` | `Boolean!` | Delete a note; its author only |
+| `issueDelete` | `id`, `expectedRev` | `Boolean!` | Delete an issue with its links and log, revision-guarded |
 | `disposeExposure` | `exposureId`, `kind`, `reason` | `DispositionMutationResult!` | Author, modify, or re-affirm the disposition on an Exposure. See [Disposition fields](#disposition-fields-on-exposure-and-countermeasure). |
 | `clearDisposition` | `exposureId` | `DispositionMutationResult!` | Clear the disposition from an Exposure (nulls all five fields; idempotent). |
 | `disposeCountermeasure` | `countermeasureId`, `kind`, `reason` | `DispositionMutationResult!` | Author, modify, or re-affirm the disposition on a Countermeasure. |
 | `clearCountermeasureDisposition` | `countermeasureId` | `DispositionMutationResult!` | Clear the disposition from a Countermeasure (idempotent). |
 | `migrateClassId` | `moduleName`, `className`, `classKind`, `newId` | `Boolean!` | Admin: align a `(Module, *Class)` pair to a new id (audit-mode rebind) |
 | `reviveOrphanedClass` | `classId`, `classKind` | `Boolean!` | Admin: flip `HAS_ORPHANED_CLASS` → `HAS_CLASS` |
-| `deleteOrphanedClass` | `classId`, `classKind`, `cascade` | `Boolean!` | Admin: hard-delete an orphaned class (cascade gated, capped at 1000 incidents) |
+| `deleteOrphanedClass` | `classId`, `classKind`, `cascade` | `Boolean!` | Admin: hard-delete an orphaned class (cascade gated, capped at 1000 incidents). For an issue class the cascade deletes the issues with their links and logs, which count against the cap |
 | `runIdentityMigration` | `dryRun` | `IdentityMigrationReport!` | Admin: re-run the idempotent class-identity cleanup |
-| `sweepOrphans` | `dryRun = true` | `OrphanSweepReport!` | Admin: one-time sweep of pre-existing orphan nodes. `dryRun=true` (default) counts per label on a read tx (preview); `dryRun=false` deletes on a write tx. Sweeps risks no model holds (`AnalyzedRisk`), then core `Data`/`Exposure`, and dispatches the orphan-sweep hook to every loaded module, aggregating per-label counts. Idempotent. |
+| `sweepOrphans` | `dryRun = true` | `OrphanSweepReport!` | Admin: one-time sweep of pre-existing orphan nodes. `dryRun=true` (default) counts per label on a read tx (preview); `dryRun=false` deletes on a write tx. Sweeps risks no model holds (`AnalyzedRisk`), issue links and log entries no issue holds, and issues of an earlier format (see [Issue Service → Orphan sweep](./ISSUE_RESOLVER.md#orphan-sweep)), then core `Data`/`Exposure`, and dispatches the orphan-sweep hook to every loaded module, aggregating per-label counts. Idempotent. |
 
 > **Admin mutations** (`migrateClassId`, `reviveOrphanedClass`, `deleteOrphanedClass`, `runIdentityMigration`, `sweepOrphans`) and the `classIdentityEvents` admin query are gated at resolver entry via `requireAdmin(ctx)` — see [`ClassIdentityResolverService`](../../../../apps/dt-ws/src/gql/resolver-services/class-identity-resolver.service.ts) (and [`OrphanSweepResolverService`](../../../../apps/dt-ws/src/gql/resolver-services/orphan-sweep-resolver.service.ts) for `sweepOrphans`). The schema directive on these operations is `@authentication` (token validity); the role check happens in TypeScript, not in the schema, to keep the admin contract role-aware without introducing a new schema directive. Every admin mutation emits a `Logger.warn` audit entry capturing operator identity before performing the work.
 
@@ -838,7 +828,7 @@ interface Element @query(read: false, aggregate: false) {
 
 The interface has no top-level read or aggregate query: read elements through their own types or through a relationship field.
 
-Types implementing Element: Model, Component, DataFlow, SecurityBoundary, Data, Control, Module, Exposure, Countermeasure, Analysis, AnalysisClass, ComponentClass, DataFlowClass, SecurityBoundaryClass, ControlClass, DataClass, IssueClass, Issue, Folder, and all MITRE types.
+Types implementing Element: Model, Component, DataFlow, SecurityBoundary, Data, Control, Module, Exposure, Countermeasure, Analysis, AnalysisClass, ComponentClass, DataFlowClass, SecurityBoundaryClass, ControlClass, DataClass, IssueClass, Folder, and all MITRE types.
 
 **Filtering a relationship to `Element`, or to any interface or union: use `some`, not `single`.** The API refuses a `single` filter (and the deprecated `<field>_SINGLE` / `<field>Connection_SINGLE` fields) on such a relationship, with an error that says to use `some`. Neo4j cannot plan the XOR across every member type that `single` renders as. Ids are unique, so `some` on an `id` matches the same nodes:
 

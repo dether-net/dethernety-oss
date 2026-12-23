@@ -723,48 +723,6 @@ export interface AnalysisClass extends Element {
   module?: Module
 }
 
-export interface IssueElement extends Element {
-  id: string
-  name?: string
-  description?: string
-  type?: string
-  element_type?: string
-  category?: string
-  model_id?: string
-  model_name?: string
-  model_description?: string
-  exposed_component_id?: string
-  exposed_component_name?: string
-  exposed_component_description?: string
-}
-
-export interface Issue extends Element {
-  id: string
-  name: string
-  description?: string
-  type?: string
-  category?: string
-  attributes?: string
-  lastSyncAt?: string
-  createdAt?: string
-  updatedAt?: string
-  syncedAttributes?: any
-  issueStatus?: string
-  comments?: string[]
-  issueClass?: Class
-  models?: Element[]
-  components?: Element[]
-  dataFlows?: Element[]
-  securityBoundaries?: Element[]
-  controls?: Element[]
-  data?: Element[]
-  analyses?: Element[]
-  exposures?: Element[]
-  countermeasures?: Element[]
-  elements?: Element[]
-  elementsWithExtendedInfo?: IssueElement[]
-}
-
 // ============================================================================
 // Disposition surface
 // String-literal-union types mirror the existing `createdBy: 'SYSTEM' | 'USER'`

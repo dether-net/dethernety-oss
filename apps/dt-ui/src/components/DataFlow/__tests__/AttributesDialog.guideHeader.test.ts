@@ -9,10 +9,8 @@ import { defineComponent, h } from 'vue'
  * whose key carries a prefix reads as its title; otherwise the key, as before.
  */
 
-vi.mock('vue-router', () => ({ useRouter: () => ({ currentRoute: { value: { path: '/', query: {} } } }) }))
-vi.mock('@/stores/issueStore', () => ({ useIssueStore: () => ({}) }))
-vi.mock('@/stores/flowStore', () => ({ useFlowStore: () => ({}) }))
-vi.mock('@/utils/dataFlowUtils', () => ({ getPageDisplayName: () => '' }))
+vi.mock('@/stores/flowStore', () => ({ useFlowStore: () => ({ modelId: 'm1' }) }))
+vi.mock('@/components/Issues/AddIssueButton.vue', () => ({ default: { name: 'AddIssueButton', props: ['subject'], render: () => null } }))
 vi.mock('@dethernety/dt-core', () => ({}))
 
 import AttributesDialog from '../AttributesDialog.vue'
@@ -79,6 +77,37 @@ it('leaves out a class\'s entry for a question on its holdings: it is no attribu
   await flushPromises()
   expect(wrapper.findAll('span.ml-2.text-body-large.text-wrap')).toHaveLength(1)
   expect(wrapper.text()).not.toContain('holding')
+})
+
+describe('Add issue on a guide entry', () => {
+  /** The subject each shown entry's Add issue button is given. */
+  const subjects = async (props: Record<string, unknown>) => {
+    const keys = ['dtx_example_key_exchange', 'tls_min_version']
+    const wrapper = mount(AttributesDialog, {
+      props: {
+        show: true,
+        itemId: 'e1',
+        itemName: 'Ledger',
+        itemClass: { id: 'c1', name: 'Class', guide: keys.map(entry) } as never,
+        attributesSchema: SCHEMA,
+        attributesUiSchema: { type: 'VerticalLayout', elements: [] } as never,
+        ...props,
+      },
+      global: { components: { AttributesForm } },
+    })
+    wrapper.findComponent(AttributesForm).vm.$emit('form:panel-opened', { variableKeys: keys })
+    await flushPromises()
+    return wrapper.findAllComponents({ name: 'AddIssueButton' }).map((b) => b.props('subject'))
+  }
+
+  it('is about the entry, by its title where it has one, on the element', async () => {
+    const on = { finding: null, element: { id: 'e1', name: 'Ledger' }, modelId: 'm1', description: 'd' }
+    expect(await subjects({})).toEqual([{ ...on, topic: 'Key exchange' }, { ...on, topic: 'tls_min_version' }])
+  })
+
+  it('has no name to give for an element without one', async () => {
+    expect((await subjects({ itemName: null }))[0].element).toEqual({ id: 'e1', name: '' })
+  })
 })
 
 describe('the guide entry header', () => {

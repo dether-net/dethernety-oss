@@ -2,12 +2,10 @@
   import { ref, computed, defineAsyncComponent, nextTick, watch } from 'vue'
   import type { CanvasEdge as Edge, CanvasNode as Node } from '@/utils/canvasModel'
   import {
-    Class, Exposure,
+    Exposure,
     type DispositionMutationResult,
   } from '@dethernety/dt-core'
   import { useFlowStore } from '@/stores/flowStore'
-  import { useIssueStore } from '@/stores/issueStore'
-  import { useRouter } from 'vue-router'
   import {
     useFindingDisposition,
     emptyDispositionDialogState,
@@ -15,7 +13,6 @@
     affirmDialogStateFor,
     type SnackBarState,
   } from '@/composables/useFindingDisposition'
-  import { getPageDisplayName } from '@/utils/dataFlowUtils'
   import { mitreUrl } from '@/utils/mitreUrl'
   import DescriptionCell from '@/components/DataFlow/SettingsTabs/DescriptionCell.vue'
   import SettingsTablePager from '@/components/DataFlow/SettingsTabs/SettingsTablePager.vue'
@@ -25,10 +22,11 @@
   import UnresolvedReferencesBadge from '@/components/Disposition/UnresolvedReferencesBadge.vue'
   import AttackTechniqueDialog from '@/components/Dialogs/Mitre/AttackTechniqueDialog.vue'
   import ConfirmDeleteDialog from '@/components/Dialogs/General/ConfirmDeleteDialog.vue'
-  import IssueDialog from '@/components/Dialogs/Issues/IssueDialog.vue'
   import type { HeldExposureAbout } from '@dethernety/dt-core'
   import type { HoldingTarget } from '@/utils/editorLink'
   import type { NotAssessed } from '@/utils/notAssessed'
+  import AddIssueButton from '@/components/Issues/AddIssueButton.vue'
+  import type { IssueSubject } from '@/utils/issues/issueForm'
   import AddRiskButton from '@/components/Risks/AddRiskButton.vue'
   import type { RiskSubject } from '@/utils/riskRegister/riskForm'
   import { elementName } from '@/utils/elementName'
@@ -74,7 +72,6 @@
   // Emits
   const emit = defineEmits<{
     'updateForm': [];
-    'redirect:issue': [];
     /** Parent renders the badge using this count. */
     'update:staleCount': [count: number];
     /** Parent renders the "awaiting review" badge using this count. */
@@ -96,8 +93,6 @@
 
   // Stores
   const flowStore = useFlowStore()
-  const issueStore = useIssueStore()
-  const router = useRouter()
 
   // Shared disposition surface (provenance, kind label, sort, dialog state) —
   // see useFindingDisposition. The Exposure tab and the
@@ -298,6 +293,24 @@
     }
   })
 
+  /**
+   * What an issue raised here is about: this exposure, on the row's holder in the findings about an item, else on this
+   * element. A row whose holder is not known still has its exposure to link.
+   */
+  const issueSubject = computed<IssueSubject | null>(() => {
+    const x = selectedExposure.value
+    if (!x?.id) return null
+    const holder = holderOf(x)
+    const host = props.about || !props.selectedItem?.id
+      ? null
+      : { id: props.selectedItem.id, name: elementName(props.selectedItem) ?? '' }
+    return {
+      finding: { id: x.id, name: x.name || '' },
+      element: holder ? { id: holder.id, name: holder.name } : host,
+      modelId: flowStore.modelId || null,
+    }
+  })
+
   // Source the selection watch from sortedExposures (not props.exposures) so it runs
   // AFTER sortedExposures is repopulated, and re-resolve by id: keep the current
   // selection when it still exists (supersede keeps the original, id unchanged).
@@ -355,12 +368,6 @@
   const attackTechniqueId = ref('')
   const showExposureDeleteDialog = ref(false)
   const exposureToDelete = ref('')
-
-  const showIssueDialog = ref(false)
-  const issueClass = ref<Class | null>(null)
-  const issueExposureId = ref('')
-  const issueName = ref('')
-  const issueDescription = ref('')
 
   // Disposition dialog state (shape from useFindingDisposition).
   const dispositionDialog = ref(emptyDispositionDialogState())
@@ -450,56 +457,6 @@
     const line = [...(panelRoot.value?.querySelectorAll<HTMLElement>('.tech-line[data-exposure-id]') ?? [])]
       .find(el => el.dataset.exposureId === opener.exposureId)
     line?.querySelector<HTMLElement>(opener.kind === 'first' ? '.tech-link' : '.tech-more')?.focus()
-  }
-
-  // The element an issue about a finding is on: the row's holder in the findings about an item (the item stays among
-  // the issue's elements), else the host.
-  const issueHostFor = (exposureId: string): { id: string, label: string } => {
-    const exposure = props.exposures.find(e => e.id === exposureId)
-    const holder = exposure ? holderOf(exposure) : null
-    return holder
-      ? { id: holder.id, label: holder.name }
-      : { id: props.selectedItem?.id || '', label: elementName(props.selectedItem) ?? '' }
-  }
-  /** What follows a finding's name in an issue about it: " Issue on <host>", or " Issue" for a host with no name. */
-  const issueOn = (exposureId: string): string => {
-    const label = issueHostFor(exposureId).label
-    return label ? ` Issue on ${label}` : ' Issue'
-  }
-  const issueElementIds = (exposureId: string): string[] => {
-    const host = issueHostFor(exposureId).id
-    const item = props.selectedItem?.id || ''
-    return [host, ...(item && item !== host ? [item] : []), flowStore.selectedItem?.id || '', flowStore.modelId || '']
-  }
-
-  const onAddIssue = (data: {issueClass: Class, id: string, name: string, description: string}) => {
-    issueClass.value = data.issueClass
-    issueExposureId.value = data.id
-    issueName.value = data.name + issueOn(data.id)
-    issueDescription.value = 'Exposure: ' + data.description
-    showIssueDialog.value = true
-  }
-
-  const onCopyToIssue = (data: {id: string, name: string, description: string}) => {
-    const currentRoute = router.currentRoute.value
-    const returnTo = {
-      name: getPageDisplayName(currentRoute.path),
-      path: currentRoute.path,
-      query: { ...currentRoute.query },
-    }
-    issueStore.setIssueDataClipboard({
-      name: data.name,
-      // As FindingIssueDialog writes it: the finding's own text after a colon.
-      description: data.name + issueOn(data.id) + (data.description ? ': ' + data.description : ''),
-      // Attach the host element (props.selectedItem — the Data entity when this tab is
-      // reused inside DataDialog; the row's holder, then the item, in the findings about
-      // an item) as well as the canvas selection, matching the create path's element set.
-      // Sourcing only flowStore.selectedItem dropped the Data entity from board issues
-      // raised off a Data-entity exposure.
-      elementIds: [data.id, ...issueElementIds(data.id)],
-      returnTo,
-    })
-    emit('redirect:issue')
   }
 
   // Dispose / re-affirm action.
@@ -1024,20 +981,8 @@
 
                 <v-spacer />
 
-                <!-- Risk: its own labelled button, not an entry of the issue speed-dial. -->
+                <AddIssueButton v-if="issueSubject" :subject="issueSubject" />
                 <AddRiskButton v-if="riskSubject" :subject="riskSubject" />
-
-                <!-- Issue (last), at the right edge: the wrapper keeps the selector's v-fab, a growing flex item,
-                     from taking half the free space from the spacer. -->
-                <div class="flex-0-0">
-                  <IssueSelector
-                    :id="selectedExposure.id || ''"
-                    :name="selectedExposure.name || ''"
-                    :description="selectedExposure.description || ''"
-                    @add:issue="onAddIssue"
-                    @copy:issue="onCopyToIssue"
-                  />
-                </div>
               </div>
               <v-divider />
             </div>
@@ -1165,15 +1110,6 @@
       @delete:canceled="onDeleteCanceled"
       @delete:confirmed="onExposureDelete"
     />
-    <IssueDialog
-      v-if="showIssueDialog"
-      :element-ids="[...issueElementIds(issueExposureId), issueExposureId || '']"
-      :issue-class="issueClass || undefined"
-      :issue-description="issueDescription"
-      :issue-name="issueName"
-      :show="showIssueDialog"
-      @cancel:issue="showIssueDialog = false"
-    />
 
     <!-- Disposition dialog -->
     <DispositionDialog
@@ -1213,7 +1149,6 @@
     <DataItemEditor
       v-if="!about"
       ref="itemEditor"
-      @redirect:issue="emit('redirect:issue')"
       @update:snack-bar="onItemSnackBar"
     />
   </div>

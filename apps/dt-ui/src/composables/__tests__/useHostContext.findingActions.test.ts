@@ -14,9 +14,7 @@ const clearDisposition = vi.fn()
 const supersedeExposure = vi.fn()
 const deleteExposure = vi.fn()
 const getExposure = vi.fn()
-const setIssueDataClipboard = vi.fn()
-const fetchIssueClasses = vi.fn()
-const issueOpen = vi.fn()
+const openFor = vi.fn()
 const routerPush = vi.fn()
 const currentRoute = { value: { path: '/analysisresults', query: { id: 'm1' } } }
 
@@ -35,12 +33,10 @@ vi.mock('vue-router', async () => {
 vi.mock('@/stores/flowStore', () => ({
   useFlowStore: () => ({ disposeExposure, clearDisposition, supersedeExposure, deleteExposure, getExposure }),
 }))
-vi.mock('@/stores/issueStore', () => ({
-  useIssueStore: () => ({ setIssueDataClipboard, fetchIssueClasses, issueClasses: [{ id: 'c1', name: 'Bug' }] }),
-}))
 vi.mock('@/stores/analysisStore', () => ({ useAnalysisStore: () => ({}) }))
 vi.mock('@/stores/dispositionDialogStore', () => ({ useDispositionDialogStore: () => ({ open: vi.fn() }) }))
-vi.mock('@/stores/issueDialogStore', () => ({ useIssueDialogStore: () => ({ open: issueOpen }) }))
+const issueEditor = { openFor, show: false }
+vi.mock('@/stores/issueEditorStore', () => ({ useIssueEditorStore: () => issueEditor }))
 const classifyOpen = vi.fn()
 vi.mock('@/stores/classifyDataItemStore', () => ({ useClassifyDataItemStore: () => ({ open: classifyOpen }) }))
 vi.mock('@/services/ComponentRegistry', () => ({ componentRegistry: {} }))
@@ -98,22 +94,68 @@ describe('useHostContext finding-action services', () => {
     expect(ok).toBe(true)
   })
 
-  it('openFindingIssueSelector → opens the host issue picker with the mapped finding context', async () => {
-    issueOpen.mockResolvedValue({ created: true })
+  it('openFindingIssueSelector → opens the issue dialog for the finding on its element, and says what happened', async () => {
     const { services } = useHostContext()
-    const r = await services.openFindingIssueSelector({
-      finding: FINDING,
-      elementId: 'el-9',
+    const args = { finding: FINDING, elementId: 'el-9', modelId: 'm1', elementLabel: 'Payments API' }
+    openFor.mockResolvedValue({ done: 'created', issueId: 'i-1', name: 'SQLi on Payments API' })
+    expect(await services.openFindingIssueSelector(args)).toEqual({ created: true })
+    expect(openFor).toHaveBeenCalledWith({
+      finding: { id: 'exp-1', name: 'SQLi' },
+      element: { id: 'el-9', name: 'Payments API' },
       modelId: 'm1',
-      elementLabel: 'Payments API',
+      description: 'inj',
     })
-    expect(issueOpen).toHaveBeenCalledWith({
-      finding: FINDING,
-      elementId: 'el-9',
+    openFor.mockResolvedValue({ done: 'linked', issueId: 'i-1', name: 'Old one' })
+    expect(await services.openFindingIssueSelector(args)).toEqual({ linked: true })
+    openFor.mockResolvedValue(null)
+    expect(await services.openFindingIssueSelector(args)).toBeNull()
+  })
+
+  it('openFindingIssueSelector takes a finding on the model itself, without a name or a label', async () => {
+    openFor.mockResolvedValue(null)
+    await useHostContext().services.openFindingIssueSelector({ finding: { id: 'p-1' }, elementId: 'm1', modelId: 'm1' })
+    expect(openFor).toHaveBeenCalledWith({
+      finding: { id: 'p-1', name: '' },
+      element: { id: 'm1', name: '' },
       modelId: 'm1',
-      elementLabel: 'Payments API',
+      place: 'model',
     })
-    expect(r).toEqual({ created: true })
+  })
+
+  it('openFindingIssueSelector passes on the class a new issue starts with', async () => {
+    openFor.mockResolvedValue(null)
+    const suggestedClass = { category: 'Design', fields: { flawType: 'trust' } }
+    await useHostContext().services.openFindingIssueSelector({ finding: FINDING, elementId: 'el-9', modelId: 'm1', suggestedClass })
+    expect(openFor).toHaveBeenCalledWith(expect.objectContaining({ suggested: suggestedClass }))
+  })
+
+  it('openFindingIssueSelector takes a finding without an element', async () => {
+    openFor.mockResolvedValue(null)
+    await useHostContext().services.openFindingIssueSelector({ finding: { id: 'p-1' }, modelId: 'm1' })
+    expect(openFor).toHaveBeenCalledWith({ finding: { id: 'p-1', name: '' }, element: null, modelId: 'm1' })
+  })
+
+  it('openFindingIssueSelector gives focus back to its opener, unless the dialog is open again', async () => {
+    const [opener, other] = ['opener', 'other'].map(() => document.body.appendChild(document.createElement('button')))
+    const run = async (openAgain: boolean) => {
+      opener!.focus()
+      openFor.mockImplementation(async () => {
+        other!.focus()
+        issueEditor.show = openAgain
+        return null
+      })
+      await useHostContext().services.openFindingIssueSelector({ finding: FINDING, elementId: 'el-9', modelId: 'm1' })
+      issueEditor.show = false
+      return document.activeElement
+    }
+    expect(await run(false)).toBe(opener)
+    expect(await run(true)).toBe(other)
+    opener!.remove()
+    other!.remove()
+  })
+
+  it('hands modules no issue store', () => {
+    expect(Object.keys(useHostContext().stores)).toEqual(['analysisStore'])
   })
 })
 

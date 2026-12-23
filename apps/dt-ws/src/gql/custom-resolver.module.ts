@@ -22,7 +22,7 @@ import { ProtectionFactsService } from './resolver-services/protection-facts.ser
 import { HeldFindingsResolverService } from './resolver-services/held-findings-resolver.service';
 import { HELD_EVALUATION } from './resolver-services/held-evaluation.port';
 import { ModelResolverService } from './resolver-services/model-resolver.service';
-import { IssueResolverService } from './resolver-services/issue-resolver.service';
+import { IssueServiceResolverService } from './resolver-services/issue-service-resolver.service';
 import { MatchClassesResolverService } from './resolver-services/match-classes-resolver.service';
 import { MatchMitreTechniquesResolverService } from './resolver-services/match-mitre-techniques-resolver.service';
 import { ListClassesResolverService } from './resolver-services/list-classes-resolver.service';
@@ -51,7 +51,7 @@ const resolverServiceClasses = [
   // Reconcile a model's held findings; the evaluation context of a finding.
   HeldFindingsResolverService,
   ModelResolverService,
-  IssueResolverService,
+  IssueServiceResolverService,
   MatchClassesResolverService,
   MatchMitreTechniquesResolverService,
   ListClassesResolverService,
@@ -95,7 +95,6 @@ const resolverServiceClasses = [
 
     // Resolver services
     AnalysisResolverService,
-    IssueResolverService,
     ...resolverServiceClasses,
 
     // Resolver services provider

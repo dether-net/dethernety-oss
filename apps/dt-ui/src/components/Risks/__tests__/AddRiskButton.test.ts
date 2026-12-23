@@ -56,6 +56,14 @@ describe('AddRiskButton', () => {
     expect(dialog.args).toEqual({ mode: 'add', subject })
   })
 
+  it.each(['text', 'icon'] as const)('has the focus back when the dialog closes, as %s', async (look) => {
+    const w = mount(AddRiskButton, { props: { subject: subjects[0]!, look }, global: { stubs }, attachTo: document.body })
+    await w.find('.btn').trigger('click')
+    useRiskDialogStore().close(null)
+    await flushPromises()
+    expect(document.activeElement).toBe(w.find('.btn').element)
+  })
+
   it('counts the open risks the element supports', async () => {
     const w = mount(AddRiskButton, { props: { subject: { kind: 'element', modelId: 'm-1', elementId: 'c-1', elementLabel: 'Order service' } }, global: { stubs } })
     await flushPromises()

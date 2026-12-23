@@ -68,11 +68,6 @@ The `DTModule` interface is the core contract that all Dethernety modules must i
 │  └─────────────────────────────────────────────────────────────────┘    │
 │                                                                         │
 │  ┌─────────────────────────────────────────────────────────────────┐    │
-│  │                   Issue Sync Methods (Optional)                 │    │
-│  │  • getSyncedIssueAttributes(issueId, attributes, lastSyncAt)    │    │
-│  └─────────────────────────────────────────────────────────────────┘    │
-│                                                                         │
-│  ┌─────────────────────────────────────────────────────────────────┐    │
 │  │                 Schema Extension (Optional)                     │    │
 │  │  • getSchemaExtension(): string                                 │    │
 │  └─────────────────────────────────────────────────────────────────┘    │
@@ -205,13 +200,6 @@ export interface DTModule {
   ): Promise<object>;
   deleteAnalysis?(id: string): Promise<boolean>;
   stopAnalysis?(id: string): Promise<boolean>;
-
-  // Optional - Issue synchronization
-  getSyncedIssueAttributes?(
-    issueId: string,
-    attributes: string,
-    lastSyncAt: string
-  ): Promise<string>;
 
   // Optional - GraphQL schema extension
   getSchemaExtension?(): string | Promise<string | undefined> | undefined;

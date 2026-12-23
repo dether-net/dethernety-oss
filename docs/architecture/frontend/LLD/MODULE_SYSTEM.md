@@ -340,7 +340,6 @@ export function useHostContext() {
 
   // Pinia Stores (selective exposure)
   const analysisStore = useAnalysisStore()
-  const issueStore = useIssueStore()
 
   // Safe component resolution with error handling
   const safeResolveComponent = (name: string) => {
@@ -366,13 +365,12 @@ export function useHostContext() {
       dataItem: (options) => dataItemLocation(options, to => router.resolve(to))
     },
 
-    // Pinia stores: analysisStore + issueStore only. This is an API-surface / coupling
+    // Pinia stores: analysisStore only. This is an API-surface / coupling
     // choice (modules shouldn't reach into flowStore internals), NOT a data boundary —
     // modules already hold full token-scoped GraphQL via `utils` below. See "Module
     // trust model" for the honest surface.
     stores: {
-      analysisStore,
-      issueStore
+      analysisStore
     },
 
     // Services (see "Exposed Services" below)
@@ -434,19 +432,19 @@ The `services` object gives a module bundle controlled access to host capabiliti
 | `clearFindingDisposition` | `({ finding }) => Promise<DispositionMutationResult>` | Lift any disposition (including Undo of an affirm). Idempotent. |
 | `supersedeFinding` | `({ finding, elementId }) => Promise<…>` | Clone a SYSTEM finding into a USER-editable copy and dispose the original as `SUPERSEDED`. |
 | `deleteFinding` | `({ finding }) => Promise<boolean>` | Delete a USER-authored finding. |
-| `openFindingIssueSelector` | `({ finding, elementId, modelId, elementLabel? }) => Promise<FindingIssueResult \| null>` | Open the platform's finding → issue workflow (the same picker as the exposures tab: "Add to Issue board", or create a real issue of a chosen class attached to the element). |
+| `openFindingIssueSelector` | `({ finding, elementId?, modelId, elementLabel?, suggestedClass? }) => Promise<{ created: true } \| { linked: true } \| null>` | Open the platform's issue dialog for a finding: create an issue, or add the finding to an existing one. The same dialog as the exposures tab. |
 | `classifyDataItem` | `({ dataItemId, name?, description?, modelId? }) => Promise<{ dataItemId, classId, className } \| null>` | Open the platform's classification dialog for one data item (the same class picker as the Data dialog) and bind the class the person picks. Optional: feature-detect it. |
 
 **Finding-action services — narrow action functions, never the store.** The five
 services above (`affirmFinding`, `clearFindingDisposition`, `supersedeFinding`,
-`deleteFinding`, `openFindingIssueSelector`) each map a finding reference onto a
-single canonical `flowStore` → `dt-core` mutation — the *same* write path the
-dt-ui exposures tab calls — so a module-loaded surface (e.g. the Threat Report's
+`deleteFinding`, `openFindingIssueSelector`) each take a finding reference and run
+the *same* write path the dt-ui exposures tab runs: a canonical `flowStore` →
+`dt-core` mutation, or the issue dialog. So a module-loaded surface (e.g. the Threat Report's
 Residual Risk ledger) gets behaviour that cannot drift from the platform's. This
 preserves the trust model: the Pinia `flowStore` itself is **never** handed to a
 module; only these bounded, session-scoped action functions are, each returning a
-result envelope. The caller owns feedback (snackbar/Undo) and refresh. The
-disposition lifecycle (`AFFIRMED` as the one live-keeping kind, Supersede,
+result envelope. The caller owns feedback (snackbar/Undo) and refresh, except for
+the issue dialog, which tells its outcome itself. The disposition lifecycle (`AFFIRMED` as the one live-keeping kind, Supersede,
 re-derivation survival) is specified in
 [ADR-010](../../decisions/010-finding-affirmation-lifecycle.md), which extends
 [ADR-007](../../decisions/007-finding-disposition-lifecycle.md).
@@ -462,18 +460,30 @@ interface OpenDispositionArgs {
 
 The dialog itself owns the write path (`flowStore.disposeExposure` / `controlsStore.disposeCountermeasure`); this service only marshals open/close state and the pending promise. It **does not widen scope** — disposal remains bounded by the platform's session-scoped, authenticated mutation. This lets a module (such as the Threat Report's Residual Risk ledger) route a finding's disposition action through the platform's real triage flow rather than reimplementing it.
 
-**`openFindingIssueSelector` — the finding → issue workflow.** The same
-singleton-dialog pattern backs the issue workflow. A `stores/issueDialogStore.ts`
-drives a single global `<FindingIssueDialog>` mounted once in
-`layouts/default.vue` (alongside the global `<DispositionDialog>`). A caller
-invokes `openFindingIssueSelector(args)` and awaits the picker outcome — "Add to
-Issue board" (copy + redirect) or a real issue created of a chosen class and
-attached to the element. The host owns all issue logic; the module only triggers
-it, so there is no drift and no second issue implementation in module code.
-The issue's description is `finding.description` as the caller gives it; a finding
-passed without one is described as `Exposure: <name>`. The finding's id, the element
-and the model are linked to the issue, each only when it names a node, and an id the
-caller leaves out is never sent.
+**`openFindingIssueSelector` — an issue from a finding.** The same
+singleton-dialog pattern backs the issue dialog. `stores/issueEditorStore.ts`
+drives a single global `<IssueEditorDialog>`
+(`components/Dialogs/Issues/IssueEditorDialog.vue`) mounted once in
+`layouts/default.vue`. The person creates an issue there, or adds the finding to
+an existing one. The host owns all issue logic; the module only opens the dialog.
+
+- **What is linked.** One thing: the finding, when `finding.id` names something in the graph, and otherwise the element. The dialog says which. The model and the element are not linked beside the finding. To raise an issue on the model itself, pass the model's id as `elementId`.
+- **What is filled in.** The name starts as `<finding> on <element>`, from `finding.name` and `elementLabel`. The description starts as `finding.description`, when the caller gives one.
+- **Which class it starts with.** General, unless the caller passes `suggestedClass: { category, fields? }`: the category of an issue class (such as `Design` or `Security Control`), and values for that class's own fields. The person can change both. With no class of that category the dialog starts with General; a value the class has no field for, or refuses, is left out.
+- **Resolves** with `{ created: true }` for a new issue, `{ linked: true }` when the finding was added to an existing issue, and `null` when the dialog closes without either.
+- **The dialog tells the outcome itself,** with a link to the issue. The caller shows no message of its own for it.
+- **Focus** goes back to the control the dialog was opened from.
+
+```javascript
+const { services } = useHostContext()
+const result = await services.openFindingIssueSelector({
+  finding: { id: finding.id, name: finding.name, description: finding.summary },
+  elementId: finding.elementId,
+  elementLabel: finding.elementName,
+  modelId,
+})
+if (result) { /* refresh what depends on the finding's issues */ }
+```
 
 **`classifyDataItem` — classify a data item from a module.** The same
 singleton-dialog pattern backs data item classification.
@@ -579,7 +589,7 @@ const itemLocation = editorLinks?.dataItem               // a host without dataI
 
 ### Module trust model — full-trust, governed server-side
 
-Runtime-loaded modules are **first-party, trusted code**. Beyond the two Pinia stores,
+Runtime-loaded modules are **first-party, trusted code**. Beyond the one Pinia store,
 `useHostContext().utils` hands each module `DtUtils` / `DtModel` / `DtClass` /
 `DtMitreAttack` / `DtGraphTools` constructed on the host's shared **authenticated** Apollo client — i.e.
 full, token-scoped GraphQL **including create / update / delete**. There is **no
@@ -588,7 +598,7 @@ JWT), exactly as for the host UI itself.
 
 Two things are commonly mistaken for a security boundary but are not:
 
-- **Limiting the exposed Pinia *store* set to `analysisStore` + `issueStore`** is an
+- **Limiting the exposed Pinia *store* set to `analysisStore`** is an
   API-surface / coupling choice (modules shouldn't reach into `flowStore` internals). It is
   **not** a data-access or exfiltration control — a module already has the full GraphQL
   surface via `utils.dtUtils` and can read or mutate anything the session is authorized for.
@@ -1090,7 +1100,6 @@ const { ref, reactive, computed, watch, onMounted, onUnmounted, nextTick } = vue
 
 // Access stores
 const analysisStore = stores.analysisStore
-const issueStore = stores.issueStore
 
 // Access utilities — incl. full token-scoped GraphQL (governed server-side)
 const getPageDisplayName = utils.getPageDisplayName
@@ -1106,7 +1115,6 @@ const props = defineProps<Props>()
 
 const emit = defineEmits<{
   (e: 'update:content'): void
-  (e: 'redirect:issue'): void
 }>()
 
 // Use reactive state with host Vue primitives

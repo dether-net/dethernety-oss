@@ -18,7 +18,7 @@
 - [DtFolder](#dtfolder)
 - [DtAnalysis](#dtanalysis)
 - [DtReportDetails](#dtreportdetails)
-- [DtIssue](#dtissue)
+- [DtIssues](#dtissues)
 - [MITRE Framework Classes](#mitre-framework-classes)
 - [DtExposure](#dtexposure)
 - [DtCountermeasure](#dtcountermeasure)
@@ -187,9 +187,9 @@ one operand per id, since each carries its own edge properties.
 │  │  │DtDataItem│  │ DtClass  │  │ DtModule │  │ DtControl│         │   │
 │  │  └──────────┘  └──────────┘  └──────────┘  └──────────┘         │   │
 │  │                                                                 │   │
-│  │  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────┐         │   │
-│  │  │ DtFolder │  │DtAnalysis│  │ DtIssue  │  │ DtExport │         │   │
-│  │  └──────────┘  └──────────┘  └──────────┘  └──────────┘         │   │
+│  │  ┌──────────┐  ┌──────────┐  ┌──────────┐                       │   │
+│  │  │ DtFolder │  │DtAnalysis│  │ DtExport │                       │   │
+│  │  └──────────┘  └──────────┘  └──────────┘                       │   │
 │  │                                                                 │   │
 │  │  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────┐         │   │
 │  │  │ DtImport │  │DtMitreAt.│  │DtMitreDe.│  │DtExposure│         │   │
@@ -212,8 +212,8 @@ one operand per id, since each carries its own edge properties.
 `DtUpdate` and the `*Split` siblings of all three — are the model file round-trip and are documented in
 [Import & Export](./IMPORT_EXPORT.md) rather than here. `DtControlLibrary` (`DtCtrlLib.` above) has no
 section in this document yet. `DtMitreAt.` is `DtMitreAttack`, `DtMitreAtl` is `DtMitreAtlas`, `DtLinkVal.` is `DtLinkValues`, and
-`DtRptDet.` is [`DtReportDetails`](#dtreportdetails). [`DtGraphTools`](#dtgraphtools) and
-[`DtRiskRegister`](#dtriskregister) are not drawn: they call their Apollo client directly, without `DtUtils`.
+`DtRptDet.` is [`DtReportDetails`](#dtreportdetails). [`DtGraphTools`](#dtgraphtools),
+[`DtRiskRegister`](#dtriskregister) and [`DtIssues`](#dtissues) are not drawn: they call their Apollo client directly, without `DtUtils`.
 
 ---
 
@@ -977,35 +977,51 @@ Every failure is a `DtRequestError` whose `code` is the server's first `extensio
 
 ---
 
-## DtIssue
+## DtIssues
 
-**Source:** `packages/dt-core/src/dt-issue/`
+**Source:** `packages/dt-core/src/dt-issues/`; types in `packages/dt-core/src/interfaces/issues-interface.ts`
 
-Manages security issue tracking.
+The client of the platform's **issue service**: one method per GraphQL field, and one that reads the issue classes. The platform side, the fields' rules and the refusal codes are in [Issue Service](../backend/LLD/ISSUE_RESOLVER.md).
 
 ### Methods
 
 | Method | Description | Parameters | Returns |
 |--------|-------------|------------|---------|
-| `findIssueClasses` | Get available issue classes | `{ classType?, moduleId?, classId?, className?, moduleName?, classCategory? }` | `Promise<Class[]>` |
-| `findIssues` | Find issues by criteria | `{ name?, issueId?, classId?, elementIds?, classType?, moduleId?, moduleName?, issueStatus? }` | `Promise<Issue[]>` |
-| `findIssueDetail` | Full detail for one issue — `syncedAttributes`, `elementsWithExtendedInfo`, `issueClass.template`, and the relationship collections flattened into `elements` | `{ issueId }` | `Promise<Issue \| null>` |
-| `createIssue` | Create new issue, bound to an issue class | `{ name, description?, type?, category?, attributes?, issueClassId, comments? }` | `Promise<Issue>` |
-| `updateIssue` | Update issue | `{ issueId, name?, description?, type?, category?, attributes?, issueClassId?, issueStatus?, comments? }` | `Promise<Issue>` |
-| `deleteIssue` | Delete issue | `{ issueId }` | `Promise<boolean>` |
-| `addElementsToIssue` | Attach elements to an issue across all six element labels | `{ issueId, elementIds }` | `Promise<number>` (elements added) |
-| `removeElementFromIssue` | Detach one element | `{ issueId, elementId }` | `Promise<boolean>` |
+| `list` | Issues with their links, unfinished first (`issueList`). No `modelId` reads every model | `modelId?` | `Promise<IssueListAnswer>` |
+| `detail` | One issue with its log and its duplicates (`issueDetail`) | `id` | `Promise<IssueDetail \| null>` |
+| `classes` | The issue classes, each with the template of its own fields | — | `Promise<IssueClassRecord[]>` |
+| `linkTargets` | What each id names (`issueLinkTargets`). An id that names nothing is left out | `ids` | `Promise<IssueLinkTarget[]>` |
+| `modelDeleteCount` | How many issues a delete of the model would delete (`issueModelDeleteCount`) | `modelId` | `Promise<IssueModelDeleteCount>` |
+| `create` | Creates an issue with its links, all or nothing (`issueCreate`) | `input: IssueInput` | `Promise<string>` |
+| `update` | Changes fields: one left out stays, `null` clears it (`issueUpdate`) | `id, expectedRev, changes: IssueChanges` | `Promise<boolean>` |
+| `setStatus` | Sets the status, and replaces the close reason and the note (`issueSetStatus`) | `id, expectedRev, change: IssueStatusChange` | `Promise<boolean>` |
+| `closeAsDuplicates` | Closes issues as duplicates of the one that stays, all or none (`issueCloseAsDuplicates`) | `survivorId, duplicates: IssueRev[]` | `Promise<boolean>` |
+| `delete` | Deletes an issue with its links and log (`issueDelete`) | `id, expectedRev` | `Promise<boolean>` |
+| `link` | Links things to an issue (`issueLink`) | `id, targetIds` | `Promise<boolean>` |
+| `unlink` | Removes a link (`issueUnlink`) | `id, linkId` | `Promise<boolean>` |
+| `addNote` | Adds a note (`issueAddNote`); `null` when the issue does not exist | `id, text` | `Promise<string \| null>` |
+| `updateNote` | Changes one of the user's own notes (`issueUpdateNote`) | `id, entryId, text` | `Promise<boolean>` |
+| `deleteNote` | Deletes one of the user's own notes (`issueDeleteNote`) | `id, entryId` | `Promise<boolean>` |
 
-> **There is no `getIssues`.** The read surface is `findIssues` (list, filtered) and `findIssueDetail`
-> (one issue, fully expanded). An issue's status is filtered on as `issueStatus`; `createIssue` sets it
-> to `open` and stamps `createdAt` / `updatedAt` client-side.
+**`false` is not an error.** `update`, `setStatus`, `closeAsDuplicates` and `delete` answer `false` for a stale revision, a lost race or an issue that does not exist: reload and show what won. `link`, `unlink`, `updateNote` and `deleteNote` answer `false` when the issue, the link or the user's own note is not there.
 
-> **`updateIssue` gates the class relationship, and only that.** The scalar fields are emitted
-> unconditionally as `{ set: … }` rather than presence-gated, so an omitted one carries `undefined` into
-> the input. `issueClassId` is the exception, and the guard there is load-bearing: omitting it used to
-> emit a bare disconnect-all plus a connect
-> on `eq: undefined`, which wiped the issue's class. Absent id → key omitted → class preserved; present →
-> disconnect old + connect new.
+**No cache, no retries.** Reads use `fetchPolicy: 'no-cache'`, so a stale answer never hides a revision. Writes are sent once.
+
+### Errors
+
+Every failure is an `IssueRequestError` with a `code` to branch on. The message is for the console: in production the server sends only the code.
+
+| `code` | When |
+|--------|------|
+| `ISSUE_INPUT_INVALID`, `ISSUE_CLASS_NOT_FOUND`, `ISSUE_TARGET_NOT_FOUND`, `ISSUE_DUPLICATE_INVALID` | The service refused the request. See [Issue Service → Errors](../backend/LLD/ISSUE_RESOLVER.md#errors) |
+| `FORBIDDEN`, `UNAUTHENTICATED`, `GRAPHQL_VALIDATION_FAILED` | Kept as the server sent them |
+| `UNKNOWN` | Any other GraphQL error |
+| `NETWORK` | The request did not get an answer |
+| `BAD_ANSWER` | The answer does not have the expected shape |
+
+### GraphQL Definitions
+
+In `dt-issues-gql.ts`. The vocabularies, caps, error codes and `isExposureLinkSettled` are in `issues.ts`.
 
 ---
 

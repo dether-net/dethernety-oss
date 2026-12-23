@@ -1,4 +1,5 @@
 import { ForbiddenException, BadRequestException, ConflictException } from '@nestjs/common';
+import { writeLockClause } from '@dethernety/dt-module';
 import { ClassIdentityResolverService } from '../class-identity-resolver.service';
 import { ClassIdentityEventLog } from '../../module-management-services/class-identity-event-log.service';
 import { ClassIdentityMigrationService } from '../../module-management-services/class-identity-migration.service';
@@ -59,7 +60,17 @@ function makeMocks(reads: any[][] = [], writes: any[][] = []) {
     }),
     executeWrite: dbWrite,
   };
-  return { events, migration, constraints, db, dbWrite };
+  // The class delete runs in one transaction: the lock first, then its reads from the same list, then the deletes.
+  const asked: string[] = [];
+  const tx = {
+    run: async (query: string) => {
+      asked.push(query);
+      if (asked.length === 1) return { records: [] };
+      return { records: toRecords(reads[readCallIndex++]) };
+    },
+  };
+  db.getSession = () => ({ executeWrite: (work: any) => work(tx), close: async () => undefined });
+  return { events, migration, constraints, db, dbWrite, asked };
 }
 
 const adminCtx = { user: { sub: 'op-1', email: 'op@example.com', roles: ['admin'] } };
@@ -276,7 +287,7 @@ describe('ClassIdentityResolverService — admin gate', () => {
       const msg = (caught as any).message as string;
       expect(msg).toContain('3 incoming');
       expect(msg).toContain('inst-1');
-      expect(mocks.db.executeWrite).not.toHaveBeenCalled();
+      expect(mocks.asked.join()).not.toContain('DELETE');
     });
 
     it('admin path with cascade=true above CASCADE_HARD_LIMIT → BadRequest', async () => {
@@ -299,13 +310,37 @@ describe('ClassIdentityResolverService — admin gate', () => {
         ),
       ).rejects.toBeInstanceOf(BadRequestException);
       // Cap fires BEFORE the DETACH DELETE — protects Memgraph tx memory.
-      expect(mocks.db.executeWrite).not.toHaveBeenCalled();
+      expect(mocks.asked).toHaveLength(3);
+      expect(mocks.asked.join()).not.toContain('DELETE');
     });
 
-    it('admin path with cascade=true → DETACH DELETE', async () => {
+    it('above the limit, sends the admin of an issue class to the issue delete, not to direct Cypher', async () => {
+      mocks = makeMocks([[{ moduleName: 'mod-a' }], [{ n: 400, sampleIds: ['i-1'], instances: [1] }], [{ parts: 700 }]]);
+      svc = new ClassIdentityResolverService(mocks.events, mocks.migration, mocks.constraints, mocks.db);
+      const message = await svc
+        .getResolvers()
+        .Mutation.deleteOrphanedClass({}, { classId: 'c-1', classKind: 'IssueClass', cascade: true }, adminCtx as any)
+        .catch((e: Error) => e.message);
+      expect(message).toContain('incident count (400 plus 700 links and log entries of the issues) exceeds the hard limit of 1000');
+      expect(message).toContain('on the Issues page or with issueDelete first');
+      expect(message).not.toContain('Cypher');
+    });
+
+    it.each([
+      ['Neo4j', { code: 'Neo.ClientError.Schema.ConstraintValidationFailed', message: 'Cannot delete node<1>, because it still has relationships.' }],
+      ['Neo4j, a node gone', { code: 'Neo.ClientError.Statement.EntityNotFound', message: 'Unable to load NODE 1.' }],
+      ['Memgraph', { code: 'Memgraph.ClientError.MemgraphError.MemgraphError', message: "Failed to remove node because of it's existing connections. Consider using DETACH DELETE." }],
+    ])('a refusal of the database because the class changed is a conflict: %s', async (_engine, { code, message }) => {
+      mocks.db.getSession = () => ({ executeWrite: () => Promise.reject(Object.assign(new Error(message), { code })), close: async () => undefined });
+      const refused = svc.getResolvers().Mutation.deleteOrphanedClass({}, { classId: 'c-1', classKind: 'DataClass', cascade: true }, adminCtx as any);
+      await expect(refused).rejects.toBeInstanceOf(ConflictException);
+      await expect(refused).rejects.toThrow('DataClass "c-1" changed while it was being deleted; try again');
+    });
+
+    it('admin path with cascade=true → deletes the counted instances, then the class without DETACH', async () => {
       mocks = makeMocks([
         [{ moduleName: 'mod-a' }], // orphaned-class lookup
-        [{ n: 2, sampleIds: ['inst-1', 'inst-2'] }], // incident count + sample
+        [{ n: 2, sampleIds: ['inst-1', 'inst-2'], instances: [11, 12] }], // incident count + sample
       ]);
       svc = new ClassIdentityResolverService(
         mocks.events as any,
@@ -320,7 +355,12 @@ describe('ClassIdentityResolverService — admin gate', () => {
         adminCtx as any,
       );
       expect(result).toBe(true);
-      expect(mocks.db.executeWrite).toHaveBeenCalledTimes(1);
+      // The class is locked before it is looked up and its instances are counted.
+      expect(mocks.asked).toHaveLength(6);
+      expect(mocks.asked[0]).toContain(writeLockClause('c'));
+      expect(mocks.asked[2]).toContain('count(r) AS n');
+      expect(mocks.asked[3]).toContain('id(inst) IN $instances');
+      expect(mocks.asked[5]).toBe('MATCH (c:AnalysisClass {id: $classId}) DELETE c');
     });
   });
 

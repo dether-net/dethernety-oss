@@ -692,7 +692,7 @@ Detecting "has the platform model changed since last push?" requires tracking al
 | Channel | Examples | Controllability |
 |---------|----------|:---:|
 | 1. Neo4j GraphQL auto-generated mutations | `createComponents`, `updateSecurityBoundaries` via dt-core classes, flowStore | HIGH |
-| 2. `@cypher` mutations in schema | Issue linking (e.g. `addElementsToIssue`). Note: `deleteModel` is no longer in this channel — it is now an application-code resolver (`ModelResolverService.deleteModel`), so it runs through application logic rather than a `@cypher` directive. | MEDIUM |
+| 2. `@cypher` mutations in schema | Analysis creation (`createAnalysisIdempotent`). `deleteModel` and the issue mutations are not in this channel: they are application-code resolvers (`ModelResolverService`, `IssueServiceResolverService`). | MEDIUM |
 | 3. `setInstantiationAttributes` service | OPA/Rego evaluation writes: attribute sets, exposure upserts, countermeasure upserts via direct Cypher | MEDIUM |
 | 4. DTModule raw driver access | `DbOps` is read-only today, but raw driver exposed to modules | LOW |
 | 5. Import/Update pipeline | `DtUpdate`, `DtImport` bulk writes via dt-core classes | HIGH |

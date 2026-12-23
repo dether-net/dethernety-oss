@@ -80,16 +80,16 @@ describe('RiskMatrix', () => {
 
   it('collapses to a rail from its band and back, focus on the button that undoes it', async () => {
     const w = mountMatrix()
-    const hide = w.find('button.risk-matrix-collapse')
+    const hide = w.find('button.side-panel-collapse')
     expect(hide.attributes('aria-label')).toBe('Hide the risk matrix')
     expect(hide.attributes('aria-expanded')).toBe('true')
-    expect(w.find('.risk-band-title').text()).toBe('Risk matrix')
+    expect(w.find('.side-panel-title').text()).toBe('Risk matrix')
     await hide.trigger('click')
     await flushPromises()
     expect(w.emitted('update:open')).toEqual([[false]])
     // The grid is gone: the rail's one button brings it back, and holds the focus.
     expect(w.find('.risk-grid').exists()).toBe(false)
-    const show = w.find('button.risk-rail-toggle')
+    const show = w.find('button.side-panel-toggle')
     expect(show.attributes('aria-label')).toBe('Show the risk matrix')
     expect(show.attributes('aria-expanded')).toBe('false')
     expect(show.text()).toBe('Risk matrix')
@@ -97,7 +97,7 @@ describe('RiskMatrix', () => {
     await show.trigger('click')
     await flushPromises()
     expect(w.find('.risk-grid').exists()).toBe(true)
-    expect(document.activeElement).toBe(w.find('button.risk-matrix-collapse').element)
+    expect(document.activeElement).toBe(w.find('button.side-panel-collapse').element)
   })
 
   it('shows the empty grid with its count when every risk is unassessed', () => {

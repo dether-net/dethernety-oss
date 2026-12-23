@@ -1,8 +1,11 @@
 <script setup lang="ts">
-  import { ref, watch } from 'vue'
+  import { computed, onMounted, ref, watch } from 'vue'
+  import { useIssuesStore } from '@/stores/issuesStore'
+  import { ISSUE_COPY } from '@/utils/issues/issueCopy'
 
   interface Props {
     show: boolean
+    modelId: string
     modelName: string
   }
 
@@ -12,6 +15,15 @@
   const emits = defineEmits(['delete:canceled', 'delete:confirmed'])
   const modelName = ref(props.modelName)
   const confirmNameToDelete = ref('')
+  const nameMatches = computed(() => confirmNameToDelete.value === modelName.value)
+
+  // How many issues go with the model. The delete does not wait for it: a failed count must not keep a model.
+  const issuesStore = useIssuesStore()
+  const issuesText = ref<string>(ISSUE_COPY.modelDeleteCounting)
+  onMounted(async () => {
+    const count = await issuesStore.modelDeleteCount(props.modelId)
+    issuesText.value = count ? ISSUE_COPY.modelDeletes(count.total, count.unfinished) : ISSUE_COPY.modelDeleteNotCounted
+  })
 
   const cancelDelete = () => {
     showDialog.value = false
@@ -29,10 +41,8 @@
     if (newVal !== props.show) emits('delete:canceled', newVal)
   })
 
-  const deleteModel = async () => {
-    if (confirmNameToDelete.value === modelName.value) {
-      emits('delete:confirmed')
-    }
+  const deleteModel = () => {
+    if (nameMatches.value) emits('delete:confirmed')
   }
 </script>
 
@@ -54,6 +64,7 @@
             <span class="ml-2 text-body-large">Delete Model</span>
           </div>
           <v-btn
+            aria-label="Cancel"
             color="foreground"
             icon="mdi-close"
             size="medium"
@@ -72,25 +83,29 @@
               text="This action cannot be undone."
               title="Are you sure you want to delete this model?"
             />
-            <v-spacer />
+            <p aria-live="polite" class="model-delete-issues my-4 text-body-medium">{{ issuesText }}</p>
             <span class="text-title-small">Model Name: {{ modelName }}</span>
             <v-spacer />
             <v-text-field
               v-model="confirmNameToDelete"
-              :color="confirmNameToDelete === modelName ? 'success' : 'error'"
+              color="secondary"
               label="Type the model name to confirm"
             />
           </v-col>
         </v-row>
       </v-card-text>
-      <v-card-actions class="py-6 mx-6">
+      <v-card-actions class="px-4 py-3 border-t-thin">
+        <span v-if="!nameMatches" class="model-delete-needs text-body-small text-medium-emphasis">Delete model needs: the model's name</span>
+        <v-spacer />
+        <v-btn class="model-delete-cancel" color="secondary" variant="text" @click="cancelDelete">Cancel</v-btn>
         <v-btn
+          class="model-delete-confirm"
           color="error"
-          icon="mdi-trash-can-outline"
-          size="x-large"
-          variant="outlined"
+          :disabled="!nameMatches"
+          prepend-icon="mdi-trash-can-outline"
+          variant="flat"
           @click="deleteModel"
-        />
+        >Delete model</v-btn>
       </v-card-actions>
     </v-card>
   </v-dialog>

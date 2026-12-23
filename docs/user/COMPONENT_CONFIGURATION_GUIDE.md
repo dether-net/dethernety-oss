@@ -229,20 +229,6 @@ The vendor and product name of the element's software or service, for example *P
 
 The version is not asked for an element a vendor operates: while **Operated by** is **A vendor**, the **Version** field is hidden.
 
-## Issue Class Integration
-
-> **No integration module ships with Dethernety.** The platform provides the *seam* described below; a module has to implement it before an issue in Dethernety is connected to anything outside it. Out of the box, issues are created and tracked entirely within the platform — see the [Issue Management Guide](ISSUE_MANAGEMENT_GUIDE.md).
-
-The module that provides an issue class may also implement a **synchronization hook**. Where it does:
-
-- The module reads the issue's attributes from the external system and returns them to the platform.
-- Those values surface as the issue's **synced attributes** — searchable alongside the issue's own fields, and the source of the severity shown on issue rows.
-- The platform records the time of the last successful sync on the issue, and enforces a timeout so a slow or unreachable external system cannot stall the request.
-
-The hook is a pull: the external system remains the source of truth for the attributes it owns, and the platform does not write back to it. Anything richer — pushing new issues outward, mirroring status changes both ways, escalation on a timer — is up to the module and is not something the platform provides.
-
-Writing such a module is covered in the [Module Development Guide](../architecture/modules/DEVELOPMENT_GUIDE.md).
-
 ## Component Types Overview
 
 Dethernety supports several component types, each with specific configuration options and security considerations:

@@ -37,7 +37,7 @@ The tab labels carry small counts:
 
 Selecting another element while this one has unsaved changes asks *Discard unsaved changes?* first. **Discard** moves on without saving; **Keep Editing** keeps you on this element.
 
-On the right edge of the window are its own buttons: save, delete, and the alert-plus button (a warning triangle with a plus) that raises an issue on the element.
+On the right edge of the window are its own buttons: save and delete, then, under a thin line, **Add issue** (a warning triangle with a plus) and **Add risk** (scales), both on the element. See [Issue Management Guide](ISSUE_MANAGEMENT_GUIDE.md) and [Managing Risks](MANAGING_RISKS.md).
 
 ## What the Data, Controls and Exposures tables share
 
@@ -75,7 +75,7 @@ See [Working with Security Controls](WORKING_WITH_SECURITY_CONTROLS.md).
 
   ![The list that "+1" opens on the Server-Side Request Forgery row, naming two techniques: T1552.005 Cloud Instance Metadata API, and T1190 Exploit Public-Facing Application.](images/element-settings/exposures-techniques-list.webp)
 
-- **Open an exposure** by clicking its name. The expanded view, titled **Exposures of** and the element's name, opens on that exposure, with its actions: affirm, dispose, customize, edit, delete and raise an issue, depending on the exposure. When you close it, you are back on the name you clicked.
+- **Open an exposure** by clicking its name. The expanded view, titled **Exposures of** and the element's name, opens on that exposure, with its actions: affirm, dispose, customize, edit, delete, **Add issue** and **Add risk**, depending on the exposure. When you close it, you are back on the name you clicked.
 
   ![The Exposures of Order service dialog, opened on Server-Side Request Forgery (SSRF), which is pending. On the left is the list of the element's exposures, each pending. On the right are the selected exposure's Affirm, Dispose and Customize buttons and the alert-plus button for raising an issue, its description, Score 8.6, Vector NETWORK and a misconfiguration tag, and under Exploited by its two techniques with their descriptions.](images/element-settings/exposures-expanded.webp)
 

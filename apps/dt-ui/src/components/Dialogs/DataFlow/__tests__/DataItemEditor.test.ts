@@ -19,7 +19,7 @@ vi.mock('@/components/Dialogs/DataFlow/DataDialog.vue', async () => {
     default: defineComponent({
       name: 'DataDialog',
       props: ['id', 'action', 'show', 'initialTab'],
-      emits: ['delete-data', 'cancel-data', 'data-added', 'redirect:issue', 'update:snackBar'],
+      emits: ['delete-data', 'cancel-data', 'data-added','update:snackBar'],
       setup (_props, { expose }) {
         const deleteButton = ref<HTMLButtonElement | null>(null)
         expose({ focusDelete: () => deleteButton.value?.focus() })
@@ -73,7 +73,6 @@ const mountEditor = async (args: { action: 'edit' | 'create', itemId: string | n
       onDeleting: note('deleting'),
       onDeleted: note('deleted'),
       'onUpdate:snackBar': note('snackBar'),
-      'onRedirect:issue': note('redirect'),
     },
     global: { components: dialogStubs },
     attachTo: document.body,
@@ -191,13 +190,11 @@ describe('the Data dialog and its Delete, for one item', () => {
     expect(heard.at(-1)?.slice(0, 2)).toEqual(['deleted', 'd9'])
   })
 
-  it('passes on the Data dialog\'s issue redirect and messages', async () => {
+  it('passes on the Data dialog\'s messages', async () => {
     const w = await mountEditor()
-    dataDialog(w).vm.$emit('redirect:issue')
     dataDialog(w).vm.$emit('update:snackBar', { show: true, message: 'Saved', color: 'success' })
     await flushPromises()
     expect(heard.map(([name, payload]) => [name, payload])).toEqual([
-      ['redirect', undefined],
       ['snackBar', { show: true, message: 'Saved', color: 'success' }],
     ])
   })

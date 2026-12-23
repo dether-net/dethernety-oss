@@ -1,5 +1,15 @@
+import { Logger } from '@nestjs/common';
 import { writeLockClause } from '@dethernety/dt-module';
 import { ENUMERATE_MODEL_ANALYSES, LOCK_MODEL_FOR_DELETE, ModelResolverService } from '../model-resolver.service';
+import {
+  DELETE_ISSUES,
+  DELETE_ISSUE_ENTRIES,
+  DELETE_ISSUE_LINKS,
+  LOCK_ISSUES,
+  READ_ISSUES_IN_NO_OTHER_MODEL,
+  READ_LIVE_TARGETS,
+  READ_MODEL_ISSUES,
+} from '../shared/issues/cypher';
 import { DELETE_MODEL_RISKS } from '../shared/risk-register/cypher';
 
 /**
@@ -12,13 +22,20 @@ import { DELETE_MODEL_RISKS } from '../shared/risk-register/cypher';
 
 const int = (n: number) => ({ toNumber: () => n });
 
-function makeService(modules: Record<string, unknown>) {
+function makeService(modules: Record<string, unknown>, issues: string[] = []) {
   const asked: string[] = [];
   const tx = {
     run: jest.fn(async (query: string) => {
       asked.push(query);
       if (query === ENUMERATE_MODEL_ANALYSES) {
         return { records: [{ get: () => ['an-model', 'an-exposure'] }] };
+      }
+      if (query === READ_MODEL_ISSUES || query === READ_ISSUES_IN_NO_OTHER_MODEL) {
+        return { records: issues.map((id) => ({ get: (k: string) => (k === 'id' ? id : true) })) };
+      }
+      if (query === READ_LIVE_TARGETS) return { records: [] };
+      if ([DELETE_ISSUE_ENTRIES, DELETE_ISSUE_LINKS, DELETE_ISSUES].includes(query)) {
+        return { records: [{ get: (k: string) => (k === 'nodes' ? 1 : 3) }] };
       }
       return { records: [{ get: (k: string) => (k === 'nodesDeleted' ? int(10) : int(20)) }] };
     }),
@@ -44,18 +61,48 @@ describe('ModelResolverService.deleteModel — hook dispatch', () => {
     const stats = await svc.deleteModel('m1', {} as any);
 
     expect(onModelDeleted).toHaveBeenCalledWith(tx, 'm1', ['an-model', 'an-exposure']);
-    // The model lock (its own statement, first), the enumeration, the model's risks, then (after the hooks) the
-    // structure.
+    // The model lock (its own statement, first), the enumeration, the model's issues (none here), its risks, then
+    // (after the hooks) the structure.
     expect(asked[0]).toBe(LOCK_MODEL_FOR_DELETE);
     expect(tx.run).toHaveBeenCalledWith(LOCK_MODEL_FOR_DELETE, { modelId: 'm1' });
     expect(asked[1]).toBe(ENUMERATE_MODEL_ANALYSES);
-    expect(asked[2]).toBe(DELETE_MODEL_RISKS);
-    expect(askedBeforeHook).toBe(3);
-    expect(asked).toHaveLength(4);
+    expect(asked[2]).toBe(READ_MODEL_ISSUES);
+    expect(asked[3]).toBe(DELETE_MODEL_RISKS);
+    expect(askedBeforeHook).toBe(4);
+    expect(asked).toHaveLength(5);
     // Risks 10/20, structure 10/20, hook 2/4.
     expect(stats).toEqual({ nodesDeleted: 22, relationshipsDeleted: 44 });
     expect(tx.run).toHaveBeenCalledWith(DELETE_MODEL_RISKS, { modelId: 'm1' });
     expect(session.close).toHaveBeenCalled();
+  });
+
+  it('deletes the issues of the model alone before anything they are linked to, and counts them', async () => {
+    const { svc, asked } = makeService({}, ['i1']);
+    const stats = await svc.deleteModel('m1', {} as any);
+    expect(asked.slice(2, 10)).toEqual([
+      READ_MODEL_ISSUES,
+      LOCK_ISSUES,
+      READ_ISSUES_IN_NO_OTHER_MODEL,
+      READ_LIVE_TARGETS,
+      DELETE_ISSUE_ENTRIES,
+      DELETE_ISSUE_LINKS,
+      DELETE_ISSUES,
+      DELETE_MODEL_RISKS,
+    ]);
+    // Issues 3/9, risks 10/20, structure 10/20.
+    expect(stats).toEqual({ nodesDeleted: 23, relationshipsDeleted: 49 });
+  });
+
+  it('logs who deleted the model, or tried to', async () => {
+    const log = jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
+    const error = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    const alice = { user: { sub: 'alice' } } as any;
+    await makeService({}, ['i1']).svc.deleteModel('m1', alice);
+    expect(log).toHaveBeenCalledWith('Model deleted', { actor: 'alice', modelId: 'm1', issuesDeleted: 1, nodesDeleted: 23, relationshipsDeleted: 49 });
+    const failing = makeService({ bad: { onModelDeleted: () => Promise.reject(new Error('hook exploded')) } });
+    await expect(failing.svc.deleteModel('m1', alice)).rejects.toThrow();
+    expect(error).toHaveBeenCalledWith('Failed to delete model', expect.objectContaining({ actor: 'alice', modelId: 'm1' }));
+    jest.restoreAllMocks();
   });
 });
 

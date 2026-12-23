@@ -1,0 +1,9 @@
+{
+  "id": "e15aa9f3-6b5d-46d4-ab0c-84c1b02a0e66",
+  "name": "Design Flaw",
+  "classType": "issue",
+  "type": "Issue",
+  "description": "A security weakness in the design of a system: how its parts are divided, what they trust, or what they are allowed to do. Correct code and settings do not remove it; the design itself has to change.",
+  "category": "Design",
+  "status": "draft"
+}

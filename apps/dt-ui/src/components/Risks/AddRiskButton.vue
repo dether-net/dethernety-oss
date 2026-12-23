@@ -6,9 +6,10 @@
    * reads as adding two. `text` is a labelled text button; `icon` is a raised round outlined button, built as the
    * add-issue control it sits beside.
    */
-  import { computed, onMounted, watch } from 'vue'
+  import { computed, onMounted, ref, watch } from 'vue'
   import { useRiskDialogStore } from '@/stores/riskDialogStore'
   import { useRiskRegisterStore } from '@/stores/riskRegisterStore'
+  import { focusOpener } from '@/utils/focusable'
   import { RISK_COPY } from '@/utils/riskRegister/riskCopy'
   import { risksOnElement } from '@/utils/riskRegister/riskEvidence'
   import type { RiskSubject } from '@/utils/riskRegister/riskForm'
@@ -43,13 +44,16 @@
   onMounted(load)
   watch(() => props.subject.modelId, load)
 
-  const open = () => {
-    void dialog.open({ mode: 'add', subject: props.subject })
+  const button = ref<HTMLElement | { $el?: unknown } | null>(null)
+  const open = async () => {
+    await dialog.open({ mode: 'add', subject: props.subject })
+    // Unless the dialog now shows something else.
+    if (!dialog.show) await focusOpener(button.value)
   }
 </script>
 
 <template>
-  <div v-if="look === 'icon'" class="add-risk-fab">
+  <div v-if="look === 'icon'" ref="button" class="add-risk-fab">
     <!-- The host's classes (its spacing) land on this wrapper, once: v-fab would put a class on both its wrapper and
          its button, doubling a margin. The wrapper is as wide as the button, so a host that centres it centres the
          button. v-fab hands its default slot to its button but its attributes to its wrapper, so the name is the
@@ -71,6 +75,7 @@
   </div>
   <v-btn
     v-else
+    ref="button"
     :aria-label="countDetail ? name : undefined"
     class="add-risk-btn"
     color="secondary"

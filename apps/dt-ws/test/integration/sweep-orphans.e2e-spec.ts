@@ -213,6 +213,42 @@ describe('OrphanSweepResolverService.sweepOrphans', () => {
     expect(again.byLabel.find((b: any) => b.label === 'AnalyzedRisk')).toBeUndefined();
   });
 
+  it('sweeps issues of the older shape, and links and log entries no issue holds; a new issue keeps its own', async () => {
+    await runWrite(
+      mg.driver,
+      `CREATE (k:IssueClass {id: 'ic'}), (m:Model {id: 'live-m'}), (c:Component {id: 'live-c'})
+       CREATE (new:Issue {id: 'new', name: 'New', rev: 0, status: 'open'})-[:IS_INSTANCE_OF]->(k)
+       CREATE (new)-[:HAS_LINK]->(nl:IssueLink {id: 'new-link'})-[:LINKS_TO]->(c), (nl)-[:IN_MODEL]->(m)
+       CREATE (new)-[:HAS_ENTRY]->(:IssueEntry {id: 'new-entry'})
+       CREATE (old:Issue {id: 'old', name: 'Old', issueStatus: 'open', comments: ['a']})-[:IS_INSTANCE_OF]->(k)
+       CREATE (c)-[:HAS_ISSUE]->(old), (m)-[:HAS_ISSUE]->(old)
+       CREATE (old)-[:HAS_ENTRY]->(:IssueEntry {id: 'old-entry'})
+       CREATE (:Issue {id: 'old-alone', name: 'Old too'})
+       CREATE (:IssueLink {id: 'lost-link'})-[:LINKS_TO]->(c)
+       CREATE (:IssueEntry {id: 'lost-entry'})`,
+    );
+    const before = await graphSnapshot(mg.driver);
+    const byLabel = [
+      { label: 'Issue', count: 2 },
+      { label: 'IssueEntry', count: 2 },
+      { label: 'IssueLink', count: 1 },
+    ];
+
+    const dry = await sweep(null, { dryRun: true }, adminCtx);
+    expect(dry).toMatchObject({ byLabel, totalNodes: 5, totalRelationships: 0 });
+    expect(await graphSnapshot(mg.driver)).toEqual(before);
+
+    const applied = await sweep(null, { dryRun: false }, adminCtx);
+    expect(applied).toMatchObject({ byLabel, totalNodes: 5 });
+    const after = await graphSnapshot(mg.driver);
+    expect({ nodes: before.nodes - after.nodes, edges: before.edges - after.edges }).toEqual({
+      nodes: 5,
+      edges: applied.totalRelationships,
+    });
+    for (const id of ['new', 'new-link', 'new-entry', 'ic', 'live-m', 'live-c']) expect(await nodeExists(mg.driver, id)).toBe(true);
+    expect((await sweep(null, { dryRun: false }, adminCtx)).totalNodes).toBe(0);
+  });
+
   it('keeps an Exposure owned by a live (model-contained) Data', async () => {
     // Subtle Exposure branch: the sole HAS_EXPOSURE owner is a LIVE Data (under a
     // Model via CONTAINS — not a Component, not an orphan Data). Since not every

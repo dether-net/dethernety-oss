@@ -124,7 +124,7 @@ Every service in this architecture was evaluated against this framework. The res
                     │  │  │  TemplateResolverService          │  │  │
                     │  │  │  AnalysisResolverService          │  │  │
                     │  │  │  ComponentClassResolverService    │  │  │
-                    │  │  │  IssueResolverService             │  │  │
+                    │  │  │  IssueServiceResolverService      │  │  │
                     │  │  │  SetInstantiationResolverService  │  │  │
                     │  │  └──────────────────────────────────┘  │  │
                     │  └────────────────────────────────────────┘  │
@@ -301,7 +301,7 @@ The brownfield control workflow (finding relevant Controls from the org library)
 
 ### 4.3 findControls -- Flexible control query (dt-core)
 
-**Role:** Query controls with filters beyond the current `folderId`-only `getControls()`. Adds filtering by class, element, module, and name. Follows the `DtIssue.findIssues()` pattern.
+**Role:** Query controls with filters beyond the current `folderId`-only `getControls()`. Adds filtering by class, element, module, and name.
 
 **Architecture pattern:** Condition builder with dual query paths.
 
@@ -318,7 +318,7 @@ The brownfield control workflow (finding relevant Controls from the org library)
                                                   from classId, name, moduleId
 ```
 
-**Why the dual path:** The `Control.elements` field is typed as `[Element!]!` -- a polymorphic interface. Auto-generated interface queries on Memgraph cause 5+ second response times due to missing index usage. This is the same problem `DtIssue.findIssues()` encountered (its interface-based filter is commented out at line 133 of `dt-issue.ts`). The `controlIdsByElements` helper query uses direct Cypher (`MATCH (ctrl:Control)-[:SUPPORTS]->(elem) WHERE elem.id IN $element_ids`) which is fast.
+**Why the dual path:** The `Control.elements` field is typed as `[Element!]!` -- a polymorphic interface. Auto-generated interface queries on Memgraph cause 5+ second response times due to missing index usage. The `controlIdsByElements` helper query uses direct Cypher (`MATCH (ctrl:Control)-[:SUPPORTS]->(elem) WHERE elem.id IN $element_ids`) which is fast.
 
 **Resolver location:** The `controlIdsByElements` helper query is registered in `ControlGapsResolverService` since gap analysis also needs element-to-control lookups for SUPPORTS traversal. Both `findControls` (via dt-core) and `controlGaps` consume it.
 
@@ -593,8 +593,8 @@ New methods are added to existing dt-core classes. No new dt-core classes are in
 
 | Class | New method | Wraps | Pattern reference |
 |-------|-----------|-------|-------------------|
-| `DtClass` | `matchClasses()` | `matchClasses` GraphQL query | `DtIssue.findIssues()` |
-| `DtControl` | `findControls()` | `FindControls` GraphQL query | `DtIssue.findIssues()` |
+| `DtClass` | `matchClasses()` | `matchClasses` GraphQL query | New |
+| `DtControl` | `findControls()` | `FindControls` GraphQL query | New (condition builder) |
 | `DtControl` | `assignControlToElements()` | `FindControls` query + `AssignControlToElements` mutation (read-before-write) | `DtControl.updateControl()` |
 | `DtControl` | `controlGaps()` | `controlGaps` GraphQL query | New (complex output) |
 

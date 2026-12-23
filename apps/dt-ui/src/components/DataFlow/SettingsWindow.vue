@@ -2,10 +2,9 @@
   import { computed, ref, shallowRef, watch, nextTick, onMounted, onUnmounted } from 'vue'
   import type { CanvasEdge as Edge, CanvasNode as Node } from '@/utils/canvasModel'
   import { useFlowStore } from '@/stores/flowStore'
-  import { useRouter } from 'vue-router'
   import { Class, Control, Exposure, Model } from '@dethernety/dt-core'
   import type { ChangeElementBindingResult, Zone, Plane, Conduit } from '@dethernety/dt-core'
-  import { getPageDisplayName, flattenProperties, unflattenProperties, withClearedAttributes } from '@/utils/dataFlowUtils'
+  import { flattenProperties, unflattenProperties, withClearedAttributes } from '@/utils/dataFlowUtils'
   import { emitBindingChangeFeedback } from '@/utils/bindingChangeFeedback'
   import { FOCUSABLE_CONTROL } from '@/utils/focusable'
   import { isSettingsTabShown, type SettingsTab } from '@/utils/editorLink'
@@ -26,11 +25,12 @@
   import ConfirmDeleteDialog from '@/components/Dialogs/General/ConfirmDeleteDialog.vue'
   import ConfirmUnlinkDataDialog from '@/components/Dialogs/DataFlow/ConfirmUnlinkDataDialog.vue'
   import LinkGapCount from '@/components/DataFlow/SettingsTabs/LinkGapCount.vue'
-  import { useIssueStore } from '@/stores/issueStore'
   import { holderTypeOf, useLinkValuesStore, type LinkValuesRequest } from '@/stores/linkValuesStore'
   import LinkValuesDialog from '@/components/Dialogs/DataFlow/LinkValuesDialog.vue'
   import { elementName } from '@/utils/elementName'
+  import AddIssueButton from '@/components/Issues/AddIssueButton.vue'
   import AddRiskButton from '@/components/Risks/AddRiskButton.vue'
+  import type { IssueSubject } from '@/utils/issues/issueForm'
   import type { RiskSubject } from '@/utils/riskRegister/riskForm'
 
   // Interfaces
@@ -46,7 +46,6 @@
   // Component initialization
   const flowStore = useFlowStore()
   const selectedItem = computed(() => flowStore.selectedItem)
-  const issueStore = useIssueStore()
   // Link values: read when the window opens and when the model changes, so the Data tab's count shows before the tab
   // is opened.
   const linkValuesStore = useLinkValuesStore()
@@ -108,9 +107,6 @@
     const target = match || openers.find(el => el.dataset.linkOpener === 'expand') || root.querySelector<HTMLElement>('.data-tab')
     target?.focus()
   }
-  const router = useRouter()
-  const issueClass = ref<Class | null>(null)
-  const showIssueDialog = ref(false)
 
   const form = ref<HTMLFormElement | null>(null)
   const valid = ref(false)
@@ -183,7 +179,7 @@
     // The way back was dismissed: a view opened later shows none.
     backDismissed?: boolean,
   }>()
-  const emit = defineEmits(['openModel', 'update:open-settings', 'delete:node', 'delete:edge', 'redirect:issue', 'clear-freshly-created', 'update:snackBar', 'requested-tab-applied', 'requested-data-applied', 'back-carried', 'link-leave', 'link-message', 'open-holdings', 'open-flow'])
+  const emit = defineEmits(['openModel', 'update:open-settings', 'delete:node', 'delete:edge', 'clear-freshly-created', 'update:snackBar', 'requested-tab-applied', 'requested-data-applied', 'back-carried', 'link-leave', 'link-message', 'open-holdings', 'open-flow'])
 
   // Snackbar messages flow up to the canvas-level v-snackbar via update:snackBar — no local snackbar in this component.
   const showSnackbar = (message: string, color: 'success' | 'error' | 'warning' | 'info') => {
@@ -212,6 +208,12 @@
     if (!item?.id || !flowStore.modelId || isFreshlyCreated.value) return null
     // A flow's name is its label; elementName reads either.
     return { kind: 'element', modelId: flowStore.modelId, elementId: item.id, elementLabel: elementName(item) ?? '' }
+  })
+  // The Add issue button's, under the same rule.
+  const issueSubject = computed<IssueSubject | null>(() => {
+    const item = selectedItem.value
+    if (!item?.id || !flowStore.modelId || isFreshlyCreated.value) return null
+    return { finding: null, element: { id: item.id, name: elementName(item) ?? '' }, modelId: flowStore.modelId }
   })
 
   // A newly dropped element — or a newly drawn data flow — opens on General.
@@ -1120,41 +1122,6 @@
     emit('openModel', modelId)
   }
 
-  const onAddIssue = (cls: Class) => {
-    issueClass.value = cls
-    showIssueDialog.value = true
-  }
-
-  const onCopyToIssue = () => {
-    // Get current route information dynamically
-    const currentRoute = router.currentRoute.value
-    const returnTo = {
-      name: getPageDisplayName(currentRoute.path),
-      path: currentRoute.path,
-      query: { ...currentRoute.query },
-    }
-
-    issueStore.setIssueDataClipboard(
-      {
-        name: pendingFormData.value.name,
-        description: pendingFormData.value.description,
-        elementIds: [selectedItem.value?.id || '', representedModel.value?.id || '', flowStore.selectedItem?.id || '', flowStore.modelId || ''],
-        returnTo,
-      }
-    )
-    emit('redirect:issue')
-  }
-
-  const onIssueDialogClosed = () => {
-    showIssueDialog.value = false
-    issueClass.value = null
-  }
-
-  const onIssueAdded = () => {
-    showIssueDialog.value = false
-    issueClass.value = null
-  }
-
   // Navigation guard: when dirty, intercept selection changes; snap back, prompt, defer to user.
   const showDiscardChangesDialog = ref(false)
   const pendingSelectionTarget = ref<Node | Edge | null>(null)
@@ -1497,7 +1464,6 @@
                 @request-applied="onDataRequestApplied"
                 @update:selectedDataItemIds="updateSelectedDataItemIds"
                 @update:snackBar="emit('update:snackBar', $event)"
-                @redirect:issue="emit('redirect:issue')"
                 @open-link-values="onOpenLinkValues"
                 @open-holdings="onOpenHoldings"
               />
@@ -1531,7 +1497,6 @@
                   @link-data="onLinkData"
                   @open-answers="onOpenAnswers"
                   @open-holding="onExposureHolding"
-                  @redirect:issue="emit('redirect:issue')"
                   @update:staleCount="exposureStaleCount = $event"
                   @update:pendingCount="exposurePendingCount = $event"
                   @updateForm="loadExposures"
@@ -1583,63 +1548,9 @@
             />
           </div>
           <v-divider class="settings-actions-divider my-1" />
-          <!-- Issue: its spacing on this wrapper, as the risk control's: v-fab puts a class on both its wrapper and its
-               button, which doubled the margin. -->
-          <div class="d-flex my-3">
-            <v-speed-dial
-              id="add-issue"
-              key="add-issue"
-              location="bottom end"
-              transition="scroll-y-reverse-transition"
-            >
-              <template #activator="{ props: activatorProps }">
-                <v-fab
-                  v-bind="activatorProps"
-                  color="quaternary"
-                  elevation="4"
-                  icon="mdi-alert-plus-outline"
-                  size="x-large"
-                  variant="outlined"
-                />
-              </template>
-              <v-sheet
-                key="add-to-issue-sheet"
-                class="d-flex flex-column align-center justify-center pa-2 elevation-4"
-                color="foreground"
-              >
-                <v-btn
-                  key="add-to-issue"
-                  class="issue-class-btn w-100"
-                  color="secondary"
-                  elevation="4"
-                  size="large"
-                  variant="plain"
-                  @click="onCopyToIssue"
-                >
-                  <span class="text-color">
-                    Add to Issue
-                  </span>
-                </v-btn>
-                <v-divider class="my-3" />
-                <v-btn
-                  v-for="cls in issueStore.issueClasses"
-                  :key="cls.id"
-                  class="issue-class-btn mb-1 w-100"
-                  color="secondary"
-                  elevation="4"
-                  size="large"
-                  variant="plain"
-                  @click="onAddIssue(cls)"
-                >
-                  <span class="text-color">
-                    {{ cls.name }}
-                  </span>
-                </v-btn>
-              </v-sheet>
-            </v-speed-dial>
-          </div>
-          <!-- Risk: built as the issue control above it, with no visible label (its hidden text and tooltip name it); not
-               offered before the element is saved. -->
+          <!-- Issue, then risk: no visible label (their hidden text and tooltips name them); not offered before the
+               element is saved. -->
+          <AddIssueButton v-if="issueSubject" class="my-3" look="icon" :subject="issueSubject" />
           <AddRiskButton v-if="riskSubject" class="my-3" look="icon" :subject="riskSubject" />
         </v-col>
       </v-row>
@@ -1693,14 +1604,6 @@
     @delete:canceled="showNodeDeleteDialog = false"
     @delete:confirmed="onNodeDelete"
   />
-  <IssueDialog
-    v-if="showIssueDialog"
-    :element-ids="[selectedItem?.id || '', representedModel?.id || '', flowStore.selectedItem?.id || '', flowStore.modelId || '']"
-    :issue-class="issueClass || undefined"
-    :show="showIssueDialog"
-    @cancel:issue="onIssueDialogClosed"
-    @issue:added="onIssueAdded"
-  />
   <AttributesDialog
     v-if="showAttributesDialog"
     :show="showAttributesDialog"
@@ -1714,7 +1617,6 @@
     :attributes-template-warning="attributesTemplateWarning"
     @update:exposures="loadExposures"
     @close="showAttributesDialog = false"
-    @redirect:issue="emit('redirect:issue')"
     @attributes:changed="onAttributesChanged"
   />
   <LinkValuesDialog
@@ -1728,7 +1630,6 @@
     :opener="linkValuesRequest.opener?.kind ?? 'expand'"
     @close="onLinkValuesClosed"
     @open-flow="onOpenFlow"
-    @redirect:issue="emit('redirect:issue')"
     @update:snack-bar="emit('update:snackBar', $event)"
   />
 </template>

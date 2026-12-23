@@ -276,7 +276,7 @@ export class DtSomeEntity {
 | `DtMitreAttack` | **MITRE ATT&CK Integration** - Operations for integrating with the MITRE ATT&CK framework for threat intelligence | `getMitreAttackTechnique()`, `getMitreAttackMitigation()`, `getMitreAttackTactics()` |
 | `DtMitreDefend` | **MITRE D3FEND Integration** - Operations for integrating with the MITRE D3FEND framework for defensive countermeasures | `getMitreDefendTechnique()`, `fetchMitreDefendTactics()` |
 | `DtFolder` | **Folder Management** - Operations for organizing threat models and related artifacts in a hierarchical folder structure | `getFolders()`, `createFolder()`, `updateFolder()`, `deleteFolder()` |
-| `DtIssue` | **Issue Tracking** - Operations for managing issues, findings, and action items identified during threat modeling activities | `findIssueClasses()`, `findIssues()`, `createIssue()`, `updateIssue()`, `deleteIssue()`, `addElementsToIssue()`, `removeElementFromIssue()` |
+| `DtIssues` | **Issue Tracking** - The issue service: issues with their status, links to model elements, findings and risks, notes and history | `list()`, `detail()`, `classes()`, `create()`, `update()`, `setStatus()`, `closeAsDuplicates()`, `delete()`, `link()`, `unlink()`, `addNote()` |
 | `DtUtils` | **Core Utilities** - Centralized utilities providing error handling, retry logic, mutex protection, request deduplication, and GraphQL operations | `performQuery()`, `performMutation()`, `withMutex()`, `handleError()`, `deepMerge()`, `getValueFromPath()` |
 
 ## Example: Working with Models

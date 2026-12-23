@@ -1,11 +1,10 @@
 <script setup lang="ts">
   import { computed, ref, watch } from 'vue'
   import { Class } from '@dethernety/dt-core'
-  import { useRouter } from 'vue-router'
-  import { useIssueStore } from '@/stores/issueStore'
-  import { getPageDisplayName } from '@/utils/dataFlowUtils'
   import { useFlowStore } from '@/stores/flowStore'
   import type { UISchemaElement } from '@jsonforms/core'
+  import type { IssueSubject } from '@/utils/issues/issueForm'
+  import AddIssueButton from '@/components/Issues/AddIssueButton.vue'
   import UnsavedChangesPrompt from '@/components/Dialogs/General/UnsavedChangesPrompt.vue'
 
   interface Props {
@@ -49,7 +48,7 @@
     itemClass: null,
   })
 
-  const emit = defineEmits(['close', 'redirect:issue', 'attributes:changed', 'attributes:save', 'attributes:save-and-close'])
+  const emit = defineEmits(['close', 'attributes:changed', 'attributes:save', 'attributes:save-and-close'])
   const showAttributesDialog = ref(props.show)
 
   // Buffered-mode internal state (Path 1). When bufferedMode is true,
@@ -68,13 +67,7 @@
   const showDiscardAttributesDialog = ref(false)
 
   const guide = ref<Guide[] | null>(props.itemClass?.guide as Guide[] | null)
-  const issueClass = ref<Class | null>(null)
-  const showIssueDialog = ref(false)
-  const router = useRouter()
-  const issueStore = useIssueStore()
   const flowStore = useFlowStore()
-  const issueName = ref<string>('')
-  const issueDescription = ref<string>('')
   const filteredGuide = ref<Guide[] | null>(null)
 
   const filteredGuideInfo = (eventData: any) => {
@@ -143,45 +136,14 @@
     showDiscardAttributesDialog.value = false
   }
 
-  /** What follows an entry's name in an issue about it: " Issue on <element>", or " Issue" for an element with no name. */
-  const issueOn = computed(() => (props.itemName ? ` Issue on ${props.itemName}` : ' Issue'))
-
-  const onAddIssue = (data:{issueClass: Class, id: string, name: string, description: string}) => {
-    issueClass.value = data.issueClass
-    issueName.value = data.name + issueOn.value
-    issueDescription.value = data.description
-    showIssueDialog.value = true
-  }
-
-  const onCopyToIssue = (data:{id: string, name: string, description: string}) => {
-    // Get current route information dynamically
-    const currentRoute = router.currentRoute.value
-    const returnTo = {
-      name: getPageDisplayName(currentRoute.path),
-      path: currentRoute.path,
-      query: { ...currentRoute.query },
-    }
-
-    issueStore.setIssueDataClipboard(
-      {
-        name: data.name + issueOn.value,
-        description: data.description,
-        elementIds: [props.itemId || '', flowStore.selectedItem?.id || '', flowStore.modelId || ''],
-        returnTo,
-      }
-    )
-    emit('redirect:issue')
-  }
-
-  const onIssueDialogClosed = () => {
-    showIssueDialog.value = false
-    issueClass.value = null
-  }
-
-  const onIssueAdded = () => {
-    showIssueDialog.value = false
-    issueClass.value = null
-  }
+  /** An issue raised from a guide entry: on the item, and named for what the entry is about. */
+  const issueSubject = (id: string, entry: Guide): IssueSubject => ({
+    finding: null,
+    element: { id, name: props.itemName ?? '' },
+    modelId: flowStore.modelId ?? null,
+    topic: guideTitle(entry.option_name) ?? entry.option_name,
+    description: entry.option_description,
+  })
 
   watch(() => props.show, newVal => {
     showAttributesDialog.value = newVal
@@ -320,13 +282,6 @@
                       <v-card-title>
                         <v-sheet class="elevation-0 w-100 pa-1 d-flex flex-row justify-start align-center" color="primary">
                           <div>
-                            <IssueSelector
-                              :id="item.option_name || ''"
-                              :name="item.option_name || ''"
-                              :description="item.option_description || ''"
-                              @add:issue="onAddIssue"
-                              @copy:issue="onCopyToIssue"
-                            />
                             <span v-if="guideTitle(item.option_name)" class="ml-2 text-body-large text-wrap">{{ guideTitle(item.option_name) }}</span>
                             <span v-else class="ml-2 text-body-large text-capitalize text-wrap">{{ item.option_name.replaceAll('_', ' ') }}</span>
                           </div>
@@ -336,6 +291,10 @@
                         <span class="text-body-small">{{ item.option_description }}</span><br>
                         <span class="text-body-small"><strong>Value Type:</strong> {{ item.value_type }}</span><br>
                         <span class="text-body-small"><strong>Security Impact:</strong> {{ item.security_impact }}</span>
+                        <!-- Not on the entry's title: the button's colour barely shows on that banner. -->
+                        <div v-if="props.itemId">
+                          <AddIssueButton :subject="issueSubject(props.itemId, item)" />
+                        </div>
                         <v-divider class="my-2" />
                         <v-expansion-panels class="elevation-0">
                           <v-expansion-panel v-for="howToObtain in item.how_to_obtain" :key="howToObtain.type" class="elevation-0">
@@ -405,16 +364,6 @@
       </v-card-actions>
     </v-card>
   </v-dialog>
-  <IssueDialog
-    v-if="showIssueDialog"
-    :element-ids="[ props.itemId || '', flowStore.selectedItem?.id || '', flowStore.modelId || '']"
-    :issue-class="issueClass || undefined"
-    :issue-name="issueName || undefined"
-    :issue-description="issueDescription || undefined"
-    :show="showIssueDialog"
-    @cancel:issue="onIssueDialogClosed"
-    @issue:added="onIssueAdded"
-  />
   <UnsavedChangesPrompt
     :show="showDiscardAttributesDialog"
     changes="attribute changes"

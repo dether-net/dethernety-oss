@@ -1,4 +1,6 @@
 import { Injectable, Logger, BadRequestException, NotFoundException, ConflictException } from '@nestjs/common';
+import type { ManagedTransaction } from 'neo4j-driver';
+import { writeLockClause } from '@dethernety/dt-module';
 import { DatabaseService } from '../../database/database.service';
 import { EnsureConstraintsService } from '../../bootstrap/ensure-constraints.service';
 import {
@@ -8,6 +10,9 @@ import {
 } from '../module-management-services/class-identity-event-log.service';
 import { ClassIdentityMigrationService } from '../module-management-services/class-identity-migration.service';
 import { requireAdmin, UserClaims } from '../../common/guards/is-admin';
+import { COUNT_CLASS_ISSUE_PARTS } from './shared/issues/cypher';
+import { deleteIssuesOfClass } from './shared/issues/delete';
+import { isNodeGone } from './shared/risk-register/errors';
 
 /**
  * Admin GraphQL surface for class-identity operations — exposes
@@ -18,7 +23,7 @@ import { requireAdmin, UserClaims } from '../../common/guards/is-admin';
  *   - `Query.classIdentityEvents(...)` — read the in-memory event log
  *   - `Mutation.migrateClassId(...)` — operator-authorized rebind
  *   - `Mutation.reviveOrphanedClass(...)` — HAS_ORPHANED_CLASS → HAS_CLASS
- *   - `Mutation.deleteOrphanedClass(...)` — DETACH DELETE with cascade gate
+ *   - `Mutation.deleteOrphanedClass(...)` — delete with cascade gate
  *   - `Mutation.runIdentityMigration(...)` — re-run cleanup migration
  *   - `Module.rebindConflicts` — derived by joining the install-time
  *     declared-id snapshot (`Module.lastInstallClassIds`) against current
@@ -52,6 +57,11 @@ const VALID_CLASS_KINDS = [
 ] as const;
 
 type ClassKindLabel = (typeof VALID_CLASS_KINDS)[number];
+
+/** The database refused to delete a node that still has relationships: Neo4j by its code, Memgraph by its wording. */
+const isStillConnected = (e: unknown): boolean =>
+  (e as { code?: string })?.code === 'Neo.ClientError.Schema.ConstraintValidationFailed' ||
+  /existing connections/i.test((e as Error)?.message ?? '');
 
 interface GqlContext {
   user?: UserClaims;
@@ -356,14 +366,47 @@ export class ClassIdentityResolverService {
     const cascade = args.cascade === true;
     const { classId } = args;
 
+    const session = this.db.getSession();
+    try {
+      const counts = await session.executeWrite((tx) => this.deleteClass(tx, label, classId, cascade));
+      this.logger.warn('orphaned class hard-deleted', { classKind: label, classId, cascade, ...counts });
+      return true;
+    } catch (error) {
+      if (isStillConnected(error) || isNodeGone(error)) {
+        throw new ConflictException(`${label} "${classId}" changed while it was being deleted; try again`);
+      }
+      throw error;
+    } finally {
+      await session.close();
+    }
+  }
+
+  /**
+   * Checks, counts and deletes in one transaction, behind a lock on the class. On Neo4j that lock does not hold back an
+   * instance created on a class that has many already. So only the instances that were counted are deleted, and the
+   * class without DETACH: the database refuses if an instance or a revive arrived meanwhile, and nothing is deleted.
+   */
+  private async deleteClass(
+    tx: ManagedTransaction,
+    label: ClassKindLabel,
+    classId: string,
+    cascade: boolean,
+  ): Promise<{ incidentCount: number; issueParts?: number }> {
+    await tx.run(
+      `MATCH (c:${label} {id: $classId})
+       ${writeLockClause('c')}
+       RETURN count(c) AS locked`,
+      { classId },
+    );
+
     // Confirm the target IS orphaned — refuse to delete an active class.
-    const lookup = await this.db.executeRead(
+    const lookup = await tx.run(
       `MATCH (m:Module)-[:HAS_ORPHANED_CLASS]->(c:${label} {id: $classId})
        RETURN m.name AS moduleName LIMIT 1`,
       { classId },
     );
     if (lookup.records.length === 0) {
-      const active = await this.db.executeRead(
+      const active = await tx.run(
         `MATCH (m:Module)-[:HAS_CLASS]->(c:${label} {id: $classId})
          RETURN m.name AS moduleName LIMIT 1`,
         { classId },
@@ -379,14 +422,15 @@ export class ClassIdentityResolverService {
     // Cascade gate — count incident :IS_INSTANCE_OF edges + sample 5 ids
     // so the cascade=false rejection gives the operator something to grep
     // before deciding whether to proceed.
-    const incidentResult = await this.db.executeRead(
+    const incidentResult = await tx.run(
       `MATCH (c:${label} {id: $classId})<-[r:IS_INSTANCE_OF]-(inst)
-       WITH count(r) AS n, collect(inst.id)[..5] AS sampleIds
-       RETURN n, sampleIds`,
+       WITH count(r) AS n, collect(inst.id)[..5] AS sampleIds, collect(DISTINCT id(inst)) AS instances
+       RETURN n, sampleIds, instances`,
       { classId },
     );
     const incidentCount = this.toNumber(incidentResult.records[0]?.get('n') ?? 0);
     const sampleIds = (incidentResult.records[0]?.get('sampleIds') as unknown[] | undefined) ?? [];
+    const instances = (incidentResult.records[0]?.get('instances') as unknown[] | undefined) ?? [];
 
     if (incidentCount > 0 && !cascade) {
       const sampleStr = sampleIds.length > 0
@@ -403,35 +447,49 @@ export class ClassIdentityResolverService {
     // ceiling. Operator with a legitimately-large cascade should chunk via
     // the CLI or escalate the tx memory limit; refusing is safer than
     // blowing the tx mid-flight.
-    if (cascade && incidentCount > ClassIdentityResolverService.CASCADE_HARD_LIMIT) {
+    // An issue takes its links and its log entries with it, so those count too.
+    const issueParts = label === 'IssueClass' ? await this.countIssueParts(tx, classId) : 0;
+    if (cascade && incidentCount + issueParts > ClassIdentityResolverService.CASCADE_HARD_LIMIT) {
+      const parts = issueParts > 0 ? ` plus ${issueParts} links and log entries of the issues` : '';
+      // Dropped by hand, an issue would leave its links and its log behind.
+      const next =
+        label === 'IssueClass'
+          ? 'Delete issues of this class on the Issues page or with issueDelete first, then re-call this mutation ' +
+            'with cascade: true once the count is below the cap.'
+          : 'Drop the instances in chunks via direct Cypher first, then re-call this mutation with cascade: true ' +
+            'once incidentCount is below the cap.';
       throw new BadRequestException(
-        `Refusing to cascade-delete ${label} "${classId}" — incident count (${incidentCount}) exceeds the ` +
-          `hard limit of ${ClassIdentityResolverService.CASCADE_HARD_LIMIT}. Drop the instances in chunks via ` +
-          `direct Cypher first, then re-call this mutation with cascade: true once incidentCount is below the cap.`,
+        `Refusing to cascade-delete ${label} "${classId}" — incident count (${incidentCount}${parts}) exceeds the ` +
+          `hard limit of ${ClassIdentityResolverService.CASCADE_HARD_LIMIT}. ${next}`,
       );
     }
 
-    // Cascade rewrite — collect+FOREACH instead of `DETACH DELETE c, inst`
-    // (which has documented row-stream edge cases on Memgraph 3.8.1 when
-    // OPTIONAL MATCH binds N rows). The aggregation step deduplicates the
-    // class-side and filters NULL when no instances bind.
-    await this.db.executeWrite(
-      `MATCH (c:${label} {id: $classId})
-       OPTIONAL MATCH (c)<-[:IS_INSTANCE_OF]-(inst)
-       WITH c, collect(DISTINCT inst) AS instances
-       FOREACH (i IN instances | DETACH DELETE i)
-       DETACH DELETE c`,
+    if (instances.length > 0) {
+      // The issues first, with their links and logs; the statement below would leave those behind.
+      if (label === 'IssueClass') await deleteIssuesOfClass(tx, classId, instances);
+      await tx.run(
+        `MATCH (c:${label} {id: $classId})<-[:IS_INSTANCE_OF]-(inst) WHERE id(inst) IN $instances
+         WITH DISTINCT inst
+         DETACH DELETE inst`,
+        { classId, instances },
+      );
+    }
+    // Every other edge, but none that may have arrived: an instance's or an active module's.
+    await tx.run(
+      `MATCH (c:${label} {id: $classId})-[r]-()
+       WHERE NOT (endNode(r) = c AND type(r) IN ['IS_INSTANCE_OF', 'HAS_CLASS'])
+       DELETE r`,
       { classId },
     );
+    await tx.run(`MATCH (c:${label} {id: $classId}) DELETE c`, { classId });
 
-    this.logger.warn('orphaned class hard-deleted', {
-      classKind: label,
-      classId,
-      cascade,
-      incidentCount,
-    });
+    return { incidentCount, ...(label === 'IssueClass' ? { issueParts } : {}) };
+  }
 
-    return true;
+  /** How many links and log entries go with the issues of a class. */
+  private async countIssueParts(tx: ManagedTransaction, classId: string): Promise<number> {
+    const result = await tx.run(COUNT_CLASS_ISSUE_PARTS, { classId });
+    return this.toNumber(result.records[0]?.get('parts') ?? 0);
   }
 
   private auditLog(action: string, args: unknown, ctx: GqlContext): void {

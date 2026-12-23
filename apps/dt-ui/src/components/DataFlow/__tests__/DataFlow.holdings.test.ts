@@ -16,7 +16,7 @@ const { nodes, edges, router, BackgroundStub, HoldingsStub } = vi.hoisted(() => 
   const HoldingsStub = {
     name: 'LinkValuesOverviewDialog',
     props: ['modelId', 'modelName', 'initialView', 'back', 'landing'],
-    emits: ['close', 'open-holder', 'landing', 'redirect:issue', 'update:snackBar'],
+    emits: ['close', 'open-holder', 'landing','update:snackBar'],
     template: '<div class="holdings-stub" />',
   }
   return { nodes, edges, router, BackgroundStub, HoldingsStub }
@@ -98,13 +98,6 @@ describe('DataFlow — the Data holdings dialog', () => {
   it('opens from the rail on the open model', async () => {
     const w = await open()
     expect(holdings(w).props('modelId')).toBe('m1')
-  })
-
-  it('goes to the issues when the item\'s Data dialog over it raises one', async () => {
-    const w = await open()
-    holdings(w).vm.$emit('redirect:issue')
-    await flushPromises()
-    expect(router.push).toHaveBeenCalledWith({ path: '/issues' })
   })
 
   it('shows the item\'s Data dialog\'s messages in the editor\'s own snackbar', async () => {

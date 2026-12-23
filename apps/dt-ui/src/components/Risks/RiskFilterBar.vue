@@ -11,6 +11,9 @@
   import { NO_OWNER, type RiskFilters, type RiskGroupBy } from '@/utils/riskRegister/riskFilters'
   import { parseCellKey } from '@/utils/riskRegister/riskMatrix'
   import SegmentedControl from '@/components/DataFlow/SegmentedControl.vue'
+  import FilterMultiSelect from '@/components/ListPage/FilterMultiSelect.vue'
+  import FilterSearch from '@/components/ListPage/FilterSearch.vue'
+  import ToggleChip from '@/components/ListPage/ToggleChip.vue'
 
   const props = withDefaults(
     defineProps<{
@@ -66,27 +69,17 @@
 
   /** Assessed and Unassessed are one filter: pressing one lets go of the other, pressing it again of both. */
   const toggleAssessment = (value: 'assessed' | 'unassessed') => set('assessment', props.filters.assessment === value ? 'all' : value)
-
-  const onSearchKey = (event: KeyboardEvent) => {
-    if (props.filters.search === '') return
-    event.stopPropagation()
-    set('search', '')
-  }
 </script>
 
 <template>
   <div class="risk-filter-bar">
     <div class="risk-bar-row">
-      <input
-        :aria-label="RISK_COPY.search"
+      <FilterSearch
         class="risk-search"
-        :placeholder="RISK_COPY.search"
-        :style="{ '--risk-search-chars': RISK_COPY.search.length }"
-        type="search"
-        :value="filters.search"
-        @input="set('search', ($event.target as HTMLInputElement).value)"
-        @keydown.esc="onSearchKey"
-      >
+        :label="RISK_COPY.search"
+        :model-value="filters.search"
+        @update:model-value="set('search', $event)"
+      />
       <span aria-hidden="true" class="risk-faint">{{ RISK_COPY.filterStatus }}</span>
       <SegmentedControl
         class="risk-filter-status"
@@ -125,94 +118,53 @@
     </div>
     <div :aria-label="RISK_COPY.filterRisks" class="risk-bar-row" role="group">
       <span aria-hidden="true" class="risk-faint">{{ RISK_COPY.filterModel }}</span>
-      <v-autocomplete
-        :aria-label="RISK_COPY.filterModel"
-        class="risk-select risk-filter-model"
-        density="compact"
-        hide-details
+      <FilterMultiSelect
+        class="risk-filter-model"
         :items="models"
+        :label="RISK_COPY.filterModel"
         :model-value="modelIds"
-        multiple
-        persistent-placeholder
-        :placeholder="RISK_COPY.filterAll"
-        variant="outlined"
-        @update:model-value="emit('update:modelIds', $event as string[])"
-      >
-        <template #selection="{ item, index }">
-          <span v-if="index === 0" class="text-truncate">{{ item.title }}</span>
-          <span v-else-if="index === 1" class="risk-faint risk-more">{{ RISK_COPY.filterMore(modelIds.length - 1) }}</span>
-        </template>
-      </v-autocomplete>
+        searchable
+        @update:model-value="emit('update:modelIds', $event)"
+      />
       <span aria-hidden="true" class="risk-faint">{{ RISK_COPY.filterTreatment }}</span>
-      <v-select
-        :aria-label="RISK_COPY.filterTreatment"
-        class="risk-select risk-filter-treatment"
-        density="compact"
-        hide-details
+      <FilterMultiSelect
+        class="risk-filter-treatment"
         :items="treatmentItems"
+        :label="RISK_COPY.filterTreatment"
         :model-value="filters.treatments"
-        multiple
-        persistent-placeholder
-        :placeholder="RISK_COPY.filterAll"
-        variant="outlined"
         @update:model-value="set('treatments', $event as RiskTreatment[])"
-      >
-        <template #selection="{ item, index }">
-          <span v-if="index === 0" class="text-truncate">{{ item.title }}</span>
-          <span v-else-if="index === 1" class="risk-faint risk-more">{{ RISK_COPY.filterMore(filters.treatments.length - 1) }}</span>
-        </template>
-      </v-select>
+      />
       <span aria-hidden="true" class="risk-faint">{{ RISK_COPY.filterOwner }}</span>
-      <v-select
-        :aria-label="RISK_COPY.filterOwner"
-        class="risk-select risk-filter-owner"
-        density="compact"
-        hide-details
+      <FilterMultiSelect
+        class="risk-filter-owner"
         :items="ownerItems"
+        :label="RISK_COPY.filterOwner"
         :model-value="filters.owners"
-        multiple
-        persistent-placeholder
-        :placeholder="RISK_COPY.filterAll"
-        variant="outlined"
-        @update:model-value="set('owners', $event as string[])"
-      >
-        <template #selection="{ item, index }">
-          <span v-if="index === 0" class="text-truncate">{{ item.title }}</span>
-          <span v-else-if="index === 1" class="risk-faint risk-more">{{ RISK_COPY.filterMore(filters.owners.length - 1) }}</span>
-        </template>
-      </v-select>
-      <button
-        :aria-pressed="filters.assessment === 'unassessed' ? 'true' : 'false'"
-        class="risk-chip risk-chip-unassessed"
-        type="button"
-        @click="toggleAssessment('unassessed')"
-      >{{ RISK_COPY.unassessedChip(counts.unassessed) }}</button>
-      <button
-        :aria-pressed="filters.assessment === 'assessed' ? 'true' : 'false'"
-        class="risk-chip risk-chip-assessed"
-        type="button"
-        @click="toggleAssessment('assessed')"
-      >{{ RISK_COPY.assessedChip(counts.assessed) }}</button>
+        @update:model-value="set('owners', $event)"
+      />
+      <ToggleChip class="risk-chip-unassessed" :pressed="filters.assessment === 'unassessed'" @click="toggleAssessment('unassessed')">
+        {{ RISK_COPY.unassessedChip(counts.unassessed) }}
+      </ToggleChip>
+      <ToggleChip class="risk-chip-assessed" :pressed="filters.assessment === 'assessed'" @click="toggleAssessment('assessed')">
+        {{ RISK_COPY.assessedChip(counts.assessed) }}
+      </ToggleChip>
       <v-tooltip location="bottom" :text="RISK_COPY.overdueTooltip">
         <template #activator="{ props: tip }">
-          <button
-            v-bind="tip"
-            :aria-pressed="filters.overdueOnly ? 'true' : 'false'"
-            class="risk-chip risk-chip-overdue"
-            type="button"
-            @click="set('overdueOnly', !filters.overdueOnly)"
-          >{{ RISK_COPY.overdueChip(counts.overdue) }}</button>
+          <ToggleChip v-bind="tip" class="risk-chip-overdue" :pressed="filters.overdueOnly" @click="set('overdueOnly', !filters.overdueOnly)">
+            {{ RISK_COPY.overdueChip(counts.overdue) }}
+          </ToggleChip>
         </template>
       </v-tooltip>
-      <button
+      <ToggleChip
         v-if="cell"
         :aria-label="RISK_COPY.clearCellFilter(cell.full)"
-        aria-pressed="true"
-        class="risk-chip risk-cell-chip"
+        class="risk-cell-chip"
+        pressed
         :title="cell.full"
-        type="button"
         @click="set('cell', null)"
-      >{{ cell.text }}<v-icon aria-hidden="true" class="risk-chip-close" icon="mdi-close" size="x-small" /></button>
+      >
+        {{ cell.text }}<v-icon aria-hidden="true" class="risk-chip-close" icon="mdi-close" size="x-small" />
+      </ToggleChip>
       <button v-if="clearShown" class="risk-text-btn risk-filter-clear" type="button" @click="emit('clear')">{{ clearLabel }}</button>
     </div>
   </div>
@@ -238,51 +190,6 @@
     opacity: 0.7;
     font-size: 0.8125rem;
   }
-  /*
-   * The search grows into the row's free room: never narrower than its whole placeholder (a character more, plus its
-   * padding and border), at most a dozen characters wider.
-   */
-  .risk-search {
-    flex: 1 1 auto;
-    min-width: calc((var(--risk-search-chars) + 1) * 1ch + 18px);
-    max-width: calc((var(--risk-search-chars) + 12) * 1ch + 18px);
-    padding: 4px 8px;
-    border: 1px solid rgba(var(--v-theme-on-surface), 0.3);
-    border-radius: 4px;
-    font: inherit;
-    font-size: 0.8125rem;
-    color: inherit;
-    background: transparent;
-  }
-  .risk-search:focus-visible {
-    outline: 2px solid rgb(var(--v-theme-on-surface));
-    outline-offset: 2px;
-  }
-  .risk-chip,
-  .risk-text-btn {
-    font: inherit;
-    font-size: 0.8125rem;
-    color: inherit;
-    cursor: pointer;
-  }
-  .risk-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 2px 8px;
-    border: 1px solid rgba(var(--v-theme-on-surface), 0.3);
-    border-radius: 12px;
-    background: transparent;
-  }
-  .risk-chip[aria-pressed='true'] {
-    background: rgba(var(--v-theme-secondary), 0.25);
-    border-color: rgb(var(--v-theme-secondary));
-  }
-  .risk-chip:focus-visible,
-  .risk-text-btn:focus-visible {
-    outline: 2px solid rgb(var(--v-theme-on-surface));
-    outline-offset: 2px;
-  }
   .risk-chip-close {
     opacity: 0.8;
   }
@@ -290,41 +197,19 @@
     padding: 2px 6px;
     border: none;
     background: none;
-    color: rgb(var(--dt-secondary-text, var(--v-theme-secondary)));
+    font: inherit;
+    font-size: 0.8125rem;
     font-weight: 500;
+    color: rgb(var(--dt-secondary-text, var(--v-theme-secondary)));
+    cursor: pointer;
+  }
+  .risk-text-btn:focus-visible {
+    outline: 2px solid rgb(var(--v-theme-on-surface));
+    outline-offset: 2px;
   }
   /* The light theme's secondary is too faint on its surface: the on-surface colour, underlined to read as an action. */
   .v-theme--light .risk-text-btn {
     color: rgb(var(--v-theme-on-surface));
     text-decoration: underline;
-  }
-  /* The compact selects: as wide as their value needs, from a floor, so "All" never stretches across the bar. */
-  .risk-select {
-    flex: 0 1 auto;
-    min-width: 150px;
-    max-width: 240px;
-  }
-  .risk-select :deep(.v-field) {
-    --v-input-control-height: 30px;
-    font-size: 0.8125rem;
-  }
-  .risk-select :deep(.v-field__input) {
-    min-height: 30px;
-    padding-top: 0;
-    padding-bottom: 0;
-    flex-wrap: nowrap;
-  }
-  /* A select's input, which holds the "All" placeholder, is positioned absolutely at the top of the field (Vuetify's
-     select CSS), where the autocomplete's sits in the flow, centred: centring it lines the three placeholders up. */
-  .risk-select :deep(.v-field__input > input) {
-    align-self: center;
-  }
-  .risk-select :deep(.v-field__append-inner) {
-    padding-top: 0;
-    align-items: center;
-  }
-  .risk-more {
-    margin-inline-start: 4px;
-    white-space: nowrap;
   }
 </style>

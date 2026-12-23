@@ -5,7 +5,7 @@
   const props = defineProps<{
     models: number | null
     controls: number | null
-    openIssues: number | null
+    unfinishedIssues: number | null
   }>()
 
   const show = (n: number | null): string => (n === null ? '–' : String(n))
@@ -13,7 +13,7 @@
   const items = computed(() => [
     { label: 'models', value: show(props.models), icon: 'mdi-vector-polyline' },
     { label: 'controls', value: show(props.controls), icon: 'mdi-shield-sword-outline' },
-    { label: 'open issues', value: show(props.openIssues), icon: 'mdi-alert-outline' },
+    { label: 'unfinished issues', value: show(props.unfinishedIssues), icon: 'mdi-alert-outline' },
   ])
 </script>
 

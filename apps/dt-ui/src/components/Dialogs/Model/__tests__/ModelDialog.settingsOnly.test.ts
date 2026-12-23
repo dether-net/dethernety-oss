@@ -18,15 +18,15 @@ const models = reactive<Record<string, any>>({
 const linkStore = vi.hoisted(() => ({ used: vi.fn() }))
 
 vi.mock('@/stores/modelsStore', () => ({ useModelsStore: () => models }))
-vi.mock('@/stores/issueStore', () => ({
-  useIssueStore: () => reactive({ issueClasses: [], setIssueDataClipboard: vi.fn() }),
-}))
+const issues = vi.hoisted(() => ({ listState: 'ready', refresh: vi.fn() }))
+vi.mock('@/stores/issuesStore', () => ({ useIssuesStore: () => issues }))
 vi.mock('@/stores/linkValuesStore', () => ({ useLinkValuesStore: () => { linkStore.used(); return {} } }))
 vi.mock('vue-router', () => ({
   useRouter: () => ({ push: vi.fn(), currentRoute: { value: { path: '/dataflow', query: {} } } }),
 }))
 
 import ModelDialog from '../ModelDialog.vue'
+import AddIssueButton from '@/components/Issues/AddIssueButton.vue'
 import AddRiskButton from '@/components/Risks/AddRiskButton.vue'
 
 const mountDialog = async (props: Record<string, unknown> = {}) => {
@@ -83,6 +83,23 @@ describe('the model dialog, settings only', () => {
     expect(w.find('exportmodeldialog').exists()).toBe(true)
   })
 
+  it('reads the issues again after a delete, once something has read them, and not after a failed one', async () => {
+    const deleteModel = async (deleted: boolean, listState: string) => {
+      issues.listState = listState
+      issues.refresh.mockClear()
+      models.deleteModel.mockResolvedValue(deleted)
+      const w = await mountDialog()
+      await w.find('[aria-label="Delete"]').trigger('click')
+      await w.find('confirmdeletemodeldialog').trigger('delete:confirmed')
+      await flushPromises()
+      expect(w.emitted('model:deleted')).toEqual([[deleted]])
+      return issues.refresh.mock.calls.length
+    }
+    expect(await deleteModel(true, 'ready')).toBe(1)
+    expect(await deleteModel(true, 'idle')).toBe(0)
+    expect(await deleteModel(false, 'ready')).toBe(0)
+  })
+
   it('offers no way back in its header', async () => {
     const w = await mountDialog({ back: { to: { name: 'analysisresults', query: {} }, path: '/analysisresults', title: 'Analysis Results' } })
     expect(w.text()).not.toContain('Back to')
@@ -96,5 +113,10 @@ describe('the model dialog, risks', () => {
     expect(risk.exists()).toBe(true)
     expect(risk.props('subject')).toEqual({ kind: 'model', modelId: 'm1', modelName: 'Shop' })
     expect(risk.props('look')).toBe('icon')
+    const issue = w.findComponent(AddIssueButton)
+    expect(issue.props('subject')).toEqual({ finding: null, element: { id: 'm1', name: 'Shop' }, modelId: 'm1', place: 'model' })
+    expect(issue.props('look')).toBe('icon')
+    // Issue first, then risk.
+    expect(issue.element.compareDocumentPosition(risk.element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 })

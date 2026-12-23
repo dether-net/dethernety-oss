@@ -1,17 +1,13 @@
 <script setup lang="ts">
   import { useRouter } from 'vue-router'
   import { useAnalysisStore } from '@/stores/analysisStore'
-  import { useIssueStore } from '@/stores/issueStore'
   import { useAuthStore } from '@/stores/authStore'
   import { useDispositionDialogStore } from '@/stores/dispositionDialogStore'
   import DispositionDialog from '@/components/Dialogs/Exposure/DispositionDialog.vue'
-  // App-level home for the finding→issue workflow (the IssueSelector menu + IssueDialog
-  // create path), openable from module-loaded report surfaces via
-  // useHostContext().services.openFindingIssueSelector. Self-subscribes to its store.
-  import FindingIssueDialog from '@/components/Dialogs/Issues/FindingIssueDialog.vue'
   // App-level home for classifying a data item, openable from module views via
   // useHostContext().services.classifyDataItem. Self-subscribes to its store.
   import ClassifyDataItemDialog from '@/components/Dialogs/DataFlow/ClassifyDataItemDialog.vue'
+  import IssueEditorDialog from '@/components/Dialogs/Issues/IssueEditorDialog.vue'
   import RiskDialog from '@/components/Dialogs/Risks/RiskDialog.vue'
   import { RISK_COPY } from '@/utils/riskRegister/riskCopy'
   import { getConfig, getConfigSync, FrontendConfig } from '@/config/environment'
@@ -22,7 +18,6 @@
   const route = useRoute()
   const router = useRouter()
   const analysisStore = useAnalysisStore()
-  const issueStore = useIssueStore()
   const authStore = useAuthStore()
   // App-level home for the shared disposition dialog so module-loaded analysis
   // components (which can't reach flowStore / dt-ui components) can open it via
@@ -59,9 +54,8 @@
   })
 
   analysisStore.fetchAnalysisClasses({ classType: 'model_analysis' })
-  issueStore.fetchIssueClasses({})
   // Token validity is ensured on mount by the Apollo authLink (ensureValidToken)
-  // before the store fetches above go out — no separate refresh call needed.
+  // before the store fetch above goes out — no separate refresh call needed.
 </script>
 
 <template>
@@ -177,14 +171,13 @@
       @close="dispositionDialogStore.onClose"
     />
 
-    <!-- App-level finding→issue workflow (IssueSelector menu + IssueDialog create
-         path), openable from anywhere incl. module-loaded report surfaces — see
-         issueDialogStore. Self-driven from the store; no props. -->
-    <FindingIssueDialog />
-
     <!-- App-level risk dialog (add, add to an existing risk, edit), openable from the editor, the model dialog and
          the Risks page — see riskDialogStore. Self-driven from the store; no props. -->
     <RiskDialog />
+
+    <!-- App-level issue dialog (new, add to an existing issue, edit), openable from the Issues page, from what an
+         issue is about, and from module views (useHostContext().services.openFindingIssueSelector) — see issueEditorStore. Self-driven from the store; no props. -->
+    <IssueEditorDialog />
 
     <!-- App-level classification of a data item, openable from anywhere incl. module views — see
          classifyDataItemStore. Self-driven from the store; no props. -->

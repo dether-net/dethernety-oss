@@ -40,7 +40,6 @@
   // Emits
   const emit = defineEmits<{
     'update:selectedDataItemIds': [value: string[]];
-    'redirect:issue': [];
     'update:snackBar': [payload: { show: boolean; message: string; color: string }];
     'open-link-values': [request: LinkValuesRequest];
     // A holder's name in an item's holders list: Data holdings on that holding, once the window lets it go.
@@ -413,7 +412,6 @@
       @open-holding="onOpenHolding"
       @deleted="onItemDeleted"
       @deleting="onItemDeleting"
-      @redirect:issue="emit('redirect:issue')"
       @update:snack-bar="emit('update:snackBar', $event)"
     />
   </div>

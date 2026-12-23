@@ -1134,10 +1134,6 @@
     onDragLeave()
     markIntersecting()
   }
-
-  const redirectToIssue = () => {
-    router.push({ path: '/issues' })
-  }
 </script>
 
 <template>
@@ -1201,7 +1197,6 @@
         @open-holdings="openHoldings"
         @open-model="openModel"
         @open-search="openSearch"
-        @redirect:issue="redirectToIssue"
         @back-carried="onBackCarried"
         @link-leave="backLeaving = true"
         @link-message="onLinkMessage"
@@ -1319,7 +1314,6 @@
       :show-file-actions="false"
       @model:closed="onModelDialogGone"
       @model:saved="onSaveModel"
-      @redirect:issue="redirectToIssue"
     />
     <!-- Mounted while open, under the editor, so the editor's route guard reaches its leave check. -->
     <LinkValuesOverviewDialog
@@ -1333,7 +1327,6 @@
       @landing="onHoldingsLanding"
       @open-flow="onOpenFlow"
       @open-holder="onOpenHolder"
-      @redirect:issue="redirectToIssue"
       @update:snack-bar="snackBar = $event"
     />
     <!-- A data item's dialog, opened by an item link. -->
@@ -1343,7 +1336,6 @@
       @closed="onItemEditorGone"
       @deleted="onItemEditorGone"
       @open-holding="onItemHolding"
-      @redirect:issue="redirectToIssue"
       @update:snack-bar="snackBar = $event"
     />
   </Teleport>

@@ -1,6 +1,6 @@
 /**
  * riskDialogStore — open and close the app-level risk dialog (`RiskDialog`, mounted once in `layouts/default.vue`),
- * as `issueDialogStore` does for issues. A caller awaits `open(args)`, which settles with what happened, or null on
+ * as `issueEditorStore` does for issues. A caller awaits `open(args)`, which settles with what happened, or null on
  * cancel. The dialog owns the write path through `riskRegisterStore`.
  */
 import { defineStore } from 'pinia'

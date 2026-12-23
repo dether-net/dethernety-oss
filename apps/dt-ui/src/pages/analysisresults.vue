@@ -178,10 +178,6 @@
     router.push({ path: '/dataflow', query: { id: analysisStore.currentAnalysis?.element?.id } })
   }
 
-  const redirectToIssue = () => {
-    router.push({ path: '/issues' })
-  }
-
   const showAnalysisDialog = ref(false)
 
   // The analysis the report details dialog is open for, captured when it opens; null when closed. Opening is allowed
@@ -248,7 +244,6 @@
           :analysis-id="analysisId"
           :content="indexDocument"
           :scope-id="analysisStore.currentAnalysis?.element?.id"
-          @redirect:issue="redirectToIssue"
           @update:content="updateIndexDocument"
         />
         <div v-else-if="viewError" class="d-flex align-center justify-center flex-grow-1 pa-6">

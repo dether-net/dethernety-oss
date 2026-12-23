@@ -57,8 +57,6 @@ export const RISK_COPY = {
   filterStatus: 'Status',
   statusAll: 'All',
   filterOwner: 'Owner',
-  filterAll: 'All',
-  filterMore: (n: number) => `+${n}`,
   filterRisks: 'Filter the risks',
   noOwner: 'No owner',
   search: 'Search ref, statement, owner, model',

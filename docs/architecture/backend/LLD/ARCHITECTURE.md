@@ -24,7 +24,7 @@ graph TB
             RS1[TemplateResolverService]
             RS2[ModuleManagementResolverService]
             RS3[AnalysisResolverService]
-            RS4[IssueResolverService]
+            RS4[IssueServiceResolverService]
             RS5[SetInstantiationAttributesService]
         end
 
@@ -163,7 +163,7 @@ Custom business logic implementations for GraphQL field resolution.
   - `TemplateResolverService`
   - `ModuleManagementResolverService`
   - `AnalysisResolverService`
-  - `IssueResolverService`
+  - `IssueServiceResolverService`
   - `SetInstantiationAttributesService`
 
 **Responsibilities:**

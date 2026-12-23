@@ -5,27 +5,18 @@
    * filter; arrow keys move between populated cells. Risks with one rating are counted beside the grid, in their row or
    * column; the line under it counts the placed and the unassessed.
    *
-   * Collapsed (`open` false), it is a narrow rail instead: one button, with the matrix's name, that brings it back. The
-   * page owns `open`, since the column's width follows it; focus moves to the button that undoes the change.
+   * It stands in the page's side panel, which the page opens and collapses (`open`).
    */
-  import { computed, nextTick, ref, type ComponentPublicInstance } from 'vue'
+  import { computed, nextTick, ref } from 'vue'
   import type { RiskImpact, RiskLikelihood } from '@dethernety/dt-core'
   import { RISK_IMPACTS, RISK_LIKELIHOODS } from '@dethernety/dt-core/risk-register'
   import { IMPACT_LABELS, LIKELIHOOD_LABELS, RISK_COPY } from '@/utils/riskRegister/riskCopy'
   import { buildRiskMatrix, cellKey, type RiskMatrixInput } from '@/utils/riskRegister/riskMatrix'
+  import SidePanel from '@/components/ListPage/SidePanel.vue'
 
   const props = defineProps<{ rows: readonly RiskMatrixInput[]; includeClosed: boolean; selectedCell: string | null }>()
   const emit = defineEmits<{ 'select-cell': [key: string | null] }>()
   const open = defineModel<boolean>('open', { default: true })
-
-  const collapseButton = ref<ComponentPublicInstance | null>(null)
-  const railButton = ref<HTMLButtonElement | null>(null)
-  const setOpen = async (value: boolean) => {
-    open.value = value
-    await nextTick()
-    if (value) (collapseButton.value?.$el as HTMLElement | undefined)?.focus()
-    else railButton.value?.focus()
-  }
 
   const likelihoods = [...RISK_LIKELIHOODS].reverse() as RiskLikelihood[]
   const impacts = [...RISK_IMPACTS] as RiskImpact[]
@@ -92,40 +83,8 @@
 </script>
 
 <template>
-  <div v-if="!open" class="risk-matrix-rail">
-    <button
-      ref="railButton"
-      aria-expanded="false"
-      :aria-label="RISK_COPY.matrixShow"
-      class="risk-rail-toggle"
-      type="button"
-      @click="setOpen(true)"
-    >
-      <v-icon aria-hidden="true" class="risk-rail-icon" icon="mdi-chevron-right" size="small" />
-      <span aria-hidden="true" class="risk-rail-label">{{ RISK_COPY.matrixTitle }}</span>
-    </button>
-  </div>
-  <section v-else :aria-label="RISK_COPY.matrixTitle" class="risk-matrix">
-    <div class="risk-band">
-      <!-- A v-btn defaults to secondary: these two take the band's medium emphasis instead. -->
-      <v-tooltip location="bottom" :text="RISK_COPY.matrixHide">
-        <template #activator="{ props: tip }">
-          <v-btn
-            v-bind="tip"
-            ref="collapseButton"
-            aria-expanded="true"
-            :aria-label="RISK_COPY.matrixHide"
-            class="risk-matrix-collapse"
-            color="medium-emphasis"
-            density="compact"
-            icon="mdi-chevron-left"
-            size="small"
-            variant="text"
-            @click="setOpen(false)"
-          />
-        </template>
-      </v-tooltip>
-      <span class="risk-band-title">{{ RISK_COPY.matrixTitle }}</span>
+  <SidePanel v-model:open="open" :hide-label="RISK_COPY.matrixHide" :show-label="RISK_COPY.matrixShow" :title="RISK_COPY.matrixTitle">
+    <template #actions>
       <v-tooltip location="bottom" max-width="320" :text="RISK_COPY.ordinalOnly">
         <template #activator="{ props: tip }">
           <v-btn
@@ -140,7 +99,7 @@
           />
         </template>
       </v-tooltip>
-    </div>
+    </template>
     <div class="risk-matrix-body">
       <table ref="table" class="risk-grid">
         <caption class="d-sr-only">{{ RISK_COPY.matrixCaption }}</caption>
@@ -194,95 +153,16 @@
       </table>
       <p class="risk-count-line risk-faint">{{ notes }}</p>
     </div>
-  </section>
+  </SidePanel>
 </template>
 
 <style scoped>
-  /* The section band, as the editor's section headings: small capitals in the tertiary colour, with the dark theme's
-     as a fallback, over a faint tint; the collapse button before the name, the information button after it. */
-  .risk-band {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    margin: 0;
-    padding: 2px 6px;
-    min-height: 30px;
-    background: rgba(var(--v-theme-on-surface), 0.04);
-    border-bottom: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
-  }
-  .risk-band-title,
-  .risk-rail-label {
-    font-size: 0.71875rem;
-    font-weight: 500;
-    letter-spacing: 0.07em;
-    text-transform: uppercase;
-    color: rgb(var(--v-theme-tertiary, 233, 196, 106));
-  }
-  .risk-band-title {
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-  .risk-matrix-collapse,
   .risk-matrix-about {
     flex: none;
   }
-  .risk-matrix-collapse:focus-visible,
   .risk-matrix-about:focus-visible {
     outline: 2px solid rgb(var(--v-theme-on-surface));
     outline-offset: 1px;
-  }
-  /* The light theme's surface is blue-grey and it declares no tertiary: the band takes the on-surface colour there. */
-  .v-theme--light .risk-band-title,
-  .v-theme--light .risk-rail-label,
-  .v-theme--light .risk-axis {
-    color: rgba(var(--v-theme-on-surface), var(--v-high-emphasis-opacity));
-  }
-  /* Collapsed: a rail as tall as the column, tinted as the band, with one button at its top: the chevron, then the
-     matrix's name read upwards. */
-  .risk-matrix-rail {
-    height: 100%;
-    background: rgba(var(--v-theme-on-surface), 0.04);
-  }
-  .risk-rail-toggle {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 8px;
-    width: 100%;
-    padding: 8px 0 12px;
-    border: 0;
-    background: none;
-    font: inherit;
-    color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-    cursor: pointer;
-  }
-  .risk-rail-toggle:hover {
-    background: rgba(var(--v-theme-on-surface), var(--v-hover-opacity));
-  }
-  .risk-rail-toggle:focus-visible {
-    outline: 2px solid rgb(var(--v-theme-on-surface));
-    outline-offset: -2px;
-  }
-  .risk-rail-label {
-    writing-mode: vertical-rl;
-    transform: rotate(180deg);
-    white-space: nowrap;
-  }
-  /* Below 960px the column stacks above the table: the rail is a strip across, its name level, and the chevrons point
-     down to open and up to close. */
-  @media (max-width: 959.98px) {
-    .risk-rail-toggle {
-      flex-direction: row;
-      padding: 6px 12px;
-    }
-    .risk-rail-label {
-      writing-mode: horizontal-tb;
-      transform: none;
-    }
-    .risk-rail-icon,
-    .risk-matrix-collapse :deep(.v-icon) {
-      transform: rotate(90deg);
-    }
   }
   .risk-matrix-body {
     padding: 10px 6px 12px;
@@ -318,6 +198,10 @@
     text-transform: uppercase;
     white-space: nowrap;
     color: rgb(var(--v-theme-tertiary, 233, 196, 106));
+  }
+  /* The light theme declares no tertiary: the on-surface colour there. */
+  .v-theme--light .risk-axis {
+    color: rgba(var(--v-theme-on-surface), var(--v-high-emphasis-opacity));
   }
   .risk-grid .risk-axis-rows {
     padding: 0 4px 2px 0;

@@ -1,11 +1,10 @@
 <script setup lang="ts">
   import { computed, markRaw, ref, watch, provide } from 'vue'
   import { JsonForms } from '@jsonforms/vue'
-  import { autocompleteOneOfEnumControlRendererEntry, extendedVuetifyRenderers } from '@jsonforms/vue-vuetify'
-  import { isOneOfEnumControl, rankWith, type UISchemaElement } from '@jsonforms/core'
+  import type { UISchemaElement } from '@jsonforms/core'
   import { Class } from '@dethernety/dt-core'
+  import { attributeRenderers } from '@/components/DataFlow/attributeRenderers'
   import CustomCategorizationRenderer, { customCategorizationTester } from '@/components/DataFlow/CustomCategorizationRenderer.vue'
-  import TriStateBooleanRenderer, { triStateBooleanTester } from '@/components/DataFlow/TriStateBooleanRenderer.vue'
 
   // question:opened: the question asked for was opened; the owner ends its ask.
   const emit = defineEmits(['form:updated', 'form:panel-opened', 'form:info-clicked', 'form:panel-closed', 'attributes:changed', 'question:opened'])
@@ -35,12 +34,7 @@
   // A template's categories render as expansion panels (JSON Forms' own tabbed rendering is not offered).
   const renderers = markRaw([
     { tester: customCategorizationTester, renderer: CustomCategorizationRenderer },
-    // Booleans answer Yes, No or Not answered, so an answer can be taken back.
-    { tester: triStateBooleanTester, renderer: TriStateBooleanRenderer },
-    // A question that lists its values both plain (`enum`) and with titles (`oneOf`) shows the titles: the library ranks
-    // its two renderers the same and takes the plain one.
-    { tester: rankWith(11, isOneOfEnumControl), renderer: autocompleteOneOfEnumControlRendererEntry.renderer },
-    ...extendedVuetifyRenderers,
+    ...attributeRenderers(),
   ])
 
   // Internal reactive data that mirrors props

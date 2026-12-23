@@ -860,7 +860,8 @@ ledger and the Component Profile — **Affirm · Dispose · Supersede · Issue**
 the old single **"Review →" / "Edit →"** button). It is presentational: each action
 emits an intent the shell routes to the host's finding-action services
 (`affirmFinding`, `openDispositionDialog`, `supersedeFinding`,
-`openFindingIssueSelector`) — the module owns no write path. The action set adapts to
+`openFindingIssueSelector`) — the module owns no write path. **Issue** opens the
+platform's issue dialog, which links the finding and tells the outcome itself. The action set adapts to
 the derived lifecycle from `aggregateLedger` (a **confirmed** finding offers an Undo of
 its affirm; a **pending** one offers a one-click Affirm), and Affirm is rendered with an
 info accent, never green. `actionsFor` offers no **Customize** (supersede) on a finding

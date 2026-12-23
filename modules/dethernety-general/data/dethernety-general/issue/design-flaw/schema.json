@@ -1,0 +1,112 @@
+{
+  "schema": {
+    "type": "object",
+    "properties": {
+      "flawType": {
+        "type": "string",
+        "title": "Flaw Type",
+        "oneOf": [
+          {
+            "const": "no-trust-separation",
+            "title": "No separation between trust levels"
+          },
+          {
+            "const": "trust-without-verification",
+            "title": "Trust without verification"
+          },
+          {
+            "const": "excessive-privilege",
+            "title": "Excessive privilege by design"
+          },
+          {
+            "const": "insecure-default",
+            "title": "Insecure default, or fails open"
+          },
+          {
+            "const": "shared-identity-or-secret",
+            "title": "Shared identity or secret"
+          },
+          {
+            "const": "exposed-or-long-lived-secret",
+            "title": "Secret within easy reach, or valid for too long"
+          },
+          {
+            "const": "unnecessary-attack-surface",
+            "title": "Unnecessary attack surface"
+          },
+          {
+            "const": "unneeded-sensitive-data",
+            "title": "Sensitive data collected, sent or kept without need"
+          },
+          {
+            "const": "bypassable-control",
+            "title": "Control that can be bypassed"
+          },
+          {
+            "const": "single-point-of-failure",
+            "title": "Single point of failure or compromise"
+          },
+          {
+            "const": "untrusted-data-as-instructions",
+            "title": "Untrusted data mixed with instructions"
+          },
+          {
+            "const": "other",
+            "title": "Other"
+          }
+        ],
+        "description": "Use this when the design itself has to change. If a control is simply absent, use Missing Security Control. If the design is right but a setting is wrong, use Configuration Error."
+      },
+      "consequence": {
+        "type": "string",
+        "title": "Consequence",
+        "description": "What an attacker could do, or what could go wrong, because of this flaw"
+      },
+      "recommendedChange": {
+        "type": "string",
+        "title": "Recommended Change",
+        "description": "How the design should change to remove the flaw"
+      }
+    },
+    "required": [
+      "flawType"
+    ]
+  },
+  "uischema": {
+    "type": "Categorization",
+    "elements": [
+      {
+        "type": "Category",
+        "label": "Assessment",
+        "elements": [
+          {
+            "type": "Control",
+            "scope": "#/properties/flawType"
+          },
+          {
+            "type": "Control",
+            "scope": "#/properties/consequence",
+            "options": {
+              "multi": true,
+              "rows": 3
+            }
+          }
+        ]
+      },
+      {
+        "type": "Category",
+        "label": "Resolution",
+        "elements": [
+          {
+            "type": "Control",
+            "scope": "#/properties/recommendedChange",
+            "options": {
+              "multi": true,
+              "rows": 4
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

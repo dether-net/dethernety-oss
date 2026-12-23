@@ -326,10 +326,6 @@
       (route.query.dir === 'root' ? undefined : (route.query.dir as string | undefined)) })
   }
 
-  const redirectToIssue = () => {
-    router.push({ path: '/issues' })
-  }
-
   onBeforeRouteLeave(() => {
     if (contentSkeletonTimer) {
       clearTimeout(contentSkeletonTimer)
@@ -744,7 +740,6 @@
     @model:deleted="onModelDeleted"
     @model:moved="onMoveItem"
     @model:saved="onSaveModel"
-    @redirect:issue="redirectToIssue"
   />
   <!-- End Model Dialog -->
 

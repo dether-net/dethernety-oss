@@ -2,6 +2,7 @@
   import { computed } from 'vue'
   import type { RecentModel } from '@/composables/useRecentModels'
   import { formatRelative } from '@/utils/relativeTime'
+  import HomeCard from './HomeCard.vue'
 
   /** How many recently opened models the card lists. */
   const SHOWN = 6
@@ -23,15 +24,7 @@
 </script>
 
 <template>
-  <v-sheet
-    class="pa-4 opacity-80 border-thin rounded-lg elevation-3 h-100"
-    color="background"
-  >
-    <h3 class="d-flex align-center mb-2 text-title-large">
-      <v-icon class="mr-2" color="secondary" icon="mdi-history" />
-      Continue where you left off
-    </h3>
-
+  <HomeCard icon="mdi-history" title="Continue where you left off">
     <v-skeleton-loader v-if="loading" type="list-item@4" color="transparent" />
 
     <template v-else>
@@ -54,17 +47,17 @@
 
       <div v-if="failed" class="d-flex align-center flex-wrap ga-3 py-2">
         <span class="text-medium-emphasis">Couldn’t load your models.</span>
-        <v-btn color="secondary" prepend-icon="mdi-refresh" size="small" variant="tonal" @click="emit('retry')">
+        <v-btn color="secondary" prepend-icon="mdi-refresh" size="small" variant="outlined" @click="emit('retry')">
           Retry
         </v-btn>
       </div>
 
       <div v-else-if="shown.length === 0" class="py-4">
         <p class="text-medium-emphasis mb-3">Models you open appear here.</p>
-        <v-btn color="secondary" prepend-icon="mdi-folder-open-outline" variant="tonal" @click="emit('open-model')">
+        <v-btn color="secondary" prepend-icon="mdi-folder-open-outline" variant="outlined" @click="emit('open-model')">
           Open model
         </v-btn>
       </div>
     </template>
-  </v-sheet>
+  </HomeCard>
 </template>

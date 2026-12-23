@@ -57,12 +57,12 @@ Modules provide control class definitions that generate countermeasures when app
 
 ### Issue Classes
 
-Modules define issue types with customizable attributes:
+Modules provide the classes you choose from when you create an issue:
 
-- **Custom issue types** (security vulnerabilities, compliance violations, configuration errors)
-- **Tailored attributes** (priority levels, assignment categories, SLA tracking)
-- **Issue templates** with pre-filled information
-- **External system integration**: a module may implement a hook that pulls an issue's attributes from an external tracker. No integration module ships with the platform — see [Issue Class Integration](COMPONENT_CONFIGURATION_GUIDE.md#issue-class-integration)
+- **What kind of work it is**, such as a vulnerability, a missing control or a configuration error
+- **Fields of its own**, such as a CVE ID or the resolution steps
+
+Severity, status, owner and due date are on every issue, whatever its class. See [Where issue classes come from](ISSUE_MANAGEMENT_GUIDE.md#where-issue-classes-come-from).
 
 ### Analysis Classes
 
@@ -223,7 +223,7 @@ Modules are JavaScript/TypeScript packages that extend the platform. A module ca
 - **Component, data flow, boundary, and data classes** with JSON Schema attribute definitions
 - **OPA/Rego policies** for exposure detection and countermeasure generation
 - **Analysis class definitions** for custom analysis workflows
-- **Issue class definitions** with external system integration logic
+- **Issue class definitions** with fields of their own
 - **Custom business logic** using full JavaScript capabilities
 
 **Possible module types include**:

@@ -5,6 +5,7 @@
  */
 import { afterEach, describe, expect, it } from 'vitest'
 import { enableAutoUnmount, mount } from '@vue/test-utils'
+import FilterMultiSelect from '@/components/ListPage/FilterMultiSelect.vue'
 import RiskFilterBar from '../RiskFilterBar.vue'
 import { DEFAULT_RISK_FILTERS, type RiskFilters } from '@/utils/riskRegister/riskFilters'
 
@@ -48,7 +49,7 @@ describe('RiskFilterBar', () => {
 
   it('sizes the search to its whole placeholder', () => {
     const input = mountBar().find('input[type="search"]').element as HTMLInputElement
-    expect(input.style.getPropertyValue('--risk-search-chars')).toBe(String(input.placeholder.length))
+    expect(input.style.getPropertyValue('--search-chars')).toBe(String(input.placeholder.length))
   })
 
   it('counts on each chip, and presses one filter value at a time', async () => {
@@ -96,5 +97,18 @@ describe('RiskFilterBar', () => {
     expect(lastFilters(w).status).toBe('closed')
     await w.find('.risk-group-by').findAll('button').find((b) => b.text() === 'Cell')!.trigger('click')
     expect(w.emitted('update:groupBy')).toEqual([['cell']])
+  })
+
+  it('sets each select\'s own filter, and lets only the models be typed into', async () => {
+    const w = mountBar()
+    const [model, treatment, owner] = w.findAllComponents(FilterMultiSelect)
+    expect([model, treatment, owner].map((s) => s.props('label'))).toEqual(['Model', 'Treatment', 'Owner'])
+    expect([model, treatment, owner].map((s) => s.props('searchable'))).toEqual([true, false, false])
+    model.vm.$emit('update:modelValue', ['m1'])
+    expect(w.emitted('update:modelIds')).toEqual([[['m1']]])
+    treatment.vm.$emit('update:modelValue', ['accept'])
+    expect(lastFilters(w)).toEqual({ ...DEFAULT_RISK_FILTERS, treatments: ['accept'] })
+    owner.vm.$emit('update:modelValue', ['Ann'])
+    expect(lastFilters(w)).toEqual({ ...DEFAULT_RISK_FILTERS, owners: ['Ann'] })
   })
 })

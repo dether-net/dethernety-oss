@@ -2,7 +2,6 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
-import { reactive } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import {
   m, CONTRIBUTIONS, LEVEL, MODE, KIND, link, node, deferred, vuetifyStubs, VDataTableStub, VSelectStub, twiceListed, dumpWith,
@@ -15,9 +14,6 @@ import {
 
 vi.mock('@dethernety/dt-core', async () => (await import('./linkValuesHarness')).dtCoreMock())
 vi.mock('@/plugins/apolloClient', () => ({ default: {} }))
-vi.mock('@/stores/issueStore', () => ({
-  useIssueStore: () => reactive({ issueClasses: [], setIssueDataClipboard: vi.fn() }),
-}))
 vi.mock('vue-router', () => ({
   useRouter: () => ({ push: vi.fn(), currentRoute: { value: { path: '/dataflow', query: {} } } }),
 }))
@@ -363,8 +359,7 @@ describe('the table and its toolbar', () => {
   it('leaves no issue button in a row: an issue is raised from the item\'s Data dialog', async () => {
     await open([])
     const w = await mountTab(payments(), ['d1', 'd2'])
-    expect(w.find('.stub-row issueselector').exists()).toBe(false)
-    expect(w.findComponent({ name: 'IssueSelector' }).exists()).toBe(false)
+    expect(w.findComponent({ name: 'AddIssueButton' }).exists()).toBe(false)
   })
 
   it('has no pencil: the item\'s name opens it', async () => {

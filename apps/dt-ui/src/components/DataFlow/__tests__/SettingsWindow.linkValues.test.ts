@@ -13,9 +13,6 @@ import { m, CONTRIBUTIONS, LEVEL, MODE, link, node, deferred, datePlugin, dialog
 
 vi.mock('@dethernety/dt-core', async () => (await import('./linkValuesHarness')).dtCoreMock())
 vi.mock('@/plugins/apolloClient', () => ({ default: {} }))
-vi.mock('@/stores/issueStore', () => ({
-  useIssueStore: () => reactive({ issueClasses: [], setIssueDataClipboard: vi.fn() }),
-}))
 vi.mock('vue-router', () => ({
   useRouter: () => ({
     push: vi.fn(),
@@ -498,7 +495,7 @@ describe('a link onto a holder’s Data tab', () => {
     expect(messages(w)).toEqual([])
   })
 
-  it('passes on the expanded view\'s issue redirect and messages, from the Data dialog it opens over itself', async () => {
+  it('passes on the expanded view\'s messages, from the Data dialog it opens over itself', async () => {
     wrapper = mount(SettingsWindow, {
       props: { freshlyCreatedId: null, requestedData: { holderId: 'P1', itemId: 'd1', linkItem: 'd1', missingItem: false } },
       shallow: true,
@@ -521,10 +518,8 @@ describe('a link onto a holder’s Data tab', () => {
     const view = wrapper.findComponent({ name: 'LinkValuesDialog' })
     expect(view.exists()).toBe(true)
     const tabBefore = (wrapper.vm as any).tab
-    view.vm.$emit('redirect:issue')
     view.vm.$emit('update:snackBar', { show: true, message: 'Saved', color: 'success' })
     await flushPromises()
-    expect(wrapper.emitted('redirect:issue')).toHaveLength(1)
     expect(wrapper.emitted('update:snackBar')).toEqual([[{ show: true, message: 'Saved', color: 'success' }]])
     // The view stays where it is: nothing switches tabs behind it.
     expect(view.exists()).toBe(true)

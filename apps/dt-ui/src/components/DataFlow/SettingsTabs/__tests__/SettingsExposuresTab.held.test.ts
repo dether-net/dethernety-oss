@@ -2,7 +2,7 @@
 
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
-import { defineComponent, h, nextTick, onMounted, reactive } from 'vue'
+import { defineComponent, h, nextTick, onMounted } from 'vue'
 import { VDataTableStub, VMenuStub, vuetifyStubs } from '@/components/DataFlow/__tests__/linkValuesHarness'
 
 /**
@@ -14,11 +14,9 @@ import { VDataTableStub, VMenuStub, vuetifyStubs } from '@/components/DataFlow/_
 const mocks = vi.hoisted(() => ({
   flow: { supersedeExposure: vi.fn(), modelId: '' },
   openItem: vi.fn(),
-  setClipboard: vi.fn(),
 }))
 vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn(), currentRoute: { value: { path: '/dataflow', query: {} } } }) }))
 vi.mock('@/stores/flowStore', () => ({ useFlowStore: () => mocks.flow }))
-vi.mock('@/stores/issueStore', () => ({ useIssueStore: () => reactive({ issueClasses: [], setIssueDataClipboard: mocks.setClipboard }) }))
 vi.mock('@/stores/authStore', () => ({ useAuthStore: () => ({ user: null }) }))
 const { stub } = vi.hoisted(() => ({
   stub: (name: string) => ({ default: { name, props: ['id', 'show', 'attackId'], render: () => null } }),
@@ -27,9 +25,8 @@ vi.mock('@/components/Dialogs/DataFlow/ExposureDialog.vue', () => stub('Exposure
 vi.mock('@/components/Dialogs/Exposure/DispositionDialog.vue', () => stub('DispositionDialog'))
 vi.mock('@/components/Dialogs/Mitre/AttackTechniqueDialog.vue', () => stub('AttackTechniqueDialog'))
 vi.mock('@/components/Dialogs/General/ConfirmDeleteDialog.vue', () => stub('ConfirmDeleteDialog'))
-vi.mock('@/components/Dialogs/Issues/IssueDialog.vue', () => stub('IssueDialog'))
-vi.mock('@/components/Dialogs/General/IssueSelector.vue', () => stub('IssueSelector'))
-// Add risk: only the subject it is given is read.
+// Add issue and Add risk: only the subject each is given is read.
+vi.mock('@/components/Issues/AddIssueButton.vue', () => ({ default: { name: 'AddIssueButton', props: ['subject'], render: () => null } }))
 vi.mock('@/components/Risks/AddRiskButton.vue', () => ({ default: { name: 'AddRiskButton', props: ['subject'], render: () => null } }))
 // The item's dialog: only its open is read.
 vi.mock('@/components/Dialogs/DataFlow/DataItemEditor.vue', async () => {
@@ -38,6 +35,7 @@ vi.mock('@/components/Dialogs/DataFlow/DataItemEditor.vue', async () => {
 })
 
 import SettingsExposuresTab from '../SettingsExposuresTab.vue'
+import { subjectName, type IssueSubject } from '@/utils/issues/issueForm'
 import { emptyForm, type RiskSubject } from '@/utils/riskRegister/riskForm'
 
 const VDialogStub = defineComponent({
@@ -61,8 +59,6 @@ const VListItemStub = defineComponent({
     h('div', { ...attrs, tabindex: 0, 'data-active': String(props.active), onClick: () => emit('click') }, slots.default?.()),
 })
 
-const IssueSelectorStub = defineComponent({ name: 'IssueSelector', emits: ['add:issue', 'copy:issue'], render: () => null })
-
 const CARD = { id: 'd1', name: 'Card' }
 const MAIL = { id: 'd2', name: 'Mail' }
 const HELD = { id: 'h1', name: 'unprotected_copy', description: 'A copy at rest without protection', heldData: true, aboutData: [CARD] }
@@ -75,8 +71,7 @@ let wrapper: VueWrapper | null = null
 const mountTab = async (props: Record<string, unknown>) => {
   wrapper = mount(SettingsExposuresTab, {
     props: props as any,
-    // IssueSelector is auto-imported in the app; here it is a named stub whose events a case emits.
-    global: { components: { ...vuetifyStubs, VDialog: VDialogStub, VListItem: VListItemStub, VMenu: VMenuStub, IssueSelector: IssueSelectorStub } },
+    global: { components: { ...vuetifyStubs, VDialog: VDialogStub, VListItem: VListItemStub, VMenu: VMenuStub } },
     attachTo: document.body,
   })
   await flushPromises()
@@ -93,6 +88,11 @@ const record = (w: VueWrapper) => w.find('.stub-dialog .record-holding')
 const riskSubject = (w: VueWrapper): RiskSubject | null => {
   const button = w.findComponent({ name: 'AddRiskButton' })
   return button.exists() ? (button.props('subject') as RiskSubject) : null
+}
+/** The subject the expanded view's Add issue button is given; null when it is not offered. */
+const issueSubject = (w: VueWrapper): IssueSubject | null => {
+  const button = w.findComponent({ name: 'AddIssueButton' })
+  return button.exists() ? (button.props('subject') as IssueSubject) : null
 }
 const customizeButton = (w: VueWrapper) => w.findAll('.stub-dialog button').find(button => button.text() === 'Customize')
 
@@ -331,15 +331,13 @@ describe('the findings about an item, on its holders', () => {
     expect(w.find('.stub-dialog').text()).not.toContain('No exposures on this element.')
   })
 
-  it('raise an issue on the row\'s holder, named for it, with the item among its elements', async () => {
+  it('raise an issue on the row\'s holder, named for it', async () => {
+    mocks.flow.modelId = 'M1'
     const w = await mountTab({ selectedItem: ITEM, exposures: [ON_CACHE], about: true })
     await openExpanded(w, 'h3')
-    w.findComponent({ name: 'IssueSelector' }).vm.$emit('add:issue', { issueClass: { id: 'IC' }, id: 'h3', name: 'unprotected_copy', description: 'x' })
-    await flushPromises()
-    const attrs = w.findComponent({ name: 'IssueDialog' }).vm.$attrs
-    expect(attrs['issue-name']).toBe('unprotected_copy Issue on Cache')
-    expect((attrs['element-ids'] as string[]).slice(0, 2)).toEqual(['S2', 'd1'])
-    expect(attrs['element-ids']).toContain('h3')
+    const subject = issueSubject(w)!
+    expect(subject).toEqual({ finding: { id: 'h3', name: 'unprotected_copy' }, element: { id: 'S2', name: 'Cache' }, modelId: 'M1' })
+    expect(subjectName(subject)).toBe('Unprotected copy on Cache')
   })
 
   // The platform answers a holder as null when it cannot name one: the row shows none, and nothing acts on one.
@@ -361,42 +359,20 @@ describe('the findings about an item, on its holders', () => {
     expect(emptyForm(subject).causeText).toBe('unprotected copy on Cache')
   })
 
-  it('offer no risk on a row whose holder is not known', async () => {
+  it('offer no risk on a row whose holder is not known, and an issue on the finding alone', async () => {
     mocks.flow.modelId = 'M1'
     const w = await mountTab({ selectedItem: ITEM, exposures: [{ ...ON_CACHE, holder: null }], about: true })
     await openExpanded(w, 'h3')
-    expect(w.findComponent({ name: 'IssueSelector' }).exists()).toBe(true)
+    expect(issueSubject(w)).toEqual({ finding: { id: 'h3', name: 'unprotected_copy' }, element: null, modelId: 'M1' })
     expect(riskSubject(w)).toBeNull()
-  })
-
-  it('copy a finding to an issue on the row\'s holder, with the item among its elements', async () => {
-    const w = await mountTab({ selectedItem: ITEM, exposures: [ON_CACHE], about: true })
-    await openExpanded(w, 'h3')
-    w.findComponent({ name: 'IssueSelector' }).vm.$emit('copy:issue', { id: 'h3', name: 'unprotected_copy', description: '' })
-    await flushPromises()
-    const clip = mocks.setClipboard.mock.calls[0][0]
-    expect(clip.description).toBe('unprotected_copy Issue on Cache')
-    expect(clip.elementIds.slice(0, 3)).toEqual(['h3', 'S2', 'd1'])
-  })
-
-  it('copy a finding\'s own text after the holder\'s name, set apart', async () => {
-    const w = await mountTab({ selectedItem: ITEM, exposures: [ON_CACHE], about: true })
-    await openExpanded(w, 'h3')
-    w.findComponent({ name: 'IssueSelector' }).vm.$emit('copy:issue', { id: 'h3', name: 'unprotected_copy', description: 'Own text' })
-    await flushPromises()
-    expect(mocks.setClipboard.mock.calls[0][0].description).toBe('unprotected_copy Issue on Cache: Own text')
   })
 })
 
 describe('issues on a holder\'s own findings', () => {
-  it('are on the holder, as before', async () => {
+  it('are on the holder', async () => {
     const w = await mountTab({ selectedItem: HOLDER, exposures: [HELD] })
     await openExpanded(w, 'h1')
-    w.findComponent({ name: 'IssueSelector' }).vm.$emit('add:issue', { issueClass: { id: 'IC' }, id: 'h1', name: 'unprotected_copy', description: 'x' })
-    await flushPromises()
-    const attrs = w.findComponent({ name: 'IssueDialog' }).vm.$attrs
-    expect(attrs['issue-name']).toBe('unprotected_copy Issue on Ledger')
-    expect(attrs['element-ids']).toEqual(['S1', '', '', 'h1'])
+    expect(issueSubject(w)).toEqual({ finding: { id: 'h1', name: 'unprotected_copy' }, element: { id: 'S1', name: 'Ledger' }, modelId: null })
   })
 
   it('and so are its risks', async () => {
@@ -416,9 +392,7 @@ describe('issues and risks on a flow\'s findings', () => {
   it('name the flow in the issue', async () => {
     const w = await mountTab({ selectedItem: ON_FLOW, exposures: [PLAIN] })
     await openExpanded(w, 'e1')
-    w.findComponent({ name: 'IssueSelector' }).vm.$emit('add:issue', { issueClass: { id: 'IC' }, id: 'e1', name: 'weak_tls', description: 'x' })
-    await flushPromises()
-    expect(w.findComponent({ name: 'IssueDialog' }).vm.$attrs['issue-name']).toBe('weak_tls Issue on Query')
+    expect(subjectName(issueSubject(w)!)).toBe('Weak tls on Query')
   })
 
   it('name the flow in the risk\'s cause', async () => {

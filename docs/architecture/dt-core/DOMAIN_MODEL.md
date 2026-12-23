@@ -870,59 +870,60 @@ interface AnalysisStatus {
 }
 ```
 
-### Issue
+### IssueRecord
 
-Security issue tracking:
+A piece of tracked work, as the issue service answers it. The types are in `interfaces/issues-interface.ts`. The rules behind each field are in [Issue Service](../backend/LLD/ISSUE_RESOLVER.md).
 
 ```typescript
-interface Issue extends Element {
+interface IssueRecord {
   id: string
   name: string
-  description?: string
-  type?: string
-  category?: string
-  attributes?: string             // Custom attributes (JSON)
-  lastSyncAt?: string
-  createdAt?: string
-  updatedAt?: string
-  syncedAttributes?: any
-  issueStatus?: string            // open, in_progress, resolved, closed
-  comments?: string[]
-  issueClass?: Class
-
-  // Linked elements
-  models?: Element[]
-  components?: Element[]
-  dataFlows?: Element[]
-  securityBoundaries?: Element[]
-  controls?: Element[]
-  data?: Element[]
-  analyses?: Element[]
-  exposures?: Element[]
-  countermeasures?: Element[]
-  elements?: Element[]
-  elementsWithExtendedInfo?: IssueElement[]
+  description: string | null
+  severity: IssueSeverity | null        // critical, high, medium, low; null = not rated
+  status: IssueStatus                   // open, in_progress, on_hold, closed
+  closeReason: IssueCloseReason | null  // fixed, wont_do, duplicate
+  statusNote: string | null
+  closedBy: string | null
+  closedAt: string | null
+  owner: string | null
+  dueDate: string | null                // YYYY-MM-DD
+  externalUrl: string | null
+  attributes: IssueAttributes | null    // the values of the class's own fields
+  issueClass: IssueRef                  // { id, name }; id is null when the class is gone
+  models: IssueRef[]
+  links: IssueLink[]
+  noteCount: number
+  duplicateOf: IssueRef | null
+  rev: number                           // pass it to an update or a status change
+  createdBy: string
+  createdAt: string
+  updatedBy: string
+  updatedAt: string
 }
 ```
 
-### IssueElement
+### IssueLink
 
-Extended element information for issues:
+One thing an issue links to, with its state now:
 
 ```typescript
-interface IssueElement extends Element {
+interface IssueLink {
   id: string
-  name?: string
-  description?: string
-  type?: string
-  element_type?: string
-  category?: string
-  model_id?: string
-  model_name?: string
-  model_description?: string
-  exposed_component_id?: string
-  exposed_component_name?: string
-  exposed_component_description?: string
+  kind: IssueLinkKind             // exposure, risk, component, data_flow, boundary, data, control, countermeasure, analysis, model
+  targetId: string
+  name: string                    // the current name; the remembered one once the target is gone
+  parentKind: IssueLinkKind | null
+  parentId: string | null
+  parentName: string | null
+  modelIds: string[]
+  linkedBy: string
+  linkedAt: string
+  state: IssueLinkState           // present, superseded, dispositioned, open, closed, gone
+  dispositionKind: string | null
+  dispositionedBy: string | null
+  dispositionedAt: string | null
+  needsReview: boolean
+  treatment: string | null        // a risk's treatment
 }
 ```
 

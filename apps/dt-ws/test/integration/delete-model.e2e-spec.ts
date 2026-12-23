@@ -424,6 +424,30 @@ describe('ModelResolverService.deleteModel — structural delete + hook dispatch
     expect(await countByLabel(mg.driver, 'AnalyzedRisk')).toBe(1);
   });
 
+  it('a throwing hook leaves an issue of the model with its link and its log entry', async () => {
+    await runWrite(
+      mg.driver,
+      `CREATE (m:Model {id: 'model-is', name: 'M'}), (i:Issue {id: 'issue-rb', name: 'Kept', status: 'open', rev: 0}),
+         (i)-[:HAS_LINK]->(l:IssueLink {id: 'link-rb', kind: 'model', targetId: 'model-is'})-[:LINKS_TO]->(m), (l)-[:IN_MODEL]->(m),
+         (i)-[:HAS_ENTRY]->(:IssueEntry {id: 'entry-rb', kind: 'created'})`,
+    );
+    const before = await graphSnapshot(mg.driver);
+    // The issue is gone by the time the hook runs.
+    const seen: number[] = [];
+    registry.setModule('bad-mod', {
+      onModelDeleted: async (tx: any) => {
+        seen.push(Number((await tx.run('MATCH (i:Issue) RETURN count(i) AS n')).records[0].get('n')));
+        throw new Error('hook exploded');
+      },
+    });
+
+    await expect(service.deleteModel('model-is', authCtx)).rejects.toThrow();
+
+    expect(seen).toEqual([0]);
+    expect(await graphSnapshot(mg.driver)).toEqual(before);
+    for (const label of ['Issue', 'IssueLink', 'IssueEntry']) expect(await countByLabel(mg.driver, label)).toBe(1);
+  });
+
   it('a throwing onModelDeleted hook rolls back the whole transaction', async () => {
     await seedFullModel(mg.driver, 'model-7');
     await seedSharedNodes(mg.driver, 'model-7');

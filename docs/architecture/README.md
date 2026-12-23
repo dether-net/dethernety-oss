@@ -67,7 +67,7 @@ The platform ships with MITRE ATT&CK, ATLAS and D3FEND data, a visual threat mod
 | **Frontend** | Vue 3 + TypeScript with interactive graph visualization |
 | **Backend** | NestJS GraphQL with module-routed resolvers |
 | **Deployment** | Docker, self-hosted, or cloud (single-instance or multi-tenant) |
-| **Integration** | OIDC/OAuth2, GraphQL, MCP Protocol, Issue Trackers |
+| **Integration** | OIDC/OAuth2, GraphQL, MCP Protocol |
 
 ---
 
@@ -351,12 +351,12 @@ sequenceDiagram
 
     %% Issue Management
     User->>Frontend: Create Issue
-    Frontend->>CoreAPI: Use DtIssue.createIssue()
-    CoreAPI->>Backend: Create Issue Mutation
-    Backend->>DB: Store Issue with IS_INSTANCE_OF relationship
+    Frontend->>CoreAPI: Use DtIssues.create()
+    CoreAPI->>Backend: issueCreate mutation
+    Backend->>DB: Store the issue with its class, links and first log entry
     DB-->>Backend: Issue Created
-    Backend-->>CoreAPI: Issue Data
-    CoreAPI-->>Frontend: Issue Object
+    Backend-->>CoreAPI: Issue Id
+    CoreAPI-->>Frontend: Issue Id
     Frontend-->>User: Show Created Issue
 ```
 
@@ -439,9 +439,9 @@ The `DTModule` interface is how you extend the platform without modifying the co
 │                              • Interactive threat modeling chat             │
 │                              • Compliance gap analysis                      │
 │                                                                             │
-│  ISSUE INTEGRATION           External tracker sync                          │
-│  ──────────────────          • Jira, GitHub Issues, Azure DevOps            │
-│                              • ServiceNow, custom systems                   │
+│  ISSUE CLASSES               Kinds of issues to raise                       │
+│  ──────────────────          • Vulnerability, design flaw and others        │
+│                              • Each with its own fields                     │
 │                                                                             │
 │  CONFIGURATION               Dynamic UI schemas                             │
 │  ──────────────────          • JSONForms-powered property panels            │

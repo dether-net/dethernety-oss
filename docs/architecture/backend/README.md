@@ -45,7 +45,7 @@ Documentation for the NestJS backend, GraphQL API, module system, and graph data
 | [Custom Resolver Quick Reference](./LLD/CUSTOM_RESOLVER_SERVICES_QUICK_REFERENCE.md) | Quick reference guide |
 | [Analysis Resolver](./LLD/ANALYSIS_RESOLVER.md) | AI integration service |
 | [Template Resolver](./LLD/TEMPLATE_RESOLVER.md) | Content management service |
-| [Issue Resolver](./LLD/ISSUE_RESOLVER.md) | External system synchronization |
+| [Issue Service](./LLD/ISSUE_RESOLVER.md) | Issues: status, links, log, duplicates and deletes |
 | [Set Instantiation Attributes](./LLD/SET_INSTANTIATION_ATTRIBUTES.md) | Component configuration service |
 | [Link Values](./LLD/LINK_VALUES.md) | Module-declared values on the link between a holder and a data item; a data item's secrecy |
 | [Held-Data Evaluation](./LLD/HELD_EVALUATION.md) | Findings about the data a holder holds: units, the write, stamps, reconcile, sweeps, triggers, and the `reconcileHeldFindings` and `findingEvaluationContext` operations |
@@ -87,7 +87,7 @@ docs/architecture/backend/
     │
     ├── ANALYSIS_RESOLVER.md            ← AI analysis service
     ├── TEMPLATE_RESOLVER.md            ← Template service
-    ├── ISSUE_RESOLVER.md               ← Issue sync service
+    ├── ISSUE_RESOLVER.md               ← Issue service
     ├── SET_INSTANTIATION_ATTRIBUTES.md ← Attributes service
     ├── LINK_VALUES.md                  ← Holder link values service
     ├── HELD_EVALUATION.md              ← Held-data findings service

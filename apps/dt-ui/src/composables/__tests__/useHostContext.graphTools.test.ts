@@ -10,10 +10,9 @@ const { client, built } = vi.hoisted(() => ({ client: { shared: 'apollo' }, buil
 
 vi.mock('vue-router', () => ({ useRouter: () => ({}), useRoute: () => ({}) }))
 vi.mock('@/stores/flowStore', () => ({ useFlowStore: () => ({}) }))
-vi.mock('@/stores/issueStore', () => ({ useIssueStore: () => ({}) }))
 vi.mock('@/stores/analysisStore', () => ({ useAnalysisStore: () => ({}) }))
 vi.mock('@/stores/dispositionDialogStore', () => ({ useDispositionDialogStore: () => ({}) }))
-vi.mock('@/stores/issueDialogStore', () => ({ useIssueDialogStore: () => ({}) }))
+vi.mock('@/stores/issueEditorStore', () => ({ useIssueEditorStore: () => ({}) }))
 vi.mock('@/stores/classifyDataItemStore', () => ({ useClassifyDataItemStore: () => ({}) }))
 vi.mock('@/services/ComponentRegistry', () => ({ componentRegistry: {} }))
 vi.mock('@/utils/dataFlowUtils', () => ({ getPageDisplayName: () => '' }))

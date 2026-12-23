@@ -49,7 +49,7 @@ The data your system handles, which elements hold it, and how. See the [Data Ite
 
 | Guide | Description |
 |-------|-------------|
-| [Issue Management Guide](ISSUE_MANAGEMENT_GUIDE.md) | Raising issues from findings, exposures, and elements, and what each one links; the query syntax for filtering the board; merging duplicates. Issues are tracked entirely on the platform — no external tracker integration ships |
+| [Issue Management Guide](ISSUE_MANAGEMENT_GUIDE.md) | Raising issues from exposures, elements, risks and findings, and what each one links; finding them on the Issues page; status, close reasons, the log and duplicates. Issues are tracked entirely on the platform — no external tracker integration ships |
 
 ## Risks
 
@@ -116,7 +116,7 @@ Everything needed to run Dethernety on your own machine or server. See the
 
 **Going deeper:**
 1. [Working with Security Controls](WORKING_WITH_SECURITY_CONTROLS.md) -- create and assign controls
-2. [Issue Management Guide](ISSUE_MANAGEMENT_GUIDE.md) -- track remediation work and consolidate duplicates
+2. [Issue Management Guide](ISSUE_MANAGEMENT_GUIDE.md) -- track remediation work and close duplicates
 3. [Component Configuration Guide](COMPONENT_CONFIGURATION_GUIDE.md) -- advanced component setup
 
 **Modules:**

@@ -2,7 +2,7 @@
 
 ## Overview
 
-The Dethernety GraphQL module includes a set of custom resolver services that extend the auto-generated Neo4j GraphQL API with specialized business logic. These services provide advanced functionality for module management, template generation, issue synchronization, analysis execution, analysis report details, and component attribute management.
+The Dethernety GraphQL module includes a set of custom resolver services that extend the auto-generated Neo4j GraphQL API with specialized business logic. These services provide advanced functionality for module management, template generation, issues, analysis execution, analysis report details, and component attribute management.
 
 ## Architecture Overview
 
@@ -16,7 +16,7 @@ graph TB
     subgraph "Custom Resolver Services"
         MMR[ModuleManagementResolverService]
         TR[TemplateResolverService]
-        IR[IssueResolverService]
+        IR[IssueServiceResolverService]
         AR[AnalysisResolverService]
         SIAR[SetInstantiationAttributesService]
         CIR[ClassIdentityResolverService]
@@ -67,8 +67,7 @@ graph TB
     TR --> MRS
 
     IR --> AUTH
-    IR --> MON
-    IR --> MRS
+    IR --> NEO4J
 
     AR --> AUTH
     AR --> MON
@@ -105,7 +104,7 @@ graph TB
 
 1. [ModuleManagementResolverService](#1-modulemanagementresolverservice)
 2. [TemplateResolverService](#2-templateresolverservice)
-3. [IssueResolverService](#3-issueresolverservice)
+3. [IssueServiceResolverService](#3-issueserviceresolverservice)
 4. [AnalysisResolverService](#4-analysisresolverservice)
 5. [SetInstantiationAttributesService](#5-setinstantiationattributesservice)
 6. [ClassIdentityResolverService](#6-classidentityresolverservice)
@@ -356,155 +355,21 @@ interface TemplateOperationStatistics {
 
 ---
 
-## 3. IssueResolverService
+## 3. IssueServiceResolverService
 
-**Location**: `src/gql/resolver-services/issue-resolver.service.ts`
+**Location**: `src/gql/resolver-services/issue-service-resolver.service.ts`
 
 ### Purpose
-Provides GraphQL custom resolver for synchronizing issue attributes with external issue tracking systems. No caching is implemented to ensure real-time synchronization.
+Owns the issues: their fields, status, links, log and every write. No generated operation reaches an issue.
 
 ### Key Features
-- Real-time issue synchronization (no caching)
-- External system integration via modules
-- Timeout protection for sync operations
-- Fallback mechanisms
-- Sync statistics and monitoring
-- Neo4j v5 transaction patterns
+- Revision-guarded writes; a stale write answers `false`
+- Links that keep the name of what they pointed at
+- A log of notes and changes
+- Closing issues as duplicates of one that stays
+- The access check it shares with the risk register
 
-### GraphQL Resolvers
-
-#### Field Resolvers
-
-##### `Issue.syncedAttributes: SyncedAttributesResponse`
-Synchronizes and returns the current attributes from external issue tracking systems.
-
-**Response Schema:**
-```graphql
-type SyncedAttributesResponse {
-  attributes: JSON!
-  _metadata: SyncMetadata!
-}
-
-type SyncMetadata {
-  lastSyncAt: String!
-  syncedAt: String!
-  synced: Boolean!
-  message: String
-}
-```
-
-**Implementation:**
-```typescript
-async syncedAttributes(
-  { id, attributes, issueClass, lastSyncAt }: IssueResolverInput,
-  context?: any
-): Promise<SyncedAttributesResponse> {
-  // Input validation
-  const validation = this.validateResolverInput({ id, attributes, issueClass, lastSyncAt });
-  if (!validation.isValid) {
-    return {
-      attributes: this.parseAttributes(attributes),
-      _metadata: {
-        lastSyncAt: lastSyncAt || '',
-        syncedAt: new Date().toISOString(),
-        synced: false,
-        message: `Validation failed: ${validation.errors.join(', ')}`,
-      },
-    };
-  }
-
-  // Check for existing sync operation (mutex)
-  if (this.syncMutex.has(id)) {
-    return await this.syncMutex.get(id)!;
-  }
-
-  // Extract module name and perform sync
-  const moduleName = issueClass[0]?.module[0]?.name;
-  const syncPromise = this.performSyncWithFallback(id, attributes, moduleName, lastSyncAt, authContext);
-
-  this.syncMutex.set(id, syncPromise);
-
-  try {
-    return await syncPromise;
-  } finally {
-    this.syncMutex.delete(id);
-  }
-}
-```
-
-### Core Methods
-
-#### `getUpdatedIssue(issueId: string, attributes: string | null, moduleName: string, lastSyncAt: string | null): Promise<SyncResult>`
-Performs the actual synchronization with external systems.
-
-**Process Flow:**
-1. **Input Validation** - Validate all parameters
-2. **Authorization Check** - Verify user permissions
-3. **Module Lookup** - Get module instance from registry
-4. **External Sync** - Call module's `getSyncedIssueAttributes` method with timeout
-5. **Database Update** - Update `lastSyncAt` timestamp in Neo4j
-6. **Response Building** - Parse attributes and build response
-
-#### `setSyncedDate(issueId: string): Promise<DatabaseOperationResult<string>>`
-Updates the last sync timestamp in the database using Neo4j v5 patterns.
-
-```typescript
-private async setSyncedDate(issueId: string): Promise<DatabaseOperationResult<string>> {
-  const session = this.neo4jDriver.session({
-    database: this.configService.get('database.name') || 'neo4j',
-  });
-
-  try {
-    const result = await session.executeWrite(async (tx: any) => {
-      return await tx.run(
-        'MATCH (i:Issue {id: $issueId}) SET i.lastSyncAt = $syncedAt RETURN i.lastSyncAt AS lastSyncAt',
-        { issueId, syncedAt: new Date().toISOString() },
-      );
-    });
-
-    return {
-      success: true,
-      data: result.records[0]?.get('lastSyncAt'),
-      duration: Date.now() - startTime,
-    };
-  } catch (error) {
-    return {
-      success: false,
-      error: error.message,
-      duration: Date.now() - startTime,
-    };
-  } finally {
-    await session.close();
-  }
-}
-```
-
-#### `parseAttributes(attributesJson: string | null): IssueAttributes`
-Safely parses JSON attributes with error handling.
-
-### No-Caching Design
-The service intentionally does not implement caching because:
-- **Real-time Sync**: Must always fetch fresh data from external systems
-- **Business Logic**: Caching would prevent actual synchronization
-- **Data Integrity**: Users always get the current issue state
-
-### Sync Statistics
-```typescript
-interface IssueOperationStatistics {
-  totalSyncRequests: number;
-  successfulSyncs: number;
-  failedSyncs: number;
-  averageSyncTime: number;
-  syncsByModule: Map<string, ModuleSyncStats>;
-}
-
-interface ModuleSyncStats {
-  requests: number;
-  successes: number;
-  failures: number;
-  averageTime: number;
-}
-```
+See [Issue Service](./ISSUE_RESOLVER.md).
 
 ---
 
@@ -1504,7 +1369,6 @@ ANALYSIS_CACHE_TTL_MS=600000
 
 # Operation Timeouts
 TEMPLATE_OPERATION_TIMEOUT_MS=30000
-ISSUE_SYNC_TIMEOUT_MS=30000
 ANALYSIS_NO_TIMEOUT=true
 
 # Batch Processing
@@ -1530,7 +1394,6 @@ Each service provides health check methods:
 // Service-specific health checks
 const moduleManagementHealth = moduleManagementResolver.getHealthStatus();
 const templateHealth = templateResolver.getHealthStatus();
-const issueHealth = issueResolver.getHealthStatus();
 const analysisHealth = analysisResolver.getHealthStatus();
 const attributesHealth = setInstantiationAttributesService.getHealthStatus();
 
@@ -1538,13 +1401,11 @@ const attributesHealth = setInstantiationAttributesService.getHealthStatus();
 const overallHealth = {
   healthy: moduleManagementHealth.healthy &&
            templateHealth.healthy &&
-           issueHealth.healthy &&
            analysisHealth.healthy &&
            attributesHealth.healthy,
   services: {
     moduleManagement: moduleManagementHealth,
     template: templateHealth,
-    issue: issueHealth,
     analysis: analysisHealth,
     attributes: attributesHealth,
   },
@@ -1582,21 +1443,9 @@ query GetModuleTemplate {
   }
 }
 
-# Sync issue attributes
-query SyncIssueAttributes {
-  issue(id: "ISSUE-123") {
-    id
-    title
-    syncedAttributes {
-      attributes
-      _metadata {
-        lastSyncAt
-        syncedAt
-        synced
-        message
-      }
-    }
-  }
+# Put an issue on hold; false when someone else changed it since revision 3
+mutation PutIssueOnHold {
+  issueSetStatus(id: "issue-123", expectedRev: 3, status: on_hold, note: "Waiting for the vendor")
 }
 
 # Start analysis
@@ -1704,32 +1553,6 @@ export class SecurityScannerModule implements DTModule {
     });
 
     return JSON.stringify(template);
-  }
-
-  async getSyncedIssueAttributes(issueId: string, currentAttributes: string, lastSyncAt: string): Promise<string> {
-    this.logger.log('Syncing issue attributes', {
-      issueId,
-      lastSyncAt,
-      hasCurrentAttributes: !!currentAttributes,
-    });
-
-    try {
-      // Sync with external issue tracking system
-      const externalData = await this.fetchFromExternalSystem(issueId);
-
-      this.logger.log('Issue sync completed', {
-        issueId,
-        attributeCount: Object.keys(externalData).length,
-      });
-
-      return JSON.stringify(externalData);
-    } catch (error) {
-      this.logger.error('Issue sync failed', {
-        issueId,
-        error: error.message,
-      });
-      throw error;
-    }
   }
 
   async runAnalysis(analysisId: string, parameters: any): Promise<any> {

@@ -2,7 +2,6 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
-import { reactive } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { m, CONTRIBUTIONS, LEVEL, link, node, deferred, serverComponent, VBtnStub, VTooltipStub } from './linkValuesHarness'
 
@@ -13,7 +12,6 @@ import { m, CONTRIBUTIONS, LEVEL, link, node, deferred, serverComponent, VBtnStu
 
 vi.mock('@dethernety/dt-core', async () => (await import('./linkValuesHarness')).dtCoreMock())
 vi.mock('@/plugins/apolloClient', () => ({ default: {} }))
-vi.mock('@/stores/issueStore', () => ({ useIssueStore: () => reactive({ issueClasses: [], setIssueDataClipboard: vi.fn() }) }))
 vi.mock('vue-router', () => ({
   useRouter: () => ({
     push: vi.fn(), currentRoute: { value: { path: '/dataflow', query: {} } }, afterEach: () => () => {}, onError: () => () => {},

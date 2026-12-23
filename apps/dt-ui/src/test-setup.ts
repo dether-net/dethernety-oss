@@ -4,7 +4,7 @@
  * ONE CLASS OF VUE WARNING IS DROPPED, AND ONLY ONE: "Failed to resolve component".
  *
  * The app build registers two families of components through Vite plugins — Vuetify's tags
- * (`v-card`, `v-btn`, …) and the app's own auto-imported components (`IssueDialog`,
+ * (`v-card`, `v-btn`, …) and the app's own auto-imported components (`ModelDialog`,
  * `AttributesForm`, …). The test build deliberately loads neither: Vuetify's component CSS cannot be
  * parsed in this environment, and a unit test stubs or ignores its children rather than rendering
  * the whole tree. So every mount of a component that uses them warns once per unresolved tag — about

@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { reactive } from 'vue'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createVuetify } from 'vuetify'
@@ -17,9 +16,6 @@ import { m, node } from './linkValuesHarness'
 
 vi.mock('@dethernety/dt-core', async () => (await import('./linkValuesHarness')).dtCoreMock())
 vi.mock('@/plugins/apolloClient', () => ({ default: {} }))
-vi.mock('@/stores/issueStore', () => ({
-  useIssueStore: () => reactive({ issueClasses: [], setIssueDataClipboard: vi.fn() }),
-}))
 vi.mock('vue-router', () => ({
   useRouter: () => ({ push: vi.fn(), currentRoute: { value: { path: '/dataflow', query: {} } } }),
 }))

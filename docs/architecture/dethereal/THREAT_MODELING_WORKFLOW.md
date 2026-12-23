@@ -616,7 +616,7 @@ Classification uses a two-pass approach:
 | Data Flow | `DTDataFlowClass` | HTTPS, SQL Query, gRPC, WebSocket |
 | Security Boundary | `DTSecurityBoundaryClass` | Trust Boundary, Network Zone, DMZ |
 | Data | `DTDataClass` | PII, Credentials, Financial Data |
-| Issue | `DTIssueClass` | Threat Vector (with STRIDE), Vulnerability, Config Error |
+| Issue | `DTIssueClass` | Vulnerability, Design Flaw, Configuration Error |
 
 Each class carries:
 - `template`: JSON Schema for class-specific attributes

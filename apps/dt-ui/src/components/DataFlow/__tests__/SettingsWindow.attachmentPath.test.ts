@@ -2,7 +2,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
-import { reactive, toRaw } from 'vue'
+import { toRaw } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 
 /**
@@ -43,7 +43,12 @@ const { updateComponentMock, updateDataFlowMock, deepMerge } = vi.hoisted(() => 
 vi.mock('@dethernety/dt-core', async () => {
   // The pure link-field rules, unmocked: they come from their own subpath, which this mock does not replace.
   const actualLinkFields = await vi.importActual<typeof import('@dethernety/dt-core')>('@dethernety/dt-core/link-fields')
+  // What the Add issue button knows of issues, unmocked.
+  const { ISSUE_CAPS, ISSUE_SEVERITIES, ISSUE_STATUSES } = await vi.importActual<typeof import('@dethernety/dt-core')>('@dethernety/dt-core')
   return {
+  ISSUE_CAPS,
+  ISSUE_SEVERITIES,
+  ISSUE_STATUSES,
   DtBoundary: class { updateBoundaryNode = vi.fn() },
   DtClass: class {
     getComponentClass = vi.fn().mockResolvedValue(null)
@@ -82,9 +87,6 @@ vi.mock('@dethernety/dt-core', async () => {
 })
 
 vi.mock('@/plugins/apolloClient', () => ({ default: {} }))
-vi.mock('@/stores/issueStore', () => ({
-  useIssueStore: () => reactive({ issueClasses: [], setIssueDataClipboard: vi.fn() }),
-}))
 vi.mock('vue-router', () => ({
   useRouter: () => ({ push: vi.fn(), currentRoute: { value: { path: '/dataflow', query: {} } } }),
 }))

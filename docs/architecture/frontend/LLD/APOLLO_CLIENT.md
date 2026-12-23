@@ -326,18 +326,12 @@ const cache = new InMemoryCache({
         childFolders: { merge: (_, incoming) => incoming },
         analyses: { merge: (_, incoming) => incoming }
       }
-    },
-
-    Issue: {
-      fields: {
-        // Issue element relationships
-        elements: { merge: (_, incoming) => incoming },
-        elementsWithExtendedInfo: { merge: (_, incoming) => incoming }
-      }
     }
   }
 })
 ```
+
+Issues and risks are not cached: dt-core reads them with `fetchPolicy: 'no-cache'`, so a stale answer never hides a revision.
 
 **Merge Strategy:**
 - **Replace incoming**: Always use server data, never merge with cache

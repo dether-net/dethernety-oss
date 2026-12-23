@@ -79,7 +79,8 @@ apps/dt-ui/src/
 │   ├── modelsStore.ts          # Model CRUD
 │   ├── modulesStore.ts         # Module management
 │   ├── controlsStore.ts        # Security controls
-│   ├── issueStore.ts           # Issue tracking
+│   ├── issuesStore.ts          # Issue reads and writes
+│   ├── issueEditorStore.ts     # Opens the app-level issue dialog
 │   ├── riskRegisterStore.ts    # Risk register reads and writes
 │   └── riskDialogStore.ts      # Opens the app-level risk dialog
 │
@@ -123,7 +124,8 @@ This centralized approach provides:
 | **AnalysisStore** | AI analysis | Analysis execution, real-time result streaming via subscriptions, status tracking |
 | **ModelsStore** | Threat model CRUD | Model listing, creation, deletion, metadata management |
 | **FolderStore** | Folder hierarchy | Folder tree management, model organization, navigation state, the content index behind the [Browser search](#browser-search) (`fetchContentIndex`) |
-| **IssueStore** | Issue tracking | Issue CRUD, status management, element linkage |
+| **IssuesStore** | Issues | The issue list, one issue's log, the issue classes, and every issue write (revision-guarded). See [Issues page](#12-issues-page) |
+| **IssueEditorStore** | Issue dialog | Opens the app-level `IssueEditorDialog` to create an issue, add something to one, or edit one; the call settles with what happened |
 | **RiskRegisterStore** | Risk register | The Risks page's cross-model rows, each held model's rows with evidence, and every register write (revision-guarded, never optimistic). See [Risks page](#11-risks-page) |
 | **RiskDialogStore** | Risk dialog | Opens the app-level `RiskDialog` to add or edit a risk; `open(args)` settles with what happened |
 | **ControlsStore** | Security controls | Control management, countermeasure handling, MITRE D3FEND integration |
@@ -592,7 +594,7 @@ The UI of the platform's [risk register](../backend/LLD/RISK_REGISTER.md): the *
 | Where | Subject |
 |-------|---------|
 | Exposures panel, in the expanded exposure's action row | The exposure |
-| Element settings window, under the add-issue control in the button column (not before the element is saved) | The element |
+| Element settings window, under the Add issue button in the button column (not before the element is saved) | The element |
 | Data item dialog, bottom right (an existing item only) | The data item, as an element |
 | Model dialog, the **Add Risk** card | The model (no evidence is linked) |
 
@@ -601,6 +603,58 @@ The button has two looks (`look`): `text`, the labelled secondary text button in
 **Page layout.** `pages/risks.vue` is one card over the canvas, filled with the page's `background` at 85% so only the fill lets the dotted page through (see [Design language](DESIGN_LANGUAGE.md) §3; the light theme keeps the surface, §1), with the table's sticky header on the solid `background`. It is as tall as the window leaves under the app bar (`100dvh` less `--v-layout-top`, `--v-layout-bottom` and its margins, ending 16px above the window's foot), so the document itself never scrolls; the confirm dialogs' roots are `display: contents`, taking no room beside it. Inside: the filter bar on top, then a bordered split with the matrix as a 300px column beside one native `<table>` with a sticky header and one `<tbody>` per group, so the columns line up across the groups. The CSS sizes it by content, with no pixel widths, so it follows the table's font: `table-layout: auto`; ref, rating, treatment, due and the expand chevron on one line at their content's width (the ref never cut; only an "Almost certain" rating may wrap, after its "·": the copy's no-break spaces keep each label whole); owner and model cut at `14ch` with their tooltips; the evidence count breaking only between its parts, one part per line when it has several (the statement's `width: 100%` keeps the other columns at their least width); and the statement cells at `width: 100%; max-width: 0; min-width: 16ch`, so the statement takes the rest and is cut, the floor on the cell itself (on its content the cell's `max-width` would clamp it). When the columns need more than the box, the table is wider than its box, which scrolls sideways; the Model column shows only when the list holds more than one model and the table is not grouped by model. A change of grouping opens every folded group. Only the matrix column and the table scroll. The page owns whether the column is open (`v-model:open` on `RiskMatrix`, kept in `localStorage` as `dt-ui:risks:matrix-open`): collapsed, the column is a 40px rail holding one button that brings it back, and the table takes the width. Below 960px the column stacks above the table, and starts collapsed, as a strip across. Collapsed or not, the matrix cell filter stays on, with its chip in the filter bar. A row's reference id is a button, the row's one tab stop, that expands it (`aria-expanded`); the row keeps its pointer click. The table sorts by ref within each group until a column heading is chosen (`sortRiskRows`).
 
 **Page parts:** `components/Risks/RiskFilterBar.vue` (two rows: search, status and grouping as `SegmentedControl`s, and the actions; then the compact selects, the toggle chips with their counts, the matrix cell's chip and Clear), `RiskMatrix.vue`, `RiskTable.vue` (the table: one column list gives its headings, their order and the span of the group and expanded rows; then the group rows and the expanded rows), `RiskDetail.vue` (the expanded row: the statement and fields, the model's name among them, beside an Evidence section, the actions under both; **Open model** shows only when no evidence row opens an element, which includes an evidence read that failed) and `RiskEvidenceList.vue` (an evidence row's title opens its element or exposure only while it is in the model; otherwise it is plain text). The pure logic is in `utils/riskRegister/`: `riskFilters.ts` (filters, search, grouping, sort, overdue), `riskMatrix.ts`, `riskEvidence.ts` (evidence rows, live-state lines, and `evidenceElementLink`, the element a row opens), `riskForm.ts` (the dialog's form and what it sends), `riskActor.ts` (who did something, as a line names them: the signed-in user, from the auth store, as "you", anyone else by the first eight characters of their id with the whole id in the line's title), `riskStatement.ts`, `risksDeepLink.ts` and `riskCopy.ts`, which holds every user-visible string. The copy names no module: evidence a module judged shows only the source stored with it.
+
+### 12. Issues page
+
+The UI of the platform's [issue service](../backend/LLD/ISSUE_RESOLVER.md): the **Issues** page, the app-level issue dialog, and the **Add issue** buttons. What users see is in the [Issue Management Guide](../../user/ISSUE_MANAGEMENT_GUIDE.md).
+
+```mermaid
+graph LR
+  P[Issues page] --> S[issuesStore]
+  B[Add issue buttons] --> E[issueEditorStore]
+  M[Modules, through the host context] --> E
+  E --> D[IssueEditorDialog]
+  D --> S
+  S --> C[dt-core DtIssues]
+  C --> G[GraphQL issue fields]
+```
+
+**Data.** `issuesStore` is the only path to the issues, through dt-core's `DtIssues`. Failures are told apart by `IssueRequestError.code`, never by message. A write that fails gives a reason, and the caller shows `issueErrorMessage(reason)` from `issueCopy.ts`. A `false` answer to a revision-guarded write means that someone else changed the issue.
+
+**Dialog.** `IssueEditorDialog` is mounted once in `layouts/default.vue`. `issueEditorStore` opens it:
+
+| Call | Opens |
+|------|-------|
+| `openNew` | A new issue from the Issues page, with an optional model |
+| `openFor(subject)` | A new issue about a subject, or the subject added to an existing issue |
+| `openEdit` | An existing issue |
+
+The dialog owns the write path and tells the outcome itself, with a link to the Issues page. It links the subject's finding when that names something in the graph, and its element otherwise.
+
+**Add issue buttons** (`components/Issues/AddIssueButton.vue`) open the dialog for their subject:
+
+| Where | Subject |
+|-------|---------|
+| Exposures panel, in the expanded exposure's action row | The exposure |
+| Element settings window, in the button column (not before the element is saved) | The element |
+| Data item dialog, bottom right (an existing item only) | The data item |
+| Model dialog, the **Add Issue** card | The model |
+| Attributes dialog, in each guide entry | The element, with the attribute in the issue's name |
+| Risk detail, the **Issues** section | The risk |
+
+The button has the two looks of the Add risk button. It says how many unfinished issues are there already, in words, in its tooltip and accessible name only.
+
+**Parts.** `components/Issues/` holds the page's filter bar, table, expanded row and its bands, and the close-as-duplicates dialog. `IssueClassFields.vue` renders a class's own fields from its template. The pure logic is in `utils/issues/`:
+
+| File | Holds |
+|------|-------|
+| `issueFilters.ts` | Filters, search, grouping, sort, overdue, live exposures |
+| `issueLinks.ts` | The links' order, summary, state lines, and where a link opens |
+| `issueText.ts` | Status and log lines, attribute lines, the check of an external link |
+| `issueForm.ts` | The dialog's form, what it sends, and the merge after a stale save |
+| `issueClassForm.ts` | Reading a class's template into form sections |
+| `issueDuplicates.ts` | Which issue can stay |
+| `issueCopy.ts` | Every string a user sees |
 
 ---
 
@@ -756,14 +810,15 @@ Routes auto-generated from `pages/` directory:
 
 ### Linking to the Issues page
 
-The home page's open-issues card links into the Issues page with two optional parameters. Both apply on top of the page's default, the open issues.
+The home page's **Unfinished issues** card, the issue dialog's **View in Issues** and a risk's list of issues link into the Issues page with two optional parameters.
 
 - `/issues?severity=<critical|high|medium|low>` opens the page filtered to that severity. The value is not case-sensitive; any other value is ignored.
-- `/issues?issue=<id>` opens the page with that issue expanded and scrolled into view, when it is among the listed issues. A closed or deleted issue, or an id that is empty or longer than 128 characters, opens nothing.
+- `/issues?issue=<id>` opens the page with that issue expanded and scrolled into view. When the filters hide it, a closed issue for example, they are widened and the page says so. When the list does not hold it, the page reads the issue by its id. A deleted issue shows a message, and an id that is empty or longer than 128 characters is ignored.
 - A repeated parameter uses its first value.
-- The link is applied once, when the page opens. Both parameters are then removed from the address, valid or not, so a reload shows the unfiltered page and a later filter change does not bring them back.
+- The link is applied once, when the page opens or when a link is followed while it is open. Both parameters are then removed from the address, valid or not, so a reload shows the page's default view and a later filter change does not bring them back.
+- The page's own filters are not in the address.
 
-**Source:** `apps/dt-ui/src/utils/issuesDeepLink.ts` (`parseIssuesDeepLink`, `hasIssuesDeepLink`), applied in the `onMounted` of `pages/issues.vue`.
+**Source:** `apps/dt-ui/src/utils/issuesDeepLink.ts` (`parseIssuesDeepLink`, `hasIssuesDeepLink`), applied by `applyDeepLink` in `pages/issues.vue`.
 
 ### Linking to the Risks page
 

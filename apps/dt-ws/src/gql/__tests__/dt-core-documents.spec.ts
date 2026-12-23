@@ -26,7 +26,7 @@ import { buildProductionSchema } from '../../../test/integration/production-sche
  *
  * Validation sees the document, not the variables dt-core builds at run time, so the `where` shapes of its filter
  * builders are checked too, with the same variable coercion the request goes through. Those shapes are copied by hand
- * from dt-core and pinned there by find-analyses.test.ts, find-issues-or.test.ts and Dethereal's manage-controls test;
+ * from dt-core and pinned there by find-analyses.test.ts and Dethereal's manage-controls test;
  * the link inputs of its relationship writers are pinned by assign-control-idempotent.test.ts and
  * dataitem-controls.test.ts.
  */
@@ -146,6 +146,52 @@ describe('the risk register documents', () => {
   });
 });
 
+describe('the issue service documents', () => {
+  const ISSUE_DOCUMENTS: Record<string, string> = {
+    ISSUE_LIST: 'issueList',
+    ISSUE_DETAIL: 'issueDetail',
+    ISSUE_LINK_TARGETS: 'issueLinkTargets',
+    ISSUE_CREATE: 'issueCreate',
+    ISSUE_UPDATE: 'issueUpdate',
+    ISSUE_SET_STATUS: 'issueSetStatus',
+    ISSUE_LINK: 'issueLink',
+    ISSUE_UNLINK: 'issueUnlink',
+    ISSUE_ADD_NOTE: 'issueAddNote',
+    ISSUE_UPDATE_NOTE: 'issueUpdateNote',
+    ISSUE_DELETE_NOTE: 'issueDeleteNote',
+    ISSUE_MODEL_DELETE_COUNT: 'issueModelDeleteCount',
+    ISSUE_CLOSE_AS_DUPLICATES: 'issueCloseAsDuplicates',
+    ISSUE_DELETE: 'issueDelete',
+  };
+
+  it.each(Object.entries(ISSUE_DOCUMENTS))('%s sends %s every argument, each typed as the schema types it', (name, field) => {
+    expectSchemaArguments(name, field);
+  });
+
+  it('ISSUE_CLASSES reads each class with its template and its module', () => {
+    const definition = parse(operations.find((op) => op.name === 'ISSUE_CLASSES')!.source).definitions[0] as OperationDefinitionNode;
+    const root = definition.selectionSet.selections[0] as FieldNode;
+    expect(root.name.value).toBe('issueClasses');
+    const selected = root.selectionSet!.selections.map((s) => (s as FieldNode).name.value).sort();
+    expect(selected).toEqual(['category', 'description', 'id', 'module', 'name', 'template']);
+  });
+
+  it.each(['ISSUE_LIST', 'ISSUE_DETAIL', 'ISSUE_LINK_TARGETS', 'ISSUE_MODEL_DELETE_COUNT'])('%s selects every field of every type it reads', (name) => {
+    const typeInfo = new TypeInfo(schema);
+    visit(
+      parse(operations.find((op) => op.name === name)!.source),
+      visitWithTypeInfo(typeInfo, {
+        Field(node) {
+          const type = getNamedType(typeInfo.getType());
+          if (!node.selectionSet || !(type instanceof GraphQLObjectType)) return;
+          const selected = node.selectionSet.selections.map((s) => (s as FieldNode).name.value).sort();
+          expect({ type: type.name, selected }).toEqual({ type: type.name, selected: Object.keys(type.getFields()).sort() });
+        },
+      }),
+    );
+  });
+});
+
 describe('the report details documents', () => {
   const REPORT_DETAILS_DOCUMENTS: Record<string, string> = {
     REPORT_DETAILS: 'reportDetails',
@@ -208,35 +254,12 @@ describe('the where shapes dt-core builds', () => {
       'FIND_ANALYSES',
       { condition: { AND: { analysisClass: { single: { type: { eq: 't' }, module: { single: { id: { eq: 'mod' } } } } } } } },
     ],
-    [
-      'findIssues by element',
-      'FIND_ISSUES_SUMMARY',
-      {
-        condition: {
-          AND: {
-            OR: ['models', 'components', 'dataFlows', 'securityBoundaries', 'controls', 'data', 'analyses', 'exposures', 'countermeasures'].map(
-              (field) => ({ [field]: { some: { id: { in: ['e'] } } } }),
-            ),
-          },
-        },
-      },
-    ],
-    [
-      'findIssues by class and module',
-      'FIND_ISSUES_SUMMARY',
-      {
-        condition: {
-          AND: { issueClass: { single: { type: { eq: 't' }, module: { single: { id: { eq: 'mod' }, name: { eq: 'n' } } } } } },
-        },
-      },
-    ],
     ['Dethereal\'s control-class lookup by module', 'GET_CONTROL_CLASSES', { moduleWhere: { id: { eq: 'mod' } }, classWhere: {} }],
   ])('%s coerces', (_label, name, variables) => {
     expect(variableErrors(name, variables)).toEqual([]);
   });
 
   it('would refuse the shapes these replaced', () => {
-    expect(variableErrors('FIND_ISSUES_SUMMARY', { condition: { AND: { OR: [{ model: { some: { id: { in: ['e'] } } } }] } } })).not.toEqual([]);
     expect(variableErrors('FIND_ANALYSES', { condition: { AND: { module: { single: { id: { eq: 'mod' } } } } } })).not.toEqual([]);
     expect(variableErrors('GET_CONTROL_CLASSES', { moduleWhere: { id: 'mod' }, classWhere: {} })).not.toEqual([]);
   });
@@ -325,8 +348,8 @@ function dataSelections(source: string): Array<{ field: string; hasControls: boo
  * such cache.
  */
 describe('dt-core selections of a data item', () => {
-  // The analysis and issue documents list the data items an analysis or an issue is linked to, by name.
-  const EXCEPT = new Set(['FIND_ANALYSES', 'FIND_ISSUE_DETAIL', 'CREATE_ISSUE', 'UPDATE_ISSUE']);
+  // The analysis document lists the data items an analysis is linked to, by name.
+  const EXCEPT = new Set(['FIND_ANALYSES']);
   // Built inside the tests: the schema the selections are typed against is built in beforeAll.
   const selecting = () =>
     operations.map((op) => ({ op, selections: dataSelections(op.source) })).filter(({ selections }) => selections.length > 0);

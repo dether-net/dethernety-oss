@@ -1,285 +1,292 @@
 ---
 title: 'Issue Management Guide'
-description: 'Issue tracking, filtering, and management in Dethernety.'
+description: 'Raise issues from an exposure, an element, a data item, a risk or a model; track them on the Issues page; close them, with a reason or as duplicates.'
 category: 'issues'
 position: 8
 navigation: true
-tags: ['intermediate', 'guide', 'detailed', 'issues', 'filtering', 'clipboard-workflow', 'merging', 'practical']
+tags: ['intermediate', 'guide', 'detailed', 'issues', 'filtering', 'duplicates', 'practical']
 ---
 
 # Issue Management Guide
 
-*Track remediation work in Dethernety: raising issues from context, filtering the board, and consolidating duplicates.*
+*Track the work your threat model asks for: raise an issue where you find the problem, follow it on the Issues page, and close it with a reason.*
 
-## Issues Overview
+## Overview
 
-An **issue** is a unit of tracked work. It carries a name, a description, a set of module-defined attributes, a comment thread, and links to the model elements it concerns.
+An **issue** is a piece of work to track. It has a class, a severity, a status, an owner and a due date. It links to what it is about, and it keeps a log of what happened to it.
 
-Three things are worth knowing before you start:
+Four things to know before you start:
 
-- **Issues live in Dethernety.** They are created, filtered, edited, and closed entirely on the platform. Nothing is pushed to an external tracker — see [External system integration](#external-system-integration).
-- **An issue's substance comes from its class**, and classes come from modules. The class decides which attributes the issue has.
-- **Status is binary.** Every issue is either **open** or **closed**. Richer lifecycle states, where they exist, are *attributes* the class defines — a different field. See [Status: two different things](#status-two-different-things).
+- **You judge the severity.** An exposure's score is shown for reference. It never sets the severity.
+- **Closing an issue changes nothing in the model.** The exposure or risk it links to stays as it is.
+- **An issue belongs to the models of what it links to.** It has no model of its own, so it can belong to several, or to none.
+- **Issues live in Dethernety.** Nothing is sent to another tracker. See [Another issue tracker](#another-issue-tracker).
+
+### Issue, risk or finding?
+
+The Issues page says it in one line while it is empty: *An issue is work to track. A risk is something that may happen, judged by management.*
+
+| You want to | Use |
+|---|---|
+| Track work that somebody has to do | An **issue** |
+| Record something that may happen, with a likelihood and an impact | A **risk**. See [Managing Risks](MANAGING_RISKS.md) |
+| Say that a finding is real, or that it does not apply | A **disposition** on the exposure. See [Managing Findings](MANAGING_FINDINGS.md) |
 
 ### Where issue classes come from
 
-Issue classes are supplied by **modules**, the same way component and control classes are. The OSS `dethernety-general` module ships six:
+A class says what kind of issue it is, and adds fields of its own. **Modules** supply the classes. The General module, which ships with Dethernety, has five:
 
-| Class | What it records |
-|-------|-----------------|
-| **Architecture anti-pattern** | A structural design flaw and the technical debt it carries |
-| **Configuration Error** | A misconfiguration, its environment, and its root cause |
-| **Missing Security Control** | A control that should exist but doesn't, and the plan to add it |
-| **Threat Vector** | A STRIDE-categorised threat, its likelihood, and the actor behind it |
-| **Vulnerability** | A software flaw, with CVE id and CVSS score |
-| **Other** | Anything the five above don't describe |
+| Class | Use it for | Its own fields |
+|-------|------------|----------------|
+| **Vulnerability** | A known flaw in software you use or build, often with a CVE | CVE ID, CVSS Score, Affected package and version, Remediation Steps |
+| **Missing Security Control** | A control that should exist and does not | Control Type, Security Domain, Control Description, Implementation Plan |
+| **Configuration Error** | The design is right, but a setting is wrong | Config Type, Environment, Root Cause, Resolution Steps |
+| **Design Flaw** | The design itself is the problem | Flaw Type, Consequence, Recommended Change |
+| **General** | Anything else | None |
 
-This is **not a closed list** — a deployment with additional modules installed will offer their issue classes too, everywhere issue classes are offered. If none of the available classes fits, the answer is a module that supplies one; see [Understanding Modules](UNDERSTANDING_MODULES.md).
+There is no class for a threat: record it as a [risk](MANAGING_RISKS.md). Other modules can add classes. See [Understanding Modules](UNDERSTANDING_MODULES.md).
 
-All six shipped classes define a **severity** (`critical` / `high` / `medium` / `low`) and a **status** attribute. The status *values* differ per class — a Vulnerability moves `new → confirmed → in-progress → fixed → verified → closed`, while a Threat Vector moves `identified → analyzing → mitigating → monitored → resolved → accepted`. Threat Vector additionally carries **likelihood**; Vulnerability additionally carries **cveId** and **cvssScore**.
+## Raise an issue
 
-## Creating Issues
+Start from the thing the issue is about, and the issue is linked to it. Every place below has an **Add issue** button with a warning triangle and a plus.
 
-Creation always works the same way: you pick an **issue class**, and the issue is created immediately. There is no dialog that asks for a name and a type before the issue exists — you name it afterwards.
+| Start from | Where the button is | What is linked |
+|---|---|---|
+| An exposure | Open an element's settings window, go to the **Exposures** tab and click the exposure's name. The button is in the exposure's action row, before **Add risk** | The exposure |
+| An element | The element's settings window (double-click the node or the flow on the canvas), in the column of buttons on the right, above the **Add risk** button. The element must be saved | The element |
+| An attribute | The element's expanded **Attributes** view, under each entry of the **Guide** | The element. The attribute's name goes into the issue's name |
+| A data item | The **Data** dialog, at the bottom right, for a data item that already exists | The data item |
+| A model | The **Model** dialog's footer, in the **Add Issue** card | The model |
+| A risk | The **Risks** page: expand the risk. The button is in its **Issues** section | The risk |
+| A finding in an analysis result | The issue action of the module's results view | The finding |
+| Nothing in particular | **New issue** on the Issues page | The model you choose, or nothing |
 
-### From the Issues page
+The button's tooltip says when there are unfinished issues already, such as *2 unfinished issues already on this element*.
 
-1. Click **Issues** in the main navigation.
-2. Click the **+** button at the top right of the issue list. Its tooltip reads *New issue*.
-3. The button expands into **one button per issue class**. Click the class you want.
-4. The issue is created straight away, named `New <Class> Issue`, and its card expands in the list.
-5. Rename it on the **General** tab, fill in the **Attributes** tab, and save.
+### What gets linked
 
-An issue raised this way starts with **no associated elements**. Add them from the **Associated Elements** tab, or raise the issue from context instead.
+**One thing is linked: the one you started from.** The first line of the dialog names it, after **Links to**.
 
-### From an element
+- An exposure's element and model are not linked beside it. You still see them: the link names the element, and the issue belongs to the exposure's model.
+- The analysis run that produced a finding is not linked.
+- When a finding is not in the model, because it was deleted or is part of an analysis only, its element is linked instead, and the dialog says so.
 
-Open a component, security boundary, or data flow's **settings window** (double-click the node or the flow arrow on the canvas). On the window's right edge, below the delete button, is the round **alert-plus** button (a warning triangle with a plus). Click it and a sheet opens with:
+### Create a new issue
 
-- **Add to Issue** — copies this element to the clipboard for adding to an *existing* issue. See [Adding elements to an existing issue](#adding-elements-to-an-existing-issue).
-- **One button per issue class** — creates a new issue of that class, already linked to this element.
+1. Click **Add issue**. The dialog opens on **New issue**.
+2. Choose the **Class**. It starts as **General**, or as the class an analysis suggests for its finding. The fields below change with it. You cannot change the class after you create the issue.
+3. Check the **Name**. From an exposure it starts as *{exposure} on {element}*. From an element, a data item, a risk or a model it starts empty.
+4. Choose the **Severity**, or leave it on **Not rated**. For an exposure with a score the dialog shows *Exposure score (CVSS-like): 7.5. For reference only; it does not set the severity.*
+5. Fill in the **Description** and the class's own fields. A field marked **Recommended.** is worth an answer, but you can leave it empty.
+6. Open **Details** to set the **Owner**, the **Due** date and an **External link**.
+7. Click **Create**.
 
-The same sheet is in the expanded Exposures view, at the right end of the selected exposure's action buttons: on an element's **Exposures** tab, click the exposure's name to open that view on it. An issue raised from an exposure is pre-named `<Exposure> Issue on <element>` with the description `Exposure: <exposure description>`.
+You see *"{name}" created.* with **View in Issues**. Nothing is saved before you click **Create**, and **Cancel** asks first when you have typed something.
 
-A data item's **Data** dialog has the alert-plus button too, at its bottom right, for an issue on the data item. It shows only for a data item that already exists, not while you create one. An issue raised there is pre-named `<data item> Issue` (`Untitled data item Issue` when the item has no name), with the data item's description; rename it as you create it. These two are the creation paths that pre-fill a name.
+**When Create stays off,** the line beside it says why: *Create needs: …* lists the empty fields, and *Fix: …* lists the fields to correct. Only the class and the name are required.
 
-> **Issue or risk?** An issue is work to track. A risk is something that may happen, which you state and assess, beside the issue buttons as **Add risk**. See [Managing Risks](MANAGING_RISKS.md).
+**If you change the class after filling in its fields,** answers that the new class has no field for are not saved. The dialog names them. Choose the earlier class to get them back.
 
-### From the Model dialog
+### Create an issue from the Issues page
 
-Right-click a model card in the Browser, or click the **Model settings** icon on the card or on the editor's canvas toolbar. The dialog's footer has an **Add Issue** section holding the same alert-plus button, with the same two options.
+Click **New issue** at the top right. The dialog is the same, with a **Model (optional)** field first. When the page is filtered to one model, that model is already filled in. Choose no model for work that belongs to none.
 
-### From a finding in an analysis result
+## Add to an existing issue
 
-A module's results view can hand a finding to the platform's issue workflow. The dialog that opens is titled **Raise an issue from this finding** and offers:
+Use this when the work is already tracked and you found one more place that needs it.
 
-- **Add to Issue board** — the clipboard path, described below.
-- **Or create an issue:** — one button per issue class.
+1. Click **Add issue** on the exposure, element, data item, model or risk.
+2. Click **Add to existing**. The list shows the unfinished issues: first those that already link to this place, tagged such as **on this element**, then those of the same model, then the rest.
+3. Type in the search to find an issue that is not shown.
+4. Choose an issue and click **Add to issue**.
 
-### What actually gets associated
+You see *Added to "{name}".* with **View in Issues**. An issue that already links to this exact thing cannot be chosen.
 
-Raising an issue from context links a **small, specific** set of elements — not everything visible on screen. This matters when you later filter by `elementIds`, or navigate from the issue back to its sources.
+When a finding already has an unfinished issue, the dialog says so before you create another.
 
-| Raised from | Elements linked |
-|-------------|-----------------|
-| The Issues page **+** button | Nothing |
-| An element's settings window | The element, the model it lives in, and — if the element represents a model — that represented model |
-| An exposure, in the expanded Exposures view | The exposure, its host element, and the model |
-| A data item's Data dialog | The data item, the element selected on the canvas, and the model |
-| A finding in a module's results view | The finding, the element it was raised on, and the model |
-| The Model dialog | The model, and nothing else |
+## Find issues
 
-Two consequences are easy to get wrong:
+Click **Issues** in the navigation. The page lists the issues of all your models. It starts with the unfinished ones, the most severe first.
 
-- **A model-raised issue is linked to the model only.** It is *not* linked to the components, data flows, boundaries, or controls inside that model.
-- **The analysis run is never linked automatically.** An issue raised from a finding records the finding, the element, and the model — not the analysis that produced it. If you want the run on the issue, add it by hand from the **Associated Elements** tab.
+### Search
 
-## Adding elements to an existing issue
+The search box looks for plain words in the name, description, class, owner, models, class fields and linked things. An issue must hold every word you type. Upper and lower case are the same. There is no query language.
 
-The **Add to Issue** button copies the current element to an internal clipboard and sends you to the Issues page, where you paste it into an existing issue.
+### Filters
 
-1. **Copy.** From an element's settings window, an exposure in the expanded Exposures view, a data item's Data dialog, the Model dialog, or a finding's dialog, click **Add to Issue** (**Add to Issue board** on the finding dialog). Dethernety navigates you to the Issues page.
-2. **Find the target issue.** Filter or search for it, then click its row to expand the card.
-3. **Paste.** Click **Add from clipboard** (paste icon) in the left column of the card. The elements are linked, and a **timestamped comment** recording what was added is prepended to the comment thread.
-4. **Go back.** A **Return to `<page>`** button appears on the card, taking you to where the copy started.
+| Control | What it does |
+|---|---|
+| **Status** | **Unfinished** (the default: open, in progress and on hold), **Closed** or **All** |
+| **Group by** | **None**, **Severity**, **Model** or **Class** |
+| **Model** | One or more models, or **No model** |
+| **Class** | One or more classes |
+| **Severity** | One or more severities, or **Not rated**, each with its count |
+| **Owner** | One or more owners, or **No owner** |
+| **Overdue · n** | Unfinished issues whose due date has passed |
+| **No live exposure · n** | Unfinished issues whose linked exposures are all gone or settled by a disposition. Check each one before you close it: gone does not mean fixed |
 
-**The clipboard holds one item.** Copying a second element overwrites the first — there is no queue. To attach three findings to one issue, copy and paste them one at a time: copy → paste → return → copy the next.
+**Clear filters** returns to the default view. It reads **Show all** when the default view would hide every issue.
 
-The **Add from clipboard** button only exists while something is on the clipboard. It disappears once you have pasted, and the clipboard **expires 30 minutes** after the copy. If the button isn't there, make the copy again.
+The filters are not in the page's address, so you cannot bookmark a filtered view.
 
-### The Associated Elements tab
+### The side panel
 
-The tab lists every linked element with its type, and for an exposure, the component it was found on. Per row you can:
+**Issue counts**, at the left of the table, shows how the issues spread over **Severity**, **Status**, **Model** or **Due**, with a bar and a count for each value. It is closed at first. Click its narrow strip to open it. The page remembers whether you left it open, but in a narrow window it always starts closed.
 
-- **Open the analysis results** (chart icon) — shown only for a linked analysis.
-- **Open the model** in the data flow editor (polyline icon).
-- **Unlink** the element from the issue (broken-link icon).
+- **Click a row** to list only its issues. Click more rows to add them, and click a row again to remove it.
+- **The panel and the filters above the table are the same filters.** What you choose in one shows in the other. The statuses you pick in the panel, and a due period other than overdue, show above the table as a chip, such as *Status: Open, On hold*. Click the chip to remove them.
+- **The counts follow your other filters and the search.** **Status** counts closed issues too, unless you filter by a due date or by **No live exposure**, which are about unfinished issues only.
+- **Due** counts unfinished issues only: **Overdue**, **Next 7 days** (today included), **In 8 to 30 days**, **Later** and **No date**.
+- **Model** counts an issue in each model it belongs to.
 
-The **+** button at the top of the table adds **models** to the issue. Elements other than models are added through the clipboard workflow above, or by raising the issue from that element in the first place.
+### The table
 
-## Filtering and Search
+| Column | Shows |
+|---|---|
+| **Issue** | The name, with the class and when it last changed under it |
+| **Severity** | The severity, or *Not rated* |
+| **Model** | The model, or how many models. Hidden when every issue has the same one, or while grouped by model |
+| **Status** | The status, with the reason on a closed issue: *Closed · Won't do* |
+| **Owner**, **Due** | The owner and the due date, marked **overdue** once it has passed |
+| **Links** | What it links to and how that stands, such as *3 exposures (1 gone, 1 accepted) · 1 risk (open)* |
 
-The Issues page combines **server-side** filtering (narrows what is fetched) with **client-side** filtering (narrows what is rendered). The search box, the filter menus, and the chip row are three views of one query — the menus write into the same query the box parses.
+Click a heading to sort by it, and again to reverse the order. **Links** does not sort. A long list shows 200 issues at a time, with **Show more**.
 
-By default the page shows **open issues**.
+When there are more issues than the page can read, it says *Only {n} issues are listed; there are more. Search and filters cover only the listed ones.*
 
-### Filter menus
+## Work on an issue
 
-| Menu | Kind | Values |
-|------|------|--------|
-| **Class** | Server-side | All Classes, or one issue class |
-| **Issue Status** | Server-side | All Issues / Open Issues / Closed Issues |
-| **Status** | Client-side | `identified`, `analyzing`, `mitigating`, `monitored`, `resolved`, `accepted` |
-| **Severity** | Client-side | `critical`, `high`, `medium`, `low` |
-| **Likelihood** | Client-side | `very-high`, `high`, `medium`, `low`, `very-low` |
+Click a row to expand it. You see the description, the class's fields, the owner, the due date, the external link, the linked things and the log.
 
-Each selection adds a closable **chip** below the search box; the **filter-remove** button clears them all. Menus combine with AND across dimensions and OR within one.
+### Status
 
-**The Status and Likelihood menus offer one class's vocabulary.** Their fixed value lists are the Threat Vector class's `status` and `likelihood` enums. They will not match a Vulnerability whose status is `confirmed`, or any class that has no likelihood at all. **Severity** is the only attribute filter every shipped class answers to. To filter another class's status, type the condition yourself: `(status:"confirmed")`.
+An issue has one of four statuses:
 
-### Query syntax
+| Status | Meaning | How to set it |
+|---|---|---|
+| **Open** | Nobody has started | A new issue. **Back to open** on one in progress or on hold, **Reopen** on a closed one |
+| **In progress** | Somebody works on it | **Start** |
+| **On hold** | It waits for something | **Put on hold…**. You can say why |
+| **Closed** | No more work | One of the **Close as** buttons |
 
-**Server-side — bare `key:value`:**
+The first three together are called **unfinished**.
 
-```
-issueStatus:open
-classType:Vulnerability
-```
+### Close an issue
 
-Accepted keys: `name`, `issueId`, `classId`, `elementIds`, `classType`, `moduleId`, `moduleName`, `issueStatus`.
+Next to **Close as**, choose the reason:
 
-Every server-side key is an **exact, case-sensitive match** — not a search. `name:'Payment Security'` finds an issue named exactly *Payment Security* and nothing else; for a partial name use the client-side form below. `classType:vulnerability` matches nothing, because the class's type is `Vulnerability`. Quote a value that contains spaces. Only `elementIds` takes a list (comma-separated). `issueStatus` accepts only `open` and `closed`; any other value is dropped.
+| Reason | Use it when | What it asks |
+|---|---|---|
+| **Fixed** | The work is done | Nothing |
+| **Won't do…** | You decided not to do the work | Why. A reason is required |
+| **Duplicate of…** | Another issue tracks the same work | Which issue. See [Duplicates](#duplicates) |
 
-**Client-side — parenthesized groups:**
+- **Closing changes no exposure and no risk.** If a linked exposure is still in the model, the message says so: *1 linked exposure is still live.*
+- **Won't do does not accept the risk.** Record that on the exposure, with a disposition, or on the risk, with a treatment.
+- **Undo** in the message takes back a start, a hold, a move back to open, or a close as fixed or won't do. While the message shows, Ctrl+Z (Cmd+Z on a Mac) does the same, unless you are typing in a field.
+- **Reopen** makes a closed issue open again.
 
-```
-(severity:high OR severity:critical)
-(class.name:"Threat Vector" AND severity:critical)
-(status:confirmed)
-```
+To close several issues as fixed, tick them and click **Close as fixed**.
 
-Keys: `id`, `name`, `description`, `type`, `category`, `attributes`, `comments`, `createdAt`, `updatedAt`, `lastSyncAt`, plus `class.name` / `class.type`, plus any attribute the issue's class defines.
+### Edit an issue
 
-Client-side matching ignores case. An **unquoted** value substring-matches; a **quoted** value matches the whole field. So `(name:payment)` finds *Payment Security* while `(name:"payment")` does not. Attribute lookups accept either the direct path or the bare key — `(attributes.severity:high)` and `(severity:high)` both work; the bare form searches the issue's attributes recursively, a few levels deep.
+Click **Edit**. You can change everything except the class. Click **Save**.
 
-**Combining both:**
+If someone else changed the issue after you opened it, your save does not overwrite their change. The dialog says *Someone else changed this issue. Reload to get the latest version; your changes are kept.* Click **Reload**, check the fields, and save again. When you both changed the same field, the dialog names it.
 
-```
-issueStatus:open (severity:high)
-classType:Vulnerability (name:SQL OR description:injection)
-```
+### Linked things
 
-A bare `key:value` that isn't a server-side key is dropped with an advisory hint under the box — the usual cause is a client-side condition written without parentheses (`severity:high` instead of `(severity:high)`).
+The **Linked** section lists what the issue links to, and how each one stands now:
 
-## Working with an Issue
+| Line | Meaning |
+|---|---|
+| *Present* | It is in the model |
+| *Present · affirmed by {who} on {day}* | The exposure is affirmed: confirmed and still live |
+| *{disposition} · by {who} on {day}* | The exposure has a disposition, such as Risk Accepted. *needs review* follows when the disposition is out of date |
+| *Superseded by a user's copy* | The exposure was customized. The copy takes its place |
+| *Open · {treatment}* | A risk, with its status and treatment |
+| *Gone. That does not mean it is fixed.* | The exposure is no longer in the model |
+| *Gone* | Another linked thing was deleted |
 
-### The list row
+A deleted thing keeps its line, with the name it had. A list of more than ten things has pages, with those to check first.
 
-A collapsed row carries a **selection checkbox**, the issue **name**, a **severity** chip (only when the issue's `severity` attribute is set), and its **class** chip. Clicking the row expands the issue card. The row itself has no other actions — status and delete live in the card.
+- **Open in model**, **Open model**, **Open results** and **Open in Risks** take you to the linked thing.
+- **Unlink** removes the link, after a question. The thing itself stays, and the log keeps its name.
+- **Link a model…** links one more model. To link anything else, open it and use [Add to existing](#add-to-an-existing-issue).
 
-### The issue card
+### The log and notes
 
-The card has a left column of actions and four tabs:
+The **Log** section shows what happened, the newest first: who created the issue, each change of status, severity, owner and due date, what was linked, and the notes. A log of more than ten entries has pages.
 
-| Tab | What you do there |
-|-----|-------------------|
-| **General** | Edit the name and description |
-| **Attributes** | Fill in the attributes the issue's class defines. A yes/no attribute answers **Yes**, **No**, or **Not answered** — see [Answering yes-or-no attributes](COMPONENT_CONFIGURATION_GUIDE.md#answering-yes-or-no-attributes) |
-| **Associated Elements** | Review, navigate to, add, and unlink elements |
-| **Comments** | Read and add comments |
+- Write in **Add a note** to say what you found or decided.
+- You can edit or delete **only your own notes**. An edited note is marked *edited*.
+- The other entries cannot be changed.
 
-The left column holds the class chip, the **Close Issue** / **Open Issue** toggle, the **delete** button (trash icon, with a confirmation), and — when something is on the clipboard — **Add from clipboard**.
+### Delete an issue
 
-### Status: two different things
+**Delete** removes the issue with its links and its log. What it links to stays. There is no undo. Close an issue instead when you want to keep its record.
 
-Two fields are both called "status", and they are unrelated:
+## Duplicates
 
-- **The issue's open/closed status** is the platform's own field, flipped by the **Close Issue** / **Open Issue** button and filtered by the **Issue Status** menu. It only ever holds `open` or `closed`.
-- **A class's `status` attribute** is module-defined, lives on the **Attributes** tab, and has whatever values the class declares (`confirmed`, `mitigating`, `verified`, …). Setting it does not close the issue, and closing the issue does not change it.
+When several issues track the same work, keep one and close the others as duplicates of it.
 
-Keep both current: the attribute records where the work stands, the open/closed flag records whether it is still on the board.
+1. On the Issues page, tick the issues: 2 to 51 of them, with the one that stays.
+2. Click **Close as duplicates…**.
+3. Under **Which issue stays?**, choose the one to keep.
+4. Click **Close as duplicates**.
 
-## Merging Issues
+For one issue, expand it, click **Duplicate of…** and choose the issue it repeats.
 
-Merging creates **one new issue** from several and closes the originals. It is useful for duplicate reports of the same problem, or for consolidating fragmented tracking of one root cause.
+What happens:
 
-### How to merge
+- **The issue that stays gains the links of the others.**
+- **The others are closed** with the reason **Duplicate**. Each keeps its own log, fields and links, and shows *Duplicate of* with the name of the one that stays.
+- **There is no undo.** You can reopen an issue, but the links it gave to the other one stay there.
 
-1. **Select** two or more issues with the row checkboxes. The **merge** button (link icon, top right of the list) stays disabled below two.
-2. **Click merge** and pick the **class** for the new issue from the buttons that appear.
-3. **Confirm.** A dialog states the consequence — *Close N issues and create one merged `<Class>` issue. The originals are closed, not deleted, and remain available under the Closed filter.* — and, if the Open filter is active, warns that the originals will leave the view. Click **Merge & close** to proceed.
-4. **Read the result.** A snackbar names the merged issue. If some originals could not be closed, or the merged issue could not be created after closing them, the snackbar says so and names the count to review by hand.
+An issue that is itself closed as a duplicate cannot be the one that stays.
 
-If any selected issue's detail fails to load, the merge is cancelled before anything is written, rather than silently dropping that issue's elements.
+## When a model is deleted
 
-### What the merged issue actually carries
+Deleting a model deletes the issues that belong to no other model. An issue that also belongs to another model stays.
 
-| Carried over | Not carried over |
-|--------------|------------------|
-| **Associated elements** from every source issue, combined | **Attributes** — see the warning below |
-| **Comments** from every source issue, each block prefixed *Comments from `<issue name>`* | **Descriptions** — only the source issues' *names* are recorded |
-| | **Provenance** — no "created by merge" field is written |
+The delete dialog tells you how many before you confirm, such as *This also deletes 4 issues that belong to no other model, 2 of them unfinished.*
 
-The merged issue is named `New <Class> Issue from N issues` and its description is a list of the names it was built from:
+Deleting an element, an exposure or a risk deletes no issue. The issue's link then reads *Gone*.
 
-```
-Merged issues:
-- Unencrypted payment channel
- - Missing TLS on checkout flow
-```
+## Issues on the home page
 
-> **Merging discards attributes.** The merged issue is created with **empty attributes**. Severity, status, CVE id, CVSS score, likelihood, remediation notes — everything on the Attributes tab of every source issue — is not copied, and you are not warned at the time. The originals keep their attributes (they are closed, not deleted), so the data is recoverable, but you have to go and read it off them.
->
-> **Before merging**, copy anything you need from the sources' Attributes tabs, and re-enter it on the merged issue afterwards. If the source descriptions matter, copy those too — only the names survive.
+The **Unfinished issues** card shows how many unfinished issues you have of each severity. Click a severity to open the Issues page filtered to it. The card lists the most severe issues or the ones changed last, and says how many had no change in 30 days.
 
-Closing the originals writes **nothing else**: no closure comment, no back-reference to the merged issue, no audit record of the merge. The link back is the merged issue's description, which names them.
+## Link to an issue
 
-## External system integration
+An address of the form `/issues?issue={issue id}` opens the Issues page with that issue expanded. **View in Issues** uses it too. When the filters would hide the issue, the page changes them and says so.
 
-> **No integration module ships with Dethernety.** Issues are created, tracked, and closed entirely on the platform. Nothing you do here reaches Jira, ServiceNow, GitHub, or any other tracker unless someone writes a module that makes it so.
+## Another issue tracker
 
-The platform provides one **seam** a module can implement: a hook that reads an issue's attributes from an external system. Where a module implements it:
+**No connection to another tracker ships with Dethernety.** Nothing you do here reaches Jira, ServiceNow, GitHub or any other tracker.
 
-- The values it returns surface as the issue's **synced attributes** — searchable alongside the issue's own fields, and the source of the **severity** chip on issue rows.
-- The platform records the time of the last successful sync on the issue.
-- A timeout guards the call, so a slow or unreachable external system cannot stall the page.
+To point to a ticket that exists elsewhere, put its address in the issue's **External link**. The address must start with `http://` or `https://` and hold no user name or password.
 
-Three properties of that seam are worth stating plainly, because they bound what any integration module can do without changing the platform:
+## Issues from an earlier version
 
-- **It is inbound only.** The module reads; the platform never writes back. Creating, closing, or commenting on an issue in Dethernety changes nothing outside it.
-- **It is pull-on-read.** The hook runs when an issue is read, not on a schedule. There is no background sync, no interval, and no retry queue.
-- **It is a fallback, not a requirement.** When no module implements the hook — which is the case for every module shipped today — the issue's own attributes are returned unchanged, with the sync marked unsuccessful. This is why severity chips and attribute filters work perfectly well with no integration at all: they are reading the attributes you entered.
+Issues created before issues had a log, close reasons and links that remember names have another format. They are not converted, and the Issues page does not show them. Create the ones you still need again.
 
-Anything richer — pushing issues outward, mirroring status both ways, field mapping, escalation — is the module's own business and is not something the platform supplies or configures.
+## Troubleshooting
 
-Writing such a module is covered in the [Module Development Guide](../architecture/modules/DEVELOPMENT_GUIDE.md).
-
-## Best Practices
-
-### Filtering
-
-- **Narrow server-side first** (Class, Issue Status) on a large board, then refine client-side.
-- **Remember exact-match.** For a partial name, use the client-side form `(name:payment)`, not the server-side `name:payment`.
-- **Prefer the chips** to reading the query string — they show what is actually applied, and each one removes independently.
-- Filter state is **not** in the URL, so a filtered view can't be bookmarked or shared. Rebuild it from the menus, which takes a few clicks.
-
-### Creating issues
-
-- **Raise from context** wherever you can. An issue raised from an element or an exposure arrives already linked; one raised from the Issues page arrives empty.
-- **Rename immediately.** `New Vulnerability Issue` is not a name anyone can triage.
-- **Fill severity first.** It is the one attribute the list row surfaces and the one filter every class answers to.
-- **Add the analysis by hand** if traceability to a specific run matters — nothing links it for you.
-
-### Tracking
-
-- **Use both status fields**: the class's `status` attribute for where the work stands, open/closed for whether it is still on the board.
-- **Use comments** for the investigation trail; the clipboard workflow already writes one every time an element is attached.
-- **Merge deliberately.** Copy the attributes you need off the sources first.
+| Message | What happened | What to do |
+|---|---|---|
+| *Someone else changed this issue. Check the latest version and try again.* | The issue changed after you read it | Look at the new version, then make your change again |
+| *This issue no longer exists.* | The issue was deleted | Nothing. Refresh the page |
+| *That no longer exists, so it cannot be linked.* | The thing to link was deleted meanwhile | Check the model |
+| *An issue holds at most 256 links. Unlink something first.* | The issue is at its limit | Unlink what you no longer need, or create a second issue |
+| *No module provides an issue class.* | No loaded module has issue classes | Ask an administrator to check the modules |
+| *You don't have permission to change this issue.* | Your account may not change issues | Ask an administrator |
+| *Couldn't save. Check the connection and try again.* | The platform could not be reached | Check the connection, then try again |
 
 ---
 
 **Next Steps:**
-- **[Security Analysis Workflow](SECURITY_ANALYSIS_WORKFLOW.md)**: Run analysis and raise issues from its findings
+- **[Security Analysis Workflow](SECURITY_ANALYSIS_WORKFLOW.md)**: Run an analysis and raise issues from its findings
 - **[Managing Findings](MANAGING_FINDINGS.md)**: Affirm, dispose, and customize exposures and countermeasures
-- **[Working with Security Controls](WORKING_WITH_SECURITY_CONTROLS.md)**: Understand how controls relate to issue resolution
-- **[Understanding Modules](UNDERSTANDING_MODULES.md)**: Where issue classes come from
+- **[Managing Risks](MANAGING_RISKS.md)**: Record and treat what may happen
+- **[Working with Security Controls](WORKING_WITH_SECURITY_CONTROLS.md)**: Add the control an issue asks for
