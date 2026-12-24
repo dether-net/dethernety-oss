@@ -39,7 +39,7 @@ read as high severity next to the severity scale.
 
 **No green.** A green state reads as "safe" in a threat tool.
 
-> **Known gap:** about fifteen places outside the Risks page and the risk dialog still use `success`: snackbars,
+> **Known gap:** about 25 files outside the Risks page and the risk dialog still use `success`: snackbars,
 > Save buttons, and health and status marks.
 
 ### Severity
@@ -54,6 +54,8 @@ read as high severity next to the severity scale.
   | low | `blue-grey` |
 
 - Severity always comes with the word, never with colour alone.
+- Written as text, not as a chip, critical and high take lighter shades that can be read on the page
+  (`SEVERITY_TEXT_CLASS`).
 - **The risk matrix has no colour.** Likelihood and impact are management's judgement. A heat map would read as a
   computed score.
 - **Counts are bars, not pies.** The Issues page's side panel has one row for each value: the word, the count and a
@@ -94,7 +96,8 @@ Plain `secondary` text reads only about 3.6:1 on the page blue-grey.
   pick white, which falls below 4.5:1 on all three. The light theme sets `on-warning` too; its own error is dark
   enough for white.
 
-> **Known gap:** only the Risks page and the shared segmented control use the secondary text colour so far.
+> **Known gap:** the editor, the analysis results page and the dialogs do not use the secondary text colour yet, apart
+> from the shared segmented control.
 
 ### Light theme
 
@@ -117,16 +120,10 @@ dark theme; nothing switches to the light one today.
 - **Weights:** 500 for headings, the selected row's ref and group names. 400 elsewhere.
 - **Widths** are set in `ch` or by content, never in pixels, so they follow the font.
 
-> **Known gap:** `styles/main.scss` sets the font on `.v-application` only, with `!important`. Two kinds of text
-> escape it and render in Roboto today (measured as computed fonts in the browser):
->
-> - Everything Vuetify mounts in `.v-overlay-container`, outside `.v-application`: dialogs, menus, tooltips and
->   snackbars. The risk dialog's title computes to `Roboto, sans-serif`.
-> - Every element with a Vuetify text class (`text-body-*`, `text-title-*` …), even inside the page. These classes
->   set their own font family. The expanded risk's statement (`text-body-large`) computes to Roboto.
->
-> **Fix:** set Vuetify's body and heading font Sass variables to JetBrains Mono in `styles/settings.scss`, and give
-> the overlay container the same font.
+The app ships the font itself, in weights 400, 500 and 700 (`plugins/vuetify.ts`). Vuetify's `$body-font-family` in
+`styles/settings.scss` sets it everywhere: the page, Vuetify's text classes, and what Vuetify mounts outside
+`.v-application` (dialogs, menus, tooltips, snackbars). `styles/main.scss` gives it to `code` text. A component does
+not set a font of its own; only `ConfigUnavailable.vue` does, because it renders without Vuetify.
 
 ## 3. Page frame
 
@@ -231,7 +228,8 @@ Buttons take `secondary` and come in three variants:
 
 ### Icon buttons
 
-- `variant="text" size="small"`.
+- `variant="text" size="small"`; with `density="comfortable"` where several stand side by side, or one sits on
+  something clickable, so that each has room around it.
 - Always with a tooltip, and the same text as `aria-label`.
 
 ### One-of choices
@@ -303,7 +301,8 @@ Lists for choosing or browsing, not comparing, are not tables:
 - search results;
 - the pick lists in dialogs.
 
-The Modules configuration list is plain rows in one bordered box. Each module unfolds to its form.
+The Modules configuration list is plain rows in one bordered box, in two groups: the modules with settings, which
+unfold to their form, and below them those without, which do not unfold.
 
 ## 7. States and feedback
 
@@ -323,8 +322,11 @@ The Modules configuration list is plain rows in one bordered box. Each module un
   - snackbar actions are text buttons (Undo, Reload) with no colour of their own;
   - an error inside a dialog scrolls into view.
 
-> **Known gap:** only the Risks page uses the 8-second timeout. Elsewhere snackbars time out after 2.5 to 6
-> seconds.
+A page's plain messages go through `composables/useSnackbar.ts`, with the snackbar keyed on its `seq`, so that each
+message gets its own 8 seconds. A page whose messages carry an action (Risks, Issues) keeps its own state, keyed the
+same way.
+
+> **Known gap:** the editor, the analysis results page and most dialogs still time out after 2.5 to 6 seconds.
 
 ## 8. Exceptions and judgement calls
 
@@ -334,10 +336,27 @@ The Modules configuration list is plain rows in one bordered box. Each module un
   - Add risk is built like the add-issue control it sits beside.
   - Add risk gives its count of open risks in words, in its tooltip and accessible name. Never as a badge: "Add
     risk · 2" would read as adding two.
-- **Whether round buttons spread** to other places, such as the Browser's header, is judged page by page. Elsewhere
-  the button rules in §5 apply.
+- **Round buttons stay in the editor.** Everywhere else the button rules in §5 apply.
+- **The Browser** shows Folders, Models and Controls as titled sections in one scrolling box.
+  - Tiles are neutral: a thin border, the icon in `tertiary`, the name, and one line of facts under it. Only hover
+    tints them, in `secondary`.
+  - Every tile has the same width and height. The name takes one line, and facts that do not fit are left out whole,
+    the last ones first. The tooltip has the full name, the description and every fact in full.
+  - The facts, at `0.75rem`: a model's unfinished issues, open risks and when the user last opened it; what a folder
+    holds; a control's class.
+  - Only the count of critical, or else high, issues takes a colour, always with the word. Risks have no level, so
+    their count has no colour.
+  - A model without issues or risks says nothing about them, and neither does a count that could not be read: "0
+    issues" would read as "safe".
+  - Edit, move and delete folder are icon buttons beside the folder path, shown only inside a folder. Everything that
+    creates is in one outlined New menu.
+  - An empty or failed section is one line with its outlined button, not the centred block of §7: three blocks would
+    fill the page.
+- **Modules' Operations tab** shows one part at a time. A segmented control with counts switches between Module health,
+  Orphaned classes, Identity events and Identity migration. The blocked-install warning stays above it.
 - **Home** is the one page without a shell, because it is a launch page.
   - It keeps its hero banner and may scroll.
   - Its cards take the 85% fill with a thin border, and no `opacity-*`.
   - "Your workspace" has no frame; its label and counts stay.
   - New model is filled; Open model and Browse are outlined.
+  - With no models yet, one card invites to create the first: a filled New model and an outlined Import.

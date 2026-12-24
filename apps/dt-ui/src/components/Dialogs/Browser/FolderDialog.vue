@@ -18,7 +18,7 @@
     parentFolder: props.type === 'edit' ? props.folder?.parentFolder || undefined : undefined,
   })
 
-  const emit = defineEmits<{(e: 'close'): void, (e: 'error', error: any): void}>()
+  const emit = defineEmits<{(e: 'close'): void, (e: 'saved'): void, (e: 'error', error: any): void}>()
   const cancelDialog = () => {
     emit('close')
   }
@@ -36,6 +36,7 @@
       } else {
         await folderStore.updateFolder(folder.value)
       }
+      emit('saved')
       emit('close')
     } catch (error) {
       console.error('Error saving folder:', error)

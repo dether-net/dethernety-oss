@@ -1,71 +1,62 @@
 <script setup lang="ts">
-  import { useClassIdentityStore, type EventKindFilter } from '@/stores/classIdentityStore'
+  import { computed } from 'vue'
+  import type { ClassIdentityEvent } from '@dethernety/dt-core'
+  import { useClassIdentityStore, type EventKindFilter, type EventWindow } from '@/stores/classIdentityStore'
   import { useModulesStore } from '@/stores/modulesStore'
   import { formatRelative } from '@/utils/relativeTime'
-  import type { ClassIdentityEvent } from '@dethernety/dt-core'
+  import SegmentedControl from '@/components/DataFlow/SegmentedControl.vue'
+  import StateBlock from '@/components/ListPage/StateBlock.vue'
 
-  const props = defineProps<{ pollingEnabled: boolean }>()
-  const emit = defineEmits<{
-    'update:pollingEnabled': [value: boolean]
-    'request-refresh': []
-  }>()
+  // The first read is the page's, when the Operations tab opens; each change of a filter reads again.
+  const pollingEnabled = defineModel<boolean>('pollingEnabled', { required: true })
 
   const classIdentityStore = useClassIdentityStore()
   const modulesStore = useModulesStore()
 
-  // Local mirrors of the store's filter for v-model binding on the controls.
-  const kindFilter = ref<EventKindFilter>(classIdentityStore.filter.kind)
-  const moduleNameFilter = ref<string | undefined>(
-    classIdentityStore.filter.moduleName
-  )
-  const sinceWindow = ref<'1h' | '24h' | 'all'>('24h')
-
-  // Push local state into the store + refetch when the operator changes filters.
-  watch(kindFilter, (k) => {
-    classIdentityStore.setKindFilter(k)
-    classIdentityStore.fetchEvents()
+  const kindFilter = computed({
+    get: () => classIdentityStore.filter.kind,
+    set: (kind: EventKindFilter) => {
+      classIdentityStore.setKindFilter(kind)
+      classIdentityStore.fetchEvents()
+    },
   })
-  watch(moduleNameFilter, (m) => {
-    classIdentityStore.setModuleFilter(m)
-    classIdentityStore.fetchEvents()
+  const moduleNameFilter = computed({
+    get: () => classIdentityStore.filter.moduleName ?? null,
+    set: (name: string | null) => {
+      classIdentityStore.setModuleFilter(name ?? undefined)
+      classIdentityStore.fetchEvents()
+    },
   })
-  watch(sinceWindow, (w) => {
-    const since =
-      w === '1h'
-        ? new Date(Date.now() - 60 * 60 * 1000).toISOString()
-        : w === '24h'
-          ? new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
-          : undefined
-    classIdentityStore.setSinceFilter(since)
-    classIdentityStore.fetchEvents()
+  const windowFilter = computed({
+    get: () => classIdentityStore.filter.window,
+    set: (window: EventWindow) => {
+      classIdentityStore.setWindow(window)
+      classIdentityStore.fetchEvents()
+    },
   })
-
-  // Mirror back when the store filter is set externally (drilldown from health table).
-  watch(
-    () => classIdentityStore.filter.moduleName,
-    (m) => {
-      if (m !== moduleNameFilter.value) moduleNameFilter.value = m
-    }
-  )
 
   const moduleNameOptions = computed(() =>
     Array.from(new Set(modulesStore.modules.map((m) => m.name))).sort()
   )
 
-  const KIND_OPTIONS: Array<{ value: EventKindFilter; label: string }> = [
-    { value: 'all', label: 'All' },
-    { value: 'rebind', label: 'Rebinds' },
-    { value: 'errors', label: 'Errors' },
-    { value: 'orphan-revive', label: 'Orphan / revive' },
-    { value: 'collision', label: 'Collisions' }
+  const KIND_OPTIONS: Array<{ value: EventKindFilter; title: string }> = [
+    { value: 'all', title: 'All' },
+    { value: 'rebind', title: 'Rebinds' },
+    { value: 'errors', title: 'Errors' },
+    { value: 'orphan-revive', title: 'Orphan / revive' },
+    { value: 'collision', title: 'Collisions' }
+  ]
+  const WINDOW_OPTIONS: Array<{ value: EventWindow; title: string }> = [
+    { title: 'Last 1h', value: '1h' },
+    { title: 'Last 24h', value: '24h' },
+    { title: 'Any time', value: 'all' }
   ]
 
-  const kindBadgeColor = (kind: string): string => {
-    if (kind === 'rebind') return 'info'
-    if (kind === 'rebind-conflict' || kind === 'collision') return 'error'
-    if (kind === 'orphan') return 'warning'
-    if (kind === 'revive') return 'success'
-    return 'default'
+  // Only what failed or needs attention takes a colour.
+  const kindClass = (kind: string): string | undefined => {
+    if (kind === 'rebind-conflict' || kind === 'collision') return 'text-error'
+    if (kind === 'orphan') return 'text-warning'
+    return undefined
   }
 
   // Per-kind one-line summary: "what changed about which class".
@@ -82,186 +73,185 @@
     return ''
   }
 
-  // Bursts: same (kind, moduleName) within 2s collapse into one expandable parent.
-  type DisplayEvent = ClassIdentityEvent & { burstChildren?: ClassIdentityEvent[] }
+  // Bursts: same (kind, moduleName) within 2s collapse into one row with their number.
+  type DisplayEvent = ClassIdentityEvent & { burst: number }
   const BURST_WINDOW_MS = 2000
 
   const displayEvents = computed<DisplayEvent[]>(() => {
-    const src = classIdentityStore.filteredEvents
-    if (src.length === 0) return []
     const out: DisplayEvent[] = []
-    let current: DisplayEvent | null = null
-    for (const e of src) {
+    for (const e of classIdentityStore.filteredEvents) {
+      const current = out.at(-1)
       if (
         current &&
         current.kind === e.kind &&
         current.moduleName === e.moduleName &&
         Math.abs(Date.parse(current.timestamp) - Date.parse(e.timestamp)) <= BURST_WINDOW_MS
       ) {
-        current.burstChildren = current.burstChildren ?? []
-        current.burstChildren.push(e)
+        current.burst += 1
       } else {
-        current = { ...e, burstChildren: undefined }
-        out.push(current)
+        out.push({ ...e, burst: 1 })
       }
     }
     return out
   })
-
-  const totalShown = computed(() => {
-    return displayEvents.value.reduce(
-      (n, e) => n + 1 + (e.burstChildren?.length ?? 0),
-      0
-    )
-  })
-  const totalAvailable = computed(() => classIdentityStore.events.length)
-
-  const togglePolling = (value: boolean) => emit('update:pollingEnabled', value)
-  const refreshNow = () => emit('request-refresh')
-
-  // Initial fetch is owned by the parent page (modules.vue triggers on tab open).
-  onMounted(() => {
-    // Push the default 24h window into the store on first mount.
-    if (!classIdentityStore.filter.since) {
-      const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
-      classIdentityStore.setSinceFilter(since)
-    }
-  })
 </script>
 
 <template>
-  <v-card class="event-timeline elevation-4 rounded-lg">
-    <v-card-title class="pa-0">
-      <v-sheet
-        class="pa-2 ma-0 text-body-large d-flex flex-row justify-space-between"
-        color="primary"
-        variant="plain"
-      >
-        <v-icon class="mr-2" size="small">mdi-timeline-text-outline</v-icon>
-        <div class="d-flex flex-column">
-          <span class="text-title-medium">Live identity events</span>
-          <span class="text-body-small text-medium-emphasis">
-            last {{ totalAvailable }} since server start (cap 1000)
+  <div class="events">
+    <div class="events-bar">
+      <SegmentedControl
+        label="Kind of event"
+        :model-value="kindFilter"
+        :options="KIND_OPTIONS"
+        @update:model-value="value => (kindFilter = value as EventKindFilter)"
+      />
+      <v-select
+        v-model="moduleNameFilter"
+        aria-label="Module"
+        class="events-select events-module"
+        clearable
+        density="compact"
+        hide-details
+        :items="moduleNameOptions"
+        persistent-placeholder
+        placeholder="All modules"
+        variant="outlined"
+      />
+      <v-select
+        v-model="windowFilter"
+        aria-label="Time"
+        class="events-select events-window"
+        density="compact"
+        hide-details
+        :items="WINDOW_OPTIONS"
+        variant="outlined"
+      />
+      <v-switch
+        v-model="pollingEnabled"
+        class="events-polling"
+        color="secondary"
+        density="compact"
+        hide-details
+        label="Refresh every 10s"
+      />
+    </div>
+
+    <!-- A failed read keeps the events it had, with a note; with none to keep, the block takes their place. -->
+    <p v-if="classIdentityStore.error && displayEvents.length > 0" class="events-note" role="alert">
+      {{ classIdentityStore.error }} The list may be out of date.
+    </p>
+
+    <StateBlock v-if="classIdentityStore.error && displayEvents.length === 0" failed icon="mdi-alert-circle-outline" :title="classIdentityStore.error">
+      <v-btn class="mt-3" color="secondary" variant="outlined" @click="classIdentityStore.fetchEvents()">Try again</v-btn>
+    </StateBlock>
+    <StateBlock
+      v-else-if="displayEvents.length === 0 && classIdentityStore.lastFetch > 0"
+      hint="The server keeps the last 1000 since it started."
+      icon="mdi-timeline-text-outline"
+      title="No events match these filters."
+    />
+    <v-virtual-scroll v-else class="events-list" :item-height="37" :items="displayEvents">
+      <template #default="{ item }">
+        <div class="event-row">
+          <span class="event-time">{{ formatRelative(item.timestamp) }}</span>
+          <span :class="['event-kind', kindClass(item.kind)]">{{ item.kind }}<span v-if="item.burst > 1" :title="`${item.burst} events within 2 seconds`"> ×{{ item.burst }}</span></span>
+          <span class="event-what">
+            <span v-if="item.moduleName" class="event-part">{{ item.moduleName }}</span>
+            <span v-if="item.className" class="event-part event-class">{{ item.className }}</span>
+            <span class="event-detail">{{ eventDetail(item) }}</span>
           </span>
         </div>
-        <v-spacer />
-        <v-btn
-          color="foreground"
-          size="small"
-          variant="tonal"
-          prepend-icon="mdi-refresh"
-          :loading="classIdentityStore.isLoading"
-          @click="refreshNow"
-        >
-          Refresh
-        </v-btn>
-        <v-switch
-          :model-value="props.pollingEnabled"
-          hide-details
-          density="compact"
-          color="secondary"
-          class="ml-4"
-          label="Auto-refresh (10s)"
-          @update:model-value="(v) => togglePolling(Boolean(v))"
-        />
-      </v-sheet>
-    </v-card-title>
-
-    <v-card-text>
-      <v-row density="compact" class="pt-2 mb-2 align-center">
-        <v-col cols="12" md="auto">
-          <v-chip-group v-model="kindFilter" mandatory selected-class="text-secondary">
-            <v-chip
-              v-for="opt in KIND_OPTIONS"
-              :key="opt.value"
-              :value="opt.value"
-              size="small"
-              variant="outlined"
-            >
-              {{ opt.label }}
-            </v-chip>
-          </v-chip-group>
-        </v-col>
-        <v-col cols="12" md="3">
-          <v-select
-            v-model="moduleNameFilter"
-            :items="moduleNameOptions"
-            label="Module"
-            density="compact"
-            clearable
-            hide-details
-            variant="outlined"
-          />
-        </v-col>
-        <v-col cols="12" md="2">
-          <v-select
-            v-model="sinceWindow"
-            :items="[
-              { title: 'Last 1h', value: '1h' },
-              { title: 'Last 24h', value: '24h' },
-              { title: 'All', value: 'all' }
-            ]"
-            label="Window"
-            density="compact"
-            hide-details
-            variant="outlined"
-          />
-        </v-col>
-        <v-col cols="12" md="auto" class="ml-auto">
-          <span class="text-body-small text-medium-emphasis">
-            {{ totalShown }} of {{ totalAvailable }} shown
-          </span>
-        </v-col>
-      </v-row>
-
-      <div v-if="displayEvents.length === 0" class="text-center text-disabled py-6">
-        No events in the current filter window.
-      </div>
-
-      <v-virtual-scroll
-        v-else
-        :items="displayEvents"
-        :height="320"
-        :item-height="56"
-      >
-        <template #default="{ item }">
-          <v-list-item class="event-row">
-            <template #prepend>
-              <v-chip
-                size="x-small"
-                :color="kindBadgeColor(item.kind)"
-                variant="tonal"
-                class="mr-2"
-                :title="item.kind"
-              >
-                {{ item.kind }}
-              </v-chip>
-            </template>
-            <v-list-item-title class="text-body-medium">
-              <span class="text-medium-emphasis mr-2">{{ formatRelative(item.timestamp) }}</span>
-              <span v-if="item.moduleName" class="font-weight-medium mr-2">{{ item.moduleName }}</span>
-              <span v-if="item.className" class="mr-2"><code>{{ item.className }}</code></span>
-              <span class="text-body-small text-medium-emphasis">{{ eventDetail(item) }}</span>
-              <v-chip
-                v-if="item.burstChildren && item.burstChildren.length > 0"
-                size="x-small"
-                variant="tonal"
-                color="default"
-                class="ml-2"
-                :title="`${item.burstChildren.length + 1} events within 2s`"
-              >
-                ×{{ item.burstChildren.length + 1 }}
-              </v-chip>
-            </v-list-item-title>
-          </v-list-item>
-        </template>
-      </v-virtual-scroll>
-    </v-card-text>
-  </v-card>
+      </template>
+    </v-virtual-scroll>
+  </div>
 </template>
 
 <style scoped>
-.event-row :deep(.v-list-item__content) {
-  overflow: hidden;
-}
+  /* As tall as the page's box: only the list scrolls, under its filters. */
+  .events {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+  .events-bar {
+    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    padding: 10px 12px;
+    border-bottom: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
+  }
+  /* 30px, as the list pages' filters (ListPage/FilterMultiSelect.vue). */
+  .events-select :deep(.v-field) {
+    --v-input-control-height: 30px;
+    font-size: 0.8125rem;
+  }
+  .events-select :deep(.v-field__input) {
+    min-height: 30px;
+    padding-top: 0;
+    padding-bottom: 0;
+    flex-wrap: nowrap;
+  }
+  .events-select :deep(.v-field__input > input) {
+    align-self: center;
+  }
+  .events-select :deep(.v-field__append-inner),
+  .events-select :deep(.v-field__clearable) {
+    padding-top: 0;
+    align-items: center;
+  }
+  .events-polling :deep(.v-label) {
+    font-size: 0.8125rem;
+  }
+  .events-module {
+    flex: 0 1 28ch;
+    min-width: 18ch;
+  }
+  .events-window {
+    flex: 0 0 16ch;
+  }
+  .events-polling {
+    flex: none;
+  }
+  .events-note {
+    flex: none;
+    margin: 0;
+    padding: 6px 12px;
+    font-size: 0.8125rem;
+    color: rgba(var(--v-theme-on-surface), 0.7);
+  }
+  .events-list {
+    flex: 1 1 0;
+    min-height: 0;
+  }
+  .event-row {
+    display: flex;
+    gap: 12px;
+    padding: 8px 12px;
+    font-size: 0.875rem;
+    border-bottom: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
+  }
+  .event-time {
+    flex: 0 0 9ch;
+    color: rgba(var(--v-theme-on-surface), 0.7);
+  }
+  .event-kind {
+    flex: 0 0 20ch;
+  }
+  .event-what {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .event-part {
+    margin-right: 1.5ch;
+  }
+  .event-class {
+    font-weight: 500;
+  }
+  .event-detail {
+    font-size: 0.8125rem;
+    color: rgba(var(--v-theme-on-surface), 0.7);
+  }
 </style>

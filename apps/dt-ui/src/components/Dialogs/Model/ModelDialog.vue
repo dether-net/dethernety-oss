@@ -190,8 +190,9 @@
     }
   }
 
+  // A save the server refuses throws; here it is a failed save like any other, with its reason in the store's `error`.
   const saveModel = async (): Promise<boolean> => {
-    const ret = await save()
+    const ret = await save().catch(() => false)
     if (ret) {
       controls.value = controls.value.filter(control => selectedControlIds.value.includes(control.id || ''))
       modelName.value = newName.value
@@ -230,13 +231,11 @@
 
   const onSubmit = async () => {
     const success = await saveModel()
-    if (success) {
-      emits('model:saved', true, undefined)
-    } else {
-      console.log('modelsStore.error', modelsStore.error)
-      emits('model:saved', false, modelsStore.error)
-    }
+    if (success) emits('model:saved', true, undefined)
+    else reportFailedSave()
   }
+
+  const reportFailedSave = () => emits('model:saved', false, modelsStore.error)
 
   const onDeleteModel = () => {
     modelsStore.deleteModel({ modelId: modelId.value }).then(ret => {
@@ -247,7 +246,7 @@
       } else {
         emits('model:deleted', false)
       }
-    })
+    }, () => emits('model:deleted', false))
     deleteModelDialog.value = false
   }
 
@@ -255,6 +254,8 @@
     const success = await saveModel()
     if (success) {
       exportModelDialog.value = true
+    } else {
+      reportFailedSave()
     }
   }
 
@@ -262,6 +263,8 @@
     const success = await saveModel()
     if (success) {
       router.push({ path: '/dataflow', query: { id } })
+    } else {
+      reportFailedSave()
     }
   }
 
@@ -270,7 +273,8 @@
     controls.value = [...controls.value, ...newControls]
     selectedControlIds.value = controls.value.map(control => control.id || '')
     saveModel().then(success => {
-      emits('model:saved', success)
+      if (success) emits('model:saved', true)
+      else reportFailedSave()
     })
   }
 
@@ -281,7 +285,7 @@
     }
   )
 
-  // The ways out, each at once: the parent closes the dialog on `model:saved` whether or not the save worked.
+  // The ways out, each at once: the parent closes the dialog.
   let closing = false
   const close = () => {
     if (closing) return

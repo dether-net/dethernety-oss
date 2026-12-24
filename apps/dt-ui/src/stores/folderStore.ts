@@ -11,6 +11,8 @@ export const useFolderStore = defineStore('folder', () => {
   // Error and loading state management
   const isLoading = ref(false)
   const error = ref<string>('')
+  // Why the last loud read of the folder list failed; `error` also takes the failures of create, update and delete.
+  const fetchFoldersError = ref<string>('')
   const operationLoading = ref<Record<string, boolean>>({})
   
   // Search functionality
@@ -61,9 +63,10 @@ export const useFolderStore = defineStore('folder', () => {
     folders.value = [...folders.value, newFolder]
   }
 
+  // Merged: an update need not name what the folder holds, and the Browser counts that on the folder's tile.
   const syncFolderUpdate = (updatedFolder: Folder) => {
-    folders.value = folders.value.map(folder => 
-      folder.id === updatedFolder.id ? updatedFolder : folder
+    folders.value = folders.value.map(folder =>
+      folder.id === updatedFolder.id ? { ...folder, ...updatedFolder } : folder
     )
   }
 
@@ -75,23 +78,46 @@ export const useFolderStore = defineStore('folder', () => {
     }
   }
 
+  // A read of the list that overlaps a create, update or delete may hold the folders from before it, and would bring a
+  // deleted folder back. It is dropped, and the list read again once no write is running. (Reads cannot overtake each
+  // other: dt-core runs them one after another.)
+  let writing = 0
+  let writesEnded = 0
+  let readAgain = false
+  const startWrite = () => { writing++ }
+  const endWrite = () => {
+    writing--
+    writesEnded++
+    if (writing > 0 || !readAgain) return
+    readAgain = false
+    void fetchFolders({ quiet: true })
+  }
+
   /**
    * `quiet`: a refresh in the background (the Browser search's, on each focus), which leaves the loading and error
    * state alone, so the page shows no loading placeholders for it; a failure keeps the folders as they were.
    */
   const fetchFolders = async ({ quiet = false }: { quiet?: boolean } = {}): Promise<void> => {
+    const endedBefore = writesEnded
     try {
       if (!quiet) {
         isLoading.value = true
         error.value = ''
       }
       const results = await dtFolder.getFolders()
-      folders.value = [...results]
+      fetchFoldersError.value = ''
+      if (writing > 0) {
+        readAgain = true
+      } else if (writesEnded !== endedBefore) {
+        await fetchFolders({ quiet: true })
+      } else {
+        folders.value = [...results]
+      }
     } catch (err) {
       // Set error state and resolve (no re-throw): callers read folderStore.error
       // and surface it, rather than catching an unhandled rejection / aborting init.
       if (quiet) console.error('Folder refresh error:', err)
-      else error.value = handleApiError(err as Error, 'fetch')
+      else error.value = fetchFoldersError.value = handleApiError(err as Error, 'fetch')
     } finally {
       if (!quiet) isLoading.value = false
     }
@@ -119,7 +145,8 @@ export const useFolderStore = defineStore('folder', () => {
     }
 
     const operationId = `create-${Date.now()}`
-    
+
+    startWrite()
     try {
       operationLoading.value[operationId] = true
       error.value = ''
@@ -134,6 +161,7 @@ export const useFolderStore = defineStore('folder', () => {
       throw err
     } finally {
       delete operationLoading.value[operationId]
+      endWrite()
     }
   }
 
@@ -143,7 +171,8 @@ export const useFolderStore = defineStore('folder', () => {
     // Store original state for rollback
     const originalFolders = [...folders.value]
     const originalSelected = selectedFolder.value
-    
+
+    startWrite()
     try {
       operationLoading.value[operationId] = true
       error.value = ''
@@ -157,13 +186,15 @@ export const useFolderStore = defineStore('folder', () => {
         throw new Error('Delete operation failed')
       }
     } catch (err) {
-      // Rollback on failure
+      // Rollback on failure, and a new read: another write may have ended since
+      readAgain = true
       folders.value = originalFolders
       selectedFolder.value = originalSelected
       error.value = handleApiError(err as Error, 'delete')
       throw err
     } finally {
       delete operationLoading.value[operationId]
+      endWrite()
     }
   }
 
@@ -179,7 +210,8 @@ export const useFolderStore = defineStore('folder', () => {
     
     // Store original state for rollback
     const originalFolders = [...folders.value]
-    
+
+    startWrite()
     try {
       operationLoading.value[operationId] = true
       error.value = ''
@@ -193,12 +225,14 @@ export const useFolderStore = defineStore('folder', () => {
         throw new Error('Update operation failed')
       }
     } catch (err) {
-      // Rollback on failure
+      // Rollback on failure, and a new read: another write may have ended since
+      readAgain = true
       folders.value = originalFolders
       error.value = handleApiError(err as Error, 'update')
       throw err
     } finally {
       delete operationLoading.value[operationId]
+      endWrite()
     }
   }
 
@@ -239,8 +273,8 @@ export const useFolderStore = defineStore('folder', () => {
     isLoading, isCreating, isDeleting, isUpdating, isFolderOperationLoading,
     
     // Error state
-    error,
-    
+    error, fetchFoldersError,
+
     // Actions
     fetchFolders, fetchContentIndex, createFolder, deleteFolder, updateFolder,
   }

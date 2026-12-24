@@ -14,8 +14,12 @@
  *
  * Vuetify 3's text on three components that now read other keys: buttons (uppercase, with the old letter
  * spacing), list item titles (subtitle-1's letter spacing) and alert titles (h6, not headline-small).
+ *
+ * The app's one font. Vuetify's headings follow the body font, and so do its type classes (text-body-large and
+ * the like) and what it mounts outside the app element: dialogs, menus, tooltips and snackbars.
  */
 @use 'vuetify/settings' with (
+  $body-font-family: ('JetBrains Mono', monospace),
   $grid-breakpoints: (
     'xs': 0,
     'sm': 600px,

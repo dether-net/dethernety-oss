@@ -14,10 +14,14 @@ const deleteOrphanedClassMock = vi.fn()
 const runIdentityMigrationMock = vi.fn()
 const getModulesWithIdentityMock = vi.fn()
 const getModulesMock = vi.fn()
+const saveModuleMock = vi.fn()
+const resetModuleMock = vi.fn()
 
 vi.mock('@dethernety/dt-core', () => ({
   DtModule: class {
     getModules = getModulesMock
+    saveModule = saveModuleMock
+    resetModule = resetModuleMock
   },
   DtClassIdentity: class {
     getModulesWithIdentity = getModulesWithIdentityMock
@@ -37,6 +41,88 @@ beforeEach(async () => {
   setActivePinia(createPinia())
   const mod = await import('../modulesStore')
   useModulesStore = mod.useModulesStore
+})
+
+describe('modulesStore: the settings of a module', () => {
+  const loaded = async () => {
+    getModulesMock.mockResolvedValueOnce([{ id: 'mod-1', name: 'M1', attributes: '{"a":1}' }])
+    const store = useModulesStore()
+    await store.fetchModules({ force: true })
+    return store
+  }
+
+  it('saves, loads the module again and reads the list, with one message', async () => {
+    const store = await loaded()
+    saveModuleMock.mockResolvedValueOnce({ id: 'mod-1', name: 'M1', attributes: '{"a":2}' })
+    resetModuleMock.mockResolvedValueOnce(true)
+    getModulesMock.mockResolvedValueOnce([{ id: 'mod-1', name: 'M1', attributes: '{"a":2}' }])
+
+    await store.saveModule({ moduleId: 'mod-1', attributes: '{"a":2}' })
+
+    expect(resetModuleMock).toHaveBeenCalledWith('mod-1')
+    expect(store.modules[0].attributes).toBe('{"a":2}')
+    expect(store.successMessage).toBe('Settings saved')
+    expect(store.error).toBe('')
+  })
+
+  it('leaves the module as it was when the save fails', async () => {
+    const store = await loaded()
+    saveModuleMock.mockRejectedValueOnce(new Error('refused'))
+
+    await expect(store.saveModule({ moduleId: 'mod-1', attributes: '{"a":2}' })).rejects.toThrow('refused')
+
+    expect(store.modules).toEqual([{ id: 'mod-1', name: 'M1', attributes: '{"a":1}' }])
+    expect(store.error).toContain('Failed to save module')
+    expect(store.isLoading.saveModule).toBe(false)
+    expect(resetModuleMock).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['answers false', () => resetModuleMock.mockResolvedValueOnce(false)],
+    ['fails', () => resetModuleMock.mockRejectedValueOnce(new Error('refused'))],
+  ])('says the settings are saved when loading the module again %s', async (_label, arrange) => {
+    const store = await loaded()
+    saveModuleMock.mockResolvedValueOnce({ id: 'mod-1', name: 'M1', attributes: '{"a":2}' })
+    arrange()
+
+    await store.saveModule({ moduleId: 'mod-1', attributes: '{"a":2}' })
+
+    expect(store.error).toContain('Settings saved, but')
+    expect(store.successMessage).toBe('')
+    expect(store.modules[0].attributes).toBe('{"a":2}')
+  })
+
+  it('reports a reset the server answers with false', async () => {
+    const store = await loaded()
+    resetModuleMock.mockResolvedValueOnce(false)
+    await expect(store.resetModule({ moduleId: 'mod-1' })).resolves.toBe(false)
+    expect(store.error).toContain('Failed to reset module')
+    expect(store.successMessage).toBe('')
+  })
+})
+
+describe('modulesStore: a failed read', () => {
+  it('stays known until a read works, past the page clearing its message', async () => {
+    const store = useModulesStore()
+    getModulesMock.mockRejectedValueOnce(new Error('boom'))
+    await store.fetchModules({ force: true })
+    store.clearError()
+    expect(store.fetchModulesError).toContain('Failed to fetch modules')
+    getModulesMock.mockResolvedValueOnce([])
+    await store.fetchModules({ force: true })
+    expect(store.fetchModulesError).toBe('')
+  })
+
+  it('is told apart for the identity data', async () => {
+    const store = useModulesStore()
+    getModulesWithIdentityMock.mockRejectedValueOnce(new Error('boom'))
+    await store.fetchModulesWithIdentity({ force: true })
+    expect(store.fetchIdentityError).toContain('Failed to fetch module identity')
+    expect(store.fetchModulesError).toBe('')
+    getModulesWithIdentityMock.mockResolvedValueOnce([])
+    await store.fetchModulesWithIdentity({ force: true })
+    expect(store.fetchIdentityError).toBe('')
+  })
 })
 
 describe('modulesStore.migrateClassId', () => {

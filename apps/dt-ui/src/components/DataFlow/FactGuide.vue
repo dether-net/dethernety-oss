@@ -65,7 +65,6 @@
     padding-left: 18px;
   }
   .lv-code-text {
-    font-family: 'JetBrains Mono', monospace;
     overflow-wrap: anywhere;
   }
 </style>

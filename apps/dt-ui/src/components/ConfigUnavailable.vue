@@ -52,7 +52,7 @@ onMounted(() => retryButton.value?.focus())
   /* The dark theme's `background` (plugins/vuetify.ts). */
   background: #2d3748;
   color: rgba(255, 255, 255, 0.87);
-  font-family: Roboto, sans-serif;
+  font-family: 'JetBrains Mono', monospace;
 }
 
 .config-unavailable__body {

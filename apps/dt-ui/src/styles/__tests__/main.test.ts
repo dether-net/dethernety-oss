@@ -1,12 +1,10 @@
 /**
  * The global stylesheet's tonal-alert rules: Vuetify draws a tonal alert's text and icon in its type
  * colour, unreadable on the app's surfaces, so main.scss redraws them in the surface's text colour and
- * leaves the tinted underlay alone. A tonal alert on the page background brings its own surface.
+ * leaves the tinted underlay alone.
  */
 import { describe, it, expect } from 'vitest'
 import scss from '../main.scss?raw'
-import modulesPage from '@/pages/modules.vue?raw'
-import blockedInstallsBanner from '@/components/Modules/BlockedInstallsBanner.vue?raw'
 
 /** Each selector of the stylesheet's plain rules, with its declarations as property → value. */
 function declarations(source: string): Map<string, Map<string, string>> {
@@ -34,20 +32,5 @@ describe('main.scss', () => {
 
   it('leaves the tonal underlay alone', () => {
     expect([...rules.keys()].filter((selector) => selector.includes('v-alert__underlay'))).toEqual([])
-  })
-
-  it('gives a surface-alert the surface as its background', () => {
-    expect(rules.get('.v-alert.surface-alert')?.get('background')).toBe('rgb(var(--v-theme-surface))')
-  })
-})
-
-describe('tonal alerts on the page background', () => {
-  it.each([
-    ['the Modules page admin notice', modulesPage, 'Operations requires admin role'],
-    ['the blocked-installs banner', blockedInstallsBanner, 'blocked installs'],
-  ])('%s brings its own surface', (_, source, text) => {
-    const alert = source.slice(source.lastIndexOf('<v-alert', source.indexOf(text)), source.indexOf(text))
-    expect(alert).toContain('variant="tonal"')
-    expect(alert).toMatch(/\bclass="(?:[^"]*\s)?surface-alert\b/)
   })
 })

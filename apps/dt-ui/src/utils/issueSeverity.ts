@@ -15,3 +15,10 @@ export const SEVERITY_COLOR: Record<Severity, string> = {
   medium: 'amber-darken-2',
   low: 'blue-grey',
 }
+
+// The same ramp as text on the page's dark blue-grey, where the chips' own fills are too dark to read (under 4.5:1).
+// Only the severities that are written that way.
+export const SEVERITY_TEXT_CLASS: Record<'critical' | 'high', string> = {
+  critical: 'text-red-lighten-3',
+  high: 'text-deep-orange-lighten-2',
+}

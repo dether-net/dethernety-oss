@@ -87,8 +87,8 @@ export default defineConfig(({ mode }) => {
       // No `google:` block. It injected a stylesheet link to fonts.googleapis
       // plus an inline onload handler — three CSP violations on every page
       // load, and a third-party request from a deployment that may be
-      // air-gapped. Roboto is now imported from the bundled roboto-fontface
-      // package in plugins/vuetify.ts instead, so the typeface is unchanged.
+      // air-gapped. The font is imported from a bundled package in
+      // plugins/vuetify.ts instead.
       Fonts() as any,
       preloadIconFont(process.env.VITE_BASE_PATH || '/') as any,
     ],

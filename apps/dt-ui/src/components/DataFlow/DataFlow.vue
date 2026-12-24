@@ -1086,6 +1086,8 @@
       message: success ? 'Model saved' : error ? error : 'Failed to save model',
       color: success ? 'success' : 'error',
     }
+    // Refused: the dialog stays, with what was typed in it.
+    if (!success) return
     void onModelDialogGone()
     if (modelId.value) {
       const currentId = modelId.value

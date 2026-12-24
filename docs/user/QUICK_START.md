@@ -131,7 +131,7 @@ flowchart LR
 ### Create the model
 
 1. In the left rail, click **Browser**.
-2. Click the round **+** button (tooltip **Create or import**). In the speed dial, click **New model**. The model dialog opens on the **General** tab.
+2. Click **New** at the right end of the Browser's header, then **Model** in the menu. The model dialog opens on the **General** tab.
 3. In **Name**, type `Storefront`.
 4. Click **Open data flow editor**, the unlabelled diagram icon at the far right of the buttons along the bottom of the dialog. It saves the model and opens the empty canvas. The palette on the right lists **Process**, **Store**, **External Entity** and **Boundary**.
 

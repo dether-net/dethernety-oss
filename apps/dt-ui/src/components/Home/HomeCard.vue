@@ -1,12 +1,12 @@
 <script setup lang="ts">
   // The surface of a card on the home page: the page's blue-grey at 85%, so only the fill lets the dotted page through,
-  // never the text (docs/architecture/frontend/DESIGN_LANGUAGE.md).
-  defineProps<{ icon: string, title: string }>()
+  // never the text (docs/architecture/frontend/DESIGN_LANGUAGE.md). Without a title it is the bare surface.
+  defineProps<{ icon?: string, title?: string }>()
 </script>
 
 <template>
   <v-card border="thin opacity-25" class="home-card pa-4 rounded-lg h-100" elevation="2">
-    <h3 class="d-flex align-center mb-2 text-title-large">
+    <h3 v-if="title" class="d-flex align-center mb-2 text-title-large">
       <v-icon class="mr-2" color="secondary" :icon="icon" />
       {{ title }}
     </h3>

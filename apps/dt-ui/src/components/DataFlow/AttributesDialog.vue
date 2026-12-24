@@ -378,7 +378,6 @@
     border-color: rgba(var(--v-theme-quinary), 1);
   }
   .text-code {
-    font-family: 'JetBrains Mono', monospace;
     color: rgba(var(--v-theme-quinary), 1);
   }
 </style>

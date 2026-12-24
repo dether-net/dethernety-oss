@@ -5,7 +5,7 @@
  * filter shape and the server-facing query args.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 
 const getEventsMock = vi.fn()
@@ -27,6 +27,10 @@ beforeEach(async () => {
   useClassIdentityStore = mod.useClassIdentityStore
 })
 
+afterEach(() => {
+  vi.useRealTimers()
+})
+
 describe('classIdentityStore initial state', () => {
   it('starts with empty events and the default "all" filter', () => {
     const store = useClassIdentityStore()
@@ -38,23 +42,34 @@ describe('classIdentityStore initial state', () => {
 })
 
 describe('classIdentityStore.fetchEvents', () => {
-  it('passes through kind/module/since to the server when filter is concrete', async () => {
+  it('passes through kind/module/window to the server when filter is concrete', async () => {
+    vi.setSystemTime(new Date('2026-05-10T12:00:00.000Z'))
     getEventsMock.mockResolvedValue([])
     const store = useClassIdentityStore()
     store.setKindFilter('rebind')
     store.setModuleFilter('mod-1')
-    store.setSinceFilter('2026-05-10T00:00:00.000Z')
     await store.fetchEvents()
     expect(getEventsMock).toHaveBeenLastCalledWith({
       kind: 'rebind',
       moduleName: 'mod-1',
-      since: '2026-05-10T00:00:00.000Z'
+      since: '2026-05-09T12:00:00.000Z'
     })
+  })
+
+  it('measures the window from each read, not from when it was chosen', async () => {
+    vi.setSystemTime(new Date('2026-05-10T12:00:00.000Z'))
+    getEventsMock.mockResolvedValue([])
+    const store = useClassIdentityStore()
+    store.setWindow('1h')
+    vi.setSystemTime(new Date('2026-05-10T15:00:00.000Z'))
+    await store.fetchEvents()
+    expect(getEventsMock.mock.lastCall?.[0].since).toBe('2026-05-10T14:00:00.000Z')
   })
 
   it('omits server kind for the "all" composite (server returns everything)', async () => {
     getEventsMock.mockResolvedValue([])
     const store = useClassIdentityStore()
+    store.setWindow('all')
     await store.fetchEvents()
     expect(getEventsMock).toHaveBeenLastCalledWith({
       kind: undefined,
@@ -72,6 +87,7 @@ describe('classIdentityStore.fetchEvents', () => {
     ])
     const store = useClassIdentityStore()
     store.setKindFilter('errors')
+    store.setWindow('all')
     await store.fetchEvents()
     expect(getEventsMock).toHaveBeenLastCalledWith({
       kind: undefined,
@@ -93,6 +109,7 @@ describe('classIdentityStore.fetchEvents', () => {
     ])
     const store = useClassIdentityStore()
     store.setKindFilter('orphan-revive')
+    store.setWindow('all')
     await store.fetchEvents()
     expect(getEventsMock).toHaveBeenLastCalledWith({
       kind: undefined,
@@ -123,6 +140,13 @@ describe('classIdentityStore.fetchEvents', () => {
     await store.fetchEvents()
     expect(store.error).toContain('Failed to fetch class-identity events')
     expect(store.events).toHaveLength(1) // prior data preserved
+
+    // The error stays while the next read is on its way, and goes when that one works.
+    getEventsMock.mockResolvedValueOnce([])
+    const next = store.fetchEvents()
+    expect(store.error).not.toBe('')
+    await next
+    expect(store.error).toBe('')
   })
 })
 
@@ -131,9 +155,9 @@ describe('classIdentityStore filter setters', () => {
     const store = useClassIdentityStore()
     store.setKindFilter('rebind')
     store.setModuleFilter('mod-1')
-    store.setSinceFilter('t1')
+    store.setWindow('all')
     store.clearFilter()
-    expect(store.filter).toEqual({ kind: 'all' })
+    expect(store.filter).toEqual({ kind: 'all', window: '24h' })
   })
 
   it('setModuleFilter normalises empty string to undefined', () => {
@@ -149,7 +173,7 @@ describe('classIdentityStore filter setters', () => {
     store.setKindFilter('rebind')
     store.resetStore()
     expect(store.events).toEqual([])
-    expect(store.filter).toEqual({ kind: 'all' })
+    expect(store.filter).toEqual({ kind: 'all', window: '24h' })
     expect(store.lastFetch).toBe(0)
   })
 })

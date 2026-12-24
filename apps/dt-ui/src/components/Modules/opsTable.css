@@ -1,0 +1,64 @@
+/*
+ * The native table of the Modules page's Operations tab (docs/architecture/frontend/DESIGN_LANGUAGE.md §6): sized by its
+ * content, a sticky heading on the page's solid blue-grey, thin row borders and link-style actions.
+ */
+.ops-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+.ops-table th,
+.ops-table td {
+  padding: 6px 12px;
+  text-align: left;
+  vertical-align: middle;
+}
+.ops-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: rgb(var(--v-theme-background));
+  font-weight: 500;
+  white-space: nowrap;
+  border-bottom: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
+}
+.v-theme--light .ops-table thead th {
+  background: rgb(var(--v-theme-surface));
+}
+.ops-row > td {
+  border-bottom: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
+}
+.ops-row:hover {
+  background: rgba(var(--v-theme-on-surface), var(--v-hover-opacity));
+}
+.ops-faint {
+  font-size: 0.8125rem;
+  color: rgba(var(--v-theme-on-surface), 0.7);
+}
+.ops-nowrap {
+  white-space: nowrap;
+}
+.ops-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: rgb(var(--dt-secondary-text, var(--v-theme-secondary)));
+  font: inherit;
+  cursor: pointer;
+  text-underline-offset: 2px;
+}
+.ops-link:hover,
+.ops-link:focus-visible {
+  text-decoration: underline;
+}
+.ops-link:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-on-surface));
+  outline-offset: 2px;
+}
+.v-theme--light .ops-link {
+  color: rgb(var(--v-theme-on-surface));
+  text-decoration: underline;
+}
+.ops-link.ops-link--delete {
+  color: rgb(var(--v-theme-error));
+}

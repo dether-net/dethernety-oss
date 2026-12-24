@@ -6,22 +6,16 @@
   import { useIssuesStore } from '@/stores/issuesStore'
   import { useModelsStore } from '@/stores/modelsStore'
   import { useRecentModels } from '@/composables/useRecentModels'
+  import { useSnackbar } from '@/composables/useSnackbar'
   import { getNewName } from '@/utils/dataFlowUtils'
   import { isUnfinished } from '@/utils/issues/issueFilters'
-
-  interface SnackBar {
-    show: boolean
-    message: string
-    color: string
-  }
 
   const router = useRouter()
   const folderStore = useFolderStore()
   const issuesStore = useIssuesStore()
   const modelsStore = useModelsStore()
   const { recent, reconcile } = useRecentModels()
-
-  const snackBar = ref<SnackBar>({ show: false, message: '', color: '' })
+  const { snackBar, say, fail } = useSnackbar()
 
   // Every model and control across all folders: the counts, the empty-workspace check, and the
   // reconcile that drops deleted models from the recent list and picks up renames.
@@ -74,15 +68,15 @@
       const existingNames = contentIndex.value?.models.map(m => m.name) ?? []
       const model = await modelsStore.createModel({
         name: getNewName({ baseName: 'New Model', existingNames }),
-        description: 'A new model',
+        description: '',
         modules: [],
         folderId: undefined,
       })
-      if (model) {
-        newModelId.value = model.id
-      } else {
-        snackBar.value = { show: true, message: `Failed to create model: ${modelsStore.error}`, color: 'error' }
-      }
+      if (model) newModelId.value = model.id
+      else fail(modelsStore.error)
+    } catch {
+      // The server refused: the store has put the reason in `error`.
+      fail(modelsStore.error)
     } finally {
       isCreating.value = false
     }
@@ -95,23 +89,20 @@
   }
 
   const onNewModelSaved = (success: boolean, error?: string) => {
-    snackBar.value = success
-      ? { show: true, message: 'Model saved', color: 'success' }
-      : { show: true, message: error || 'Failed to save model', color: 'error' }
+    if (success) say('Model saved')
+    else fail(error || 'Failed to save model')
   }
 
   const onNewModelMoved = (folderId: string | null) => {
-    snackBar.value = folderId
-      ? { show: true, message: 'Model moved', color: 'success' }
-      : { show: true, message: 'Failed to move model', color: 'error' }
-    if (folderId) closeNewModel()
+    if (!folderId) return fail('Failed to move model')
+    say('Model moved')
+    closeNewModel()
   }
 
   const onNewModelDeleted = (deleted: boolean) => {
-    snackBar.value = deleted
-      ? { show: true, message: 'Model deleted', color: 'success' }
-      : { show: true, message: 'Failed to delete model', color: 'error' }
-    if (deleted) closeNewModel()
+    if (!deleted) return fail('Failed to delete model')
+    say('Model deleted')
+    closeNewModel()
   }
 
   // Import (offered on an empty workspace): the dialog shows its own result and warnings, so the imported model
@@ -144,17 +135,17 @@
       />
       <div class="header-content d-flex flex-wrap align-center justify-space-between px-6 py-4 ga-4">
         <div>
-          <div class="wordmark text-headline-large font-weight-bold">dethernety</div>
+          <div class="text-headline-large font-weight-bold">dethernety</div>
           <div class="text-body-medium text-medium-emphasis">Built to analyse, at the pace of change.</div>
         </div>
         <div class="d-flex flex-wrap ga-2">
           <v-btn color="secondary" :loading="isCreating" prepend-icon="mdi-plus" variant="flat" @click="createModel">
             New model
           </v-btn>
-          <v-btn color="secondary" prepend-icon="mdi-folder-open-outline" variant="tonal" @click="showContentSelectDialog = true">
+          <v-btn color="secondary" prepend-icon="mdi-folder-open-outline" variant="outlined" @click="showContentSelectDialog = true">
             Open model
           </v-btn>
-          <v-btn color="secondary" prepend-icon="mdi-file-tree-outline" to="/browser" variant="tonal">
+          <v-btn color="secondary" prepend-icon="mdi-file-tree-outline" to="/browser" variant="outlined">
             Browse
           </v-btn>
         </div>
@@ -162,33 +153,26 @@
     </v-sheet>
 
     <!-- Empty workspace -->
-    <v-sheet
-      v-if="isEmptyWorkspace"
-      class="pa-10 opacity-80 border-thin rounded-lg elevation-3 text-center"
-      color="background"
-    >
-      <v-icon class="mb-4" color="secondary" icon="mdi-vector-polyline" size="56" />
-      <div class="text-headline-small mb-2">Create your first model</div>
-      <p class="text-medium-emphasis mb-6">
-        Draw your system as a data flow diagram, or import a model you already have.
-      </p>
-      <div class="d-flex justify-center flex-wrap ga-2">
-        <v-btn color="secondary" :loading="isCreating" prepend-icon="mdi-plus" variant="flat" @click="createModel">
-          New model
-        </v-btn>
-        <v-btn color="secondary" prepend-icon="mdi-import" variant="tonal" @click="showImportModelDialog = true">
-          Import
-        </v-btn>
+    <HomeCard v-if="isEmptyWorkspace">
+      <div class="pa-6 text-center">
+        <v-icon class="mb-4" color="secondary" icon="mdi-vector-polyline" size="56" />
+        <div class="text-headline-small mb-2">Create your first model</div>
+        <p class="text-medium-emphasis mb-6">
+          Draw your system as a data flow diagram, or import a model you already have.
+        </p>
+        <div class="d-flex justify-center flex-wrap ga-2">
+          <v-btn color="secondary" :loading="isCreating" prepend-icon="mdi-plus" variant="flat" @click="createModel">
+            New model
+          </v-btn>
+          <v-btn color="secondary" prepend-icon="mdi-import" variant="outlined" @click="showImportModelDialog = true">
+            Import
+          </v-btn>
+        </div>
       </div>
-    </v-sheet>
+    </HomeCard>
 
-    <!-- The workspace: framed like the Issues page's list, with the counts in its header -->
-    <v-sheet
-      v-else
-      border="opacity-50 quinary thin"
-      class="pa-4 pa-md-6 rounded-lg"
-      color="transparent"
-    >
+    <!-- The workspace: its label and counts over the cards, with no frame of its own -->
+    <template v-else>
       <div class="d-flex flex-wrap align-center justify-space-between ga-2 mb-4">
         <h2 class="text-label-medium text-uppercase text-medium-emphasis">Your workspace</h2>
         <WorkspaceCounts
@@ -212,7 +196,7 @@
           <UnfinishedIssuesCard />
         </v-col>
       </v-row>
-    </v-sheet>
+    </template>
   </v-container>
 
   <ContentSelectDialog
@@ -242,7 +226,7 @@
     @update:show="onImportClosed"
   />
 
-  <v-snackbar v-model="snackBar.show" :color="snackBar.color" :timeout="3000">
+  <v-snackbar :key="snackBar.seq" v-model="snackBar.show" :color="snackBar.color" timeout="8000">
     {{ snackBar.message }}
   </v-snackbar>
 </template>
@@ -271,7 +255,8 @@
   color: white;
 }
 
-.wordmark {
-  font-family: 'JetBrains Mono', monospace !important;
+/* The outlined buttons' labels over the photo: the secondary text colour, as on the cards. */
+.header-content .v-btn.text-secondary {
+  color: rgb(var(--dt-secondary-text, var(--v-theme-secondary)));
 }
 </style>

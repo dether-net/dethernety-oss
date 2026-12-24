@@ -1,14 +1,20 @@
 <script setup lang="ts">
+  import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+  import type { Module, TypeCount } from '@dethernety/dt-core'
   import { useModulesStore } from '@/stores/modulesStore'
   import { useClassIdentityStore } from '@/stores/classIdentityStore'
   import { useAuthStore } from '@/stores/authStore'
-  import type { Module, TypeCount } from '@dethernety/dt-core'
-
-  interface SnackBar {
-    show: boolean
-    message: string
-    color: string
-  }
+  import { useSnackbar } from '@/composables/useSnackbar'
+  import { orphanCount } from '@/utils/orphanedClasses'
+  import SegmentedControl from '@/components/DataFlow/SegmentedControl.vue'
+  import PageShell from '@/components/ListPage/PageShell.vue'
+  import StateBlock from '@/components/ListPage/StateBlock.vue'
+  import BlockedInstallsBanner from '@/components/Modules/BlockedInstallsBanner.vue'
+  import IdentityEventTimeline from '@/components/Modules/IdentityEventTimeline.vue'
+  import IdentityMigrationPanel from '@/components/Modules/IdentityMigrationPanel.vue'
+  import ModuleConfigList from '@/components/Modules/ModuleConfigList.vue'
+  import ModuleHealthTable from '@/components/Modules/ModuleHealthTable.vue'
+  import OrphanedClassesPanel from '@/components/Modules/OrphanedClassesPanel.vue'
 
   // Props for CascadeDeleteDialog — emitted from OrphanedClassesPanel.
   interface DeleteTarget {
@@ -23,101 +29,105 @@
   const classIdentityStore = useClassIdentityStore()
   const authStore = useAuthStore()
 
-  const expanded = ref<string[]>([])
-  const snackBar = ref<SnackBar>({ show: false, message: '', color: '' })
+  const { snackBar, say, fail } = useSnackbar()
   const tab = ref<'config' | 'ops'>('config')
-  const opsLoaded = ref(false)
-  const eventsPollingEnabled = ref(false)
-  let eventsPollTimer: ReturnType<typeof setInterval> | null = null
 
   const isAdmin = computed(() => authStore.hasRole('admin'))
 
+  let listRead: Promise<unknown> | undefined
+  const readList = (force = false) => {
+    listRead = modulesStore.fetchModules({ force })
+  }
   onMounted(() => {
-    modulesStore.fetchModules()
+    // What ended after the page was left last time is no news now, and would keep the same message from showing again.
+    modulesStore.clearSuccess()
+    readList()
   })
 
   watch(() => modulesStore.error, (newError) => {
     if (newError) {
-      snackBar.value = { show: true, message: newError, color: 'error' }
+      fail(newError)
       modulesStore.clearError()
     }
   })
 
   watch(() => modulesStore.successMessage, (newSuccess) => {
     if (newSuccess) {
-      snackBar.value = { show: true, message: newSuccess, color: 'success' }
+      say(newSuccess)
       modulesStore.clearSuccess()
     }
   })
 
-  watch(() => classIdentityStore.error, (newError) => {
-    if (newError) {
-      snackBar.value = { show: true, message: newError, color: 'error' }
-      classIdentityStore.clearError()
-    }
-  })
+  // ---- Operations ---------------------------------------------------------
 
-  // First-time Operations tab open: fetch admin-augmented modules + events.
-  watch(tab, async (current) => {
-    if (current === 'ops' && isAdmin.value && !opsLoaded.value) {
-      opsLoaded.value = true
-      await Promise.all([
-        modulesStore.fetchModulesWithIdentity({ force: true }),
-        classIdentityStore.fetchEvents()
-      ])
-    }
-  })
+  type OpsPart = 'health' | 'orphans' | 'events' | 'migration'
+  const part = ref<OpsPart>('health')
+
+  // Whether the modules on show carry their identity data. A save or a reset on the Configuration tab reads the plain
+  // list, without it, so the Operations tab reads again when it is next opened.
+  const identityLoaded = ref(false)
+  /** Not the stores' own flags: the events are read every 10 seconds when asked for, and the button would spin. */
+  const refreshing = ref(false)
 
   const refreshOps = async () => {
+    refreshing.value = true
+    // Not beside a read of the plain list: that one, ending later, would take the identity data away again.
+    await listRead
     await Promise.all([
       modulesStore.fetchModulesWithIdentity({ force: true }),
-      classIdentityStore.fetchEvents()
+      classIdentityStore.fetchEvents(),
     ])
+    refreshing.value = false
+    // A failed refresh leaves the data already on show, with the message.
+    if (!modulesStore.fetchIdentityError) identityLoaded.value = true
+    // The events part says so itself, but it may not be the one on show.
+    if (classIdentityStore.error) fail(classIdentityStore.error)
   }
 
-  // Polling lifecycle for events: 10s when enabled, paused on hidden tab.
-  const startEventsPolling = () => {
+  watch(tab, (current) => {
+    if (current === 'ops' && isAdmin.value && !identityLoaded.value) refreshOps()
+  })
+
+  // A save that ends while the Operations tab is already open reads its data back at once.
+  const onReloaded = () => {
+    identityLoaded.value = false
+    if (tab.value === 'ops' && isAdmin.value) refreshOps()
+  }
+
+  const parts = computed(() => [
+    { value: 'health', title: `Module health ${modulesStore.modules.length}` },
+    { value: 'orphans', title: `Orphaned classes ${orphanCount(modulesStore.modules)}` },
+    // No count after a failed read: it would be an old one, or a zero that is not known.
+    { value: 'events', title: classIdentityStore.error ? 'Identity events' : `Identity events ${classIdentityStore.filteredEvents.length}` },
+    { value: 'migration', title: 'Identity migration' },
+  ])
+
+  // Events are read again every 10s while asked for and on show.
+  const eventsPollingEnabled = ref(false)
+  let eventsPollTimer: ReturnType<typeof setInterval> | null = null
+  const stopEventsPolling = () => {
+    if (eventsPollTimer) clearInterval(eventsPollTimer)
+    eventsPollTimer = null
+  }
+  watch(eventsPollingEnabled, (enabled) => {
     stopEventsPolling()
+    if (!enabled) return
     eventsPollTimer = setInterval(() => {
-      if (document.visibilityState === 'visible' && tab.value === 'ops') {
+      if (document.visibilityState === 'visible' && tab.value === 'ops' && part.value === 'events') {
         classIdentityStore.fetchEvents()
       }
     }, 10000)
-  }
-
-  const stopEventsPolling = () => {
-    if (eventsPollTimer) {
-      clearInterval(eventsPollTimer)
-      eventsPollTimer = null
-    }
-  }
-
-  watch(eventsPollingEnabled, (enabled) => {
-    if (enabled) startEventsPolling()
-    else stopEventsPolling()
   })
-
-  const handleVisibilityChange = () => {
-    // Visibility-change handler is a no-op beyond polling — the interval's
-    // own visibilityState check skips the fetch when hidden.
-  }
-
-  onMounted(() => {
-    document.addEventListener('visibilitychange', handleVisibilityChange)
-  })
-
-  onUnmounted(() => {
-    stopEventsPolling()
-    document.removeEventListener('visibilitychange', handleVisibilityChange)
-  })
+  onUnmounted(stopEventsPolling)
 
   const onModuleFilterSelected = (moduleName: string) => {
     classIdentityStore.setModuleFilter(moduleName)
     classIdentityStore.fetchEvents()
+    part.value = 'events'
   }
 
   // ---- Destructive-action wiring ----------------------------------------
-  // Three dialog hosts; each opened from a child component's emitted event.
+  // Two dialogs, each opened from a child component's emitted event.
   // The child re-fetch happens inside each store action, so on close we
   // just clear the open flag.
 
@@ -143,12 +153,8 @@
   }
 
   const onConflictResolved = () => {
-    if (
-      conflictDialogModule.value &&
-      !recentlyResolvedModules.value.includes(conflictDialogModule.value.name)
-    ) {
-      recentlyResolvedModules.value.push(conflictDialogModule.value.name)
-    }
+    const name = conflictDialogModule.value?.name
+    if (name && !recentlyResolvedModules.value.includes(name)) recentlyResolvedModules.value.push(name)
   }
 
   const openCascadeDelete = (target: DeleteTarget) => {
@@ -168,186 +174,107 @@
       // Snackbar surfaces via the store's error → watcher above.
     }
   }
-
-  const saveModule = async (moduleId: string, attributes: string) => {
-    const module = await modulesStore.saveModule({ moduleId, attributes })
-    if (module) {
-      await modulesStore.resetModule({ moduleId: module.id })
-    }
-  }
-
-  const resetModule = async (moduleId: string) => {
-    await modulesStore.resetModule({ moduleId })
-  }
 </script>
 
 <template>
-  <v-container class="pa-0 ma-0 px-5" fluid>
-    <v-row>
-      <v-col cols="12">
-
-        <!-- Loading State -->
-        <v-card v-if="modulesStore.isLoading.fetchModules" class="mx-5 mb-2 pa-10 text-center">
-          <v-progress-circular indeterminate color="secondary" size="64" />
-          <p class="mt-4">Loading modules...</p>
-        </v-card>
-
-        <!-- Modules Content -->
-        <v-sheet
-          v-else
-          border="opacity-50 secondary thin"
-          class="mx-5 mt-5 mb-2 pa-0 rounded-lg modules-sheet overflow-y-auto"
-          color="transparent"
+  <v-container class="pa-0 ma-0" fluid>
+    <PageShell>
+      <div class="modules-bar">
+        <v-tabs v-model="tab" class="modules-tabs" color="secondary">
+          <v-tab prepend-icon="mdi-tune-vertical" value="config">Configuration</v-tab>
+          <v-tab prepend-icon="mdi-shield-key-outline" value="ops">
+            Operations
+            <v-chip class="ml-2" color="secondary" size="x-small" variant="tonal">Admin</v-chip>
+          </v-tab>
+        </v-tabs>
+        <v-btn
+          v-if="tab === 'ops' && isAdmin"
+          class="modules-refresh"
+          color="secondary"
+          :loading="refreshing"
+          prepend-icon="mdi-refresh"
+          variant="outlined"
+          @click="refreshOps"
         >
-          <v-tabs v-model="tab" color="secondary" align-tabs="start" class="px-5 pt-3">
-            <v-tab value="config" prepend-icon="mdi-tune-vertical">Configuration</v-tab>
-            <v-tab value="ops" prepend-icon="mdi-shield-key-outline">
-              Operations
-              <v-chip size="x-small" color="secondary" variant="tonal" class="ml-2">Admin</v-chip>
-            </v-tab>
-          </v-tabs>
+          Refresh
+        </v-btn>
+      </div>
 
-          <v-tabs-window v-model="tab">
+      <!-- Hidden, not removed: a form being filled in stays as it is while the other tab is on show. -->
+      <div v-show="tab === 'config'" class="modules-box modules-config">
+        <ModuleConfigList v-if="modulesStore.modules.length > 0" :modules="modulesStore.modules" @reloaded="onReloaded" />
+        <div v-else-if="modulesStore.isLoading.fetchModules" class="pa-4">
+          <v-skeleton-loader v-for="n in 5" :key="n" class="mb-1" color="transparent" type="list-item" />
+        </div>
+        <StateBlock v-else-if="modulesStore.fetchModulesError" failed icon="mdi-alert-circle-outline" :title="modulesStore.fetchModulesError">
+          <v-btn class="mt-3" color="secondary" variant="outlined" @click="readList(true)">Try again</v-btn>
+        </StateBlock>
+        <StateBlock v-else icon="mdi-package-variant" title="No modules installed." />
+      </div>
 
-            <!-- Tab 1: Configuration (existing module-attribute editing) -->
-            <v-tabs-window-item value="config" class="pa-10 pt-5">
-              <v-row v-if="modulesStore.modules.length === 0">
-                <v-col cols="12" class="text-center">
-                  <v-icon size="64" color="grey">mdi-package-variant</v-icon>
-                  <p class="mt-4 text-grey">
-                    {{ modulesStore.searchQuery ? 'No modules found matching your search.' : 'No modules available.' }}
-                  </p>
-                </v-col>
-              </v-row>
+      <div v-if="tab === 'ops' && !isAdmin" class="modules-box">
+        <StateBlock
+          hint="It shows how modules installed, classes they no longer declare, and identity events. Ask your administrator for access."
+          icon="mdi-lock-outline"
+          title="Operations needs the admin role."
+        />
+      </div>
 
-              <v-row v-else>
-                <v-col cols="12">
-                  <v-expansion-panels v-model="expanded" class="mx-0 px-10 pt-0 elevation-0">
-                    <v-expansion-panel
-                      v-for="module in modulesStore.modules" :key="module.id"
-                      class="mb-2 elevation-0 opacity-80 modules-panel"
-                      color="background"
-                      static
-                      :value="module.id"
-                    >
-                      <v-expansion-panel-title class="elevation-4 rounded-lg pa-2 ma-0 modules-panel-title">
-                        <div class="d-flex align-center">
-                          {{ module.name }}
-                          <v-chip
-                            v-if="(module as any).pending"
-                            size="small"
-                            color="warning"
-                            class="ml-2"
-                          >
-                            Saving...
-                          </v-chip>
-                        </div>
-                      </v-expansion-panel-title>
-                      <v-expansion-panel-text>
-                        <v-row>
-                          <v-col cols="12">
-                            <ModuleCard
-                              class="elevation-0 mt-5"
-                              :module="module"
-                              @save:module="saveModule"
-                              @reset:module="resetModule"
-                              :is-saving="modulesStore.isLoading.saveModule || modulesStore.isLoading.resetModule"
-                            />
-                          </v-col>
-                        </v-row>
-                      </v-expansion-panel-text>
-                    </v-expansion-panel>
-                  </v-expansion-panels>
-                </v-col>
-              </v-row>
-            </v-tabs-window-item>
+      <div v-if="isAdmin" v-show="tab === 'ops'" class="modules-ops">
+        <div v-if="!identityLoaded" class="modules-box">
+          <StateBlock
+            v-if="modulesStore.fetchIdentityError && !modulesStore.isLoading.fetchModulesWithIdentity"
+            failed
+            icon="mdi-alert-circle-outline"
+            :title="modulesStore.fetchIdentityError"
+          >
+            <v-btn class="mt-3" color="secondary" variant="outlined" @click="refreshOps">Try again</v-btn>
+          </StateBlock>
+          <div v-else class="pa-4">
+            <v-skeleton-loader v-for="n in 5" :key="n" class="mb-1" color="transparent" type="list-item" />
+          </div>
+        </div>
 
-            <!-- Tab 2: Operations (admin diagnostic surface) -->
-            <v-tabs-window-item value="ops" class="pa-10 pt-5">
-              <v-row v-if="!isAdmin">
-                <v-col cols="12">
-                  <v-alert class="surface-alert" type="info" variant="tonal" border="start">
-                    <p class="mb-1 font-weight-medium">Operations requires admin role</p>
-                    <p class="text-body-medium mb-0">
-                      Module install diagnostics, orphaned class cleanup, and identity events.
-                      Ask your administrator for access if you need this surface.
-                    </p>
-                  </v-alert>
-                </v-col>
-              </v-row>
-
-              <template v-else>
-                <v-row class="mb-2">
-                  <v-col cols="12" class="d-flex align-center">
-                    <v-btn
-                      size="small"
-                      color="secondary"
-                      variant="tonal"
-                      prepend-icon="mdi-refresh"
-                      :loading="modulesStore.isLoading.fetchModulesWithIdentity || classIdentityStore.isLoading"
-                      @click="refreshOps"
-                    >
-                      Refresh
-                    </v-btn>
-                    <v-spacer />
-                  </v-col>
-                </v-row>
-
-                <BlockedInstallsBanner
-                  :modules="modulesStore.modules"
-                  class="mb-4"
-                  @review-conflicts="openConflictDialog"
-                />
-
-                <v-row>
-                  <v-col cols="12">
-                    <h3 class="text-title-medium font-weight-medium mb-2">Module health</h3>
-                    <ModuleHealthTable
-                      :modules="modulesStore.modules"
-                      :recently-resolved-modules="recentlyResolvedModules"
-                      @module-filter-selected="onModuleFilterSelected"
-                    />
-                  </v-col>
-                </v-row>
-
-                <v-row>
-                  <v-col cols="12">
-                    <OrphanedClassesPanel
-                      :modules="modulesStore.modules"
-                      @revive-orphan="onReviveOrphan"
-                      @delete-orphan="openCascadeDelete"
-                    />
-                  </v-col>
-                </v-row>
-
-                <v-row>
-                  <v-col cols="12">
-                    <IdentityEventTimeline
-                      v-model:polling-enabled="eventsPollingEnabled"
-                      @request-refresh="classIdentityStore.fetchEvents()"
-                    />
-                  </v-col>
-                </v-row>
-
-                <v-row>
-                  <v-col cols="12">
-                    <v-expansion-panels variant="accordion">
-                      <IdentityMigrationPanel />
-                    </v-expansion-panels>
-                  </v-col>
-                </v-row>
-              </template>
-            </v-tabs-window-item>
-          </v-tabs-window>
-        </v-sheet>
-      </v-col>
-    </v-row>
+        <!-- Hidden, not removed, like the parts below: a migration may be running in one of them. -->
+        <div v-show="identityLoaded" class="modules-ops">
+          <BlockedInstallsBanner
+            class="modules-blocked"
+            :modules="modulesStore.modules"
+            @review-conflicts="openConflictDialog"
+          />
+          <div class="modules-parts">
+            <SegmentedControl
+              label="Part of Operations"
+              :model-value="part"
+              :options="parts"
+              @update:model-value="value => (part = value as OpsPart)"
+            />
+          </div>
+          <div class="modules-box">
+            <ModuleHealthTable
+              v-show="part === 'health'"
+              :modules="modulesStore.modules"
+              :recently-resolved-modules="recentlyResolvedModules"
+              @module-filter-selected="onModuleFilterSelected"
+            />
+            <OrphanedClassesPanel
+              v-show="part === 'orphans'"
+              :modules="modulesStore.modules"
+              @delete-orphan="openCascadeDelete"
+              @revive-orphan="onReviveOrphan"
+            />
+            <IdentityEventTimeline v-show="part === 'events'" v-model:polling-enabled="eventsPollingEnabled" />
+            <IdentityMigrationPanel v-show="part === 'migration'" />
+          </div>
+        </div>
+      </div>
+    </PageShell>
   </v-container>
 
   <!-- Admin destructive-action dialogs -->
   <ConflictResolutionDialog
-    :show="conflictDialogOpen"
     :module="conflictDialogModule"
+    :show="conflictDialogOpen"
     @close="closeConflictDialog"
     @resolved="onConflictResolved"
   />
@@ -358,30 +285,50 @@
     @deleted="closeCascadeDelete"
   />
 
-  <!-- Status Snackbar -->
-  <v-snackbar v-model="snackBar.show" :color="snackBar.color" timeout="5000" top>
+  <v-snackbar :key="snackBar.seq" v-model="snackBar.show" :color="snackBar.color" timeout="8000">
     {{ snackBar.message }}
   </v-snackbar>
 </template>
 
 <style scoped>
-.modules-panel {
-  background-color: rgba(var(--v-theme-background), 0);
-  border-width: 0;
-}
-
-/* Flattens the panel's buttons and other parts; an element with an elevation (prop or class) keeps its shadow. */
-.modules-panel *:not([class*='elevation-']) {
-  box-shadow: none;
-}
-
-.modules-panel-title {
-  border-width: 1px;
-  border-style: solid;
-  border-color: rgba(var(--v-theme-quinary), 1);
-}
-
-.modules-sheet {
-  height: calc(100vh - 100px);
-}
+  .modules-bar {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 16px;
+  }
+  .modules-tabs {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .modules-refresh {
+    flex: none;
+  }
+  /* The one part that scrolls. Positioned, so that hidden texts in it overflow it and not the shell. */
+  .modules-box {
+    position: relative;
+    flex: 1 1 0;
+    min-height: 0;
+    margin: 0 16px 12px;
+    border: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
+    border-radius: 8px;
+    overflow-y: auto;
+  }
+  .modules-ops {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .modules-blocked {
+    flex: none;
+    margin: 0 16px 8px;
+  }
+  /* In a narrow window the control scrolls sideways in its row. */
+  .modules-parts {
+    flex: none;
+    margin: 0 16px 8px;
+    overflow-x: auto;
+  }
 </style>

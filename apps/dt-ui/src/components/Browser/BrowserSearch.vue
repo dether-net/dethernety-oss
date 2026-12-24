@@ -5,7 +5,7 @@
   import { pathText, searchContent, type BrowserSearchResult } from '@/utils/browserSearch'
 
   // The Browser's search: models and controls by name, across every folder, in the Browser's header between the
-  // breadcrumbs and the folder buttons. The page opens what is picked (`open`: a model in the editor, a control in its
+  // folder path and the New menu. The page opens what is picked (`open`: a model in the editor, a control in its
   // dialog) or goes to its folder (`show`, Alt+Enter or the row's folder icon).
   //
   // The index (id, name and folder of every model and control) is fetched each time the field gains the focus, and the
@@ -68,7 +68,7 @@
   const showField = computed(() => !props.compact || expanded.value)
 
   // The list is drawn in the app's root, under the field (fixed, placed from the field's box), not inside the header:
-  // the folders card clips what overflows it and is translucent, and the content below it paints over it. It stays
+  // the page's shell clips what overflows it. It stays
   // inside the app element for the theme. Where there is no app element (a unit test), it renders in place. It is placed
   // again on resize and on any scroll while it shows, so that it stays under the field.
   const anchor = ref<HTMLElement | null>(null)
@@ -158,12 +158,9 @@
       v-if="!showField"
       v-tooltip:bottom="'Search models and controls'"
       aria-label="Search models and controls"
-      class="mx-1"
-      color="secondary"
-      elevation="4"
       icon="mdi-magnify"
-      size="x-large"
-      variant="outlined"
+      size="small"
+      variant="text"
       @click="expand"
     />
     <v-text-field
@@ -247,8 +244,18 @@
   flex: 0 0 auto;
 }
 
+/* A filter bar's search box: 30px high, at its text size. */
 .browser-search-field {
   width: 320px;
+}
+.browser-search-field :deep(.v-field) {
+  --v-input-control-height: 30px;
+  font-size: 0.8125rem;
+}
+.browser-search-field :deep(.v-field__input) {
+  min-height: 30px;
+  padding-top: 0;
+  padding-bottom: 0;
 }
 
 /* Under the field and right-aligned with it (top and right come from the field's box), over the page; below

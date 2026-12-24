@@ -78,17 +78,15 @@ export const useModelsStore = defineStore('models', () => {
     }
   }
 
+  // Leaves isLoading alone: that is the model list's, and the two reads run side by side when the Browser opens.
   const fetchModules = async (): Promise<void> => {
     try {
-      isLoading.value = true
       error.value = ''
       const results = await dtModule.getModules()
       modules.value = results as Module[]
     } catch (err) {
       // Set error state and resolve (no re-throw): the sole caller is fire-and-forget.
       error.value = handleApiError(err as Error, 'load modules')
-    } finally {
-      isLoading.value = false
     }
   }
 

@@ -293,6 +293,38 @@ describe('the form moves with the seed', () => {
   })
 })
 
+// The store throws when the server refuses. A dialog that lets that through tells the page nothing.
+describe('a refused write is reported', () => {
+  beforeEach(() => {
+    mockModelsStore.error = 'Connection failed'
+  })
+
+  it.each([
+    ['Save', (vm: any) => vm.onSubmit()],
+    ['Export', (vm: any) => vm.exportModel()],
+    ['Open in the editor', (vm: any) => vm.openModel('m1')],
+  ])('%s reports the reason', async (_label, act) => {
+    const w = await mountDialog()
+    mockModelsStore.updateModel.mockRejectedValue(new Error('refused'))
+    ;(w.vm as any).newName = 'renamed'
+
+    await act(w.vm as any)
+
+    expect(w.emitted('model:saved')).toEqual([[false, 'Connection failed']])
+    expect((w.vm as any).exportModelDialog).toBe(false)
+  })
+
+  it('a refused delete reports that nothing was deleted', async () => {
+    const w = await mountDialog()
+    mockModelsStore.deleteModel.mockRejectedValueOnce(new Error('refused'))
+
+    ;(w.vm as any).onDeleteModel()
+    await flushPromises()
+
+    expect(w.emitted('model:deleted')).toEqual([[false]])
+  })
+})
+
 // A move and a Save overlap by construction: the move is driven by another dialog's event and used
 // not to be awaited, and nothing disabled the button underneath it. The two writes carry different
 // variables, so the mutex does not serialise them and deduplication does not join them — and each
