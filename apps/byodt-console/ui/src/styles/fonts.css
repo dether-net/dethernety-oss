@@ -1,5 +1,6 @@
 /* Self-hosted brand fonts, bundled into the console binary — no CDN, no network at runtime.
-   JetBrains Mono (SIL OFL 1.1) for headings, Roboto (Apache-2.0) for body; both ship freely.
+   JetBrains Mono for headings, Roboto for body, both under the SIL OFL 1.1, whose text must ship
+   with them: build-assets.sh collects it from the packages, and the image has it in /licenses/fonts.
    Latin subset only: the operator UI is English, so this keeps the embedded payload small. */
 @import '@fontsource/jetbrains-mono/latin-400.css';
 @import '@fontsource/jetbrains-mono/latin-700.css';

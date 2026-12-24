@@ -73,4 +73,12 @@ fi
 mkdir -p "$EMBED/console-ui"
 cp -R "$UI_DIR/dist/." "$EMBED/console-ui/"
 
+# 4. The licence text of each font package the SPA depends on, which must ship with the font. It is
+#    taken from the installed package, so it matches the shipped version; a font without one stops
+#    the build. The Dockerfile places them in the image.
+mkdir -p "$EMBED/licenses/fonts"
+for font in "$UI_DIR"/node_modules/@fontsource/*; do
+  cp "$font/LICENSE" "$EMBED/licenses/fonts/$(basename "$font")-LICENSE.txt"
+done
+
 echo "Populated $EMBED"

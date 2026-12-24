@@ -4,11 +4,10 @@
  * Framework documentation: https://vuetifyjs.com`
  */
 
-// Styles
+// Styles. The licences of the icon font and the text font ship in public/licenses.
 import '@mdi/font/css/materialdesignicons.css'
-// The app's one font, served from the bundle: no font CDN at runtime, and nothing for the user to install. A 600 renders
-// as 700, and the browser slants the regular face for italics. Vuetify is set to it in styles/settings.scss; its licence
-// ships in public/licenses.
+// The app's one text font, served from the bundle: no font CDN at runtime, and nothing for the user to install. A 600
+// renders as 700, and the browser slants the regular face for italics. Vuetify is set to it in styles/settings.scss.
 import '@fontsource/jetbrains-mono/400.css'
 import '@fontsource/jetbrains-mono/500.css'
 import '@fontsource/jetbrains-mono/700.css'

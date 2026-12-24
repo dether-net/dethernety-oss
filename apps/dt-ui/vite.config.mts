@@ -1,7 +1,6 @@
 // Plugins
 import AutoImport from 'unplugin-auto-import/vite'
 import Components from 'unplugin-vue-components/vite'
-import Fonts from 'unplugin-fonts/vite'
 import Vue from '@vitejs/plugin-vue'
 import Vuetify, { transformAssetUrls } from 'vite-plugin-vuetify'
 
@@ -84,12 +83,8 @@ export default defineConfig(({ mode }) => {
           configFile: 'src/styles/settings.scss',
         },
       }) as any,
-      // No `google:` block. It injected a stylesheet link to fonts.googleapis
-      // plus an inline onload handler — three CSP violations on every page
-      // load, and a third-party request from a deployment that may be
-      // air-gapped. The font is imported from a bundled package in
-      // plugins/vuetify.ts instead.
-      Fonts() as any,
+      // No font plugin: the fonts are imported from bundled packages in plugins/vuetify.ts.
+      // A link to a font CDN breaks the CSP, and fails in an air-gapped deployment.
       preloadIconFont(process.env.VITE_BASE_PATH || '/') as any,
     ],
     define: { 'process.env': {} },

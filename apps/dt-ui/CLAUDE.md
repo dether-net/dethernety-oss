@@ -31,6 +31,6 @@ The Vite dev server proxies `/graphql`, `/module-bundles`, `/config` and `/brand
 
 ## Configuration
 
-- `vite.config.mts` — Plugins: AutoImport, Components, Fonts, Vuetify. Manual chunk splitting for vendor libs (Vue, Apollo, Vuetify, Vue Flow, JSONForms).
+- `vite.config.mts` — Plugins: AutoImport, Components, Vuetify, and a preload of the icon font. Manual chunk splitting for vendor libs (Vue, Apollo, Vuetify, Vue Flow, JSONForms).
 - `vitest.config.mts` — Node environment, src root
 - Path alias: `@/` maps to `src/`

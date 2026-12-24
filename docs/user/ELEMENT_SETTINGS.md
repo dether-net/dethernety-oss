@@ -77,7 +77,7 @@ See [Working with Security Controls](WORKING_WITH_SECURITY_CONTROLS.md).
 
 - **Open an exposure** by clicking its name. The expanded view, titled **Exposures of** and the element's name, opens on that exposure, with its actions: affirm, dispose, customize, edit, delete, **Add issue** and **Add risk**, depending on the exposure. When you close it, you are back on the name you clicked.
 
-  ![The Exposures of Order service dialog, opened on Server-Side Request Forgery (SSRF), which is pending. On the left is the list of the element's exposures, each pending. On the right are the selected exposure's Affirm, Dispose and Customize buttons and the alert-plus button for raising an issue, its description, Score 8.6, Vector NETWORK and a misconfiguration tag, and under Exploited by its two techniques with their descriptions.](images/element-settings/exposures-expanded.webp)
+  ![The Exposures of Order service dialog, opened on Server-Side Request Forgery (SSRF), which is pending. On the left is the list of the element's exposures, each pending. On the right are the selected exposure's Affirm, Dispose, Customize, Add issue and Add risk buttons, its description, Score 8.6, Vector NETWORK and a misconfiguration tag, and under Exploited by its two techniques with their descriptions.](images/element-settings/exposures-expanded.webp)
 
 - **Add an exposure** of your own with **+**. **Open expanded view**, beside it, opens the same view on the first exposure.
 

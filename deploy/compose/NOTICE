@@ -5,8 +5,9 @@ Third-Party Notices
 The Dethernety platform and operator console — the images published under
 ghcr.io/dether-net/ (dethernety, byodt-console) — are Dethernety's own work
 and are governed by the terms in LICENSE (GNU Affero General Public License v3.0),
-except for the MITRE reference data the byodt-console image embeds, which keeps
-its own licenses (see the last entry below).
+except for the third-party material inside them, which keeps its own licenses:
+the open-source packages they are built from and run on, and the fonts and the
+MITRE reference data in the last two entries below.
 
 This deployment additionally *references* the third-party container images listed
 below. It does NOT redistribute them. Dethernety does not host, mirror, or embed
@@ -66,6 +67,16 @@ nginx — reverse proxy / TLS terminator (compose service: proxy)
   Image:     docker.io/nginx:1.30.8-alpine  (Docker Hub Official Image)
   License:   BSD 2-Clause
   Homepage:  https://nginx.org
+
+------------------------------------------------------------------------------
+JetBrains Mono, Roboto, Material Design Icons — fonts (inside both images)
+  Distributed: yes. The platform's UI ships JetBrains Mono and Material Design
+             Icons; the console's UI ships JetBrains Mono and Roboto.
+  Licenses:  JetBrains Mono, Roboto: SIL Open Font License 1.1;
+             Material Design Icons: Apache License 2.0
+  Notice:    the license texts ship in the platform image in
+             /app/apps/dt-ws/public/licenses and in the byodt-console image in
+             /licenses/fonts
 
 ------------------------------------------------------------------------------
 MITRE ATT&CK, MITRE ATLAS, MITRE D3FEND — reference data (inside the byodt-console image)

@@ -30,7 +30,7 @@ Open the element's settings: double-click a component, a boundary or a data flow
 1. On the **Data** tab, click the round **+** button (**New data item**) at the right of the toolbar.
 2. The **Create New Data Entity** dialog opens on its **General** tab. Enter a **Name** (required) and, optionally, a **Description**.
 
-   ![The Create New Data Entity dialog on its General tab. Name reads Shipping addresses and Description reads "Delivery addresses entered at checkout." Below them, Sensitivity and Origin read Unclassified, Credential reads Unknown, and Regulatory flags is empty. A Class search field is on the right, with no class picked. At the bottom right are the alert-plus button for raising an issue, Revert and Save.](../images/data-items/new-data-item.webp)
+   ![The Create New Data Entity dialog on its General tab. Name reads Shipping addresses and Description reads "Delivery addresses entered at checkout." Below them, Sensitivity and Origin read Unclassified, Credential reads Unknown, Regulatory flags is empty, and Must stay secret for and Secret until read Not recorded. A Class search field is on the right, with no class picked. At the bottom right are Revert and Save.](../images/data-items/new-data-item.webp)
 
 3. Optionally, classify it now: **Sensitivity**, **Regulatory flags**, **Origin** and **Credential** (see [Classifying Data Items](../COMPONENT_CONFIGURATION_GUIDE.md#classifying-data-items)). Then pick its class in the **Class** field on the right (see [Edit, classify and delete a data item](./EDITING_DATA_ITEMS.md#pick-or-change-the-class)).
 4. Click **Save**, the disk button at the bottom right.
