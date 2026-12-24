@@ -112,20 +112,21 @@ Select a component and the canvas brings its neighbourhood forward: the flows in
 
    In **Compliance drivers** you can pick a recommended framework or type your own and press Enter. Each recommendation carries a label for how much the platform does with that driver, such as *Full enrichment*, *Data classification*, or *Declared only*.
 
-5. Click the **Open data flow editor** button (6 in the figure below). It saves your changes and opens the empty model in the editor.
+5. Click the **Open data flow editor** button (7 in the figure below). It saves your changes and opens the empty model in the editor.
 
-![The model dialog, here reopened after saving and titled "Model: E-commerce Platform", with Name, Description, and Compliance drivers filled in for E-commerce Platform and a PCI-DSS chip. Six numbered callouts mark the buttons along the bottom.](images/first-model/model-dialog.webp)
+![The model dialog, here reopened after saving and titled "Model: E-commerce Platform", with Name, Description, and Compliance drivers filled in for E-commerce Platform and a PCI-DSS chip. Seven numbered callouts mark the buttons along the bottom.](images/first-model/model-dialog.webp)
 
 The buttons along the bottom of the dialog have icons but no tooltips:
 
 | # | Button | What it does |
 |---|---|---|
 | 1 | **Add Issue** | Raises an issue on the whole model. |
-| 2 | **Save** (green) | Saves the dialog and keeps it open. |
-| 3 | **Export** (download icon) | Saves, then exports the model as a ZIP archive. See [Export and import your model](#export-and-import-your-model). |
-| 4 | **Move to folder** | Moves the model to another folder. |
-| 5 | **Delete** | Deletes the model, after you confirm by typing its name. |
-| 6 | **Open data flow editor** | Saves, then opens the model on the canvas. |
+| 2 | **Add Risk** | Adds a risk on the whole model to the risk register. |
+| 3 | **Save** (disk icon) | Saves the dialog and keeps it open. |
+| 4 | **Export** (download icon) | Saves, then exports the model as a ZIP archive. See [Export and import your model](#export-and-import-your-model). |
+| 5 | **Move to folder** | Moves the model to another folder. |
+| 6 | **Delete** | Deletes the model, after you confirm by typing its name. |
+| 7 | **Open data flow editor** | Saves, then opens the model on the canvas. |
 
 To come back to this dialog later, click **Model settings** (4) in the editor, or click the settings icon on the model's tile in the Browser. Right-clicking the tile also works.
 
@@ -272,7 +273,7 @@ Each class you picked comes with policies that derive **exposures**: weaknesses 
 2. Click the tab's expand button. The **Exposures of Customer Database** dialog opens.
 3. Click an exposure to see its score, attack vector, and the techniques that exploit it, such as *Exploit Public-Facing Application (T1190)* or *Valid Accounts (T1078)*.
 
-![The "Exposures of Customer Database" dialog. A list of exposures, each marked pending, is on the left. On the right, under the selected exposure's name, are the Affirm, Dispose, and Customize buttons, with an issue button at the far right. Below them are the exposure's description, a score, the ADJACENT attack vector, a tag, and the techniques that exploit it.](images/first-model/exposures-dialog.webp)
+![The "Exposures of Customer Database" dialog. A list of exposures, each marked pending, is on the left. On the right, under the selected exposure's name, are the Affirm, Dispose, and Customize buttons, with Add issue and Add risk at the far right. Below them are the exposure's description, a score, the NETWORK attack vector, a tag, and the technique that exploits it.](images/first-model/exposures-dialog.webp)
 
 New exposures are **pending**: nobody has reviewed them yet. **Affirm** confirms one as a real risk, **Dispose** mutes one that doesn't apply (with a reason), and **Customize** makes an editable copy. You can leave them all pending for now. You review them in bulk in the Threat Report. [Managing Findings](MANAGING_FINDINGS.md) explains each decision.
 
@@ -285,7 +286,7 @@ Before you run the report, make sure the model is complete.
 1. **Every element has a class.** No orange **?** badges are left on the canvas.
 2. **Every boundary has a trust zone.** Click **Zoning overview** (5). The dialog lists each boundary with its trust zone, role, and channels. The chip at the top reads **0 unclassified**. If it doesn't, turn on **Show only unclassified** to find the boundary you missed.
 
-   ![The Zoning overview dialog. A "0 unclassified" chip and a "Show only unclassified" switch are at the top. The table lists DMZ, Internal Network, and Database Zone with their declared trust zones, the role Undecided, and their channels.](images/first-model/zoning-overview.webp)
+   ![The Zoning overview dialog. A "0 unclassified" chip and a "Show only unclassified" switch are at the top. The table lists Internal Network, Database Zone under it, and DMZ, with their declared trust zones, the role Undecided, and their channels.](images/first-model/zoning-overview.webp)
 
 3. **The diagram matches the plan.** Compare your canvas with the figure in [What you will build](#what-you-will-build): seven components, three boundaries with their zone chips, six flows, and a gold outline on Customer Database.
 
