@@ -26,6 +26,9 @@ const entry = (i: number, outcome: LoggedRiskEdit['outcome']): LoggedRiskEdit =>
   at: `2026-12-21T10:00:00.${String(i).padStart(3, '0')}Z`, plan_id: `p${i}`, model_id: 'model-1', op: 'close',
   risk_id: 'r-1', ref_id: 'DT-S-1', rev_before: 1, reply: 'yes', outcome,
 })
+/** Put a record of these entries in place, in the shape recordRiskEdit writes: each call to it is a locked rewrite of the file. */
+const seed = (entries: LoggedRiskEdit[]) =>
+  fs.writeFileSync(path.join(dir, '.dethereal', RISK_LOG_FILE), JSON.stringify({ entries }, null, 2))
 const kept = () => (JSON.parse(fs.readFileSync(path.join(dir, '.dethereal', RISK_LOG_FILE), 'utf8')) as { entries: LoggedRiskEdit[] }).entries
 
 describe('the record of risk edits', () => {
@@ -36,19 +39,26 @@ describe('the record of risk edits', () => {
   })
 
   it(`keeps the latest ${RISK_LOG_LIMITS.entries} entries`, async () => {
-    for (let i = 0; i < RISK_LOG_LIMITS.entries + 5; i++) await recordRiskEdit(dir, (entries) => entries.push(entry(i, { cancelled: true })))
+    const full = RISK_LOG_LIMITS.entries
+    seed(Array.from({ length: full }, (_, i) => entry(i, { cancelled: true })))
+    for (const i of [full, full + 1]) await recordRiskEdit(dir, (entries) => entries.push(entry(i, { cancelled: true })))
     const all = kept()
-    expect(all).toHaveLength(RISK_LOG_LIMITS.entries)
-    expect(all[0]!.plan_id).toBe('p5')
+    expect(all).toHaveLength(full)
+    expect(all[0]!.plan_id).toBe('p2')
+    expect(all.at(-1)!.plan_id).toBe(`p${full + 1}`)
   })
 
   it('drops refused and cancelled answers before any answer that let a write through', async () => {
-    await recordRiskEdit(dir, (entries) => entries.push(entry(0, { applied: true, rev_after: 2 })))
-    for (let i = 1; i <= RISK_LOG_LIMITS.entries; i++) await recordRiskEdit(dir, (entries) => entries.push(entry(i, { refused: 'reply_not_answer' })))
+    const full = RISK_LOG_LIMITS.entries
+    // The oldest entry let a write through; the two after it are one of each kind that did not.
+    seed(Array.from({ length: full }, (_, i) =>
+      entry(i, i === 0 ? { applied: true, rev_after: 2 } : i === 1 ? { cancelled: true } : { refused: 'reply_not_answer' })))
+    for (const i of [full, full + 1]) await recordRiskEdit(dir, (entries) => entries.push(entry(i, { refused: 'reply_not_answer' })))
     const all = kept()
-    expect(all).toHaveLength(RISK_LOG_LIMITS.entries)
+    expect(all).toHaveLength(full)
     expect(all[0]).toEqual(entry(0, { applied: true, rev_after: 2 }))
-    expect(all[1]!.plan_id).toBe('p2')
+    expect(all[1]!.plan_id).toBe('p3')
+    expect(all.at(-1)!.plan_id).toBe(`p${full + 1}`)
   })
 
   it('refuses when it cannot be written, and names what to do', async () => {
