@@ -938,6 +938,18 @@ describe('DataFlow — Data holdings, from a link, from the rail and back', () =
     expect(backBar(w).find('.dt-back-links').exists()).toBe(true)
   })
 
+  it('keeps the model settings open when their save is refused, and closes them when it works', async () => {
+    const w = await open({})
+    await background(w).vm.$emit('edit-model')
+    await flushPromises()
+    await modelDialog(w).vm.$emit('model:saved', false, 'Connection failed')
+    await flushPromises()
+    expect(modelDialog(w).exists()).toBe(true)
+    await modelDialog(w).vm.$emit('model:saved', true)
+    await flushPromises()
+    expect(modelDialog(w).exists()).toBe(false)
+  })
+
   it('gives a dialog reopened after Back was dismissed no Back', async () => {
     const w = await open({ view: 'links', back: BACK })
     await holdings(w).vm.$emit('open-holder', { holderId: 'db', view: VIEW })

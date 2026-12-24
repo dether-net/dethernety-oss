@@ -9,7 +9,6 @@
 .vue-flow {
   width: 100%;
   height: 100%;
-  font-family: 'JetBrains Mono', monospace;
   background-color: rgb(var(--v-theme-background));
 
   /* The library's theme picks these by colour mode; the editor keeps the colours it has always drawn with, in either

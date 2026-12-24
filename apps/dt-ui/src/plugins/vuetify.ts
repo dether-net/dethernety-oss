@@ -6,10 +6,12 @@
 
 // Styles
 import '@mdi/font/css/materialdesignicons.css'
-// Roboto served from the bundle rather than fetched from a font CDN at runtime:
-// the dependency was already declared but never imported, so the typeface came
-// solely from a third-party <link> in index.html.
-import 'roboto-fontface/css/roboto/roboto-fontface.css'
+// The app's one font, served from the bundle: no font CDN at runtime, and nothing for the user to install. A 600 renders
+// as 700, and the browser slants the regular face for italics. Vuetify is set to it in styles/settings.scss; its licence
+// ships in public/licenses.
+import '@fontsource/jetbrains-mono/400.css'
+import '@fontsource/jetbrains-mono/500.css'
+import '@fontsource/jetbrains-mono/700.css'
 import 'vuetify/styles'
 import '@/styles/vuetify3-reset.css'
 import '@/styles/vuetify3-grid.css'

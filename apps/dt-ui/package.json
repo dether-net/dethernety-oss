@@ -13,6 +13,7 @@
   "dependencies": {
     "@apollo/client": "^4.3.12",
     "@dethernety/dt-core": "workspace:*",
+    "@fontsource/jetbrains-mono": "^5.3.1",
     "@jsonforms/core": "3.9.0",
     "@jsonforms/vue": "3.9.0",
     "@jsonforms/vue-vuetify": "3.9.0",
@@ -27,7 +28,6 @@
     "graphql-ws": "^6.5.0",
     "jwt-decode": "^4.0.0",
     "pinia-plugin-persistedstate": "^4.7.1",
-    "roboto-fontface": "^0.10.0",
     "rollup-plugin-visualizer": "^7.3.0",
     "vee-validate": "^4.15.1",
     "vue": "^3.5.48",

@@ -12,7 +12,6 @@
   import { RISK_COPY } from '@/utils/riskRegister/riskCopy'
   import { getConfig, getConfigSync, FrontendConfig } from '@/config/environment'
 
-  const drawer = ref(true)
   const rail = ref(true)
   const theme = ref('dark')
   const route = useRoute()
@@ -60,12 +59,14 @@
 
 <template>
   <v-app :theme="theme">
-    <!-- Navigation Drawer -->
+    <!-- Navigation Drawer. Permanent and touchless: in a narrow window Vuetify would lay it over the page, and a swipe
+         would close it, with nothing here to open it again. -->
     <v-navigation-drawer
-      v-model="drawer"
       app
       expand-on-hover
+      permanent
       :rail="rail"
+      touchless
     >
       <!-- Drawer Content -->
       <v-list-item
@@ -100,7 +101,8 @@
       <v-divider />
 
       <v-list density="compact" nav>
-        <v-list-item prepend-icon="mdi-home-outline" title="Home" :to="{ name: 'home' }" value="home" />
+        <!-- `exact`: every page is under Home's path, so without it Home is lit on all of them. -->
+        <v-list-item exact prepend-icon="mdi-home-outline" title="Home" :to="{ name: 'home' }" value="home" />
         <v-list-item prepend-icon="mdi-file-tree-outline" title="Browser" :to="{ name: 'browser' }" value="browser" />
         <v-list-item prepend-icon="mdi-scale-balance" :title="RISK_COPY.nav" :to="{ name: 'risks' }" value="risks" />
         <v-list-item prepend-icon="mdi-alert-outline" title="Issues" :to="{ name: 'issues' }" value="issues" />
@@ -140,7 +142,7 @@
             src="/img/DT.png"
             style="width: 35px; height: 35px;"
           />
-          <span class="title-text text-headline-small">dethernety</span>
+          <span class="text-headline-small">dethernety</span>
         </v-sheet>
       </div>
     </v-app-bar>
@@ -219,14 +221,9 @@ body,
 
 .page-title {
   background: linear-gradient(to right, rgb(var(--v-theme-surface)) 60%, transparent 100%);
-  font-family: 'JetBrains Mono', monospace !important;
   width: 30%;
   text-align: left;
   cursor: pointer;
-}
-
-.title-text {
-  font-family: 'JetBrains Mono', monospace !important;
 }
 
 .logo {

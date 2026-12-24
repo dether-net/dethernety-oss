@@ -178,8 +178,4 @@
   height: 300px;
   overflow-y: auto;
 }
-
-.headline {
-  font-family: 'JetBrains Mono', monospace !important;
-}
 </style>

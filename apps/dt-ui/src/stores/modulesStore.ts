@@ -30,6 +30,10 @@ export const useModulesStore = defineStore('modules', () => {
   })
   const error = ref<string>('')
   const successMessage = ref<string>('')
+  // Why the last read of the module list, plain or with its identity data, failed. Unlike `error` it stays until a read
+  // works, so a page can say so in place of the list.
+  const fetchModulesError = ref<string>('')
+  const fetchIdentityError = ref<string>('')
   const searchQuery = ref('')
   const lastFetch = ref<number>(0)
   
@@ -85,9 +89,9 @@ export const useModulesStore = defineStore('modules', () => {
     return modules.value.some(module => module.id === moduleId)
   }
   
+  // The page shows it and clears it.
   const showSuccess = (message: string) => {
     successMessage.value = message
-    setTimeout(() => successMessage.value = '', 3000)
   }
   
   const shouldRefresh = (): boolean => {
@@ -96,14 +100,10 @@ export const useModulesStore = defineStore('modules', () => {
 
   const resetStore = () => {
     modules.value = []
-    isLoading.value = {
-      fetchModules: false,
-      saveModule: false,
-      resetModule: false,
-      getModuleById: false,
-      getModuleByName: false
-    }
+    for (const key of Object.keys(isLoading.value)) isLoading.value[key] = false
     error.value = ''
+    fetchModulesError.value = ''
+    fetchIdentityError.value = ''
     successMessage.value = ''
     searchQuery.value = ''
     lastFetch.value = 0
@@ -166,11 +166,13 @@ export const useModulesStore = defineStore('modules', () => {
       if (!ephemeral) {
         modules.value = results
         lastFetch.value = Date.now()
+        fetchModulesError.value = ''
       }
-      
+
       return results
     } catch (err) {
       error.value = handleApiError(err as Error, 'fetch modules')
+      if (!ephemeral) fetchModulesError.value = error.value
       return ephemeral ? [] : modules.value
     } finally {
       isLoading.value.fetchModules = false
@@ -193,9 +195,12 @@ export const useModulesStore = defineStore('modules', () => {
       const results = await dtClassIdentity.getModulesWithIdentity()
       modules.value = results
       lastFetch.value = Date.now()
+      fetchModulesError.value = ''
+      fetchIdentityError.value = ''
       return results
     } catch (err) {
       error.value = handleApiError(err as Error, 'fetch module identity')
+      fetchIdentityError.value = error.value
       return modules.value
     } finally {
       isLoading.value.fetchModulesWithIdentity = false
@@ -221,9 +226,12 @@ export const useModulesStore = defineStore('modules', () => {
       const result = await dtModule.resetModule(moduleId)
       
       if (result) {
-        showSuccess('Module reset successfully')
+        showSuccess('Module reset')
         // Refresh the module data after reset
         await fetchModules({ force: true })
+      } else {
+        // The server answers false when the module does not load; the reason is in its log.
+        error.value = 'Failed to reset module. Please try again.'
       }
       
       return result
@@ -252,31 +260,22 @@ export const useModulesStore = defineStore('modules', () => {
       isLoading.value.saveModule = true
       error.value = ''
       
-      // Optimistic update
-      const originalModule = modules.value.find(m => m.id === moduleId)
-      if (originalModule) {
-        const optimisticModule = { ...originalModule, attributes, pending: true }
-        modules.value = modules.value.map(module => 
-          module.id === moduleId ? optimisticModule : module
-        )
-      }
-      
       const savedModule = await dtModule.saveModule({ moduleId, attributes })
-      
-      // Replace with real data
-      modules.value = modules.value.map(module => 
-        module.id === moduleId ? { ...savedModule, pending: false } : module
+      // Over the module on show, so that what the save does not answer (the identity data) is kept.
+      modules.value = modules.value.map(module =>
+        module.id === moduleId ? { ...module, ...savedModule } : module
       )
-      showSuccess('Module saved successfully')
+
+      // The module may read its settings when it loads, so it is loaded again. The save stands if that fails.
+      const reloaded = await dtModule.resetModule(moduleId).catch(() => false)
+      if (reloaded) {
+        showSuccess('Settings saved')
+        await fetchModules({ force: true })
+      } else {
+        error.value = 'Settings saved, but the module did not reload. Use Reset to try again.'
+      }
       return savedModule
     } catch (err) {
-      // Rollback optimistic update
-      const originalModule = modules.value.find(m => m.id === moduleId && !(m as any).pending)
-      if (originalModule) {
-        modules.value = modules.value.map(module => 
-          module.id === moduleId ? originalModule : module
-        )
-      }
       error.value = handleApiError(err as Error, 'save module')
       throw err
     } finally {
@@ -371,6 +370,8 @@ export const useModulesStore = defineStore('modules', () => {
     isLoading: readonly(isLoading),
     error: readonly(error),
     successMessage: readonly(successMessage),
+    fetchModulesError: readonly(fetchModulesError),
+    fetchIdentityError: readonly(fetchIdentityError),
     searchQuery,
 
     // Actions

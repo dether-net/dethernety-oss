@@ -464,22 +464,22 @@ OIDC/OAuth2 implementation with PKCE.
 
 | Tab | Audience | Surface |
 |-----|----------|---------|
-| **Configuration** | All authenticated users | Existing per-module `ModuleCard` for editing module attributes (save + reset) |
+| **Configuration** | All authenticated users | [`ModuleConfigList`](../../../apps/dt-ui/src/components/Modules/ModuleConfigList.vue): the modules that declare a settings template first, each unfolding to its [`ModuleSettingsForm`](../../../apps/dt-ui/src/components/Modules/ModuleSettingsForm.vue) (save + reset), then the others as plain rows. A save also loads the module again on the server; a failed save keeps what was typed |
 | **Operations** | Admin role only — gated client-side via `authStore.hasRole('admin')`, defence-in-depth in front of the server-side `requireAdmin(ctx)` gate | Class-identity diagnostics + reconciliation |
 
-The Operations tab is the UI for the backend class-identity admin surface. Its components live in [`components/Modules/`](../../../apps/dt-ui/src/components/Modules/) and [`components/Dialogs/Module/`](../../../apps/dt-ui/src/components/Dialogs/Module/):
+The Operations tab is the UI for the backend class-identity admin surface. It shows one of its four parts at a time (module health, orphaned classes, identity events, identity migration), under the blocked-install warning. Its components live in [`components/Modules/`](../../../apps/dt-ui/src/components/Modules/) and [`components/Dialogs/Module/`](../../../apps/dt-ui/src/components/Dialogs/Module/):
 
 | Component | Purpose |
 |-----------|---------|
-| [`BlockedInstallsBanner`](../../../apps/dt-ui/src/components/Modules/BlockedInstallsBanner.vue) | Top-of-tab alert when one or more modules have `lastInstallStatus = 'unavailable'`. Click-through opens `ConflictResolutionDialog` for the affected module |
-| [`ModuleHealthTable`](../../../apps/dt-ui/src/components/Modules/ModuleHealthTable.vue) | Per-module row with `lastInstallStatus`, `lastAttemptedInstall`, `lastAuthoritativeInstall`, `idRebindPolicy`, `constraintsHealthy`, conflict count, and orphan count. Row click filters the event timeline by module |
-| [`OrphanedClassesPanel`](../../../apps/dt-ui/src/components/Modules/OrphanedClassesPanel.vue) | Expandable list of `Module.orphanedComponentClasses` + the six sibling lists. Per-row revive / delete actions emit events that the page wires to the store actions |
+| [`BlockedInstallsBanner`](../../../apps/dt-ui/src/components/Modules/BlockedInstallsBanner.vue) | Top-of-tab alert when one or more modules have `rebindConflicts`. Click-through opens `ConflictResolutionDialog` for the affected module |
+| [`ModuleHealthTable`](../../../apps/dt-ui/src/components/Modules/ModuleHealthTable.vue) | Per-module row with `lastInstallStatus`, `lastAttemptedInstall`, `idRebindPolicy`, `constraintsHealthy` and the conflict count. The conflict count opens the identity events filtered by the module |
+| [`OrphanedClassesPanel`](../../../apps/dt-ui/src/components/Modules/OrphanedClassesPanel.vue) | One table of `Module.orphanedComponentClasses` + the six sibling lists over all modules, grouped by kind. Per-row revive / delete actions emit events that the page wires to the store actions |
 | [`IdentityEventTimeline`](../../../apps/dt-ui/src/components/Modules/IdentityEventTimeline.vue) | Renders `ClassIdentityEvent[]` (rebind / rebind-conflict / collision / orphan / revive). Polls the server on a 10-second interval when enabled; visibility-aware (paused when the tab is hidden) |
 | [`IdentityMigrationPanel`](../../../apps/dt-ui/src/components/Modules/IdentityMigrationPanel.vue) | Wraps `runIdentityMigration` with a dry-run / apply toggle and renders the returned `IdentityMigrationReport.details` |
 | [`ConflictResolutionDialog`](../../../apps/dt-ui/src/components/Dialogs/Module/ConflictResolutionDialog.vue) | Per-class resolution UI for `Module.rebindConflicts`. Calls `migrateClassId(newId: moduleDeclaredId)` for the canonical "adopt-module-id" direction |
 | [`CascadeDeleteDialog`](../../../apps/dt-ui/src/components/Dialogs/Module/CascadeDeleteDialog.vue) | Confirms hard-delete of an orphaned class. Surfaces the `incomingInstancesByType` breakdown so operators can see "this includes Analyses (user work)" before approving cascade. State machine in [`utils/cascadeState.ts`](../../../apps/dt-ui/src/utils/cascadeState.ts) |
 
-The page lazily loads admin data the first time the Operations tab is opened (`fetchModulesWithIdentity` + `fetchEvents`), and the event timeline supports opt-in 10-second polling — visibility-paused so a hidden tab doesn't generate background load.
+The page lazily loads admin data the first time the Operations tab is opened (`fetchModulesWithIdentity` + `fetchEvents`), and again after a save or a reset on the Configuration tab, which reads the module list without the identity data. The event timeline supports opt-in 10-second polling, which runs only while the events are on show in a visible window.
 
 ### 7. Finding Disposition Surface
 
@@ -549,11 +549,13 @@ The dialog edits the client, the author and the project, each with a counter, an
 
 ### 10. Browser
 
-`pages/browser.vue` (`/browser?dir=<folder id>`, `dir=root` for Home) shows one folder: its subfolders, then its models and controls as tiles. The header holds the [folder path](#folder-path), the [Browser search](#browser-search) and the folder buttons. The folder shown is also `folderStore.selectedFolder`, which is persisted, so the left rail's **Browser** link, which names no `dir`, returns to it.
+`pages/browser.vue` (`/browser?dir=<folder id>`, `dir=root` for Home) shows one folder: its subfolders, then its models and controls as tiles. The header holds the [folder path](#folder-path) with the folder's own buttons after it, then the [Browser search](#browser-search) and the **New** menu. The folder shown is also `folderStore.selectedFolder`, which is persisted, so the left rail's **Browser** link, which names no `dir`, returns to it.
+
+Each tile has a line of facts, built in `utils/browserFacts.ts`. When it opens, the page reads the issue list and the whole risk list (`issuesStore.fetchAll()`, `riskRegisterStore.fetchAll()`) and counts each model's unfinished issues and open risks from them. A list that failed, was cut short or covers only some models gives no counts. What a folder holds comes from the folder list, which is read again after a model or control is created, moved or deleted.
 
 #### Browser search
 
-A field in the header, between the folder path and the folder buttons (placeholder "Search models and controls"), finds models and controls by name in every folder. Folders themselves are not searched. A list under the field shows up to 50 results, each with its kind (Model or Control) and its folder path. Enter or a click opens a result: a model in the data flow editor, a control in its dialog over the Browser. Alt+Enter or the row's folder icon (**Show in folder**) goes to the result's folder, scrolls its tile into view and outlines it for 2.5 seconds.
+A field in the header, between the folder buttons and the **New** menu (placeholder "Search models and controls"), finds models and controls by name in every folder. Folders themselves are not searched. A list under the field shows up to 50 results, each with its kind (Model or Control) and its folder path. Enter or a click opens a result: a model in the data flow editor, a control in its dialog over the Browser. Alt+Enter or the row's folder icon (**Show in folder**) goes to the result's folder, scrolls its tile into view and outlines it for 2.5 seconds.
 
 - Matching is the [canvas search](#canvas-search)'s: case, accents and repeated whitespace are ignored, and the whole name ranks first, then the name's start, then a word's start inside it, then anywhere. Within a rank: by name, then models before controls, then by folder path. An item with no name is never found.
 - A path longer than four entries shows as Home / … / the last two, as the [folder path](#folder-path) does; the row's tooltip has the full path.
@@ -573,7 +575,7 @@ A field in the header, between the folder path and the folder buttons (placehold
 
 #### Folder path
 
-The header's breadcrumbs show the path from Home to the folder shown. A trail of more than four entries, Home included, shows Home, a "…" button and the last two folders; the button opens a menu of the folders in between. Each name is cut with an ellipsis after 180px, with the full name as its tooltip. The trail takes the room the search and the folder buttons leave, and gives way first.
+The header's breadcrumbs show the path from Home to the folder shown. A trail of more than four entries, Home included, shows Home, a "…" button and the last two folders; the button opens a menu of the folders in between. Each name is cut with an ellipsis after 180px, with the full name as its tooltip. The trail takes the room the folder buttons, the search and the **New** menu leave, and gives way first.
 
 **Source:** `apps/dt-ui/src/utils/breadcrumbs.ts` (`folderAncestors`, `collapseTrail`, both also used for the search's paths), applied in `pages/browser.vue` (`buildBreadcrumbs`, `trail`). Tests: `utils/__tests__/breadcrumbs.test.ts`, `pages/__tests__/browser.search.test.ts`.
 

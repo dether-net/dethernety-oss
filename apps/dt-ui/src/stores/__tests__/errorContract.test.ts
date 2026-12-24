@@ -46,6 +46,20 @@ describe('folderStore.fetchFolders', () => {
     await expect(store.fetchFolders()).resolves.toBeUndefined()
     expect(store.error).toBeTruthy()
   })
+  it('keeps the reason of a failed read apart from other failures, until a read succeeds', async () => {
+    const store = useFolderStore()
+    await expect(store.createFolder({ name: '' })).rejects.toThrow()
+    expect(store.error).toBeTruthy()
+    expect(store.fetchFoldersError).toBe('')
+
+    getFoldersMock.mockRejectedValueOnce(boom())
+    await store.fetchFolders()
+    expect(store.fetchFoldersError).toBeTruthy()
+
+    getFoldersMock.mockResolvedValue([{ id: 'f1' }])
+    await store.fetchFolders({ quiet: true })
+    expect(store.fetchFoldersError).toBe('')
+  })
   it('loads folders and leaves error clear on success', async () => {
     getFoldersMock.mockResolvedValue([{ id: 'f1' }])
     const store = useFolderStore()
@@ -135,5 +149,17 @@ describe('modelsStore.fetchModules', () => {
     await store.fetchModules()
     expect(store.error).toBe('')
     expect(store.modules.length).toBe(1)
+  })
+  it('does not end the loading state of a model read that is still on its way', async () => {
+    let release: (value: unknown) => void = () => {}
+    getModelsMock.mockReturnValueOnce(new Promise(resolve => { release = resolve }))
+    getModulesMock.mockResolvedValue([])
+    const store = useModelsStore()
+    const reading = store.fetchModels()
+    await store.fetchModules()
+    expect(store.isLoading).toBe(true)
+    release([])
+    await reading
+    expect(store.isLoading).toBe(false)
   })
 })

@@ -106,209 +106,165 @@
     directApplyAcknowledged.value = false
   }
 
-  const primaryButtonLabel = computed(() => {
-    if (dryRunMode.value) return 'Run dry-run'
-    return 'Apply migration without dry-run'
+  const actionCount = computed(() => {
+    const total = lastReport.value?.totalActions ?? 0
+    return `${total} ${total === 1 ? 'action' : 'actions'}`
   })
 </script>
 
 <template>
-  <v-expansion-panel class="elevation-4 rounded-lg" static>
-    <v-expansion-panel-title color="primary">
-      <v-icon class="mr-2" size="small">mdi-database-cog-outline</v-icon>
-      <span>Advanced — Identity migration (re-run cleanup)</span>
-    </v-expansion-panel-title>
+  <div class="migration">
+    <p class="migration-note">
+      Runs the class-identity cleanup against the database again. It is safe to run at any time: when there is nothing
+      left to clean up, it reports no actions.
+    </p>
 
-    <v-expansion-panel-text>
-      <p class="text-body-medium text-medium-emphasis mb-3">
-        Re-runs the idempotent class-identity cleanup against the current DB.
-        Safe to invoke any time (a clean second run reports zero changes).
+    <!-- IDLE -->
+    <template v-if="panelState === 'idle'">
+      <v-switch
+        v-model="dryRunMode"
+        class="migration-switch"
+        color="secondary"
+        density="compact"
+        hide-details
+        label="Dry-run"
+      />
+      <p class="migration-note">
+        {{ dryRunMode ? 'Shows what would change, without changing it.' : 'Off: the run writes to the database.' }}
       </p>
 
-      <!-- IDLE -->
-      <template v-if="panelState === 'idle'">
-        <v-row align="center" class="mb-2" density="compact">
-          <v-col cols="auto">
-            <v-switch
-              v-model="dryRunMode"
-              color="secondary"
-              density="compact"
-              hide-details
-              label="Dry-run"
-            />
-          </v-col>
-          <v-col class="text-body-small text-medium-emphasis">
-            Dry-run: <strong>{{ dryRunMode ? 'ON' : 'OFF (will write to the database)' }}</strong>
-          </v-col>
-        </v-row>
-
-        <v-alert
-          v-if="directApplyWarning"
-          class="mb-3"
-          color="warning"
-          density="compact"
-          icon="mdi-alert"
-          variant="tonal"
-        >
-          <strong>You're about to apply changes without previewing them.</strong>
-          Recommended: run dry-run first to see what will change.
-          <div class="mt-2 d-flex ga-2">
-            <v-btn color="secondary" size="small" variant="elevated" @click="cancelDirectApply">
-              Cancel and run dry-run instead
-            </v-btn>
-            <v-btn color="warning" size="small" variant="outlined" @click="ackDirectApply">
-              Apply without dry-run
-            </v-btn>
-          </div>
-        </v-alert>
-
-        <div v-else>
-          <v-btn
-            :color="dryRunMode ? 'secondary' : 'error'"
-            variant="elevated"
-            @click="dryRunMode ? runDryRun() : runApply()"
-          >
-            <v-icon start>{{ dryRunMode ? 'mdi-play-outline' : 'mdi-database-edit-outline' }}</v-icon>
-            {{ primaryButtonLabel }}
-          </v-btn>
+      <v-alert
+        v-if="directApplyWarning"
+        density="compact"
+        icon="mdi-alert"
+        type="warning"
+        variant="tonal"
+      >
+        <strong>You are about to apply changes without seeing them first.</strong>
+        A dry-run shows what will change.
+        <div class="migration-actions mt-3">
+          <v-btn color="secondary" variant="outlined" @click="cancelDirectApply">Go back to dry-run</v-btn>
+          <v-btn class="text-none" color="secondary" variant="text" @click="ackDirectApply">Continue without dry-run</v-btn>
         </div>
-      </template>
+      </v-alert>
+      <div v-else class="migration-actions">
+        <v-btn v-if="dryRunMode" color="secondary" variant="flat" @click="runDryRun">Run dry-run</v-btn>
+        <v-btn v-else color="error" variant="flat" @click="runApply">Apply without dry-run</v-btn>
+      </div>
+    </template>
 
-      <!-- IN-FLIGHT -->
-      <v-card v-if="inFlight" class="mb-3" variant="outlined">
-        <v-card-text>
-          <div class="d-flex align-center">
-            <v-progress-circular class="mr-3" indeterminate size="24" />
-            <div>
-              <strong>
-                Running {{ panelState === 'dry-run-in-flight' ? 'dry-run' : 'migration' }}…
-              </strong>
-              <span class="ml-2 text-medium-emphasis">{{ elapsedSeconds }}s elapsed</span>
-            </div>
-          </div>
-          <p class="text-body-small text-medium-emphasis mt-2 mb-0">
-            ~30s on typical databases, longer on large ones.
-            <strong>The operation cannot be cancelled</strong> — the server
-            completes it regardless.
-          </p>
-          <v-alert
-            v-if="longRunHint"
-            class="mt-2"
-            color="info"
-            density="compact"
-            icon="mdi-clock-outline"
-            variant="tonal"
-          >
-            This can take more than a minute on large databases. Check the
-            <code>dt-ws</code> logs for progress. Refresh the page if you don't
-            see results within 5 minutes — the server completes the migration
-            regardless.
-          </v-alert>
-        </v-card-text>
-      </v-card>
+    <!-- IN-FLIGHT -->
+    <div v-if="inFlight" role="status">
+      <div class="migration-title">
+        <v-progress-circular color="secondary" indeterminate size="20" width="2" />
+        Running {{ panelState === 'dry-run-in-flight' ? 'the dry-run' : 'the migration' }}…
+        <span aria-hidden="true" class="migration-note">{{ elapsedSeconds }}s</span>
+      </div>
+      <p class="migration-note">
+        About 30 seconds on a typical database, longer on a large one. It cannot be cancelled: the server completes it
+        even if you leave the page.
+      </p>
+      <p v-if="longRunHint" class="migration-note">
+        Still running. The <code>dt-ws</code> logs show its progress. If there is no result after 5 minutes, reload the
+        page.
+      </p>
+    </div>
 
-      <!-- DRY-RUN-COMPLETE -->
-      <template v-if="panelState === 'dry-run-complete' && lastReport">
-        <v-card class="mb-3" variant="outlined">
-          <v-card-title class="text-title-medium">
-            <v-icon class="mr-2" color="info" size="small">mdi-clipboard-text-outline</v-icon>
-            Dry-run report
-          </v-card-title>
-          <v-card-text>
-            <p class="text-headline-small mb-3">
-              Will perform <strong>{{ lastReport.totalActions }}</strong>
-              {{ lastReport.totalActions === 1 ? 'action' : 'actions' }}
-            </p>
-            <v-expansion-panels v-if="lastReport.details.length > 0" variant="accordion">
-              <v-expansion-panel>
-                <v-expansion-panel-title>
-                  Details ({{ lastReport.details.length }} log lines)
-                </v-expansion-panel-title>
-                <v-expansion-panel-text>
-                  <ul class="text-body-medium">
-                    <li v-for="(line, idx) in lastReport.details" :key="idx">
-                      <code>{{ line }}</code>
-                    </li>
-                  </ul>
-                </v-expansion-panel-text>
-              </v-expansion-panel>
-            </v-expansion-panels>
-            <p v-else class="text-medium-emphasis">
-              No actions to perform — the database is already in the target state.
-            </p>
-          </v-card-text>
-          <v-card-actions class="px-4 pb-4">
-            <v-btn variant="text" @click="discard">Discard and start over</v-btn>
-            <v-spacer />
-            <v-btn
-              color="error"
-              variant="elevated"
-              :disabled="lastReport.totalActions === 0"
-              @click="runApply"
-            >
-              <v-icon start>mdi-database-edit-outline</v-icon>
-              Apply these changes
-            </v-btn>
-          </v-card-actions>
-        </v-card>
-      </template>
+    <!-- DRY-RUN-COMPLETE, APPLY-COMPLETE -->
+    <template v-if="(panelState === 'dry-run-complete' || panelState === 'apply-complete') && lastReport">
+      <div class="migration-title" role="status">
+        <v-icon
+          aria-hidden="true"
+          :icon="panelState === 'apply-complete' ? 'mdi-check' : 'mdi-clipboard-text-outline'"
+          size="small"
+        />
+        {{ panelState === 'apply-complete' ? `Migration applied: ${actionCount}` : `Dry-run: ${actionCount} to perform` }}
+      </div>
+      <ul v-if="lastReport.details.length > 0" class="migration-details">
+        <li v-for="(line, idx) in lastReport.details" :key="idx">{{ line }}</li>
+      </ul>
+      <p v-else-if="panelState === 'dry-run-complete'" class="migration-note">
+        Nothing to do: the database is already in the target state.
+      </p>
+      <p v-if="panelState === 'apply-complete'" class="migration-note">
+        Run another dry-run to check that nothing is left.
+      </p>
+      <div class="migration-actions">
+        <v-btn class="text-none" color="secondary" variant="text" @click="discard">Start over</v-btn>
+        <v-btn
+          v-if="panelState === 'dry-run-complete'"
+          color="error"
+          :disabled="lastReport.totalActions === 0"
+          variant="flat"
+          @click="runApply"
+        >
+          Apply these changes
+        </v-btn>
+      </div>
+    </template>
 
-      <!-- APPLY-COMPLETE -->
-      <template v-if="panelState === 'apply-complete' && lastReport">
-        <v-card class="mb-3" variant="outlined">
-          <v-card-title class="text-title-medium">
-            <v-icon class="mr-2" color="success" size="small">mdi-check-circle-outline</v-icon>
-            Migration applied
-          </v-card-title>
-          <v-card-text>
-            <p class="text-headline-small mb-3">
-              Performed <strong>{{ lastReport.totalActions }}</strong>
-              {{ lastReport.totalActions === 1 ? 'action' : 'actions' }}
-            </p>
-            <v-expansion-panels v-if="lastReport.details.length > 0" variant="accordion">
-              <v-expansion-panel>
-                <v-expansion-panel-title>
-                  Details ({{ lastReport.details.length }} log lines)
-                </v-expansion-panel-title>
-                <v-expansion-panel-text>
-                  <ul class="text-body-medium">
-                    <li v-for="(line, idx) in lastReport.details" :key="idx">
-                      <code>{{ line }}</code>
-                    </li>
-                  </ul>
-                </v-expansion-panel-text>
-              </v-expansion-panel>
-            </v-expansion-panels>
-            <v-alert class="mt-3" color="info" density="compact" icon="mdi-information-outline" variant="tonal">
-              Migration applied. Re-run dry-run to verify nothing was missed —
-              a clean second run reports zero changes.
-            </v-alert>
-          </v-card-text>
-          <v-card-actions class="px-4 pb-4">
-            <v-spacer />
-            <v-btn color="secondary" variant="text" @click="discard">Run again</v-btn>
-          </v-card-actions>
-        </v-card>
-      </template>
-
-      <!-- ERROR -->
-      <template v-if="panelState === 'error'">
-        <v-card class="mb-3" variant="outlined">
-          <v-card-text>
-            <v-alert color="error" density="compact" icon="mdi-close-circle" variant="tonal">
-              <strong>Migration failed.</strong>
-              <div class="mt-1"><code>{{ errorMessage }}</code></div>
-            </v-alert>
-          </v-card-text>
-          <v-card-actions class="px-4 pb-4">
-            <v-spacer />
-            <v-btn variant="text" @click="discard">Discard</v-btn>
-            <v-btn color="secondary" variant="elevated" @click="dryRunMode ? runDryRun() : runApply()">
-              Retry
-            </v-btn>
-          </v-card-actions>
-        </v-card>
-      </template>
-    </v-expansion-panel-text>
-  </v-expansion-panel>
+    <!-- ERROR -->
+    <template v-if="panelState === 'error'">
+      <div class="migration-title" role="alert">
+        <v-icon aria-hidden="true" color="error" icon="mdi-alert-circle-outline" size="small" />
+        The run failed.
+      </div>
+      <p class="migration-note">{{ errorMessage }}</p>
+      <div class="migration-actions">
+        <v-btn class="text-none" color="secondary" variant="text" @click="discard">Start over</v-btn>
+        <v-btn
+          v-if="dryRunMode"
+          color="secondary"
+          variant="outlined"
+          @click="runDryRun"
+        >
+          Run dry-run
+        </v-btn>
+        <v-btn v-else color="error" variant="flat" @click="runApply">Apply without dry-run</v-btn>
+      </div>
+    </template>
+  </div>
 </template>
+
+<style scoped>
+  .migration {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    max-width: 90ch;
+    padding: 16px;
+    font-size: 0.875rem;
+  }
+  .migration-note {
+    margin: 0;
+    font-size: 0.8125rem;
+    color: rgba(var(--v-theme-on-surface), 0.7);
+  }
+  .migration-switch {
+    flex: none;
+  }
+  .migration-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 500;
+  }
+  .migration-title + .migration-note {
+    margin-top: 6px;
+  }
+  .migration-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .migration-details {
+    margin: 0;
+    padding: 8px 12px;
+    list-style: none;
+    border: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
+    border-radius: 8px;
+    font-size: 0.8125rem;
+    overflow-wrap: anywhere;
+  }
+</style>

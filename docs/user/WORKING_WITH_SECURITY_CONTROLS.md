@@ -32,10 +32,17 @@ The Browser is your primary interface for creating and managing reusable control
 - Open the **Browser** section in Dethernety
 - Use the breadcrumbs at the top to move through folders. In a folder four or more levels below **Home**, they show **Home**, a **…** button (click it for the folders in between), and the last two folders; hover over a cut-off name to read it in full
 - To find a control or model in any folder, use the search field in the header. See [Finding a Control or Model](#finding-a-control-or-model)
-- The buttons at the top right of the folder area create, rename, move, and delete folders
+- To create a folder in the one you have open, click **New** at the right end of the header, then **Folder**
+- To edit, move, or delete the folder you have open, use the icon buttons after the breadcrumbs. **Home** has none. A folder with subfolders can't be deleted: move or delete them first
+- Deleting a folder doesn't delete what is in it: its models and controls move to **Home**. Confirm with **Delete folder**
+- A message confirms when a folder is created, saved, moved, or deleted, and when a model or control is moved
+- The line under each tile's name sums the item up. Facts that don't fit are left out, the last ones first. Point at the tile to see the full name, the start of the description, and every fact
+  - **Folder**: how many folders, models, and controls it holds, or *Empty*
+  - **Model**: its unfinished issues, with how many are critical (or high, if none is critical), its open risks, and when you last opened it, for the last few models you opened in this browser. Issues and risks are left out when there are none, but also when they couldn't be counted, so a model that shows none isn't necessarily safe
+  - **Control**: its class, a count such as *2 classes*, or *No class*
 
 **2. Create the control**:
-- Click the **+** button at the top right of the models and controls area (tooltip **Create or import**), then choose **New control**, the shield action — or click the **New control** card in the controls area
+- Click **New**, then **Control**. In a folder with no controls, the **New control** button in the **Controls** section does the same thing
 - The control is created immediately with a placeholder name, and its **Control** dialog opens
 
 **3. Name and describe it** (General tab):
@@ -202,7 +209,7 @@ Element-by-element inspection tells you what is assigned, not what is covered. F
 
 The search field in the Browser's header finds a control or a model by name in every folder, so you don't need to know where it is.
 
-1. In the Browser, click the **Search models and controls** field, between the folder path and the folder buttons. In a narrow window it is a magnifier button: click it to open the field.
+1. In the Browser, click the **Search models and controls** field, to the left of **New**. In a narrow window it is a magnifier button: click it to open the field.
 2. Type part of the name. Case and accents don't matter. A list opens under the field with up to 50 matches, best first: an exact name, then names that start with your text, then names with a word that starts with it. Each match shows **Model** or **Control** and the folder it is in. Hover over the folder to see its full path.
 3. Pick a match. Use the arrow keys to move through the list, or point at a row.
    - **To open it**, click it or press Enter. A control opens in its **Control** dialog. A model opens in the data flow editor.

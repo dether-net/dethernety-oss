@@ -11,138 +11,85 @@
   }>()
   const emit = defineEmits<{ 'module-filter-selected': [moduleName: string] }>()
 
-  type PolicyTone = 'info' | 'warning' | 'default'
-  type StatusTone = 'success' | 'warning' | 'error' | 'default'
-
-  const policyTone = (policy?: string): PolicyTone => {
-    if (policy === 'audit') return 'info'
-    if (policy === 'strict') return 'warning'
-    return 'default'
-  }
-
-  const statusTone = (status?: string): StatusTone => {
-    if (status === 'authoritative') return 'success'
-    if (status === 'partial' || status === 'unavailable') return 'warning'
-    if (status === 'error') return 'error'
-    return 'default'
+  // Healthy is neutral: only what needs attention or failed takes a colour.
+  const statusMark = (status?: string): { icon: string, color?: string } => {
+    if (status === 'authoritative') return { icon: 'mdi-check' }
+    if (status === 'partial' || status === 'unavailable') return { icon: 'mdi-alert-outline', color: 'warning' }
+    if (status === 'error') return { icon: 'mdi-alert-circle-outline', color: 'error' }
+    return { icon: 'mdi-help-circle-outline' }
   }
 
   const conflictsCount = (m: Module): number => m.rebindConflicts?.length ?? 0
 
-  const onConflictsClick = (m: Module) => {
-    if (conflictsCount(m) > 0) emit('module-filter-selected', m.name)
-  }
-
-  // Drives whether we render the "Never installed" placeholder vs a status chip.
-  const hasInstallAttempt = (m: Module) => Boolean(m.lastAttemptedInstall)
-
   // Surface the restart hint when (a) the operator just resolved this module's
   // conflicts in this session AND (b) the conflict list is now empty (i.e.
   // resolution was effective). Hides itself across a page reload.
-  const showRestartHint = (m: Module): boolean => {
-    return (
-      conflictsCount(m) === 0 &&
-      Boolean(props.recentlyResolvedModules?.includes(m.name))
-    )
-  }
+  const showRestartHint = (m: Module): boolean =>
+    conflictsCount(m) === 0 && Boolean(props.recentlyResolvedModules?.includes(m.name))
 </script>
 
 <template>
-  <div class="health-table-div pa-0 rounded-lg elevation-4">
-    <v-table density="compact" class="health-table">
-      <thead>
-        <tr>
-          <th class="text-left">Module</th>
-          <th class="text-left">Policy</th>
-          <th class="text-left">Last install</th>
-          <th class="text-left">Constraints</th>
-          <th class="text-left">Conflicts</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="m in props.modules" :key="m.id">
-          <td>{{ m.name }}</td>
-          <td>
-            <v-chip
-              v-if="m.idRebindPolicy"
-              size="small"
-              :color="policyTone(m.idRebindPolicy)"
-              variant="tonal"
-            >
-              {{ m.idRebindPolicy }}
-            </v-chip>
-            <span v-else class="text-disabled">—</span>
-          </td>
-          <td>
-            <template v-if="hasInstallAttempt(m)">
-              <v-chip
-                size="small"
-                :color="statusTone(m.lastInstallStatus)"
-                variant="tonal"
-              >
-                {{ m.lastInstallStatus ?? 'unknown' }}
-              </v-chip>
-              <span class="ml-2 text-body-small text-medium-emphasis">
-                {{ formatRelative(m.lastAttemptedInstall) }}
-              </span>
-            </template>
-            <span v-else class="text-disabled">Never installed</span>
-          </td>
-          <td>
+  <table class="ops-table">
+    <caption class="d-sr-only">Module health</caption>
+    <thead>
+      <tr>
+        <th scope="col">Module</th>
+        <th scope="col">Policy</th>
+        <th scope="col">Last install</th>
+        <th scope="col">Constraints</th>
+        <th scope="col">Conflicts</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr v-for="m in modules" :key="m.id" class="ops-row">
+        <td class="health-name">{{ m.name }}</td>
+        <td>{{ m.idRebindPolicy ?? '—' }}</td>
+        <td class="ops-nowrap">
+          <template v-if="m.lastAttemptedInstall">
             <v-icon
-              v-if="m.constraintsHealthy"
-              color="success"
+              aria-hidden="true"
+              class="mr-1"
+              :color="statusMark(m.lastInstallStatus).color"
+              :icon="statusMark(m.lastInstallStatus).icon"
               size="small"
-              title="All class-identity constraints in place"
-            >mdi-check-circle</v-icon>
-            <v-icon
-              v-else
-              color="warning"
-              size="small"
-              title="One or more constraints skipped at startup — see dt-ws logs"
-            >mdi-alert</v-icon>
-          </td>
-          <td>
-            <v-badge
-              v-if="conflictsCount(m) > 0"
-              :content="conflictsCount(m)"
-              color="error"
-              inline
-            >
-              <v-btn
-                size="x-small"
-                variant="tonal"
-                color="error"
-                @click="onConflictsClick(m)"
-              >
-                View
-              </v-btn>
-            </v-badge>
-            <span v-else-if="showRestartHint(m)" class="text-body-small text-warning">
-              Restart <code>dt-ws</code> to retry
-            </span>
-            <span v-else class="text-disabled">—</span>
-          </td>
-        </tr>
-        <tr v-if="props.modules.length === 0">
-          <td colspan="5" class="text-center text-disabled py-4">
-            No modules available.
-          </td>
-        </tr>
-      </tbody>
-    </v-table>
-  </div>
+            />{{ m.lastInstallStatus ?? 'unknown' }}
+            <span class="ops-faint ml-1">{{ formatRelative(m.lastAttemptedInstall) }}</span>
+          </template>
+          <span v-else class="ops-faint">Never installed</span>
+        </td>
+        <td class="ops-nowrap">
+          <template v-if="m.constraintsHealthy">
+            <v-icon aria-hidden="true" class="mr-1" icon="mdi-check" size="small" />in place
+          </template>
+          <template v-else>
+            <v-icon aria-hidden="true" class="mr-1" color="warning" icon="mdi-alert-outline" size="small" />skipped
+            <span class="ops-faint">see <code>dt-ws</code> logs</span>
+          </template>
+        </td>
+        <td class="ops-nowrap">
+          <button
+            v-if="conflictsCount(m) > 0"
+            :aria-label="`Show the identity events of ${m.name}, ${conflictsCount(m)} ${conflictsCount(m) === 1 ? 'conflict' : 'conflicts'}`"
+            class="ops-link"
+            type="button"
+            @click="emit('module-filter-selected', m.name)"
+          >{{ conflictsCount(m) }} {{ conflictsCount(m) === 1 ? 'conflict' : 'conflicts' }}</button>
+          <span v-else-if="showRestartHint(m)" class="text-warning">
+            Restart <code>dt-ws</code> to retry
+          </span>
+          <span v-else class="ops-faint">—</span>
+        </td>
+      </tr>
+    </tbody>
+  </table>
 </template>
 
+<style scoped src="./opsTable.css"></style>
 <style scoped>
-.health-table :deep(th) {
-  font-weight: 500;
-}
-
-.health-table-div {
-  border-width: 1px;
-  border-style: solid;
-  border-color: rgba(var(--v-theme-quinary), 1);
-  background-color: rgba(var(--v-theme-background), 0);
-}
+  /* The names take what the other columns leave. */
+  .ops-table .health-name {
+    width: 100%;
+    min-width: 16ch;
+    overflow-wrap: anywhere;
+  }
 </style>

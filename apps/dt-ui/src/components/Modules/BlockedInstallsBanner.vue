@@ -1,4 +1,5 @@
 <script setup lang="ts">
+  import { computed } from 'vue'
   import type { Module } from '@dethernety/dt-core'
 
   const props = defineProps<{ modules: Module[] }>()
@@ -19,11 +20,10 @@
 <template>
   <v-alert
     v-if="blockedModules.length > 0"
-    class="surface-alert"
+    density="compact"
+    icon="mdi-alert"
     type="warning"
     variant="tonal"
-    border="start"
-    icon="mdi-alert"
   >
     <p class="font-weight-medium mb-1">
       {{ blockedModules.length }}
@@ -39,12 +39,12 @@
       <v-btn
         v-for="m in blockedModules"
         :key="m.id"
+        color="secondary"
         size="small"
-        variant="tonal"
-        color="warning"
+        variant="outlined"
         @click="emit('review-conflicts', m)"
       >
-        Review conflicts — {{ m.name }} ({{ m.rebindConflicts?.length ?? 0 }})
+        Review {{ m.name }} ({{ m.rebindConflicts?.length ?? 0 }})
       </v-btn>
     </div>
   </v-alert>

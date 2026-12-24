@@ -505,8 +505,4 @@
   background: rgba(var(--v-theme-on-surface), 0.12);
   box-shadow: inset 0 0 0 1px rgb(var(--v-theme-on-surface));
 }
-
-.headline {
-  font-family: 'JetBrains Mono', monospace !important;
-}
 </style>

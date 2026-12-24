@@ -5,13 +5,20 @@ import apolloClient from '@/plugins/apolloClient'
 
 export type EventKindFilter = 'all' | 'rebind' | 'errors' | 'orphan-revive' | 'collision'
 
+/** How far back the events go, measured from each read, so a refresh moves the window along. */
+export type EventWindow = '1h' | '24h' | 'all'
+
 export interface EventFilter {
   kind: EventKindFilter
   moduleName?: string
-  since?: string
+  window: EventWindow
 }
 
-const DEFAULT_FILTER: EventFilter = { kind: 'all' }
+const DEFAULT_FILTER: EventFilter = { kind: 'all', window: '24h' }
+
+const HOUR_MS = 60 * 60 * 1000
+const sinceOf = (window: EventWindow): string | undefined =>
+  window === 'all' ? undefined : new Date(Date.now() - (window === '1h' ? 1 : 24) * HOUR_MS).toISOString()
 
 export const useClassIdentityStore = defineStore('classIdentity', () => {
   const events = ref<ClassIdentityEvent[]>([])
@@ -44,7 +51,6 @@ export const useClassIdentityStore = defineStore('classIdentity', () => {
   const fetchEvents = async (): Promise<ClassIdentityEvent[]> => {
     try {
       isLoading.value = true
-      error.value = ''
 
       // Map the composite filter onto the server filter args.
       const serverKind =
@@ -57,7 +63,7 @@ export const useClassIdentityStore = defineStore('classIdentity', () => {
       const results = await dtClassIdentity.getClassIdentityEvents({
         kind: serverKind,
         moduleName: filter.value.moduleName,
-        since: filter.value.since
+        since: sinceOf(filter.value.window)
       })
 
       // Apply orphan-revive composite client-side (server lacks 'orphan|revive').
@@ -68,6 +74,8 @@ export const useClassIdentityStore = defineStore('classIdentity', () => {
 
       events.value = final
       lastFetch.value = Date.now()
+      // Cleared by a read that works, not when one starts: the page shows it in place, and polling must not make it blink.
+      error.value = ''
       return final
     } catch (err) {
       error.value = handleApiError(err as Error, 'fetch class-identity events')
@@ -85,8 +93,8 @@ export const useClassIdentityStore = defineStore('classIdentity', () => {
     filter.value.moduleName = moduleName || undefined
   }
 
-  const setSinceFilter = (since: string | undefined): void => {
-    filter.value.since = since || undefined
+  const setWindow = (window: EventWindow): void => {
+    filter.value.window = window
   }
 
   const clearFilter = (): void => {
@@ -114,11 +122,8 @@ export const useClassIdentityStore = defineStore('classIdentity', () => {
     fetchEvents,
     setKindFilter,
     setModuleFilter,
-    setSinceFilter,
+    setWindow,
     clearFilter,
-    resetStore,
-
-    // Utils
-    clearError: () => (error.value = '')
+    resetStore
   }
 })

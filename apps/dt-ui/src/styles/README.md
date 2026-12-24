@@ -4,7 +4,7 @@ This directory is for configuring the styles of the application.
 
 | File | What it holds | Loaded by |
 |------|---------------|-----------|
-| `settings.scss` | Vuetify's Sass variables: Vuetify 3's breakpoints, Vuetify 3's sizes for the type classes the app renamed to Vuetify 4's, and Vuetify 3's text on buttons, list item titles and alert titles | `vite.config.mts` (the Vuetify plugin's `styles.configFile`) |
+| `settings.scss` | Vuetify's Sass variables: the app's font, Vuetify 3's breakpoints, Vuetify 3's sizes for the type classes the app renamed to Vuetify 4's, and Vuetify 3's text on buttons, list item titles and alert titles | `vite.config.mts` (the Vuetify plugin's `styles.configFile`) |
 | `vuetify3-reset.css` | The parts of Vuetify 3's element reset that Vuetify 4 dropped, in Vuetify's reset layer | `plugins/vuetify.ts`, after `vuetify/styles` |
 | `vuetify3-grid.css` | Vuetify 3's grid: Vuetify's own grid legacy-mode rules in the `vuetify-overrides` layer, and Vuetify 3's centring `fill-height` container | `plugins/vuetify.ts`, after `vuetify3-reset.css` |
 | `main.scss` | The app's own global styles | `main.ts` and `layouts/default.vue` |

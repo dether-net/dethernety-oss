@@ -10,13 +10,25 @@
   import { collapseTrail, folderAncestors } from '@/utils/breadcrumbs'
   import type { BrowserSearchResult } from '@/utils/browserSearch'
   import { useDisplay } from 'vuetify'
+  import { useIssuesStore } from '@/stores/issuesStore'
+  import { useRiskRegisterStore } from '@/stores/riskRegisterStore'
+  import { useRecentModels } from '@/composables/useRecentModels'
+  import { useSnackbar } from '@/composables/useSnackbar'
+  import {
+    controlFacts,
+    deleteFolderMessage,
+    folderFacts,
+    issueCountsByModel,
+    modelFacts,
+    openRisksByModel,
+  } from '@/utils/browserFacts'
   import BrowserSearch from '@/components/Browser/BrowserSearch.vue'
+  import BrowserSection from '@/components/Browser/BrowserSection.vue'
+  import BrowserTile from '@/components/Browser/BrowserTile.vue'
+  import PageShell from '@/components/ListPage/PageShell.vue'
 
-  interface SnackBar {
-    show: boolean
-    message: string
-    color: string
-  }
+  const byName = <T extends { name?: string | null }>(items: T[]): T[] =>
+    [...items].sort((a, b) => (a.name ?? '').localeCompare(b.name ?? ''))
 
   const showFolderDialog = ref(false)
   const folderDialogType = ref<'create' | 'edit'>('create')
@@ -26,20 +38,20 @@
   const breadcrumbs = ref<{ title: string, to: string }[]>([])
   const showDeleteFolderDialog = ref(false)
   const showFolderSelectDialog = ref(false)
-  const snackBar = ref<SnackBar>({ show: false, message: '', color: '' })
+  const { snackBar, say, fail } = useSnackbar()
   const showModelDialog = ref(false)
   const showControlDialog = ref(false)
   const selectedControlId = ref<string | null>(null)
 
   const modelsStore = useModelsStore()
-  const models = computed(() => modelsStore.models)
+  const models = computed(() => byName(modelsStore.models))
   const selectedModelId = ref<string | null>(null)
 
   const showImportModelDialog = ref(false)
 
   const controlsStore = useControlsStore()
 
-  const controls = computed(() => controlsStore.controls)
+  const controls = computed(() => byName(controlsStore.controls))
 
   // Content (models + controls) skeleton, debounced. Folder navigation re-fetches
   // content while folders persist; showing skeletons instantly would flicker on
@@ -66,7 +78,7 @@
   })
 
   const buildBreadcrumbs = (folder: Folder | undefined): { title: string, to: string }[] => [
-    { title: '🏠 Home', to: '/browser?dir=root' },
+    { title: 'Home', to: '/browser?dir=root' },
     ...folderAncestors(folder?.id, folderStore.folders)
       .map(ancestor => ({ title: ancestor.name || '', to: `/browser?dir=${ancestor.id}` })),
   ]
@@ -149,6 +161,9 @@
     breadcrumbs.value = buildBreadcrumbs(folderStore.selectedFolder)
   }
 
+  // Before the first content read, and once the way out has cleared the store, an empty list does not mean an empty folder.
+  const contentAsked = ref(false)
+
   // The single fetch trigger for a folder navigation: resolve the folder, then
   // fetch its models + controls exactly once. Guarded to /browser so a late
   // navigation doesn't refetch after onBeforeRouteLeave has reset the store.
@@ -156,11 +171,44 @@
     if (route.path !== '/browser') return
     syncFolderSelection()
     if (leavingForModel) return
+    contentAsked.value = true
     modelsStore.fetchModels({ folderId: folderStore.selectedFolder?.id || undefined })
     controlsStore.fetchControls({ folderId: folderStore.selectedFolder?.id || undefined })
   }
 
+  // The facts on the tiles. A list that is not in, was cut short or covers only some models (the Risks page can ask for
+  // those) would give wrong counts, so it gives none.
+  const issuesStore = useIssuesStore()
+  const riskStore = useRiskRegisterStore()
+  const { recent } = useRecentModels()
+  const issueCounts = computed(() =>
+    issuesStore.listState === 'ready' && !issuesStore.truncated ? issueCountsByModel(issuesStore.issues) : null,
+  )
+  const riskCounts = computed(() =>
+    riskStore.listState === 'ready' && !riskStore.truncated && riskStore.readModelIds === null
+      ? openRisksByModel(riskStore.summaries)
+      : null,
+  )
+
+  const factsOfModel = (id: string) => modelFacts({
+    issues: issueCounts.value?.get(id),
+    risks: riskCounts.value?.get(id),
+    openedAt: recent.value.find(model => model.id === id)?.openedAt,
+  })
+  const factsOfFolder = (folder: Folder) => folderFacts({
+    folders: folderStore.folders.filter(other => other.parentFolder?.id === folder.id).length,
+    models: folder.models?.length ?? 0,
+    controls: folder.controls?.length ?? 0,
+  })
+  const factsOfControl = (control: Control) =>
+    controlFacts((control.controlClasses ?? []).map(controlClass => controlClass.name ?? '').filter(Boolean))
+
+  // The folder list carries what each folder holds: read again when that changes, for the counts on the folder tiles.
+  const refreshFolderCounts = () => { void folderStore.fetchFolders({ quiet: true }) }
+
   onMounted(async () => {
+    void issuesStore.fetchAll()
+    void riskStore.fetchAll()
     await folderStore.fetchFolders()
 
     modelsStore.fetchModules()
@@ -170,6 +218,12 @@
     loadFolderView()
   })
 
+  // The folder the URL names could not be found while the folders were missing: its content is read again with them.
+  const retryFolders = async () => {
+    await folderStore.fetchFolders()
+    loadFolderView()
+  }
+
   // Navigation is the sole models/controls fetch trigger. A separate selectedFolder
   // watcher used to fetch too, double-fetching on every navigation — removed.
   watch(() => route.query.dir, loadFolderView)
@@ -178,11 +232,36 @@
   // only — the object identity/name may have changed — but never refetch content.
   watch(() => folderStore.folders, syncFolderSelection)
 
-  const folders = computed(() => folderStore.folders.filter(folder => folder.parentFolder?.id === folderStore.selectedFolder?.id))
+  const folders = computed(() =>
+    byName(folderStore.folders.filter(folder => folder.parentFolder?.id === folderStore.selectedFolder?.id)),
+  )
 
-  const deleteFolder = (folder: string) => {
-    showDeleteFolderDialog.value = true
+  const openFolderDialog = (type: 'create' | 'edit') => {
+    folderDialogType.value = type
+    showFolderDialog.value = true
   }
+
+  const openModelDialog = (id: string) => {
+    selectedModelId.value = id
+    showModelDialog.value = true
+  }
+
+  // By the folders on show, not the selected folder's own list of children: the store does not keep that one up to date
+  // when a subfolder is created, moved or deleted.
+  const hasSubfolders = computed(() => folders.value.length > 0)
+  const deleteFolderHint = computed(() =>
+    hasSubfolders.value ? 'Delete folder: move or delete its subfolders first' : 'Delete folder',
+  )
+
+  // With what the folder on show holds, once that is known.
+  const deleteFolderText = computed(() => {
+    const known = contentAsked.value && !contentLoading.value
+      && !modelsStore.fetchModelsError && !controlsStore.errors['fetchingControls']
+    return deleteFolderMessage(
+      folderStore.selectedFolder?.name ?? '',
+      known ? { models: models.value.length, controls: controls.value.length } : null,
+    )
+  })
 
   const moveToFolder = (destinationFolderId: string) => {
     if (!destinationFolderId) return
@@ -199,22 +278,29 @@
         parentFolder: parentFolder || undefined,
       }
       folderStore.updateFolder(updatedFolder).then(() => {
+        say(`Folder moved to ${parentFolder?.name ?? 'Home'}`)
         loadFolderView()
-      })
+      }, () => fail(folderStore.error))
     }
     showFolderSelectDialog.value = false
   }
 
-  const onMoveItem = (folderId: string) => {
+  // A dialog reports a failed move as null: it stays open, where the user can try again.
+  const onMoveItem = (kind: 'model' | 'control', folderId: string | null) => {
+    if (!folderId) return fail(`Failed to move ${kind}`)
+    const target = folderStore.folders.find(folder => folder.id === folderId)
+    say(`${kind === 'model' ? 'Model' : 'Control'} moved to ${target?.name ?? 'Home'}`)
+    refreshFolderCounts()
     showControlDialog.value = false
     selectedControlId.value = null
     showModelDialog.value = false
     selectedModelId.value = null
 
-    modelsStore.fetchModels({ folderId })
-    controlsStore.fetchControls({ folderId })
+    // Home is 'root' in the address, and no folder at all in a read.
+    modelsStore.fetchModels({ folderId: target?.id || undefined })
+    controlsStore.fetchControls({ folderId: target?.id || undefined })
 
-    folderStore.selectedFolder = folderStore.folders.find(folder => folder.id === folderId) || undefined
+    folderStore.selectedFolder = target
     router.push({ path: '/browser', query: { dir: folderId } })
   }
 
@@ -226,7 +312,12 @@
       return
     }
     const parentFolder = folderStore.selectedFolder?.parentFolder
-    folderStore.deleteFolder(folderStore.selectedFolder?.id || '')
+    // A failed delete puts the folder back in its parent, which is on show by then.
+    // What it held is in Home only once the delete is done, so the folder on show is read again then.
+    folderStore.deleteFolder(folderStore.selectedFolder.id).then(() => {
+      say('Folder deleted')
+      loadFolderView()
+    }, () => fail(folderStore.error))
     if (parentFolder) {
       folderStore.selectedFolder = parentFolder
       router.push({ path: '/browser', query: { dir: parentFolder.id } })
@@ -238,42 +329,36 @@
   }
 
   const addModel = () => {
+    // The store throws when the server refuses and returns null when the request is not valid; `error` has the reason.
+    const failed = () => fail(modelsStore.error)
     modelsStore.createModel({
       name: getNewName({
         baseName: 'New Model',
         existingNames: models.value.map(model => model.name),
       }),
-      description: 'A new model',
+      description: '',
       modules: [],
       folderId: folderStore.selectedFolder?.id || undefined,
     }).then((result: Model | null) => {
       if (result) {
+        refreshFolderCounts()
         selectedModelId.value = result.id
         showModelDialog.value = true
       } else {
-        snackBar.value = {
-          show: true,
-          message: `Failed to create model: ${modelsStore.error}`,
-          color: 'error',
-        }
+        failed()
       }
-    })
+    }, failed)
   }
 
-  const onSaveModel = (success: boolean) => {
-    snackBar.value = {
-      show: true,
-      message: success ? 'Model saved' : 'Failed to save model',
-      color: success ? 'success' : 'error',
-    }
+  const onSaveModel = (success: boolean, error?: string) => {
+    if (success) say('Model saved')
+    else fail(error || 'Failed to save model')
   }
 
   const onModelDeleted = (result: boolean) => {
-    snackBar.value = {
-      show: true,
-      message: result ? 'Model deleted successfully' : 'Failed to delete model',
-      color: result ? 'success' : 'error',
-    }
+    if (result) say('Model deleted')
+    else fail('Failed to delete model')
+    refreshFolderCounts()
     showModelDialog.value = false
     selectedModelId.value = null
     modelsStore.fetchModels({ folderId: route.query.dir === 'root' ? undefined : (folderStore.selectedFolder?.id || undefined) })
@@ -293,14 +378,11 @@
       folderId: folderStore.selectedFolder?.id || undefined,
     }).then((result: Control | null) => {
       if (result) {
+        refreshFolderCounts()
         selectedControlId.value = result.id || null
         showControlDialog.value = true
       } else {
-        snackBar.value = {
-          show: true,
-          message: 'Failed to create control',
-          color: 'error',
-        }
+        fail('Failed to create control')
       }
     })
   }
@@ -316,11 +398,9 @@
   const onControlDeleted = (result: boolean) => {
     showControlDialog.value = false
     selectedControlId.value = null
-    snackBar.value = {
-      show: true,
-      message: result ? 'Control deleted successfully' : 'Failed to delete control',
-      color: result ? 'success' : 'error',
-    }
+    if (result) say('Control deleted')
+    else fail('Failed to delete control')
+    refreshFolderCounts()
     controlsStore.fetchControls({
       folderId: folderStore.selectedFolder?.id ||
       (route.query.dir === 'root' ? undefined : (route.query.dir as string | undefined)) })
@@ -335,400 +415,226 @@
       clearTimeout(foundTimer)
       foundTimer = null
     }
+    contentAsked.value = false
     modelsStore.resetStore()
   })
 </script>
 
 <template>
-  <!-- eslint-disable vue/no-lone-template -->
   <!-- eslint-disable vue/attribute-hyphenation -->
   <!-- eslint-disable vue/v-on-event-hyphenation -->
-  <v-container class="pa-0 ma-0 container" fluid>
-    <v-row class="ma-0 folders-row mt-5 mx-10 mb-3">
-      <v-col class="pa-0 ma-0" cols="12">
-        <v-card
-          class="opacity-80 border-thin rounded-lg elevation-3 pa-1 folders"
-          color="background"
-        >
-          <v-card-title>
-            <!-- The trail takes the room that is left and gives way first; the search and the folder buttons keep
-                 their width. -->
-            <div class="d-flex flex-row align-center browser-header">
-              <nav aria-label="Folder path" class="browser-trail">
-                <v-breadcrumbs class="browser-breadcrumbs">
-                  <template v-for="(crumb, i) in trail.shown" :key="crumb?.to ?? 'hidden'">
-                    <v-breadcrumbs-divider v-if="i > 0" />
-                    <v-menu v-if="crumb === null" location="bottom start">
-                      <template #activator="{ props: menuProps }">
-                        <v-btn
-                          v-bind="menuProps"
-                          aria-label="Show the folders in between"
-                          class="browser-trail-more"
-                          color="on-surface"
-                          density="comfortable"
-                          icon="mdi-dots-horizontal"
-                          size="small"
-                          variant="text"
-                        />
-                      </template>
-                      <v-list density="compact">
-                        <v-list-item v-for="hidden in trail.hidden" :key="hidden.to" :title="hidden.title" :to="hidden.to" />
-                      </v-list>
-                    </v-menu>
-                    <v-breadcrumbs-item v-else :disabled="i === trail.shown.length - 1" :to="crumb.to">
-                      <span class="browser-crumb" :title="crumb.title">{{ crumb.title }}</span>
-                    </v-breadcrumbs-item>
-                  </template>
-                </v-breadcrumbs>
-              </nav>
-              <BrowserSearch
-                :compact="compactSearch"
-                @open="openFromSearch"
-                @show="showInFolder"
-              />
-              <div class="px-2 pb-2 browser-folder-actions">
-                <v-btn
-                  class="mx-1"
-                  color="secondary"
-                  elevation="4"
-                  icon="mdi-folder-plus-outline"
-                  size="x-large"
-                  variant="outlined"
-                  @click="folderDialogType = 'create'; showFolderDialog = true"
-                />
-                <v-btn
-                  class="mx-1"
-                  color="secondary"
-                  :disabled="!folderStore.selectedFolder"
-                  elevation="4"
-                  icon="mdi-folder-edit-outline"
-                  size="x-large"
-                  variant="outlined"
-                  @click="folderDialogType = 'edit'; showFolderDialog = true"
-                />
-                <v-btn
-                  class="mx-1"
-                  color="secondary"
-                  :disabled="!folderStore.selectedFolder"
-                  elevation="4"
-                  icon="mdi-folder-arrow-right-outline"
-                  size="x-large"
-                  variant="outlined"
-                  @click="showFolderSelectDialog = true"
-                />
-                <v-btn
-                  class="mx-1"
-                  color="error"
-                  :disabled="!folderStore.selectedFolder || (folderStore.selectedFolder?.childrenFolders?.length ?? 0) > 0"
-                  elevation="4"
-                  icon="mdi-trash-can-outline"
-                  size="x-large"
-                  variant="outlined"
-                  @click="deleteFolder(folderStore.selectedFolder?.id || '')"
-                />
-              </div>
-            </div>
-            <v-divider />
-          </v-card-title>
-          <v-card-text>
-            <div class="d-flex flex-wrap gap-2 folders-container overflow-y-auto">
-              <!-- First-load only: the + card always renders, so skeletons are
-                   only needed on a cold load where nothing else is visible yet. -->
-              <v-skeleton-loader
-                v-for="i in (folderStore.isLoading && folders.length === 0 ? 3 : 0)"
-                :key="`folder-sk-${i}`"
-                class="ma-2 folder-card-skeleton"
-                type="image"
-              />
-              <template
-                v-for="folder in folders.slice().sort((a, b) => (a.name ?? '').localeCompare(b.name ?? ''))"
-                :key="folder.id"
-              >
-                <v-card
-                  class="ma-2 pt-1 pb-0 elevation-3 folder-card"
-                  color="background"
-                  height="80px"
-                  rounded="lg"
-                  width="150px"
-                  @click="router.push({ path: '/browser', query: { dir: folder.id } })"
-                >
-                  <v-card-title class="ma-0 pa-0">
-                    <div class="folder-tab" />
-                  </v-card-title>
-                  <v-card-text
-                    class="pa-0 ma-0"
-                  >
-                    <v-sheet class="pa-0 pl-0 ma-0 rounded-e-lg d-flex justify-center align-center" color="tertiary" height="80px" variant="plain">
-                      <span class="pa-2 ma-0 folder-text">{{ folder.name }}</span>
-                    </v-sheet>
-                  </v-card-text>
-                </v-card>
-              </template>
-              <v-card
-                class="ma-2 pt-1 pb-0 elevation-3 folder-card opacity-50"
-                color="background"
-                height="80px"
-                rounded="lg"
-                width="150px"
-                @click="folderDialogType = 'create'; showFolderDialog = true"
-              >
-                <v-card-title class="ma-0 pa-0">
-                  <div class="folder-tab" />
-                </v-card-title>
-                <v-card-text
-                  class="pa-0 ma-0"
-                >
-                  <v-sheet class="pa-0 pt-0 ma-0 rounded-e-lg d-flex justify-center align-center" color="tertiary" height="80px" variant="plain">
-                    <v-icon color="primary" size="x-large" variant="outlined">mdi-plus</v-icon>
-                  </v-sheet>
-                </v-card-text>
-              </v-card>
-            </div>
-          </v-card-text>
-        </v-card>
-      </v-col>
-    </v-row>
-    <v-row class="ma-0 content-row">
-      <v-col class="pa-0 ma-0 position-relative" cols="12">
-        <div class="position-absolute top-0 right-0 ">
-          <v-speed-dial
-            location="bottom center"
-            transition="fade-transition"
-          >
-            <template #activator="{ props: activatorProps }">
-              <v-fab
-                v-bind="activatorProps"
-                v-tooltip:start="'Create or import'"
-                aria-label="Create or import"
-                class="ma-2"
-                color="secondary"
-                elevation="4"
-                icon="mdi-plus"
-                size="x-large"
-                variant="outlined"
-              />
+  <v-container class="pa-0 ma-0" fluid>
+    <PageShell>
+      <!-- The trail gives way first; the folder's buttons, the search and New keep their width. -->
+      <div class="browser-bar">
+        <nav aria-label="Folder path" class="browser-trail">
+          <v-breadcrumbs class="browser-breadcrumbs">
+            <template v-for="(crumb, i) in trail.shown" :key="crumb?.to ?? 'hidden'">
+              <v-breadcrumbs-divider v-if="i > 0" />
+              <v-menu v-if="crumb === null" location="bottom start">
+                <template #activator="{ props: menuProps }">
+                  <v-btn
+                    v-bind="menuProps"
+                    aria-label="Show the folders in between"
+                    class="browser-trail-more"
+                    color="on-surface"
+                    density="comfortable"
+                    icon="mdi-dots-horizontal"
+                    size="small"
+                    variant="text"
+                  />
+                </template>
+                <v-list density="compact">
+                  <v-list-item v-for="hidden in trail.hidden" :key="hidden.to" :title="hidden.title" :to="hidden.to" />
+                </v-list>
+              </v-menu>
+              <v-breadcrumbs-item v-else :disabled="i === trail.shown.length - 1" :to="crumb.to">
+                <v-icon v-if="i === 0" aria-hidden="true" class="mr-1" icon="mdi-home-circle-outline" size="small" />
+                <span class="browser-crumb" :title="crumb.title">{{ crumb.title }}</span>
+              </v-breadcrumbs-item>
             </template>
+          </v-breadcrumbs>
+        </nav>
+
+        <div v-if="folderStore.selectedFolder" class="browser-folder-actions">
+          <v-btn
+            v-tooltip:bottom="'Edit folder'"
+            aria-label="Edit folder"
+            density="comfortable"
+            icon="mdi-folder-edit-outline"
+            size="small"
+            variant="text"
+            @click="openFolderDialog('edit')"
+          />
+          <v-btn
+            v-tooltip:bottom="'Move folder'"
+            aria-label="Move folder"
+            density="comfortable"
+            icon="mdi-folder-arrow-right-outline"
+            size="small"
+            variant="text"
+            @click="showFolderSelectDialog = true"
+          />
+          <!-- A disabled button gets no hover, so the tooltip that says why sits on the span around it. -->
+          <span v-tooltip:bottom="deleteFolderHint">
             <v-btn
-              key="1"
-              v-tooltip:start="'New model'"
-              aria-label="New model"
-              color="quinary"
-              elevation="4"
-              icon="mdi-vector-polyline"
-              size="x-large"
-              variant="outlined"
-              @click="addModel"
+              :aria-label="deleteFolderHint"
+              density="comfortable"
+              :disabled="hasSubfolders"
+              icon="mdi-trash-can-outline"
+              size="small"
+              variant="text"
+              @click="showDeleteFolderDialog = true"
             />
-            <v-btn
-              key="2"
-              v-tooltip:start="'New control'"
-              aria-label="New control"
-              color="quinary"
-              elevation="4"
-              icon="mdi-shield-sword-outline"
-              size="x-large"
-              variant="outlined"
-              @click="addControl"
-            />
-            <v-btn
-              key="3"
-              v-tooltip:start="'Import model'"
-              aria-label="Import model"
-              color="quinary"
-              elevation="4"
-              icon="mdi-import"
-              size="x-large"
-              variant="outlined"
-              @click="showImportModelDialog = true"
-            />
-          </v-speed-dial>
+          </span>
         </div>
-        <v-sheet
-          border="opacity-50 tertiary thin"
-          class="d-flex flex-column pa-5 rounded-lg content-container "
-          style="background-color: rgba(var(--v-theme-foreground), 0)"
+
+        <v-spacer />
+
+        <BrowserSearch
+          :compact="compactSearch"
+          @open="openFromSearch"
+          @show="showInFolder"
+        />
+
+        <v-menu location="bottom end">
+          <template #activator="{ props: menuProps }">
+            <v-btn
+              v-bind="menuProps"
+              append-icon="mdi-chevron-down"
+              class="browser-new"
+              color="secondary"
+              prepend-icon="mdi-plus"
+              variant="outlined"
+            >
+              New
+            </v-btn>
+          </template>
+          <v-list class="browser-new-menu" density="compact">
+            <v-list-item prepend-icon="mdi-folder-plus-outline" title="Folder" @click="openFolderDialog('create')" />
+            <v-list-item prepend-icon="mdi-vector-polyline" title="Model" @click="addModel" />
+            <v-list-item prepend-icon="mdi-shield-sword-outline" title="Control" @click="addControl" />
+            <v-list-item prepend-icon="mdi-import" title="Import model" @click="showImportModelDialog = true" />
+          </v-list>
+        </v-menu>
+      </div>
+
+      <div class="browser-box">
+        <BrowserSection
+          :count="folders.length"
+          create-label="New folder"
+          empty-text="No folders here."
+          :error="folderStore.fetchFoldersError"
+          :loading="folderStore.isLoading"
+          :skeleton="folderStore.isLoading && folders.length === 0"
+          title="Folders"
+          @create="openFolderDialog('create')"
+          @retry="retryFolders"
         >
-          <!-- Models -->
-          <div class="d-flex flex-row flex-wrap gap-2">
-            <!-- Loading -->
-            <template v-if="modelsStore.isLoading && showContentSkeleton">
-              <v-skeleton-loader
-                v-for="i in 3"
-                :key="`model-sk-${i}`"
-                class="ma-2 context-card-skeleton"
-                type="image"
-              />
-            </template>
-            <!-- Fetch failed: surface the error + Retry instead of the misleading "No models yet" empty card. -->
-            <template v-else-if="modelsStore.fetchModelsError">
-              <div class="d-flex flex-column align-center text-center pa-6 ma-2">
-                <v-icon class="mb-2" color="error" icon="mdi-alert-circle-outline" size="40" />
-                <div class="text-body-medium mb-2">{{ modelsStore.fetchModelsError }}</div>
-                <v-btn color="secondary" variant="tonal" @click="loadFolderView()">Retry</v-btn>
-              </div>
-            </template>
-            <!-- Loaded: existing models, then a persistent single-click create card -->
-            <template v-else>
-              <template
-                v-for="model in [...models].sort((a, b) => (a.name || '').localeCompare(b.name || ''))"
-                :key="model.id"
-              >
-                <v-card
-                  border="opacity-100 primary md"
-                  class="ma-2 opacity-90 rounded-lg elevation-3 pa-0 context-card opacity-90"
-                  :class="{ 'tile-found': foundId === model.id }"
-                  color="surface"
-                  :data-browser-item="model.id"
-                  height="100px"
-                  rounded="lg"
-                  width="220px"
-                  @click="router.push({ path: '/dataflow', query: { id: model.id } })"
-                  @contextmenu.prevent="selectedModelId = model.id; showModelDialog = true"
-                >
-                  <v-card-title class="ma-0 pa-0">
-                    <v-sheet class="pa-1 ma-0 text-body-large d-flex flex-row align-center justify-space-between" color="primary" density="compact" variant="plain">
-                      <div class="d-flex align-center">
-                        <v-icon color="tertiary" size="small">mdi-vector-polyline</v-icon>
-                        <span class="ml-2 text-body-large">Model</span>
-                      </div>
-                      <!-- Same dialog the card's right-click opens; .stop keeps the
-                           card's own click from navigating to the canvas instead. -->
-                      <v-icon
-                        aria-label="Open model settings"
-                        class="tile-action-icon"
-                        color="tertiary"
-                        role="button"
-                        size="small"
-                        tabindex="0"
-                        title="Model settings"
-                        @click.stop="selectedModelId = model.id; showModelDialog = true"
-                        @keydown.enter.stop.prevent="selectedModelId = model.id; showModelDialog = true"
-                        @keydown.space.stop.prevent="selectedModelId = model.id; showModelDialog = true"
-                      >mdi-receipt-text-edit-outline</v-icon>
-                    </v-sheet>
-                  </v-card-title>
-                  <v-card-text class="pa-2 ma-0">
-                    <span class="text-body-large">{{ model.name }}</span>
-                  </v-card-text>
-                </v-card>
-              </template>
-              <!-- Always available: single-click add, doubles as the empty-state affordance -->
-              <v-card
-                class="ma-2 rounded-lg context-card create-ghost-card d-flex align-center justify-center"
-                color="surface"
-                height="100px"
-                variant="outlined"
-                width="220px"
-                @click="addModel"
-              >
-                <div class="d-flex flex-column align-center text-disabled">
-                  <v-icon size="large">mdi-plus</v-icon>
-                  <span class="text-body-small mt-1">{{ models.length === 0 ? 'No models yet — create one' : 'New model' }}</span>
-                </div>
-              </v-card>
-            </template>
-          </div>
-          <!-- End Models -->
-          <v-divider class="my-2" />
+          <BrowserTile
+            v-for="folder in folders"
+            :key="folder.id"
+            :description="folder.description"
+            :facts="factsOfFolder(folder)"
+            icon="mdi-folder-outline"
+            :name="folder.name || 'Untitled folder'"
+            @open="router.push({ path: '/browser', query: { dir: folder.id } })"
+          />
+        </BrowserSection>
 
-          <!-- Controls -->
-          <div class="d-flex flex-row flex-wrap gap-2">
-            <!-- Loading -->
-            <template v-if="controlsStore.isLoading && showContentSkeleton">
-              <v-skeleton-loader
-                v-for="i in 3"
-                :key="`control-sk-${i}`"
-                class="ma-2 context-card-skeleton"
-                type="image"
-              />
-            </template>
-            <!-- Fetch failed: surface the error + Retry instead of the misleading "No controls yet" empty card. -->
-            <template v-else-if="controlsStore.errors['fetchingControls']">
-              <div class="d-flex flex-column align-center text-center pa-6 ma-2">
-                <v-icon class="mb-2" color="error" icon="mdi-alert-circle-outline" size="40" />
-                <div class="text-body-medium mb-2">{{ controlsStore.errors['fetchingControls'] }}</div>
-                <v-btn color="secondary" variant="tonal" @click="loadFolderView()">Retry</v-btn>
-              </div>
-            </template>
-            <!-- Loaded: existing controls, then a persistent single-click create card -->
-            <template v-else>
-              <template
-                v-for="control in [...controls].sort((a, b) => (a.name || '').localeCompare(b.name || ''))"
-                :key="control.id"
-              >
-                <v-card
-                  border="opacity-100 secondary md"
-                  class="ma-2 opacity-90 rounded-lg elevation-3 pa-0 context-card opacity-90"
-                  :class="{ 'tile-found': foundId === control.id }"
-                  color="surface"
-                  :data-browser-item="control.id"
-                  height="100px"
-                  rounded="lg"
-                  width="220px"
-                  @click="selectedControlId = control.id || null; showControlDialog = true"
-                >
-                  <v-card-title class="ma-0 pa-0">
-                    <v-sheet class="pa-1 ma-0" color="secondary" density="compact" variant="plain">
-                      <v-icon color="foreground" size="small">mdi-shield-sword-outline</v-icon>
-                      <span class="ml-2 text-body-large">Control</span>
-                    </v-sheet>
-                  </v-card-title>
-                  <v-card-text class="pa-2 ma-0">
-                    <span class="text-body-large">{{ control.name }}</span>
-                  </v-card-text>
-                </v-card>
-              </template>
-              <!-- Always available: single-click add, doubles as the empty-state affordance -->
-              <v-card
-                class="ma-2 rounded-lg context-card create-ghost-card d-flex align-center justify-center"
-                color="surface"
-                height="100px"
-                variant="outlined"
-                width="220px"
-                @click="addControl"
-              >
-                <div class="d-flex flex-column align-center text-disabled">
-                  <v-icon size="large">mdi-plus</v-icon>
-                  <span class="text-body-small mt-1">{{ controls.length === 0 ? 'No controls yet — create one' : 'New control' }}</span>
-                </div>
-              </v-card>
-            </template>
-          </div>
+        <BrowserSection
+          :count="models.length"
+          create-label="New model"
+          empty-text="No models here."
+          :error="modelsStore.fetchModelsError"
+          :loading="modelsStore.isLoading || !contentAsked"
+          :skeleton="modelsStore.isLoading && showContentSkeleton"
+          title="Models"
+          @create="addModel"
+          @retry="loadFolderView"
+        >
+          <!-- The settings button opens the same dialog as a right-click. -->
+          <BrowserTile
+            v-for="model in models"
+            :key="model.id"
+            :class="{ 'tile-found': foundId === model.id }"
+            :data-browser-item="model.id"
+            :description="model.description"
+            :facts="factsOfModel(model.id)"
+            icon="mdi-vector-polyline"
+            :name="model.name || 'Untitled model'"
+            @contextmenu.prevent="openModelDialog(model.id)"
+            @open="router.push({ path: '/dataflow', query: { id: model.id } })"
+          >
+            <v-btn
+              v-tooltip:bottom="'Model settings'"
+              :aria-label="`Model settings: ${model.name || 'Untitled model'}`"
+              class="mr-1"
+              density="comfortable"
+              icon="mdi-receipt-text-edit-outline"
+              size="small"
+              variant="text"
+              @click="openModelDialog(model.id)"
+            />
+          </BrowserTile>
+        </BrowserSection>
 
-        </v-sheet>
-      </v-col>
-    </v-row>
+        <BrowserSection
+          :count="controls.length"
+          create-label="New control"
+          empty-text="No controls here."
+          :error="controlsStore.errors['fetchingControls']"
+          :loading="controlsStore.isLoading || !contentAsked"
+          :skeleton="controlsStore.isLoading && showContentSkeleton"
+          title="Controls"
+          @create="addControl"
+          @retry="loadFolderView"
+        >
+          <BrowserTile
+            v-for="control in controls"
+            :key="control.id"
+            :class="{ 'tile-found': foundId === control.id }"
+            :data-browser-item="control.id"
+            :description="control.description"
+            :facts="factsOfControl(control)"
+            icon="mdi-shield-sword-outline"
+            :name="control.name || 'Untitled control'"
+            @open="selectedControlId = control.id || null; showControlDialog = true"
+          />
+        </BrowserSection>
+      </div>
+    </PageShell>
   </v-container>
 
   <!-- Dialogs -->
-  <template>
-    <FolderDialog
-      v-if="showFolderDialog"
-      :folder="folderStore.selectedFolder || undefined"
-      :show="showFolderDialog"
-      :type="folderDialogType"
-      @close="showFolderDialog = false"
-      @move="moveToFolder"
-    />
-  </template>
-  <template>
-    <ConfirmDeleteDialog
-      v-if="showDeleteFolderDialog"
-      :message="`Are you sure you want to delete this Folder: ${folderStore.selectedFolder?.name}?`"
-      :show="showDeleteFolderDialog"
-      @delete:canceled="showDeleteFolderDialog = false"
-      @delete:confirmed="onFolderDelete"
-    />
-  </template>
-  <template>
-    <FolderSelectDialog
-      v-if="showFolderSelectDialog"
-      :current-folder-id="folderStore.selectedFolder?.id"
-      :show="showFolderSelectDialog"
-      @close="showFolderSelectDialog = false"
-      @move="moveToFolder"
-    />
-  </template>
+  <FolderDialog
+    v-if="showFolderDialog"
+    :folder="folderStore.selectedFolder || undefined"
+    :show="showFolderDialog"
+    :type="folderDialogType"
+    @close="showFolderDialog = false"
+    @error="fail(folderStore.error)"
+    @move="moveToFolder"
+    @saved="say(folderDialogType === 'create' ? 'Folder created' : 'Folder saved')"
+  />
+
+  <ConfirmDeleteDialog
+    v-if="showDeleteFolderDialog"
+    confirm-label="Delete folder"
+    :message="deleteFolderText"
+    :show="showDeleteFolderDialog"
+    title="Delete folder"
+    @delete:canceled="showDeleteFolderDialog = false"
+    @delete:confirmed="onFolderDelete"
+  />
+
+  <FolderSelectDialog
+    v-if="showFolderSelectDialog"
+    :current-folder-id="folderStore.selectedFolder?.id"
+    :show="showFolderSelectDialog"
+    @close="showFolderSelectDialog = false"
+    @move="moveToFolder"
+  />
 
   <!-- Model Dialog -->
   <ModelDialog
@@ -738,7 +644,7 @@
     :show-file-actions="true"
     @model:closed="showModelDialog = false; selectedModelId = null"
     @model:deleted="onModelDeleted"
-    @model:moved="onMoveItem"
+    @model:moved="onMoveItem('model', $event)"
     @model:saved="onSaveModel"
   />
   <!-- End Model Dialog -->
@@ -746,7 +652,7 @@
   <ImportModelDialog
     v-if="showImportModelDialog"
     :show="showImportModelDialog"
-    @update:show="showImportModelDialog = false"
+    @update:show="showImportModelDialog = false; refreshFolderCounts()"
   />
 
   <!-- Control Dialog -->
@@ -757,93 +663,46 @@
     :show-file-actions="true"
     @control:closed="onControlClosed"
     @control:deleted="onControlDeleted"
-    @control:moved="onMoveItem"
+    @control:moved="onMoveItem('control', $event)"
   />
 
   <!-- End Control Dialog -->
-  <v-snackbar v-model="snackBar.show" :color="snackBar.color" timeout="5000" top>
+  <v-snackbar :key="snackBar.seq" v-model="snackBar.show" :color="snackBar.color" timeout="8000">
     {{ snackBar.message }}
   </v-snackbar>
 </template>
 
 <style scoped>
-.folder-text {
-  text-overflow: ellipsis;
-  overflow: hidden;
-  white-space: nowrap;
-  max-width: 100%;
-}
-
-.folders-container {
-  height: 200px;
-  overflow-y: auto;
-}
-
-.content-container {
-  height: calc(100vh - 420px);
-  overflow-y: auto;
-}
-
-.content-row {
-  padding: 15px 75px 0px 75px !important;
-}
-.folder-tab {
-  position: absolute;
-  top: 0;
-  left: 0px;
-  width: 60px;
-  height: 8px;
-  background: rgb(var(--v-theme-tertiary));
-  border-radius: 8px 8px 0px 0;
+.browser-bar {
+  flex: none;
   display: flex;
-}
-
-/* Skeleton ghosts match the real card geometry so content fills in place
-   without shifting the divider or FAB. */
-.folder-card-skeleton {
-  width: 150px;
-  height: 80px;
-  border-radius: 8px;
-  overflow: hidden;
-}
-
-.context-card-skeleton {
-  width: 220px;
-  height: 100px;
-  border-radius: 8px;
-  overflow: hidden;
-}
-
-.folder-card-skeleton :deep(.v-skeleton-loader__image),
-.context-card-skeleton :deep(.v-skeleton-loader__image) {
-  height: 100%;
-}
-
-/* Tile title-bar action: sits inline with the tile's own icon and label, so it
-   keeps the small icon size rather than becoming a button that grows the bar. */
-.tile-action-icon {
-  cursor: pointer;
-  opacity: 0.75;
-}
-
-.tile-action-icon:hover,
-.tile-action-icon:focus-visible {
-  opacity: 1;
-}
-
-/* Header: the trail shrinks (min-width 0) and clips; each crumb is cut with an ellipsis, its full name on hover. */
-.browser-header {
+  align-items: center;
   gap: 8px;
+  padding: 12px 16px 8px;
 }
 
+/* The one part that scrolls. Positioned, so that hidden texts in it overflow it and not the shell. */
+.browser-box {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0 16px 12px;
+  border: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
+  border-radius: 8px;
+  overflow-y: auto;
+}
+
+/* The trail shrinks (min-width 0) and clips; each crumb is cut with an ellipsis, its full name on hover. */
 .browser-trail {
-  flex: 1 1 0;
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
 }
 
 .browser-breadcrumbs {
   flex-wrap: nowrap;
+  padding: 0;
+  white-space: nowrap;
 }
 
 .browser-crumb {
@@ -855,8 +714,12 @@
   vertical-align: bottom;
 }
 
+.browser-folder-actions,
+.browser-new {
+  flex: none;
+}
+
 .browser-folder-actions {
-  flex: 0 0 auto;
   white-space: nowrap;
 }
 
@@ -864,11 +727,5 @@
 .tile-found {
   outline: 3px solid rgb(var(--v-theme-warning));
   outline-offset: 3px;
-}
-
-/* Dashed outline distinguishes the empty-state create affordance from real cards. */
-.create-ghost-card {
-  border-style: dashed !important;
-  cursor: pointer;
 }
 </style>

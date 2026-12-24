@@ -94,13 +94,13 @@ Select a component and the canvas brings its neighbourhood forward: the flows in
 
 ## Create your model
 
-1. In the left rail, click **Browser**. The **Home** folder opens. On a new install, the models row shows a **No models yet — create one** card.
+1. In the left rail, click **Browser**. The **Home** folder opens. On a new install, the **Models** section reads *No models here.*, with a **New model** button beside it.
 2. Optional: open the folder you want the model in. A new model is created in the folder you have open.
-3. Click the round **+** button (tooltip **Create or import**). A speed dial opens with three options. Click **New model**, the diagram icon. Clicking the **No models yet — create one** card does the same thing.
+3. Click **New** at the right end of the Browser's header, then **Model** in the menu. In a folder with no models, the **New model** button does the same thing.
 
-   ![The Browser with the Create or import speed dial open. The pointer rests on the top option, the diagram icon, whose tooltip reads "New model".](images/first-model/browser-new-model.webp)
+   ![The Browser showing an empty Home folder, with the New menu open at the right end of its header. The menu lists Folder, Model, Control and Import model, and the pointer rests on Model. Below the header, the Folders, Models and Controls sections are empty, each with its own New button.](images/first-model/browser-new-model.webp)
 
-   A model named *New Model* is created straight away, and its dialog opens on the **General** tab.
+   A model named *New Model*, with no description, is created straight away, and its dialog opens on the **General** tab.
 
 4. Fill in the fields:
 
@@ -406,7 +406,7 @@ This is the same split-file format the [Dethereal plugin](dethereal/README.md) f
 
 ### Import a model
 
-1. In the Browser, open the folder to import into. Click the **+** button (**Create or import**) and choose **Import model**.
+1. In the Browser, open the folder to import into. Click **New** and choose **Import model**.
 2. Click **Select File** and choose a `.zip` archive.
 3. Check the **Model name** field. It is filled in with the model's name from the archive. If the folder already holds a model with that name, the field suggests the next free one, such as *`<name> (2)`* or *`<name> (3)`*, and a hint under the field says why. Only models in the same folder count. If the folder's models can't be listed, the field keeps the archive's name, and the hint says the name couldn't be checked. You can type a different name, but the field can't be empty.
 4. Click the **Import** button at the bottom of the dialog. A progress bar steps through the eight stages of the import.

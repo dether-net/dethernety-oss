@@ -495,7 +495,6 @@
   top: 65px;
   left: 80px;
   z-index: 1000;
-  font-family: 'JetBrains Mono', monospace !important;
   /* The box is fixed-position with no intrinsic width, so without a cap a long
      name grows to the viewport edge and then wraps down onto the toggle stack
      below it. Bound the width and ellipsise instead; the full name stays
@@ -540,7 +539,6 @@
 }
 
 .model-name {
-  font-family: 'JetBrains Mono', monospace !important;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
