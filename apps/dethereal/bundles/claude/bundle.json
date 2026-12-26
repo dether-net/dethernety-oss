@@ -3,7 +3,7 @@
   "harness": "claude",
   "version": "0.12.1",
   "generatedFrom": "f684fe71a6be64516c2f5dd1ad7ff9e0151b1ef2e09cac6ae1fdc8d115af7348",
-  "contentHash": "0aa9ebc71219d627f067e57be3afd6abb5af181bede3466fffb37ea33f459499",
+  "contentHash": "aa62d6752bf6429bced9a6f0258083dbdfdaf712a6215b09afe6967c0093bb0e",
   "files": [
     {
       "path": ".claude-plugin/plugin.json",
@@ -51,7 +51,7 @@
     },
     {
       "path": "bundles/claude/hooks/hooks.json",
-      "sha256": "b08dd3a75dbe281823f8c89b3993fccc9d8e6a3ee446825515321b4f76d5321b"
+      "sha256": "315cfe3bad9b55137f2332ed76c2803dea651f6d1ac92b1d6c93a5c120a37316"
     },
     {
       "path": "bundles/claude/skills/add/SKILL.md",

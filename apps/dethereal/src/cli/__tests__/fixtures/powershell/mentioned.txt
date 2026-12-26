@@ -1,0 +1,23 @@
+## Commands refused although they read no secret: their text names one. Kept so: telling a mention from a read takes a parser. One a line; ⏎ is a line end, @HOME@ the home directory.
+git commit -m "fix: read the key from config, not .env"
+Select-String -Path src\*.ts -Pattern 'import\.meta\.env'
+Select-String -Path README.md -Pattern '\.env'
+Select-String -Path .gitignore -Pattern '^\.env'
+'a.key.b' -match '^(?<name>.+)\.key\.(.+)$'
+Write-Host "Copy the example to .env and fill it in."
+Add-Content .gitignore ".env"
+Copy-Item .env.example .env
+Test-Path .env
+Resolve-Path ~\.dethernety
+@'⏎export const key = opts.key⏎'@ | Set-Content src\b.ts
+@'⏎apiKey: this.config.key,⏎env: ctx.env,⏎'@ | Set-Content src\c.ts
+jq '.key' data.json
+Get-ChildItem -Recurse -Exclude .env
+rg --files -g '!.env' -g '!*.key'
+git commit -m @"⏎refactor: pass opts.key through⏎"@
+$code = @'⏎function f(o) { return o.key + o.tls.env }⏎'@
+[Environment]::SetEnvironmentVariable('KUBECONFIG', $p)
+Write-Warning 'No .env found, using defaults'
+git commit -m "docs: never print the state (terraform output)"
+git add .docker config.json
+git commit -m "feat: add .kube config support"

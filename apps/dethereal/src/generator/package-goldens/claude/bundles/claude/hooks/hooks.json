@@ -134,7 +134,7 @@
         ]
       },
       {
-        "matcher": "^(Read|Grep|Bash)$",
+        "matcher": "^(Read|Grep|Bash|PowerShell)$",
         "hooks": [
           {
             "type": "command",

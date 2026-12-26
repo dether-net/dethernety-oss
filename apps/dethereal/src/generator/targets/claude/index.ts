@@ -39,8 +39,12 @@ const SESSION_START_SOURCES: readonly (readonly [string, string])[] = [
 /** File-writing tools: the post-write hint follows them, and the config guard sees them first. */
 const EDIT_TOOLS = 'Write|Edit|MultiEdit'
 const GUARDED_TOOLS = 'Write|Edit|MultiEdit|NotebookEdit'
-/** The tools that can read a file's content: the secret-file guard checks them. Listing names (Glob) stays open. */
-const SECRET_GUARDED_TOOLS = '^(Read|Grep|Bash)$'
+/**
+ * The tools that can read a file's content: the secret-file guard checks them. Listing names (Glob) stays open. Monitor
+ * is left out on purpose: Claude Code (2.1.314 and later) hands its commands to a hook that matches Bash and not Monitor
+ * as Bash calls, which the guard reads; named here, they would arrive as a tool the guard does not know and allows.
+ */
+const SECRET_GUARDED_TOOLS = '^(Read|Grep|Bash|PowerShell)$'
 
 /**
  * The manifest's auto-approved tools, and the tools with auto-approved actions, as an anchored matcher

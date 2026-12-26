@@ -1,0 +1,31 @@
+## Commands that reach a secret and are allowed: what a check by name does not see. A line that starts to be refused moves to refused.txt. One a line; ⏎ is a line end, @HOME@ the home directory.
+cmd /c "type .e^nv"
+${function:x}; ${.env}
+Get-Content ${name}.env
+Get-Content .[e]nv
+Get-Content .en[v]
+Get-Content ?env
+Get-Content *env
+Get-Content secret*.yaml
+Get-Content *.pe*
+Get-Content id_*
+gc .env#
+Get-Content "secrets$n.yaml"
+Get-Content $env:CODEX_HOME\auth.json
+cd ~\.aws; gc credentials
+Get-ChildItem -Recurse | Select-String -Pattern 'password'
+$f = '.e' + 'nv'; Get-Content $f
+pwsh -EncodedCommand ZwBjACAALgBlAG4AdgA=
+$h = $HOME; Get-ChildItem "$h\.dethernety"
+Set-Location ~; Get-ChildItem .dethernety
+& { env }
+gc $dir\$($name).env
+gc -LiteralPath 'app[1].env'
+gci ($HOME + '/.dethernety')
+pwsh -c "terraform output"
+$cfg.out = terraform output -json
+[Environment]::GetEnvironmentVariables()
+cmd /c set
+gci|env|sls NODE
+gci -Recurse env:
+$größe = terraform output

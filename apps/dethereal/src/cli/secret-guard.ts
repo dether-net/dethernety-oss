@@ -1,5 +1,5 @@
 /**
- * The secret guard: a PreToolUse hook on Read, Grep and Bash. A secret file in the project (named by
+ * The secret guard: a PreToolUse hook on Read, Grep, Bash and PowerShell. A secret file in the project (named by
  * `utils/secret-paths.ts`, or a `kind: Secret` manifest by its content) is never opened, printed or
  * searched by an agent; it is reported by name only. The workflow's own rule says so; this hook holds
  * it when an agent does not follow it.
@@ -16,6 +16,9 @@
  *  - Bash, what is no file name: a word with a control character and a space in it (a quoted
  *    multi-line commit message or script) names no file when nothing exists by that name; its pieces
  *    are judged as usual.
+ *  - PowerShell: a command is judged by the names its text holds only (`powershell-names.ts` says what
+ *    that misses): one naming a secret file, a harness's sign-in or the server's own folder in the home
+ *    directory, printing configuration values or the whole environment, or a keychain's secret is denied.
  *  - A file a kustomization (`secretGenerator` envs and files) or a compose file (`env_file`, the
  *    top-level `secrets: <name>: file:`) names as a secret source is secret too. Those files are looked
  *    for only in the target's own folder and its ancestors up to the project root; a reference only a
@@ -26,7 +29,8 @@
  * cannot be placed, a file that cannot be scanned, an internal error or the deadline deny the call.
  * Bash: what a check cannot finish (a folder or a glob past the bound or the deadline, a file that
  * cannot be scanned) and an internal error deny the command; a project that cannot be placed (no
- * project root) denies it only when its text names a secret file. A wrong --harness denies every call.
+ * project root) denies it only when its text names a secret file. PowerShell: a call with no command, a
+ * command too long to judge, an internal error or the deadline deny it. A wrong --harness denies every call.
  * Nothing a denial says comes from a file's content.
  *
  * Other harnesses map their calls onto the same decision. OpenCode's plugin sends read, grep and bash.
@@ -56,6 +60,7 @@ import { type GuardDecision, type RawEvent, openRegular, rawEventFrom, readOpene
 import { resolveProjectRoot } from '../utils/project-root.js'
 import { LINE_ENDS, type LinearPattern, linearPattern } from '../utils/linear-pattern.js'
 import { aliasedPath, commandRunsKeychainSecret, keychainNames, keychainSecretInWords } from '../utils/secret-fallback.mjs'
+import { POWERSHELL_MAX_LENGTH, listsEnvironment, powerShellFinding, powerShellParts } from './powershell-names.js'
 
 /** The guard's own deadline: it denies before the harness's hook timeout would let the call through. */
 export const SECRET_GUARD_DEADLINE_MS = 6000
@@ -1539,6 +1544,29 @@ export function commentReadings(command: string): string[] {
   return out === command ? [command] : [command, out]
 }
 
+const printsValues = (part: string): boolean => VALUE_PRINTERS.some((re) => re.test(part, onTime))
+const valuesReason = (part: string) =>
+  `\`${part.slice(0, 80)}\` prints configuration values, which may hold secrets: it is never run. Take names from the files' structure instead.`
+
+/**
+ * A PowerShell command, judged by the names its text holds, wherever the files are. Its refusal offers none of the
+ * shell's name-only searches: one that names a secret file is refused here.
+ */
+function decidePowerShell(command: string, home: string): GuardDecision {
+  if (command.length > POWERSHELL_MAX_LENGTH) {
+    return deny(`this PowerShell command is longer than ${POWERSHELL_MAX_LENGTH / 1024} KiB, more than the guard checks, so it is not run. Split it into shorter commands.`)
+  }
+  const part = powerShellParts(command).find((p) => listsEnvironment(p) || printsValues(p))
+  if (part !== undefined) return deny(valuesReason(part))
+  const found = powerShellFinding(command, home, onTime)
+  if (!found) return ALLOW
+  if (found.kind !== 'secret') return deny({ state: STATE_ROOT_REASON, 'sign-in': SIGN_IN_REASON, keychain: KEYCHAIN_REASON }[found.kind])
+  return deny(
+    `${secretReason(found.name.slice(0, 200), 'by its name', false)} A PowerShell command is judged by the names in its text. ` +
+    'If this command only mentions the file (in a message or a pattern), write it without the name. Do not reach the file by another spelling.',
+  )
+}
+
 function decideBash(command: string, cwd: string, j: Judge, home: string, depth = 0): GuardDecision {
   let base: string | null = cwd
   // A backslash at a line's end continues the command on the next line, as the shell reads it.
@@ -1551,7 +1579,7 @@ function decideBash(command: string, cwd: string, j: Judge, home: string, depth 
     // The line's own last command: nothing after it in the line can use a link it makes.
     const last = depth === 0 && at === parsed.length - 1
     if (sanctionedSecretCommand(segment)) continue
-    if (VALUE_PRINTERS.some((re) => re.test(segment, onTime))) return deny(`\`${segment.slice(0, 80)}\` prints configuration values, which may hold secrets: it is never run. Take names from the files' structure instead.`)
+    if (printsValues(segment)) return deny(valuesReason(segment))
     if (!words || base === null) {
       // Not readable without a shell, or run from a folder the guard cannot tell: judged by its text.
       const named = textualSecret(segment)
@@ -1862,7 +1890,17 @@ function decideSecretAccessOnce(raw: RawEvent, g: SecretGuardEnv, search: keyof 
     }
     return ALLOW
   }
-  // The hook is routed Read, Grep and Bash only: a call whose tool cannot be told is not run.
+  if (tool === 'PowerShell') {
+    const command = str(input?.command) ?? field('command')
+    if (!command) return deny(uncheckedReason('This command', 'the call carries no command'))
+    try {
+      return decidePowerShell(command, home)
+    } catch (e) {
+      return deny(uncheckedReason(`\`${command.slice(0, 120)}\``, e instanceof Unchecked ? e.message : 'an internal error'))
+    }
+  }
+  // The hook is routed Read, Grep, Bash and PowerShell only (the harness hands it a Monitor command as a Bash call): a
+  // call whose tool cannot be told is not run.
   if (tool === undefined) return deny(uncheckedReason('This call', 'the event could not be read'))
   if (tool !== 'Read' && tool !== 'NotebookRead' && tool !== 'Grep') return ALLOW
 
