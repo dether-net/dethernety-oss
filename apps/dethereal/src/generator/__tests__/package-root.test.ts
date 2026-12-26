@@ -99,11 +99,12 @@ describe('the generated plugin keeps what the hand-written one offered', () => {
     // reads of secret files are refused. The matchers are disjoint, so their order decides nothing.
     expect(hooks.PreToolUse!.map((h) => h.hooks[0]!.args[2])).toEqual(['config-guard', 'approve', 'secret-guard'])
     expect(hooks.PreToolUse![0]!.matcher).toBe('Write|Edit|MultiEdit|NotebookEdit')
-    expect(hooks.PreToolUse![2]!.matcher).toBe('^(Read|Grep|Bash)$')
+    expect(hooks.PreToolUse![2]!.matcher).toBe('^(Read|Grep|Bash|PowerShell)$')
     expect(hooks.PreToolUse![2]!.hooks[0]!.args).toEqual(['${CLAUDE_PLUGIN_ROOT}/dist/index.js', 'hook', 'secret-guard', '--harness', 'claude'])
     expect(hooks.PreToolUse![2]!.hooks[0]!.timeout).toBe(10)
-    for (const tool of ['Read', 'Grep', 'Bash']) expect(new RegExp(hooks.PreToolUse![2]!.matcher).test(tool), tool).toBe(true)
-    for (const tool of ['Glob', 'ReadMcpResource', 'Write', 'mcp__plugin_dethereal_dethereal__get_classes']) expect(new RegExp(hooks.PreToolUse![2]!.matcher).test(tool), tool).toBe(false)
+    for (const tool of ['Read', 'Grep', 'Bash', 'PowerShell']) expect(new RegExp(hooks.PreToolUse![2]!.matcher).test(tool), tool).toBe(true)
+    // Monitor is left out: its commands then reach the guard as Bash calls, not as a tool it does not know.
+    for (const tool of ['Glob', 'Monitor', 'ReadMcpResource', 'Write', 'mcp__plugin_dethereal_dethereal__get_classes']) expect(new RegExp(hooks.PreToolUse![2]!.matcher).test(tool), tool).toBe(false)
     for (const entry of Object.values(hooks).flat()) {
       for (const h of entry.hooks) {
         expect(h.command).toBe('node')

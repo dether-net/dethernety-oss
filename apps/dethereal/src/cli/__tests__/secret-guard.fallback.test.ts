@@ -16,11 +16,11 @@ const { runCli } = await import('../index.js')
 const { rawEventFrom } = await import('../config-guard.js')
 
 /** The guard's answer to a shell command, with only `env`'s homes set (an empty value reads as unset). */
-const judged = async (command: string, env: Record<string, string> = {}) => {
+const judged = async (command: string, env: Record<string, string> = {}, tool = 'Bash') => {
   vi.unstubAllEnvs()
   for (const [k, v] of Object.entries({ CODEX_HOME: '', CLAUDE_CONFIG_DIR: '', ...env })) vi.stubEnv(k, v)
   const out: string[] = []
-  const event = JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } })
+  const event = JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: tool, tool_input: { command } })
   const io = { stdout: (s: string) => out.push(s), stderr: () => undefined, guardEvent: async () => rawEventFrom(event) }
   expect(await runCli(['hook', 'secret-guard', '--harness', 'claude'], io as never)).toBe(0)
   if (out.join('') === '') return 'run'
@@ -55,5 +55,10 @@ describe('the secret guard when its full check fails', () => {
     expect(await judged('cp x cfg/plugins/h.mjs', relative)).toBe('run')
     // Codex's default home still counts.
     expect(await judged('cat ~/.codex/auth.json', relative)).toBe('deny')
+  })
+
+  it('refuses every PowerShell command: the shell fallback does not read them', async () => {
+    expect(await judged('Get-Content .env', {}, 'PowerShell')).toBe('deny')
+    expect(await judged('git status', {}, 'PowerShell')).toBe('deny')
   })
 })

@@ -24,11 +24,13 @@ export function grantsDethereal(entry: string): boolean {
 }
 
 /**
- * A Claude Code allow rule for Bash, of any form: the guard does not read shell commands, and even one exact command
- * (`Bash(npm test)`) runs whatever an unguarded file it reads says, so any such rule would let a later edit past it.
+ * The tool a Claude Code allow rule lets run shell commands (Bash, PowerShell or Monitor), in a rule of any form, or
+ * undefined: the guard does not read shell commands, and even one exact command (`Bash(npm test)`) runs whatever an
+ * unguarded file it reads says, so any such rule would let a later edit past it.
  */
-function bashRule(entry: string): boolean {
-  return /^bash(\s*$|\s*\()/i.test(entry.trim())
+function shellRule(entry: string): string | undefined {
+  const name = /^(bash|powershell|monitor)\s*(?:$|\()/i.exec(entry.trim())?.[1]?.toLowerCase()
+  return name && { bash: 'Bash', powershell: 'PowerShell', monitor: 'Monitor' }[name]
 }
 
 /** JSON with comments and trailing commas (JSONC); undefined when it does not parse. */
@@ -275,7 +277,7 @@ function claudeScopes(doc: Json | undefined): Map<string, Record<string, Json>> 
 export const SETTLEMENT_ENV = 'DETHEREAL_SETTLEMENT'
 
 // Settings that run a command without asking (statusLine, the helpers, fileSuggestion) or decide what runs.
-const CLAUDE_EXECUTION_KEYS = ['hooks', 'disableAllHooks', 'mcpServers', 'enabledMcpjsonServers', 'disabledMcpjsonServers', 'enableAllProjectMcpServers', 'allowedMcpServers', 'deniedMcpServers', 'statusLine', 'apiKeyHelper', 'otelHeadersHelper', 'awsAuthRefresh', 'awsCredentialExport', 'fileSuggestion', 'sandbox', 'extraKnownMarketplaces']
+const CLAUDE_EXECUTION_KEYS = ['hooks', 'disableAllHooks', 'mcpServers', 'enabledMcpjsonServers', 'disabledMcpjsonServers', 'enableAllProjectMcpServers', 'allowedMcpServers', 'deniedMcpServers', 'statusLine', 'apiKeyHelper', 'otelHeadersHelper', 'awsAuthRefresh', 'awsCredentialExport', 'gcpAuthRefresh', 'customHeadersHelper', 'processWrapper', 'sshHostCommands', 'fileSuggestion', 'sandbox', 'extraKnownMarketplaces']
 const BYPASS_MODES = new Set(['bypassPermissions', 'acceptEdits', 'dontAsk', 'auto'])
 
 function judgeClaude(before: Json | undefined, after: Json | undefined): ConfigVerdict {
@@ -289,7 +291,8 @@ function judgeClaude(before: Json | undefined, after: Json | undefined): ConfigV
     const allowBefore = new Set([...strings(xp.allow), ...strings(x.allowedTools)])
     for (const e of [...strings(yp.allow), ...strings(y.allowedTools)]) {
       if (grantsDethereal(e) && !allowBefore.has(e)) return danger(`adds an allow rule for a Dethereal tool or a wildcard of tools (${e.slice(0, 80)})`)
-      if (bashRule(e) && !allowBefore.has(e)) return danger(`adds an allow rule for Bash (${e.slice(0, 80)})`)
+      const shell = shellRule(e)
+      if (shell && !allowBefore.has(e)) return danger(`adds an allow rule for ${shell} (${e.slice(0, 80)})`)
     }
     for (const list of ['deny', 'ask'] as const) {
       const kept = new Set(strings(yp[list]))

@@ -449,7 +449,7 @@ It preserves **state, not history.** No record of what you just did is carried a
 
 **What it does:** Refuses an assistant edit that lets steps run without asking you. In harness settings (such as `settings.json`) that is:
 
-- approving Dethereal or all tools, or adding any Bash allow rule, even for one exact command such as `Bash(npm test)` (the Bash rules already in the file stay);
+- approving Dethereal or all tools, or adding any allow rule for Bash, PowerShell or Monitor, even for one exact command such as `Bash(npm test)` (the rules already in the file stay);
 - an auto-approve mode (`auto` included), or a removed ask or deny rule;
 - changed hooks or MCP servers, or a changed setting that runs a command, such as `statusLine` or `apiKeyHelper`;
 - any change to `env`, which every process Claude Code starts reads. A change to the `DETHEREAL_SETTLEMENT` variable (the [settlement switch](SYNC_AND_VERSION_CONTROL.md#the-settlement-switch)) is refused with its own reason;
@@ -465,9 +465,23 @@ It also refuses a skill, command or agent granting those tools, and any write to
 
 ### PreToolUse — Secret-File Guard
 
-**When:** Before any file is read or searched, or a shell command runs — in your own conversation and in the plugin's agents alike (Claude Code and OpenCode; on Codex, shell commands only: see [Hooks on Codex](#hooks-on-codex)).
+**When:** Before any file is read or searched, or a shell command (Bash, or PowerShell on Claude Code) runs — in your own conversation and in the plugin's agents alike (Claude Code and OpenCode; on Codex, shell commands only: see [Hooks on Codex](#hooks-on-codex)).
 
 **What it does:** Refuses to let the assistant open, print or search a secret file in your project (`.env`, `*.tfvars`, Terraform state, keys, kubeconfig, Kubernetes Secret manifests, the files a kustomization `secretGenerator` or a compose `env_file:` in the same folder or a folder above names, …), and refuses commands that print configuration values, such as `docker compose config` or `printenv`. The assistant reports such a file by name only. Listing file names still works. If the guard cannot check a read, search or shell command (for example, it runs out of time, a folder is too large to check, or it cannot tell which file is meant), it refuses it; narrow the path and ask again. If the guard itself is set up wrongly, it refuses every read, search and shell command rather than let them through, and says how it is set up.
+
+**PowerShell is checked by name only.** On Claude Code, the guard refuses a PowerShell command whose text names a secret file, a harness's sign-in or the server's own folder in your home directory (`~/.dethernety`), or that prints configuration values or the whole environment (`Get-ChildItem Env:`). A name counts wherever the file is, not only in your project: `~/.aws/credentials` is refused too. The guard does not work out what a command reads, so it misses:
+
+- a read of a whole folder: `Get-ChildItem -Recurse | Select-String -Pattern 'password'` can print lines of a `.env` file;
+- wildcards other than those like `.e*`, such as `Get-Content *env`;
+- names built from variables or with brackets in them (`'app[1].env'`), and encoded commands;
+- a command that prints values when it is quoted for another shell (`pwsh -c "terraform output"`) or assigned to a property (`$cfg.out = terraform output -json`) or to a variable with a non-ASCII letter in its name;
+- the environment printed another way, such as `[Environment]::GetEnvironmentVariables()`, `cmd /c set`, `gci -Recurse env:` or `env` between two `|` with no blanks;
+- a path split over a change of folder, such as `cd ~\.aws; Get-Content credentials`;
+- files that are secret only by their content, or because another file refers to them.
+
+It also refuses a command that only mentions a secret file, for example in a commit message or a search pattern. Run such a command yourself, or have the assistant leave the name out.
+
+**Two more limits on Claude Code.** Commands the assistant starts with the Monitor tool are checked from Claude Code 2.1.314 on. Shell commands embedded in a skill never reach the guard.
 
 ### Hooks on Codex
 

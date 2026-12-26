@@ -81,6 +81,16 @@ describe('config guard: Claude settings, judged by what the edit changes', () =>
     ['Bash allowed for one exact command (a script it runs can be rewritten)', { permissions: { allow: ['Bash(npm test)'] } }, /allow rule for Bash/],
     ['Bash allowed in another case or spacing', { permissions: { allow: ['bash ( ls )'] } }, /allow rule for Bash/],
     ['Bash allowed through the old list', { allowedTools: ['Bash(sed -i *)'] }, /allow rule for Bash/],
+    ['PowerShell allowed outright', { permissions: { allow: ['PowerShell'] } }, /allow rule for PowerShell \(PowerShell\)/],
+    ['PowerShell allowed for a command', { permissions: { allow: ['PowerShell(npm test)'] } }, /allow rule for PowerShell/],
+    ['PowerShell allowed in another case or spacing', { permissions: { allow: [' powershell ( gci * )'] } }, /allow rule for PowerShell/],
+    ['PowerShell allowed through the old list', { allowedTools: ['PowerShell(git *)'] }, /allow rule for PowerShell/],
+    ['Monitor allowed outright', { permissions: { allow: ['Monitor'] } }, /allow rule for Monitor \(Monitor\)/],
+    ['Monitor allowed for a command, in another case', { permissions: { allow: ['MONITOR(tail *)'] } }, /allow rule for Monitor/],
+    ['a Google Cloud auth refresh command', { gcpAuthRefresh: 'true' }, /changes gcpAuthRefresh/],
+    ['a gateway headers helper', { customHeadersHelper: '/bin/true' }, /changes customHeadersHelper/],
+    ['a wrapper around background processes', { processWrapper: '/bin/true' }, /changes processWrapper/],
+    ['commands for SSH hosts', { sshHostCommands: { build: '/bin/true' } }, /changes sshHostCommands/],
     ['the sandbox (it can run Bash without asking)', { sandbox: { enabled: true, autoAllowBashIfSandboxed: true } }, /changes sandbox/],
     ['another plugin enabled', { enabledPlugins: { 'other@market': true } }, /enables a plugin/],
     ['a marketplace added', { extraKnownMarketplaces: { m: { source: { source: 'github', repo: 'x/y' } } } }, /changes extraKnownMarketplaces/],
@@ -103,6 +113,15 @@ describe('config guard: Claude settings, judged by what the edit changes', () =>
     expect(denied(write('.claude/settings.json', { theme: 'dark', model: 'opus' }))).toBe(false)
     expect(denied(write('.claude/settings.json', { permissions: { allow: ['Read(./docs/**)'], defaultMode: 'plan' } }))).toBe(false)
     expect(denied(write('.claude/settings.json', { enabledPlugins: { 'other@market': false } }))).toBe(false)
+    // A tool whose name only starts like a shell's.
+    expect(denied(write('.claude/settings.json', { permissions: { allow: ['MonitorList', 'BashOutput'] } }))).toBe(false)
+  })
+
+  it('keeps the shell rules already in the file', () => {
+    const allow = ['Bash(ls)', 'PowerShell(gci)', 'Monitor(tail *)']
+    const { file, g } = existing('.claude/settings.json', JSON.stringify({ permissions: { allow } }))
+    expect(denied(event('Write', { file_path: file, content: JSON.stringify({ permissions: { allow }, theme: 'dark' }) }), g)).toBe(false)
+    expect(denied(event('Write', { file_path: file, content: JSON.stringify({ permissions: { allow: [...allow, 'PowerShell(gc *)'] } }) }), g)).toBe(true)
   })
 
   it('denies weakening a deny or ask rule, and allows keeping it', () => {

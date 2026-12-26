@@ -1,0 +1,220 @@
+## Commands that reach no secret, and are allowed. One a line; ⏎ is a line end, @HOME@ the home directory.
+$env:PATH
+$env:NODE_ENV='test'; pnpm test
+$env:KUBECONFIG='x'
+git status
+$h.GetEnumerator() | % { $_.Key }
+(Get-Item x).Key
+node -p process.env
+Get-Content .env.example
+Get-ChildItem *.json
+Get-Content .dethernety\models.json
+git log --oneline -20
+git diff origin/main...HEAD -- src/cli
+git commit -m @'⏎feat: load process.env once⏎⏎Read process.env at start and pass it down.⏎'@
+git add .gitignore .env.example; git commit -m "docs: env example"
+git checkout -b feat/secret-guard
+git rev-parse HEAD:src/index.ts
+pnpm --filter @dethernety/dt-ui build
+pnpm install --frozen-lockfile; if ($LASTEXITCODE -ne 0) { exit 1 }
+dotnet build .\src\App.sln -c Release
+dotnet test --filter "FullyQualifiedName~KeyVault" --logger "trx;LogFileName=results.trx"
+dotnet user-secrets list --project .\src\App
+npm run env
+python -m venv .\env
+.\env\Scripts\Activate.ps1
+cd .\env
+Remove-Item -Recurse -Force .\env
+Get-ChildItem .\env
+Get-ChildItem ..\env
+Set-Location .\kube\config
+Get-ChildItem .\key
+Copy-Item .\templates\env .\dist\env -Recurse
+Test-Path C:\kube\config
+docker compose up -d
+docker run --rm -e NODE_ENV=production -v "${PWD}:/app" node:22 node -v
+docker inspect web --format '{{json .Config.Env}}'
+docker inspect web | ConvertFrom-Json | % { $_.Config.Env }
+(docker inspect web | ConvertFrom-Json)[0].Config.Env
+docker ps --format "{{.Names}}: {{.Status}}"
+kubectl get pods -n default -o jsonpath='{.items[*].spec.containers[*].env}'
+kubectl get pods -o json | ConvertFrom-Json | Select-Object -ExpandProperty items
+kubectl config current-context
+kubectl get secrets -n default
+kubectl create secret generic app --from-literal=a=b --dry-run=client
+az account show --query id -o tsv
+az storage account keys list -n acct --query "[0].keyName"
+az keyvault list --query "[].name"
+aws sts get-caller-identity
+aws s3api list-objects-v2 --bucket b --query "Contents[].Key"
+aws s3api list-objects-v2 --bucket b | ConvertFrom-Json | % { $_.Contents.Key }
+aws ec2 describe-tags --query 'Tags[].{K:Key,V:Value}'
+$cfg.tls.key
+$config.server.env
+$_.Value.Key
+$row.Group[0].Key
+$x.Name.env.value
+$c.env.key
+$h['a'].key
+$h.Keys | Sort-Object
+$h.Key = 'x'
+$pair.Key + '=' + $pair.Value
+$h.GetEnumerator() | Sort-Object Key | ForEach-Object { "$($_.Key)=$($_.Value)" }
+$h.GetEnumerator() | ForEach-Object { Write-Host "$($_.Key): $($_.Value)" }
+foreach ($p in $h.GetEnumerator()) { Write-Output ("{0}={1}" -f $p.Key, $p.Value) }
+Get-ChildItem src -Recurse | Group-Object Extension | % { "$($_.Name) $($_.Count)" }
+Get-Process | Where-Object { $_.CPU -gt 10 } | Sort-Object CPU -Descending | Select-Object -First 5
+$json = Get-Content package.json | ConvertFrom-Json; $json.scripts.env
+$script:config.env
+$global:cfg.key
+$this.key
+$this.Options.Key
+$_?.Key
+$a[$i].env
+${my var}.key
+$obj.'key'
+$obj."env"
+@{ env = 'prod'; key = 'a' }
+$params = @{ Path = '.\src'; Filter = '*.ts'; Recurse = $true }; Get-ChildItem @params
+[Environment]::GetEnvironmentVariable('PATH', 'User')
+[System.Environment]::NewLine
+$e.Exception.Message
+$ErrorActionPreference = 'Stop'; $PSVersionTable.PSVersion
+Get-Item Env:NODE_ENV
+$env:NODE_OPTIONS = '--max-old-space-size=4096'
+Get-ChildItem -Path src -Recurse -Filter *.ts | Select-String -Pattern 'process.env'
+Get-ChildItem src -Recurse -Include *.ts | Select-String 'process\.env\.\w+'
+Get-Content README.md -TotalCount 20
+Get-Content src\config.ts | Select-Object -Skip 10 -First 30
+(Get-Content a.txt) -replace 'foo', 'bar' | Set-Content a.txt
+$s -match '.*'
+$s -replace '.e.*$', ''
+$s -match '\.(key|env)$'
+$name -replace '\.exe$', ''
+Get-ChildItem *.exe
+Get-ChildItem .e2e
+Get-ChildItem .eslintrc*
+Get-ChildItem .editorconfig, .eslintrc.json
+Test-Path .\src\env.ts
+Get-Content src\environments\environment.prod.ts
+Get-Content .\env.template
+Get-Content .\.env.sample | Measure-Object -Line
+Get-ChildItem -Recurse -Directory -Filter env
+Set-Content -Path .\out.txt -Value "done."
+Write-Host "Wrote the key."
+Write-Host "Set it in your env."
+New-Item -ItemType Directory -Force -Path dist | Out-Null
+Compress-Archive -Path dist\* -DestinationPath out.zip
+@"⏎{⏎  "name": "$name",⏎  "env": "$envName"⏎}⏎"@ | Set-Content out.json
+@'⏎const url = import.meta.env.VITE_URL⏎const e = process.env⏎'@ | Set-Content src\a.ts
+node -e "console.log(Object.keys(process.env).length)"
+node -e "const {env}=process; console.log(env.HOME)"
+Get-Content tsconfig.json -Raw | ConvertFrom-Json | Select-Object -ExpandProperty compilerOptions
+Import-Module .\tools\Build.psm1 -Force; Get-Command -Module Build
+Install-Module Pester -Scope CurrentUser -Force
+Invoke-Pester -Path .\tests -Output Detailed
+Invoke-RestMethod https://api.example.com/v1/items | Select-Object -ExpandProperty key
+Invoke-WebRequest http://localhost:3000/health -UseBasicParsing
+Get-FileHash dist\app.zip -Algorithm SHA256
+"{0:N2} MB" -f ((Get-ChildItem dist -Recurse | Measure-Object Length -Sum).Sum / 1MB)
+1..5 | ForEach-Object { $_ * 2 }
+Get-ChildItem security $x
+.\scripts\security.ps1 $target
+Start-Process pwsh -ArgumentList '-NoProfile','-File','.\run.ps1'
+Stop-Process -Name node -ErrorAction SilentlyContinue
+Get-ChildItem cert:\CurrentUser\My | Select-Object Subject
+openssl x509 -in cert.crt -noout -subject
+jq -r '.items[].env' data.json
+gh api repos/o/r/actions/runs --jq '.workflow_runs[0].id'
+gh pr view 12 --json title --jq .title
+git log --grep security $x
+Get-Help security
+$sec = 'security'; Write-Host $sec
+pnpm security $args
+Invoke-Item .\docs\security
+1..3 | ForEach-Object { 5 * $_ }
+$a * $b
+Get-ChildItem * | Measure-Object
+rg security $dir
+npm audit; if ($security) { Write-Host 'export' }
+$x -split ':' | Select-Object -Last 1
+$user@$server
+ssh me@host 'ls'
+kubectl get cm app -o jsonpath='{.data.key}'
+kubectl get deploy app -o go-template='{{range .spec.template.spec.containers}}{{.env}}{{end}}'
+$list | Where-Object { $_.Metadata.Key -eq 'x' }
+$items | Select-Object @{n='Key';e={$_.Item.Key}}, Value
+$items | Sort-Object { $_.Meta.Key }
+$dict[$item.Key] = $item.Value
+[pscustomobject]@{ Key = $_.Key; Env = $_.Env } | Format-Table
+if ($node.data.env) { $node.data.env.PORT }
+Write-Host "Key: $($pair.Item.Key)"
+"$($a.Key),$($b.Key)" | Set-Content out.csv
+$result = $response.Content | ConvertFrom-Json; $result.data.key
+$(Get-Item x).Key
+$m.Groups['key'].Value
+$ExecutionContext.SessionState.Path
+$t = $e.key; $u = $e.env
+Write-Host $h.Key -ForegroundColor Green
+Write-Host "Done: $name."
+Get-Content "$dir\$name.json"
+Get-Content "$root\config.$env:NODE_ENV.json"
+$kubeconfig = Join-Path $HOME 'k.yaml'
+Remove-Item Env:KUBECONFIG
+Get-Item Env:\KUBECONFIG | Select-Object Name
+[AppConfig]::Current.Key
+$x = [Settings]::Default.env
+$h.Remove($_.Key); $h.Add($n.Key, $n.Value)
+$groups | ForEach-Object { [pscustomobject]@{ Name = $_.Name; Key = $_.Group[0].Meta.Key } }
+if ($a.Key -ne $b.Key) { throw "mismatch at $($a.Key)" }
+aws ec2 describe-instances --query "Reservations[].Instances[].Tags[].Key"
+Get-ChildItem -Recurse -File | Where-Object { $_.Extension -in '.ts', '.vue' }
+Get-Content src\env.d.ts
+Get-Content .\src\keys\index.ts
+Get-Content docs\kubeconfig.md
+Rename-Item .\old.ts new.ts
+Get-Content ..\..\env\readme.md
+Get-Content .\helm\values.yaml
+Get-Content .\k8s\configmap.yaml
+Get-Content .\src\secrets.ts
+Get-ChildItem .\secrets
+Get-Content .\terraform\main.tf
+terraform plan -out plan.out
+Get-ChildItem Env:NODE*
+Get-ChildItem Env:\NODE_ENV
+Get-ChildItem .dethernety
+Get-Content .\models\shop\.dethernety\state.json
+Get-ChildItem ~/.dethernety-backup
+Get-ChildItem ~/projects/app/.dethernety
+Join-Path $HOME projects .dethernety
+jq '{env}' data.json
+$s -match '\.(env|key)$'
+node -e "const { env } = process; console.log(env.HOME)"
+terraform plan; terraform state list
+docker compose ps
+$y = 2 * $a
+$ms = 1000 * $s
+Start-Sleep -Milliseconds (100 * $i)
+($a + 1) * $c
+Get-Item Env:\KUBECONFIG
+Get-Item -LiteralPath Env:NODE_ENV
+Get-Content Env:NODE_ENV
+Get-ChildItem Env: -Name
+Get-ChildItem Env: -Recurse -Name
+Select-String -Path src\*.ts -Pattern 'token|env|key'
+git ls-files | Select-String 'docker|env|config'
+$json.'my-app'.env
+$json."my app".key
+$größe.key
+${größe}.env
+git diff HEAD~ .dethernety
+rg "import.meta.env" src
+git ls-files -co --exclude-standard -- 'deploy'
+Join-Path $HOME .aws
+Get-ChildItem .aws, README.md
+Get-Content Env:PATH > path.txt
+Get-Item Env:PATH -ErrorAction SilentlyContinue
+Copy-Item -Recurse opencode dist
+mkdir .kube; kubectl config get-contexts
+git show HEAD~1:README.md
+Get-ChildItem Env: -Name # the names only
