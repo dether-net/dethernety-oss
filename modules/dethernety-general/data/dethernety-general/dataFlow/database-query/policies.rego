@@ -293,9 +293,9 @@ _query_injection_enabling_bulk_exfiltration_def := {
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
-            "value": "T1190",
+            "value": "T1213.006",
             "attributes": {
-                "justification": "Exploit Public-Facing Application - query/command injection (SQL, NoSQL operator, CQL/Cypher, query-DSL, or Redis command/Lua) on an application-fronted datastore query flow is the canonical T1190 vector: an attacker abuses an exposed application input to inject into the datastore command and reach the data tier through the application's own legitimate flow."
+                "justification": "An adversary can inject into queries built from untrusted input and pull entire datasets from the database through the flow's own results."
             }
         }
     ],
@@ -414,12 +414,29 @@ exposures contains _mass_data_egress_through_legitimate_flow_no_limit_no_quota_d
 
 _pii_leakage_via_query_audit_logs_def := {
     "name": "PII leakage via query / audit logs",
-    "description": "Query or audit logging mirrors raw bind values into the log store (pgaudit.log_parameter=on, MySQL/MongoDB audit logs, Elasticsearch slow logs, Redis MONITOR/slowlog, or an application driver/ORM logging full bind values at DEBUG), copying raw PII (emails, card numbers, SSNs) and secrets from the datastore into logs. A breach of the log store then exposes the same PII the datastore protects but without its access controls.",
+    "description": "Query or audit logging mirrors raw bind values into the log store (pgaudit.log_parameter=on, PostgreSQL's log_statement, log_min_duration_statement or error log, MySQL/MongoDB audit logs, Elasticsearch slow logs, Redis MONITOR/slowlog, or an application driver/ORM logging full bind values at DEBUG), copying raw PII (emails, card numbers, SSNs) and secrets from the datastore into logs. A breach of the log store then exposes the same PII the datastore protects but without its access controls.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "medium",
     "score": 6.5,
-    "exploited_by": [],
+    "exploited_by": [
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1654",
+            "attributes": {
+                "justification": "Where personal data gets into the query or audit logs, an adversary who can read them finds it there, without the datastore's access controls (Log Enumeration, T1654)."
+            }
+        },
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1552",
+            "attributes": {
+                "justification": "Where secrets that queries carry get into the logs unmasked, whoever reads the logs can take them (Unsecured Credentials, T1552)."
+            }
+        }
+    ],
     "attack_vector": "LOCAL"
 }
 

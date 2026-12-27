@@ -68,7 +68,7 @@
           }
         ],
         "title": "Minimum version",
-        "description": "The oldest protocol version the server accepts on this connection. Below TLS 1.2 means TLS 1.1, TLS 1.0 or SSL is still accepted. Other, current covers SSH 2, IKEv2, WireGuard and SMB 3; Other, legacy covers older protocols such as SSH 1, PPTP and SMB 1 or 2 without encryption. IKEv1 in main mode: choose Other, current, and answer Ciphers, which judges the proposals and groups. It is deprecated: plan the move to IKEv2. Aggressive mode is asked on the gateway."
+        "description": "The oldest protocol version the server accepts on this connection. Below TLS 1.2 means TLS 1.1, TLS 1.0 or SSL is still accepted. Other, current covers SSH 2, IKEv2, WireGuard and SMB 3; Other, legacy covers older protocols such as SSH 1 and PPTP. IKEv1 in main mode: choose Other, current, and answer Ciphers, which judges the proposals and groups. It is deprecated: plan the move to IKEv2. Aggressive mode is asked on the gateway."
       },
       "key_exchange": {
         "type": "string",
@@ -160,7 +160,7 @@
           }
         ],
         "title": "Ciphers",
-        "description": "Which cipher suites the server still accepts. Weak means CBC with SHA-1, RC4, 3DES or export suites; null or anonymous means suites without encryption or without authentication. Asked once the minimum version is answered and is not TLS 1.3, which allows strong suites only. SSH and IKEv2 can still accept weak ciphers with a post-quantum key exchange, so the question stays."
+        "description": "Which cipher suites the server still accepts. Weak means CBC, RC4, 3DES or export suites; in IPsec, AES-CBC with SHA-256 or stronger is not weak; null or anonymous means suites without encryption or without authentication. Asked once the minimum version is answered and is not TLS 1.3, which allows strong suites only. SSH and IKEv2 can still accept weak ciphers with a post-quantum key exchange, so the question stays."
       },
       "mutual_tls": {
         "type": "string",
@@ -206,18 +206,18 @@
       "metric_labels_free_of_sensitive_data": {
         "type": "boolean",
         "title": "Metric Labels Free of Sensitive Data",
-        "description": "Attests the metric label values emitted on this scrape flow carry no secrets, credentials, internal hostnames/IPs, build/version, process/environment data, or accidentally-labelled tokens. Interpreted boolean (the assessor curl-greps /metrics for token/secret/password/key=/internal/private-IP patterns per the Prometheus security model, which assumes endpoint readers are untrusted). Secure value is true; the exposure fires when false, i.e. sensitive data IS present in labels on a reachable /metrics endpoint -- a direct confidentiality breach independent of cardinality. Also frames the severity of an open-endpoint leak.",
+        "description": "Attests the metric label values emitted on this scrape flow carry no secrets, credentials, internal hostnames/IPs, build/version, process/environment data, or accidentally-labelled tokens. The assessor counts, without printing them, the series whose label values match token/secret/password/key=/internal/private-IP patterns, and has the labels behind any match checked, per the Prometheus security model, which assumes endpoint readers are untrusted. Secure value is true; the exposure fires when this is false, i.e. sensitive data IS present in labels on a reachable /metrics endpoint -- a direct confidentiality breach independent of cardinality. Sensitive data in the labels also makes an openly reachable endpoint more serious.",
         "default": false
       },
       "sensitive_data_masking_enabled": {
         "type": "boolean",
         "title": "Sensitive Data Masking Enabled",
-        "description": "Whether a label-scrubbing / masking control (e.g. metric_relabel_configs label drops, exporter-side redaction, or instrumentation that excludes secret/host fields from label sets) is applied on this flow so sensitive values cannot reach exported labels. Secure value is true; the exposure fires when false (no scrubbing in place, so sensitive label values flow to readers). Secondary trigger reinforcing the primary leak condition. Reuses the shared workspace masking concept."
+        "description": "Whether a label-scrubbing / masking control (e.g. metric_relabel_configs label drops, exporter-side redaction, or instrumentation that excludes secret/host fields from label sets) is applied on this flow so sensitive values cannot reach exported labels. Secure value is true; the exposure fires when false (no scrubbing in place, so sensitive label values flow to readers)."
       },
       "data_minimization_enforced": {
         "type": "boolean",
         "title": "Data Minimization Enforced",
-        "description": "Whether data-minimization is enforced for what this flow exports -- only operationally necessary metrics/labels are emitted, reducing the surface for accidental sensitive-value inclusion. Supporting context (shared workspace concept); not itself a trigger."
+        "description": "Whether data-minimization is enforced for what this flow exports -- only operationally necessary metrics/labels are emitted, reducing the surface for accidental sensitive-value inclusion. Supporting context: it raises no finding by itself."
       },
       "scrape_sample_and_label_limits_set": {
         "type": "boolean",

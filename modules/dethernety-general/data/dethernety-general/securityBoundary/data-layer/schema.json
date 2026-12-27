@@ -11,7 +11,7 @@
       "data_tier_crossing_only_via_app_pep": {
         "type": "boolean",
         "title": "Data-Tier Crossing Only via App PEP",
-        "description": "Every ingress path into the data tier transits the application-tier policy enforcement point; no alternate non-PEP path exists.",
+        "description": "Every path into the data tier goes through the application tier's enforcement point, or, for administrators, through the recorded PAM or jump host. Replication, backup and monitoring don't count here: \"Mgmt Paths Subject to Same PEP Controls\" judges them. No other path exists.",
         "default": false
       },
       "per_workload_db_identity_used": {
@@ -23,7 +23,7 @@
       "data_tier_credentials_short_lived": {
         "type": "boolean",
         "title": "Data-Tier Credentials Short-Lived",
-        "description": "Credentials used to cross the boundary are short-lived / dynamically issued (vault leases, IAM session tokens, X.509 SVIDs), not long-lived static passwords pinned in config."
+        "description": "Credentials used to cross the boundary are short-lived / dynamically issued (vault leases, IAM session tokens, X.509 SVIDs), not long-lived static passwords pinned in config. A password that a secret store changes by itself counts too, if no password works for longer than 7 days."
       },
       "least_privilege_db_account": {
         "type": "boolean",

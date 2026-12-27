@@ -430,14 +430,6 @@ _redirect_uri_pattern_match_open_redirect_exploit_def := {
             "attributes": {
                 "justification": "Loose redirect_uri matching or an open returnTo redirect sends the authorization response to an attacker origin, delivering the victim's code or token straight to the adversary (Steal Application Access Token, T1528)."
             }
-        },
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1550.001",
-            "attributes": {
-                "justification": "Once a permissive redirect_uri delivers the victim's authorization code or token to an attacker origin, the adversary presents that token to the relying party in place of logging in (Application Access Token, T1550.001)."
-            }
         }
     ],
     "attack_vector": "NETWORK"
@@ -603,7 +595,7 @@ exposures contains _secrets_in_url_leaking_via_referer_logs_and_browser_history_
 
 _bearer_access_token_theft_and_replay_from_a_different_sender_def := {
     "name": "Bearer access token theft and replay from a different sender",
-    "description": "An unbound bearer access token exfiltrated via XSS, log leak, malicious proxy, or browser extension is replayed from attacker infrastructure because the token carries no proof-of-possession (no mTLS x5t#S256 or DPoP jkt cnf claim). Long lifetime amplifies blast radius.",
+    "description": "An unbound bearer access token, or the application's session cookie where the sign-in gives out no access token, exfiltrated via XSS, log leak, malicious proxy, or browser extension is replayed from attacker infrastructure because the token or cookie carries no proof-of-possession (no mTLS x5t#S256 or DPoP jkt cnf claim). Long lifetime amplifies blast radius.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
@@ -614,6 +606,22 @@ _bearer_access_token_theft_and_replay_from_a_different_sender_def := {
             "property": "attack_id",
             "value": "T1550.001",
             "attributes": {}
+        },
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1550.004",
+            "attributes": {
+                "justification": "Where the sign-in gives out only a session cookie and no access token, an adversary uses the stolen cookie from a machine of their own, because nothing ties it to the user's (Use Alternate Authentication Material: Web Session Cookie, T1550.004)."
+            }
+        },
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1539",
+            "attributes": {
+                "justification": "Where the sign-in gives out only a session cookie and no access token, an adversary gets the cookie through a script in the page, a log, a malicious proxy or a browser extension (Steal Web Session Cookie, T1539)."
+            }
         }
     ],
     "attack_vector": "NETWORK"

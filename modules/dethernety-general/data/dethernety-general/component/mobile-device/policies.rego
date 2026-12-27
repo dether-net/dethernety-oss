@@ -169,9 +169,9 @@ _malicious_deep_link_untrusted_client_supplied_data_def := {
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
-            "value": "T1190",
+            "value": "T1204.001",
             "attributes": {
-                "justification": "A backend that trusts client-asserted state and lacks server-side allow-list validation exposes an application-layer weakness exploitable by a tampered/instrumented app supplying crafted input."
+                "justification": "Where the app doesn't check where a link comes from and whether the action is allowed, a user opens a crafted link and the app carries out the action that the adversary put into it (User Execution: Malicious Link, T1204.001)."
             }
         }
     ],

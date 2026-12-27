@@ -375,7 +375,8 @@ function attributeBreaker(v: unknown, where: string, techniques: string[], role:
   const b: AttributeBreaker = {
     attributes: strings(o.attributes, `${where}.attributes`, NAME, { min: 1, max: 8 }),
     read_from: oneOf(o.read_from, READ_FROM, `${where}.read_from`),
-    classes: strings(o.classes, `${where}.classes`, CLASS_NAME, { max: 16 }),
+    // Room for every flow class that asks the connection questions: a capture row names them all.
+    classes: strings(o.classes, `${where}.classes`, CLASS_NAME, { max: 32 }),
     polarity: oneOf(o.polarity, ['true_breaks', 'true_enables'] as const, `${where}.polarity`),
     high_when: oneOf(o.high_when, ['all_false', 'any_false', 'ignored'] as const, `${where}.high_when`),
     own_condition: findingsOf(o.own_condition, `${where}.own_condition`),

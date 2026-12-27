@@ -4,7 +4,7 @@ package _dt_built_in.exposures.web_server
 
 _unpatched_server_software_cve_rce_dos_def := {
     "name": "Unpatched server-software CVE (RCE / DoS)",
-    "description": "An internet-facing server running a version behind a known advisory is a prime exploit target \u2014 e.g. nginx HTTP/3 (QUIC) use-after-free worker crash, or HTTP/2 Rapid Reset stream-reset flood \u2014 letting a remote attacker crash workers or corrupt memory. Banner/version disclosure accelerates targeting.",
+    "description": "An internet-facing server running a version behind a known advisory is a prime exploit target \u2014 e.g. nginx HTTP/3 (QUIC) use-after-free worker crash, or HTTP/2 Rapid Reset stream-reset flood \u2014 letting a remote attacker crash workers or corrupt memory.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
@@ -15,7 +15,7 @@ _unpatched_server_software_cve_rce_dos_def := {
             "property": "attack_id",
             "value": "T1190",
             "attributes": {
-                "justification": "An internet-facing server running a version behind a known advisory (HTTP/3 QUIC use-after-free, HTTP/2 Rapid Reset, TLS session-reuse) is the canonical Exploit Public-Facing Application target; version/banner disclosure accelerates targeting."
+                "justification": "An internet-facing server running a version behind a known advisory (HTTP/3 QUIC use-after-free, HTTP/2 Rapid Reset) is the canonical Exploit Public-Facing Application target."
             }
         },
         {
@@ -30,18 +30,6 @@ _unpatched_server_software_cve_rce_dos_def := {
 
 unpatched_server_software_cve_rce_dos[_unpatched_server_software_cve_rce_dos_def] if {
     not input.software_version_patched
-}
-
-unpatched_server_software_cve_rce_dos[_unpatched_server_software_cve_rce_dos_def] if {
-    input.days_since_last_security_patch > 30
-}
-
-unpatched_server_software_cve_rce_dos[_unpatched_server_software_cve_rce_dos_def] if {
-    input.experimental_http3_quic_enabled == true
-}
-
-unpatched_server_software_cve_rce_dos[_unpatched_server_software_cve_rce_dos_def] if {
-    not input.server_version_tokens_disabled
 }
 
 exposures contains _unpatched_server_software_cve_rce_dos_def if {
@@ -90,7 +78,7 @@ exposures contains _web_shell_foothold_via_writable_webroot_excessive_privilege_
 
 _server_hardening_gaps_info_disclosure_def := {
     "name": "Server hardening gaps & info disclosure",
-    "description": "Version/banner tokens (Server header, ServerSignature), directory autoindex/Options Indexes, dangerous methods (TRACE/PUT/DELETE), default/sample files, and exposed status/admin endpoints (server-status, stub_status) fingerprint the stack and leak the file tree and internal metrics for targeted attacks.",
+    "description": "Version/banner tokens (Server header, ServerSignature), directory autoindex/Options Indexes, dangerous methods (TRACE/PUT/DELETE), default/sample files, and exposed status/admin endpoints (server-status, stub_status) fingerprint the stack and leak the file tree and internal metrics for targeted attacks. An experimental HTTP/3 (QUIC) listener adds to what can be attacked.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "medium",
@@ -132,6 +120,10 @@ server_hardening_gaps_info_disclosure[_server_hardening_gaps_info_disclosure_def
     not input.status_endpoints_access_restricted
 }
 
+server_hardening_gaps_info_disclosure[_server_hardening_gaps_info_disclosure_def] if {
+    input.experimental_http3_quic_enabled == true
+}
+
 exposures contains _server_hardening_gaps_info_disclosure_def if {
     count(server_hardening_gaps_info_disclosure) > 0
 }
@@ -154,12 +146,6 @@ _sensitive_file_path_exposure_def := {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
             "value": "T1552",
-            "attributes": {}
-        },
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1595.003",
             "attributes": {}
         }
     ],
@@ -287,7 +273,7 @@ exposures contains _http_request_smuggling_desync_def if {
 
 _inadequate_access_error_logging_def := {
     "name": "Inadequate access/error logging",
-    "description": "Logging disabled or kept local-only with no central forwarding leaves exploitation (T1190) attempts and post-compromise activity undetected, and gives attackers room to clear local traces, crippling detection and forensics.",
+    "description": "Logging disabled or kept local-only with no central forwarding leaves exploitation attempts and post-compromise activity undetected, and gives attackers room to clear local traces, crippling detection and forensics.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "medium",

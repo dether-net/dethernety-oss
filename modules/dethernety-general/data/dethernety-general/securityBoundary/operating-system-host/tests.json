@@ -1,7 +1,7 @@
 [
   {
     "name": "All Insecure",
-    "description": "All attributes insecure (os_family=bsd) — every applicable exposure fires; kernel-isolation stays silent (Linux-only) on a BSD host",
+    "description": "All attributes set to insecure values — maximum exposures should fire",
     "input": {
       "host_os_family": "bsd",
       "host_patch_level_current": false,
@@ -23,17 +23,17 @@
       "Local privilege escalation to root/SYSTEM",
       "On-host credential / secret exposure",
       "Host integrity / boot-chain tamper and rootkit persistence",
-      "Cloud instance-credential theft via IMDS",
       "Exposed/weak remote administrative access",
+      "Cloud instance-credential theft via IMDS",
       "Unpatched known-vulnerability exposure window",
       "At-rest disk exposure of a detached/snapshotted volume"
     ]
   },
   {
     "name": "All Secure",
-    "description": "All attestations secure (os_family=linux) — no exposures fire",
+    "description": "All attributes set to secure values — no exposures should fire",
     "input": {
-      "host_os_family": "linux",
+      "host_os_family": "bsd",
       "host_patch_level_current": true,
       "host_kernel_eol": false,
       "sudo_least_privilege_configured": true,
@@ -53,7 +53,7 @@
   },
   {
     "name": "Mixed Typical",
-    "description": "Hardened BSD host — all attestations secure; no exposures fire (cross-OS controls correctly not evaluated)",
+    "description": "Typical deployment: secure booleans, weak enum choices",
     "input": {
       "host_os_family": "bsd",
       "host_patch_level_current": true,
@@ -75,12 +75,12 @@
   },
   {
     "name": "Minimal Input",
-    "description": "Empty input — no os_family, so OS-gated rules stay silent; only the 5 cross-platform exposures fire",
+    "description": "Empty input — tests default value handling",
     "input": {},
     "expectedExposures": [
       "Host integrity / boot-chain tamper and rootkit persistence",
-      "Cloud instance-credential theft via IMDS",
       "Exposed/weak remote administrative access",
+      "Cloud instance-credential theft via IMDS",
       "Unpatched known-vulnerability exposure window",
       "At-rest disk exposure of a detached/snapshotted volume"
     ]

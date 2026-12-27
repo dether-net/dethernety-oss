@@ -5,13 +5,13 @@
       "request_framing_normalized_front_back": {
         "type": "boolean",
         "title": "Request Framing Normalized Front-to-Back",
-        "description": "Shared-workspace attestation: the front-end LB and back-end agree on HTTP message framing — Content-Length vs Transfer-Encoding is parsed identically and ambiguous/conflicting framing (CL.TE / TE.CL / TE.TE, and HTTP/2-to-1 H2.CL / H2.TE downgrade) is rejected rather than forwarded. True when framing is normalized end-to-end so no desync window exists. False (insecure) means the edge and origin can disagree, letting an attacker smuggle a request past edge auth, poison the cache, or hijack a session.",
+        "description": "Attestation: the front-end LB and back-end agree on HTTP message framing — Content-Length vs Transfer-Encoding is parsed identically and ambiguous/conflicting framing (CL.TE / TE.CL / TE.TE, and HTTP/2-to-1 H2.CL / H2.TE downgrade) is rejected rather than forwarded. True when framing is normalized end-to-end so no desync window exists. False (insecure) means the edge and origin can disagree, letting an attacker smuggle a request past edge auth, poison the cache, or hijack a session.",
         "default": false
       },
       "desync_mitigation_strict": {
         "type": "boolean",
         "title": "Desync Mitigation Set to Strictest",
-        "description": "AWS ALB routing.http.desync_mitigation_mode is set to 'strictest' (only RFC 7230-compliant requests reach targets). True when strictest; false (insecure) when 'monitor' (all requests pass, only logged) or the 'defensive' default, which leave a request-smuggling/desync window between the LB and the backend. Interpreted from describe-load-balancer-attributes Attributes[?Key=='routing.http.desync_mitigation_mode'].Value == 'strictest'.",
+        "description": "AWS ALB routing.http.desync_mitigation_mode is set to 'strictest' (only RFC 7230-compliant requests reach targets). True when strictest; false (insecure) when 'monitor' (all requests pass, only logged) or the 'defensive' default, which leave a request-smuggling/desync window between the LB and the backend. Read from describe-load-balancer-attributes Attributes[?Key=='routing.http.desync_mitigation_mode'].Value == 'strictest'.",
         "default": false
       },
       "drop_invalid_header_fields": {
@@ -23,43 +23,43 @@
       "ddos_protection_in_place": {
         "type": "boolean",
         "title": "DDoS Protection In Place",
-        "description": "Whether upstream/volumetric DDoS protection (SYN-flood mitigation, connection surge bounds, and an external scrubbing/CDN layer in front of the load balancer) is in place. The LB is the single point of contact, so without a layer that absorbs volumetric floods before they reach the chokepoint, a SYN/HTTP flood saturates the LB's connection and queue capacity and takes down all backends. False (no DDoS protection fronting the LB) fires this exposure. Shared workspace vocabulary attribute reused across components.",
+        "description": "Whether upstream/volumetric DDoS protection (SYN-flood mitigation, connection surge bounds, and an external scrubbing/CDN layer in front of the load balancer) is in place. The LB is the single point of contact, so without a layer that absorbs volumetric floods before they reach the chokepoint, a SYN/HTTP flood saturates the LB's connection and queue capacity and takes down all backends. False (no DDoS protection fronting the LB) fires this exposure.",
         "default": false
       },
       "rate_limiting_or_lockout_enabled": {
         "type": "boolean",
         "title": "Rate Limiting / Lockout Enabled",
-        "description": "Whether per-client request-rate limiting (nginx limit_req_zone keyed on $binary_remote_addr + limit_req at the proxied location; HAProxy stick-table rate limiting) is enabled at the chokepoint. Without a request-rate cap, an HTTP flood drives unbounded request volume through the LB to the backends, exhausting capacity. False (no limit_req zone/directive) fires this exposure. Shared workspace vocabulary attribute reused across components.",
+        "description": "Whether per-client request-rate limiting (nginx limit_req_zone keyed on $binary_remote_addr + limit_req at the proxied location; HAProxy stick-table rate limiting) is enabled at the chokepoint. If only the connections of each client are limited (conn_rate), that counts only for a load balancer in TCP mode, which sees no requests. Otherwise the requests of each client have to be counted and refused above a limit, for example with http_req_rate and a deny rule. Without a request-rate cap, an HTTP flood drives unbounded request volume through the LB to the backends, exhausting capacity. False (no limit_req zone/directive) fires this exposure.",
         "default": false
       },
       "connection_idle_timeout_bounded": {
         "type": "boolean",
         "title": "Connection Idle Timeout Bounded",
-        "description": "Interpreted boolean: whether the LB's connection idle timeout (AWS ALB idle_timeout.timeout_seconds; nginx/HAProxy keepalive/client timeouts) is bounded to a reasonable value rather than left excessively high. A very large idle timeout lets half-open and slow connections accumulate until connection capacity is exhausted. The assessor interprets the raw idle_timeout value against an app-appropriate bound (the ~60s default is reasonable); a value large enough to let idle connections pile up is interpreted as unbounded. False (idle timeout not bounded) fires this exposure.",
+        "description": "Whether the LB's connection idle timeout (AWS ALB idle_timeout.timeout_seconds; nginx/HAProxy keepalive/client timeouts) is bounded to a reasonable value rather than left excessively high. A very large idle timeout lets half-open and slow connections accumulate until connection capacity is exhausted. Compare the idle_timeout value with an app-appropriate bound (the ~60s default is reasonable); a value large enough to let idle connections pile up counts as unbounded. The exposure fires when this is false (idle timeout not bounded).",
         "default": false
       },
       "request_header_timeout_bounded": {
         "type": "boolean",
         "title": "Request Header Timeout Bounded",
-        "description": "Interpreted boolean: whether the time a client may take to send the full request headers is bounded (HAProxy 'timeout http-request 10s'; nginx client_header_timeout 10s), defeating slowloris/slow-read held-open partial requests that exhaust the chokepoint's connection/queue capacity. The assessor interprets the raw header/request-timeout directive — a bounded value (e.g. 10s, generous for legitimate clients) is secure; absence or a very large value enables slowloris. False (no bounded request-header timeout) fires this exposure.",
+        "description": "Whether the time a client may take to send the full request headers is bounded (HAProxy 'timeout http-request 10s'; nginx client_header_timeout 10s), defeating slowloris/slow-read held-open partial requests that exhaust the chokepoint's connection/queue capacity. The assessor interprets the raw header/request-timeout directive — a bounded value (e.g. 10s, generous for legitimate clients) is secure; absence or a very large value enables slowloris. False (no bounded request-header timeout) fires this exposure.",
         "default": false
       },
       "http2_rapid_reset_mitigated": {
         "type": "boolean",
         "title": "HTTP/2 Rapid Reset Mitigated",
-        "description": "Interpreted boolean: whether the LB's HTTP/2 stack mitigates rapid-reset and stream-multiplexing abuse — i.e. it runs a build at/above the fixed release for CVE-2023-44487 (HTTP/2 Rapid Reset) and the CVE-2019-9511/9513 stream-multiplexing DoS family, with concurrent-stream/reset-rate limits in effect (or HTTP/2 disabled). Unmitigated, stream-reset flooding and multiplexing abuse exhaust LB CPU/memory and take down the chokepoint. The assessor interprets the running version and HTTP/2 settings against the relevant advisories. False (HTTP/2 rapid-reset not mitigated) fires this exposure.",
+        "description": "Whether the LB's HTTP/2 stack mitigates rapid-reset and stream-multiplexing abuse — i.e. it runs a build at/above the fixed release for CVE-2023-44487 (HTTP/2 Rapid Reset) and the CVE-2019-9511/9513 stream-multiplexing DoS family, with concurrent-stream/reset-rate limits in effect (or HTTP/2 disabled). Unmitigated, stream-reset flooding and multiplexing abuse exhaust LB CPU/memory and take down the chokepoint. The assessor interprets the running version and HTTP/2 settings against the relevant advisories. A package in which the distribution has fixed the flaw under an older version number counts as fixed; the distribution's advisory decides then, not the number. False (HTTP/2 rapid-reset not mitigated) fires this exposure.",
         "default": false
       },
       "xff_client_ip_correctly_handled": {
         "type": "boolean",
         "title": "X-Forwarded-For Client IP Correctly Handled",
-        "description": "Interpreted assertion that the load balancer authoritatively establishes the client IP rather than trusting client-supplied X-Forwarded-For: the LB overwrites or appends the real last-hop client IP (AWS ALB routing.http.xff_header_processing.mode=append/remove, NOT preserve) AND backends trust X-Forwarded-For only from the LB's address (e.g. nginx set_real_ip_from <lb-cidr> / real_ip_recursive). True when client-supplied XFF cannot reach authorization, rate-limiting, or audit logic unaltered. False (fires) when a spoofable / over-trusted XFF lets a client forge its source IP — bypassing IP allowlists, evading rate limits, and poisoning access logs.",
+        "description": "True when the load balancer authoritatively establishes the client IP rather than trusting client-supplied X-Forwarded-For: the LB overwrites or appends the real last-hop client IP (AWS ALB routing.http.xff_header_processing.mode=append/remove, NOT preserve) AND backends trust X-Forwarded-For only from the LB's address (e.g. nginx set_real_ip_from <lb-cidr> / real_ip_recursive). Client-supplied XFF then cannot reach authorization, rate-limiting, or audit logic unaltered. False (insecure) when a spoofable / over-trusted XFF lets a client forge its source IP — bypassing IP allowlists, evading rate limits, and poisoning access logs.",
         "default": false
       },
       "host_header_routing_strict": {
         "type": "boolean",
         "title": "Host-Header Routing Strict",
-        "description": "Interpreted attestation: the LB routes requests by strict, explicit Host-header matching and rejects unknown/ambiguous hosts (nginx default catch-all server returning 444, or AWS ALB listener host-rules that route ONLY known Host values with no permissive fall-through). True means a request whose Host does not match a declared virtual host is rejected rather than silently routed to a default/unintended backend. False means ambiguous Host handling can route a request to an unintended backend or bypass virtual-host access controls (cache poisoning, cross-tenant / wrong-app access).",
+        "description": "True when the LB routes requests by strict, explicit Host-header matching and rejects unknown/ambiguous hosts (nginx default catch-all server returning 444, or AWS ALB listener host-rules that route ONLY known Host values with no permissive fall-through). A request whose Host does not match a declared virtual host is then rejected rather than silently routed to a default/unintended backend. False means ambiguous Host handling can route a request to an unintended backend or bypass virtual-host access controls (cache poisoning, cross-tenant / wrong-app access).",
         "default": false
       },
       "control_plane_api_not_publicly_exposed": {
@@ -101,25 +101,25 @@
       "waf_fails_open": {
         "type": "boolean",
         "title": "WAF Fails Open",
-        "description": "Whether the WAF-fronted LB fails open — forwarding requests unfiltered to targets when it cannot reach the WAF (AWS ALB waf.fail_open.enabled=true). Fail-open silently removes protection during a WAF outage, leaving the edge unfiltered exactly when it matters. Interpreted from the raw waf.fail_open.enabled config value; fires this exposure when true.",
+        "description": "Whether the WAF-fronted LB fails open — forwarding requests unfiltered to targets when it cannot reach the WAF (AWS ALB waf.fail_open.enabled=true). Fail-open silently removes protection during a WAF outage, leaving the edge unfiltered exactly when it matters. Read from the raw waf.fail_open.enabled config value; the exposure fires when the answer is true.",
         "default": false
       },
       "edge_appliance_patched_within_sla": {
         "type": "boolean",
         "title": "Edge Appliance Patched Within SLA",
-        "description": "Whether the load balancer software/firmware (nginx, HAProxy, or appliance build) is kept at/above the fixed release for all applicable vendor advisories within the patching SLA. Assessor confirms via 'nginx -v' / 'haproxy -v' / appliance firmware version compared against the vendor security-advisory version-CVE map. Secure value is true (current/within SLA); the exposure fires when false (an end-of-life or pre-fix build is running on the chokepoint).",
+        "description": "Whether the load balancer software/firmware (nginx, HAProxy, or appliance build) is kept at/above the fixed release for all applicable vendor advisories within the patching SLA. Assessor confirms via 'nginx -v' / 'haproxy -v' / appliance firmware version compared against the vendor security-advisory version-CVE map. A package in which the distribution has fixed the flaw under an older version number counts as fixed; the distribution's advisory decides then, not the number. Secure value is true (current/within SLA); the exposure fires when false (an end-of-life or pre-fix build is running on the chokepoint).",
         "default": false
       },
       "unpatched_known_rce_cve": {
         "type": "boolean",
         "title": "Unpatched Known RCE CVE",
-        "description": "Whether the running LB build is affected by at least one known, unmitigated remote-code-execution or memory-corruption CVE in the vendor advisory (e.g. nginx resolver off-by-one CVE-2021-23017, mp4 module CVE-2022-41741/41742). Assessor interprets the reported version against the advisory list and confirms no backport/virtual-patch is in place. Secure value is false (no exploitable RCE CVE outstanding); the exposure fires when true.",
+        "description": "Whether the running LB build is affected by at least one known, unmitigated remote-code-execution or memory-corruption CVE in the vendor advisory (e.g. nginx resolver off-by-one CVE-2021-23017, mp4 module CVE-2022-41741/41742). Assessor interprets the reported version against the advisory list and confirms no backport/virtual-patch is in place. A package in which the distribution has fixed the flaw under an older version number counts as fixed; the distribution's advisory decides then, not the number. Secure value is false (no exploitable RCE CVE outstanding); the exposure fires when true.",
         "default": false
       },
       "version_banner_disclosed": {
         "type": "boolean",
         "title": "Version Banner Disclosed",
-        "description": "Whether the LB leaks its software name/version in responses (nginx 'server_tokens on;' default, or an equivalent appliance banner), aiding attacker fingerprinting for version-specific CVE targeting. Assessor confirms via 'grep -i server_tokens nginx.conf' (off is secure) and 'curl -sI https://<lb-host> | grep -i server'. Secure value is false (banner suppressed / server_tokens off); this secondary trigger fires when true."
+        "description": "Whether the LB leaks its software name/version in responses (nginx 'server_tokens on;' default, or an equivalent appliance banner), aiding attacker fingerprinting for version-specific CVE targeting. Assessor confirms via 'grep -i server_tokens nginx.conf' (off is secure) and the Server header of a live response. Secure value is false (banner suppressed / server_tokens off)."
       }
     },
     "required": [

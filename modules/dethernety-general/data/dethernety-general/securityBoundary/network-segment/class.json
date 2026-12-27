@@ -5,5 +5,5 @@
   "type": "securityBoundary",
   "description": "A network segment — also called a subnet, VLAN, security zone, DMZ, or network tier — an internally-partitioned zone (e.g. DMZ, application tier, data tier) that limits lateral movement between groups of components. The place to look for a subnet/VLAN, network zone or tier, DMZ, or an internal segmentation boundary between component groups.",
   "category": "Network Architecture",
-  "status": "draft"
+  "status": "reviewed"
 }

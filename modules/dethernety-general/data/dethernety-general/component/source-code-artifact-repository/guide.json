@@ -1,25 +1,25 @@
 [
   {
     "option_name": "sso_with_phishing_resistant_mfa_enforced",
-    "option_description": "Whether human access to the repo/registry is gated by enterprise SSO (SAML/OIDC) with phishing-resistant MFA (WebAuthn/FIDO2/passkey) enforced org-wide, rather than local accounts with optional or SMS-based MFA.",
-    "security_impact": "One of the OR-triggers for the exposure \"Weak access control / maintainer account takeover\" — fires when sso_with_phishing_resistant_mfa_enforced is false, because a phished or sprayed credential then yields a valid-account foothold at the supply-chain root (ATT&CK T1078).",
+    "option_description": "Whether human access to the repo/registry is gated by enterprise SSO (SAML/OIDC) with phishing-resistant MFA (WebAuthn/FIDO2/passkey) enforced org-wide, rather than local accounts with optional or SMS-based MFA. A personal account beside it, as on GitHub.com, is fine if no member gets past the single sign-on with it. Outside collaborators, deploy keys and installed apps don't go through it: each has to be on a list and still needed.",
+    "security_impact": "The exposure \"Weak access control / maintainer account takeover\" fires when this is false, because a phished or sprayed credential then yields a valid-account foothold at the supply-chain root (ATT&CK T1078).",
     "how_to_obtain": [
       {
         "type": "gui",
-        "instruction": "GitHub: Org Settings > Authentication security > confirm 'Require SAML SSO' (or OIDC) enabled and 'Require two-factor authentication' on; verify members enrolled in WebAuthn/passkey.",
+        "instruction": "GitHub: Org Settings > Authentication security > confirm 'Require SAML SSO' (or OIDC) is enabled. Then open the identity provider's sign-in policy for this application and read which MFA methods it accepts.",
         "command": null,
         "file_path": null,
         "navigation": "GitHub: Org Settings > Authentication security",
-        "expected_output": "SAML/OIDC SSO required for all members; 2FA required org-wide; phishing-resistant (security key/passkey) methods enrolled (secure) vs SSO optional or SMS-only MFA (insecure)",
+        "expected_output": "SAML/OIDC SSO required for all members, and the identity provider's sign-in policy for this application accepts only phishing-resistant methods (security key/passkey) (secure, together with the next step) vs SSO optional, or SMS, app codes or push still accepted, even if passkeys are enrolled (insecure)",
         "source": "CISA Implementing Phishing-Resistant MFA fact sheet"
       },
       {
         "type": "process_audit",
-        "instruction": "Confirm the identity-provider integration is documented and that no local/standalone accounts can authenticate to the repo platform.",
+        "instruction": "Confirm the identity-provider integration is documented. Then let the owner show that no member can reach a private repository of the organization, or change any of its repositories, without having signed in through this single sign-on, also not with a token or an SSH key that wasn't authorized for the organization. Ask also for the list of outside collaborators, deploy keys and installed apps, which don't go through it: only their names and what each is needed for, never a key or a token.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Identity provider integration documented; no local/standalone accounts can authenticate to the repo platform",
+        "expected_output": "Identity provider integration documented; no member can reach a private repository, or change any repository of the organization, without this single sign-on; and each outside collaborator, deploy key and installed app stands on the list and is still needed (secure, together with the step before). A personal account that people keep beside it, as on GitHub.com, is fine then. A member gets past it, there is no such list, or an entry on it is no longer needed: insecure. If the owner shows that there are no outside collaborators, deploy keys or installed apps, no list is needed. Nobody can show it: leave the question open, unless something else already means insecure",
         "source": "NIST SP 800-218 SSDF v1.1"
       }
     ],
@@ -32,7 +32,7 @@
   {
     "option_name": "mfa_available",
     "option_description": "TRUE only when an MFA step is required; optional MFA is FALSE. Whether multi-factor authentication is required for every account that can access the repository or registry.",
-    "security_impact": "One of the OR-triggers for the exposure \"Weak access control / maintainer account takeover\" — fires when mfa_available is false, because single-factor credentials alone then grant access, enabling maintainer account takeover (ATT&CK T1078).",
+    "security_impact": "The exposure \"Weak access control / maintainer account takeover\" fires when this is false, because single-factor credentials alone then grant access, enabling maintainer account takeover (ATT&CK T1078).",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -62,7 +62,7 @@
   {
     "option_name": "least_privilege_access_enforced",
     "option_description": "Whether members hold least-privilege roles with a minimized owner/admin set and base permissions default to read/none, write/admin granted per-need.",
-    "security_impact": "One of the OR-triggers for both \"Weak access control / maintainer account takeover\" and \"Over-privileged CI tokens / OIDC federation failures\" — fires when least_privilege_access_enforced is false, because over-broad org/admin roles widen the blast radius of any compromised account.",
+    "security_impact": "The exposure \"Weak access control / maintainer account takeover\" fires when this is false, because over-broad org/admin roles widen the blast radius of any compromised account.",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -92,7 +92,7 @@
   {
     "option_name": "shared_admin_accounts",
     "option_description": "Whether any admin or owner access goes through a shared, non-attributable account rather than a per-person identity.",
-    "security_impact": "One of the OR-triggers for the exposure \"Weak access control / maintainer account takeover\" — fires when shared_admin_accounts is true, because shared admin credentials defeat attribution and concentrate takeover risk.",
+    "security_impact": "The exposure \"Weak access control / maintainer account takeover\" fires when this is true, because shared admin credentials defeat attribution and concentrate takeover risk.",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -122,7 +122,7 @@
   {
     "option_name": "external_collaborator_access_controlled",
     "option_description": "Whether external collaborators are scoped to least-privilege, time-bound, per-repo access (no standing org-wide or broad write grants to outside collaborators).",
-    "security_impact": "One of the OR-triggers for the exposure \"Weak access control / maintainer account takeover\" — fires when external_collaborator_access_controlled is false, because external collaborators with over-broad access expand the maintainer-takeover surface.",
+    "security_impact": "The exposure \"Weak access control / maintainer account takeover\" fires when this is false, because external collaborators with over-broad access expand the maintainer-takeover surface.",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -151,7 +151,7 @@
   },
   {
     "option_name": "no_anonymous_access_to_private_repos",
-    "option_description": "Whether repositories and artifact registries meant to be private or internal reject unauthenticated read and write (no anonymous pull on a private registry). Repositories that are public on purpose answer true; their visibility is answered on repository_visibility.",
+    "option_description": "Whether repositories and artifact registries meant to be private or internal reject unauthenticated read and write (no anonymous pull on a private registry). Repositories that are public on purpose answer true; their visibility is answered in \"Repository Visibility\".",
     "security_impact": "Raises \"Weak access control / maintainer account takeover\" when false: anyone can read source code, secrets and intellectual property that were meant to be private.",
     "how_to_obtain": [
       {
@@ -165,21 +165,30 @@
       },
       {
         "type": "network_test",
-        "instruction": "Without credentials, try to list the refs of a repository meant to be private. Replace the URL with one of your private repositories.",
+        "instruction": "Ask the owner of the host to show the visibility of every repository meant to be private or internal in the host's project list. Ask also for the dated record, newer than the last change of the visibility and the host's settings, of their own test with this command, which tries to list the refs of such a repository without credentials. The owner replaces the URL and repeats it for each one. Don't send the request yourself. The visibility comes first wherever it can decide, but a list of refs in a fresh record counts, whatever it shows.",
         "command": "GIT_TERMINAL_PROMPT=0 git -c credential.helper= ls-remote https://git.example.com/org/private-repo.git",
         "file_path": null,
         "navigation": null,
-        "expected_output": "An authentication error such as 'could not read Username' or HTTP 401/403 (secure) vs a list of refs (insecure)",
+        "expected_output": "Every such repository is private in the list, or internal on a host that shows internal ones only after a sign-in: secure. One of them is public: insecure. In the record, an authentication error such as 'could not read Username' or HTTP 401/403 (secure for this repository) vs a list of refs (insecure). One that refuses says nothing about the others. Any other error, such as a host that can't be reached, answers nothing. No record, or only an older one: the visibility decides. Nobody can show it: leave the question open, unless a fresh record for every such repository shows a refusal, or something already means insecure.",
         "source": "Git documentation — git-ls-remote"
       },
       {
         "type": "network_test",
-        "instruction": "Without credentials, request the tag list of an image in a registry repository meant to be private. Replace the host and image name with yours.",
-        "command": "curl -s -o /dev/null -w '%{http_code}\\n' https://registry.example.com/v2/private-image/tags/list",
+        "instruction": "If the element is or has an image registry, ask its owner to show the visibility or the anonymous access setting of every image repository meant to be private. Ask also for the dated record, newer than the last change of these settings, of their own test with this command, which requests the tag list of an image in such a repository without credentials. The owner replaces the host and image name with their own, taken from the registry's own list, and repeats it for each image repository meant to be private. Don't send the request yourself. The settings come first wherever they can decide, but a list of tags in a fresh record counts, whatever they show.",
+        "command": "skopeo list-tags --no-creds docker://registry.example.com/private-image",
         "file_path": null,
         "navigation": null,
-        "expected_output": "401 or 403 (secure) vs 200 (insecure: the tag list is readable without authentication)",
-        "source": "OCI Distribution Specification"
+        "expected_output": "By the settings, every such image repository refuses access without a sign-in: secure. One of them allows it: insecure. In the record, an error that access is refused, such as 'unauthorized' or 'denied' (secure for this image) vs a list of tags (insecure: the tag list is readable without authentication). Any other error, such as a host that can't be reached, answers nothing. No record, or only an older one: the settings decide. Nobody can show them: leave the question open, unless a fresh record for every such image repository shows a refusal, or something already means insecure.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "gui",
+        "instruction": "If the element is or has a package registry (such as npm, Maven or PyPI repositories in Nexus or Artifactory), read its anonymous access setting. If it is on, read also which repositories the anonymous user has rights on.",
+        "command": null,
+        "file_path": null,
+        "navigation": "Nexus Repository: Security > Anonymous Access. Artifactory: security settings, Allow Anonymous Access",
+        "expected_output": "Off, or on without any right on a repository meant to be private or internal: supports true, together with the steps before. On, with a right on such a repository: false (insecure). For another package registry, the owner shows the setting there.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -208,7 +217,7 @@
         "command": "gh repo list ORG --visibility public --limit 1000",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No repositories listed (answer private or internal) vs any repository listed (answer public)",
+        "expected_output": "None of this element's repositories is listed (answer private or internal) vs at least one of them is listed (answer public). Public repositories that this element does not stand for do not count. An error answers nothing.",
         "source": "GitHub CLI manual — gh repo list"
       },
       {
@@ -235,11 +244,11 @@
     "how_to_obtain": [
       {
         "type": "api",
-        "instruction": "Query the repository ruleset / branch-protection for the protected branch and confirm a pull_request rule with required_approving_review_count >= 1.",
-        "command": "gh api repos/{owner}/{repo}/rules/branches/main  # or repos/{owner}/{repo}/branches/main/protection",
+        "instruction": "Query the rulesets (first command) and the classic branch protection (second command) of the protected branch, and confirm that a pull request needs at least one approving review and a code owner review. Then look who can get past the rule: for classic protection in the output of the second command, for a ruleset in its bypass list. The first command does not show this list: open the ruleset in the settings of the repository or the organisation. Then read the CODEOWNERS file.",
+        "command": "gh api repos/{owner}/{repo}/rules/branches/main\ngh api repos/{owner}/{repo}/branches/main/protection",
         "file_path": null,
         "navigation": null,
-        "expected_output": "ruleset includes 'pull_request' rule with required_approving_review_count >= 1 (secure) vs no pull_request rule / direct push permitted (insecure)",
+        "expected_output": "The first command shows a 'pull_request' rule with required_approving_review_count >= 1 and require_code_owner_review true, or the second shows required_pull_request_reviews with required_approving_review_count >= 1 and require_code_owner_reviews true, nobody can get past that rule, and a CODEOWNERS file covers the sensitive paths (secure) vs neither command shows it, no code owner review, or direct push permitted (insecure). Nobody can get past a ruleset if its bypass list is empty, and past classic protection if enforce_admins.enabled is true and bypass_pull_request_allowances is missing or empty. Otherwise some people or apps can push or merge without a review: insecure, unless the other of the two protections shows the review and has no such gap. An empty list from the first command only means that no ruleset applies, and 'Branch not protected' from the second only means that there is no classic protection. Any other error answers nothing.",
         "source": "GitHub Docs — Available rules for rulesets"
       }
     ],
@@ -252,15 +261,15 @@
   {
     "option_name": "force_push_blocked_on_default_branch",
     "option_description": "Whether force-push and deletion / history rewrite of the default/protected branch are blocked (require linear history).",
-    "security_impact": "One of the OR-triggers for the exposure \"Missing branch/repo integrity controls\" — fires when force_push_blocked_on_default_branch is false (force push or branch deletion permitted), enabling silent history tampering of the integrity baseline.",
+    "security_impact": "The exposure \"Missing branch/repo integrity controls\" fires when this is false (force push or branch deletion permitted). This enables silent history tampering of the integrity baseline.",
     "how_to_obtain": [
       {
         "type": "api",
-        "instruction": "Query the protected-branch ruleset and confirm it contains 'non_fast_forward' (block force push) and 'deletion' rules.",
-        "command": "gh api repos/{owner}/{repo}/rules/branches/main",
+        "instruction": "Query the rulesets of the protected branch for the 'non_fast_forward' (block force push) and 'deletion' rules (first command), and its classic branch protection (second command).",
+        "command": "gh api repos/{owner}/{repo}/rules/branches/main\ngh api repos/{owner}/{repo}/branches/main/protection --jq '{force: .allow_force_pushes.enabled, deletion: .allow_deletions.enabled}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "ruleset contains 'non_fast_forward' (block force push) and 'deletion' rules (secure) vs absent (insecure)",
+        "expected_output": "Force push and deletion are each blocked, by the ruleset rule ('non_fast_forward', 'deletion') or by classic protection (false in the second command) (secure) vs at least one of them is blocked by neither (insecure). 'Branch not protected' from the second command only means that there is no classic protection: then the ruleset decides. Any other error answers nothing.",
         "source": "GitHub Docs — Available rules for rulesets"
       }
     ],
@@ -273,7 +282,7 @@
   {
     "option_name": "required_status_checks_enforced",
     "option_description": "Whether required status checks (CI, scanning) must pass before a merge to the protected branch is allowed (strict mode).",
-    "security_impact": "One of the OR-triggers for the exposure \"Missing branch/repo integrity controls\" — fires when required_status_checks_enforced is false, because unvetted changes then merge without passing security/quality gates.",
+    "security_impact": "The exposure \"Missing branch/repo integrity controls\" fires when this is false, because unvetted changes then merge without passing security/quality gates.",
     "how_to_obtain": [
       {
         "type": "api",
@@ -303,15 +312,15 @@
   {
     "option_name": "signed_commits_required",
     "option_description": "Whether commits (and tags) on the protected branch must be cryptographically signed and verified so authorship cannot be forged.",
-    "security_impact": "One of the OR-triggers for the exposure \"Missing branch/repo integrity controls\" — fires when signed_commits_required is false (unsigned commits accepted), allowing forged-authorship commits to land on the default branch.",
+    "security_impact": "The exposure \"Missing branch/repo integrity controls\" fires when this is false (unsigned commits accepted). This allows forged-authorship commits to land on the default branch.",
     "how_to_obtain": [
       {
         "type": "api",
-        "instruction": "Query the protected-branch ruleset and confirm it contains a 'required_signatures' rule.",
-        "command": "gh api repos/{owner}/{repo}/rules/branches/main  # look for 'required_signatures' rule",
+        "instruction": "Query the rulesets of the protected branch for a 'required_signatures' rule (first command), and its classic branch protection for required signatures (second command).",
+        "command": "gh api repos/{owner}/{repo}/rules/branches/main\ngh api repos/{owner}/{repo}/branches/main/protection/required_signatures --jq '.enabled'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "ruleset contains 'required_signatures' rule (secure) vs absent / commits show 'Unverified' (insecure)",
+        "expected_output": "The ruleset contains a 'required_signatures' rule, or the second command prints true (secure) vs no such rule, and the second command prints false or 'Branch not protected' (insecure). Any other error answers nothing.",
         "source": "GitHub Docs — Available rules for rulesets"
       },
       {
@@ -320,7 +329,7 @@
         "command": null,
         "file_path": null,
         "navigation": "Repo > Commits — per-commit signature badge",
-        "expected_output": "Verified badge on protected-branch commits (secure) vs Unverified (insecure)",
+        "expected_output": "Verified badges alone do not show that signing is required: the step before decides. A commit that is Unverified or has no badge, and that reached the protected branch after the rule was set, means that signing is not enforced (insecure), unless its key was only removed or revoked later.",
         "source": "GitHub — Commit signature verification"
       }
     ],
@@ -333,7 +342,7 @@
   {
     "option_name": "protected_immutable_tags",
     "option_description": "Whether release/version tags are protected from overwrite and deletion (immutable tags) so a published tag cannot be silently re-pointed at tampered content after verification.",
-    "security_impact": "One of the OR-triggers for the exposure \"Missing branch/repo integrity controls\" — fires when protected_immutable_tags is false (mutable/overwritable tags), allowing a release tag to be re-pushed to different content.",
+    "security_impact": "The exposure \"Missing branch/repo integrity controls\" fires when this is false (mutable/overwritable tags). This allows a release tag to be re-pushed to different content.",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -354,24 +363,24 @@
   {
     "option_name": "artifact_signing_enabled",
     "option_description": "Whether published artifacts/container images are cryptographically signed (Sigstore/cosign keyless) at release time.",
-    "security_impact": "One of the OR-triggers for the exposure \"Unsigned / unverified artifacts with no provenance\" — fires when artifact_signing_enabled is false, because unsigned, swappable artifacts can then be published and consumed (ATT&CK T1195.002).",
+    "security_impact": "The exposure \"Unsigned / unverified artifacts with no provenance\" fires when this is false, because unsigned, swappable artifacts can then be published and consumed (ATT&CK T1195.002).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Run cosign verify against a released image with the pinned signer identity and OIDC issuer to confirm released artifacts are signed.",
-        "command": "cosign verify <image> --certificate-identity=<signer> --certificate-oidc-issuer=https://token.actions.githubusercontent.com",
+        "instruction": "First ask how the release pipeline signs, because each way needs its own check. Keyless with cosign: run the command against a released image with the pinned signer identity and OIDC issuer. With a key: run cosign verify --key <public-key> <image> with the public key of the pipeline. With another tool, such as Notation: use that tool's own check. For the command, use the issuer of the CI that signs, for example https://token.actions.githubusercontent.com for GitHub Actions.",
+        "command": "cosign verify <image> --certificate-identity=<signer> --certificate-oidc-issuer=<issuer-of-your-CI>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Verification succeeds with matching identity (secure) vs 'no matching signatures' / verification error for unsigned or wrong-identity image (insecure)",
+        "expected_output": "Verification succeeds with matching identity, or with the pipeline's own key (secure for this image, together with the next step) vs an error that no signature was found, from the check that fits how the pipeline signs (insecure). A failure of a check that doesn't fit says nothing. An error that the signature does not match the key: check that it is the pipeline's key; if it is, somebody else signed the image (insecure). An error that the identity or issuer does not match means that a signature exists: correct the values and run it again. If it still does not match the signer and issuer of your own release pipeline, somebody else signed the image (insecure). A sign-in or network error answers nothing.",
         "source": "Sigstore Cosign — Verifying signatures"
       },
       {
         "type": "process_audit",
-        "instruction": "Review the release pipeline to confirm it signs all published artifacts/images with cosign at release time.",
+        "instruction": "Review the release pipeline to confirm it signs all published artifacts/images at release time.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Release pipeline signs every published artifact/image (secure) vs signing absent for some/all releases (insecure)",
+        "expected_output": "Release pipeline signs every published artifact/image (secure) vs signing absent for some/all releases (insecure). If the owner shows that nothing is built or published from here, answer true. Note that and who showed it, and answer again if that changes; the step before isn't needed then.",
         "source": "Sigstore Cosign — Verifying signatures"
       }
     ],
@@ -384,15 +393,15 @@
   {
     "option_name": "artifact_signature_verified_at_deploy",
     "option_description": "Whether consumers verify the artifact/image signature and signer identity before deploy (cosign verify with pinned --certificate-identity and --certificate-oidc-issuer, or a Sigstore policy-controller admission gate).",
-    "security_impact": "One of the OR-triggers for the exposure \"Unsigned / unverified artifacts with no provenance\" — fires when artifact_signature_verified_at_deploy is false, because a tampered or wrong-identity artifact then runs unchecked downstream (ATT&CK T1195.002).",
+    "security_impact": "The exposure \"Unsigned / unverified artifacts with no provenance\" fires when this is false, because a tampered or wrong-identity artifact then runs unchecked downstream (ATT&CK T1195.002).",
     "how_to_obtain": [
       {
-        "type": "command",
-        "instruction": "Confirm the deploy-time gate runs cosign verify with pinned signer identity and OIDC issuer before an artifact is admitted.",
-        "command": "cosign verify <image> --certificate-identity=<signer> --certificate-oidc-issuer=https://token.actions.githubusercontent.com",
+        "type": "config_file",
+        "instruction": "Open the deploy pipeline or the admission policy and find the place where the signature is checked, with a pinned signer identity and OIDC issuer. A cosign verify that you run by hand shows only that the image is signed.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Deploy gate fails closed on a missing/wrong-identity signature (secure) vs no verification step in the deploy path (insecure)",
+        "expected_output": "The check runs before every deploy, and a missing or wrong-identity signature stops it (secure) vs no check in the deploy path, or one that only warns or does not check who signed (insecure)",
         "source": "Sigstore Cosign — Verifying signatures"
       },
       {
@@ -401,7 +410,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Admission/deploy policy requires a valid signature from the trusted identity before an image runs (secure)",
+        "expected_output": "Admission/deploy policy requires a valid signature from the trusted identity before an image runs (secure). If the owner shows that nothing is built or published from here, answer true. Note that and who showed it, and answer again if that changes; the step before isn't needed then.",
         "source": "Sigstore policy-controller"
       }
     ],
@@ -414,7 +423,7 @@
   {
     "option_name": "slsa_provenance_attested",
     "option_description": "Whether builds emit and consumers verify SLSA / in-toto provenance attestations binding the artifact to its source repo, builder identity, and inputs (SLSA Build L2+/L3).",
-    "security_impact": "One of the OR-triggers for the exposure \"Unsigned / unverified artifacts with no provenance\" — fires when slsa_provenance_attested is false, because an artifact's origin is then unverifiable and a substituted build cannot be detected (ATT&CK T1195.002).",
+    "security_impact": "The exposure \"Unsigned / unverified artifacts with no provenance\" fires when this is false, because an artifact's origin is then unverifiable and a substituted build cannot be detected (ATT&CK T1195.002).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -422,7 +431,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Provenance attestation attached to each release and verified against expected builder + source (secure) vs no provenance (insecure)",
+        "expected_output": "Provenance attestation attached to each release and verified against expected builder + source (secure) vs no provenance, or provenance that nobody verifies before use (insecure). If the owner shows that nothing is built or published from here, answer true. Note that and who showed it, and answer again if that changes.",
         "source": "SLSA v1.0 — Verifying artifacts"
       }
     ],
@@ -435,7 +444,7 @@
   {
     "option_name": "immutable_artifact_tags_enforced",
     "option_description": "Whether published artifact and image release tags are immutable, so a tag cannot be silently overwritten with tampered content after verification (Harbor tag immutability rules; on Artifactory, deployers to release repositories without the Delete/Overwrite permission).",
-    "security_impact": "One of the OR-triggers for the exposure \"Unsigned / unverified artifacts with no provenance\" — fires when immutable_artifact_tags_enforced is false (mutable tags), allowing a release tag to be re-pushed to different content post-verification.",
+    "security_impact": "The exposure \"Unsigned / unverified artifacts with no provenance\" fires when this is false (mutable tags). This allows a release tag to be re-pushed to different content post-verification.",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -470,9 +479,9 @@
       {
         "type": "config_file",
         "instruction": "Grep the workflows for 'id-token: write' and OIDC role-assumption usage, and confirm no static cloud keys are stored as secrets.",
-        "command": "grep -R 'id-token: write' .github/workflows/",
+        "command": "grep -rnoiE '^[[:space:]]*(permissions:[[:space:]]*[{][^#]*)?id-token:[[:space:]]*write|role-to-assume|workload_identity_provider|credentials_json|secrets\\.[a-z0-9_]+' .github/workflows/",
         "file_path": ".github/workflows/*.yml",
-        "expected_output": "permissions includes 'id-token: write' and uses OIDC role-assumption action (secure) vs static AWS_ACCESS_KEY_ID / long-lived secret in workflow (insecure)",
+        "expected_output": "permissions includes 'id-token: write' and uses OIDC role-assumption action (secure) vs static AWS_ACCESS_KEY_ID / long-lived secret in workflow (insecure). The command prints the names of the secrets, not their values. A commented-out line does not count: open the file at the line. An error means that nothing was read.",
         "source": "GitHub Actions — Secure use reference"
       },
       {
@@ -494,7 +503,7 @@
   {
     "option_name": "workflow_token_least_privilege",
     "option_description": "Whether the default workflow GITHUB_TOKEN is set to read-only and each workflow/job declares an explicit narrow 'permissions:' block (e.g. contents: read) granting only the minimum scopes.",
-    "security_impact": "Raises \"Over-privileged CI tokens / OIDC federation failures\" when false (default read/write-all, no explicit per-job permissions): any compromised step wields write-all repository scopes (ATT&CK T1550.001).",
+    "security_impact": "Raises \"Over-privileged CI tokens / OIDC federation failures\" when false (the default is read and write, or a job has no narrow permissions block): a compromised step then has more rights than its job needs, up to write access to the whole repository (ATT&CK T1550.001).",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -502,15 +511,15 @@
         "command": null,
         "file_path": null,
         "navigation": "Repo/Org Settings > Actions > General > Workflow permissions",
-        "expected_output": "Read-only default selected (secure) vs 'Read and write permissions' (insecure)",
+        "expected_output": "Read-only default selected: supports true, together with the next step. 'Read and write permissions': false. You can't see the setting: ask an administrator of the repository; if nobody can say, leave the question open, unless the next step means false.",
         "source": "GitHub Actions — Secure use reference"
       },
       {
         "type": "config_file",
-        "instruction": "Grep workflow files for an explicit narrow permissions block at workflow/job level.",
-        "command": "grep -A4 '^permissions:' .github/workflows/*.yml",
+        "instruction": "Search the workflow files for a narrow permissions block. The first command prints only the permissions lines and their scopes. The second names the workflows with no permissions block at all. The first command keeps the spaces at the start of a line: a permissions line without any stands at the top of its workflow and covers every job that has no block of its own. If the blocks of a workflow stand only inside its jobs, look whether every job has one.",
+        "command": "grep -rnoE '^[[:space:]]*(permissions:[a-z{}:, -]*|[a-z-]+:[[:space:]]+(read|write|none)\\b)' .github/workflows/\ngrep -rLE '^[[:space:]]*permissions:' .github/workflows/",
         "file_path": ".github/workflows/*.yml",
-        "expected_output": "permissions: with contents: read (and only needed scopes) at workflow/job level (secure) vs no permissions block / write-all (insecure)",
+        "expected_output": "Every job has a narrow block, its own or its workflow's, that gives only the scopes it needs, such as contents: read, and the step before shows a read-only default: true. permissions: {} gives no right at all, so it counts as narrow. A job has no block of its own and its workflow has none at the top: false, also if the default is read-only. So each workflow that the second command names means false. A workflow with no block at the top is fine if every one of its jobs has a narrow one; a block inside one job covers only that job. A job that calls another workflow is a job like the others and needs a block in the same way. A block gives write-all, or more than the job needs: false. A permissions line with no scope beside or below it: the scopes are written in another form, so read them in the file. Commented-out lines don't count in either command. An error, or no output from both commands: no workflow file was read, so this is no answer.",
         "source": "GitHub Actions — Secure use reference"
       }
     ],
@@ -523,7 +532,7 @@
   {
     "option_name": "ci_secrets_scoped_not_broad",
     "option_description": "Whether CI secrets, app installations, and workflow scopes are narrowly scoped to the repo/environment that needs them (environment-scoped secrets, per-job permissions, least-privilege installed apps) rather than broadly available org-wide.",
-    "security_impact": "One of the OR-triggers for the exposure \"Over-privileged CI tokens / OIDC federation failures\" — fires when ci_secrets_scoped_not_broad is false, because over-broad org-wide/unscoped secrets and scopes widen the blast radius of any single compromised workflow.",
+    "security_impact": "The exposure \"Over-privileged CI tokens / OIDC federation failures\" fires when this is false, because over-broad org-wide/unscoped secrets and scopes widen the blast radius of any single compromised workflow.",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -552,8 +561,8 @@
   },
   {
     "option_name": "secret_scanning_enabled",
-    "option_description": "Whether secret scanning is enabled on the repo/org so committed credentials (API keys, tokens) are detected. Off by default.",
-    "security_impact": "One of the OR-triggers for the exposure \"Secrets committed to repo with no push protection\" — fires when secret_scanning_enabled is false, because committed credentials then land in git history unnoticed (ATT&CK T1552.001).",
+    "option_description": "Whether secret scanning is enabled on the repo/org so committed credentials (API keys, tokens) are detected. On GitHub it runs automatically on public repositories and must be enabled for private ones.",
+    "security_impact": "The exposure \"Secrets committed to repo with no push protection\" fires when this is false, because committed credentials then land in git history unnoticed (ATT&CK T1552.001).",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -574,7 +583,7 @@
   {
     "option_name": "push_protection_enabled",
     "option_description": "Whether secret-scanning push protection blocks a push that contains a credential before it reaches the repository. Disabled by default.",
-    "security_impact": "One of the OR-triggers for the exposure \"Secrets committed to repo with no push protection\" — fires when push_protection_enabled is false, because secrets are then committed into git history and persist even after later removal (ATT&CK T1552.001).",
+    "security_impact": "The exposure \"Secrets committed to repo with no push protection\" fires when this is false, because secrets are then committed into git history and persist even after later removal (ATT&CK T1552.001).",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -595,7 +604,7 @@
   {
     "option_name": "secrets_not_in_build_logs",
     "option_description": "Whether CI/build pipelines mask registered secrets in build/job logs so credentials are not exposed in plaintext log output.",
-    "security_impact": "One of the OR-triggers for the exposure \"Secrets committed to repo with no push protection\" — fires when secrets_not_in_build_logs is false, because credentials are then exposed in plaintext build/job log output (ATT&CK T1552.001).",
+    "security_impact": "The exposure \"Secrets committed to repo with no push protection\" fires when this is false, because credentials are then exposed in plaintext build/job log output (ATT&CK T1552.001).",
     "how_to_obtain": [
       {
         "type": "log_analysis",
@@ -625,7 +634,7 @@
   {
     "option_name": "secrets_in_secret_manager_not_repo",
     "option_description": "Whether credentials are sourced from a dedicated secret manager / encrypted CI secret store rather than committed as plaintext into the repository or config files.",
-    "security_impact": "One of the OR-triggers for the exposure \"Secrets committed to repo with no push protection\" — fires when secrets_in_secret_manager_not_repo is false, because static secrets then live in the repo/config files (ATT&CK T1552.001).",
+    "security_impact": "The exposure \"Secrets committed to repo with no push protection\" fires when this is false, because static secrets then live in the repo/config files (ATT&CK T1552.001).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -638,11 +647,11 @@
       },
       {
         "type": "command",
-        "instruction": "Run a secret-scanner / history grep across the repo and config files to confirm no plaintext credential is committed.",
-        "command": null,
+        "instruction": "Run a secret scanner over the files and the history of each repository, in a full clone, with the values hidden.",
+        "command": "gitleaks detect --no-banner --redact --report-path <file-outside-the-repo>.json",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No plaintext credential found in tracked files / history (secure) vs static secret present (insecure)",
+        "expected_output": "\"no leaks found\" supports true, together with the step before. \"leaks found\" with a number: the report names the file, line and commit of each hit, with the value hidden. A credential among them, also one that is only in the history, means false; a hit that is shown to be only a sample value does not count. \"partial scan\", an error line, or neither message means that the scan stopped, so it answers nothing. The report also names the committers, so do not share it.",
         "source": "general-knowledge"
       }
     ],
@@ -654,7 +663,7 @@
   },
   {
     "option_name": "internal_packages_scoped_no_public_fallback",
-    "option_description": "Whether internal packages are scoped (@org/*), the scope is bound in .npmrc or the registry configuration to the private registry, and the scope is owned on the public registry. How to answer this pair: this attribute covers the scope (scoped names, bound to the private registry, owned on the public registry); internal_names_public_resolution_permitted covers whether a public source can still serve an internal name. Answer each on its own evidence. Both can be true at once, for example when the scope is owned but an unscoped internal package is still reachable through a public upstream; that is not a contradiction.",
+    "option_description": "Whether internal packages are scoped (@org/*), the scope is bound in .npmrc or the registry configuration to the private registry, and the scope is owned on the public registry. How to answer this pair: this question covers the scope (scoped names, bound to the private registry, owned on the public registry); \"Internal Names Public Resolution Permitted\" covers whether a public source can still serve an internal name. Answer each on its own evidence. Both can be true at once, for example when the scope is owned but an unscoped internal package is still reachable through a public upstream; that is not a contradiction.",
     "security_impact": "Raises \"Dependency confusion / malicious dependency\" when false: an unscoped internal name, or a scope someone else can publish under, lets an attacker publish a higher-versioned public package that builds install (ATT&CK T1195.001).",
     "how_to_obtain": [
       {
@@ -684,7 +693,7 @@
   },
   {
     "option_name": "internal_names_public_resolution_permitted",
-    "option_description": "Whether a public registry can supply an internal package name to builds that resolve through this registry: fallback to a public registry on a miss, a merged, virtual or group repository that serves the highest version across private and public members, or a public upstream with no exclude or routing rule for internal names. How to answer this pair: internal_packages_scoped_no_public_fallback covers the scope (scoped names, bound to the private registry, owned on the public registry); internal_names_public_resolution_permitted covers whether a public source can still serve an internal name. Answer each on its own evidence. Both can be true at once, for example when the scope is owned but an unscoped internal package is still reachable through a public upstream; that is not a contradiction.",
+    "option_description": "Whether a public registry can supply an internal package name to builds that resolve through this registry: fallback to a public registry on a miss, a merged, virtual or group repository that serves the highest version across private and public members, or a public upstream with no exclude or routing rule for internal names. How to answer this pair: \"Internal Package Scope Bound and Owned\" covers the scope (scoped names, bound to the private registry, owned on the public registry); this question covers whether a public source can still serve an internal name. Answer each on its own evidence. Both can be true at once, for example when the scope is owned but an unscoped internal package is still reachable through a public upstream; that is not a contradiction.",
     "security_impact": "Raises \"Dependency confusion / malicious dependency\" when true: an attacker publishes a higher-versioned package under an internal name on a public registry, and builds that resolve through this registry install it and run its code (ATT&CK T1195.001).",
     "how_to_obtain": [
       {
@@ -693,7 +702,7 @@
         "command": null,
         "file_path": null,
         "navigation": "Artifactory: Administration > Repositories (Virtual tab) > repository > Selected Repositories; each remote repository's Include and Exclude Patterns",
-        "expected_output": "Every public remote member excludes the internal names, or there is no public remote member (answer false) vs a public remote member with no exclude pattern for the internal names (answer true). Example: an npm virtual repository with a local member and a remote member for registry.npmjs.org, and no exclude pattern for the internal scope, answers true.",
+        "expected_output": "Every public remote member excludes the internal names, or there is no public remote member (supports false, together with the last step) vs a public remote member with no exclude pattern for the internal names (answer true). Example: an npm virtual repository with a local member and a remote member for registry.npmjs.org, and no exclude pattern for the internal scope, answers true.",
         "source": "JFrog Artifactory documentation — Virtual Repositories"
       },
       {
@@ -702,8 +711,26 @@
         "command": null,
         "file_path": null,
         "navigation": "Nexus Repository: Settings > Repositories (group members); Settings > Routing Rules",
-        "expected_output": "Each public proxy member has a BLOCK routing rule that matches the internal names (answer false) vs a public proxy member with no such rule (answer true): the group merges package metadata from all members, so a higher version from a public member can be chosen.",
+        "expected_output": "Each public proxy member has a BLOCK routing rule that matches the internal names, or there is no public proxy member (supports false, together with the last step) vs a public proxy member with no such rule (answer true): the group merges package metadata from all members, so a higher version from a public member can be chosen.",
         "source": "Sonatype Nexus Repository documentation — Routing Rules"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "Another registry, such as the one in GitLab, Azure Artifacts, AWS CodeArtifact or Verdaccio: ask the owner to show in its settings whether a name that isn't found here is looked up in a public registry, or served from a public upstream, also for internal names.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "No public registry is asked, or the internal names are excluded from it (supports false, together with the last step) vs a public registry can serve an internal name (answer true). If nobody can show it, leave the question open, unless another step already means true.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "config_file",
+        "instruction": "Search the build and client configuration for a second package index, such as pip with --extra-index-url. The command prints only file names, because the URLs can hold passwords. Also ask whether PIP_EXTRA_INDEX_URL is set in the CI settings, and whether the pip configuration of the build machines names a second index. For another package manager, look in its configuration for more than one package source.",
+        "command": "grep -rliE 'extra[-_]index[-_]url' <source-folder>",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Builds that look for internal names in a private and a public index together: answer true. No client is given a public index beside the private one: supports false, and the registry steps decide. An error means that not everything was read, so it answers nothing.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -715,15 +742,15 @@
   {
     "option_name": "dependency_versions_pinned_lockfile",
     "option_description": "Dependency versions are pinned via a committed lockfile (package-lock.json / yarn.lock / poetry.lock) so resolution is deterministic and a swapped or higher-versioned malicious package cannot silently enter builds.",
-    "security_impact": "One of the OR-triggers for the exposure \"Dependency confusion / malicious dependency\" — fires when dependency_versions_pinned_lockfile is false (no lockfile / floating ranges), because a swapped or higher-versioned malicious package can silently enter builds (ATT&CK T1195.001).",
+    "security_impact": "The exposure \"Dependency confusion / malicious dependency\" fires when this is false (no lockfile / floating ranges), because a swapped or higher-versioned malicious package can silently enter builds (ATT&CK T1195.001).",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Confirm a committed lockfile pins all dependency versions and that installs are deterministic (no floating ranges resolved at install time).",
-        "command": "ls package-lock.json yarn.lock poetry.lock; git ls-files package-lock.json yarn.lock poetry.lock",
+        "instruction": "Confirm a committed lockfile pins all dependency versions and that installs are deterministic (no floating ranges resolved at install time). Run the command in the top folder of the repository.",
+        "command": "git ls-files | grep -E '(^|/)(package-lock\\.json|npm-shrinkwrap\\.json|yarn\\.lock|pnpm-lock\\.yaml|poetry\\.lock|Pipfile\\.lock|uv\\.lock|Cargo\\.lock|go\\.sum|composer\\.lock|Gemfile\\.lock|packages\\.lock\\.json)$'",
         "file_path": "package-lock.json",
-        "expected_output": "Lockfile present and committed; versions pinned (secure) vs no lockfile / floating ranges (insecure)",
-        "source": "Snyk — Detect and prevent dependency confusion attacks on npm"
+        "expected_output": "A committed lockfile for every project in the repository that has dependencies; versions pinned (secure) vs such a project without one, or floating ranges resolved at install time (insecure). The command lists only committed files. If your package manager uses another name for its lockfile, look for that before you answer. An error answers nothing.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -735,7 +762,7 @@
   {
     "option_name": "dependency_vuln_scanning_block_on_critical",
     "option_description": "Dependencies and artifacts/images are continuously scanned for known vulnerabilities (JFrog Xray watches/policies, Dependabot) with a block-on-critical policy that prevents download/build-promotion/merge of vulnerable or known-malicious artifacts.",
-    "security_impact": "One of the OR-triggers for the exposure \"Dependency confusion / malicious dependency\" — fires when dependency_vuln_scanning_block_on_critical is false (no SCA/vuln scanning or alert-only with no block), allowing vulnerable/malicious artifacts into builds (ATT&CK T1195.001).",
+    "security_impact": "The exposure \"Dependency confusion / malicious dependency\" fires when this is false (no SCA/vuln scanning or alert-only with no block). This allows vulnerable/malicious artifacts into builds (ATT&CK T1195.001).",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -765,7 +792,7 @@
   {
     "option_name": "package_sources_allowlisted",
     "option_description": "Package resolution is restricted to an explicit allow-list of trusted/curated upstream sources (e.g. a vetted virtual repository / proxy with approved remotes) rather than resolving from arbitrary public registries.",
-    "security_impact": "One of the OR-triggers for the exposure \"Dependency confusion / malicious dependency\" — fires when package_sources_allowlisted is false, because resolution from arbitrary public sources widens the dependency-substitution surface (ATT&CK T1195.001).",
+    "security_impact": "The exposure \"Dependency confusion / malicious dependency\" fires when this is false, because resolution from arbitrary public sources widens the dependency-substitution surface (ATT&CK T1195.001).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -794,7 +821,7 @@
   {
     "option_name": "webhook_signature_verified",
     "option_description": "Whether webhook deliveries are configured with a shared secret and the receiver validates the HMAC SHA-256 signature (X-Hub-Signature-256) before acting on the payload.",
-    "security_impact": "One of the OR-triggers for the exposure \"Webhook / third-party integration trust abuse\" — fires when webhook_signature_verified is false (no secret / unverified payloads), letting a forged or replayed payload trigger trusted actions (ATT&CK T1199).",
+    "security_impact": "The exposure \"Webhook / third-party integration trust abuse\" fires when this is false (no secret / unverified payloads). This lets a forged or replayed payload trigger trusted actions (ATT&CK T1199).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -802,7 +829,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Webhook configured with a secret and receiver verifies the SHA-256 HMAC signature (secure) vs no secret / unverified payloads (insecure)",
+        "expected_output": "Webhook configured with a secret and receiver verifies the SHA-256 HMAC signature (secure) vs no secret / unverified payloads (insecure). If the owner shows in the settings of the organisation, of each repository and of your own apps that there is no webhook, answer true. Note that there are no webhooks and who showed it, and answer again if that changes.",
         "source": "MITRE ATT&CK T1199 Trusted Relationship"
       }
     ],
@@ -815,7 +842,7 @@
   {
     "option_name": "third_party_app_scope_least_privilege",
     "option_description": "Whether installed third-party OAuth apps and GitHub Apps are granted least-privilege scopes (only the specific repos and minimal permissions they need) rather than broad org-wide / all-repos write or admin access.",
-    "security_impact": "One of the OR-triggers for the exposure \"Webhook / third-party integration trust abuse\" — fires when third_party_app_scope_least_privilege is false, because an over-scoped integration that is compromised can tamper with the supply chain (ATT&CK T1199).",
+    "security_impact": "The exposure \"Webhook / third-party integration trust abuse\" fires when this is false, because an over-scoped integration that is compromised can tamper with the supply chain (ATT&CK T1199).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -836,7 +863,7 @@
   {
     "option_name": "installed_integrations_reviewed_approved",
     "option_description": "Whether an inventory of installed integrations (OAuth apps, GitHub Apps, webhooks) is periodically reviewed and new installations go through an approval/restriction policy (e.g. org-owner approval for third-party access).",
-    "security_impact": "One of the OR-triggers for the exposure \"Webhook / third-party integration trust abuse\" — fires when installed_integrations_reviewed_approved is false, because an unvetted or compromised integration then gains a trusted-relationship path into the repository (ATT&CK T1199).",
+    "security_impact": "The exposure \"Webhook / third-party integration trust abuse\" fires when this is false, because an unvetted or compromised integration then gains a trusted-relationship path into the repository (ATT&CK T1199).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -857,7 +884,7 @@
   {
     "option_name": "audit_log_streaming_enabled",
     "option_description": "Whether the audit log (access, admin, and Git push events) is streamed off-host to an external SIEM/object store rather than being web-only with short retention.",
-    "security_impact": "One of the OR-triggers for the exposure \"Audit-logging gaps\" — fires when audit_log_streaming_enabled is false, leaving tamperable, short-lived web-only records.",
+    "security_impact": "The exposure \"Audit-logging gaps\" fires when this is false. This leaves tamperable, short-lived web-only records.",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -878,7 +905,7 @@
   {
     "option_name": "logs_stored_on_separate_system",
     "option_description": "Whether audit/access logs are persisted on a system separate from the repository platform itself (off-host SIEM/object store), so a host compromise cannot delete the evidentiary record.",
-    "security_impact": "One of the OR-triggers for the exposure \"Audit-logging gaps\" — fires when logs_stored_on_separate_system is false, because logs that live only on a platform an attacker may control can be erased.",
+    "security_impact": "The exposure \"Audit-logging gaps\" fires when this is false, because logs that live only on a platform an attacker may control can be erased.",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -908,7 +935,7 @@
   {
     "option_name": "log_retention_days",
     "option_description": "Configured retention period (in days) for audit/access logs.",
-    "security_impact": "One of the OR-triggers for the exposure \"Audit-logging gaps\" — fires when log_retention_days is below 90, the threshold at which short/default web-only retention prevents detection and forensic reconstruction of slow-burn repository access abuse.",
+    "security_impact": "The exposure \"Audit-logging gaps\" fires when the answer is below 90 — the threshold at which short/default web-only retention prevents detection and forensic reconstruction of slow-burn repository access abuse.",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -930,7 +957,7 @@
   {
     "option_name": "anomaly_alerting_on_access",
     "option_description": "Whether anomaly/alerting rules are configured on suspicious repository access (e.g. unusual clone volume, off-hours admin actions, mass push/exfil patterns).",
-    "security_impact": "One of the OR-triggers for the exposure \"Audit-logging gaps\" — fires when anomaly_alerting_on_access is false, because unauthorized reads of the information repository then go unnoticed.",
+    "security_impact": "The exposure \"Audit-logging gaps\" fires when this is false, because unauthorized reads of the information repository then go unnoticed.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -981,7 +1008,7 @@
   {
     "option_name": "self_hosted_runner_isolated_ephemeral",
     "option_description": "Whether self-hosted CI runners are ephemeral/just-in-time, network-isolated from the internal estate, and never attached to public repositories or reused across jobs.",
-    "security_impact": "One of the OR-triggers for the exposure \"Network exposure / self-hosted runner & unpatched instance\" — fires when self_hosted_runner_isolated_ephemeral is false, because attacker-supplied PR/job code can execute on a standing host and persist between jobs (ATT&CK T1190).",
+    "security_impact": "The exposure \"Network exposure / self-hosted runner & unpatched instance\" fires when this is false, because attacker-supplied PR/job code can execute on a standing host and persist between jobs (ATT&CK T1190).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -989,7 +1016,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Runners are ephemeral/JIT and not enabled for public repos; runner host network-isolated (secure)",
+        "expected_output": "Runners are ephemeral/JIT and not enabled for public repos; runner host network-isolated (secure). If the owner shows in the runner settings of the organisation, of each repository and of the enterprise, if there is one, that there is no self-hosted runner, answer true. Note that there are none and who showed it, and answer again if that changes.",
         "source": "GitHub Actions — Secure use reference"
       }
     ],
@@ -1002,7 +1029,7 @@
   {
     "option_name": "unpatched_known_rce_cve",
     "option_description": "Whether the self-hosted repository or registry instance (for example GitLab or Artifactory) runs a version affected by a known, actively exploited remote-code-execution vulnerability (for example in CISA KEV or a vendor advisory) that has not been remediated.",
-    "security_impact": "One of the OR-triggers for the exposure \"Network exposure / self-hosted runner & unpatched instance\" — fires when unpatched_known_rce_cve is true, because an actively-exploited unremediated RCE leaves the supply-chain root remotely exploitable (ATT&CK T1190).",
+    "security_impact": "The exposure \"Network exposure / self-hosted runner & unpatched instance\" fires when this is true, because an actively-exploited unremediated RCE leaves the supply-chain root remotely exploitable (ATT&CK T1190).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -1010,8 +1037,8 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Running version not affected by any KEV-listed RCE (secure, false) vs version matches an actively-exploited unremediated RCE (insecure, true)",
-        "source": "CISA BOD 22-01 Known Exploited Vulnerabilities"
+        "expected_output": "Running version not affected by any actively-exploited unremediated RCE, neither in CISA KEV nor in a vendor advisory (secure, false) vs version matches one from either source (insecure, true). If the owner shows that this element is a service that the provider hosts and patches, with no instance of your own, answer false, which is the secure value here. Note that there is no self-hosted instance and who showed it, and answer again if that changes.",
+        "source": "CISA Known Exploited Vulnerabilities catalog"
       }
     ],
     "value_type": "boolean",
@@ -1023,7 +1050,7 @@
   {
     "option_name": "edge_appliance_patched_within_sla",
     "option_description": "Whether the self-hosted instance is kept on a current, vendor-supported (non-EoL) version and security patches are applied within the organisation's defined remediation SLA.",
-    "security_impact": "One of the OR-triggers for the exposure \"Network exposure / self-hosted runner & unpatched instance\" — fires when edge_appliance_patched_within_sla is false, leaving exploitable defects open against an internet-facing supply-chain root (ATT&CK T1190).",
+    "security_impact": "The exposure \"Network exposure / self-hosted runner & unpatched instance\" fires when this is false. This leaves exploitable defects open against an internet-facing supply-chain root (ATT&CK T1190).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -1031,8 +1058,8 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Instance on a supported version, patches within SLA (secure) vs unpatched / EoL beyond SLA (insecure)",
-        "source": "CISA BOD 22-01 Known Exploited Vulnerabilities"
+        "expected_output": "Instance on a supported version, patches within SLA (secure) vs unpatched / EoL beyond SLA (insecure). If the owner shows that this element is a service that the provider hosts and patches, with no instance of your own, answer true. Note that there is no self-hosted instance and who showed it, and answer again if that changes.",
+        "source": "CISA Known Exploited Vulnerabilities catalog"
       }
     ],
     "value_type": "boolean",
@@ -1044,15 +1071,15 @@
   {
     "option_name": "control_plane_api_not_publicly_exposed",
     "option_description": "Whether the self-hosted instance's API / control-plane endpoint that should be private is not reachable from untrusted public networks (placed behind VPN/private network/allowlist).",
-    "security_impact": "One of the OR-triggers for the exposure \"Network exposure / self-hosted runner & unpatched instance\" — fires when control_plane_api_not_publicly_exposed is false, presenting an externally reachable attack surface for T1190 exploitation.",
+    "security_impact": "The exposure \"Network exposure / self-hosted runner & unpatched instance\" fires when this is false. The API is then an externally reachable attack surface that can be exploited (T1190).",
     "how_to_obtain": [
       {
-        "type": "network_test",
-        "instruction": "From an untrusted external network, probe the instance's API/control-plane endpoint to confirm it is not reachable (behind VPN/private network/allowlist).",
+        "type": "config_file",
+        "instruction": "Read the firewall, load balancer and DNS settings in front of the instance: which source addresses may reach the API or control-plane endpoint?",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Control-plane API unreachable from public networks (secure) vs externally reachable (insecure)",
+        "expected_output": "Only a VPN, a private network or an allowlist (secure) vs any public address (insecure). A connection that fails proves nothing by itself. If the owner shows that this element is a service that the provider hosts, with no instance of your own, answer true. Note that there is no self-hosted instance and who showed it, and answer again if that changes; the next step isn't needed then.",
         "source": "general-knowledge"
       },
       {
@@ -1062,7 +1089,7 @@
         "file_path": null,
         "navigation": null,
         "expected_output": "Private instance not publicly reachable per network design (secure)",
-        "source": "CISA BOD 22-01 Known Exploited Vulnerabilities"
+        "source": "CISA Known Exploited Vulnerabilities catalog"
       }
     ],
     "value_type": "boolean",
@@ -1074,15 +1101,15 @@
   {
     "option_name": "edge_management_interfaces_not_internet_reachable",
     "option_description": "Whether administrative/management interfaces of the self-hosted repo/registry instance are not reachable directly from the public internet.",
-    "security_impact": "One of the OR-triggers for the exposure \"Network exposure / self-hosted runner & unpatched instance\" — fires when edge_management_interfaces_not_internet_reachable is false, widening the remotely exploitable surface for an unpatched or misconfigured instance (ATT&CK T1190).",
+    "security_impact": "The exposure \"Network exposure / self-hosted runner & unpatched instance\" fires when this is false. This widens the remotely exploitable surface for an unpatched or misconfigured instance (ATT&CK T1190).",
     "how_to_obtain": [
       {
-        "type": "network_test",
-        "instruction": "From the public internet, scan/probe the instance's administrative/management interfaces to confirm they are not directly reachable.",
+        "type": "config_file",
+        "instruction": "List the management interfaces of the instance (admin web page, SSH, database, metrics) and read in the firewall, load balancer and DNS settings which source addresses may reach each one.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Management interfaces not reachable from the public internet (secure) vs directly reachable (insecure)",
+        "expected_output": "None can be reached directly from the public internet (secure) vs at least one can (insecure). A connection that fails proves nothing by itself. If the owner shows that this element is a service that the provider hosts, with no instance of your own, answer true. Note that there is no self-hosted instance and who showed it, and answer again if that changes.",
         "source": "general-knowledge"
       }
     ],

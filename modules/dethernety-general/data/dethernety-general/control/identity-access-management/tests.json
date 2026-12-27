@@ -7,7 +7,7 @@
       "provisioning_requires_approval": false,
       "offboarding_credential_revocation_enforced": false,
       "dormant_admin_accounts_disabled": false,
-      "dormant_account_disable_window_days": 0,
+      "dormant_account_disable_window_days": 46,
       "least_privilege_access_enforced": false,
       "periodic_privilege_recertification": false,
       "segregation_of_duties_enforced": false,

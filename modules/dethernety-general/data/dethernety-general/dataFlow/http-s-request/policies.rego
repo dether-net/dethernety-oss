@@ -8,7 +8,7 @@ _connection_cleartext_def := {
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
-    "score": 7.5,
+    "score": 8.1,
     "exploited_by": [
         {
             "label": "MitreAttackTechnique",
@@ -181,7 +181,7 @@ _connection_server_not_authenticated_def := {
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
-    "score": 7.4,
+    "score": 8.1,
     "exploited_by": [
         {
             "label": "MitreAttackTechnique",
@@ -380,7 +380,7 @@ exposures contains _clickjacking_via_missing_frame_ancestors_x_frame_options_def
 
 _permissive_cors_allowing_cross_origin_data_theft_def := {
     "name": "Permissive CORS allowing cross-origin data theft",
-    "description": "Access-Control-Allow-Origin set to '*' on credentialed endpoints, a reflected Origin without allow-list validation, or accepting 'null' lets any origin read authenticated JSON responses cross-site, defeating same-origin protection.",
+    "description": "A reflected Origin without allow-list validation, or accepting 'null', lets any origin read authenticated JSON responses cross-site if credentials are allowed too, defeating same-origin protection. With Access-Control-Allow-Origin set to '*', any origin can read the responses to requests without credentials; browsers refuse it for requests with them.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
@@ -440,12 +440,6 @@ _session_cookies_missing_httponly_secure_samesite_def := {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
             "value": "T1539",
-            "attributes": {}
-        },
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1550.004",
             "attributes": {}
         }
     ],
@@ -554,7 +548,7 @@ exposures contains _waf_in_detect_only_absent_on_public_web_flow_def if {
 
 _oversized_request_bodies_enabling_resource_exhaustion_def := {
     "name": "Oversized request bodies enabling resource exhaustion",
-    "description": "Without an edge-enforced request-body size limit (e.g. nginx client_max_body_size), a single client can submit unbounded uploads or JSON/decompression bombs that exhaust memory, disk, or CPU at the edge or origin.",
+    "description": "Without an edge-enforced request-body size limit (e.g. nginx client_max_body_size), or without limits on JSON depth and the size after decompression at the edge or in the application, a single client can submit unbounded uploads or JSON/decompression bombs that exhaust memory, disk, or CPU at the edge or origin.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "medium",

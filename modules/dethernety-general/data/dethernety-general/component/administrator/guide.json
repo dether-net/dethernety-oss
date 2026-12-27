@@ -2,7 +2,7 @@
   {
     "option_name": "mfa_enforced_for_admin",
     "option_description": "Attestation that every administrative/privileged login is gated by multi-factor authentication (not a password alone), enforced via the IdP/SSO directory with no admin-role exclusions or break-glass bypass left enabled.",
-    "security_impact": "One of the OR-triggers of the exposure \"Weak / non-phishing-resistant admin authentication\" (fires when mfa_enforced_for_admin is_false) and of \"Compromise / abuse of valid privileged credentials\" (also fires when is_false). Without MFA a stolen admin password alone yields a valid session — the primary enabler of credential stuffing and valid-credential abuse.",
+    "security_impact": "The exposures \"Weak / non-phishing-resistant admin authentication\" and \"Compromise / abuse of valid privileged credentials\" fire when this is false. Without MFA a stolen admin password alone yields a valid session — the primary enabler of credential stuffing and valid-credential abuse.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -24,10 +24,10 @@
       },
       {
         "type": "gui",
-        "instruction": "Attempt a password-only admin login to confirm it is rejected and MFA is prompted.",
+        "instruction": "With a test admin account, sign in with the password and see whether a second factor is asked for before a session opens. Do this only on a test system that has the production settings, with its owner's agreement.",
         "command": null,
         "file_path": null,
-        "navigation": "Admin login portal > sign in with a valid admin password",
+        "navigation": "Admin login portal > sign in with a test admin account's password",
         "expected_output": "The password-only login is rejected / a second factor is demanded before a session is granted; a successful password-only login indicates MFA is not enforced.",
         "source": "general-knowledge"
       }
@@ -41,7 +41,7 @@
   {
     "option_name": "phishing_resistant_authenticator_required",
     "option_description": "Whether the admin MFA factor is phishing-resistant (FIDO2/WebAuthn or PKI/PIV, origin-bound, AAL2/AAL3) rather than a phishable shared-secret factor (SMS, voice, TOTP, push).",
-    "security_impact": "One of the OR-triggers of \"Weak / non-phishing-resistant admin authentication\" and of \"Compromise / abuse of valid privileged credentials\" — both fire when phishing_resistant_authenticator_required eq \"sms_otp_or_push\". The insecure value lets an AiTM proxy relay the captured OTP/push approval to mint a valid session.",
+    "security_impact": "The exposures \"Weak / non-phishing-resistant admin authentication\" and \"Compromise / abuse of valid privileged credentials\" fire when the answer is \"sms_otp_or_push\". The insecure value lets an AiTM proxy relay the captured OTP/push approval to mint a valid session.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -49,7 +49,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Authenticator policy for privileged accounts permits only FIDO/WebAuthn or PKI (PIV/CAC); SMS, voice, TOTP, and push are disabled or downgraded for admin roles. Only FIDO/WebAuthn and PKI qualify as phishing-resistant per CISA.",
+        "expected_output": "Authenticator policy for privileged accounts permits only FIDO/WebAuthn or PKI (PIV/CAC); SMS, voice, TOTP, and push are disabled for admin roles. If one of them is still accepted, also only as a fallback: sms_otp_or_push. Only FIDO/WebAuthn and PKI qualify as phishing-resistant per CISA.",
         "source": "CISA Implementing Phishing-Resistant MFA fact sheet"
       },
       {
@@ -71,7 +71,7 @@
   {
     "option_name": "admin_credential_hygiene",
     "option_description": "Whether the residual password factor for admin accounts is strong, unique, screened against breached-password datasets, with lockout/throttling bound to the account.",
-    "security_impact": "A secondary OR-trigger of both \"Weak / non-phishing-resistant admin authentication\" and \"Compromise / abuse of valid privileged credentials\" — fires when admin_credential_hygiene is_false. Reused/short/breached admin passwords make the password leg stuffable even where MFA exists.",
+    "security_impact": "The exposures \"Weak / non-phishing-resistant admin authentication\" and \"Compromise / abuse of valid privileged credentials\" fire when this is false. Reused, short or breached admin passwords leave the password factor open to credential stuffing even where MFA exists.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -101,7 +101,7 @@
   {
     "option_name": "no_shared_privileged_credentials",
     "option_description": "Attestation that every privileged action is attributable to one named human operator — no shared/generic admin logins in routine use.",
-    "security_impact": "One of the OR-triggers of \"Compromise / abuse of valid privileged credentials\" and of \"Non-attributable / unlogged privileged actions\" — both fire when no_shared_privileged_credentials is_false. A shared credential broadens who can present 'valid' credentials and makes privileged actions non-attributable even when a log exists.",
+    "security_impact": "The exposures \"Compromise / abuse of valid privileged credentials\" and \"Non-attributable / unlogged privileged actions\" fire when this is false. A shared credential broadens who can present 'valid' credentials and makes privileged actions non-attributable even when a log exists.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -131,7 +131,7 @@
   {
     "option_name": "privileged_session_anomaly_monitoring",
     "option_description": "Attestation that privileged accounts are monitored for atypical usage (off-hours login, impossible travel, atypical resource access) so abuse of valid admin credentials is detected.",
-    "security_impact": "An OR-trigger of \"Compromise / abuse of valid privileged credentials\" — fires when privileged_session_anomaly_monitoring is_false. Without it an adversary using stolen valid credentials blends into normal traffic undetected.",
+    "security_impact": "The exposure \"Compromise / abuse of valid privileged credentials\" fires when this is false. Without this monitoring, an adversary using stolen valid credentials blends into normal traffic undetected.",
     "how_to_obtain": [
       {
         "type": "log_analysis",
@@ -160,16 +160,16 @@
   },
   {
     "option_name": "no_standing_admin_privileges_jit_required",
-    "option_description": "Attestation that privileged access is just-in-time (requested, justified, approved, time-bounded, auto-revoked) toward Zero Standing Privileges, rather than standing/always-on admin role assignments.",
-    "security_impact": "One of the OR-triggers of \"Standing / over-broad privilege exploited for lateral movement\" — fires when no_standing_admin_privileges_jit_required is_false. Always-on standing admin rights are something an attacker can ride for lateral movement after a single foothold.",
+    "option_description": "Attestation that privileged access is just-in-time (requested, justified, approved, time-bounded, auto-revoked) toward Zero Standing Privileges, rather than standing/always-on admin role assignments. Documented emergency accounts, and built-in accounts that can't be removed, such as the root user of a cloud account, may keep a permanent right, if nobody uses them for daily work and every use raises an alert. The root or built-in administrator account of a host, or its default account with sudo rights, such as ec2-user, may also be used for daily work and without an alert, if people get the right to use it only for a limited time. A permanent sudo right of a person, or of an account that a person can use at any time, still counts as a permanent right.",
+    "security_impact": "The exposure \"Standing / over-broad privilege exploited for lateral movement\" fires when this is false. Always-on standing admin rights are something an attacker can ride for lateral movement after a single foothold.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Confirm privileged elevation is brokered just-in-time toward Zero Standing Privileges with no persistent always-on privileged role.",
+        "instruction": "Confirm privileged elevation is brokered just-in-time toward Zero Standing Privileges with no persistent always-on privileged role, except for documented emergency accounts and built-in accounts that can't be removed.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Privileged elevation is brokered just-in-time toward Zero Standing Privileges: each elevation is requested, justified, approved, time-bounded, and automatically revoked; no persistent always-on privileged role assignment. Standing admin = the antidote pattern is absent.",
+        "expected_output": "Privileged elevation is brokered just-in-time toward Zero Standing Privileges: each elevation is requested, justified, approved, time-bounded, and automatically revoked; no persistent always-on privileged role assignment, apart from the accounts named next. Documented emergency accounts, and built-in accounts that can't be removed, such as the root user of a cloud account, may keep a permanent right, if nobody uses them for daily work and every use raises an alert. The root or built-in administrator account of a host, or its default account with sudo rights, such as ec2-user, may also be used for daily work and without an alert, if people get the right to use it only for a limited time. If hosts belong to this system, ask the owner to show who can sign in to such an account directly, for example with its password or an SSH key, who has a sudo right, and for how long. If a person can sign in to such an account at any time, or has a permanent sudo right, also through an account that the person can use at any time, such as the default account of a cloud image: false. The only exception is a documented emergency account, or a built-in account that can't be removed, that nobody uses for daily work and where every use raises an alert. A password or key that people get from a vault only for a limited time isn't a sign-in at any time, if it stops working after that time, for example because the vault changes it, or if people never see it. If it goes on working, it is one. If nobody can show this, leave the question open, unless something else already means false. Ask the owner to show which emergency accounts are documented, and for each emergency or built-in account with a permanent right what it was used for in the last months, or that it wasn't used, and that every use raises an alert. A host's root, built-in administrator or default account that nobody can sign in to, or that people may use only for a limited time, needs none of this. For the others: false if one of them is an emergency account that isn't documented or a built-in account that could be removed, if somebody uses one for daily work, or if a use raises no alert. If nobody can show this, leave the question open, unless something else already means false. Any other standing admin = the antidote pattern is absent (false).",
         "source": "BeyondTrust — Zero Standing Privileges (ZSP) glossary"
       },
       {
@@ -178,7 +178,7 @@
         "command": null,
         "file_path": null,
         "navigation": "PAM / PIM tool (e.g. Entra PIM > Roles, or CyberArk) > privileged role assignments",
-        "expected_output": "Privileged roles are 'eligible' rather than 'active', requiring activation with justification and an expiry; permanently active privileged assignments are the insecure state.",
+        "expected_output": "Privileged roles are 'eligible' rather than 'active', requiring activation with justification and an expiry; permanently active privileged assignments are the insecure state, except for the emergency and built-in accounts that meet the conditions in the first step. There is no such tool: the first step decides. Nobody can show the assignments in it: leave the question open, unless the first step already means false.",
         "source": "BeyondTrust — Zero Standing Privileges (ZSP) glossary"
       }
     ],
@@ -191,7 +191,7 @@
   {
     "option_name": "least_privilege_admin_scoping",
     "option_description": "Attestation that each admin holds only the minimum privileges required for their role via documented RBAC, rather than blanket global-admin / root-everywhere.",
-    "security_impact": "One of the OR-triggers of \"Standing / over-broad privilege exploited for lateral movement\" — fires when least_privilege_admin_scoping is_false. Over-broad superuser scope lets a compromised operator pivot across the whole trust zone.",
+    "security_impact": "The exposure \"Standing / over-broad privilege exploited for lateral movement\" fires when this is false. Over-broad superuser scope lets a compromised operator pivot across the whole trust zone.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -221,7 +221,7 @@
   {
     "option_name": "privileged_access_via_pam_with_session_recording",
     "option_description": "Attestation that privileged access is brokered through a PAM/bastion that vaults credentials and records sessions, so operators do not hold raw long-lived secrets and access is centrally monitored.",
-    "security_impact": "One of the OR-triggers of \"Standing / over-broad privilege exploited for lateral movement\" and of \"Shared / un-vaulted privileged credentials\" — both fire when privileged_access_via_pam_with_session_recording is_false. Without the broker, operators connect directly with raw credentials and sessions are unvaulted/unrecorded, widening the lateral-movement surface.",
+    "security_impact": "The exposures \"Standing / over-broad privilege exploited for lateral movement\" and \"Shared / un-vaulted privileged credentials\" fire when this is false. Without the broker, operators connect directly with raw credentials and sessions are unvaulted/unrecorded, widening the lateral-movement surface.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -251,7 +251,7 @@
   {
     "option_name": "periodic_privilege_recertification",
     "option_description": "Attestation that privileged entitlements are reviewed on a defined recurring frequency and excess/stale rights are reassigned or removed.",
-    "security_impact": "One of the OR-triggers of \"Privilege creep / dormant admin accounts\" — fires when periodic_privilege_recertification is_false. Without recurring review, entitlements accumulate as unreviewed standing access (privilege creep).",
+    "security_impact": "The exposure \"Privilege creep / dormant admin accounts\" fires when this is false. Without recurring review, entitlements accumulate as unreviewed standing access (privilege creep).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -281,15 +281,15 @@
   {
     "option_name": "dormant_admin_accounts_disabled",
     "option_description": "Attestation that unused/dormant privileged accounts are disabled or removed within a defined window and that admin access is revoked promptly on termination/role change.",
-    "security_impact": "One of the OR-triggers of \"Privilege creep / dormant admin accounts\" — fires when dormant_admin_accounts_disabled is_false. Terminated or role-changed operators retain admin access and dormant privileged accounts linger as quiet footholds for re-entry.",
+    "security_impact": "The exposure \"Privilege creep / dormant admin accounts\" fires when this is false. Terminated or role-changed operators retain admin access and dormant privileged accounts linger as quiet footholds for re-entry.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Confirm dormant accounts are disabled/deleted after the defined inactivity window and that admin accounts are disabled immediately on termination.",
+        "instruction": "Confirm dormant accounts are disabled/deleted after the defined inactivity window, that admin accounts are disabled immediately on termination, and that admin access is revoked promptly when a person changes role.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Dormant accounts are deleted/disabled after 45 days of inactivity (CIS 5.3); admin accounts are disabled immediately upon termination (CIS 6.2). Lingering enabled-but-unused admin accounts are insecure.",
+        "expected_output": "Dormant accounts are deleted/disabled after 45 days of inactivity (CIS 5.3); admin accounts are disabled immediately upon termination, and admin access is revoked promptly when a person changes role (CIS 6.2). Lingering enabled-but-unused admin accounts are insecure. If people keep admin access that their new role doesn't need: false.",
         "source": "CIS Controls v8 Control 5 — Account Management (5.3) / Control 6 (6.2)"
       },
       {
@@ -311,7 +311,7 @@
   {
     "option_name": "shared_admin_accounts",
     "option_description": "Insecure-firing attestation: a generic/role 'admin' login is shared by multiple operators in routine human use, so privileged actions are non-attributable. TRUE when such a shared admin credential exists.",
-    "security_impact": "An OR-trigger of \"Shared / un-vaulted privileged credentials\" — fires when shared_admin_accounts is_true (opposite polarity to no_shared_privileged_credentials, which fires is_false). A shared admin credential makes actions non-attributable and broadens who can present valid privileged credentials.",
+    "security_impact": "The exposure \"Shared / un-vaulted privileged credentials\" fires when this is true. A shared admin credential makes actions non-attributable and broadens who can present valid privileged credentials.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -341,7 +341,7 @@
   {
     "option_name": "operators_hold_raw_longlived_admin_secrets",
     "option_description": "Insecure-firing attestation: operators hold raw, long-lived privileged secrets (static passwords, persistent SSH keys, API tokens) outside a vault rather than checking out short-lived brokered credentials. TRUE when such secrets are held.",
-    "security_impact": "An OR-trigger of \"Shared / un-vaulted privileged credentials\" — fires when operators_hold_raw_longlived_admin_secrets is_true. Raw long-lived privileged secrets outside a vault multiply the credential-theft surface (the un-vaulted half of this vector).",
+    "security_impact": "The exposure \"Shared / un-vaulted privileged credentials\" fires when this is true. Raw long-lived privileged secrets outside a vault multiply the credential-theft surface.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -358,7 +358,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Public-key access is brokered through a hardened bastion with keys inventoried and rotated; long-lived operator-held private keys/tokens that bypass the broker set this attribute TRUE (insecure).",
+        "expected_output": "Public-key access is brokered through a hardened bastion with keys inventoried and rotated; long-lived private keys/tokens that operators hold outside a vault mean TRUE (insecure), also if they are used through the bastion.",
         "source": "OpenSSH bastion / jump host hardening practice (Teleport)"
       }
     ],
@@ -371,25 +371,25 @@
   {
     "option_name": "control_plane_api_not_publicly_exposed",
     "option_description": "Attestation that the admin/management network path (admin console, SSH/RDP, control-plane API) is reachable only from internal/trusted networks rather than directly from the public internet.",
-    "security_impact": "One of the OR-triggers of \"Internet-exposed admin / management interface\" — fires when control_plane_api_not_publicly_exposed is_false. An internet-exposed management plane is an External Remote Services (T1133) initial-access surface frequently entered with valid creds and no exploit signature.",
+    "security_impact": "The exposure \"Internet-exposed admin / management interface\" fires when this is false. An internet-exposed management plane is an External Remote Services (T1133) initial-access surface frequently entered with valid creds and no exploit signature.",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "From an external vantage point, confirm management/admin endpoints are unreachable directly from the internet.",
+        "instruction": "Ask the owner of the management network for the dated record, newer than the last change of the network and firewall rules, of their own test from an external vantage point: management/admin endpoints should be unreachable directly from the internet. The record names each endpoint and port, and says whether it answered from the internal network at the same time. Don't make the test yourself. The rules in the next step come first wherever they can decide, but an endpoint that answered in a fresh record counts, whatever they show.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Management/admin endpoints (console, SSH, RDP, API control plane) are reachable only from internal networks / via VPN or ZTNA, not directly from the internet; an internet-exposed admin interface is an external-remote-services initial-access surface (T1133).",
+        "expected_output": "In the record, management/admin endpoints (console, SSH, RDP, API control plane) are reachable only from internal networks / via VPN or ZTNA, not directly from the internet: supports true, and the next step decides. An internet-exposed admin interface is an external-remote-services initial-access surface (T1133): false. No record, or only an older one: the next step decides.",
         "source": "MITRE ATT&CK T1133 External Remote Services"
       },
       {
         "type": "process_audit",
-        "instruction": "Review network/firewall rules to confirm remote admin access requires MFA and no unauthenticated or single-factor remote management path exists.",
+        "instruction": "Review network/firewall rules to confirm that no rule lets the internet reach the admin console, SSH/RDP or the control-plane API directly.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Remote admin access requires MFA on all remote network access (CIS 6.4); unauthenticated or single-factor remote management is insecure.",
-        "source": "CIS Controls v8 Control 6 — Access Control Management (6.4)"
+        "expected_output": "Only internal networks, VPN or ZTNA can reach them: true, unless a fresh record in the step before shows that one of them answered from the internet. A rule that lets the internet reach one of them directly: false, also if the sign-in there asks for MFA. Nobody can show the rules: a good fresh record of every admin endpoint decides, if each answered from the internal network at the same time; without it, leave the question open, unless a fresh record already means false.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -401,7 +401,7 @@
   {
     "option_name": "remote_admin_access_requires_mfa",
     "option_description": "Attestation that all remote administrative/management network access (VPN, ZTNA, bastion, direct console) is gated by multi-factor authentication.",
-    "security_impact": "One of the OR-triggers of \"Internet-exposed admin / management interface\" — fires when remote_admin_access_requires_mfa is_false. Single-factor or unauthenticated remote management means a reachable management plane can be entered with valid creds alone.",
+    "security_impact": "The exposure \"Internet-exposed admin / management interface\" fires when this is false. Single-factor or unauthenticated remote management means a reachable management plane can be entered with valid creds alone.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -414,11 +414,11 @@
       },
       {
         "type": "gui",
-        "instruction": "In the VPN/ZTNA/bastion access policy, verify MFA is required for all remote admin entry paths and attempt a single-factor connect to confirm it is rejected.",
+        "instruction": "In the VPN/ZTNA/bastion access policy, verify MFA is required for all remote admin entry paths. Try a single-factor connection with a test account only on a test system that has the production settings, with its owner's agreement. Without such a test, the policy decides alone.",
         "command": null,
         "file_path": null,
         "navigation": "VPN/ZTNA/bastion admin console > remote-access authentication policy",
-        "expected_output": "Every remote management entry path (VPN, ZTNA, bastion, direct console) enforces MFA; a single-factor connect attempt is rejected. Any remote admin path accepting single-factor/unauthenticated access is insecure.",
+        "expected_output": "Every remote management entry path (VPN, ZTNA, bastion, direct console) enforces MFA, with no exception in the policy. If the test was made, the single-factor attempt was rejected. A rejection doesn't make up for an exception in the policy. Any remote admin path accepting single-factor/unauthenticated access is insecure.",
         "source": "general-knowledge"
       }
     ],
@@ -431,15 +431,15 @@
   {
     "option_name": "remote_access_via_ztna_or_mfa_vpn",
     "option_description": "Attestation that operators reach the control plane only through a brokered access path (ZTNA or an MFA-gated VPN/bastion) rather than connecting directly to an internet-facing management endpoint.",
-    "security_impact": "One of the OR-triggers of \"Internet-exposed admin / management interface\" — fires when remote_access_via_ztna_or_mfa_vpn is_false. A direct internet-to-control-plane path bypasses a brokered, identity-aware ingress (T1133).",
+    "security_impact": "The exposure \"Internet-exposed admin / management interface\" fires when this is false. A direct internet-to-control-plane path bypasses a brokered, identity-aware ingress (T1133).",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Confirm the only ingress path to the control plane is a brokered, identity-aware channel (ZTNA or MFA-gated VPN/bastion) and that no direct internet-to-management connection succeeds.",
+        "instruction": "Ask the owner of the management network to show that the only ingress path to the control plane is a brokered, identity-aware channel (ZTNA or MFA-gated VPN/bastion). Ask also for the dated record, newer than the last change of the network and firewall rules, of their own test: no direct internet-to-management connection should succeed. Don't make the test yourself. The architecture and the rules in the next step come first wherever they can decide, but a direct connection that succeeded in a fresh record counts, whatever they show.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Management/admin endpoints are reachable only via VPN or ZTNA, not directly from the internet; a direct internet-to-management connection that bypasses the brokered channel is an external-remote-services initial-access surface (T1133) and is insecure.",
+        "expected_output": "In the record, management/admin endpoints are reachable only via VPN or ZTNA, not directly from the internet: supports true; a direct internet-to-management connection that bypasses the brokered channel is an external-remote-services initial-access surface (T1133) and is insecure. No record, or only an older one: the next step decides.",
         "source": "MITRE ATT&CK T1133 External Remote Services"
       },
       {
@@ -448,7 +448,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Remote admin access requires MFA on all remote network access (CIS 6.4) routed through a brokered ingress; any direct internet-to-management path is insecure.",
+        "expected_output": "Remote admin access requires MFA on all remote network access (CIS 6.4) routed through a brokered ingress; any direct internet-to-management path is insecure. Nobody can show the architecture or the rules: leave the question open, unless a fresh record already means insecure.",
         "source": "CIS Controls v8 Control 6 — Access Control Management (6.4)"
       }
     ],
@@ -461,7 +461,7 @@
   {
     "option_name": "audit_log_tamper_evident",
     "option_description": "Attestation that all privileged actions are logged to a centralized, tamper-resistant store (admins cannot modify or delete their own audit trail) with sufficient detail for forensic reconstruction.",
-    "security_impact": "One of the OR-triggers of \"Non-attributable / unlogged privileged actions\" — fires when audit_log_tamper_evident is_false. Missing or admin-modifiable audit logs make malicious privileged actions undetectable and unreconstructable.",
+    "security_impact": "The exposure \"Non-attributable / unlogged privileged actions\" fires when this is false. Missing or admin-modifiable audit logs make malicious privileged actions undetectable and unreconstructable.",
     "how_to_obtain": [
       {
         "type": "log_analysis",
@@ -478,7 +478,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Per PCI DSS Req 10.2, all individual access to sensitive data, all root/administrator actions, and access to audit logs are logged; logs are centrally collected and protected from modification (CIS 8.2/8.3). Admin-modifiable or local-only logs are insecure.",
+        "expected_output": "Per PCI DSS Req 10.2, all individual access to sensitive data, all root/administrator actions, and access to audit logs are logged; logs are centrally collected and protected from modification (CIS 8.2/8.3). Admin-modifiable or local-only logs are insecure. Each record also has enough detail to reconstruct the action, such as who did what, on which target and when. Records that don't, for example because they show only who signed in: false.",
         "source": "PCI DSS v4.0 Requirement 10 — Log and Monitor All Access"
       }
     ],

@@ -146,7 +146,7 @@ countermeasures contains _least_privilege_entitlement_with_periodic_recertificat
 
 _segregation_of_duties_enforced_def := {
     "name": "Segregation of duties enforced",
-    "description": "Toxic entitlement combinations (e.g. one identity both requesting and approving, or creating and paying) are blocked at grant or flagged in recertification, so no single identity can complete a sensitive end-to-end action unchecked, and routine admin work uses dedicated individually-attributable admin accounts. Asserts segregation_of_duties_enforced.",
+    "description": "Toxic entitlement combinations (e.g. one identity both requesting and approving, or creating and paying) are blocked at grant or flagged in recertification, so no single identity can complete a sensitive end-to-end action unchecked, and routine admin work uses dedicated individually-attributable admin accounts.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "medium",
@@ -184,9 +184,6 @@ _segregation_of_duties_enforced_def := {
 
 segregation_of_duties_enforced[_segregation_of_duties_enforced_def] if {
     input.segregation_of_duties_enforced == true
-}
-
-segregation_of_duties_enforced[_segregation_of_duties_enforced_def] if {
     input.no_shared_privileged_credentials == true
 }
 
@@ -196,7 +193,7 @@ countermeasures contains _segregation_of_duties_enforced_def if {
 
 _strong_central_authentication_policy_def := {
     "name": "Strong central authentication policy",
-    "description": "MFA (ideally phishing-resistant) is enforced centrally for administrative, remote, and externally-exposed access, and credential policy follows modern guidance (length, breach screening, salted memory-hard hashing, rate-limiting) \u2014 defeating credential theft, brute force, and password spraying. Asserts centralized_aaa_enabled MFA and 800-63B credential policy.",
+    "description": "MFA (ideally phishing-resistant) is enforced centrally for administrative, remote, and externally-exposed access, and credential policy follows modern guidance (length, breach screening, salted memory-hard hashing, rate-limiting) \u2014 defeating credential theft, brute force, and password spraying.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
@@ -258,13 +255,7 @@ _strong_central_authentication_policy_def := {
 
 strong_central_authentication_policy[_strong_central_authentication_policy_def] if {
     input.mfa_enforced_for_admin == true
-}
-
-strong_central_authentication_policy[_strong_central_authentication_policy_def] if {
     input.breached_password_screening_enabled == true
-}
-
-strong_central_authentication_policy[_strong_central_authentication_policy_def] if {
     input.rate_limiting_or_lockout_enabled == true
 }
 
@@ -330,7 +321,7 @@ countermeasures contains _federation_assertion_security_validated_def if {
 
 _identity_and_access_audit_logging_def := {
     "name": "Identity and access audit logging",
-    "description": "Account-lifecycle and authentication/authorization events (creations, privilege changes, logins, MFA, federation) are logged centrally with credential material scrubbed, so account manipulation and abuse are detectable and attributable. Service (non-human) identities are inventoried and governed alongside human accounts. Asserts identity_access_audit_logging_enabled and service_account_inventory_governed.",
+    "description": "Account-lifecycle and authentication/authorization events (creations, privilege changes, logins, MFA, federation) are logged centrally with credential material scrubbed, so account manipulation and abuse are detectable and attributable. Service (non-human) identities are inventoried and governed alongside human accounts.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "medium",
@@ -376,9 +367,6 @@ _identity_and_access_audit_logging_def := {
 
 identity_and_access_audit_logging[_identity_and_access_audit_logging_def] if {
     input.identity_access_audit_logging_enabled == true
-}
-
-identity_and_access_audit_logging[_identity_and_access_audit_logging_def] if {
     input.service_account_inventory_governed == true
 }
 

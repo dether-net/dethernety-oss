@@ -3,24 +3,24 @@
     "option_name": "privileged_credentials_vaulted",
     "attribute_name": "privileged_credentials_vaulted",
     "option_description": "All human and non-human privileged credentials (admin passwords, root/DB keys, service-account secrets, API keys, SSH keys, tokens) are stored only in a central encrypted vault and fetched at runtime, with no standing copies held in apps, files, or operator hands.",
-    "security_impact": "Satisfies the countermeasure \"credential_vaulting_rotation_and_secrets_management\" — fires when privileged_credentials_vaulted is true — mitigating valid-account abuse and credential theft (ATT&CK T1078/T1555, MITRE M1026 Privileged Account Management). With credentials held only in the vault there are no human-held standing secrets to steal or dump.",
+    "security_impact": "The control \"credential_vaulting_rotation_and_secrets_management\" counts when this is true, but only together with other answers. This mitigates valid-account abuse and credential theft (ATT&CK T1078/T1555, MITRE M1026 Privileged Account Management). With credentials held only in the vault there are no human-held standing secrets to steal or dump.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Review the PAM vault account inventory (e.g. CyberArk Safes/Accounts list, HashiCorp Vault secret engine mounts, Azure Key Vault / AWS Secrets Manager inventory) and confirm it covers every class of privileged account — domain admin, local admin, root, DB, network device, cloud root/IAM. Confirm no privileged credential is documented or distributed outside the vault.",
+        "instruction": "Review the PAM vault account inventory (e.g. CyberArk Safes/Accounts list, HashiCorp Vault secret engine mounts, Azure Key Vault / AWS Secrets Manager inventory) and confirm it covers every class of privileged account — domain admin, local admin, root, DB, network device, cloud root/IAM — and also service-account secrets, API keys, SSH keys and tokens. Confirm that applications fetch them at runtime, and that no privileged credential is documented or distributed outside the vault.",
         "command": null,
         "file_path": null,
         "navigation": "PAM console > Accounts/Safes inventory (CyberArk PVWA), or `vault secrets list` / Key Vault > Secrets",
-        "expected_output": "Vault inventory shows coverage of all classes of privileged account (domain admin, local admin, root, DB, network device, cloud root/IAM); confirm no privileged credential is documented or distributed outside the vault.",
+        "expected_output": "Vault inventory covers all classes of privileged account (domain admin, local admin, root, DB, network device, cloud root/IAM), and also service-account secrets, API keys, SSH keys and tokens. Applications fetch them at runtime and keep no standing copy. No privileged credential is documented or distributed outside the vault. A class that is in use but not in the vault = insecure.",
         "source": "GSA/CISA Privileged Identity Playbook v1.2"
       },
       {
         "type": "process_audit",
-        "instruction": "Validate the vault's encryption standard at rest and in transit, and that retrieving a credential is gated by an approval / time-bound workflow rather than freely readable.",
+        "instruction": "Confirm that the vault encrypts its contents at rest and its connections in transit.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Vault encryption standard validated (AES-256 or equivalent) at rest and TLS in transit; access to retrieve a credential gated by approval/time-bound workflow.",
+        "expected_output": "The vault encrypts its contents at rest and uses TLS in transit: this supports true, and step 1 decides. A vault without encryption = insecure. The algorithm is the question \"Vault At-Rest Encryption Strength\". An approval or a time limit for each retrieval is not needed here.",
         "source": "GSA/CISA Privileged Identity Playbook v1.2"
       }
     ],
@@ -34,7 +34,7 @@
     "option_name": "credential_rotation_enforced",
     "attribute_name": "credential_rotation_enforced",
     "option_description": "Automatic credential rotation runs on a recurring cycle, including rotate-after-checkin / one-time-use handling for the highest-value accounts.",
-    "security_impact": "Satisfies the countermeasure \"credential_vaulting_rotation_and_secrets_management\" — one of its OR-conditions — firing when credential_rotation_enforced is true. Shortens the useful life of any captured secret, blunting OS credential dumping and password-store theft (ATT&CK T1003/T1555, M1027).",
+    "security_impact": "The control \"credential_vaulting_rotation_and_secrets_management\" counts when this is true, but only together with other answers. This shortens the useful life of any captured secret, blunting OS credential dumping and password-store theft (ATT&CK T1003/T1555, M1027).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -65,15 +65,15 @@
     "option_name": "credential_rotation_max_days",
     "attribute_name": "credential_rotation_max_days",
     "option_description": "Maximum number of days a privileged credential may remain valid before automatic rotation; a hardened configuration keeps this within a 30-90 day window (<= 90).",
-    "security_impact": "Feeds the countermeasure \"credential_vaulting_rotation_and_secrets_management\" — the rotation-interval condition is satisfied when credential_rotation_max_days <= 90. A bounded interval caps how long a stolen secret stays useful (ATT&CK T1003/T1555, M1027).",
+    "security_impact": "The control \"credential_vaulting_rotation_and_secrets_management\" counts when the answer is 90 or less, but only together with other answers. A bounded interval caps how long a stolen secret stays useful (ATT&CK T1003/T1555, M1027).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Read the configured rotation interval on each managed-account platform (CyberArk platform `Rotation/MinValidityPeriod` and change frequency, Vault `rotation_period` / `max_ttl`, cloud Secrets Manager rotation interval) and record the longest interval in force across privileged platforms.",
+        "instruction": "Read the configured rotation interval on each managed-account platform (CyberArk Master Policy rule \"Require password change every X days\" with its exceptions for single platforms, Vault `rotation_period` / `max_ttl`, cloud Secrets Manager rotation interval) and record the longest interval in force across privileged platforms.",
         "command": null,
         "file_path": null,
-        "navigation": "PAM console > Platform Management > rotation/change-frequency setting (or `vault read <mount>/config`)",
-        "expected_output": "Configured maximum rotation interval is a number of days; secure when at or below 90. Map the read value directly to the integer day count.",
+        "navigation": "PAM console > Master Policy or platform rotation/change-frequency setting (or `vault list <mount>/static-roles`, then `vault read <mount>/static-roles/<role>` for each role; the path is static-role in some engines)",
+        "expected_output": "Configured maximum rotation interval; secure when at or below 90 days. Convert the longest interval to days, rounded up, and enter that number. If any privileged credential has no automatic rotation, there is no maximum: do not enter 0, leave the question unanswered and note it.",
         "source": "GSA/CISA Privileged Identity Playbook v1.2"
       },
       {
@@ -97,24 +97,24 @@
     "option_name": "secrets_in_secret_manager_not_repo",
     "attribute_name": "secrets_in_secret_manager_not_repo",
     "option_description": "No privileged credentials or secrets are hardcoded in source code or configuration files; secrets are resolved from the vault at runtime.",
-    "security_impact": "Satisfies the countermeasure \"credential_vaulting_rotation_and_secrets_management\" — one of its OR-conditions — firing when secrets_in_secret_manager_not_repo is true. Closes the hardcoded-secret path adversaries harvest from password stores and code (ATT&CK T1555, M1026).",
+    "security_impact": "The control \"credential_vaulting_rotation_and_secrets_management\" counts when this is true, but only together with other answers. This closes the hardcoded-secret path adversaries harvest from password stores and code (ATT&CK T1555, M1026).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Scan repository history and config/IaC/image layers for embedded secrets; any live hit indicates a hardcoded-secret gap the control must close.",
-        "command": "git log -p | grep -Ei 'aws_secret|api[_-]?key|password|BEGIN (RSA|OPENSSH) PRIVATE KEY' ; trufflehog filesystem .",
+        "instruction": "Scan the repository and its history for committed secrets, with the values hidden. Scan config, IaC and image layers as well.",
+        "command": "gitleaks detect --no-banner --redact --report-path <file-outside-the-repo>.json",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No live secrets found embedded in repository history or config files; any hit indicates a hardcoded-secret gap the control must close.",
+        "expected_output": "\"no leaks found\" is the secure result. \"leaks found\" with a number means credentials are committed: the report names the file, line and commit of each, with the value hidden. \"partial scan\", an error line, or neither message means that the scan stopped, so it answers nothing. The report also names the committers, so do not share it.",
         "source": "GSA/CISA Privileged Identity Playbook v1.2"
       },
       {
         "type": "process_audit",
-        "instruction": "Confirm the secrets inventory covers all microservices/service accounts, rotation logs meet the minimum rotation frequency, and access to each secret is audited and restricted to named principals (applications fetch at runtime).",
+        "instruction": "Confirm that the secrets inventory covers all microservices and service accounts, and that the applications fetch each secret from the vault at runtime.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Secrets inventory covers all microservices/service accounts; rotation logs confirm every secret meets minimum rotation frequency; access to each secret is audited and restricted to named principals.",
+        "expected_output": "Every microservice and service account that uses a secret is in the inventory and fetches the secret from the vault at runtime (supports true; step 1 shows whether a secret stands in the code, the configuration or an image layer). One that takes a secret from its code or from a configuration file = insecure.",
         "source": "GSA/CISA Privileged Identity Playbook v1.2"
       }
     ],
@@ -128,7 +128,7 @@
     "option_name": "vault_at_rest_encryption_strength",
     "attribute_name": "vault_at_rest_encryption_strength",
     "option_description": "Encryption algorithm/strength protecting vault contents at rest; the secure state is AES_256. Enum: AES_256 | AES_128 | NONE.",
-    "security_impact": "Feeds the countermeasure \"credential_vaulting_rotation_and_secrets_management\" — the at-rest-encryption condition is satisfied when vault_at_rest_encryption_strength == AES_256. Strong at-rest encryption protects the consolidated secret store from offline theft (M1026).",
+    "security_impact": "The control \"credential_vaulting_rotation_and_secrets_management\" counts when the answer is \"AES_256\", but only together with other answers. Strong at-rest encryption protects the consolidated secret store from offline theft (M1026).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -136,7 +136,7 @@
         "command": null,
         "file_path": null,
         "navigation": "Vault server encryption/FIPS settings, or `vault status` (seal type) / KMS key spec in cloud console",
-        "expected_output": "Vault encryption standard validated (AES-256 or equivalent) at rest and TLS in transit; access to retrieve a credential gated by approval/time-bound workflow. Map AES-256 → AES_256, AES-128 → AES_128, none → NONE.",
+        "expected_output": "The answer is the algorithm that protects the vault's contents at rest. Map AES-256 → AES_256, AES-128 → AES_128, none → NONE. The AWS KMS key spec SYMMETRIC_DEFAULT means AES-256-GCM outside the China Regions, so choose AES_256. Where the service shows no algorithm, take it from the provider's encryption-at-rest documentation.",
         "source": "GSA/CISA Privileged Identity Playbook v1.2"
       }
     ],
@@ -149,25 +149,25 @@
   {
     "option_name": "no_standing_admin_privileges_jit_required",
     "attribute_name": "no_standing_admin_privileges_jit_required",
-    "option_description": "Elevated privileges are granted just-in-time for a bounded task window and auto-revoked at task end/timeout, and no identity holds permanent membership in highly-privileged groups (Domain Admins, root, cloud Owner).",
-    "security_impact": "Satisfies the countermeasure \"just_in_time_zero_standing_privilege_elevation\" — the load-bearing trigger — firing when no_standing_admin_privileges_jit_required is true. Eliminates the standing-admin surface that escalation/abuse depends on (ATT&CK T1548/T1078, M1026/M1018).",
+    "option_description": "Elevated privileges are granted just-in-time for a bounded task window and auto-revoked at task end/timeout, and no identity holds permanent membership in highly-privileged groups (Domain Admins, root, cloud Owner). Documented emergency accounts, and built-in accounts that can't be removed, such as the root user of a cloud account, may keep a permanent right, if nobody uses them for daily work and every use raises an alert. The root or built-in administrator account of a host, or its default account with sudo rights, such as ec2-user, may also be used for daily work and without an alert, if people get the right to use it only for a limited time. A permanent sudo right of a person, or of an account that a person can use at any time, still counts as a permanent right.",
+    "security_impact": "The control \"just_in_time_zero_standing_privilege_elevation\" counts when this is true, \"Maximum JIT Elevation Window (hours)\" is 4 or less and \"Privileged Access Recertified\" is true. Just-in-time elevation without standing privileges eliminates the standing-admin surface that escalation/abuse depends on (ATT&CK T1548/T1078, M1026/M1018).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Review elevation request logs (Azure PIM activation history, CyberArk JIT/ad-hoc access, Vault dynamic-secret leases): confirm each grant carries start/end timestamps and an approval, and test that privileges auto-revoke at session end and that expired/unused elevations are denied.",
+        "instruction": "Review elevation request logs (Azure PIM activation history, CyberArk JIT/ad-hoc access, Vault dynamic-secret leases): confirm each grant carries start/end timestamps and an approval. Ask the owner first for the setting or the rule that auto-revokes privileges at session end and denies expired/unused elevations, and for the place where it stands. Ask also for the dated record of a test of both. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. For each test, the owner uses a test account and a test role, and only a test system that has the production settings. The setting comes first wherever it can decide, but a bad result in a fresh record counts, whatever the setting shows.",
         "command": null,
         "file_path": null,
         "navigation": "Azure AD PIM > Privileged access > activation history, or PAM JIT elevation logs",
-        "expected_output": "Review elevation request logs: each grant has a start/end timestamp and an approval; test that privileges auto-revoke at session end and that unused/expired elevations are denied.",
+        "expected_output": "Review elevation request logs: each grant has a start/end timestamp and an approval. The setting or the owner's record shows that privileges auto-revoke at session end and that unused/expired elevations are denied: supports true, together with the next step. The setting doesn't do one of the two, or a fresh record shows that a privilege stays after the session ends or that an unused/expired elevation still works: false. Nobody can show the setting: a fresh record decides this part alone. No record, or only an older one: the setting decides it alone. Neither of the two: leave the question open, unless the next step already means false.",
         "source": "GSA/CISA Privileged Identity Playbook v1.2"
       },
       {
         "type": "process_audit",
-        "instruction": "Enumerate current membership of highly-privileged groups outside any active JIT window and confirm no human account holds persistent membership.",
+        "instruction": "Enumerate current membership of highly-privileged groups outside any active JIT window, members through nested groups included, and confirm no identity, human or service account, holds persistent membership, except for documented emergency accounts and built-in accounts that can't be removed.",
         "command": null,
         "file_path": null,
-        "navigation": "AD `Get-ADGroupMember 'Domain Admins'`, cloud IAM Owner/Admin role assignments",
-        "expected_output": "Confirm no persistent membership in highly-privileged groups (Domain Admins, root, cloud Owner/Admin) for human accounts outside an active JIT window.",
+        "navigation": "AD `Get-ADGroupMember 'Domain Admins' -Recursive`, cloud IAM Owner/Admin role assignments",
+        "expected_output": "No identity, human or service account, has persistent membership in a highly-privileged group (Domain Admins, root, cloud Owner/Admin) outside an active JIT window, apart from the accounts named next. Documented emergency accounts, and built-in accounts that can't be removed, such as the root user of a cloud account, may keep a permanent right, if nobody uses them for daily work and every use raises an alert. The root or built-in administrator account of a host, or its default account with sudo rights, such as ec2-user, may also be used for daily work and without an alert, if people get the right to use it only for a limited time. If hosts belong to this system, ask the owner to show who can sign in to such an account directly, for example with its password or an SSH key, who has a sudo right, and for how long. If a person can sign in to such an account at any time, or has a permanent sudo right, also through an account that the person can use at any time, such as the default account of a cloud image: false. The only exception is a documented emergency account, or a built-in account that can't be removed, that nobody uses for daily work and where every use raises an alert. A password or key that people get from a vault only for a limited time isn't a sign-in at any time, if it stops working after that time, for example because the vault changes it, or if people never see it. If it goes on working, it is one. If nobody can show this, leave the question open, unless something else already means false. Ask the owner to show which emergency accounts are documented, and for each emergency or built-in account with a permanent right what it was used for in the last months, or that it wasn't used, and that every use raises an alert. A host's root, built-in administrator or default account that nobody can sign in to, or that people may use only for a limited time, needs none of this. For the others: false if one of them is an emergency account that isn't documented or a built-in account that could be removed, if somebody uses one for daily work, or if a use raises no alert. If nobody can show this, leave the question open, unless something else already means false. Any other persistent member = insecure.",
         "source": "NIST SP 800-53 Rev 5 AC-6 Least Privilege"
       }
     ],
@@ -181,15 +181,15 @@
     "option_name": "max_elevation_window_hours",
     "attribute_name": "max_elevation_window_hours",
     "option_description": "Maximum lifetime in hours of a granted just-in-time elevation before automatic revocation; a bounded window (<= 4h) caps how long an elevated session can be abused.",
-    "security_impact": "Feeds the countermeasure \"just_in_time_zero_standing_privilege_elevation\" — the window condition is satisfied when max_elevation_window_hours <= 4. A short window limits the abuse value of any hijacked elevated session (ATT&CK T1134/T1548).",
+    "security_impact": "The control \"just_in_time_zero_standing_privilege_elevation\" counts when the answer is 4 or less, \"JIT Elevation With Zero Standing Privilege\" is true and \"Privileged Access Recertified\" is true. A short window limits the abuse value of any hijacked elevated session (ATT&CK T1134/T1548).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Read the configured maximum elevation lifetime in the JIT policy (Azure PIM role setting 'Maximum activation duration', CyberArk JIT session duration, Vault lease `max_ttl`). Record the value in hours.",
+        "instruction": "Read the configured maximum elevation lifetime in the JIT policy (Azure PIM role setting 'Maximum activation duration', CyberArk JIT session duration, Vault lease `max_ttl`). Read it for every privileged role, and record the longest value in hours.",
         "command": null,
         "file_path": null,
         "navigation": "Azure AD PIM > Roles > Role settings > Activation > Maximum duration, or PAM JIT policy",
-        "expected_output": "Configured maximum elevation duration shown in hours; secure when at or below 4 hours. Map the read value to the integer hour count.",
+        "expected_output": "Configured maximum elevation duration of each privileged role; secure when the longest is at or below 4 hours. Enter the longest, rounded up to whole hours. If any elevation has no time limit, do not enter 0: leave the question unanswered and note it.",
         "source": "GSA/CISA Privileged Identity Playbook v1.2"
       },
       {
@@ -213,7 +213,7 @@
     "option_name": "periodic_privilege_recertification",
     "attribute_name": "periodic_privilege_recertification",
     "option_description": "Eligibility for privileged-access elevation is periodically recertified (e.g. quarterly) so stale entitlements are removed, and standing grants auto-revoke on expiry.",
-    "security_impact": "Satisfies two countermeasures — \"just_in_time_zero_standing_privilege_elevation\" and \"governed_approval_workflow_with_separation_and_break_glass_dual_control\" — firing when periodic_privilege_recertification is true. Trims privilege creep so the JIT eligibility set stays least-privilege (ATT&CK T1548, M1018).",
+    "security_impact": "The control \"just_in_time_zero_standing_privilege_elevation\" counts when this is true, \"JIT Elevation With Zero Standing Privilege\" is true and \"Maximum JIT Elevation Window (hours)\" is 4 or less. Periodic recertification trims privilege creep so the JIT eligibility set stays least-privilege (ATT&CK T1548, M1018).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -244,20 +244,20 @@
     "option_name": "bastion_mediates_all_admin_access",
     "attribute_name": "bastion_mediates_all_admin_access",
     "option_description": "All RDP/SSH/DB/cloud-CLI admin access is proxied through a central PAM gateway/jump host enforcing protocol and command filtering, AND direct-to-target admin network paths are blocked by segmentation so the broker cannot be bypassed.",
-    "security_impact": "Satisfies the countermeasure \"non_bypassable_session_brokering_with_phishing_resistant_mfa\" — firing when bastion_mediates_all_admin_access is true. A non-bypassable broker forces every privileged session through policy/MFA enforcement (ATT&CK T1078, M1026).",
+    "security_impact": "The control \"non_bypassable_session_brokering_with_phishing_resistant_mfa\" counts when this is true and \"Phishing-Resistant Authenticator Required\" is true. A non-bypassable broker forces every privileged session through policy/MFA enforcement (ATT&CK T1078, M1026).",
     "how_to_obtain": [
       {
-        "type": "network_test",
-        "instruction": "Attempt a direct admin connection to a target while bypassing the broker; confirm it is denied because firewall/segmentation permits only the broker as source. Inspect the gateway rules per protocol.",
+        "type": "process_audit",
+        "instruction": "Read the firewall or security-group rules of all admin targets, and see which sources may reach the management ports (RDP, SSH, DB). For the cloud console and CLI, read the access policy that limits the admin roles to the broker.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Attempt a direct admin connection to a target bypassing the broker; confirm it is denied (firewall/segmentation only permits the broker as source). Inspect gateway rules per protocol.",
+        "expected_output": "The management ports of every admin target accept only the broker as source, and the cloud admin roles can be used only through the broker. On a database port, the application servers may also connect with their application accounts: then check that the administrator accounts can sign in only from the broker, for example in pg_hba.conf or in the host part of the accounts. Any other permitted source = insecure.",
         "source": "GSA/CISA Privileged Identity Playbook v1.2"
       },
       {
         "type": "process_audit",
-        "instruction": "Confirm MFA is required at the broker entry point before any session is brokered and that command/protocol policy is enforced (run a prohibited-command test and confirm it is blocked).",
+        "instruction": "Confirm MFA is required at the broker entry point before any session is brokered and that command/protocol policy is enforced (run a prohibited-command test and confirm it is blocked). For each test, use a test account and a test role. Do this only on a test system that has the production settings, with its owner's agreement. A record of the last such test answers it as well.",
         "command": null,
         "file_path": null,
         "navigation": null,
@@ -275,15 +275,15 @@
     "option_name": "phishing_resistant_authenticator_required",
     "attribute_name": "phishing_resistant_authenticator_required",
     "option_description": "The broker requires phishing-resistant MFA (PIV/FIDO2/WebAuthn at AAL2/AAL3) bound per-user before any session begins, with no SMS/OTP/push fallback permitted.",
-    "security_impact": "Satisfies the countermeasure \"non_bypassable_session_brokering_with_phishing_resistant_mfa\" — one of its OR-conditions — firing when phishing_resistant_authenticator_required is true. Defeats AiTM/token-replay downgrade on privileged login (ATT&CK T1078/T1134, M1032).",
+    "security_impact": "The control \"non_bypassable_session_brokering_with_phishing_resistant_mfa\" counts when this is true and \"All Admin Access Brokered, No Bypass Path\" is true. Phishing-resistant authenticators defeat AiTM/token-replay downgrade on privileged login (ATT&CK T1078, M1032).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Attempt broker access without valid MFA and confirm denial; confirm weak authenticators (SMS/OTP) are rejected or require a documented exception; check the MFA device inventory matches the active privileged-user population.",
+        "instruction": "Read in the broker's authentication policy which authenticators are accepted for privileged users, exceptions included; check the MFA device inventory matches the active privileged-user population.",
         "command": null,
         "file_path": null,
         "navigation": "IdP/broker authentication policy (e.g. Azure AD Conditional Access authentication-strength = phishing-resistant MFA) and registered-authenticator report",
-        "expected_output": "Attempt broker access without valid MFA and confirm denial; confirm weak authenticators (SMS/OTP) are rejected or require documented exception; MFA device inventory matches the active privileged-user population.",
+        "expected_output": "The policy requires MFA before any session and accepts only hardware-bound FIDO2/WebAuthn or PIV authenticators for every privileged user. SMS, OTP, push and passkeys that are synced through a cloud account are all disabled for these users; a synced passkey isn't hardware-bound. Any of these four accepted, also under a documented exception = insecure. In Entra ID, enforced attestation in the passkey profile is a good sign: it lets in only device-bound passkeys, whose key stays on one device. MFA device inventory matches the active privileged-user population.",
         "source": "GSA/CISA Privileged Identity Playbook v1.2"
       },
       {
@@ -292,7 +292,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "MFA for ALL administrative access accounts confirmed (CIS Control 6.5) using phishing-resistant authenticators bound to AAL2/AAL3 per NIST 800-63B.",
+        "expected_output": "MFA for ALL administrative access accounts confirmed (CIS Control 6.5) using hardware-bound, phishing-resistant authenticators at AAL2/AAL3 per NIST 800-63B.",
         "source": "CIS Controls v8 Control 6 — Access Control Management"
       }
     ],
@@ -306,7 +306,7 @@
     "option_name": "provisioning_requires_approval",
     "attribute_name": "provisioning_requires_approval",
     "option_description": "Every privileged grant requires a formal request with business justification routed through a tiered approval workflow before access is provisioned, and access auto-revokes on expiry.",
-    "security_impact": "Satisfies the countermeasure \"governed_approval_workflow_with_separation_and_break_glass_dual_control\" — firing when provisioning_requires_approval is true. An enforced request-and-approve gate prevents ungoverned standing access (ATT&CK T1078/T1548, M1026/M1018).",
+    "security_impact": "The control \"governed_approval_workflow_with_separation_and_break_glass_dual_control\" counts when this is true, \"Separation of Duties on Approval Path\" is true, \"Break-Glass Dual-Control Enforced\" is true and \"Maximum Break-Glass Window (hours)\" is 4 or less. An enforced request-and-approve gate prevents ungoverned standing access (ATT&CK T1078/T1548, M1026/M1018).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -337,7 +337,7 @@
     "option_name": "segregation_of_duties_enforced",
     "attribute_name": "segregation_of_duties_enforced",
     "option_description": "Separation of duties is enforced on the approval path per AC-5: the requester cannot approve their own privileged grant, and the security-admin role is separated from the audit role.",
-    "security_impact": "Satisfies the countermeasure \"governed_approval_workflow_with_separation_and_break_glass_dual_control\" — one of its OR-conditions — firing when segregation_of_duties_enforced is true. Prevents single-actor abuse of the approval path (NIST AC-5, M1026).",
+    "security_impact": "The control \"governed_approval_workflow_with_separation_and_break_glass_dual_control\" counts when this is true, \"Governed Privileged-Grant Approval Workflow\" is true, \"Break-Glass Dual-Control Enforced\" is true and \"Maximum Break-Glass Window (hours)\" is 4 or less. Separation of duties prevents single-actor abuse of the approval path (NIST AC-5, M1026).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -350,7 +350,7 @@
       },
       {
         "type": "process_audit",
-        "instruction": "Test a self-approval attempt in the workflow and confirm it is rejected.",
+        "instruction": "Test a self-approval attempt in the workflow and confirm it is rejected. For each test, use a test account and a test role. Do this only on a test system that has the production settings, with its owner's agreement. A record of the last such test answers it as well.",
         "command": null,
         "file_path": null,
         "navigation": null,
@@ -368,15 +368,15 @@
     "option_name": "break_glass_dual_control_enforced",
     "attribute_name": "break_glass_dual_control_enforced",
     "option_description": "Emergency break-glass access is pre-defined, requires dual-control (two-person) activation, fires immediate alerts on use, is fully recorded, and mandates post-use review.",
-    "security_impact": "Satisfies the countermeasure \"governed_approval_workflow_with_separation_and_break_glass_dual_control\" — one of its OR-conditions — firing when break_glass_dual_control_enforced is true. Converts ungoverned shared emergency credentials into a governed, auditable path (ATT&CK T1078.001, M1026).",
+    "security_impact": "The control \"governed_approval_workflow_with_separation_and_break_glass_dual_control\" counts when this is true, \"Governed Privileged-Grant Approval Workflow\" is true, \"Separation of Duties on Approval Path\" is true and \"Maximum Break-Glass Window (hours)\" is 4 or less. Dual control converts ungoverned shared emergency credentials into a governed, auditable path (ATT&CK T1078, M1026).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Confirm break-glass accounts exist with credentials secured in the vault; test that activation requires two authorized administrators and immediately notifies security/audit. Review a recent activation for justification plus follow-up review.",
+        "instruction": "Confirm break-glass accounts exist with credentials secured in the vault; test that activation requires two authorized administrators and immediately notifies security/audit. Review a recent activation, or the last test, for justification, full session recording and follow-up review. For each test, use a test account and a test role. Do this only on a test system that has the production settings, with its owner's agreement. A record of the last such test answers it as well.",
         "command": null,
         "file_path": null,
         "navigation": "PAM break-glass safe / emergency-access policy and activation alert records",
-        "expected_output": "Confirm break-glass accounts exist with credentials secured in the vault; test that activation requires two authorized administrators and immediately notifies security/audit. Review a recent activation for justification + follow-up review.",
+        "expected_output": "Confirm break-glass accounts exist with credentials secured in the vault; test that activation requires two authorized administrators and immediately notifies security/audit. A recent activation, or the last test, has a justification, a full session recording and a follow-up review. One of these missing = insecure.",
         "source": "GSA/CISA Privileged Identity Playbook v1.2"
       }
     ],
@@ -390,7 +390,7 @@
     "option_name": "break_glass_max_window_hours",
     "attribute_name": "break_glass_max_window_hours",
     "option_description": "Maximum lifetime in hours of a break-glass emergency access grant before it auto-expires; a short, bounded window (e.g. <= 4h) is the secure state.",
-    "security_impact": "Feeds the countermeasure \"governed_approval_workflow_with_separation_and_break_glass_dual_control\" — the break-glass-window condition is satisfied when break_glass_max_window_hours <= 4. A short auto-expiry stops emergency access becoming a silent persistent backdoor (ATT&CK T1078.001).",
+    "security_impact": "The control \"governed_approval_workflow_with_separation_and_break_glass_dual_control\" counts when the answer is 4 or less, \"Governed Privileged-Grant Approval Workflow\" is true, \"Separation of Duties on Approval Path\" is true and \"Break-Glass Dual-Control Enforced\" is true. A short auto-expiry stops emergency access from becoming a silent persistent backdoor (ATT&CK T1078).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -398,7 +398,7 @@
         "command": null,
         "file_path": null,
         "navigation": "PAM emergency-access / break-glass policy > session or grant duration setting",
-        "expected_output": "Configured break-glass grant lifetime shown in hours; secure when it auto-expires at or below 4 hours. Map the read value to the integer hour count.",
+        "expected_output": "Configured break-glass grant lifetime shown in hours; secure when it auto-expires at or below 4 hours. Enter the value in hours, rounded up to whole hours. If the windows differ, enter the longest. If the grant does not expire by itself, do not enter 0: leave the question unanswered and note it.",
         "source": "GSA/CISA Privileged Identity Playbook v1.2"
       },
       {
@@ -422,7 +422,7 @@
     "option_name": "dedicated_attributable_admin_accounts_enforced",
     "attribute_name": "dedicated_attributable_admin_accounts_enforced",
     "option_description": "Privileged actions run only from dedicated, individually-attributable admin accounts — never the operator's daily-use account and never a shared/generic admin account — so every privileged action maps to exactly one identifiable human.",
-    "security_impact": "Satisfies the countermeasure \"dedicated_attributable_admin_accounts_with_discovery_and_dormant_disablement\" — firing when dedicated_attributable_admin_accounts_enforced is true. Makes every privileged action attributable and removes shared-credential abuse (ATT&CK T1078.002, M1026/M1018).",
+    "security_impact": "The control \"dedicated_attributable_admin_accounts_with_discovery_and_dormant_disablement\" counts when this is true, \"Privileged & Service Account Discovery\" is true, \"Dormant Admin Account Disable Window (days)\" is 45 or less and \"Same-Day Departure Access Revocation\" is true. This makes every privileged action attributable and removes shared-credential abuse (ATT&CK T1078, M1026/M1018).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -453,15 +453,15 @@
     "option_name": "service_account_inventory_governed",
     "attribute_name": "service_account_inventory_governed",
     "option_description": "All privileged and service accounts across Windows/Unix/DB/cloud/network estates are auto-discovered at least monthly, with newly-created privileged accounts detected within 24-48h, surfacing rogue or orphaned admin accounts.",
-    "security_impact": "Satisfies the countermeasure \"dedicated_attributable_admin_accounts_with_discovery_and_dormant_disablement\" — one of its OR-conditions — firing when service_account_inventory_governed is true. Surfaces rogue/orphaned privileged accounts used for persistence (ATT&CK T1098, M1018).",
+    "security_impact": "The control \"dedicated_attributable_admin_accounts_with_discovery_and_dormant_disablement\" counts when this is true, \"Dedicated, Attributable Admin Accounts\" is true, \"Dormant Admin Account Disable Window (days)\" is 45 or less and \"Same-Day Departure Access Revocation\" is true. Account discovery surfaces rogue/orphaned privileged accounts used for persistence (ATT&CK T1098, M1018).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Review the latest discovery scan and inventory; confirm coverage of all platform types and that newly-created privileged accounts are detected within 24-48h, with orphaned/rogue accounts carrying remediation plans.",
+        "instruction": "Review the discovery schedule, the latest discovery scan and the inventory; confirm that discovery runs automatically at least monthly, coverage of all platform types and that newly-created privileged accounts are detected within 24-48h, with orphaned/rogue accounts carrying remediation plans.",
         "command": null,
         "file_path": null,
         "navigation": "PAM discovery module results (CyberArk Accounts Discovery, Delinea Discovery) / scan schedule",
-        "expected_output": "Review latest discovery scan and inventory; confirm coverage of all platform types and that newly-created privileged accounts are detected within 24-48h; orphaned/rogue accounts have remediation plans.",
+        "expected_output": "Discovery is automatic and runs at least monthly on all platform types (Windows, Unix, DB, cloud, network); newly-created privileged accounts are detected within 24-48h; orphaned/rogue accounts have remediation plans. Manual or less frequent scans = insecure.",
         "source": "GSA/CISA Privileged Identity Playbook v1.2"
       },
       {
@@ -484,7 +484,7 @@
     "option_name": "dormant_account_disable_window_days",
     "attribute_name": "dormant_account_disable_window_days",
     "option_description": "Maximum bounded inactivity window, in days, after which a dormant privileged account is auto-disabled; secure when <= 45 days.",
-    "security_impact": "Feeds the countermeasure \"dedicated_attributable_admin_accounts_with_discovery_and_dormant_disablement\" — the dormant-window condition is satisfied when dormant_account_disable_window_days <= 45. A bounded window stops dormant accounts persisting as latent footholds (ATT&CK T1098, M1018).",
+    "security_impact": "The control \"dedicated_attributable_admin_accounts_with_discovery_and_dormant_disablement\" counts when the answer is 45 or less, \"Dedicated, Attributable Admin Accounts\" is true, \"Privileged & Service Account Discovery\" is true and \"Same-Day Departure Access Revocation\" is true. A bounded window stops dormant accounts from persisting as latent footholds (ATT&CK T1098, M1018).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -492,7 +492,7 @@
         "command": null,
         "file_path": null,
         "navigation": "Directory/PAM inactivity-disable policy setting (AC-2(3) automation)",
-        "expected_output": "Configured dormant auto-disable threshold shown in days; secure when at or below 45 days and enforced by automation. Map the read value to the integer day count.",
+        "expected_output": "Configured dormant auto-disable threshold shown in days; secure when at or below 45 days and enforced by automation. Map the read value to the integer day count. If no automation disables dormant privileged accounts, do not enter 0: leave the question unanswered and note it.",
         "source": "NIST SP 800-53 Rev 5 AC-2 Account Management"
       },
       {
@@ -515,15 +515,15 @@
     "option_name": "offboarding_credential_revocation_enforced",
     "attribute_name": "offboarding_credential_revocation_enforced",
     "option_description": "Privileged access for a departing person is revoked same-day on departure, closing the gap where an offboarded human's admin account could be retained or hijacked for persistence.",
-    "security_impact": "Satisfies the countermeasure \"dedicated_attributable_admin_accounts_with_discovery_and_dormant_disablement\" — one of its OR-conditions — firing when offboarding_credential_revocation_enforced is true. Removes the post-departure orphaned-admin persistence path (ATT&CK T1098, M1018).",
+    "security_impact": "The control \"dedicated_attributable_admin_accounts_with_discovery_and_dormant_disablement\" counts when this is true, \"Dedicated, Attributable Admin Accounts\" is true, \"Privileged & Service Account Discovery\" is true and \"Dormant Admin Account Disable Window (days)\" is 45 or less. Same-day revocation removes the post-departure orphaned-admin persistence path (ATT&CK T1098, M1018).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Sample recent separations and confirm privileged access was revoked within 24h (same-day); confirm dormant accounts auto-disable per policy and that revoked accounts remain in audit history (not deleted).",
+        "instruction": "Sample recent separations and confirm that all privileged access was revoked on the day of departure.",
         "command": null,
         "file_path": null,
         "navigation": "HR/IGA joiner-mover-leaver records vs. directory disable timestamps",
-        "expected_output": "Sample recent separations and confirm privileged access revoked within 24h; confirm dormant accounts auto-disable per policy and revoked accounts remain in audit history (not deleted).",
+        "expected_output": "The privileged access of every sampled person was revoked on the day of departure (secure). One whose access was revoked later, or not at all = insecure.",
         "source": "GSA/CISA Privileged Identity Playbook v1.2"
       },
       {
@@ -546,15 +546,15 @@
     "option_name": "privileged_access_via_pam_with_session_recording",
     "attribute_name": "privileged_access_via_pam_with_session_recording",
     "option_description": "Every privileged session is fully recorded (screen, keystroke, and command capture) so privileged activity is reconstructable and non-repudiable.",
-    "security_impact": "Satisfies the countermeasure \"tamper_evident_privileged_session_recording_audit_logging_and_anomaly_monitoring\" — firing when privileged_access_via_pam_with_session_recording is true. Makes privileged activity reconstructable, supporting detection of account manipulation (ATT&CK T1098, M1047).",
+    "security_impact": "The control \"tamper_evident_privileged_session_recording_audit_logging_and_anomaly_monitoring\" counts when this is true, but only together with other answers. This makes privileged activity reconstructable, supporting detection of account manipulation (ATT&CK T1098, M1047).",
     "how_to_obtain": [
       {
         "type": "log_analysis",
-        "instruction": "Retrieve sample session recordings from the PAM broker and confirm completeness (screen/keystroke/command); verify recordings are signed/encrypted and stored where the recorded admin cannot alter or delete them.",
+        "instruction": "Take a sample from the broker's list of privileged sessions, not from the recordings, and find the recording of each session (screen/keystroke/command). Confirm that recording is on in the policy of every platform. Verify recordings are signed/encrypted and stored where the recorded admin cannot alter or delete them.",
         "command": null,
         "file_path": null,
         "navigation": "PAM session monitoring/recordings store (CyberArk PSM recordings, Delinea session monitoring)",
-        "expected_output": "Retrieve sample recordings and confirm completeness; verify recordings are signed/encrypted and stored where the recorded admin cannot alter or delete them.",
+        "expected_output": "Every sampled session has a complete recording, and recording is on for every platform. A session or platform without recording = insecure. Recordings are signed/encrypted and stored where the recorded admin cannot alter or delete them.",
         "source": "GSA/CISA Privileged Identity Playbook v1.2"
       },
       {
@@ -577,15 +577,15 @@
     "option_name": "identity_access_audit_logging_enabled",
     "attribute_name": "identity_access_audit_logging_enabled",
     "option_description": "Every privileged action is logged with full context to centralized, externally-stored audit logs that the recorded admin cannot alter or delete (AU-9 separation of audit administration from the audited).",
-    "security_impact": "Satisfies the countermeasure \"tamper_evident_privileged_session_recording_audit_logging_and_anomaly_monitoring\" — one of its OR-conditions — firing when identity_access_audit_logging_enabled is true. Non-repudiable centralized logging detects/attributes account manipulation (ATT&CK T1098, M1047).",
+    "security_impact": "The control \"tamper_evident_privileged_session_recording_audit_logging_and_anomaly_monitoring\" counts when this is true, but only together with other answers. Non-repudiable centralized logging detects/attributes account manipulation (ATT&CK T1098, M1047).",
     "how_to_obtain": [
       {
         "type": "log_analysis",
-        "instruction": "Request recent privileged-activity logs; confirm all required fields (identity, source, resource, action, outcome, timestamp) are populated and that logs are forwarded to protected external storage (SIEM), signed/immutable, retained >=90d, and reviewed with documented findings.",
+        "instruction": "Request recent privileged-activity logs; confirm that all required fields (identity, source, resource, action, outcome, timestamp) are populated, that the logs are forwarded to a central external store (SIEM), and that the recorded admins cannot alter or delete them there.",
         "command": null,
         "file_path": null,
         "navigation": "SIEM privileged-activity index (e.g. Splunk/Sentinel) and forwarding config",
-        "expected_output": "Request recent privileged-activity logs; confirm all required fields populated and that logs are forwarded to protected external storage (SIEM), signed/immutable, retained >=90d, and reviewed with documented findings.",
+        "expected_output": "Privileged actions are in the central external log with all these fields, and the recorded admins cannot alter or delete them there (secure). Actions or fields that are missing, logs kept only on the audited system, or admins who can delete their own records = insecure. Signed or immutable logs are the question \"Audit Logs Tamper-Evident\", and the retention is the question \"Privileged Log Retention (days)\".",
         "source": "GSA/CISA Privileged Identity Playbook v1.2"
       },
       {
@@ -608,7 +608,7 @@
     "option_name": "audit_log_tamper_evident",
     "attribute_name": "audit_log_tamper_evident",
     "option_description": "Privileged audit/session logs are signed or otherwise immutable (WORM, hash-chained, or equivalent) so any alteration or deletion is detectable, preserving non-repudiation of privileged misuse.",
-    "security_impact": "Satisfies the countermeasure \"tamper_evident_privileged_session_recording_audit_logging_and_anomaly_monitoring\" — one of its OR-conditions — firing when audit_log_tamper_evident is true. Tamper-evidence preserves non-repudiation of privileged misuse (NIST AU-9, M1047).",
+    "security_impact": "The control \"tamper_evident_privileged_session_recording_audit_logging_and_anomaly_monitoring\" counts when this is true, but only together with other answers. Tamper-evidence preserves non-repudiation of privileged misuse (NIST AU-9, M1047).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -621,7 +621,7 @@
       },
       {
         "type": "log_analysis",
-        "instruction": "Attempt (in a test) to alter or delete a recorded session/log entry and confirm the change is rejected or detectable via the integrity mechanism.",
+        "instruction": "On a test log store, change or delete a record made for the test, and see whether it is refused or detected. Do this only on a test system that has the production settings, with its owner's agreement.",
         "command": null,
         "file_path": null,
         "navigation": null,
@@ -639,15 +639,15 @@
     "option_name": "log_retention_days",
     "attribute_name": "log_retention_days",
     "option_description": "Retention period in days for privileged session recordings and audit logs; >= 90 days ensures sufficient history for forensic reconstruction and persistence detection.",
-    "security_impact": "Feeds the countermeasure \"tamper_evident_privileged_session_recording_audit_logging_and_anomaly_monitoring\" — the retention condition is satisfied when log_retention_days >= 90. Sufficient history enables forensic reconstruction of slow-burn account-manipulation persistence (ATT&CK T1098, M1047).",
+    "security_impact": "The control \"tamper_evident_privileged_session_recording_audit_logging_and_anomaly_monitoring\" counts when the answer is 90 or more, but only together with other answers. Sufficient history enables the forensic reconstruction of slow-burn persistence through account manipulation (ATT&CK T1098, M1047).",
     "how_to_obtain": [
       {
         "type": "log_analysis",
-        "instruction": "Read the configured retention for privileged session recordings and audit logs (SIEM index retention, PAM recording-store retention policy, S3 lifecycle/Object Lock duration). Record the value in days.",
+        "instruction": "Read the configured retention for privileged session recordings and audit logs (SIEM index retention, PAM recording-store retention policy, S3 lifecycle/Object Lock duration). Record both values in days.",
         "command": null,
         "file_path": null,
         "navigation": "SIEM index retention settings and PAM recording-store/S3 lifecycle policy",
-        "expected_output": "Configured retention for privileged session recordings and audit logs shown in days; secure when at or above 90 days. Map the read value to the integer day count.",
+        "expected_output": "Configured retention for privileged session recordings and audit logs shown in days; secure when both are at or above 90 days. If they differ, enter the shorter one. If only one of them never expires, enter the other. If neither expires, enter 3650 and note that their retention has no end.",
         "source": "GSA/CISA Privileged Identity Playbook v1.2"
       }
     ],
@@ -662,11 +662,11 @@
     "option_name": "privileged_session_anomaly_monitoring",
     "attribute_name": "privileged_session_anomaly_monitoring",
     "option_description": "Privileged sessions/accounts are monitored in real time for atypical usage (off-hours activity, mass account creation, unusual targets) with alerting, detecting account-manipulation persistence.",
-    "security_impact": "Satisfies the countermeasure \"tamper_evident_privileged_session_recording_audit_logging_and_anomaly_monitoring\" — one of its OR-conditions — firing when privileged_session_anomaly_monitoring is true. Real-time anomaly alerting detects account-manipulation persistence as it happens (ATT&CK T1098, NIST SI-4/AC-2(12)).",
+    "security_impact": "The control \"tamper_evident_privileged_session_recording_audit_logging_and_anomaly_monitoring\" counts when this is true, but only together with other answers. Real-time anomaly alerting detects account-manipulation persistence as it happens (ATT&CK T1098, NIST SI-4/AC-2(12)).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Confirm AC-2(12) monitors accounts for atypical usage and reports it; test that alert rules fire on policy violations such as privilege escalation outside business hours or mass account creation.",
+        "instruction": "Confirm AC-2(12) monitors accounts for atypical usage and reports it; test that alert rules fire on policy violations such as privilege escalation outside business hours or mass account creation. For each test, use a test account and a test role. Do this only on a test system that has the production settings, with its owner's agreement. A record of the last such test answers it as well.",
         "command": null,
         "file_path": null,
         "navigation": "SIEM/UEBA detection rules over privileged accounts (Sentinel/Splunk ES correlation searches)",
@@ -693,24 +693,24 @@
     "option_name": "min_tls_version",
     "attribute_name": "min_tls_version",
     "option_description": "Minimum TLS protocol version negotiated on connections to the PAM broker and between broker and vault. Enum: SSLv3 | TLS1.0 | TLS1.1 | TLS1.2 | TLS1.3. Secure when TLS1.2 or TLS1.3 (SSLv3 and early-TLS disabled).",
-    "security_impact": "Feeds the countermeasure \"hardened_broker_transport_tls\" — the TLS-version condition is satisfied when min_tls_version is in [TLS1.2, TLS1.3]. Disabling SSLv3/early-TLS prevents on-path downgrade and interception of brokered credentials (NIST SP 800-52r2).",
+    "security_impact": "The control \"hardened_broker_transport_tls\" counts when the answer is \"TLS1.2\" or \"TLS1.3\", \"Strong Cipher Suites Only\" is true and \"Broker Certificate Validated\" is true. Disabling SSLv3/early-TLS prevents on-path downgrade and interception of brokered credentials (NIST SP 800-52r2).",
     "how_to_obtain": [
       {
         "type": "network_test",
         "instruction": "Enumerate the protocol versions the broker (and the broker-to-vault endpoint) will negotiate and take the lowest one offered as the value; map it to the enum (e.g. lowest accepted = TLS 1.2 → TLS1.2, TLS 1.3 → TLS1.3, any SSLv3/TLS1.0/1.1 still accepted → that lower enum value).",
-        "command": "nmap --script ssl-enum-ciphers -p <broker_tls_port> <broker_host>",
+        "command": "nmap --script +ssl-enum-ciphers -p <broker_tls_port> <broker_host>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Only TLS 1.2/1.3 with FIPS-approved ECDHE+AEAD suites offered; no SSLv3/TLS1.0/1.1 or NULL/RC4/CBC-only suites. Set the enum to the lowest version still negotiated.",
+        "expected_output": "Only TLS 1.2/1.3 with FIPS-approved ECDHE+AEAD suites offered; no SSLv3/TLS1.0/1.1 or NULL/RC4/CBC-only suites. Set the enum to the lowest version still negotiated. No version listed answers nothing.",
         "source": "NIST SP 800-52 Rev. 2 — Guidelines for the Selection, Configuration, and Use of TLS Implementations"
       },
       {
         "type": "network_test",
-        "instruction": "Cross-check with testssl.sh or an openssl handshake forcing each legacy version to confirm SSLv3/TLS1.0/1.1 are refused on the broker transport.",
+        "instruction": "Cross-check with testssl.sh that SSLv3, TLS 1.0 and TLS 1.1 are refused on the broker transport.",
         "command": "testssl.sh <broker_host>:<broker_tls_port>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Legacy protocol probes (SSLv3/TLS1.0/1.1) are refused; only TLS1.2/TLS1.3 complete a handshake, confirming the minimum-version enum value.",
+        "expected_output": "Legacy protocol probes (SSLv3/TLS1.0/1.1) are refused; only TLS1.2/TLS1.3 complete a handshake, confirming the minimum-version enum value. If testssl.sh cannot connect or lists no protocol, the step gives no answer.",
         "source": "general-knowledge"
       }
     ],
@@ -724,24 +724,24 @@
     "option_name": "cipher_suites_strong_only",
     "attribute_name": "cipher_suites_strong_only",
     "option_description": "Interpreted boolean: true when only strong AEAD cipher suites with ECDHE forward secrecy are permitted and weak suites (NULL/RC4/MD5/export/CBC-only) are disabled on the broker transport.",
-    "security_impact": "Feeds the countermeasure \"hardened_broker_transport_tls\" — the cipher condition is satisfied when cipher_suites_strong_only is true. Forward-secret AEAD-only ciphers prevent interception/downgrade of brokered credentials (NIST SP 800-52r2).",
+    "security_impact": "The control \"hardened_broker_transport_tls\" counts when this is true, \"Minimum TLS Version (Broker Transport)\" is \"TLS1.2\" or \"TLS1.3\" and \"Broker Certificate Validated\" is true. Forward-secret AEAD-only ciphers prevent interception/downgrade of brokered credentials (NIST SP 800-52r2).",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Enumerate the cipher suites the broker offers and interpret as true only when AEAD+ECDHE forward-secrecy suites are exclusively permitted and weak suites (NULL/RC4/MD5/export/CBC-only) are disabled.",
-        "command": "nmap --script ssl-enum-ciphers -p <broker_tls_port> <broker_host>",
+        "instruction": "Enumerate the cipher suites that the broker offers. True only when it offers nothing but ECDHE suites with an AEAD cipher and the suites of TLS 1.3.",
+        "command": "nmap --script +ssl-enum-ciphers -p <broker_tls_port> <broker_host>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Only TLS 1.2/1.3 with FIPS-approved ECDHE+AEAD suites offered; no SSLv3/TLS1.0/1.1 or NULL/RC4/CBC-only suites. true only if every offered suite is ECDHE+AEAD.",
+        "expected_output": "Only ECDHE suites with an AEAD cipher (AES-GCM, AES-CCM, CHACHA20) and TLS 1.3 suites offered: true. The names of the TLS 1.3 suites do not show ECDHE; they count all the same. Any other suite, such as NULL, RC4, MD5, EXPORT, 3DES, CBC (also with SHA-256 or SHA-384) or RSA key exchange (TLS_RSA_WITH_...): false. No suite listed answers nothing.",
         "source": "NIST SP 800-52 Rev. 2 — Guidelines for the Selection, Configuration, and Use of TLS Implementations"
       },
       {
         "type": "network_test",
-        "instruction": "Confirm with testssl.sh that no weak/forbidden cipher categories appear in the broker's offered suites.",
-        "command": "testssl.sh <broker_host>:<broker_tls_port>",
+        "instruction": "List with testssl.sh every cipher suite that the broker offers, per protocol version, and judge them as in step 1.",
+        "command": "testssl.sh --cipher-per-proto <broker_host>:<broker_tls_port>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "testssl.sh reports no weak ciphers (NULL/RC4/EXPORT/DES/3DES/CBC-only) and forward secrecy on all suites — interpret as true; any weak-cipher finding makes it false.",
+        "expected_output": "Only ECDHE suites with an AEAD cipher (AES-GCM, AES-CCM, CHACHA20) and TLS 1.3 suites listed: true. Any other suite, also ECDHE with CBC: false. No suite listed, or a failed connection, answers nothing.",
         "source": "general-knowledge"
       }
     ],
@@ -755,16 +755,16 @@
     "option_name": "server_certificate_validated",
     "attribute_name": "server_certificate_validated",
     "option_description": "The broker and broker-to-vault TLS endpoints present and validate server certificates (chain, hostname, expiry), preventing an adjacent attacker from impersonating the broker or vault on the brokered session.",
-    "security_impact": "Feeds the countermeasure \"hardened_broker_transport_tls\" — the certificate-validation condition is satisfied when server_certificate_validated is true. Validated certs stop broker/vault impersonation on the brokered session (NIST SP 800-52r2).",
+    "security_impact": "The control \"hardened_broker_transport_tls\" counts when this is true, \"Minimum TLS Version (Broker Transport)\" is \"TLS1.2\" or \"TLS1.3\" and \"Strong Cipher Suites Only\" is true. Validated certs stop broker/vault impersonation on the brokered session (NIST SP 800-52r2).",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Inspect the certificate the broker presents and confirm the chain, hostname, and expiry are validated rather than skipped; also confirm broker-to-vault TLS clients do not disable verification (no insecure/skip-verify flags).",
-        "command": "openssl s_client -connect <broker_host>:<broker_tls_port> -servername <broker_host> | openssl x509 -noout -subject -issuer -dates",
+        "instruction": "Ask the owner of the broker for the dated record, newer than the last change of the broker's certificate, of their own test with this command, which checks the chain, hostname, and expiry of the certificate the broker presents. Don't connect yourself. If the certificate comes from an internal CA, the owner adds `-CAfile <ca.pem>` to the openssl command. Ask also whether the broker-to-vault TLS clients check the vault's certificate (no insecure/skip-verify flags).",
+        "command": "openssl s_client -connect <broker_host>:<broker_tls_port> -servername <broker_host> -verify_hostname <broker_host> </dev/null 2>&1 | grep -E \"Verify return code|verify error|no peer certificate\"",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Broker presents a valid CA-chained certificate matching its hostname with a current validity window; broker-to-vault client config performs full verification (no skip-verify).",
-        "source": "NIST SP 800-52 Rev. 2 — Guidelines for the Selection, Configuration, and Use of TLS Implementations"
+        "expected_output": "In the record, \"Verify return code: 0 (ok)\" means that chain, hostname and dates of the broker's certificate are valid; another code means that they are not: insecure. If the certificate comes from an internal CA and the record was made without -CAfile, a code about the chain answers nothing, and the owner repeats the test with it. The certificate can have expired after the test: a good record counts only if the owner also shows an end date in the future, or repeats the test now. \"no peer certificate\", whatever the code beside it, or no output answers nothing. No record, or only an older one: the owner shows the certificate's issuer, names and dates instead. A trusted CA, the broker's host name and dates that are still valid: sound. One of them isn't so: insecure. Broker-to-vault client config performs full verification (no skip-verify).",
+        "source": "general-knowledge"
       },
       {
         "type": "process_audit",
@@ -772,7 +772,7 @@
         "command": null,
         "file_path": null,
         "navigation": "Broker TLS client config / vault connection settings (e.g. tls_skip_verify, insecure flags)",
-        "expected_output": "No certificate-verification-disabling flag is set; the broker validates the server certificate chain, hostname, and expiry on every connection.",
+        "expected_output": "No certificate-verification-disabling flag is set; the broker validates the server certificate chain, hostname, and expiry on every connection. One such flag is set: insecure. Nobody can show the configuration, or neither the broker's certificate nor a fresh record of it: leave the question open, unless something else already means insecure.",
         "source": "general-knowledge"
       }
     ],

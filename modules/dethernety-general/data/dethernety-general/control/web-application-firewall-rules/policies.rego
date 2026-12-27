@@ -153,14 +153,6 @@ _virtual_patching_custom_rules_maintained_def := {
             "attributes": {
                 "justification": "Custom virtual-patching rules block exploit patterns targeting public-facing application vulnerabilities (including emerging CVEs) that the managed baseline does not yet cover, hardening the request-filtering surface against Exploit Public-Facing Application."
             }
-        },
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1505.003",
-            "attributes": {
-                "justification": "App-specific custom rules detect and block web-shell upload/interaction patterns that bypass generic signatures, hardening the WAF against Server Software Component: Web Shell."
-            }
         }
     ],
     "attack_vector": "NETWORK"
@@ -186,8 +178,10 @@ _inbound_tls_termination_enables_payload_inspection_def := {
         {
             "label": "MitreAttackMitigation",
             "property": "attack_id",
-            "value": "M1031",
-            "attributes": {}
+            "value": "M1020",
+            "attributes": {
+                "justification": "Ending the TLS session at the firewall lets its rules look into the content of the requests."
+            }
         },
         {
             "label": "MitreDefendTechnique",
@@ -200,9 +194,9 @@ _inbound_tls_termination_enables_payload_inspection_def := {
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
-            "value": "T1071",
+            "value": "T1190",
             "attributes": {
-                "justification": "Terminating inbound HTTPS on a strong TLS baseline decrypts request payloads so the WAF can perform network traffic analysis (D3-NTA) on application-layer protocol traffic, exposing malicious use of standard web/application-layer protocols (T1071) that would otherwise be hidden inside the encrypted tunnel."
+                "justification": "Terminating inbound TLS lets the WAF inspect request payloads, so its other rules can detect and block exploits that would otherwise pass hidden inside HTTPS."
             }
         }
     ],
@@ -256,25 +250,17 @@ _rate_limiting_and_anti_automation_enforced_def := {
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
-            "value": "T1499",
-            "attributes": {
-                "justification": "Rate-based blocking throttles application-layer endpoint denial-of-service floods before they reach origin logic."
-            }
-        },
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1498",
-            "attributes": {
-                "justification": "Rate limiting and bot mitigation blunt network/application-layer DoS request volume at the edge."
-            }
-        },
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
             "value": "T1110",
             "attributes": {
                 "justification": "Per-client rate caps and bot challenges throttle brute-force and credential-stuffing attempts against login endpoints."
+            }
+        },
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1499.002",
+            "attributes": {
+                "justification": "Rate-based rules and bot mitigation that block or challenge abusive request volume help blunt an adversary's HTTP flood against the application."
             }
         }
     ],
@@ -312,14 +298,6 @@ _body_inspection_and_protocol_validation_active_def := {
             }
         },
         {
-            "label": "MitreAttackMitigation",
-            "property": "attack_id",
-            "value": "M1031",
-            "attributes": {
-                "justification": "Network intrusion prevention: inline WAF inspection of bodies and HTTP framing rejects malicious/ambiguous traffic before it reaches the origin."
-            }
-        },
-        {
             "label": "MitreDefendTechnique",
             "property": "d3fendId",
             "value": "D3-ITF",
@@ -336,15 +314,13 @@ _body_inspection_and_protocol_validation_active_def := {
             "attributes": {
                 "justification": "Body inspection with size/content-type limits hardens the public-facing app against exploitation via oversized/web-shell uploads and malformed requests."
             }
-        }
-    ],
-    "detects": [
+        },
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
-            "value": "T1071",
+            "value": "T1505.003",
             "attributes": {
-                "justification": "Protocol-enforcement and smuggling-protection rules surface anomalous/ambiguous application-layer HTTP traffic for the engine to act on."
+                "justification": "Inspecting request bodies, limiting uploads and allowing only listed content types helps stop an adversary from uploading a web shell to the server."
             }
         }
     ],

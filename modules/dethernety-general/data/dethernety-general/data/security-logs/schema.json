@@ -5,70 +5,70 @@
       "audit_log_tamper_evident": {
         "type": "boolean",
         "title": "Audit Log Tamper-Evident",
-        "description": "Audit trail integrity-protected/tamper-evident — append-only/WORM (AU-9(1)), hash-chain/signing (AU-9(3)), change-detection alerting, log access monitored; fires is_false (mutable, clearable without trace).",
+        "description": "Audit trail integrity-protected/tamper-evident — append-only/WORM (AU-9(1)), hash-chain/signing (AU-9(3)), change-detection alerting, log access monitored; the exposure fires when this is false (mutable, clearable without trace).",
         "default": false
       },
       "file_integrity_monitoring_enabled": {
         "type": "boolean",
         "title": "File Integrity Monitoring Enabled",
-        "description": "FIM/change-detection on the log store alerts on any modification/deletion of existing records; fires is_false."
+        "description": "FIM/change-detection on the log store alerts on any modification/deletion of existing records; the exposure fires when this is false."
       },
       "logs_stored_on_separate_system": {
         "type": "boolean",
         "title": "Logs Stored On Separate System",
-        "description": "Audit records replicated to a physically different system than the audited host (AU-9(2)) so host compromise can't erase the only copy; fires is_false.",
+        "description": "Audit records replicated to a physically different system than the audited host (AU-9(2)) so host compromise can't erase the only copy; the exposure fires when this is false.",
         "default": false
       },
       "centralized_log_aggregation": {
         "type": "boolean",
         "title": "Centralized Log Aggregation",
-        "description": "Log collection/retention centralized off-host (SIEM/aggregation tier) near-real-time; fires is_false (siloed per-host).",
+        "description": "Log collection/retention centralized off-host (SIEM/aggregation tier) near-real-time; the exposure fires when this is false (siloed per-host).",
         "default": false
       },
       "least_privilege_access_enforced": {
         "type": "boolean",
         "title": "Least-Privilege Access Enforced",
-        "description": "Read/management access to the audit store restricted to need-to-know least-privilege and periodically reviewed; fires is_false (broadly accessible). Absorbs read-access restriction (PCI 10.5.1).",
+        "description": "Read/management access to the audit store restricted to need-to-know least-privilege and periodically reviewed; the exposure fires when this is false (broadly accessible). Restricting read access is part of this question (PCI 10.5.1).",
         "default": false
       },
       "audit_management_restricted_to_privileged_subset": {
         "type": "boolean",
         "title": "Audit Management Restricted To Privileged Subset",
-        "description": "Access to audit/logging MANAGEMENT (configure/modify/delete records + pipeline) limited to a privileged subset; fires is_false. NIST AU-9(4).",
+        "description": "Access to audit/logging MANAGEMENT (configure/modify/delete records + pipeline) limited to a privileged subset; the exposure fires when this is false. NIST AU-9(4).",
         "default": false
       },
       "log_access_monitored": {
         "type": "boolean",
         "title": "Log Access Monitored",
-        "description": "All access to the logs is itself recorded and monitored (audit-of-the-audit); fires is_false. PCI 10.2.3; AU-9 alerting."
+        "description": "All access to the logs is itself recorded and monitored (audit-of-the-audit); the exposure fires when this is false. PCI 10.2.3; AU-9 alerting."
       },
       "security_events_fully_logged": {
         "type": "boolean",
         "title": "Security Events Fully Logged",
-        "description": "Full set of security-relevant event classes captured (auth success/fail, authz failures, privileged actions, account/auth changes, audit-log access, audit start/stop/pause, object create/delete); fires is_false. PCI 10.2; NIST AU-2/AU-12.",
+        "description": "Full set of security-relevant event classes captured (auth success/fail, authz failures, privileged actions, account/auth changes, audit-log access, audit start/stop/pause, object create/delete); the exposure fires when this is false. PCI 10.2; NIST AU-2/AU-12.",
         "default": false
       },
       "required_record_fields_complete": {
         "type": "boolean",
         "title": "Required Record Fields Complete",
-        "description": "Each record carries the fields to reconstruct an event (what/when/where/source/outcome/identity); fires is_false. NIST AU-3; PCI 10.3; CIS 8.5.",
+        "description": "Each record carries the fields to reconstruct an event (what/when/where/source/outcome/identity); the exposure fires when this is false. NIST AU-3; PCI 10.3; CIS 8.5.",
         "default": false
       },
       "clocks_synced_to_trusted_time_source": {
         "type": "boolean",
         "title": "Clocks Synced To Trusted Time Source",
-        "description": "System clocks generating timestamps synced to a trusted UTC/atomic source (approved NTP); fires is_false (free-running/manipulated). NIST AU-8; PCI 10.6; CIS 8.4.",
+        "description": "System clocks generating timestamps synced to a trusted UTC/atomic source (approved NTP); the exposure fires when this is false (free-running/manipulated). NIST AU-8; PCI 10.6; CIS 8.4.",
         "default": false
       },
       "timestamps_in_utc": {
         "type": "boolean",
         "title": "Timestamps In UTC",
-        "description": "Timestamps recorded in/normalizable to UTC so multi-source records collapse to one timeline; fires is_false. NIST AU-8."
+        "description": "Timestamps recorded in/normalizable to UTC so multi-source records collapse to one timeline; the exposure fires when this is false. NIST AU-8."
       },
       "time_source_access_restricted": {
         "type": "boolean",
         "title": "Time Source Access Restricted",
-        "description": "Access to time data restricted and time-setting changes controlled+logged; fires is_false. PCI 10.6.3."
+        "description": "Access to time data restricted and time-setting changes controlled+logged; the exposure fires when this is false. PCI 10.6.3."
       },
       "log_retention_days": {
         "type": "integer",
@@ -78,34 +78,34 @@
       "log_storage_sized_for_retention": {
         "type": "boolean",
         "title": "Log Storage Sized For Retention",
-        "description": "Storage sized to hold the full retention window without premature rotation/overwrite; fires is_false. CIS 8.3; NIST AU-4."
+        "description": "Storage sized to hold the full retention window without premature rotation/overwrite; the exposure fires when this is false. CIS 8.3; NIST AU-4."
       },
       "log_flood_overflow_protection": {
         "type": "boolean",
         "title": "Log Flood Overflow Protection",
-        "description": "Pipeline resists adversary log-flooding forcing rotation/overwrite (rate limits/quotas, headroom, overflow alerting); fires is_false."
+        "description": "Pipeline resists adversary log-flooding forcing rotation/overwrite (rate limits/quotas, headroom, overflow alerting); the exposure fires when this is false."
       },
       "pii_excluded_from_logs": {
         "type": "boolean",
         "title": "PII Excluded From Logs",
-        "description": "Sensitive PII/payment/secrets/tokens/session-ids excluded or masked from records; fires is_false (confidentiality breach + credential-harvest target). OWASP Logging.",
+        "description": "Sensitive PII/payment/secrets/tokens/session-ids excluded or masked from records; the exposure fires when this is false (confidentiality breach + credential-harvest target). OWASP Logging.",
         "default": false
       },
       "secrets_masked_in_logs": {
         "type": "boolean",
         "title": "Secrets Masked In Logs",
-        "description": "Masking/redaction at log-emission redacts any secret/token reaching the logging path; fires is_false. (Secondary to pii_excluded_from_logs.)"
+        "description": "Masking/redaction at log-emission redacts any secret/token reaching the logging path; the exposure fires when this is false."
       },
       "logging_failure_alerting_enabled": {
         "type": "boolean",
         "title": "Logging Failure Alerting Enabled",
-        "description": "Stop/pause/reconfigure/silent-failure of the logging pipeline raises an alert; fires is_false. PCI 10.2.6; NIST AU-9/AU-5.",
+        "description": "Stop/pause/reconfigure/silent-failure of the logging pipeline raises an alert; the exposure fires when this is false. PCI 10.2.6; NIST AU-9/AU-5.",
         "default": false
       },
       "log_review_cadence_defined": {
         "type": "boolean",
         "title": "Log Review Cadence Defined",
-        "description": "Collected logs reviewed on a defined enforced cadence so tampering/gaps/IoCs are detected; fires is_false (collected-but-unreviewed). PCI 10.6; CIS 8.11; NIST AU-6.",
+        "description": "Collected logs reviewed on a defined enforced cadence so tampering/gaps/IoCs are detected; the exposure fires when this is false (collected-but-unreviewed). The logs are reviewed at least weekly, and daily where PCI DSS asks for it (4.0.1, 10.4.1), by people or by rules whose alerts somebody handles. A longer interval means false. PCI DSS 4.0.1, 10.4; CIS 8.11; NIST AU-6.",
         "default": false
       }
     },

@@ -5,82 +5,82 @@
       "api_keys_not_in_client_code_or_repo": {
         "type": "boolean",
         "title": "API Keys Not in Client Code or Repo",
-        "description": "Secret/restricted PSP keys (sk_*/rk_*) are never embedded in client bundles, mobile apps, or committed source — verified by secret scanning / pre-commit hooks rejecting sk_/rk_ patterns. INSECURE (false) when a secret/restricted key appears in shipped client code or the repository, which is a critical credential-leak exposure. Maps to dossier config key api_key_type_server_side.",
+        "description": "Secret/restricted PSP keys (sk_*/rk_*) are never embedded in client bundles, mobile apps, or committed source — verified by secret scanning / pre-commit hooks rejecting sk_/rk_ patterns. INSECURE (false) when a secret/restricted key appears in shipped client code or the repository, which is a critical credential-leak exposure.",
         "default": false
       },
       "restricted_least_privilege_keys_used": {
         "type": "boolean",
         "title": "Restricted Least-Privilege Keys Used",
-        "description": "PSP integrations use restricted, least-privilege keys (rk_live_) scoped to minimal per-resource permissions instead of a single unrestricted full-access secret key, limiting blast radius of a compromised key. INSECURE (false) when an unrestricted secret key is shared across all integrations. Maps to dossier config key restricted_api_keys; aligns with canonical least_privilege_access_enforced.",
+        "description": "PSP integrations use restricted, least-privilege keys (rk_live_) scoped to minimal per-resource permissions instead of a single unrestricted full-access secret key, limiting blast radius of a compromised key. INSECURE (false) when an unrestricted secret key is shared across all integrations.",
         "default": false
       },
       "api_keys_stored_in_secret_manager": {
         "type": "boolean",
         "title": "API Keys Stored in Secret Manager",
-        "description": "Secret/restricted PSP keys are resolved at runtime from a secrets vault (AWS/GCP Secret Manager, Azure Key Vault, HashiCorp Vault) with access audit logging, not hard-coded or stored in plaintext config / chat / tickets. INSECURE (false) when keys are hard-coded or committed in plaintext. Maps to dossier config key api_key_storage_vault.",
+        "description": "Secret/restricted PSP keys are resolved at runtime from a secrets vault (AWS/GCP Secret Manager, Azure Key Vault, HashiCorp Vault) with access audit logging, not hard-coded or stored in plaintext config / chat / tickets. INSECURE (false) when keys are hard-coded or committed in plaintext.",
         "default": false
       },
       "api_keys_rotated_regularly": {
         "type": "boolean",
         "title": "API Keys Rotated Regularly",
-        "description": "A documented, practiced key-rotation process exists: keys are rotated periodically and immediately on suspected exposure, using the delayed-expiration rollover window. INSECURE (false) when long-lived static keys are never rotated and no contingency plan exists. Maps to dossier config key api_key_rotation."
+        "description": "A documented, practiced key-rotation process exists: keys are rotated periodically and immediately on suspected exposure, using the delayed-expiration rollover window. INSECURE (false) when long-lived static keys are never rotated and no contingency plan exists."
       },
       "test_live_keys_separated": {
         "type": "boolean",
         "title": "Test and Live Keys Separated",
-        "description": "Test/sandbox keys (sk_test_/pk_test_) are never used in production and live keys never in non-prod, preventing real-charge accidents and cross-environment data leakage — verified via API request logs. INSECURE (false) when live keys appear in dev/test or test keys are deployed to prod. Maps to dossier config key test_live_key_separation."
+        "description": "Test/sandbox keys (sk_test_/pk_test_) are never used in production and live keys never in non-prod, preventing real-charge accidents and cross-environment data leakage — verified via API request logs. INSECURE (false) when live keys appear in dev/test or test keys are deployed to prod."
       },
       "webhook_signature_verified": {
         "type": "boolean",
         "title": "Webhook Signature Verified",
-        "description": "Every inbound webhook is verified with the Stripe-Signature header (t=,v1=HMAC-SHA256) against the endpoint signing secret (whsec_) via constructEvent/construct_event over the RAW request body before any handling, and unverified events are rejected. Interpreted boolean over the real config surface (webhook_signature_verification): secure=true. When false, an attacker can POST forged payment_intent.succeeded events to trigger order fulfilment without payment.",
+        "description": "Every inbound webhook is verified with the Stripe-Signature header (t=,v1=HMAC-SHA256) against the endpoint signing secret (whsec_) via constructEvent/construct_event over the RAW request body before any handling, and unverified events are rejected. Read from the webhook signature verification configuration. The secure value is true. When false, an attacker can POST forged payment_intent.succeeded events to trigger order fulfilment without payment.",
         "default": false
       },
       "webhook_source_ip_allowlisted": {
         "type": "boolean",
         "title": "Webhook Source IP Allowlisted",
-        "description": "Inbound webhook traffic is restricted to the PSP's published source IP ranges (defence-in-depth alongside signature verification, per Stripe's integration security guide). Interpreted boolean attestation: secure=true. When false, the endpoint accepts POSTs from any source IP, widening the surface for forged-event delivery."
+        "description": "Inbound webhook traffic is restricted to the PSP's published source IP ranges (defence-in-depth alongside signature verification, per Stripe's integration security guide). The secure value is true. When false, the endpoint accepts POSTs from any source IP, widening the surface for forged-event delivery."
       },
       "webhook_replay_timestamp_tolerance_enforced": {
         "type": "boolean",
         "title": "Webhook Replay Timestamp Tolerance Enforced",
-        "description": "True when webhook signature verification enforces the library default ~5-minute (300s) timestamp recency window so intercepted-and-replayed signed events are rejected by staleness. Maps to dossier config_surface webhook_replay_tolerance (secure_value: default 300s tolerance). Setting tolerance to 0 disables the recency check (and must never be used), and omitting any timestamp check leaves this false — a captured valid signed event can be replayed indefinitely. Assessor interprets the verified value from the signature-verification call: enforced non-zero tolerance => true; tolerance=0 or no timestamp check => false. Fires the replay exposure when false.",
+        "description": "True when webhook signature verification enforces the library default ~5-minute (300s) timestamp recency window so intercepted-and-replayed signed events are rejected by staleness. Setting tolerance to 0 disables the recency check (and must never be used), and omitting any timestamp check leaves this false — a captured valid signed event can be replayed indefinitely. Read the value from the signature-verification call: enforced non-zero tolerance => true; tolerance=0 or no timestamp check => false. The replay exposure fires when this is false.",
         "default": false
       },
       "webhook_event_idempotency_enforced": {
         "type": "boolean",
         "title": "Webhook Event Idempotency Enforced",
-        "description": "True when the webhook handler deduplicates on event.id before applying side effects, so a re-sent (replayed or Stripe-retried) event with a previously-processed id does not double-apply fulfilment. Maps to dossier config_surface webhook_https_only idempotency facet (secure_value: event.id deduplicated before applying side effects). A non-idempotent handler re-applies effects on replay/retry. Assessor interprets the handler: records processed event.id and skips duplicates => true; no dedup => false. Fires the replay exposure when false.",
+        "description": "True when the webhook handler deduplicates on event.id before applying side effects, so a re-sent (replayed or Stripe-retried) event with a previously-processed id does not double-apply fulfilment. A non-idempotent handler re-applies effects on replay/retry. Read the handler: records processed event.id and skips duplicates => true; no dedup => false. The replay exposure fires when this is false.",
         "default": false
       },
       "client_side_tokenization_used": {
         "type": "boolean",
         "title": "Client-Side Tokenization Used",
-        "description": "True when card data is tokenized client-side via Stripe.js/Elements/Checkout (or equivalent hosted fields) using the publishable key, so the browser transmits PAN directly to the PSP and only a PaymentMethod/token (pm_/tok_) ever reaches our server. False means a raw PAN is posted to or handled by our servers, pulling our environment into full PCI scope (SAQ-D, 300+ controls). Fires on the insecure (untokenized) state. Maps dossier config_surface client_side_tokenization / pci_saq_scope.",
+        "description": "True when card data is tokenized client-side via Stripe.js/Elements/Checkout (or equivalent hosted fields) using the publishable key, so the browser transmits PAN directly to the PSP and only a PaymentMethod/token (pm_/tok_) ever reaches our server. False means a raw PAN is posted to or handled by our servers, pulling our environment into full PCI scope (SAQ-D, 300+ controls). The exposure fires when this is false.",
         "default": false
       },
       "raw_pan_not_stored": {
         "type": "boolean",
         "title": "Raw PAN Not Stored",
-        "description": "True when full PAN (and CVV/track data) is never persisted at rest; only non-sensitive Stripe-returned data (last4, brand, expiry) is stored. False means full card data is kept at rest: sensitive authentication data (CVV, track data), which the PCI DSS requirement not to store sensitive authentication data after authorisation forbids even encrypted, or a full PAN, which brings the store into PCI scope and creates a breach target. Whether a stored copy is encrypted is judged per data item. Fires on the insecure (PAN-stored) state. Maps dossier config_surface no_pan_stored_or_logged (storage facet).",
+        "description": "True when full PAN (and CVV/track data) is never persisted at rest; only non-sensitive Stripe-returned data (last4, brand, expiry) is stored. False means full card data is kept at rest: sensitive authentication data (CVV, track data), which the PCI DSS requirement not to store sensitive authentication data after authorisation forbids even encrypted, or a full PAN, which brings the store into PCI scope and creates a breach target. Whether a stored copy is encrypted is judged per data item. The exposure fires when this is false.",
         "default": false
       },
       "cardholder_data_not_logged": {
         "type": "boolean",
         "title": "Cardholder Data Not Logged",
-        "description": "True when full PAN and sensitive authentication data never appear in application, access, or audit logs (logs masked to last4/****). False means PAN/SAD is written to logs, against the PCI DSS requirements that PAN be rendered unreadable wherever it is stored and that audit logs do not themselves leak cardholder data. Fires on the insecure (CHD-in-logs) state. Maps dossier config_surface no_pan_stored_or_logged (logging facet) — reuses the canonical secrets_masked_in_logs / pii_excluded_from_logs intent for card data.",
+        "description": "True when full PAN and sensitive authentication data never appear in application, access, or audit logs (logs masked to last4/****). False means PAN/SAD is written to logs, against the PCI DSS requirements that PAN be rendered unreadable wherever it is stored and that audit logs do not themselves leak cardholder data. The exposure fires when this is false.",
         "default": false
       },
       "idempotency_key_used_on_charges": {
         "type": "boolean",
         "title": "Idempotency Key Used on Charges",
-        "description": "Attests that every mutating charge/PaymentIntent POST to the PSP sends a unique Idempotency-Key header (V4 UUID or order/cart-derived) so network-error retries return the saved first response instead of creating a second charge. Secure value is true; the exposure fires when false (no idempotency key — retries can double-charge). Maps to dossier config key idempotency_keys.",
+        "description": "Attests that every mutating charge/PaymentIntent POST to the PSP sends a unique Idempotency-Key header (V4 UUID or order/cart-derived) so network-error retries return the saved first response instead of creating a second charge. Secure value is true; the exposure fires when false (no idempotency key — retries can double-charge).",
         "default": false
       },
       "amount_currency_validated_server_side": {
         "type": "boolean",
         "title": "Amount and Currency Validated Server-Side",
-        "description": "Attests that the charge amount and currency are computed and authoritatively set server-side from trusted catalog/order data rather than echoed from the client request. Secure value is true; the exposure fires when false (amount/currency taken from a client-trusted value, enabling amount/currency tampering). Maps to dossier config key server_side_amount_validation.",
+        "description": "Attests that the charge amount and currency are computed and authoritatively set server-side from trusted catalog/order data rather than echoed from the client request. Secure value is true; the exposure fires when false (amount/currency taken from a client-trusted value, enabling amount/currency tampering).",
         "default": false
       },
       "order_total_not_client_trusted": {
@@ -92,19 +92,19 @@
       "three_ds_sca_enforced": {
         "type": "boolean",
         "title": "3DS / SCA Enforced",
-        "description": "3D Secure 2 / PSD2 Strong Customer Authentication is enforced on in-scope card payments via the PaymentIntents flow (which triggers Stripe's mandatory authentication and handles the 3DS next_action), rather than raw charge APIs that bypass authentication. Secure = true; the exposure fires when SCA/3DS2 is not enforced, enabling card-not-present / stolen-card fraud and merchant-borne chargebacks. Maps to dossier config key three_d_secure_sca.",
+        "description": "3D Secure 2 / PSD2 Strong Customer Authentication is enforced on in-scope card payments via the PaymentIntents flow (which triggers Stripe's mandatory authentication and handles the 3DS next_action), rather than raw charge APIs that bypass authentication. Secure = true; the exposure fires when SCA/3DS2 is not enforced, enabling card-not-present / stolen-card fraud and merchant-borne chargebacks.",
         "default": false
       },
       "fraud_velocity_anomaly_checks_enabled": {
         "type": "boolean",
         "title": "Fraud / Velocity / Anomaly Checks Enabled",
-        "description": "Active fraud/abuse controls — a risk rules engine plus velocity/anomaly checks (Radar-style risk rules) — are enabled for the integration, with a defined dispute/chargeback workflow. Secure = true; the exposure fires when no fraud/velocity/anomaly detection is in place, leaving stolen-card and abusive patterns undetected. Maps to dossier config key fraud_velocity_controls.",
+        "description": "Active fraud/abuse controls — a risk rules engine plus velocity/anomaly checks (Radar-style risk rules) — are enabled for the integration, with a defined dispute/chargeback workflow. Secure = true; the exposure fires when no fraud/velocity/anomaly detection is in place, leaving stolen-card and abusive patterns undetected.",
         "default": false
       },
       "sca_exemptions_applied_deliberately": {
         "type": "boolean",
         "title": "SCA Exemptions Applied Deliberately",
-        "description": "SCA exemptions (e.g. low-value, TRA, frictionless / Data Only flows) are applied deliberately and narrowly with appropriate liability handling, rather than broad/blanket exemptions that suppress authentication where it is mandated. Interpreted boolean: secure = true (exemptions used intentionally and scoped); the exposure fires when exemptions are improperly broad or misapplied, undermining SCA coverage. Derived from the dossier three_d_secure_sca guidance that exemptions must be used deliberately."
+        "description": "SCA exemptions (e.g. low-value, TRA, frictionless / Data Only flows) are applied deliberately and narrowly with appropriate liability handling, rather than broad/blanket exemptions that suppress authentication where it is mandated. Secure = true (exemptions used intentionally and scoped); the exposure fires when exemptions are improperly broad or misapplied, undermining SCA coverage."
       },
       "psp_auth_short_lived_tokens_or_mtls": {
         "type": "boolean",
@@ -115,13 +115,13 @@
       "psp_integration_ip_allowlisted": {
         "type": "boolean",
         "title": "PSP Integration IP Allowlisted",
-        "description": "True when the secret/restricted keys (or token endpoints) for the PSP integration are bound to a NAT-gateway / reserved source-IP allowlist so a stolen credential is unusable from an attacker network. False means the credential is usable from any source IP, removing a network constraint on trusted-relationship abuse (T1199/T1078). Maps to dossier api_key_ip_allowlist.",
+        "description": "True when the secret/restricted keys (or token endpoints) for the PSP integration are bound to a NAT-gateway / reserved source-IP allowlist so a stolen credential is unusable from an attacker network. False means the credential is usable from any source IP, removing a network constraint on trusted-relationship abuse (T1199/T1078).",
         "default": false
       },
       "least_privilege_access_enforced": {
         "type": "boolean",
         "title": "Least-Privilege Access Enforced",
-        "description": "Canonical workspace attribute: true when access granted to/through the integration follows least privilege. For the PSP relationship this is satisfied by scoped restricted keys (rk_live_) with minimal per-resource permissions rather than a single unrestricted full-access secret key. False means over-broad permissions are granted to the trusted PSP connection, widening the blast radius of an abused trust (T1199). Consolidates the contextual least-privilege evidence from the API-key vector into this single load-bearing trigger.",
+        "description": "True when access granted to/through the integration follows least privilege. For the PSP relationship this is satisfied by scoped restricted keys (rk_live_) with minimal per-resource permissions rather than a single unrestricted full-access secret key. False means over-broad permissions are granted to the trusted PSP connection, widening the blast radius of an abused trust (T1199).",
         "default": false
       },
       "psp_trust_scope_least_privilege": {

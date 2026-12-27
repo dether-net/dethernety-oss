@@ -494,7 +494,16 @@ _unmonitored_unthrottled_issuance_def := {
     "category": "",
     "criticality": "medium",
     "score": 5.8,
-    "exploited_by": [],
+    "exploited_by": [
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1499",
+            "attributes": {
+                "justification": "Where the issuance of certificates has no limit, somebody with a stolen credential floods the certificate authority with requests until its resources are used up (Endpoint Denial of Service, T1499)."
+            }
+        }
+    ],
     "attack_vector": "NETWORK"
 }
 

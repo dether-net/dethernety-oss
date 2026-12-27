@@ -68,7 +68,7 @@
           }
         ],
         "title": "Minimum version",
-        "description": "The oldest protocol version the server accepts on this connection. Below TLS 1.2 means TLS 1.1, TLS 1.0 or SSL is still accepted. Other, current covers SSH 2, IKEv2, WireGuard and SMB 3; Other, legacy covers older protocols such as SSH 1, PPTP and SMB 1 or 2 without encryption. IKEv1 in main mode: choose Other, current, and answer Ciphers, which judges the proposals and groups. It is deprecated: plan the move to IKEv2. Aggressive mode is asked on the gateway."
+        "description": "The oldest protocol version the server accepts on this connection. Below TLS 1.2 means TLS 1.1, TLS 1.0 or SSL is still accepted. Other, current covers SSH 2, IKEv2, WireGuard and SMB 3; Other, legacy covers older protocols such as SSH 1 and PPTP. IKEv1 in main mode: choose Other, current, and answer Ciphers, which judges the proposals and groups. It is deprecated: plan the move to IKEv2. Aggressive mode is asked on the gateway."
       },
       "key_exchange": {
         "type": "string",
@@ -160,7 +160,7 @@
           }
         ],
         "title": "Ciphers",
-        "description": "Which cipher suites the server still accepts. Weak means CBC with SHA-1, RC4, 3DES or export suites; null or anonymous means suites without encryption or without authentication. Asked once the minimum version is answered and is not TLS 1.3, which allows strong suites only. SSH and IKEv2 can still accept weak ciphers with a post-quantum key exchange, so the question stays."
+        "description": "Which cipher suites the server still accepts. Weak means CBC, RC4, 3DES or export suites; in IPsec, AES-CBC with SHA-256 or stronger is not weak; null or anonymous means suites without encryption or without authentication. Asked once the minimum version is answered and is not TLS 1.3, which allows strong suites only. SSH and IKEv2 can still accept weak ciphers with a post-quantum key exchange, so the question stays."
       },
       "mutual_tls": {
         "type": "string",
@@ -206,7 +206,7 @@
       "required_signatures_enforced_on_deploy_ref": {
         "type": "boolean",
         "title": "Required-Signatures Rule Enforced on Deploy Ref",
-        "description": "Attestation: the repository ruleset / branch protection on the deploy ref enforces the `required_signatures` rule (integrity change control), so unsigned commits are rejected at push time rather than relying on contributor discipline. Insecure (false) when no `required_signatures` entry is present under `gh api repos/:owner/:repo/rules/branches/<deploy-ref>`. Secure value: true.",
+        "description": "Attestation: the repository ruleset / branch protection on the deploy ref enforces the `required_signatures` rule (integrity change control), so unsigned commits are rejected at push time rather than relying on contributor discipline. True if a ruleset or a classic branch protection rule on the deploy ref requires signed commits. False if neither does. Secure value: true.",
         "default": false
       },
       "cicd_pipeline_identity_per_environment_no_long_lived_keys": {
@@ -224,7 +224,7 @@
       "deploy_required_reviewers_configured": {
         "type": "boolean",
         "title": "Required Human Reviewers on Deploy",
-        "description": "Attests that the deployment environment (e.g. prod) has required human reviewers configured as an environment protection rule — so a deploy cannot proceed without explicit approval, even from a protected branch. When false, the channel runs unattended on every qualifying push.",
+        "description": "Attests that the deployment environment (e.g. prod) has required human reviewers configured as an environment protection rule — so a deploy cannot proceed without explicit approval, even from a protected branch. When false, the channel runs unattended on every qualifying push. Whether somebody may approve their own deploy doesn't decide here, if the list of required reviewers also names other people.",
         "default": false
       },
       "secrets_injected_at_runtime_not_baked_in": {
@@ -266,7 +266,7 @@
       "running_config_matches_baseline": {
         "type": "boolean",
         "title": "Running Config Matches Declared Baseline",
-        "description": "Attests that, at assessment time, the running configuration of the target environment is in sync with the declared source-of-truth baseline (argocd app diff / flux diff / terraform plan reports no differences). Insecure value (false) fires this exposure: drift is currently present and persisting because no reconciliation evicted it.",
+        "description": "Attests that, at assessment time, the running configuration of the target environment is in sync with the declared source-of-truth baseline (the reconciler reports it in sync, or `terraform plan -detailed-exitcode`, with its output discarded, ends with exit code 0; 1 is an error and answers nothing). Insecure value (false) fires this exposure: drift is currently present and persisting because no reconciliation evicted it.",
         "default": false
       }
     },

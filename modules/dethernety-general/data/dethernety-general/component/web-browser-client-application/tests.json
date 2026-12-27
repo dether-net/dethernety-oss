@@ -35,9 +35,9 @@
     "expectedExposures": [
       "Session hijacking over insecure transport / mixed content",
       "Sensitive data cached / persisted client-side",
+      "Overly-permissive CORS / unvalidated postMessage origin",
       "Token / session theft from insecure client storage",
       "Client-side supply-chain compromise (CDN/npm, no SRI)",
-      "Overly-permissive CORS / unvalidated postMessage origin",
       "Cross-site scripting / DOM script injection",
       "Server relying on client-side validation / authorization",
       "Clickjacking / UI redress"
@@ -122,9 +122,9 @@
     "expectedExposures": [
       "Session hijacking over insecure transport / mixed content",
       "Sensitive data cached / persisted client-side",
+      "Overly-permissive CORS / unvalidated postMessage origin",
       "Token / session theft from insecure client storage",
       "Client-side supply-chain compromise (CDN/npm, no SRI)",
-      "Overly-permissive CORS / unvalidated postMessage origin",
       "Cross-site scripting / DOM script injection",
       "Server relying on client-side validation / authorization",
       "Clickjacking / UI redress"

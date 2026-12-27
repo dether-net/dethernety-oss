@@ -39,10 +39,10 @@
     },
     "expectedCountermeasures": [
       "802.1X port/identity admission enforced",
-      "Managed-device enrollment + rogue-device denial enforced",
-      "Identity-based least-privilege segment assignment enforced",
-      "Guest/BYOD/IoT isolation from production tiers enforced",
       "Non-bypassable admission — no alternate path",
+      "Managed-device enrollment + rogue-device denial enforced",
+      "Guest/BYOD/IoT isolation from production tiers enforced",
+      "Identity-based least-privilege segment assignment enforced",
       "Device posture check gates admission",
       "Centralized AAA backing + admission events audit-logged"
     ]
@@ -67,10 +67,10 @@
     },
     "expectedCountermeasures": [
       "802.1X port/identity admission enforced",
-      "Managed-device enrollment + rogue-device denial enforced",
-      "Identity-based least-privilege segment assignment enforced",
-      "Guest/BYOD/IoT isolation from production tiers enforced",
       "Non-bypassable admission — no alternate path",
+      "Managed-device enrollment + rogue-device denial enforced",
+      "Guest/BYOD/IoT isolation from production tiers enforced",
+      "Identity-based least-privilege segment assignment enforced",
       "Device posture check gates admission",
       "Centralized AAA backing + admission events audit-logged"
     ]

@@ -40,13 +40,13 @@
       "accepts_alg_none": {
         "type": "boolean",
         "title": "Accepts alg=none Tokens",
-        "description": "The token verifier accepts the unsecured 'alg':'none' JWT (no signature) as valid. Interpreted from the verifier configuration; true means unsigned tokens are honored, enabling trivial token forgery. Insecure value: true.",
+        "description": "The token verifier accepts the unsecured 'alg':'none' JWT (no signature) as valid. Read from the verifier configuration; true means unsigned tokens are honored, enabling trivial token forgery. Insecure value: true.",
         "default": false
       },
       "rs256_to_hs256_confusion_possible": {
         "type": "boolean",
         "title": "RS256-to-HS256 Confusion Possible",
-        "description": "The verifier trusts the token-declared algorithm and would accept an HS256-signed token verified against the RSA public key (RS256->HS256 key-confusion). Interpreted boolean; true means an attacker can forge tokens using the public key as an HMAC secret. Insecure value: true.",
+        "description": "The verifier trusts the token-declared algorithm and would accept an HS256-signed token verified against the RSA public key (RS256->HS256 key-confusion). True means an attacker can forge tokens using the public key as an HMAC secret. Insecure value: true.",
         "default": false
       },
       "cookie_secure_flag": {
@@ -80,42 +80,42 @@
       "parameterized_queries_used": {
         "type": "boolean",
         "title": "Parameterized Queries Used",
-        "description": "Interpreted attestation: all data-store access uses parameterized/prepared statements or safe ORM bindings. Secure value true. Fires the injection exposure (is_false) when query construction is NOT consistently parameterized — the primary A03:2021 SQLi/NoSQLi defect.",
+        "description": "True when all data-store access uses parameterized/prepared statements or safe ORM bindings. Secure value true. The injection exposure fires when query construction is NOT consistently parameterized — the primary A03:2021 SQLi/NoSQLi defect.",
         "default": false
       },
       "dynamic_query_string_concatenation": {
         "type": "boolean",
         "title": "Dynamic Query-String Concatenation Used",
-        "description": "Interpreted attestation: user-controlled input is concatenated/interpolated into query strings (raw SQL/NoSQL/LDAP filter construction with request data). Secure value false. Fires the injection exposure (is_true) — the direct SQLi/NoSQLi/LDAP-injection sink that parameterization eliminates.",
+        "description": "True when user-controlled input is concatenated/interpolated into query strings (raw SQL/NoSQL/LDAP filter construction with request data). Secure value false. The injection exposure fires when this is true: such concatenation is the direct SQLi/NoSQLi/LDAP-injection sink that parameterization eliminates.",
         "default": false
       },
       "user_input_in_shell_command_string": {
         "type": "boolean",
         "title": "User Input In Shell Command String",
-        "description": "Interpreted attestation: user data is embedded into an OS shell command string (Runtime.exec(string), subprocess shell=True, child_process.exec). Secure value false. Fires the injection exposure (is_true) — the OS-command-injection sink.",
+        "description": "True when user data is embedded into an OS shell command string (Runtime.exec(string), subprocess shell=True, child_process.exec). Secure value false. The injection exposure fires when this is true: such a command string is the OS-command-injection sink.",
         "default": false
       },
       "os_commands_avoided_or_arg_array_used": {
         "type": "boolean",
         "title": "OS Commands Avoided Or Arg-Array Used",
-        "description": "Interpreted attestation: OS command execution is avoided in favour of native libraries, or where unavoidable the argument-array form is used so user data never becomes part of a shell string. Secure value true. Fires (is_false) when commands are built as shell strings — the OS-command-injection defect.",
+        "description": "True when OS command execution is avoided in favour of native libraries, or where unavoidable the argument-array form is used so user data never becomes part of a shell string. Secure value true. False when commands are built as shell strings — the OS-command-injection defect.",
         "default": false
       },
       "server_side_allowlist_validation": {
         "type": "boolean",
         "title": "Server-Side Allowlist Validation Applied",
-        "description": "Interpreted attestation: untrusted input is validated server-side at the trust boundary with allow-lists (type, length, charset, range). Secure value true. Fires (is_false) when no server-side allow-list validation gates input feeding queries/commands.",
+        "description": "True when untrusted input is validated server-side at the trust boundary with allow-lists (type, length, charset, range). Secure value true. The exposure fires when no server-side allow-list validation gates input feeding queries/commands.",
         "default": false
       },
       "validation_is_client_side_only": {
         "type": "boolean",
         "title": "Validation Is Client-Side Only",
-        "description": "Interpreted attestation: input validation is performed only client-side (UI) and not re-enforced server-side, so an attacker bypassing the UI submits unvalidated input. Secure value false. Fires (is_true) — client-only validation provides no real boundary protection against injection."
+        "description": "True when input validation is performed only client-side (UI) and not re-enforced server-side, so an attacker bypassing the UI submits unvalidated input. Secure value false. The exposure fires when this is true: client-only validation provides no real boundary protection against injection."
       },
       "denylist_filtering_used": {
         "type": "boolean",
         "title": "Denylist Filtering Used",
-        "description": "Interpreted attestation: input is filtered with deny-lists / blacklist-of-bad-characters rather than allow-lists. Secure value false. Fires (is_true) — deny-list filtering is bypassable (encoding, alternate syntax) and is the insecure A03:2021 input-handling pattern."
+        "description": "True when input is filtered with deny-lists / blacklist-of-bad-characters rather than allow-lists. Secure value false. The exposure fires when this is true: deny-list filtering is bypassable (encoding, alternate syntax) and is the insecure A03:2021 input-handling pattern."
       },
       "outbound_fetch_destination_allowlisted": {
         "type": "boolean",
@@ -138,41 +138,41 @@
       "native_deserialization_of_untrusted_data": {
         "type": "boolean",
         "title": "Native Deserialization Of Untrusted Data",
-        "description": "Interpreted: the service natively deserializes attacker-controlled bytes (Java ObjectInputStream.readObject, Python pickle.load, PyYAML yaml.load without SafeLoader, Ruby Marshal.load, PHP unserialize) on untrusted input. True = insecure: such a deserialization sink on untrusted data triggers gadget chains leading to RCE. False = secure: untrusted data flows only through pure-data parsers (JSON / yaml.safe_load).",
+        "description": "True when the service natively deserializes attacker-controlled bytes (Java ObjectInputStream.readObject, Python pickle.load, PyYAML yaml.load without SafeLoader, Ruby Marshal.load, PHP unserialize) on untrusted input. True is insecure: such a deserialization sink on untrusted data triggers gadget chains leading to RCE. False = secure: untrusted data flows only through pure-data parsers (JSON / yaml.safe_load).",
         "default": false
       },
       "deserialization_class_allowlist_or_signed_payloads": {
         "type": "boolean",
         "title": "Deserialization Class Allowlist Or Signed Payloads",
-        "description": "Interpreted: where serialized objects are unavoidable, payloads are integrity-protected (HMAC/signature verified before deserializing) AND deserialization is type-constrained to a strict class allow-list (look-ahead/resolveClass filter, ObjectInputFilter, SafeConstructor). True = secure: a tampered or unexpected-type payload is rejected before any gadget can be constructed. False = insecure: deserialization is unauthenticated and unconstrained.",
+        "description": "This is about native serialized objects that somebody else could have written or changed, for example in a cache or queue that other internal services can write to. True when every such object is protected before it is deserialized, in at least one way: payloads are integrity-protected (HMAC/signature verified before deserializing) or deserialization is type-constrained to a strict class allow-list (look-ahead/resolveClass filter, ObjectInputFilter, SafeConstructor). Both together are better. Also true when the service deserializes no such objects. JSON, and YAML read with a safe loader, don't count, unless the data can name the class to create. True is secure: a tampered or unexpected-type payload is rejected before any gadget can be constructed. False = insecure: at least one such object is deserialized without either protection. The exposure also fires whenever \"Native Deserialization Of Untrusted Data\" is true, whatever the answer here.",
         "default": false
       },
       "contextual_output_encoding_applied": {
         "type": "boolean",
         "title": "Contextual Output Encoding Applied",
-        "description": "Whether untrusted data is contextually output-encoded via framework auto-escaping (HTML/attribute/JS/URL context) before rendering. Secure when true. When false, reflected/stored/DOM XSS executes attacker script in victim browsers.",
+        "description": "Whether untrusted data is contextually output-encoded via framework auto-escaping (HTML/attribute/JS/URL context) before rendering. If the developers show that the service delivers no HTML, no SVG or other XML and no JavaScript, error pages and API documentation included, and that every answer with a body names its real type, such as application/json and not text/html, in the Content-Type, answer true and note it. Secure when true. When false, reflected/stored/DOM XSS executes attacker script in victim browsers.",
         "default": false
       },
       "unsafe_html_sinks_used": {
         "type": "boolean",
         "title": "Unsafe HTML Sinks Used",
-        "description": "Whether raw-HTML escape-hatches that bypass auto-escaping are present and fed untrusted data (e.g. dangerouslySetInnerHTML, innerHTML=, v-html, bypassSecurityTrust, Jinja |safe, render_template_string). Secure when false. Fires (is_true) when an XSS injection sink is in use.",
+        "description": "Whether raw-HTML escape-hatches that bypass auto-escaping are present and fed untrusted data (e.g. dangerouslySetInnerHTML, innerHTML=, v-html, bypassSecurityTrust, Jinja |safe, render_template_string). Secure when false. The exposure fires when an XSS injection sink is in use.",
         "default": false
       },
       "content_security_policy_enforced": {
         "type": "boolean",
         "title": "Content-Security-Policy Enforced",
-        "description": "Whether the service emits an enforcing Content-Security-Policy response header (e.g. default-src 'self') as defense-in-depth against script injection. Secure when true; when false there is no CSP backstop limiting injected-script execution."
+        "description": "Whether the service emits an enforcing Content-Security-Policy response header (e.g. default-src 'self') as defense-in-depth against script injection. If the developers show that the service delivers no HTML, no SVG or other XML and no JavaScript, error pages and API documentation included, and that every answer with a body names its real type, such as application/json and not text/html, in the Content-Type, answer true and note it. Secure when true; when false there is no CSP backstop limiting injected-script execution."
       },
       "csp_allows_unsafe_inline_or_eval": {
         "type": "boolean",
         "title": "CSP Allows unsafe-inline Or unsafe-eval",
-        "description": "Whether the deployed CSP weakens script protection by permitting 'unsafe-inline' and/or 'unsafe-eval' script sources, which nullifies CSP's XSS mitigation. Secure when false. Fires (is_true) when the policy admits inline/eval script."
+        "description": "Whether the deployed CSP weakens script protection by permitting 'unsafe-inline' and/or 'unsafe-eval' script sources, which nullifies CSP's XSS mitigation. 'unsafe-inline' beside a nonce or a hash doesn't count, because browsers ignore it there. 'unsafe-eval' counts wherever it applies to scripts. Secure when false. The exposure fires when the policy admits inline/eval script."
       },
       "secrets_hardcoded_in_config_or_iac": {
         "type": "boolean",
         "title": "Secrets Hardcoded In Config Or IaC",
-        "description": "Interpreted boolean: true when credentials/keys are baked into source/config files or IaC templates (Terraform/Helm/Compose) rather than pulled from a secret manager and injected at runtime. Fires the exposure when true — hardcoded secrets are harvested from the repo/artifact and reused against downstream stores (OWASP Secrets Management Cheat Sheet).",
+        "description": "True when credentials/keys are baked into source/config files or IaC templates (Terraform/Helm/Compose) rather than pulled from a secret manager and injected at runtime. The exposure fires when this is true — hardcoded secrets are harvested from the repo/artifact and reused against downstream stores (OWASP Secrets Management Cheat Sheet).",
         "default": false
       },
       "least_privilege_service_identity": {
@@ -182,7 +182,7 @@
           "shared_admin_or_root"
         ],
         "title": "Least-Privilege Service Identity",
-        "description": "Whether the workload identity and downstream credentials are least-privilege and scoped per workload (scoped_per_workload, secure) versus a shared superuser/root/standing-admin credential reused across services (shared_admin_or_root, insecure). A shared admin identity turns any foothold into broad downstream compromise."
+        "description": "Whether the workload identity and downstream credentials are least-privilege and scoped per workload (scoped_per_workload, secure) or not (shared_admin_or_root, insecure). shared_admin_or_root: a superuser, root or standing administrator credential, or one credential that several services use. One of the two is enough. Parts of one application that need the same rights count as one service. Rights that go clearly beyond the service's task, such as all actions on all resources of a cloud service, count here too. A service whose task is administration, such as a backup tool or a database operator, may have the rights that this task needs, with an identity of its own. A shared admin identity turns any foothold into broad downstream compromise."
       },
       "debug_and_verbose_errors_disabled_in_prod": {
         "type": "boolean",

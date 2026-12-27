@@ -68,7 +68,7 @@
           }
         ],
         "title": "Minimum version",
-        "description": "The oldest protocol version the server accepts on this connection. Below TLS 1.2 means TLS 1.1, TLS 1.0 or SSL is still accepted. Other, current covers SSH 2, IKEv2, WireGuard and SMB 3; Other, legacy covers older protocols such as SSH 1, PPTP and SMB 1 or 2 without encryption. IKEv1 in main mode: choose Other, current, and answer Ciphers, which judges the proposals and groups. It is deprecated: plan the move to IKEv2. Aggressive mode is asked on the gateway."
+        "description": "The oldest protocol version the server accepts on this connection. Below TLS 1.2 means TLS 1.1, TLS 1.0 or SSL is still accepted. Other, current covers SSH 2, IKEv2, WireGuard and SMB 3; Other, legacy covers older protocols such as SSH 1 and PPTP. IKEv1 in main mode: choose Other, current, and answer Ciphers, which judges the proposals and groups. It is deprecated: plan the move to IKEv2. Aggressive mode is asked on the gateway."
       },
       "key_exchange": {
         "type": "string",
@@ -160,7 +160,7 @@
           }
         ],
         "title": "Ciphers",
-        "description": "Which cipher suites the server still accepts. Weak means CBC with SHA-1, RC4, 3DES or export suites; null or anonymous means suites without encryption or without authentication. Asked once the minimum version is answered and is not TLS 1.3, which allows strong suites only. SSH and IKEv2 can still accept weak ciphers with a post-quantum key exchange, so the question stays."
+        "description": "Which cipher suites the server still accepts. Weak means CBC, RC4, 3DES or export suites; in IPsec, AES-CBC with SHA-256 or stronger is not weak; null or anonymous means suites without encryption or without authentication. Asked once the minimum version is answered and is not TLS 1.3, which allows strong suites only. SSH and IKEv2 can still accept weak ciphers with a post-quantum key exchange, so the question stays."
       },
       "mutual_tls": {
         "type": "string",
@@ -194,36 +194,36 @@
       "sender_constrained": {
         "type": "boolean",
         "title": "Access Tokens Sender-Constrained (DPoP / mTLS)",
-        "description": "Attestation that access tokens carried on this flow are sender-constrained (proof-of-possession bound to the caller's key) — either DPoP (RFC 9449) or mTLS-bound (RFC 8705). True when the receiver requires a DPoP proof JWT whose jkt thumbprint matches the access token's cnf.jkt claim, OR when the token's cnf.x5t#S256 is bound to a client certificate the caller presents at the TLS layer. False when the flow accepts plain 'Authorization: Bearer <token>' with no possession proof — such tokens are replayable from any host that obtains them (logs, proxies, compromised client) until expiry. Aligned with the canonical workspace concept (replay_binding).",
+        "description": "Attestation that access tokens carried on this flow are sender-constrained (proof-of-possession bound to the caller's key) — either DPoP (RFC 9449) or mTLS-bound (RFC 8705). True when the receiver requires a DPoP proof JWT whose jkt thumbprint matches the access token's cnf.jkt claim, OR when the token's cnf.x5t#S256 is bound to a client certificate the caller presents at the TLS layer. False when the flow accepts plain 'Authorization: Bearer <token>' with no possession proof — such tokens are replayable from any host that obtains them (logs, proxies, compromised client) until expiry.",
         "default": false
       },
       "access_token_ttl_minutes": {
         "type": "integer",
         "title": "Access Token TTL (Minutes)",
-        "description": "Lifetime (in minutes) of the access token presented on this flow, from issuance to expiry. Long TTLs widen the replay window when a token is exfiltrated: a 60-minute token gives an attacker at most one hour to abuse it, a multi-hour or multi-day token turns a single compromise into long-lived access. RFC 9700 (OAuth 2.0 BCP) recommends short-lived access tokens paired with refresh tokens. Aligned with the canonical workspace concept (session_lifecycle)."
+        "description": "Lifetime (in minutes) of the access token presented on this flow, from issuance to expiry. Long TTLs widen the replay window when a token is exfiltrated: a 60-minute token gives an attacker at most one hour to abuse it, a multi-hour or multi-day token turns a single compromise into long-lived access. RFC 9700 (OAuth 2.0 BCP) recommends short-lived access tokens paired with refresh tokens."
       },
       "jwt_signature_verified": {
         "type": "boolean",
         "title": "JWT Signature Cryptographically Verified",
-        "description": "Interpreted attestation: on every JWT received on this flow, the receiver cryptographically verifies the signature against the issuer's published key BEFORE trusting any claim. Secure = true (verification performed and required). False fires the exposure: an unverified or skipped-signature token path lets an attacker submit any forged token and be trusted.",
+        "description": "True when on every JWT received on this flow, the receiver cryptographically verifies the signature against the issuer's published key BEFORE trusting any claim. Secure = true (verification performed and required). False fires the exposure: an unverified or skipped-signature token path lets an attacker submit any forged token and be trusted.",
         "default": false
       },
       "accepts_alg_none": {
         "type": "boolean",
         "title": "Verifier Accepts alg=none Tokens",
-        "description": "Interpreted attestation: the JWT verifier accepts tokens whose header declares alg='none' (an unsigned token treated as authentic). Secure = false (the 'none' algorithm is explicitly rejected by the verifier's allowlist). True fires the exposure — CVE-2015-9235 class bug, attacker forges arbitrary claims with no signing key.",
+        "description": "True when the JWT verifier accepts tokens whose header declares alg='none' (an unsigned token treated as authentic). Secure = false (the 'none' algorithm is explicitly rejected by the verifier's allowlist). True fires the exposure — CVE-2018-1000531 class bug, attacker forges arbitrary claims with no signing key.",
         "default": false
       },
       "signature_algorithm_pinned_server_side": {
         "type": "boolean",
         "title": "Signing Algorithm Pinned Server-Side",
-        "description": "Interpreted attestation: the verifier passes an explicit, server-side allowlist of acceptable signing algorithms (e.g. RS256/ES256 only) to the JWT library, instead of trusting the algorithm declared in the incoming token's own 'alg' header. Secure = true (algorithm pinned to a hard-coded allowlist). False fires the exposure — algorithm-from-header trust is the precondition for both alg=none and alg-confusion attacks.",
+        "description": "True when the verifier passes an explicit, server-side allowlist of acceptable signing algorithms (e.g. RS256/ES256 only) to the JWT library, instead of trusting the algorithm declared in the incoming token's own 'alg' header. Secure = true (algorithm pinned to a hard-coded allowlist). False fires the exposure — algorithm-from-header trust is the precondition for both alg=none and alg-confusion attacks.",
         "default": false
       },
       "rs256_to_hs256_confusion_possible": {
         "type": "boolean",
         "title": "RS256→HS256 Key Confusion Possible",
-        "description": "Interpreted attestation: the verifier can be tricked into treating an asymmetric (RS256/ES256) key as an HMAC (HS256) shared secret — i.e. the same key material is reachable for both code paths and the algorithm selection is driven by the token header. Secure = false (key type strictly bound to algorithm; HS256 disabled when RS256 is in use, or asymmetric public keys never passed to HMAC verify). True fires the exposure — CVE-2018-1000531 class bug, attacker signs a forged token with the public key.",
+        "description": "True when the verifier can be tricked into treating an asymmetric (RS256/ES256) key as an HMAC (HS256) shared secret — i.e. the same key material is reachable for both code paths and the algorithm selection is driven by the token header. Secure = false (key type strictly bound to algorithm; HS256 disabled when RS256 is in use, or asymmetric public keys never passed to HMAC verify). True fires the exposure — CVE-2015-9235 class bug, attacker signs a forged token with the public key.",
         "default": false
       },
       "transmitted_in_url_or_query": {
@@ -247,7 +247,7 @@
       "private_and_metadata_targets_blocked": {
         "type": "boolean",
         "title": "Private/Link-Local Targets Blocked on Egress",
-        "description": "Attested: the egress path explicitly blocks resolution/connection to private address space (RFC1918: 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16), loopback (127.0.0.0/8), link-local (169.254.0.0/16), and other internal ranges — including after DNS rebinding/redirect follow. Without this, an SSRF primitive reaches the internal network even when public allowlisting exists. Secure value: true.",
+        "description": "Attested: the egress path, or a check in the application, explicitly blocks resolution/connection to private address space (RFC1918: 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16), loopback (127.0.0.0/8, which only the application itself, or a forward proxy that gets every request of this call, can refuse, after it has resolved the name and after each redirect), link-local (169.254.0.0/16), and other internal ranges — including after DNS rebinding/redirect follow. Without this, an SSRF primitive reaches the internal network even when public allowlisting exists. Single internal addresses or services that the workload needs, such as its database, may stay open, but never loopback, the metadata address or another address from which the workload takes its credentials. True also when nothing from outside can influence the address, because it is fixed in the code or the operator's settings, and the application follows no redirect to another host. Secure value: true.",
         "default": false
       },
       "cloud_metadata_endpoint_blocked": {
@@ -259,19 +259,19 @@
       "scopes_least_privilege": {
         "type": "boolean",
         "title": "Access Token Scopes Are Least-Privilege",
-        "description": "Interpreted attestation: the access token presented on this flow carries the narrowest scopes needed for the called operation — no wildcard scopes (e.g. admin/*, *.write), no scopes unrelated to the target. Assessor decodes a representative token (or queries introspection) per RFC 9700 §2.3 and confirms scope claims are bounded to the called operation. Fires when scopes are over-broad.",
+        "description": "True when the access token presented on this flow carries the narrowest scopes needed for the called operation — no wildcard scopes (e.g. admin/*, *.write), no scopes unrelated to the target. Assessor decodes a representative token (or queries introspection) per RFC 9700 §2.3 and confirms scope claims are bounded to the called operation. The exposure fires when scopes are over-broad.",
         "default": false
       },
       "audience_claim_validated": {
         "type": "boolean",
         "title": "Audience (aud) Claim Validated by Receiver",
-        "description": "The receiving service verifies the token's 'aud' (audience) claim matches its own identifier and rejects tokens minted for a different audience. Without aud validation, a token issued for service A is silently accepted by service B (RFC 8725 §3.11, RFC 9700). Canonical workspace attestation for authorization_scope.",
+        "description": "The receiving service verifies the token's 'aud' (audience) claim matches its own identifier and rejects tokens minted for a different audience. Without aud validation, a token issued for service A is silently accepted by service B (RFC 8725 §3.11, RFC 9700).",
         "default": false
       },
       "least_privilege_authorization_at_crossing": {
         "type": "boolean",
         "title": "Least-Privilege Authorization at Boundary Crossing",
-        "description": "Authorization decisions at the boundary crossing this flow traverses grant only the minimum privileges required for the operation (no implicit admin, no shared-superuser identity). Canonical workspace attestation for boundary_authz — a present least-privilege posture is what neutralises an over-scoped/wrong-aud token at the receiver."
+        "description": "Authorization decisions at the boundary crossing this flow traverses grant only the minimum privileges required for the operation (no implicit admin, no shared-superuser identity). A present least-privilege posture is what neutralises an over-scoped/wrong-aud token at the receiver."
       }
     },
     "required": [

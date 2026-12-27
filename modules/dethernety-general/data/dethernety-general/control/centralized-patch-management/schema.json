@@ -55,7 +55,7 @@
       "vulnerability_scanning_feeds_prioritization": {
         "type": "boolean",
         "title": "Vulnerability Scanning Feeds Prioritization",
-        "description": "Automated vulnerability scanning is in place AND findings are connected to risk-based remediation/patch prioritization (CIS 7.5/7.6/7.7). Fires when true.",
+        "description": "Automated vulnerability scanning is in place AND findings are connected to risk-based remediation/patch prioritization (CIS 7.5/7.6/7.7). The control counts when this is true, \"Internal Vulnerability Scan Interval (Days)\" is 90 or less and \"External Vulnerability Scan Interval (Days)\" is 30 or less.",
         "default": false
       },
       "internal_scan_interval_days": {
@@ -66,7 +66,7 @@
       "external_scan_interval_days": {
         "type": "integer",
         "title": "External Vulnerability Scan Interval (Days)",
-        "description": "Maximum interval in days between external-facing-asset vulnerability scans. CIS 7.6 requires <=30; lower is more secure."
+        "description": "Maximum interval in days between external-facing-asset vulnerability scans. CIS 7.6 requires <=30; lower is more secure. If nothing can be reached from the internet, and the owner shows it, enter 30, with a note that says so and who showed it. Only then is 30 also right if a scan from outside runs less often than every 30 days. A VPN gateway that answers from the internet can be reached."
       },
       "remediation_rate_measured_between_scans": {
         "type": "boolean",

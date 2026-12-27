@@ -46,7 +46,7 @@
       "third_party_devices_meet_same_posture_bar": {
         "type": "boolean",
         "title": "Third-Party Devices Meet Same Posture Bar",
-        "description": "Vendor/contractor endpoints crossing boundary meet same MDM/EDR/patch posture as employee devices."
+        "description": "Vendor and contractor devices meet the same MDM, EDR and patch posture as employee devices, or they reach only a managed virtual desktop or an isolated browser and nothing else inside the boundary."
       },
       "endpoint_full_disk_encryption_on": {
         "type": "boolean",

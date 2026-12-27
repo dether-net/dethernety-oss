@@ -42,6 +42,10 @@ credential_stuffing_password_spraying[_credential_stuffing_password_spraying_def
     input.max_consecutive_failed_attempts > 100
 }
 
+credential_stuffing_password_spraying[_credential_stuffing_password_spraying_def] if {
+    input.max_consecutive_failed_attempts == 0
+}
+
 exposures contains _credential_stuffing_password_spraying_def if {
     count(credential_stuffing_password_spraying) > 0
 }
@@ -195,7 +199,7 @@ exposures contains _insecure_account_recovery_kba_def if {
 
 _session_hijacking_fixation_def := {
     "name": "Session hijacking / fixation",
-    "description": "Theft or fixation of the consumer session secret \u2014 missing Secure/HttpOnly/SameSite cookie flags, a session identifier not regenerated on login, no idle/absolute timeout, or a session surviving a password/MFA change \u2014 lets an attacker ride an authenticated session even after the legitimate credential is rotated.",
+    "description": "Theft or fixation of the consumer session secret \u2014 missing Secure/HttpOnly/SameSite cookie flags, a session identifier not regenerated on login or when a signed-in user gets more rights, no idle/absolute timeout, or a session surviving a password/MFA change \u2014 lets an attacker ride an authenticated session even after the legitimate credential is rotated.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",

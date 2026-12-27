@@ -5,7 +5,7 @@
       "admin_api_public_bind": {
         "type": "boolean",
         "title": "Admin API Bound to Public Interface",
-        "description": "Interpreted from the gateway's admin_listen directive: true when the privileged Admin API binds a publicly reachable interface (e.g. 0.0.0.0:8001) rather than loopback/private (127.0.0.1:8001 or a firewalled private IP). A publicly bound Admin API is full control-plane exposure — any reachable caller can create routes, plugins and credentials. Modelled as an interpreted boolean because admin_listen is a composite address directive whose security depends on interpretation, not a fixed substring.",
+        "description": "Read from the gateway's admin_listen directive: true when the privileged Admin API binds a publicly reachable interface (e.g. 0.0.0.0:8001) rather than loopback/private (127.0.0.1:8001 or a firewalled private IP). A publicly bound Admin API is full control-plane exposure — any reachable caller can create routes, plugins and credentials. admin_listen is a composite address directive: judge the whole value, not a single word in it. In a container with a network of its own, except macvlan and ipvlan, 0.0.0.0 is only the inside: what counts is the host's address on which the port is published. A proxy or tunnel that passes the internet on to the port makes it public too, unless it lets in only allowed hosts.",
         "default": false
       },
       "enforce_rbac": {
@@ -16,65 +16,65 @@
           "both"
         ],
         "title": "Admin API RBAC Enforcement",
-        "description": "Whether Admin API requests require authorization. 'on' (or 'both') forces every Admin API call to present a valid Kong-Admin-Token mapped to an RBAC role; 'off' (the OSS default) means any caller that can reach the Admin API has full unauthenticated control-plane access. The condition fires on the insecure value 'off'."
+        "description": "Whether Admin API requests require authorization. 'on' (or 'both') forces every Admin API call to present a valid Kong-Admin-Token mapped to an RBAC role; 'off' (the OSS default) means any caller that can reach the Admin API has full unauthenticated control-plane access. The exposure fires on the insecure value 'off'."
       },
       "admin_gui_auth_configured": {
         "type": "boolean",
         "title": "Admin GUI Authentication Configured",
-        "description": "Interpreted from admin_gui_auth: true when an authentication strategy (basic-auth, ldap-auth-advanced, openid-connect) is configured for the Kong Manager admin GUI; false when admin_gui_auth is unset, leaving the management console reachable without authentication. The exposure fires when this is false (GUI open). The secure baseline is true and stays silent.",
+        "description": "Read from admin_gui_auth: true when an authentication strategy (basic-auth, ldap-auth-advanced, openid-connect) is configured for the Kong Manager admin GUI; false when admin_gui_auth is unset, leaving the management console reachable without authentication. If the owner shows that the gateway has no GUI, or that it is switched off on every node, answer true. The exposure fires when this is false (GUI open).",
         "default": false
       },
       "accepts_alg_none": {
         "type": "boolean",
         "title": "Accepts JWT alg=none",
-        "description": "Interpreted: the gateway accepts a JWT whose header declares the 'none' algorithm (an unsigned token). True means a forged/stripped-signature token is honoured at the edge. Secure value: false (none-alg rejected).",
+        "description": "True when the gateway accepts a JWT whose header declares the 'none' algorithm (an unsigned token). A forged/stripped-signature token is then honoured at the edge. Secure value: false (none-alg rejected).",
         "default": false
       },
       "rs256_to_hs256_confusion_possible": {
         "type": "boolean",
         "title": "RS256-to-HS256 Key Confusion Possible",
-        "description": "Interpreted: the verifier takes the algorithm from the inbound token header rather than from the registered credential, so an attacker can present an HS256 token signed with the public RSA key as the HMAC secret (RS256->HS256 key confusion) and have it accepted. True means the algorithm is not pinned per credential. Secure value: false (algorithm pinned to the credential's registered RS256/ES256/HS256, header alg ignored).",
+        "description": "True when the verifier takes the algorithm from the inbound token header rather than from the registered credential, so an attacker can present an HS256 token signed with the public RSA key as the HMAC secret (RS256->HS256 key confusion) and have it accepted. That is the case when the algorithm is not pinned per credential. Secure value: false (algorithm pinned to the credential's registered RS256/ES256/HS256, header alg ignored).",
         "default": false
       },
       "jwt_signature_verified": {
         "type": "boolean",
         "title": "JWT Signature Cryptographically Verified",
-        "description": "Positive-secure attestation: the gateway cryptographically verifies the JWT/OIDC token signature against the credential's pinned key or the IdP JWKS, rather than merely decoding the token. True is the secure state; the exposure fires when this is false (signature check skipped → self-issued or tampered tokens accepted).",
+        "description": "True (secure) when the gateway cryptographically verifies the JWT/OIDC token signature against the credential's pinned key or the IdP JWKS, rather than merely decoding the token. The exposure fires when this is false (signature check skipped → self-issued or tampered tokens accepted).",
         "default": false
       },
       "issuer_claim_validated": {
         "type": "boolean",
         "title": "Token Issuer Claim Validated",
-        "description": "Positive-secure attestation: the gateway pins and validates the token 'iss' claim against the trusted IdP discovery/issuer URL. True is the secure state; the exposure fires when false (no issuer binding → tokens from any IdP or self-issued tokens accepted).",
+        "description": "True (secure) when the gateway pins and validates the token 'iss' claim against the trusted IdP discovery/issuer URL. The exposure fires when this is false (no issuer binding → tokens from any IdP or self-issued tokens accepted).",
         "default": false
       },
       "audience_claim_validated": {
         "type": "boolean",
         "title": "Token Audience Claim Validated",
-        "description": "Positive-secure attestation: the gateway requires and validates the token 'aud' claim so a token minted for another relying party cannot be replayed against this gateway. True is the secure state; the exposure fires when false (no audience binding).",
+        "description": "True (secure) when the gateway requires and validates the token 'aud' claim so a token minted for another relying party cannot be replayed against this gateway. The exposure fires when this is false (no audience binding).",
         "default": false
       },
       "expiry_claim_validated": {
         "type": "boolean",
         "title": "Token Expiry Claim Validated",
-        "description": "Positive-secure attestation: the gateway enforces the token 'exp' claim (and a bounded maximum_expiration) so expired or never-expiring tokens are rejected, preventing indefinite replay. True is the secure state; the exposure fires when false (expiry not checked).",
+        "description": "True (secure) when the gateway enforces the token 'exp' claim (and a bounded maximum_expiration) so expired or never-expiring tokens are rejected, preventing indefinite replay. The exposure fires when this is false (expiry not checked).",
         "default": false
       },
       "unauthenticated_route_exposed": {
         "type": "boolean",
         "title": "Unauthenticated Route Exposed to Backend",
-        "description": "Interpreted: TRUE when at least one route proxies to an internal backend without any authentication plugin (key-auth / jwt / oauth2 / openid-connect / mtls-auth) covering it, AND that route is not an explicitly-public endpoint. Fires on the insecure state (a route exposed unauthenticated to the internet — OWASP API2 broken authentication).",
+        "description": "TRUE when at least one route proxies to an internal backend without any authentication plugin (key-auth / jwt / oauth2 / openid-connect / mtls-auth) covering it, AND that route is not an explicitly-public endpoint. The exposure fires when this is true (a route exposed unauthenticated to the internet — OWASP API2 broken authentication).",
         "default": false
       },
       "global_auth_plugin_enabled": {
         "type": "boolean",
         "title": "Global Authentication Plugin Enabled",
-        "description": "Interpreted: TRUE when a global (workspace/service-wide) authentication plugin is applied that covers all routes by default. When FALSE, route coverage depends entirely on per-route plugins, so any route missing one is exposed. Combined under AND with routes_without_auth_plugin_count > 0, this fires when there is no global auth fallback and concrete uncovered routes exist. Secure baseline: a global auth plugin present (true) keeps this group silent."
+        "description": "TRUE when a global (workspace/service-wide) authentication plugin is applied that covers all routes by default. When FALSE, route coverage depends entirely on per-route plugins, so any route missing one is exposed. The exposure fires when this is false and \"Routes Without Auth Plugin (count)\" is above 0: there is then no global auth fallback and concrete uncovered routes exist."
       },
       "routes_without_auth_plugin_count": {
         "type": "integer",
         "title": "Routes Without Auth Plugin (count)",
-        "description": "Count of non-public routes proxying to a backend that have no covering authentication plugin (per-route or service-level). count_gt 0 fires when at least one such gap exists. Secure baseline (every route covered) yields 0, keeping the group silent.",
+        "description": "Count of non-public routes proxying to a backend that have no covering authentication plugin (per-route or service-level). The exposure fires when this is above 0 (at least one such gap exists) and \"Global Authentication Plugin Enabled\" is false. The secure value is 0 (every route covered).",
         "minimum": 0
       },
       "rate_limiting_or_lockout_enabled": {
@@ -86,7 +86,7 @@
       "request_body_size_capped": {
         "type": "boolean",
         "title": "Request Body Size Capped",
-        "description": "True when the maximum proxied request body size is bounded to a value matched to real payload needs (interpreted from Kong's nginx_http_client_max_body_size — e.g. '10m' — or an equivalent request-size-limiting plugin per route). False when the size is unbounded (nginx_http_client_max_body_size=0, the default, meaning NO limit), allowing large-payload memory/bandwidth exhaustion (OWASP API4). Modelled as an interpreted boolean rather than a raw integer because '0' means unlimited (not zero bytes), which inverts an integer threshold's polarity.",
+        "description": "True when the maximum proxied request body size is bounded to a value matched to real payload needs (read from Kong's nginx_http_client_max_body_size — e.g. '10m' — or an equivalent request-size-limiting plugin per route). Also true when every route without a limit takes no request body and the gateway refuses one that is sent anyway, also with a GET. Otherwise false when the size is unbounded (nginx_http_client_max_body_size=0, the default, meaning NO limit), allowing large-payload memory/bandwidth exhaustion (OWASP API4). The value '0' means unlimited (not zero bytes).",
         "default": false
       },
       "request_size_and_complexity_limits_enforced": {
@@ -97,40 +97,40 @@
       "ddos_protection_in_place": {
         "type": "boolean",
         "title": "Volumetric DoS Protection In Place",
-        "description": "True when volumetric/network-layer DoS protection fronts or backs the gateway — upstream WAF/CDN scrubbing, connection-rate limits, and container CPU/memory limits bounding the gateway's own resource use. False when the edge has no defence against high-volume request floods beyond per-consumer rate limits, leaving the gateway and its backends exposed to service-exhaustion floods (OWASP API4)."
+        "description": "True when a protection in front of the gateway stops floods of traffic: scrubbing by an upstream WAF or CDN, or limits on the rate of connections. One of the two is enough. CPU and memory limits of the gateway's container don't count by themselves, because they only protect the host. False when the edge has no defence against high-volume request floods beyond per-consumer rate limits, leaving the gateway and its backends exposed to service-exhaustion floods (OWASP API4)."
       },
       "request_framing_normalized_front_back": {
         "type": "boolean",
         "title": "Request Framing Normalized Front-to-Back",
-        "description": "Interpreted: the gateway and the back-end agree on request framing (Content-Length vs Transfer-Encoding) — ambiguous CL.TE/TE.CL requests are rejected or normalized so that front-end and back-end parse identical message boundaries. False when framing is inconsistent front-to-back, enabling desync/request smuggling that bypasses edge authorization and poisons caches. Secure state is true.",
+        "description": "True when the gateway and the back-end agree on request framing (Content-Length vs Transfer-Encoding) — ambiguous CL.TE/TE.CL requests are rejected or normalized so that front-end and back-end parse identical message boundaries. False when framing is inconsistent front-to-back, enabling desync/request smuggling that bypasses edge authorization and poisons caches. Secure state is true.",
         "default": false
       },
       "ambiguous_length_headers_forwarded": {
         "type": "boolean",
         "title": "Ambiguous Length Headers Forwarded",
-        "description": "Interpreted: requests carrying duplicate/conflicting message-length headers (both Content-Length and Transfer-Encoding, or duplicated values) are forwarded to the upstream unmodified rather than rejected. True is the insecure state — the gateway passes ambiguous length signalling that the back-end may interpret differently, the root condition for CL.TE/TE.CL smuggling. Secure value is false (ambiguous-length requests rejected/normalized at the edge).",
+        "description": "True when requests carrying duplicate/conflicting message-length headers (both Content-Length and Transfer-Encoding, or duplicated values) are forwarded to the upstream unmodified rather than rejected. True is the insecure state — the gateway passes ambiguous length signalling that the back-end may interpret differently, the root condition for CL.TE/TE.CL smuggling. Secure value is false (ambiguous-length requests rejected/normalized at the edge).",
         "default": false
       },
       "http2_downgrade_strictly_normalized": {
         "type": "boolean",
         "title": "HTTP/2 Downgrade Strictly Normalized",
-        "description": "Interpreted: when the gateway terminates HTTP/2 from clients and proxies to HTTP/1.1 upstreams, the downgrade strictly re-derives length framing and strips client-supplied Transfer-Encoding/Content-Length so an H2.TE/H2.CL desync cannot be smuggled across the protocol boundary. False is insecure — an unnormalized HTTP/2-to-HTTP/1 downgrade re-introduces smuggling. Secure state is true."
+        "description": "When the gateway terminates HTTP/2 from clients and proxies to HTTP/1.1 upstreams, the downgrade strictly re-derives length framing and strips client-supplied Transfer-Encoding/Content-Length so an H2.TE/H2.CL desync cannot be smuggled across the protocol boundary. False is insecure — an unnormalized HTTP/2-to-HTTP/1 downgrade re-introduces smuggling. Secure state is true."
       },
       "content_type_strict_validation": {
         "type": "boolean",
         "title": "Strict Content-Type Validation",
-        "description": "Interpreted: the gateway enforces Content-Type on routes accepting request bodies — a mismatched or missing media type is rejected (HTTP 415) rather than passed to the backend. False is the insecure state (no Content-Type enforcement; malformed/ambiguous payloads reach backends). Secure state is true. Shared workspace vocabulary.",
+        "description": "True when the gateway enforces Content-Type on routes accepting request bodies — a mismatched or missing media type is refused by the gateway, with 415 or with a 400 whose message names the Content-Type, and not passed to the backend. False is the insecure state (no Content-Type enforcement; malformed/ambiguous payloads reach backends). Secure state is true.",
         "default": false
       },
       "request_payload_schema_validated": {
         "type": "boolean",
         "title": "Request Payload Schema Validated",
-        "description": "Interpreted: a request-validator (JSON schema / body-size) plugin is applied at the edge on routes accepting bodies, so oversized/malformed payloads are rejected before reaching upstreams (OWASP API4 / ASVS V13). False is insecure (no payload validation — arbitrary malformed bodies forwarded). Secure state is true."
+        "description": "True when a request-validator (JSON schema / body-size) plugin is applied at the edge on routes accepting bodies, so oversized/malformed payloads are rejected before reaching upstreams (OWASP API4 / ASVS V13). False is insecure (no payload validation — arbitrary malformed bodies forwarded). Secure state is true."
       },
       "secrets_masked_in_logs": {
         "type": "boolean",
         "title": "Secrets Masked in Logs",
-        "description": "Whether Authorization headers, API keys, bearer tokens and PII are masked or excluded from the gateway's access/audit logs and log plugins (Kong: custom log_format / file-log/http-log/syslog plugins must not capture credential headers). Secure (true) = no credential values appear in log lines. Fires the exposure when false: logging Authorization/apikey headers verbatim leaks credentials into the forensic trail (CWE-532).",
+        "description": "Whether Authorization headers, API keys and bearer tokens are masked or excluded from the gateway's access/audit logs and log plugins (Kong: custom log_format / file-log/http-log/syslog plugins must not capture credential headers). Secure (true) = no credential values appear in log lines. Client addresses and user names in the log don't count here. Fires the exposure when false: logging Authorization/apikey headers verbatim leaks credentials into the forensic trail (CWE-532).",
         "default": false
       },
       "secrets_hardcoded_in_config_or_iac": {
@@ -160,13 +160,13 @@
       "artifact_supply_chain_signed_provenance_verified": {
         "type": "boolean",
         "title": "Signed Build Provenance Verified",
-        "description": "Shared workspace attestation: whether the deployed artifact's build provenance is signed and verified (e.g. SLSA provenance / in-toto attestation checked at deploy time) so the running gateway image traces to a trusted, attested build. When false, an artifact of unknown or forged origin can be admitted. Insecure (false) fires this exposure.",
+        "description": "Attestation: whether the deployed artifact's build provenance is signed and verified (e.g. SLSA provenance / in-toto attestation checked at deploy time) so the running gateway image traces to a trusted, attested build. When false, an artifact of unknown or forged origin can be admitted. The exposure fires when this is false.",
         "default": false
       },
       "artifact_references_immutable_digest_pinned": {
         "type": "boolean",
         "title": "Artifact References Pinned to Immutable Digest",
-        "description": "Shared workspace attestation: whether the gateway image and plugin references are pinned to an immutable content digest (sha256@...) rather than a mutable tag (e.g. ':latest'). When false, the resolved artifact can silently change to a tampered or malicious one between pulls. Insecure (false) fires this exposure.",
+        "description": "Attestation: whether the gateway image and plugin references are pinned to an immutable content digest (sha256@...) rather than a mutable tag (e.g. ':latest'). When false, the resolved artifact can silently change to a tampered or malicious one between pulls. The exposure fires when this is false.",
         "default": false
       },
       "third_party_plugins_version_pinned": {

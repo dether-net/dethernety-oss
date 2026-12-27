@@ -28,6 +28,7 @@
   import { holderTypeOf, useLinkValuesStore, type LinkValuesRequest } from '@/stores/linkValuesStore'
   import LinkValuesDialog from '@/components/Dialogs/DataFlow/LinkValuesDialog.vue'
   import { elementName } from '@/utils/elementName'
+  import type { FlowEnd } from '@/utils/guide'
   import AddIssueButton from '@/components/Issues/AddIssueButton.vue'
   import AddRiskButton from '@/components/Risks/AddRiskButton.vue'
   import type { IssueSubject } from '@/utils/issues/issueForm'
@@ -261,6 +262,23 @@
   const isEdge = (item: Node | Edge | null): item is Edge => {
     return item !== null && typeof item === 'object' && 'source' in item && 'target' in item
   }
+
+  // The selected flow's ends, for what their classes say about its questions; the target first, since most of the
+  // questions are about the server. Read when the expanded view opens; an end with no class, or not read yet, is left out.
+  const flowEndIds = computed<Pick<FlowEnd, 'end' | 'elementId'>[]>(() => {
+    const flow = selectedItem.value
+    return isEdge(flow) ? [{ end: 'target', elementId: flow.target }, { end: 'source', elementId: flow.source }] : []
+  })
+  watch(() => (showAttributesDialog.value ? flowEndIds.value : []), ends => {
+    for (const { elementId } of ends) void linkValuesStore.readHolderGuide(elementId)
+  })
+  const flowEnds = computed<FlowEnd[]>(() => flowEndIds.value.flatMap(({ end, elementId }) => {
+    const read = linkValuesStore.holderGuideOf(elementId)
+    const failed = linkValuesStore.holderGuideFailed(elementId)
+    if (!read && !failed) return []
+    const name = elementName(flowStore.nodes.find(node => node.id === elementId)) ?? 'an unnamed element'
+    return [{ end, elementId, name, className: read?.name, guide: read?.guide, failed }]
+  }))
 
   // ── Zoning tab (boundary-only) ──
   interface ZoningBuffer {
@@ -1615,6 +1633,7 @@
     :attributes-ui-schema="attributesUiSchema"
     :attributes-loading="attributesFormLoading"
     :attributes-template-warning="attributesTemplateWarning"
+    :flow-ends="flowEnds"
     @update:exposures="loadExposures"
     @close="showAttributesDialog = false"
     @attributes:changed="onAttributesChanged"

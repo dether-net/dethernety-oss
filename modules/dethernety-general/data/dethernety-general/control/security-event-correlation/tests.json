@@ -65,9 +65,9 @@
     },
     "expectedCountermeasures": [
       "Synchronized time for reliable event sequencing",
-      "Cross-source multi-stage correlation into a single incident",
       "Behavioral and UEBA anomaly analytics",
       "Detection-as-code rule lifecycle and content currency",
+      "Cross-source multi-stage correlation into a single incident",
       "ATT&CK-mapped detection coverage with gap measurement",
       "Centralized multi-source log aggregation",
       "Alerting SLA, SOAR handoff, and protected evidence retention",
@@ -107,10 +107,10 @@
     },
     "expectedCountermeasures": [
       "Synchronized time for reliable event sequencing",
-      "Cross-source multi-stage correlation into a single incident",
       "Behavioral and UEBA anomaly analytics",
-      "Centralized multi-source log aggregation",
       "Detection-as-code rule lifecycle and content currency",
+      "Cross-source multi-stage correlation into a single incident",
+      "Centralized multi-source log aggregation",
       "Risk-based alerting with threat-intel enrichment"
     ]
   },

@@ -25,14 +25,14 @@
       "listener_bound_to_any": true
     },
     "expectedExposures": [
-      "Unpatched named — remotely-exploitable poisoning & DoS CVEs",
       "Cache poisoning / spoofed-answer injection",
-      "DNS tunneling / exfiltration over DNS undetected",
+      "Unpatched named — remotely-exploitable poisoning & DoS CVEs",
       "Exposed / unauthenticated rndc control channel",
       "Open recursive resolver — amplification & reflection DDoS",
+      "DNS tunneling / exfiltration over DNS undetected",
       "Version disclosure & over-exposed listener",
-      "Unrestricted zone transfer (AXFR) reconnaissance",
-      "Weak transfer/NOTIFY secret — IP-only spoofable trust"
+      "Weak transfer/NOTIFY secret — IP-only spoofable trust",
+      "Unrestricted zone transfer (AXFR) reconnaissance"
     ]
   },
   {
@@ -97,11 +97,11 @@
     "input": {},
     "expectedExposures": [
       "Unpatched named — remotely-exploitable poisoning & DoS CVEs",
-      "DNS tunneling / exfiltration over DNS undetected",
       "Exposed / unauthenticated rndc control channel",
       "Open recursive resolver — amplification & reflection DDoS",
-      "Unrestricted zone transfer (AXFR) reconnaissance",
-      "Weak transfer/NOTIFY secret — IP-only spoofable trust"
+      "DNS tunneling / exfiltration over DNS undetected",
+      "Weak transfer/NOTIFY secret — IP-only spoofable trust",
+      "Unrestricted zone transfer (AXFR) reconnaissance"
     ]
   }
 ]

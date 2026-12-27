@@ -2,12 +2,12 @@
   {
     "option_name": "request_framing_normalized_front_back",
     "option_description": "Attestation that the front-end LB and back-end agree on HTTP message framing — Content-Length vs Transfer-Encoding is parsed identically and ambiguous framing (CL.TE/TE.CL/TE.TE, H2.CL/H2.TE downgrade) is rejected rather than forwarded.",
-    "security_impact": "One of the OR-triggers for \"HTTP request smuggling / desync between LB and backend\" — its condition group fires when request_framing_normalized_front_back is_false, letting an attacker smuggle a request past edge auth, poison the cache, or hijack sessions (ATT&CK T1190/T1071.001).",
+    "security_impact": "The exposure \"HTTP request smuggling / desync between LB and backend\" fires when this is false. This lets an attacker smuggle a request past edge auth, poison the cache, or hijack sessions (ATT&CK T1190).",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Probe the front-end/back-end pair for CL.TE/TE.CL/TE.TE and H2 downgrade desync responses.",
-        "command": "python3 smuggler.py -u https://<lb-host>/",
+        "instruction": "Test the front end and the back end together for request smuggling with a dedicated tool (for example PortSwigger's HTTP Request Smuggler), with the CL.TE, TE.CL, TE.TE and HTTP/2 downgrade probes. The probes can disturb other users' requests on a shared connection. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
         "file_path": null,
         "navigation": null,
         "expected_output": "No desync detected on any framing permutation (TRUE/normalized). A CL.TE/TE.CL/TE.TE or H2.CL/H2.TE positive indicates the edge and origin disagree (FALSE).",
@@ -32,7 +32,7 @@
   {
     "option_name": "desync_mitigation_strict",
     "option_description": "Whether AWS ALB routing.http.desync_mitigation_mode is set to 'strictest' (only RFC 7230-compliant requests reach targets). 'monitor' lets all requests pass (logged only) and 'defensive' is the default.",
-    "security_impact": "One of the OR-triggers for \"HTTP request smuggling / desync between LB and backend\" — fires when desync_mitigation_strict is_false (mode 'monitor' or 'defensive'), leaving a request-smuggling/desync window between the LB and the backend (ATT&CK T1190).",
+    "security_impact": "The exposure \"HTTP request smuggling / desync between LB and backend\" fires when this is false (mode 'monitor' or 'defensive'). This leaves a request-smuggling/desync window between the LB and the backend (ATT&CK T1190).",
     "how_to_obtain": [
       {
         "type": "command",
@@ -62,7 +62,7 @@
   {
     "option_name": "drop_invalid_header_fields",
     "option_description": "Whether AWS ALB routing.http.drop_invalid_header_fields.enabled strips HTTP headers whose names do not match [-A-Za-z0-9]+ before reaching targets — a desync/header-injection guard. Default is false.",
-    "security_impact": "One of the OR-triggers for \"HTTP request smuggling / desync between LB and backend\" — fires when drop_invalid_header_fields is_false (the default), routing invalid headers to backends and enabling header-confusion-based smuggling (ATT&CK T1190).",
+    "security_impact": "The exposure \"HTTP request smuggling / desync between LB and backend\" fires when this is false (the default). The load balancer then routes invalid headers to backends, which enables smuggling based on header confusion (ATT&CK T1190).",
     "how_to_obtain": [
       {
         "type": "command",
@@ -79,7 +79,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Evidence that invalid header fields are dropped/rejected (TRUE); none is FALSE.",
+        "expected_output": "nginx: no ignore_invalid_headers line in nginx.conf or any file that it includes, or ignore_invalid_headers on: TRUE, because on is the default. ignore_invalid_headers off: FALSE. HAProxy rejects invalid header names by default (TRUE), unless option accept-invalid-http-request or option accept-unsafe-violations-in-http-request is set (FALSE). The owner shows that the load balancer passes only TCP and reads no HTTP: TRUE, with a note that says so and who showed it. Another product that reads HTTP: evidence that it drops or rejects invalid header names is TRUE, none is FALSE.",
         "source": "general-knowledge"
       }
     ],
@@ -92,7 +92,7 @@
   {
     "option_name": "ddos_protection_in_place",
     "option_description": "Whether upstream/volumetric DDoS protection (SYN-flood mitigation, connection surge bounds, an external scrubbing/CDN layer in front of the LB) is in place so volumetric floods are absorbed before reaching the chokepoint.",
-    "security_impact": "One of the OR-triggers for \"DDoS / connection-exhaustion of the chokepoint\" — fires when ddos_protection_in_place is_false, since the LB is the single point of contact and a SYN/HTTP flood saturates its connection/queue capacity and takes down all backends (ATT&CK T1498).",
+    "security_impact": "The exposure \"DDoS / connection-exhaustion of the chokepoint\" fires when this is false, since the LB is the single point of contact and a SYN/HTTP flood saturates its connection/queue capacity and takes down all backends.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -109,7 +109,7 @@
         "command": "aws shield list-protections",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A protection entry whose ResourceArn is the LB ARN (TRUE); no protection / no fronting layer is FALSE.",
+        "expected_output": "A protection entry whose ResourceArn is the LB ARN or, for a Network Load Balancer, its Elastic IP: TRUE. No such entry, or an error: the step before decides, because another layer, such as a CDN, can absorb the floods. FALSE only if there is no such layer either.",
         "source": "general-knowledge"
       }
     ],
@@ -121,25 +121,34 @@
   },
   {
     "option_name": "rate_limiting_or_lockout_enabled",
-    "option_description": "Whether per-client request-rate limiting is enabled at the chokepoint (nginx limit_req_zone keyed on $binary_remote_addr + limit_req at the proxied location; HAProxy stick-table rate limiting).",
-    "security_impact": "One of the OR-triggers for \"DDoS / connection-exhaustion of the chokepoint\" — fires when rate_limiting_or_lockout_enabled is_false, since without a request-rate cap an HTTP flood drives unbounded volume through the LB to the backends, exhausting capacity (ATT&CK T1499.002).",
+    "option_description": "Whether per-client request-rate limiting is enabled at the chokepoint (nginx limit_req_zone keyed on $binary_remote_addr + limit_req at the proxied location; HAProxy stick-table rate limiting). If only the connections of each client are limited (conn_rate), that counts only for a load balancer in TCP mode, which sees no requests. Otherwise the requests of each client have to be counted and refused above a limit, for example with http_req_rate and a deny rule.",
+    "security_impact": "The exposure \"DDoS / connection-exhaustion of the chokepoint\" fires when this is false, since without a request-rate cap an HTTP flood drives unbounded volume through the LB to the backends, exhausting capacity (ATT&CK T1499.002).",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Confirm an nginx limit_req zone is defined and applied at the proxied location.",
-        "command": "grep -E 'limit_req_zone|limit_req ' nginx.conf",
-        "file_path": "nginx.conf",
+        "instruction": "Confirm an nginx limit_req zone is defined and applied at the proxied location. Ask the owner of nginx whether it also, or only, passes on TCP connections without seeing the requests in them; the command doesn't show this. If it does, ask the owner to show how the connections of each client are limited there.",
+        "command": "grep -RnoE '(^|[{;])[[:space:]]*(limit_req_zone|limit_req)[[:space:]]+[^;#]+' /etc/nginx",
+        "file_path": "/etc/nginx",
         "navigation": null,
-        "expected_output": "limit_req_zone $binary_remote_addr zone=...:10m rate=10r/s; in http{}, and limit_req zone=... burst=...; in the location (TRUE). Absence = no rate limiting (FALSE).",
-        "source": "nginx ngx_http_limit_req_module"
+        "expected_output": "limit_req_zone $binary_remote_addr zone=...:10m rate=10r/s, and a limit_req with this zone in the proxied location or in the server or http block around it: TRUE. One of the two is missing in nginx.conf and all files that it includes: FALSE, also if the connections of each client are limited. Only where nginx passes on TCP connections without seeing the requests in them, no limit_req is needed: there, a limit on the connections of each client is TRUE, and no such limit is FALSE. If nobody can say whether nginx passes on such connections, or show the limit, leave the question open, unless something else already means FALSE. A missing limit_req does so only where nginx sees the requests. If nginx does both, both have to pass. A zone whose key isn't the client's address or another value that stands for one client doesn't count. Files that it doesn't include and commented-out lines don't count. An error means that nothing was read.",
+        "source": "general-knowledge"
       },
       {
         "type": "config_file",
-        "instruction": "For HAProxy, confirm a stick-table rate limit is configured.",
-        "command": "grep -E 'stick-table|http-request (deny|track-sc)' haproxy.cfg",
+        "instruction": "For HAProxy, confirm a stick-table rate limit is configured. The command leaves out the conditions, which can hold a shared secret: read them in an editor. Read there too, for each frontend and listen section that passes client traffic to the backends, whether it runs in HTTP mode or in TCP mode, and which counter its refusing rule compares with the threshold. If you can't tell the mode, ask the owner. Ask too whether HAProxy loads other files, and read those in the same way.",
+        "command": "grep -noE '^[[:space:]]*(stick-table[^#]*|(http-request|tcp-request[[:space:]]+(connection|session|content))[[:space:]]+(deny|reject|tarpit|silent-drop|track-sc[0-9]*))' haproxy.cfg",
         "file_path": "haproxy.cfg",
         "navigation": null,
-        "expected_output": "A stick-table with an http_req_rate counter and a deny rule above threshold (TRUE); absence is FALSE.",
+        "expected_output": "Needed are a stick-table with a counter for each client, a track-sc rule, and a deny, reject, tarpit or silent-drop rule above the threshold; if one of them is absent, the answer is FALSE. The counter that the refusing rule compares with the threshold decides, not another one that only stands in the table. With several refusing rules, one that is good enough for the mode is enough. In HTTP mode, it has to count the requests of each client, for example http_req_rate: TRUE. If it counts only the connections (conn_rate), the answer is FALSE in HTTP mode, because one client can send any number of requests over a connection that stays open. In TCP mode, the load balancer sees no requests, so a counter for the connections of each client is enough, for example conn_rate: TRUE. Every frontend and listen section that passes client traffic to the backends has to pass: one that fails makes the answer FALSE. Nobody can say in which mode a section runs, and it limits only the connections: leave the question open, unless another section already means FALSE. A deny rule can also have another condition: read it in the file. Commented-out lines are left out. An error means that nothing was read.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "For a cloud load balancer, ask the owner to show the rate-based rule of the WAF that is attached to it, or the request limit of the CDN in front of it. If the load balancer passes on TCP connections without seeing the requests in them, a limit on the connections of each client is enough: ask the owner to show that.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "A rule limits the requests of each client and blocks what is above the limit: TRUE. There is only a limit on the connections of each client, and it refuses what is above it: TRUE for a load balancer in TCP mode, which sees no requests; FALSE for any other. No such rule or limit, or one that only counts: FALSE. Nobody can show it: leave the question open.",
         "source": "general-knowledge"
       }
     ],
@@ -152,7 +161,7 @@
   {
     "option_name": "connection_idle_timeout_bounded",
     "option_description": "Whether the LB's connection idle timeout (AWS ALB idle_timeout.timeout_seconds; nginx/HAProxy keepalive/client timeouts) is bounded to a reasonable value rather than left excessively high so half-open/slow connections cannot accumulate.",
-    "security_impact": "One of the OR-triggers for \"DDoS / connection-exhaustion of the chokepoint\" — fires when connection_idle_timeout_bounded is_false, since an excessively high idle timeout lets idle connections pile up until connection capacity is exhausted (ATT&CK T1499.003).",
+    "security_impact": "The exposure \"DDoS / connection-exhaustion of the chokepoint\" fires when this is false. An excessively high idle timeout lets idle connections pile up until connection capacity is exhausted (ATT&CK T1499.002).",
     "how_to_obtain": [
       {
         "type": "command",
@@ -166,10 +175,10 @@
       {
         "type": "config_file",
         "instruction": "For nginx/HAProxy, inspect the keepalive/client idle timeouts.",
-        "command": "grep -E 'keepalive_timeout|client_body_timeout|timeout client' nginx.conf haproxy.cfg",
+        "command": "grep -noE '^[[:space:]]*((keepalive_timeout|client_body_timeout|client_header_timeout)[[:space:]]+[^;#]+|timeout[[:space:]]+client[[:space:]]+[0-9a-z]+)' nginx.conf haproxy.cfg",
         "file_path": "nginx.conf / haproxy.cfg",
         "navigation": null,
-        "expected_output": "A bounded keepalive/client timeout (TRUE); absence or an excessively high value is FALSE.",
+        "expected_output": "A bounded keepalive/client timeout (TRUE); an excessively high value is FALSE. No line: nginx uses its defaults, 75 and 60 seconds (TRUE), and HAProxy has no limit (FALSE). Look in the included files too. Commented-out lines are left out. An error for the file of the product you do not run is expected. An error for the file of the product you do run means that nothing was read.",
         "source": "general-knowledge"
       }
     ],
@@ -182,24 +191,24 @@
   {
     "option_name": "request_header_timeout_bounded",
     "option_description": "Whether the time a client may take to send the full request headers is bounded (HAProxy 'timeout http-request 10s'; nginx client_header_timeout 10s), defeating slowloris/slow-read held-open partial requests.",
-    "security_impact": "One of the OR-triggers for \"DDoS / connection-exhaustion of the chokepoint\" — fires when request_header_timeout_bounded is_false, since absence or a very large value enables slowloris held-open requests that exhaust the chokepoint's connection/queue capacity (ATT&CK T1499.003).",
+    "security_impact": "The exposure \"DDoS / connection-exhaustion of the chokepoint\" fires when this is false. A missing or very large timeout enables slowloris: requests are held open and exhaust the connection/queue capacity of the chokepoint (ATT&CK T1499.002).",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Inspect the request-header timeout directive in HAProxy / nginx.",
-        "command": "grep -E 'timeout http-request|client_header_timeout' haproxy.cfg nginx.conf",
-        "file_path": "haproxy.cfg / nginx.conf",
+        "command": "grep -RnoE '(^|[{;])[[:space:]]*(timeout[[:space:]]+http-request|client_header_timeout)[[:space:]]+[^;#]+' /etc/haproxy /etc/nginx",
+        "file_path": "/etc/haproxy / /etc/nginx",
         "navigation": null,
-        "expected_output": "timeout http-request 10s (HAProxy) or client_header_timeout 10s (nginx) — 10s is generous for legitimate clients (TRUE). Absence/large value enables slowloris (FALSE).",
-        "source": "HAProxy hardening guide (timeout http-request slowloris)"
+        "expected_output": "timeout http-request 10s (HAProxy) or client_header_timeout 10s (nginx) — 10s is generous for legitimate clients (TRUE). Absence/large value enables slowloris (FALSE). Absence counts only if all files that the product loads were read. Files that it doesn't load and commented-out lines don't count. An error for the folder of the product you do not run is expected. An error for the folder of the product you do run means that nothing was read.",
+        "source": "general-knowledge"
       },
       {
         "type": "network_test",
-        "instruction": "Confirm a held-open partial request is actively timed out at the edge.",
-        "command": "slowhttptest -c 200 -H -i 10 -r 200 -u https://<lb-host>/",
+        "instruction": "Open one connection, send the first line of a request, then one more header line every few seconds without ever finishing, and note when the load balancer closes it. One connection answers the question: do not use a load tool. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Service stays available / partial connections dropped (TRUE/bounded). Connections held open until capacity exhausts indicates no bound (FALSE).",
+        "expected_output": "The connection is closed after the configured time although lines still arrive (TRUE, bounded). nginx without a client_header_timeout line closes it after its default of 60 seconds: then the step before decides (FALSE). Still open after several minutes: no bound (FALSE).",
         "source": "general-knowledge"
       }
     ],
@@ -212,7 +221,7 @@
   {
     "option_name": "http2_rapid_reset_mitigated",
     "option_description": "Whether the LB's HTTP/2 stack mitigates rapid-reset and stream-multiplexing abuse — a build at/above the fix for CVE-2023-44487 and the CVE-2019-9511/9513 family, with concurrent-stream/reset-rate limits in effect (or HTTP/2 disabled).",
-    "security_impact": "One of the OR-triggers for \"DDoS / connection-exhaustion of the chokepoint\" — fires when http2_rapid_reset_mitigated is_false, since unmitigated stream-reset flooding/multiplexing abuse exhausts LB CPU/memory and takes down the chokepoint (ATT&CK T1499).",
+    "security_impact": "The exposure \"DDoS / connection-exhaustion of the chokepoint\" fires when this is false. Unmitigated stream-reset flooding and multiplexing abuse exhaust the CPU and memory of the load balancer and take down the chokepoint (ATT&CK T1499.002).",
     "how_to_obtain": [
       {
         "type": "command",
@@ -220,16 +229,16 @@
         "command": "nginx -v",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A version at/above the fix for the HTTP/2 DoS CVEs (CVE-2019-9511/9513, and CVE-2023-44487 per the vendor advisory) (TRUE). A pre-fix build is FALSE.",
+        "expected_output": "A version at/above the fix for the HTTP/2 DoS CVEs (CVE-2019-9511/9513, and CVE-2023-44487 per the vendor advisory): go on with the next step, which decides. A lower version can have the fix too, because distributions put fixes into older versions: compare the package version with the distribution's advisory for each CVE. A build without the fix is FALSE, unless HTTP/2 is off. The version that runs counts. If the load balancer wasn't restarted since the last update, the version from before counts; if nobody knows, both count, and one that means FALSE is enough. If the version from before counts and nobody can say which one it was, leave the question open, unless HTTP/2 is off, which is TRUE, or a version that counts, or something else, already means FALSE.",
         "source": "nginx security advisories"
       },
       {
         "type": "process_audit",
-        "instruction": "Confirm concurrent-stream / reset-rate limits are in effect (or HTTP/2 disabled) for the listener.",
+        "instruction": "Confirm concurrent-stream / reset-rate limits are in effect (or HTTP/2 disabled) for the listener. For a managed cloud load balancer with HTTP/2 on, ask the owner to show that the cloud provider runs and patches it and protects it against CVE-2023-44487 and CVE-2019-9511/9513, for example with the provider's security notices.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Concurrent-stream and reset-rate limits configured, or HTTP/2 off (TRUE); no limits on a vulnerable build is FALSE. Confirm CVE-2023-44487 applicability against the vendor advisory.",
+        "expected_output": "HTTP/2 off: TRUE. A build with the fix, also one that the distribution put into an older version, and concurrent-stream and reset-rate limits in effect, built-in ones included: TRUE. A build without the fix, or no such limits: FALSE. Confirm CVE-2023-44487 applicability against the vendor's or the distribution's advisory. A managed cloud load balancer doesn't show its build and these limits, and that alone doesn't mean FALSE. The owner shows that the cloud provider runs and patches it and protects it against these CVEs: TRUE, with a note that says so and who showed it. Nobody can show the build, the limits or this: leave the question open.",
         "source": "general-knowledge"
       }
     ],
@@ -242,7 +251,7 @@
   {
     "option_name": "xff_client_ip_correctly_handled",
     "option_description": "Whether the LB authoritatively establishes the client IP rather than trusting client-supplied X-Forwarded-For: the LB appends/overwrites the real last-hop IP (ALB xff_header_processing.mode=append/remove, not preserve) AND backends trust XFF only from the LB's address (nginx set_real_ip_from <lb-cidr>).",
-    "security_impact": "The sole trigger for \"X-Forwarded-For spoofing / client-IP forgery\" — fires when xff_client_ip_correctly_handled is_false, since a spoofable/over-trusted XFF lets a client forge its source IP to bypass IP allowlists, evade rate limits, and poison access logs (undermining downstream authz and audit).",
+    "security_impact": "The exposure \"X-Forwarded-For spoofing / client-IP forgery\" fires when this is false, since a spoofable/over-trusted XFF lets a client forge its source IP to bypass IP allowlists, evade rate limits, and poison access logs (undermining downstream authz and audit).",
     "how_to_obtain": [
       {
         "type": "command",
@@ -250,16 +259,16 @@
         "command": "aws elbv2 describe-load-balancer-attributes --load-balancer-arn <arn> --query \"Attributes[?Key=='routing.http.xff_header_processing.mode'].Value\"",
         "file_path": null,
         "navigation": null,
-        "expected_output": "append (default — ALB appends the real client IP, TRUE) or remove. 'preserve' forwards client-supplied XFF unchanged — risky if a backend trusts it (FALSE).",
+        "expected_output": "append (default — ALB appends the real client IP) or remove: the load balancer's half is right, so go on with the next step, which decides. 'preserve' forwards client-supplied XFF unchanged (FALSE). The owner shows that the load balancer passes only TCP and reads no HTTP, and that the backend doesn't use X-Forwarded-For: TRUE, with a note that says so and who showed it. If the backend uses it, ask which proxy behind the load balancer sets it, and judge that proxy instead. If none does: FALSE.",
         "source": "AWS ALB load balancer attributes"
       },
       {
         "type": "config_file",
-        "instruction": "Confirm the backend trusts X-Forwarded-For only from the LB's CIDR.",
-        "command": "grep -E 'set_real_ip_from|real_ip_recursive' nginx.conf",
-        "file_path": "nginx.conf",
+        "instruction": "Confirm the backend trusts X-Forwarded-For only from the LB's CIDR. Run the command on the backend.",
+        "command": "grep -RnoE '(^|[{;])[[:space:]]*(set_real_ip_from|real_ip_recursive)[[:space:]]+[^;#]+' /etc/nginx",
+        "file_path": "/etc/nginx",
         "navigation": null,
-        "expected_output": "set_real_ip_from <lb-cidr>; scoped to the LB address (TRUE). Trusting XFF from any source / no set_real_ip_from is spoofable (FALSE).",
+        "expected_output": "set_real_ip_from names only the LB's addresses, and the LB itself overwrites or appends the client IP (for an ALB: append or remove in the step before): TRUE. It trusts any source: FALSE. The backend has no nginx, neither nginx.conf nor a file that it includes has the line, or the application reads X-Forwarded-For itself: ask the owner to show the application's own setting for trusted proxies. It names only the LB's addresses: TRUE, if the LB does its half. It trusts every source, or there is no such setting although the application uses X-Forwarded-For: FALSE. The LB does its half, and the owner shows that the backend doesn't use X-Forwarded-For at all: TRUE, with a note that says so. Files that nginx.conf doesn't include and commented-out lines don't count. On a backend with nginx, an error means that nothing was read.",
         "source": "general-knowledge"
       }
     ],
@@ -272,7 +281,7 @@
   {
     "option_name": "host_header_routing_strict",
     "option_description": "Whether the LB routes by strict, explicit Host-header matching and rejects unknown/ambiguous hosts (nginx default catch-all server returning 444; ALB listener host-rules routing ONLY known Host values with no permissive fall-through).",
-    "security_impact": "The sole trigger for \"Host-header routing confusion / misrouting\" — fires when host_header_routing_strict is_false, since ambiguous Host handling can route a request to an unintended backend or bypass virtual-host access controls (cache poisoning, cross-tenant/wrong-app access; ATT&CK T1190).",
+    "security_impact": "The exposure \"Host-header routing confusion / misrouting\" fires when this is false, since ambiguous Host handling can route a request to an unintended backend or bypass virtual-host access controls (cache poisoning, cross-tenant/wrong-app access; ATT&CK T1190).",
     "how_to_obtain": [
       {
         "type": "command",
@@ -286,10 +295,10 @@
       {
         "type": "config_file",
         "instruction": "For nginx, confirm explicit server_name blocks plus a default catch-all returning 444 for unknown Host values.",
-        "command": "grep -E 'server_name|return 444|default_server' nginx.conf",
+        "command": "sed 's/#.*//' nginx.conf | grep -noE '(server_name|listen)[[:space:]]+[^;]+|return[[:space:]]+444|ssl_reject_handshake[[:space:]]+on'",
         "file_path": "nginx.conf",
         "navigation": null,
-        "expected_output": "Explicit server_name blocks and a default_server returning 444 for unknown Host (TRUE); a permissive default backend is FALSE.",
+        "expected_output": "Explicit server_name blocks and a default_server returning 444 for unknown Host (TRUE); a permissive default backend is FALSE. default_server stands on the listen line. Commented-out lines are left out. An error means that nothing was read. No output: the server blocks stand in included files, so repeat the command for those. ssl_reject_handshake on also refuses unknown names, on a TLS listener.",
         "source": "general-knowledge"
       }
     ],
@@ -302,24 +311,33 @@
   {
     "option_name": "control_plane_api_not_publicly_exposed",
     "option_description": "Whether the LB's admin/management plane (HAProxy stats socket, vendor GUI, or cloud control API) is reachable only from a restricted management network behind RBAC — not from untrusted/public networks.",
-    "security_impact": "One of the OR-triggers for \"Exposed management interface / data plane running as root\" — fires when control_plane_api_not_publicly_exposed is_false, since a publicly reachable admin/control endpoint permits config tampering, backend re-pointing, or LB deletion (ATT&CK T1190/T1578).",
+    "security_impact": "The exposure \"Exposed management interface / data plane running as root\" fires when this is false, since a publicly reachable admin/control endpoint permits config tampering, backend re-pointing, or LB deletion.",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Confirm the HAProxy stats endpoint is bound to localhost / a management subnet rather than the public listener.",
-        "command": "grep -E 'stats socket|stats bind|bind .*:.*stats' haproxy.cfg",
+        "command": "grep -noE '^[[:space:]]*((frontend|listen|backend|bind)[[:space:]]+[^[:space:]#]+|defaults|global|stats[[:space:]]+(enable|auth|(socket|uri)[[:space:]]+[^[:space:]#]+))' haproxy.cfg",
         "file_path": "haproxy.cfg",
         "navigation": null,
-        "expected_output": "stats bound to 127.0.0.1 or a mgmt subnet behind auth (TRUE). A stats/admin endpoint on the public listener is FALSE.",
+        "expected_output": "stats bound to 127.0.0.1 or a mgmt subnet behind auth (TRUE). A stats/admin endpoint on the public listener is FALSE. The stats auth line holds a password: the command prints only that the line is there. stats in defaults applies to every listener. Commented-out lines are left out. An error means that nothing was read.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "For an appliance, ask the owner on which address the GUI listens and which networks can reach it. For a cloud load balancer, ask which identities may change or delete it, and whether IAM or a network condition limits this to the administrators.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Only the management network reaches the GUI, or only the administrators may change the cloud load balancer: TRUE. A GUI that public or untrusted networks can reach, or broad rights to change or delete the load balancer: FALSE. The owner shows that there is no admin, stats or control endpoint at all, for example nginx without a status or control page: TRUE, with a note that says so and who showed it. Nobody can say: leave the question open, unless the test in the next step shows an admin port open.",
         "source": "general-knowledge"
       },
       {
         "type": "network_test",
-        "instruction": "From an untrusted network, probe the admin/control endpoint to prove it is not reachable.",
-        "command": "nmap -p 80,443,1936,8404 <lb-host>",
+        "instruction": "Ask the owner for the dated record of a test with this command, made from an untrusted network, that covers every admin, stats and control port of this product. If there is none, the owner can make the test; do not make it yourself. The test must be newer than the last change of the settings and rules. At the same time, the load balancer must have answered normal requests.",
+        "command": "nmap -Pn -p <admin-ports> <lb-host>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No admin/stats/control port reachable from outside the management network (TRUE); a reachable admin port from public is FALSE.",
+        "expected_output": "An admin port is open: FALSE. All of them closed or filtered while the load balancer answered: this supports TRUE, but the steps before decide, because a port scan can't show a stats page or a GUI on a public port such as 80 or 443, or who may use a cloud control API. No test, or one that is too old: the steps before decide.",
         "source": "general-knowledge"
       }
     ],
@@ -332,7 +350,7 @@
   {
     "option_name": "endpoint_runs_as_least_privileged_user",
     "option_description": "Whether the LB worker/data-plane processes run as an unprivileged (non-root) account so a worker compromise does not yield host root (nginx 'user nobody;'; the master may bind privileged ports as root but workers must drop privilege).",
-    "security_impact": "One of the OR-triggers for \"Exposed management interface / data plane running as root\" — fires when endpoint_runs_as_least_privileged_user is_false, since workers running as root widen the blast radius of any data-plane compromise (ATT&CK T1190).",
+    "security_impact": "The exposure \"Exposed management interface / data plane running as root\" fires when this is false, since workers running as root widen the blast radius of any data-plane compromise.",
     "how_to_obtain": [
       {
         "type": "config_file",
@@ -346,10 +364,10 @@
       {
         "type": "command",
         "instruction": "Confirm the running worker processes are not owned by root.",
-        "command": "ps -o user= -C nginx | sort -u",
+        "command": "ps -eo user=,pid=,ppid=,args= | grep -E '[n]ginx: worker|[h]aproxy'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Worker rows owned by a non-root user (TRUE); workers owned by root are FALSE.",
+        "expected_output": "The columns are user, process ID, parent's process ID and command. All worker rows are owned by a non-root user: TRUE. A worker row is owned by root: FALSE. For nginx, only the workers are listed. For HAProxy, the worker is the process whose parent is another HAProxy process; the master above it can run as root. If HAProxy has only one process, judge that one. No row: the load balancer runs elsewhere, such as in a container, so this is no answer. The owner shows that it is a managed cloud load balancer, which has no process of yours: TRUE, with a note that says so and who showed it.",
         "source": "general-knowledge"
       }
     ],
@@ -362,7 +380,7 @@
   {
     "option_name": "deletion_protection_enabled",
     "option_description": "Whether deletion protection is enabled on the LB, preventing accidental or malicious deletion of the traffic chokepoint. Maps to AWS ALB deletion_protection.enabled (default false).",
-    "security_impact": "One of the OR-triggers for \"Exposed management interface / data plane running as root\" — fires when deletion_protection_enabled is_false (the default), making destroying the chokepoint a one-call availability attack (ATT&CK T1578).",
+    "security_impact": "The exposure \"Exposed management interface / data plane running as root\" fires when this is false (the default). This makes destroying the chokepoint a one-call availability attack.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -392,7 +410,7 @@
   {
     "option_name": "access_audit_trail_enabled",
     "option_description": "Whether the LB produces connection/request access logs at the chokepoint (AWS ALB access_logs.s3.enabled / nginx access_log on). The LB sees all client traffic and is the prime audit point.",
-    "security_impact": "One of the OR-triggers for \"Silent chokepoint — disabled access logging / WAF fail-open\" — fires when access_audit_trail_enabled is_false (ALB default / nginx 'access_log off'), so attacks transiting the busiest edge leave no audit trail for detection or forensics (ATT&CK T1562.008).",
+    "security_impact": "The exposure \"Silent chokepoint — disabled access logging / WAF fail-open\" fires when this is false (ALB default / nginx 'access_log off'), so attacks transiting the busiest edge leave no audit trail for detection or forensics.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -406,11 +424,20 @@
       {
         "type": "config_file",
         "instruction": "Confirm nginx access logging is on (ideally to an off-box syslog target).",
-        "command": "grep -E '^\\s*access_log' nginx.conf",
-        "file_path": "nginx.conf",
+        "command": "grep -RnoE '(^|[{;])[[:space:]]*access_log[[:space:]]+[^;#]+' /etc/nginx",
+        "file_path": "/etc/nginx",
         "navigation": null,
-        "expected_output": "access_log ... (TRUE). 'access_log off;' silences the audit trail (FALSE).",
-        "source": "nginx ngx_http_log_module"
+        "expected_output": "access_log with a target, and no access_log off for a server or location that passes client requests to the backends: TRUE. access_log off there silences the audit trail: FALSE. No line in nginx.conf or any file that it includes: nginx writes its default log (TRUE). Files that nginx.conf doesn't include and commented-out lines don't count. An error means that nothing was read.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "config_file",
+        "instruction": "For HAProxy, confirm that every frontend writes an access log.",
+        "command": "grep -noE '^[[:space:]]*((frontend|listen|backend|defaults|global)([[:space:]]+[^[:space:]#]+)?|no[[:space:]]+log|log[[:space:]]+[^#]+|log-format|option[[:space:]]+(httplog|tcplog|dontlog-normal))' haproxy.cfg",
+        "file_path": "haproxy.cfg",
+        "navigation": null,
+        "expected_output": "Judge every frontend and listen section that takes client requests. What stands in its defaults section holds for it too, unless it sets something else. It has a log line (log global needs a log line in the global section) and option httplog, option tcplog or a log-format: TRUE. One has no log line, or no log, or option dontlog-normal, which leaves out the normal requests: FALSE. A log line without one of these formats: ask the owner to show that each client connection leaves a line in the log: TRUE, otherwise FALSE. An error means that nothing was read.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -422,25 +449,34 @@
   {
     "option_name": "logs_stored_on_separate_system",
     "option_description": "Whether the access logs are shipped off-box to a separate/tamper-resistant system (SIEM, S3 bucket, nginx syslog: target) rather than kept only locally on the LB.",
-    "security_impact": "One of the OR-triggers for \"Silent chokepoint — disabled access logging / WAF fail-open\" — fires when logs_stored_on_separate_system is_false, since logs kept only locally can be wiped with the host or lost when the chokepoint is compromised (ATT&CK T1562.008).",
+    "security_impact": "The exposure \"Silent chokepoint — disabled access logging / WAF fail-open\" fires when this is false, since logs kept only locally can be wiped with the host or lost when the chokepoint is compromised.",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Confirm the nginx access_log target is an off-box destination (syslog:) rather than only a local file.",
-        "command": "grep -E '^\\s*access_log' nginx.conf",
-        "file_path": "nginx.conf",
+        "instruction": "See where nginx writes its access log. If the target is only local, ask the owner whether an agent on the host forwards it to a separate system, and have the owner show in that system that the lines arrive.",
+        "command": "grep -RnoE '(^|[{;])[[:space:]]*access_log[[:space:]]+[^;#]+' /etc/nginx",
+        "file_path": "/etc/nginx",
         "navigation": null,
-        "expected_output": "access_log with a syslog: off-box target / shipping to a SIEM (TRUE). A local-file-only target is FALSE.",
-        "source": "nginx ngx_http_log_module"
+        "expected_output": "Judge each server and location that passes client requests to the backends. An access_log line there replaces all the ones above it; without one, the lines of the block above count. Every one of them has a syslog: target on another host: TRUE. One of them has only a local file or a syslog socket on the same host, or no line at any level, which means nginx's local default file: TRUE if the lines arrive in a separate system, FALSE if nothing forwards them. Nobody can say: leave the question open. access_log off for the client traffic: there is no log to ship (FALSE). Files that nginx.conf doesn't include and commented-out lines don't count. An error means that nothing was read.",
+        "source": "general-knowledge"
       },
       {
         "type": "command",
         "instruction": "For an ALB, confirm logs land in a separate S3 bucket (and ideally are forwarded to a SIEM).",
-        "command": "aws elbv2 describe-load-balancer-attributes --load-balancer-arn <arn> --query \"Attributes[?Key=='access_logs.s3.bucket'].Value\"",
+        "command": "aws elbv2 describe-load-balancer-attributes --load-balancer-arn <arn> --query \"Attributes[?starts_with(Key, 'access_logs.s3.')].[Key,Value]\"",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A configured S3 bucket separate from the LB host (TRUE); empty / local-only is FALSE.",
+        "expected_output": "access_logs.s3.enabled is true and access_logs.s3.bucket names a bucket: TRUE. enabled is false, or no bucket is set: FALSE. An error is no answer.",
         "source": "AWS ALB load balancer attributes"
+      },
+      {
+        "type": "config_file",
+        "instruction": "For HAProxy, see where the log lines go. If the target is on the same host, or is stdout or stderr, ask the owner whether the local syslog, an agent on the host or the log collector of the container platform forwards the lines to a separate system, and have the owner show in that system that they arrive.",
+        "command": "grep -noE '^[[:space:]]*((frontend|listen|backend|defaults|global)([[:space:]]+[^[:space:]#]+)?|no[[:space:]]+log|log[[:space:]]+[^#]+)' haproxy.cfg",
+        "file_path": "haproxy.cfg",
+        "navigation": null,
+        "expected_output": "log global in a section means the log lines of the global section. For every frontend and listen section that takes client requests, a log line names a syslog address on another host, or the local syslog, an agent or the platform's log collector forwards the lines and they arrive in a separate system: TRUE. The lines of one of these sections stay on the host, or it has no log line, neither itself nor from its defaults section: FALSE. Nobody can say whether they are forwarded: leave the question open. An error means that nothing was read.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -452,24 +488,33 @@
   {
     "option_name": "waf_active_blocking_on_public_web",
     "option_description": "Whether a WAF fronting the public-facing LB listener is in active blocking mode (ModSecurity SecRuleEngine On / managed-rule Block action) rather than detection-only/count mode.",
-    "security_impact": "One of the OR-triggers for \"Silent chokepoint — disabled access logging / WAF fail-open\" — fires when waf_active_blocking_on_public_web is_false, since a detection-only WAF audits but never blocks, silently removing filtering at the edge (ATT&CK T1562.008).",
+    "security_impact": "The exposure \"Silent chokepoint — disabled access logging / WAF fail-open\" fires when this is false, since a detection-only WAF audits but never blocks, silently removing filtering at the edge.",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Confirm ModSecurity is in blocking mode rather than DetectionOnly.",
+        "instruction": "Confirm ModSecurity is in blocking mode rather than DetectionOnly. Ask the owner to show that it is switched on for the public listener and that no other file sets another mode for it.",
         "command": "grep -i 'SecRuleEngine' modsecurity.conf",
         "file_path": "modsecurity.conf",
         "navigation": null,
-        "expected_output": "SecRuleEngine On (blocking, TRUE) — 'DetectionOnly' only audits and does not block (FALSE).",
+        "expected_output": "SecRuleEngine On, and ModSecurity is switched on for the public listener with this mode: blocking (TRUE). 'DetectionOnly' only audits and does not block (FALSE). Off, or not switched on for the public listener: FALSE, unless another WAF blocks there. Commented-out lines don't count. An error is no answer.",
         "source": "OWASP ModSecurity Core Rule Set"
       },
       {
-        "type": "network_test",
-        "instruction": "Send a benign attack probe through the public listener and confirm it is blocked, not merely logged.",
-        "command": "curl -s -o /dev/null -w '%{http_code}' 'https://<lb-host>/?x=<script>alert(1)</script>'",
+        "type": "process_audit",
+        "instruction": "For a managed WAF, such as AWS WAF, ask the owner to show the web ACL or policy that is attached to the load balancer, and the action of its rules.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "403/406 (request blocked, TRUE). A 200 reaching the backend while the WAF only logs indicates detection-only or no enforcing WAF (FALSE).",
+        "expected_output": "Its rules block, and its managed rule groups aren't overridden to Count: TRUE. The rules only count or log, or no web ACL or policy is attached: FALSE, unless another WAF blocks in front of the public listener. Nobody can show it: leave the question open, unless the test in the next step decides.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "network_test",
+        "instruction": "Send a request with a test string through the listener and read the status only: a harmless string that every rule set knows, such as a script tag with an alert, is enough. Send the same request without the string first. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "The plain request is answered and the one with the string gets 403 or 406: the WAF blocks. A 200 for both means detection only, or no WAF (FALSE).",
         "source": "general-knowledge"
       }
     ],
@@ -482,7 +527,7 @@
   {
     "option_name": "waf_fails_open",
     "option_description": "Whether the WAF-fronted LB fails open — forwarding requests unfiltered to targets when it cannot reach the WAF (AWS ALB waf.fail_open.enabled=true). Fail-open silently removes protection during a WAF outage.",
-    "security_impact": "One of the OR-triggers for \"Silent chokepoint — disabled access logging / WAF fail-open\" — fires when waf_fails_open is_true, since it leaves the edge unfiltered exactly when it matters (during a WAF outage; ATT&CK T1562.008).",
+    "security_impact": "The exposure \"Silent chokepoint — disabled access logging / WAF fail-open\" fires when this is true, since it leaves the edge unfiltered exactly when it matters (during a WAF outage).",
     "how_to_obtain": [
       {
         "type": "command",
@@ -512,7 +557,7 @@
   {
     "option_name": "edge_appliance_patched_within_sla",
     "option_description": "Whether the LB software/firmware (nginx, HAProxy, or appliance build) is kept at/above the fixed release for all applicable vendor advisories within the patching SLA.",
-    "security_impact": "One of the OR-triggers for \"Unpatched LB software / firmware CVE\" — fires when edge_appliance_patched_within_sla is_false, since an EOL or pre-fix build on the internet-facing chokepoint is directly exploitable (ATT&CK T1190).",
+    "security_impact": "The exposure \"Unpatched LB software / firmware CVE\" fires when this is false, since an EOL or pre-fix build on the internet-facing chokepoint is directly exploitable (ATT&CK T1190).",
     "how_to_obtain": [
       {
         "type": "command",
@@ -520,7 +565,7 @@
         "command": "nginx -v",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A version at/above the fix for all applicable advisories (e.g. CVE-2019-20372 fixed 1.17.7) — current/within SLA is TRUE; an EOL/pre-fix build is FALSE.",
+        "expected_output": "A version at/above the fix for all applicable advisories (e.g. CVE-2019-20372 fixed 1.17.7) — current/within SLA is TRUE. A lower version can have the fixes too, because distributions put fixes into older versions: compare the package version with the distribution's advisories. If it has all of them, within the SLA, that is TRUE as well. The fixes came in later than the SLA allows: FALSE. Nobody can show whether the fixes are in or when they came in: leave the question open, unless a missing fix already means FALSE. An error means that nothing was read. A build without a fix, or one that nobody maintains any more (EOL), is FALSE. The version that runs counts. If the program (nginx or, in the next step, HAProxy) wasn't restarted since the last update, the version from before counts; if nobody knows, both count, and one that means FALSE is enough. If the version from before counts and nobody can say which one it was, leave the question open, unless a version that counts, or something else, already means FALSE.",
         "source": "nginx security advisories"
       },
       {
@@ -529,7 +574,16 @@
         "command": "haproxy -v",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Version line compared against the HAProxy advisory list — at/above the fix is TRUE; a pre-fix build is FALSE.",
+        "expected_output": "Version line compared against the HAProxy advisory list — at/above the fix, within the SLA, is TRUE. A lower version can have the fixes too, because distributions put fixes into older versions: compare the package version with the distribution's advisories. If it has all of them, within the SLA, that is TRUE as well. The fixes came in later than the SLA allows: FALSE. Nobody can show whether the fixes are in or when they came in: leave the question open, unless a missing fix already means FALSE. An error means that nothing was read. A build without a fix, or one that nobody maintains any more (EOL), is FALSE.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "For an appliance, ask the owner to show the running firmware version, and compare it with the vendor's security advisories. For a managed cloud load balancer, ask the owner to show that the cloud provider runs and patches it.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "At/above the fix for all applicable advisories, current/within SLA: TRUE. An EOL/pre-fix build is FALSE. The fixes came in later than the SLA allows: FALSE. Nobody can show when they came in: leave the question open, unless a missing fix already means FALSE. The owner shows that the cloud provider runs and patches the load balancer: TRUE, with a note that says so and who showed it. Nobody can show the version or this: leave the question open.",
         "source": "general-knowledge"
       }
     ],
@@ -542,7 +596,7 @@
   {
     "option_name": "unpatched_known_rce_cve",
     "option_description": "Whether the running LB build is affected by at least one known, unmitigated RCE or memory-corruption CVE in the vendor advisory (e.g. nginx resolver CVE-2021-23017, mp4 module CVE-2022-41741/41742) with no backport/virtual-patch in place.",
-    "security_impact": "One of the OR-triggers for \"Unpatched LB software / firmware CVE\" — fires when unpatched_known_rce_cve is_true, exposing the chokepoint to memory-corruption/protocol CVEs directly exploitable on the internet edge (ATT&CK T1190).",
+    "security_impact": "The exposure \"Unpatched LB software / firmware CVE\" fires when this is true. This exposes the chokepoint to memory-corruption/protocol CVEs directly exploitable on the internet edge (ATT&CK T1190).",
     "how_to_obtain": [
       {
         "type": "command",
@@ -550,8 +604,26 @@
         "command": "nginx -v",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Version compared to the advisory list (CVE-2021-23017, CVE-2022-41741/41742): no exploitable CVE outstanding is FALSE/secure; an affected version with no backport is TRUE/insecure.",
+        "expected_output": "Version compared to the advisory list (CVE-2021-23017, CVE-2022-41741/41742): no exploitable CVE outstanding is FALSE/secure; an affected version with no backport is TRUE/insecure. The last step says what counts as a backport or another mitigation. The version that runs counts. If the program (nginx or, in the next step, HAProxy) wasn't restarted since the last update, the version from before counts; if nobody knows, both count, and one that means TRUE is enough. If the version from before counts and nobody can say which one it was, leave the question open, unless a version that counts already means TRUE.",
         "source": "nginx security advisories"
+      },
+      {
+        "type": "command",
+        "instruction": "For HAProxy, read the build version and match it against the HAProxy advisory list in the same way.",
+        "command": "haproxy -v",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "No known RCE or memory-corruption CVE applies to this version: FALSE/secure. An affected version with no backport or other mitigation: TRUE/insecure. An error means that nothing was read.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "For an appliance, ask the owner to show the running firmware version, and match it against the vendor's security advisories. For a managed cloud load balancer, ask the owner to show that the cloud provider runs and patches it.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "No known RCE or memory-corruption CVE applies to this version: FALSE/secure. An affected version with no mitigation: TRUE/insecure. The owner shows that the cloud provider runs and patches the load balancer: FALSE/secure, with a note that says so and who showed it. Nobody can show the version or this: leave the question open.",
+        "source": "general-knowledge"
       },
       {
         "type": "process_audit",
@@ -559,7 +631,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Evidence a backport/virtual-patch neutralises the CVE (FALSE); an affected build with no mitigation is TRUE.",
+        "expected_output": "Evidence a backport/virtual-patch neutralises the CVE (FALSE); an affected build with no mitigation is TRUE. For a distribution's package, compare the package version with the distribution's advisory for each CVE; the advisory decides, not the number. If nobody can say whether a fix or mitigation is in place, leave the question open, unless another CVE already means TRUE.",
         "source": "general-knowledge"
       }
     ],
@@ -572,24 +644,24 @@
   {
     "option_name": "version_banner_disclosed",
     "option_description": "Whether the LB leaks its software name/version in responses (nginx 'server_tokens on;' default, or an equivalent appliance banner), aiding attacker fingerprinting for version-specific CVE targeting.",
-    "security_impact": "One of the OR-triggers (a secondary trigger) for \"Unpatched LB software / firmware CVE\" — fires when version_banner_disclosed is_true, since version-banner disclosure enables targeted, version-specific CVE exploitation (ATT&CK T1190).",
+    "security_impact": "The exposure \"Software name or version visible\" fires when this is true. A visible version tells an attacker which known flaws to try (ATT&CK T1592.002).",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Check the nginx server_tokens directive — default is 'on', which leaks the version.",
-        "command": "grep -i 'server_tokens' nginx.conf",
-        "file_path": "nginx.conf",
+        "command": "grep -RnoE '(^|[{;])[[:space:]]*server_tokens[[:space:]]+[^;#]+' /etc/nginx",
+        "file_path": "/etc/nginx",
         "navigation": null,
-        "expected_output": "server_tokens off; (FALSE/secure) — default is 'on', which leaks the nginx version (TRUE).",
-        "source": "nginx ngx_http_core_module"
+        "expected_output": "server_tokens off for every server, such as in the http block, and no server or location switches it on again: FALSE/secure. on or build, or a server for which neither nginx.conf nor a file that it includes sets it: TRUE, because the default is 'on', which leaks the nginx version. Files that nginx.conf doesn't include and commented-out lines don't count. An error means that nothing was read. For another load balancer, the owner shows its own setting for the banner. Nobody can show the setting: the next step says when a fresh record decides; otherwise leave the question open.",
+        "source": "general-knowledge"
       },
       {
         "type": "network_test",
-        "instruction": "Inspect the live Server response header for a name/version banner.",
-        "command": "curl -sI https://<lb-host> | grep -i server",
+        "instruction": "Ask the owner of the load balancer for the dated record, newer than the last change of its settings, of their own test with this command, which shows whether the live Server response header has a name/version banner. Don't send the request yourself. The setting in the step before comes first wherever it can decide, but the load balancer's own version in a fresh record counts, whatever it shows.",
+        "command": "curl -sS -o /dev/null -D - https://<lb-host> | grep -iE '^(HTTP/|server:)'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Server: nginx (no version, FALSE/suppressed). 'Server: nginx/1.x.y' or an appliance build string leaks the version (TRUE).",
+        "expected_output": "In the record, the last HTTP/ line is the status. Server: nginx without a version, or a status without a Server line: FALSE (suppressed). 'Server: nginx/1.x.y' or an appliance build string leaks the version (TRUE). The line can also come from a server behind the load balancer, and a CDN in front can send its own or remove this one: then the settings decide. No output or a curl error answers nothing. No record, or only an older one: the settings decide too. Nobody can show the settings: with a CDN in front, leave the question open. Without one, a fresh record decides: no version at any address of the load balancer: FALSE; its own version at one of them: TRUE. Nobody knows whether the version is its own: leave the question open.",
         "source": "general-knowledge"
       }
     ],

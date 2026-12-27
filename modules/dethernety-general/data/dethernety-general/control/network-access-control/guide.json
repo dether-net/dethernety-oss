@@ -2,7 +2,7 @@
   {
     "option_name": "network_access_control_802_1x_enforced",
     "option_description": "Whether port-based 802.1X device+identity authentication is enforced on access ports so a device must authenticate to RADIUS before the switch port forwards any production traffic (closed/auth-fail = no access).",
-    "security_impact": "Satisfies \"802.1X port/identity admission enforced\" — that rule fires when network_access_control_802_1x_enforced is true, confirming the core admission gate is present. Provides the network-resource-access-mediation protection (D3-NRAM) and mitigates rogue-device introduction (ATT&CK T1200, mitigation M1035).",
+    "security_impact": "The control \"802.1X port/identity admission enforced\" counts when this is true. The core admission check is then in place. It mediates the access to network resources and mitigates the introduction of rogue devices (ATT&CK T1200, mitigation M1035).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -10,36 +10,37 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Evidence that 802.1X / port-level certificate-based NAC is enforced on every access port and SSID, not just a pilot VLAN. CIS Control 13 anchor safeguard requires port-level access control using 802.1X or an equivalent certificate-based NAC.",
+        "expected_output": "Evidence that 802.1X / port-level certificate-based NAC is enforced on every access port and SSID, not just a pilot VLAN. CIS Control 13 anchor safeguard requires port-level access control using 802.1X or an equivalent certificate-based NAC. An access port or SSID without it: insecure. A port or SSID doesn't make the answer false if the only devices that it lets in without 802.1X are exceptions that meet the conditions of \"MAC-Auth-Bypass Exceptions Eliminated\". One that lets whatever is connected into the company's network without 802.1X still does. Nobody can show the settings: leave the question open, unless a fresh record in the next step already means insecure.",
         "source": "CIS Controls v8 Control 13 - Network Monitoring and Defense"
       },
       {
         "type": "network_test",
-        "instruction": "Positive test: connect an unenrolled/unauthenticated device to an access port (or associate to the corporate SSID) and confirm it is denied a production VLAN.",
+        "instruction": "Ask the network team for the dated record, newer than the last change of the settings, of their own test: they connected an unenrolled/unauthenticated test device to an access port (or associated it to the corporate SSID), and it should be denied a production VLAN. Don't connect a device yourself. The settings in the step before come first wherever they can decide, but a device that got in without authenticating in a fresh record counts, whatever they show.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "The unenrolled device is placed in a quarantine/auth-fail VLAN or dropped. A device reaching internal resources without authenticating proves the control is not enforced.",
+        "expected_output": "In the record, the unenrolled device is placed in a quarantine/auth-fail VLAN or dropped: this supports secure for the port or SSID that was tried. A device reaching internal resources without authenticating proves the control is not enforced. No record, or only an older one: the step before decides.",
         "source": "NIST SP 800-46 Rev. 2 - Guide to Enterprise Telework, Remote Access, and BYOD Security"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "managed_device_enrollment_enforced",
     "option_description": "Whether admission is tied to a device identity (machine certificate / approved-to-connect inventory record) so only enrolled/managed hardware may join, not merely any device presenting valid user credentials.",
-    "security_impact": "Together with rogue_unmanaged_device_detection_enabled, this is an AND-condition of \"Managed-device enrollment + rogue-device denial enforced\" — the rule fires only when both are true. Mitigates valid-stolen-credentials-from-unmanaged-device (ATT&CK T1078) and rogue-device introduction (T1200).",
+    "security_impact": "The control \"Managed-device enrollment + rogue-device denial enforced\" counts when this is true and \"Rogue/Unmanaged Device Detection Enabled\" is true. This mitigates valid-stolen-credentials-from-unmanaged-device and rogue-device introduction (T1200).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Review the NAC admission policy and asset inventory for device-identity gating (machine certificate or inventory match) and per-asset fields.",
+        "instruction": "Review the NAC admission policy and asset inventory for device-identity gating (machine certificate or inventory match).",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Evidence that the NAC checks device identity (machine certificate or inventory match) at admission and that the asset inventory carries an approved-to-connect flag, network address, hardware address, owner. CIS Control 1 requires each record to carry these fields.",
+        "expected_output": "Every device is admitted by a machine certificate or by its entry in the approved-to-connect inventory (secure). A device with neither gets in, for example with user credentials alone (insecure).",
         "source": "CIS Controls v8 Control 1 - Inventory and Control of Enterprise Assets"
       },
       {
@@ -54,13 +55,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "rogue_unmanaged_device_detection_enabled",
     "option_description": "Whether the NAC actively detects and denies/quarantines rogue, unmanaged, unknown, or MAC-spoofing devices attempting to join, backing the port-level admission gate.",
-    "security_impact": "AND-paired with managed_device_enrollment_enforced as a condition of \"Managed-device enrollment + rogue-device denial enforced\" — the rule fires only when both are true. Mitigates rogue/unauthorized device introduction (ATT&CK T1200).",
+    "security_impact": "The control \"Managed-device enrollment + rogue-device denial enforced\" counts when this is true and \"Managed-Device Enrollment Enforced\" is true. This mitigates rogue/unauthorized device introduction (ATT&CK T1200).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -73,7 +75,7 @@
       },
       {
         "type": "network_test",
-        "instruction": "Positive test: introduce an unrecognized device (or a known MAC spoofed onto unmanaged hardware) and confirm the NAC detects and denies/quarantines it.",
+        "instruction": "Positive test: introduce an unrecognized device (or a known MAC spoofed onto unmanaged hardware) and confirm the NAC detects and denies/quarantines it. With the network team's agreement, use a test device. Do this only on a test system that has the production settings, with its owner's agreement.",
         "command": null,
         "file_path": null,
         "navigation": null,
@@ -83,42 +85,44 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "client_posture_check_enabled",
     "option_description": "Whether the NAC verifies a connecting device's security posture (patch level, EDR/AV present and running, disk encryption, host firewall) before granting production access, routing non-compliant devices to remediation.",
-    "security_impact": "AND-paired with third_party_devices_meet_same_posture_bar as a condition of \"Device posture check gates admission\" — the rule fires only when both are true. Mitigates valid-stolen-credentials-from-non-compliant-device (ATT&CK T1078).",
+    "security_impact": "The control \"Device posture check gates admission\" counts when this is true and \"Third-Party Devices Meet Same Posture Bar\" is true. This mitigates valid-stolen-credentials-from-non-compliant-device (ATT&CK T1078).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Review NAC policy for a posture/compliance check at admission whose result gates VLAN placement.",
+        "instruction": "Review NAC policy for a posture/compliance check at admission whose result gates VLAN placement, and read which properties of the device it checks.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Evidence that a posture/compliance check runs at admission and gates VLAN placement. NIST SP 800-46r2 mandates NAC solutions verify a client device's security posture BEFORE letting it touch the internal network, with tiered access based on posture confidence.",
+        "expected_output": "Evidence that a posture check at admission covers patch level, EDR, disk encryption and host firewall, and that a device failing any of them is denied or goes to remediation, not to production. A check that leaves one of the four out = insecure. Nobody can show the policy: leave the question open, unless a fresh record in the next step already means insecure. NIST SP 800-46r2 mandates NAC solutions verify a client device's security posture BEFORE letting it touch the internal network, with tiered access based on posture confidence.",
         "source": "NIST SP 800-46 Rev. 2 - Guide to Enterprise Telework, Remote Access, and BYOD Security"
       },
       {
         "type": "network_test",
-        "instruction": "Positive test: present a deliberately non-compliant device (EDR stopped / out-of-date) and confirm it is routed to remediation/quarantine, not production.",
+        "instruction": "Ask the network team for the dated record, newer than the last change of the policy, of their own test: they presented a test device that deliberately doesn't comply (EDR stopped / out-of-date), and it should be routed to remediation/quarantine, not production. Don't connect a device yourself. The policy in the step before comes first wherever it can decide, but a non-compliant device that reached production in a fresh record counts, whatever it shows.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "The non-compliant device is routed to remediation/quarantine rather than a production VLAN.",
+        "expected_output": "In the record, the non-compliant device is routed to remediation/quarantine rather than a production VLAN: this supports secure for the property that was tried, and the policy decides on the others. It reached production: insecure. No record, or only an older one: the step before decides.",
         "source": "NIST SP 800-46 Rev. 2 - Guide to Enterprise Telework, Remote Access, and BYOD Security"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "third_party_devices_meet_same_posture_bar",
     "option_description": "Whether contractor / vendor / BYOD devices are held to the same enrollment + posture + segmentation bar as managed corporate devices, with no relaxed bypass that becomes a soft entry point.",
-    "security_impact": "AND-paired with client_posture_check_enabled as a condition of \"Device posture check gates admission\" — the rule fires only when both are true, closing the third-party exemption path. Mitigates valid-stolen-credentials-from-unmanaged-device (ATT&CK T1078).",
+    "security_impact": "The control \"Device posture check gates admission\" counts when this is true and \"Client Posture Check Gates Admission\" is true. This closes the third-party exemption path. This mitigates valid-stolen-credentials-from-unmanaged-device (ATT&CK T1078).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -132,13 +136,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "dynamic_segment_assignment_by_identity_enabled",
     "option_description": "Whether RADIUS/NAC dynamically assigns the VLAN/SGT scoped to the authenticated identity+device (least-privilege placement) rather than dropping every admitted device onto one flat VLAN.",
-    "security_impact": "Satisfies \"Identity-based least-privilege segment assignment enforced\" — that rule fires when dynamic_segment_assignment_by_identity_enabled is true, confining hosts to least-privilege segments. Provides network isolation (D3FEND D3-NI) and mitigates lateral movement (ATT&CK T1021, mitigation M1030).",
+    "security_impact": "The control \"Identity-based least-privilege segment assignment enforced\" counts when this is true. This confines hosts to least-privilege segments. This provides network isolation (D3FEND D3-NI) and mitigates lateral movement (ATT&CK T1021, mitigation M1030).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -146,57 +151,59 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Evidence that authorization (RADIUS attributes / dynamic VLAN / security-group tags) places identities on least-privilege segments and that segmentation is actually enforced between tiers. NIST SP 800-125B prescribes network segmentation as a primary VM/host protection.",
+        "expected_output": "Evidence that authorization (RADIUS attributes / dynamic VLAN / security-group tags) places identities on least-privilege segments and that segmentation is actually enforced between tiers. The segment doesn't depend on the identity, such as one flat VLAN for all admitted devices or a fixed VLAN for each port, or nothing is enforced between the segments: insecure. Nobody can show it: leave the question open, unless a fresh record in the next step already means insecure. NIST SP 800-125B prescribes network segmentation as a primary VM/host protection.",
         "source": "NIST SP 800-125B Secure Virtual Network Configuration for VM Protection"
       },
       {
         "type": "network_test",
-        "instruction": "Reachability test from an admitted device on segment A toward a production resource on segment B that its role should not reach.",
+        "instruction": "Ask the network team for the dated record, newer than the last change of the authorization and the rules between the segments, of their own reachability test from an admitted device on segment A toward a production resource on segment B that its role should not reach, and of the same resource and port from a device whose role may reach it. Don't make the test yourself. The settings in the step before come first wherever they can decide, but a resource that the wrong role reached in a fresh record counts, whatever they show.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "The cross-segment path is denied, confirming dynamic least-privilege placement is enforced rather than a flat VLAN.",
+        "expected_output": "In the record, the connection works from the device whose role may reach the resource, and not from the device on segment A: this supports secure. If it works from both, the host is not confined to its segment = insecure. If neither works, the test answers nothing. A denied path shows segmentation only: the assignment by identity comes from the first step. No record, or only an older one: the first step decides.",
         "source": "NIST SP 800-125B Secure Virtual Network Configuration for VM Protection"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "user_segment_isolated_from_production_tiers",
-    "option_description": "Whether guest / BYOD / IoT and general-user segments are isolated from production/server tiers with no east-west path, so a compromised user or IoT device cannot pivot into sensitive systems.",
-    "security_impact": "An OR-trigger of both \"Identity-based least-privilege segment assignment enforced\" and \"Guest/BYOD/IoT isolation from production tiers enforced\" (in the latter it AND-pairs with quarantine_remediation_vlan_configured). Provides network isolation (D3FEND D3-NI) and mitigates lateral movement (T1021) and adversary-in-the-middle on a flat LAN (T1557, mitigation M1030).",
+    "option_description": "Whether guest / BYOD / IoT and general-user segments are isolated from production/server tiers, so a compromised user or IoT device cannot pivot into sensitive systems. User segments may reach only the published entry of the internal applications, such as a load balancer on its HTTPS port, by a rule that names address and port. The same goes for the services that every PC needs to sign in and to find names, such as domain controllers and DNS. It also goes for the file and print servers that the users need, and for a jump host where only administrators can sign in, with a second factor. What the whole internet may reach doesn't count.",
+    "security_impact": "The control \"Guest/BYOD/IoT isolation from production tiers enforced\" counts when this is true and \"Quarantine/Remediation VLAN Configured\" is true. Isolated user segments provide network isolation (D3FEND D3-NI). This mitigates lateral movement (T1021) and adversary-in-the-middle attacks on a flat LAN (T1557, mitigation M1030).",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Reachability test from a guest/BYOD/IoT segment toward a production server.",
+        "instruction": "Ask the owner for the dated record of a reachability test from the guest, BYOD, IoT and general user segments toward a production server. Don't make the test yourself. If there is no record that is newer than the last change of the firewall or ACL rules between the segments and the tiers, the owner can make the test now. The test tries the same server and port also from a segment that is permitted to reach it, and it covers each production tier. The next step, which reads the rules, comes first wherever it can decide, but a bad result in a fresh record counts, whatever that step shows.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "The path is denied. NIST SP 800-125B and CIS Control 12 require segmentation between tiers of differing trust.",
+        "expected_output": "The path is denied from each of these segments, while the same server and port answer from a permitted segment. If they do not answer from there either, the test answers nothing. An open path from any of these segments = insecure, with one exception: the general user segments may reach the published entry of the internal applications, such as a load balancer on its HTTPS port, the services that every PC needs to sign in and to find names, such as domain controllers and DNS, the file and print servers that the users need, and a jump host where only administrators can sign in, with a second factor. For such an open path from a general user segment, the rules in the next step decide. What the whole internet may reach doesn't count. No record, or only an older one: no answer from this step, and the next step decides. NIST SP 800-125B and CIS Control 12 require segmentation between tiers of differing trust.",
         "source": "NIST SP 800-125B Secure Virtual Network Configuration for VM Protection"
       },
       {
         "type": "process_audit",
-        "instruction": "Review the architecture diagram showing guest/BYOD/IoT zones distinct from production and the enforcement point between them.",
+        "instruction": "Review the architecture diagram and the firewall or ACL rules for the guest, BYOD, IoT and general user segments, the production tiers, and the enforcement point between them.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Architecture-diagram review showing guest/BYOD/IoT zones distinct from production and the enforcement point between them. CIS Control 12 requires a documented secure network architecture addressing segmentation/least-privilege.",
+        "expected_output": "The diagram and the rules show the guest, BYOD, IoT and general user segments separate from production, with an enforcement point that allows no path from the guest, BYOD and IoT segments. From the general user segments, it allows only the published entry of the internal applications, the services that every PC needs to sign in and to find names, such as domain controllers and DNS, the file and print servers that the users need, and a jump host where the owner shows that only administrators can sign in, with a second factor, by rules that name address and port, or the range of ports that such a service needs (secure, if the step before found no other open path). What the whole internet may reach doesn't count. Any other rule that lets one of these segments into the production or server tiers = insecure, whatever the other rules say: for example one that doesn't name address and port, or one that leads to an administration port other than that of such a jump host, a database, a whole server network or a server behind the published entry. Nobody can show the rules, or who can sign in to the jump host: leave the question open, unless the step before already means insecure. CIS Control 12 requires a documented secure network architecture addressing segmentation/least-privilege.",
         "source": "CIS Controls v8 Control 12: Network Infrastructure Management"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "quarantine_remediation_vlan_configured",
     "option_description": "Whether a quarantine/remediation VLAN exists and holds non-compliant or unauthenticated devices (isolated from production, given only remediation access) rather than forcing a binary full-admit/hard-block outcome.",
-    "security_impact": "AND-paired with user_segment_isolated_from_production_tiers as a condition of \"Guest/BYOD/IoT isolation from production tiers enforced\" — the rule fires only when both are true. Provides network isolation (D3FEND D3-NI); the remediation tier also keeps operators from disabling NAC for convenience.",
+    "security_impact": "The control \"Guest/BYOD/IoT isolation from production tiers enforced\" counts when this is true and \"User Segments Isolated From Production Tiers\" is true. This provides network isolation (D3FEND D3-NI); the remediation tier also keeps operators from disabling NAC for convenience.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -210,13 +217,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "centralized_aaa_enabled",
     "option_description": "Whether admission decisions are backed by centralized RADIUS/802.1X AAA rather than per-switch local credentials, so authentication, authorization, and accounting are consistent, revocable, and logged in one place.",
-    "security_impact": "AND-paired with nac_admission_events_audit_logged as a condition of \"Centralized AAA backing + admission events audit-logged\" — the rule fires only when both are true. Underpins consistent, revocable network-resource-access-mediation (D3FEND D3-NRAM).",
+    "security_impact": "The control \"Centralized AAA backing + admission events audit-logged\" counts when this is true and \"NAC Admission Events Audit-Logged\" is true. This underpins consistent, revocable network-resource-access-mediation.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -239,37 +247,39 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "nac_admission_events_audit_logged",
     "option_description": "Whether NAC admission/denial/quarantine events (who/what was admitted onto which segment) are forwarded to centralized SIEM, time-synced, and retained, so events are reviewable and a host compromise cannot erase the only record.",
-    "security_impact": "AND-paired with centralized_aaa_enabled as a condition of \"Centralized AAA backing + admission events audit-logged\" — the rule fires only when both are true, providing the auditable record behind the admission control.",
+    "security_impact": "The control \"Centralized AAA backing + admission events audit-logged\" counts when this is true and \"Centralized AAA Backing Enabled\" is true. This provides the auditable record behind the admission control.",
     "how_to_obtain": [
       {
         "type": "log_analysis",
-        "instruction": "Confirm NAC/RADIUS admission events are forwarded to centralized log collection (SIEM) and retained, with time sources synced.",
+        "instruction": "Confirm NAC/RADIUS admission, denial and quarantine events are forwarded to centralized log collection (SIEM) and retained, with time sources synced.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "NAC/RADIUS admission events are forwarded to centralized log collection (SIEM) and retained per CIS Control 8 (centralize collection, retain >=90 days, >=2 NTP sources for time sync).",
+        "expected_output": "NAC/RADIUS admission, denial and quarantine events are all forwarded to centralized log collection (SIEM), with synchronised clocks and a defined retention (secure). One kind of event missing, clocks that are not synchronised, or no defined retention = insecure.",
         "source": "CIS Controls v8 — Control 8 Audit Log Management"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "non_bypassable_admission_no_alternate_path",
     "option_description": "Whether admission is non-bypassable — no open jack, fallback-to-open on RADIUS timeout, MAB exception, or unmanaged downstream switch lets a device reach production without passing the NAC.",
-    "security_impact": "First OR-trigger of \"Non-bypassable admission — no alternate path\" (alongside mac_auth_bypass_exceptions_eliminated and radius_unreachable_fails_closed) — the rule fires when this is true, closing the admission-bypass failure mode. Maps to ATT&CK mitigation M1035 (Limit Access to Resource Over Network) and zero-trust enforcement at the PEP.",
+    "security_impact": "The control \"Non-bypassable admission — no alternate path\" counts when this is true, \"MAC-Auth-Bypass Exceptions Eliminated\" is true and \"RADIUS-Unreachable Fails Closed\" is true. This closes the admission-bypass failure mode. It maps to ATT&CK mitigation M1035 (Limit Access to Resource Over Network) and zero-trust enforcement at the PEP.",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Run a reachability/access-path test proving no alternate route into production bypasses NAC (test RADIUS-unreachable behaviour, downstream unmanaged-switch behaviour, and any standing bypass).",
+        "instruction": "Run a reachability/access-path test proving no alternate route into production bypasses NAC (test RADIUS-unreachable behaviour, downstream unmanaged-switch behaviour, and any standing bypass). Do this only on a test system that has the production settings, with its owner's agreement.",
         "command": null,
         "file_path": null,
         "navigation": null,
@@ -288,42 +298,44 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "mac_auth_bypass_exceptions_eliminated",
-    "option_description": "Whether standing MAC-auth-bypass (MAB) exceptions have been eliminated, so no blanket MAB fallback weakens the admission gate; any remaining MAB is tightly scoped and audited.",
-    "security_impact": "Second OR-trigger of \"Non-bypassable admission — no alternate path\" — the rule fires when this is true, removing the spoofable MAB fallback as a bypass. Supports ATT&CK mitigation M1035.",
+    "option_description": "Whether no MAC-auth-bypass (MAB) weakens the admission gate: there is no blanket fallback, and there are no exceptions, or each one is a single device that is written down and reviewed, in a segment that reaches only the services the devices in it need and never production.",
+    "security_impact": "The control \"Non-bypassable admission — no alternate path\" counts when this is true, \"Non-Bypassable Admission — No Alternate Path\" is true and \"RADIUS-Unreachable Fails Closed\" is true. This removes the spoofable MAB fallback as a bypass. This supports ATT&CK mitigation M1035.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Audit the switch/NAC MAB configuration and exception list for standing blanket MAB fallbacks; confirm any remaining MAB entries are tightly scoped and individually justified.",
+        "instruction": "Read the MAB settings of every switch, wireless controller and NAC: which addresses do they let in, and into which segment? Compare each exception with the owner's record, which names the device and shows who reviewed it and when. Then read the firewall or ACL rules of these segments: what can a device in them reach?",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "No standing blanket MAC-auth-bypass fallback exists; any MAB entries are scoped, documented, and audited rather than a catch-all that admits spoofed MACs.",
+        "expected_output": "True: MAB lets no device in, or every exception is a single device that is written down and reviewed, and its segment reaches only the services the devices in it need and never production. False: a fallback lets in whatever is connected to a port or a wireless network, or a whole range of addresses, such as every address of one vendor. MAB switched on at every port is no such fallback if unknown addresses are refused, land in quarantine, or land in a guest network that reaches only the internet. Read the rules of both, those before and those after a guest sign-in, because the names prove nothing. The guest network's own sign-in page, and the services that give a guest an address and find names, don't count against it, if the rules name their address and port. An address that lands in such a network needs no record. Unknown addresses that land anywhere else: false. False as well: the record lacks an exception or its review, or the owner says that there is no record. The same goes for a segment that reaches production or something that the devices in it don't need. Production means the production and server tiers, as in \"User Segments Isolated From Production Tiers\". What the whole internet may reach doesn't count as production, as there. The services there that user segments may reach, such as DNS, a print server or the published entry of an internal application, such as its load balancer, are allowed if the devices need them, by a rule that names address and port, or the range of ports that such a service needs. This holds for every segment that an exception lands in, also for an IoT segment, although the other question is stricter there. Neither answer depends on the other: a fault in the user segments doesn't make this one false. Any other server in these tiers counts as production, even if the devices need it, and so does a jump host, an administration port, a database or a whole server network. Two examples: a printer that scans to a file server, by a rule for that server and port, is fine. A badge reader that opens a connection to its control server in a server network is not. A connection that a server opens to a device, such as a print server that sends a job to a printer, is no way out of the segment. Nobody can show the settings of every switch, wireless controller and NAC, the record, or where a segment reaches: leave the question open, unless something else already means false.",
         "source": "general-knowledge"
       },
       {
         "type": "network_test",
-        "instruction": "Positive test: spoof an allow-listed MAC onto an unmanaged device on a port without a current MAB exception and confirm it is denied.",
+        "instruction": "Ask the network team for the dated record, newer than the last change of the settings, of their own test: they connected a test device with an address that is on no list, and one with the copied address of an exception, and noted what each could reach, before and after a guest sign-in if there is one. Don't connect a device yourself. The settings in the step before come first wherever they can decide, but a bad result in a fresh record counts, whatever they show.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "The MAC-spoofing device is denied a production VLAN, confirming no blanket MAB bypass admits it.",
+        "expected_output": "In the record, the device with the unknown address is refused, lands in quarantine or reaches only what the step before allows a guest network, and the one with the copied address is refused or reaches only services that the devices of that segment need: this supports true. The unknown address reaches anything else, or the copied one reaches production, as the step before describes it, or something that the devices of that segment don't need: false. No record, or only an older one: the step before decides.",
         "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "radius_unreachable_fails_closed",
     "option_description": "Whether port behaviour on RADIUS timeout/unreachability is fail-closed (deny or restricted) rather than fail-open to full production access.",
-    "security_impact": "Third OR-trigger of \"Non-bypassable admission — no alternate path\" — the rule fires when this is true, removing the fail-open-on-AAA-timeout bypass. Supports ATT&CK mitigation M1035 and zero-trust default-deny.",
+    "security_impact": "The control \"Non-bypassable admission — no alternate path\" counts when this is true, \"Non-Bypassable Admission — No Alternate Path\" is true and \"MAC-Auth-Bypass Exceptions Eliminated\" is true. This removes the fail-open-on-AAA-timeout bypass. This supports ATT&CK mitigation M1035 and zero-trust default-deny.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -336,7 +348,7 @@
       },
       {
         "type": "network_test",
-        "instruction": "Positive test: simulate RADIUS unreachability (block the AAA server) and connect a device, confirming it does not gain full production access.",
+        "instruction": "On a test switch, make the RADIUS server unreachable, connect a test device and see what access it gets. Do this only on a test system that has the production settings, with its owner's agreement.",
         "command": null,
         "file_path": null,
         "navigation": null,
@@ -346,7 +358,8 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   }
 ]

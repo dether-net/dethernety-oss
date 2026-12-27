@@ -17,14 +17,6 @@ _stored_data_readable_through_holder_def := {
             "attributes": {
                 "justification": "Anyone who reads the holder's data through its normal access path, a compromised process or account on it, reads the customer records in clear, since the copy is not encrypted, is encrypted only at storage level, which the holder removes when it reads, or has a key that is weak or kept with the data (Data from Local System, T1005)."
             }
-        },
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1213.006",
-            "attributes": {
-                "justification": "An adversary who reaches the database holding the copy queries the customer records in clear, since nothing protects them below the database's own access (Data from Information Repositories: Databases, T1213.006)."
-            }
         }
     ],
     "attack_vector": "NETWORK",
@@ -201,7 +193,16 @@ _pii_leakage_into_logs_and_telemetry_def := {
     "category": "",
     "criticality": "medium",
     "score": 6.5,
-    "exploited_by": [],
+    "exploited_by": [
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1654",
+            "attributes": {
+                "justification": "Where raw personal data gets into the application logs, traces or telemetry, whoever can read them finds it there, often more people than can reach the main store (Log Enumeration, T1654)."
+            }
+        }
+    ],
     "attack_vector": "LOCAL"
 }
 
@@ -313,7 +314,7 @@ _audit_log_tampering_def := {
             "property": "attack_id",
             "value": "T1070",
             "attributes": {
-                "justification": "PII access audit logs are mutable \u2014 held on the same host, writable by the same service identity, with no append-only/WORM sink, no off-host shipping, and no integrity proof \u2014 so an attacker who reaches the data tier can erase or alter the trail of their reads. That is Indicator Removal (T1070): MITRE names log entries as explicitly alterable artifacts, and its mitigation M1029 Remote Data Storage (forward events off-host so the adversary cannot locate/manipulate them locally) is exactly the off-host-shipping / WORM / integrity control that closes this weak state \u2014 so T1070 is the exposure\u2194countermeasure join key, not techniqueMappable:false. Parent grain (children .001/.002 are platform-specific). An earlier logging-convention pass had stripped a T1562 ref and marked it a non-mapping; this adds the correct technique without re-adding T1562."
+                "justification": "PII access audit logs are mutable \u2014 held on the same host, writable by the same service identity, with no append-only/WORM sink, no off-host shipping, and no integrity proof \u2014 so an attacker who reaches the data tier can erase or alter the trail of their reads. That is Indicator Removal (T1070): MITRE names log entries as explicitly alterable artifacts, and its mitigation M1029 Remote Data Storage (forward events off-host so the adversary cannot locate/manipulate them locally) is exactly the off-host-shipping / WORM / integrity control that closes this weak state. Parent grain (children .001/.002 are platform-specific)."
             }
         }
     ],

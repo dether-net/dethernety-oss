@@ -7,7 +7,7 @@ _at_rest_encryption_enabled_on_all_persisted_stores_def := {
     "description": "Every persisted store \u2014 database volumes, block/disk, object storage, and snapshots/backups \u2014 has at-rest encryption turned on, so storage-media compromise yields ciphertext rather than readable content. Includes TDE at the database engine level and full-disk/volume encryption (LUKS/EBS) on hosts.",
     "type": "misconfiguration",
     "category": "",
-    "criticality": "critical",
+    "criticality": "high",
     "score": 8.6,
     "responds_with": [
         {
@@ -35,24 +35,6 @@ _at_rest_encryption_enabled_on_all_persisted_stores_def := {
             }
         }
     ],
-    "protects_against": [
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1005",
-            "attributes": {
-                "justification": "Disk/volume at-rest encryption (Harden facet) renders a stolen disk, decommissioned drive, or compromised host filesystem only ciphertext, defeating Data from Local System collection."
-            }
-        },
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1025",
-            "attributes": {
-                "justification": "At-rest encryption of removable/portable media and snapshot/backup copies (Harden facet) yields ciphertext on physical-media theft, defeating Data from Removable Media collection."
-            }
-        }
-    ],
     "attack_vector": "PHYSICAL"
 }
 
@@ -69,7 +51,7 @@ countermeasures contains _at_rest_encryption_enabled_on_all_persisted_stores_def
 
 _fips_approved_strong_algorithm_and_key_strength_def := {
     "name": "FIPS-approved strong algorithm and key strength",
-    "description": "Data at rest is protected by a FIPS-approved symmetric algorithm at adequate strength (AES-256, AES-128 minimum) implemented by a FIPS 140-3 CMVP-validated module, rather than weak/legacy ciphers (DES/3DES/RC4) or non-validated crypto that would permit cryptanalytic recovery.",
+    "description": "Data at rest is protected by a FIPS-approved symmetric algorithm at adequate strength (AES-256, AES-128 minimum) implemented by a CMVP-validated module (FIPS 140-3, or FIPS 140-2 in a system that already used the module in September 2026), rather than weak/legacy ciphers (DES/3DES/RC4) or non-validated crypto that would permit cryptanalytic recovery.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
@@ -109,7 +91,7 @@ _keys_held_in_a_dedicated_kms_hsm_with_envelope_encryption_def := {
     "description": "Master keys live in a dedicated KMS/HSM in a separate trust domain from the data they protect, and a KEK/DEK key hierarchy wraps per-object/per-volume data-encrypting keys \u2014 so a single storage compromise yields neither plaintext nor the key needed to read it.",
     "type": "misconfiguration",
     "category": "",
-    "criticality": "critical",
+    "criticality": "high",
     "score": 8.2,
     "responds_with": [
         {
@@ -190,7 +172,7 @@ countermeasures contains _key_rotation_on_a_bounded_cryptoperiod_def if {
 
 _least_privilege_key_policy_with_separation_of_duties_def := {
     "name": "Least-privilege key policy with separation of duties",
-    "description": "Key policies are scoped (no kms:* wildcard) and key administration is split from key usage \u2014 administrator roles that create/delete keys cannot decrypt with them, and data-using services cannot administer keys \u2014 so no single role can both manage keys and read the data.",
+    "description": "Key policies are scoped (no kms:* wildcard, apart from AWS's default statement for the key's own account) and key administration is split from key usage \u2014 administrator roles that create/delete keys cannot decrypt with them, and data-using services cannot administer keys \u2014 so no single role can both manage keys and read the data.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
@@ -213,9 +195,9 @@ _least_privilege_key_policy_with_separation_of_duties_def := {
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
-            "value": "T1552.004",
+            "value": "T1078.004",
             "attributes": {
-                "justification": "Least-privilege key policy and separation of duties (key admins cannot decrypt; data services cannot administer keys) constrains which principals can use the key, reducing the blast radius of credential/role compromise seeking private keys (Unsecured Credentials: Private Keys)."
+                "justification": "A scoped key policy that keeps key administration apart from key use limits what an adversary with a compromised cloud account can do with the keys."
             }
         }
     ],
@@ -275,9 +257,19 @@ _key_usage_and_key_management_audit_logging_def := {
         {
             "label": "MitreAttackMitigation",
             "property": "attack_id",
-            "value": "M1041",
+            "value": "M1047",
             "attributes": {
-                "justification": "Encrypt Sensitive Information \u2014 the control's at-rest encryption identity; key-usage/key-management audit logging is the accountability facet over the KMS protecting that data."
+                "justification": "Logging every use and every change of the keys gives a record in which misuse of a key can be found."
+            }
+        }
+    ],
+    "detects": [
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1070",
+            "attributes": {
+                "justification": "Tamper-evident logs of KMS calls and key administration events make it visible when an adversary alters or deletes entries in the key audit trail."
             }
         }
     ],

@@ -2,7 +2,7 @@
   {
     "option_name": "kerberos_preauthentication_required",
     "option_description": "Whether Kerberos pre-authentication is required on every account so the KDC never returns an AS-REP encrypted with the account key to an unauthenticated requester (AD userAccountControl DONT_REQUIRE_PREAUTH bit 0x400000 unset everywhere).",
-    "security_impact": "One of the OR-triggers for \"Missing pre-authentication (AS-REP roasting)\" — fires when this is false (any account preauth-disabled). Also a precondition of \"Unarmored preauth exchange (no PKINIT/FAST)\" and the CVE-2022-33647/33679 preauth downgrade.",
+    "security_impact": "The exposures \"Missing pre-authentication (AS-REP roasting)\" and \"Unarmored preauth exchange (no PKINIT/FAST)\" fire when this is false (any account preauth-disabled). An account without pre-authentication is also the precondition for CVE-2022-33679, a downgrade to RC4-MD4; the similar CVE-2022-33647 works without one.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -32,7 +32,7 @@
   {
     "option_name": "accounts_with_preauth_disabled_present",
     "option_description": "Inverse-polarity attestation: whether one or more accounts in the realm/domain have 'Do not require Kerberos preauthentication' set (DONT_REQUIRE_PREAUTH UAC bit 0x400000). Insecure (firing) value is true.",
-    "security_impact": "One of the OR-triggers for \"Missing pre-authentication (AS-REP roasting)\" — fires when this is true (an exposed preauth-disabled account exists), the inverse-polarity form of kerberos_preauthentication_required.",
+    "security_impact": "The exposure \"Missing pre-authentication (AS-REP roasting)\" fires when this is true (an exposed account with pre-authentication disabled exists). This question asks the reverse of \"Kerberos Pre-Authentication Required on All Accounts\".",
     "how_to_obtain": [
       {
         "type": "command",
@@ -40,7 +40,7 @@
         "command": "Get-ADUser -Filter 'useraccountcontrol -band 4194304' -Properties useraccountcontrol | Select-Object name",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Empty result = secure (false). Any account listed means accounts_with_preauth_disabled_present is true (insecure) and those accounts are AS-REP roastable.",
+        "expected_output": "Empty result = secure (false). Any account listed means the answer is true (insecure) and those accounts are AS-REP roastable.",
         "source": "MITRE ATT&CK T1558.004 AS-REP Roasting (mitigation: ensure all accounts have preauthentication)"
       },
       {
@@ -62,7 +62,7 @@
   {
     "option_name": "kerberos_ticket_encryption_type",
     "option_description": "The encryption type negotiated for Kerberos AS-REP / TGS-REP ticket ciphertext on this flow (AES256 etype 0x12 and AES128 secure; rc4_hmac etype 0x17 and single-DES crackable offline).",
-    "security_impact": "One of the OR-triggers for \"Weak / legacy ticket encryption types (RC4/DES) and downgrade\" — fires when a weak legacy type (rc4_hmac / des_cbc_md5 / des_cbc_crc) is the negotiated enctype on the flow.",
+    "security_impact": "The exposure \"Weak / legacy ticket encryption types (RC4/DES) and downgrade\" fires when the answer is \"rc4_hmac\", \"des_cbc_md5\" or \"des_cbc_crc\". The flow has then negotiated a weak legacy encryption type.",
     "how_to_obtain": [
       {
         "type": "log_analysis",
@@ -70,17 +70,17 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Audit events 4768/4769: a 'Ticket Encryption Type' of 0x17 = RC4-HMAC issued (insecure); 0x12 = AES256-CTS-HMAC-SHA1-96 (secure). Use Microsoft's Get-KerbEncryptionUsage.ps1 -Encryption RC4 to enumerate RC4 tickets.",
+        "expected_output": "Audit events 4768/4769: a 'Ticket Encryption Type' of 0x17 = RC4-HMAC issued (insecure); 0x1 = des_cbc_crc and 0x3 = des_cbc_md5 (insecure); 0x11 = AES128-CTS-HMAC-SHA1-96 and 0x12 = AES256-CTS-HMAC-SHA1-96 (secure). With several types on the flow, answer with the weakest. 0xFFFFFFFF stands in failed requests and answers nothing. Use Microsoft's Get-KerbEncryptionUsage.ps1 -Encryption RC4 to enumerate RC4 tickets.",
         "source": "Microsoft Learn: Detect and Remediate RC4 Usage in Kerberos (event 4768/4769 Ticket Encryption Type field; 0x17=RC4-HMAC, 0x12=AES256)"
       },
       {
         "type": "config_file",
-        "instruction": "On MIT krb5 / Heimdal realms, read the effective enctype lists that govern the negotiated ticket type.",
-        "command": "grep -E 'permitted_enctypes|default_tkt_enctypes|default_tgs_enctypes|allow_weak_crypto' /etc/krb5.conf",
+        "instruction": "On MIT krb5 / Heimdal realms, read the effective enctype lists that govern the negotiated ticket type. Read also the files in /etc/krb5.conf.d, and in every other place that an include line names.",
+        "command": "grep -RE 'permitted_enctypes|default_tkt_enctypes|default_tgs_enctypes|allow_weak_crypto|allow_rc4|include' /etc/krb5.conf /etc/krb5.conf.d/",
         "file_path": "/etc/krb5.conf",
         "navigation": null,
-        "expected_output": "Under [libdefaults]: enctype lists contain only aes256-/aes128-cts-hmac-sha1-96 (secure). Presence of arcfour-hmac-md5, des-cbc-crc/md5, or allow_weak_crypto = true means a weak type can be negotiated.",
-        "source": "MIT krb5 krb5.conf reference ([libdefaults] permitted_enctypes / default_tkt_enctypes / default_tgs_enctypes / allow_weak_crypto)"
+        "expected_output": "The weakest type that the [libdefaults] enctype lists permit is the answer, also where the tickets of the step before show a stronger one: aes256 for lists with only aes256-cts-hmac-sha1-96 or aes256-cts-hmac-sha384-192; aes128 if a list also has an aes128 type or the short name aes; rc4_hmac for arcfour-hmac, rc4-hmac or rc4; des_cbc_md5 or des_cbc_crc for a type of that name. allow_weak_crypto = true or allow_rc4 = true counts only if no list is set: a weak type can then be negotiated, rc4_hmac. With a list, the list decides. Camellia types and des3 types have no value here: note them and answer with the weakest of the others. No enctype list in any of these files, and neither of the two switches is true: the built-in default of the installed version counts, and it can still permit RC4. That means rc4_hmac, unless the realm's administrator shows with the documentation of this version which type is the weakest in its default. An error about /etc/krb5.conf.d alone only means that there is no such folder. Any other error answers nothing.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "enum",
@@ -92,35 +92,35 @@
   },
   {
     "option_name": "weak_legacy_enctypes_disabled",
-    "option_description": "Interpreted attestation that the realm's effective enctype policy excludes ALL weak legacy types (RC4 bit 0x4, single-DES bits 0x1/0x2) across every governing knob — AD DefaultDomainSupportedEncTypes = 0x18, no account with RC4/DES bits in msDS-SupportedEncryptionTypes, and MIT krb5 AES-only enctype lists with allow_weak_crypto=false.",
-    "security_impact": "One of the OR-triggers for \"Weak / legacy ticket encryption types (RC4/DES) and downgrade\" — fires when this is false (weak types are not filtered out everywhere).",
+    "option_description": "Interpreted attestation that the realm's effective enctype policy excludes ALL weak legacy types (RC4 bit 0x4, single-DES bits 0x1/0x2, and triple DES, des3) across every governing knob — AD DefaultDomainSupportedEncTypes = 0x18, or without a value on a domain controller whose default is AES only (it has the update of April 2026, and also that of July 2026 or no RC4DefaultDisablementPhase that brings back the old default), no account with RC4/DES bits in msDS-SupportedEncryptionTypes (an account without a value counts as weak only if the setting on one of the domain controllers still permits RC4 or DES), and MIT krb5 enctype lists with only AES or Camellia types and allow_weak_crypto=false.",
+    "security_impact": "The exposure \"Weak / legacy ticket encryption types (RC4/DES) and downgrade\" fires when this is false (weak types are not filtered out everywhere).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Confirm the KDC fallback registry value restricts supported enctypes to AES-only.",
+        "instruction": "If the owner shows that the realm has no Active Directory, leave this step and the next one out. Ask the AD team for the list of all domain controllers. On every one of them, confirm the KDC fallback registry value restricts supported enctypes to AES-only. This value needs no restart. For every one without a value, ask the AD team or the patch management whether the update of April 2026 or a later one is installed there, whether that of July 2026 or a later one is, and whether the domain controller was restarted after each of them. An update without a restart after it isn't in force yet and counts as missing. If the update of April 2026 or a later one is in force, but not yet that of July 2026, ask whether RC4DefaultDisablementPhase was changed after the last restart, and read it there: reg query \"HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System\\Kerberos\\Parameters\" /v RC4DefaultDisablementPhase",
         "command": "reg query \"HKLM\\System\\CurrentControlSet\\services\\KDC\" /v DefaultDomainSupportedEncTypes",
         "file_path": "HKLM\\System\\CurrentControlSet\\services\\KDC\\DefaultDomainSupportedEncTypes",
         "navigation": null,
-        "expected_output": "0x18 (decimal 24) = secure (AES only). Absent or a value with bit 0x4 set = RC4 fallback still permitted.",
+        "expected_output": "0x18 (decimal 24), or another value that has 0x8 or 0x10 and none of 0x1, 0x2 and 0x4, such as 0x10 or 0x38, on every domain controller = secure (AES only), if the next steps find nothing. A value with bit 0x4 (RC4), 0x1 or 0x2 (DES) set on one of them = false. A value of 0, or one with none of the bits named here, answers nothing: ask the AD team what it does. Absent, and the update of July 2026 or a later one is in force: this counts like 0x18. Absent, and the update of April 2026 or a later one is in force, but not yet that of July 2026: RC4DefaultDisablementPhase decides. If it is 2 or has no value, this counts like 0x18. If it is 1 or 0, the old default is back, and this domain controller still permits RC4 (false). If RC4DefaultDisablementPhase was changed after the last restart, the change isn't in force yet: what stood there before counts. Absent, and the update of April 2026 is missing or not yet in force: this domain controller still permits RC4 (false), whatever the others show. Nobody can say which update is in force, what a value does or what stood there before, RC4DefaultDisablementPhase wasn't read, or one domain controller wasn't read: leave the question open, unless something else already means false. An error other than a missing value answers nothing.",
         "source": "Microsoft Learn: Detect and Remediate RC4 Usage in Kerberos (DefaultDomainSupportedEncTypes REG_DWORD = 0x18)"
       },
       {
         "type": "command",
-        "instruction": "Enumerate accounts whose msDS-SupportedEncryptionTypes still carries the RC4 bit or is unset (defaults to RC4).",
-        "command": "Get-ADObject -Filter \"ObjectClass -eq 'user' -or ObjectClass -eq 'computer'\" -Properties msDS-SupportedEncryptionTypes,servicePrincipalName | Where-Object { ($_.'msDS-SupportedEncryptionTypes' -band 0x4) -or ($_.'msDS-SupportedEncryptionTypes' -eq $null) } | Select Name,servicePrincipalName,msDS-SupportedEncryptionTypes",
+        "instruction": "Enumerate accounts whose msDS-SupportedEncryptionTypes still carries the RC4 bit or a DES bit, or is unset or 0.",
+        "command": "Get-ADObject -Filter \"ObjectClass -eq 'user' -or ObjectClass -eq 'computer'\" -Properties msDS-SupportedEncryptionTypes,servicePrincipalName | Where-Object { (-not $_.'msDS-SupportedEncryptionTypes') -or ($_.'msDS-SupportedEncryptionTypes' -band 0x7) } | Select Name,servicePrincipalName,msDS-SupportedEncryptionTypes",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Accounts returned have RC4 enabled or no enctype set (insecure). Bit table: 0x4=RC4, 0x8=AES128, 0x10=AES256, 0x18=AES128+AES256. Empty = AES-only everywhere.",
-        "source": "Microsoft Learn: Detect and Remediate RC4 Usage in Kerberos (msDS-SupportedEncryptionTypes attribute, Supported Encryption Types bit table)"
+        "expected_output": "An account with the RC4 bit or a DES bit: false (insecure). Every number other than 0 in the list has one of these bits. An account without a value (empty or 0) takes the setting of the domain controllers: it counts as weak only if step 1 shows one that still permits RC4 or DES. Only accounts without a value in the list, and step 1 shows for every domain controller that it permits neither: secure, if the next step finds nothing. Bit table: 0x1 and 0x2=DES, 0x4=RC4, 0x8=AES128, 0x10=AES256, 0x18=AES128+AES256. Empty without an error: every account has a value of its own without RC4 and DES. This counts only if the same command without its Where-Object part lists the accounts of the right domain. The domain controllers' setting from step 1 counts then too. An error answers nothing.",
+        "source": "general-knowledge"
       },
       {
         "type": "config_file",
-        "instruction": "On MIT krb5 / Heimdal realms confirm AES-only enctype lists and allow_weak_crypto disabled.",
-        "command": "grep -E 'permitted_enctypes|default_tkt_enctypes|default_tgs_enctypes|allow_weak_crypto' /etc/krb5.conf",
+        "instruction": "On MIT krb5 / Heimdal realms confirm that the enctype lists hold only AES or Camellia types and that allow_weak_crypto is disabled. Ask the realm's administrator first which of the two programs it is, because the names of the lists differ: permitted_enctypes, default_tkt_enctypes and default_tgs_enctypes in MIT Kerberos, default_etypes, default_as_etypes and default_tgs_etypes in Heimdal. Read also the files in /etc/krb5.conf.d, and in every other place that an include line names. If the owner shows that no host in the realm, clients included, uses MIT krb5 or Heimdal, leave this step out.",
+        "command": "grep -RE 'permitted_enctypes|default_tkt_enctypes|default_tgs_enctypes|default_etypes|default_as_etypes|default_tgs_etypes|allow_weak_crypto|allow_rc4|include' /etc/krb5.conf /etc/krb5.conf.d/",
         "file_path": "/etc/krb5.conf",
         "navigation": null,
-        "expected_output": "[libdefaults] enctype lists contain only aes256-/aes128-cts-hmac-sha1-96 and allow_weak_crypto = false (or absent, defaults false). Any arcfour-hmac-md5 / des-cbc-* or allow_weak_crypto = true is insecure.",
-        "source": "MIT krb5 krb5.conf reference ([libdefaults] permitted_enctypes / default_tkt_enctypes / default_tgs_enctypes / allow_weak_crypto)"
+        "expected_output": "A line that starts with # or ; does not count. Behind a value, neither of them starts a comment: what follows belongs to the value. Secure: MIT Kerberos has a permitted_enctypes list, or Heimdal has all three of its lists, and all [libdefaults] enctype lists contain only AES types (aes256-cts-hmac-sha1-96, aes128-cts-hmac-sha1-96, aes256-cts-hmac-sha384-192, aes128-cts-hmac-sha256-128, or the short name aes) or Camellia types, which are no weak legacy types either, and allow_weak_crypto = false (or absent, defaults false). Any arcfour-hmac, rc4-hmac, rc4, des-cbc-*, des3 or des3-* in a list, allow_weak_crypto = true or allow_rc4 = true is insecure, except for a type that a minus takes out. MIT Kerberos reads a list from left to right, and a minus takes a type out: DEFAULT -des3 -rc4 counts like a list of only AES or Camellia types, if allow_weak_crypto is false or absent. DEFAULT without -des3 and -rc4 after it: the built-in default of the installed version counts. In version 1.22.5 it still holds des3 and RC4, and allow_weak_crypto = false doesn't take these two out. MIT Kerberos without a permitted_enctypes list, also if one of its other two lists is there: the built-in default counts here too. Heimdal without any enctype list: its built-in default counts, and in version 7.8.0 RC4 is on. Wherever the built-in default counts, the answer is false, unless the realm's administrator shows with the documentation of the installed version that it leaves RC4, single DES and triple DES (des3) out. Heimdal with only a permitted_enctypes list: it isn't known what Heimdal does with it, so leave the question open, unless this list names a weak type. Heimdal with only some of its three lists, or with a minus or DEFAULT in one of them: the administrator shows with the same documentation which types are left. Nobody can show it: leave the question open. Nobody can say which of the two programs it is: leave the question open, unless a list names a weak type without a minus, or one of the two allow settings is true. An error about /etc/krb5.conf.d alone only means that there is no such folder. Any other error answers nothing.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -131,26 +131,26 @@
   },
   {
     "option_name": "rc4_preauth_downgrade_patched",
-    "option_description": "Interpreted attestation that the DCs serving this flow have the November-2022+ cumulative update removing the legacy RC4-MD4 (etype -128) and RC4-HMAC-OLD (etype -133) preauth encryption types (CVE-2022-33647 / CVE-2022-33679).",
-    "security_impact": "One of the OR-triggers for both \"Weak / legacy ticket encryption types (RC4/DES) and downgrade\" and \"Missing pre-authentication (AS-REP roasting)\" — fires when this is false (downgrade enctypes remain available), the assessable surface for CVE-2022-33647/33679.",
+    "option_description": "Interpreted attestation that the DCs serving this flow have the cumulative update of September 2022 or later, which turns off the legacy RC4-MD4 (etype -128) and RC4-HMAC-OLD (etype -133) preauth encryption types by default (CVE-2022-33647 / CVE-2022-33679), and that the registry value AllowOldNt4Crypto doesn't turn them on again. The update doesn't turn off RC4 as a whole.",
+    "security_impact": "The exposure \"Weak / legacy ticket encryption types (RC4/DES) and downgrade\" fires when this is false (the encryption types for a downgrade remain available). This question covers CVE-2022-33647 and CVE-2022-33679.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Confirm DCs carry the November 2022 (or later) cumulative update that removed the weak RC4-MD4 / RC4-HMAC-OLD preauth enctypes.",
-        "command": "Get-HotFix | Where-Object { $_.InstalledOn -ge '2022-11-08' }",
+        "instruction": "On every DC, confirm that a cumulative update of September 2022 or later is installed. It turns off the weak RC4-MD4 / RC4-HMAC-OLD preauth enctypes by default.",
+        "command": "Get-HotFix | Where-Object { $_.InstalledOn -ge '2022-09-13' } | Select-Object HotFixID, Description, InstalledOn",
         "file_path": null,
         "navigation": null,
-        "expected_output": "DC has the November 2022 (or later) cumulative update removing the weak RC4-MD4/RC4-HMAC-OLD preauth enctypes. Combine with the preauth_required check.",
+        "expected_output": "Every DC shows a cumulative update of September 2022 or later: true, if the next step finds nothing. Look the number of the update up at Microsoft, because the list also shows other kinds of updates. A DC without one: that alone proves nothing, because Windows can leave the date empty, and Get-HotFix doesn't list every update. Look then at the update history of that DC or in the patch management: no such update there either means false. An error is not an answer.",
         "source": "CVE-2022-33647 / CVE-2022-33679 (Windows Kerberos preauth enctype downgrade EoP; root cause weak RC4-MD4 type -128 / RC4-HMAC-OLD type -133)"
       },
       {
         "type": "process_audit",
-        "instruction": "Confirm the preauth-disabled-account precondition is also closed, since the downgrade requires a target with DONT_REQUIRE_PREAUTH set.",
+        "instruction": "Ask the domain administrators whether the registry value AllowOldNt4Crypto is set on any DC. It turns the old enctypes on again, whatever update is installed.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Patch level present AND no preauth-disabled accounts present = the CVE-2022-33647/33679 downgrade path is fully closed.",
-        "source": "CVE-2022-33647 / CVE-2022-33679 (attack requires the target's 'Do not require Kerberos preauthentication' flag)"
+        "expected_output": "Not set on any DC, and every DC has the update of the step before: true (secure). Set on one of them so that the old enctypes are allowed: false. Accounts without preauthentication don't change this answer: CVE-2022-33679 needs one, but CVE-2022-33647 works without.",
+        "source": "CVE-2022-33647 / CVE-2022-33679 (Windows Kerberos preauth enctype downgrade EoP)"
       }
     ],
     "value_type": "boolean",
@@ -162,7 +162,7 @@
   {
     "option_name": "service_accounts_use_gmsa_or_strong_random_keys",
     "option_description": "Attestation that every SPN-bearing service account is either a Group Managed Service Account (gMSA, 240-char auto-rotated machine-generated password) or governed by an enforced long random password policy (25+ characters), so the TGS-REP key resists offline cracking.",
-    "security_impact": "One of the OR-triggers for \"Weak service-account keys (Kerberoasting)\" — fires when this is false (any SPN account with a weak/short/human-chosen key, the offline-crackable TGS-REP substrate).",
+    "security_impact": "The exposure \"Weak service-account keys (Kerberoasting)\" fires when this is false (any SPN account with a weak/short/human-chosen key). The TGS-REP encrypted with such a key can be cracked offline.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -192,7 +192,7 @@
   {
     "option_name": "spn_accounts_have_weak_passwords",
     "option_description": "Inverse-polarity attestation that one or more SPNs are bound to ordinary user objects carrying human-chosen or short/stale passwords (rather than gMSA or strong-random accounts). True is the insecure (firing) state.",
-    "security_impact": "One of the OR-triggers for \"Weak service-account keys (Kerberoasting)\" — fires when this is true (a directly Kerberoastable SPN account whose TGS-REP key can be cracked offline).",
+    "security_impact": "The exposure \"Weak service-account keys (Kerberoasting)\" fires when this is true. An SPN account with such a password is directly Kerberoastable: its TGS-REP key can be cracked offline.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -200,7 +200,7 @@
         "command": "Get-ADUser -Filter \"servicePrincipalName -like '*'\" -Properties servicePrincipalName,PasswordLastSet,objectClass | Select Name,servicePrincipalName,PasswordLastSet",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Any user-class SPN with a stale / human-chosen password means spn_accounts_have_weak_passwords is true (insecure). None such = false (secure).",
+        "expected_output": "Any user-class SPN with a stale / human-chosen password means the answer is true (insecure). None such = false (secure).",
         "source": "MITRE ATT&CK T1558.003 Kerberoasting (mitigation M1027 strong 25+ char passwords; M1026 use Group Managed Service Accounts)"
       },
       {
@@ -221,25 +221,25 @@
   },
   {
     "option_name": "spn_account_rc4_tickets_permitted",
-    "option_description": "Inverse-polarity attestation that SPN-bearing service accounts can still be issued RC4-HMAC (etype 0x17) TGS-REPs — msDS-SupportedEncryptionTypes blank/0 or carrying the RC4 bit (0x4), and/or the KDC fallback (DefaultDomainSupportedEncTypes) not restricted to AES-only (0x18). True is the insecure (firing) state.",
-    "security_impact": "One of the OR-triggers for \"Weak service-account keys (Kerberoasting)\" (and contributes to \"Missing pre-authentication (AS-REP roasting)\") — fires when this is true: RC4 service tickets are the fast-offline-crack substrate that makes Kerberoasting practical.",
+    "option_description": "Inverse-polarity attestation that SPN-bearing service accounts can still be issued RC4-HMAC (etype 0x17) TGS-REPs — at least one of them has the RC4 bit (0x4) in msDS-SupportedEncryptionTypes, or has no value of its own there (blank/0) while the domain controllers' setting (DefaultDomainSupportedEncTypes) still permits RC4. If every SPN account has its own AES-only value, that setting doesn't matter here. Computer accounts and group managed service accounts (gMSA) don't count here, because their passwords are long and random. krbtgt doesn't count either, because it doesn't follow that setting. True is the insecure (firing) state.",
+    "security_impact": "The exposure \"Weak service-account keys (Kerberoasting)\" fires when this is true: RC4 service tickets are the fast-offline-crack substrate that makes Kerberoasting practical.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Find SPN/service accounts that can still receive RC4 tickets (RC4 bit set or enctype unset).",
-        "command": "Get-ADObject -Filter \"ObjectClass -eq 'user' -or ObjectClass -eq 'computer'\" -Properties msDS-SupportedEncryptionTypes,servicePrincipalName | Where-Object { ($_.'msDS-SupportedEncryptionTypes' -band 0x4) -or ($_.'msDS-SupportedEncryptionTypes' -eq $null) } | Select Name,servicePrincipalName,msDS-SupportedEncryptionTypes",
+        "instruction": "Find SPN/service accounts that can still receive RC4 tickets (RC4 bit set, or enctype unset or 0). Leave out the computer accounts (ObjectClass computer) and the group managed service accounts (gMSA): they don't count here, because their passwords are long and random. Ask the AD team which accounts are gMSA. Leave out the account with the name krbtgt too, because it doesn't follow the domain controllers' setting.",
+        "command": "Get-ADObject -LDAPFilter '(servicePrincipalName=*)' -Properties msDS-SupportedEncryptionTypes,servicePrincipalName,ObjectClass | Where-Object { (-not $_.'msDS-SupportedEncryptionTypes') -or ($_.'msDS-SupportedEncryptionTypes' -band 0x4) } | Select Name,ObjectClass,servicePrincipalName,msDS-SupportedEncryptionTypes",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Accounts returned have RC4 enabled or no enctype set (insecure → true). Bit table: 0x4=RC4, 0x8=AES128, 0x10=AES256, 0x18=AES-only. Empty = AES-only (false/secure).",
-        "source": "Microsoft Learn: Detect and Remediate RC4 Usage in Kerberos (msDS-SupportedEncryptionTypes attribute, Supported Encryption Types bit table)"
+        "expected_output": "Judge only the accounts that count. One of them with the RC4 bit (0x4) = true (insecure). Every number other than 0 in the list has this bit. Nobody can say whether an account in the list is a gMSA: judge it like one that counts, but if only such accounts lead to true, in this step or the next, leave the question open. Accounts with no value or 0 take the KDC fallback: the next step decides. Bit table: 0x4=RC4, 0x8=AES128, 0x10=AES256, 0x18=AES-only. No error, and none of the accounts that count in the list: every one of them has a value of its own without RC4. That is false (secure), and the next step isn't needed, because the domain controllers' setting doesn't matter then. This counts only if the same command without its Where-Object part lists the SPN accounts of the right domain. An error answers nothing.",
+        "source": "general-knowledge"
       },
       {
         "type": "command",
-        "instruction": "Confirm the KDC fallback registry value does not leave RC4 issuable by default.",
+        "instruction": "This step is needed only if the step before shows, among the accounts that count, one without a value of its own, and none with the RC4 bit. An account of which nobody can say whether it is a gMSA doesn't make this step needless. Ask the AD team for the list of all domain controllers. On every one of them, confirm the KDC fallback registry value does not leave RC4 issuable by default. This value needs no restart. For every one without a value, ask the AD team or the patch management whether the update of April 2026 or a later one is installed there, whether that of July 2026 or a later one is, and whether the domain controller was restarted after each of them. An update without a restart after it isn't in force yet and counts as missing. If the update of April 2026 or a later one is in force, but not yet that of July 2026, ask whether RC4DefaultDisablementPhase was changed after the last restart, and read it there: reg query \"HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System\\Kerberos\\Parameters\" /v RC4DefaultDisablementPhase",
         "command": "reg query \"HKLM\\System\\CurrentControlSet\\services\\KDC\" /v DefaultDomainSupportedEncTypes",
         "file_path": "HKLM\\System\\CurrentControlSet\\services\\KDC\\DefaultDomainSupportedEncTypes",
         "navigation": null,
-        "expected_output": "0x18 (decimal 24) = AES-only (false/secure). Absent or a value with bit 0x4 set = RC4 fallback permitted (true/insecure).",
+        "expected_output": "0x18 (decimal 24), or another value that has 0x8 or 0x10 and not 0x4, such as 0x10 or 0x38, on every domain controller: accounts without a value of their own get no RC4. That is false (secure), if none of the accounts that count has the RC4 bit (0x4). One of them with that bit means true, whatever the fallback is. A value with bit 0x4, such as 0x4, 0x1c, 0x24 or 0x3c, on one domain controller = RC4 fallback permitted: true (insecure), if an account that counts has no value of its own. A value of 0, or one with none of 0x4, 0x8 and 0x10, answers nothing: ask the AD team what it does. Absent, and the update of July 2026 or a later one is in force: this counts like 0x18. Absent, and the update of April 2026 or a later one is in force, but not yet that of July 2026: RC4DefaultDisablementPhase decides. If it is 2 or has no value, this counts like 0x18. If it is 1 or 0, the old default is back, and this counts like a value with bit 0x4. If RC4DefaultDisablementPhase was changed after the last restart, the change isn't in force yet: what stood there before counts. Absent, and the update of April 2026 is missing or not yet in force: this counts like a value with bit 0x4 too, whatever the others show. Nobody can say which update is in force, what a value does or what stood there before, RC4DefaultDisablementPhase wasn't read, or one domain controller wasn't read: leave the question open, unless something else already means true. An error other than a missing value answers nothing.",
         "source": "Microsoft Learn: Detect and Remediate RC4 Usage in Kerberos (DefaultDomainSupportedEncTypes REG_DWORD = 0x18)"
       }
     ],
@@ -274,7 +274,7 @@
   {
     "option_name": "krbtgt_rotated_on_schedule",
     "option_description": "Attests the krbtgt account key is rotated on a defined schedule (commonly ~180 days, and immediately after any suspected DC/domain compromise). The krbtgt key signs every TGT.",
-    "security_impact": "One of the OR-triggers for \"krbtgt key compromise / no rotation (Golden Ticket)\" — fires when this is false (no scheduled rotation), leaving any historical hash leak able to forge valid TGTs permanently.",
+    "security_impact": "The exposure \"krbtgt key compromise / no rotation (Golden Ticket)\" fires when this is false (no scheduled rotation). This leaves any historical hash leak able to forge valid TGTs permanently.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -282,7 +282,7 @@
         "command": "Get-ADUser krbtgt -Properties PasswordLastSet,whenChanged | Select Name,PasswordLastSet,whenChanged",
         "file_path": null,
         "navigation": null,
-        "expected_output": "PasswordLastSet within the rotation window (e.g. < 180 days) = secure. A multi-year-old date indicates krbtgt has never been rotated and any historical hash leak still forges valid Golden Tickets.",
+        "expected_output": "PasswordLastSet within the rotation window (e.g. < 180 days) supports true: the next step decides whether there is a schedule. An older date means that the key was not rotated on schedule: false. Any older hash leak then still forges valid Golden Tickets.",
         "source": "MITRE ATT&CK T1558.001 Golden Ticket (mitigation Active Directory Configuration: reset krbtgt password twice; rotate ~every 180 days)"
       },
       {
@@ -304,7 +304,7 @@
   {
     "option_name": "krbtgt_reset_twice_on_rotation",
     "option_description": "Attests that each krbtgt rotation resets the password TWICE so both the current and previous krbtgt key are invalidated (a single reset leaves the previous key, and any leaked hash of it, still able to sign valid TGTs).",
-    "security_impact": "One of the OR-triggers for \"krbtgt key compromise / no rotation (Golden Ticket)\" — fires when this is false, leaving a window in which a compromised prior krbtgt hash still forges Golden Tickets.",
+    "security_impact": "The exposure \"krbtgt key compromise / no rotation (Golden Ticket)\" fires when this is false. This leaves a window in which a compromised prior krbtgt hash still forges Golden Tickets.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -334,7 +334,7 @@
   {
     "option_name": "krbtgt_password_age_days",
     "option_description": "Age in days of the krbtgt account password (from PasswordLastSet / whenChanged). Higher is more insecure: a stale krbtgt password means any historical hash leak still forges valid Golden Tickets.",
-    "security_impact": "One of the OR-triggers for \"krbtgt key compromise / no rotation (Golden Ticket)\" — fires when the age exceeds the ~180-day rotation window.",
+    "security_impact": "The exposure \"krbtgt key compromise / no rotation (Golden Ticket)\" fires when the answer is above 180. The password is then older than the rotation window of about 180 days.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -356,7 +356,7 @@
   {
     "option_name": "max_ticket_lifetime_hours",
     "option_description": "Maximum Kerberos service/user ticket lifetime in hours (AD 'Maximum lifetime for user ticket' / MIT krb5 [libdefaults] ticket_lifetime). Longer lifetimes widen the window a stolen or forged ticket stays replayable.",
-    "security_impact": "One of the OR-triggers for \"Forged service ticket / pass-the-ticket\" — HIGH_IS_INSECURE, fires when greater than 10 hours.",
+    "security_impact": "The exposure \"Forged service ticket / pass-the-ticket\" fires when the answer is above 10. The answer is in hours, and a higher value is less secure.",
     "how_to_obtain": [
       {
         "type": "config_file",
@@ -387,7 +387,7 @@
   {
     "option_name": "max_renewable_lifetime_days",
     "option_description": "Maximum Kerberos ticket renewable lifetime in days (AD 'Maximum lifetime for ticket renewal' / MIT krb5 [libdefaults] renew_lifetime). Unbounded renewable lifetimes let a stolen or forged ticket be renewed and replayed for an extended period.",
-    "security_impact": "One of the OR-triggers for \"Forged service ticket / pass-the-ticket\" — HIGH_IS_INSECURE, fires when greater than 7 days.",
+    "security_impact": "The exposure \"Forged service ticket / pass-the-ticket\" fires when the answer is above 7. The answer is in days, and a higher value is less secure.",
     "how_to_obtain": [
       {
         "type": "config_file",
@@ -418,24 +418,24 @@
   {
     "option_name": "pac_validation_enforced",
     "option_description": "Interpreted attestation that PAC (Privilege Attribute Certificate) signature validation is enforced so a service does not blindly trust a presented service ticket; a forged Silver Ticket carrying a fabricated PAC is rejected when signatures are verified with the KDC.",
-    "security_impact": "One of the OR-triggers for \"Forged service ticket / pass-the-ticket\" — fires when this is false (services accept tickets without PAC verification).",
+    "security_impact": "The exposure \"Forged service ticket / pass-the-ticket\" fires when this is false (services accept tickets without PAC verification).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Confirm DCs carry the CVE-2021-42287/42278 (PAC) hardening update enabling enforced PAC validation.",
-        "command": "Get-HotFix | Where-Object { $_.InstalledOn -ge '2021-11-09' } | Select-Object HotFixID,InstalledOn",
+        "instruction": "Read the OS build of every domain controller, in every domain that this flow uses, and of every Windows server that offers a service on this flow: run the command on each of them, or take both numbers from the patch management. CurrentBuildNumber and UBR together are the full build, such as 17763.7136. Ask also when each server was last restarted, because an update may count only after that. Compare with the build of April 2025: 14393.7969 for Server 2016, 17763.7136 for 2019, 20348.3453 for 2022, 26100.3775 for 2025. For Server 2012 and 2012 R2, ask the patch management whether the extended updates up to April 2025 are installed. Note also every KDC and every service on this flow that doesn't run on Windows.",
+        "command": "Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion' | Select-Object CurrentBuildNumber, UBR",
         "file_path": null,
         "navigation": null,
-        "expected_output": "DCs carrying the Nov-2021-or-later cumulative update have PAC signature validation available; confirm Enforcement mode is active (PacRequestorEnforcement registry value) rather than left in compatibility.",
+        "expected_output": "Every domain controller and every such server has the build of April 2025 or a later one, and was restarted after that update: true (secure). Windows then enforces the PAC checks and no longer reads the registry values that used to control them. Such a value that is left over there is something to tidy up, not a finding. The build is new enough, but the server wasn't restarted since the update: leave the question open until it is, unless the update was a hotpatch, which needs no restart. One of them is older: the next step decides. A build that nobody can read, or a KDC or a service that isn't on Windows: leave the question open, unless another machine already shows false. For a KDC or a service that isn't on Windows, note the product and its version.",
         "source": "general-knowledge"
       },
       {
         "type": "process_audit",
-        "instruction": "Confirm with the AD team that PAC validation enforcement mode is enabled domain-wide rather than left in audit/compatibility.",
+        "instruction": "Only for machines older than April 2025: ask the AD team which cumulative update each of them has, and whether these registry values are set to enforcement there. PacSignatureValidationLevel and CrossDomainFilteringLevel count on every domain controller and every server that offers a service on this flow. On domain controllers, two more can count: PacRequestorEnforcement on one older than October 2022, and KrbtgtFullPacSignature on one older than October 2023.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Enforcement mode confirmed enabled = true (secure). Compatibility/audit-only or services validating PACs out of band = false (firing).",
+        "expected_output": "Every value that still counts on such a machine is set to enforcement, and the machine has the update that brought this value: true (secure), if the step before left no machine open. A machine without that update doesn't read the value yet: false (insecure). One stands on something weaker, such as audit or compatibility: false (insecure). One is missing: false too, because a missing value means the weaker mode there. The exception is a machine with an update of January to March 2025: there, a missing PacSignatureValidationLevel or CrossDomainFilteringLevel is fine. Nobody can say: leave the question open.",
         "source": "general-knowledge"
       }
     ],
@@ -448,7 +448,7 @@
   {
     "option_name": "tgs_request_auditing_enabled",
     "option_description": "Interpreted attestation that KDC Kerberos ticket-request auditing is enabled and retained — Security events 4768 (TGT requested) and 4769 (service ticket requested) are generated. A Silver Ticket produces no matching 4769, so a ticket presented with no corresponding request is the primary forged-ticket indicator.",
-    "security_impact": "One of the OR-triggers for both \"Forged service ticket / pass-the-ticket\" and \"Insufficient TGS-request auditing & KDC exposure\" — fires when this is false, leaving forgeries undetectable.",
+    "security_impact": "The exposures \"Forged service ticket / pass-the-ticket\" and \"Insufficient TGS-request auditing & KDC exposure\" fire when this is false. This leaves forgeries undetectable.",
     "how_to_obtain": [
       {
         "type": "log_analysis",
@@ -478,7 +478,7 @@
   {
     "option_name": "kerberoasting_detection_alerting_enabled",
     "option_description": "Whether the captured 4768/4769 audit stream is actively monitored/alerted for Kerberoasting and forged-ticket indicators per MITRE analytic AN1443 (high-volume RC4 etype 0x17 4769s for many SPNs from one principal; TGS requests without a corresponding TGT). Auditing without monitoring still leaves the flow effectively unobservable.",
-    "security_impact": "One of the OR-triggers for \"Insufficient TGS-request auditing & KDC exposure\" — fires when this is false (events captured but not analyzed/alerted).",
+    "security_impact": "The exposure \"Insufficient TGS-request auditing & KDC exposure\" fires when this is false (events captured but not analyzed/alerted).",
     "how_to_obtain": [
       {
         "type": "log_analysis",
@@ -508,16 +508,16 @@
   {
     "option_name": "kdc_network_exposure_restricted",
     "option_description": "Whether the KDC's UDP/TCP 88 listener is reachable only from trusted domain-member network segments and not untrusted/internet-facing networks; restricting reachability limits anonymous AS-REQ probing and ticket-request abuse.",
-    "security_impact": "One of the OR-triggers for \"Insufficient TGS-request auditing & KDC exposure\" — fires when this is false (KDC port 88 reachable from untrusted networks).",
+    "security_impact": "The exposure \"Insufficient TGS-request auditing & KDC exposure\" fires when this is false (KDC port 88 reachable from untrusted networks).",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Probe KDC port 88 (UDP and TCP) from an untrusted segment to confirm it is not reachable outside the trust boundary.",
-        "command": "nmap -sU -sT -p 88 <kdc-host>",
+        "instruction": "Ask the owner of the domain controllers for the dated record, newer than the last change of the firewall rules, of their own scan of KDC port 88 (UDP and TCP) with this command from an untrusted segment: it should not be reachable outside the trust boundary. Don't scan it yourself. The firewall rules in the next step come first wherever they can decide, but an open port in a fresh record counts, whatever they show.",
+        "command": "sudo nmap -Pn -sU -sT -p 88 <kdc-host>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Port 88 open only from authorized segments. Reachability from untrusted networks is an exposure permitting anonymous AS-REQ probing and ticket requests.",
-        "source": "Kerberos KDC transport (UDP/TCP 88); MIT krb5 / network-segmentation hardening practice"
+        "expected_output": "In the record, from an untrusted segment, \"open\" on TCP or UDP means reachable: false (insecure), because it permits anonymous AS-REQ probing and ticket requests. \"filtered\" or \"closed\" on TCP means that this segment does not reach the listener over TCP. \"open|filtered\" on UDP answers nothing. Without an \"open\", without a record, or with only an older one, the firewall rules of the next step decide. The owner shows that the address is right by the same scan from a domain-member segment, where TCP 88 must be open.",
+        "source": "general-knowledge"
       },
       {
         "type": "process_audit",
@@ -525,7 +525,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "ACLs scope KDC 88 to trusted domain-member ranges only = true (secure). Any allow from untrusted/internet ranges = false (firing).",
+        "expected_output": "ACLs scope KDC 88 to trusted domain-member ranges only = true (secure). Any allow from untrusted/internet ranges = false (firing). Nobody can show the rules: leave the question open, unless a fresh record in the step before already means false.",
         "source": "Kerberos KDC transport (UDP/TCP 88); MIT krb5 / network-segmentation hardening practice"
       }
     ],
@@ -568,7 +568,7 @@
   {
     "option_name": "kerberos_fast_armoring_enabled",
     "option_description": "Attested true when FAST / Kerberos Armoring (Flexible Authentication Secure Tunneling) is enforced on the realm so the AS-REQ/AS-REP preauth exchange is tunnelled inside an armor key, protecting it from AS-REP roasting and enctype downgrade.",
-    "security_impact": "One of the OR-triggers for \"Unarmored preauth exchange (no PKINIT/FAST)\" — fires when this is false (the preauth exchange is bare password-based and exposed).",
+    "security_impact": "The exposure \"Unarmored preauth exchange (no PKINIT/FAST)\" fires when this is false (the preauth exchange is bare password-based). The exchange is then exposed to AS-REP roasting (offline cracking) and enctype downgrade.",
     "how_to_obtain": [
       {
         "type": "config_file",
@@ -598,7 +598,7 @@
   {
     "option_name": "pkinit_required_for_sensitive_accounts",
     "option_description": "Attested true when PKINIT (certificate-based preauthentication) is available/required for sensitive accounts, replacing crackable password-derived preauth with public-key material on the AS exchange.",
-    "security_impact": "One of the OR-triggers for \"Unarmored preauth exchange (no PKINIT/FAST)\" — fires when this is false (sensitive accounts rely on bare password-based preauth exposed to offline cracking and downgrade).",
+    "security_impact": "The exposure \"Unarmored preauth exchange (no PKINIT/FAST)\" fires when this is false (sensitive accounts rely on bare password-based preauth exposed to offline cracking and downgrade).",
     "how_to_obtain": [
       {
         "type": "config_file",
@@ -628,16 +628,16 @@
   {
     "option_name": "unconstrained_delegation_disabled",
     "option_description": "Attests that no computer/service account on the flow carries the AD userAccountControl TRUSTED_FOR_DELEGATION flag (0x80000 = 524288); delegation is restricted to constrained / resource-based constrained delegation (msDS-AllowedToDelegateTo) only.",
-    "security_impact": "One of the OR-triggers for \"Unconstrained / abused delegation (Bronze Bit)\" — fires when this is false: an account with unconstrained delegation caches every forwarded TGT, enabling domain takeover from one compromised host.",
+    "security_impact": "The exposure \"Unconstrained / abused delegation (Bronze Bit)\" fires when this is false: an account with unconstrained delegation caches every forwarded TGT, enabling domain takeover from one compromised host.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Enumerate computer and user accounts carrying the unconstrained-delegation flag.",
-        "command": "Get-ADComputer -Filter 'TrustedForDelegation -eq $true' -Properties TrustedForDelegation; Get-ADUser -Filter 'TrustedForDelegation -eq $true' -Properties TrustedForDelegation",
+        "instruction": "Enumerate all accounts carrying the unconstrained-delegation flag: computers, users and managed service accounts.",
+        "command": "Get-ADObject -LDAPFilter '(userAccountControl:1.2.840.113556.1.4.803:=524288)' | Select-Object Name,ObjectClass",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Empty (aside from DCs, which are expected) = secure. Any non-DC account returned has unconstrained delegation (userAccountControl bit 0x80000) and is a domain-takeover risk.",
-        "source": "Microsoft / AD delegation references (TRUSTED_FOR_DELEGATION userAccountControl flag 524288; constrained delegation via msDS-AllowedToDelegateTo)"
+        "expected_output": "Empty (aside from DCs, which are expected) = secure. Any non-DC account returned has unconstrained delegation (userAccountControl bit 0x80000) and is a domain-takeover risk. An error answers nothing.",
+        "source": "general-knowledge"
       },
       {
         "type": "log_analysis",
@@ -657,25 +657,25 @@
   },
   {
     "option_name": "kdc_patched_against_delegation_bypass",
-    "option_description": "Attests that the KDCs on this flow have the November-2020-or-later cumulative update for CVE-2020-17049 (Bronze Bit) applied with enforcement enabled.",
-    "security_impact": "One of the OR-triggers for \"Unconstrained / abused delegation (Bronze Bit)\" — fires when this is false: a constrained-delegation S4U2Proxy service can tamper a non-forwardable ticket so the KDC accepts it, impersonating otherwise-protected accounts.",
+    "option_description": "Attests that the KDCs on this flow are protected against CVE-2020-17049 (Bronze Bit): with a cumulative update of July 2021 or later, which always enforces the check, or with one from December 2020 to June 2021 and enforcement switched on (PerformTicketSignature = 2). A KDC that isn't Windows needs a version with the fix.",
+    "security_impact": "The exposure \"Unconstrained / abused delegation (Bronze Bit)\" fires when this is false: a constrained-delegation S4U2Proxy service can tamper a non-forwardable ticket so the KDC accepts it, impersonating otherwise-protected accounts.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Confirm the DC carries the November 2020 (or later) cumulative update that fixes CVE-2020-17049.",
-        "command": "Get-HotFix | Where-Object { $_.InstalledOn -ge '2020-11-10' }",
+        "instruction": "Read the OS build of every domain controller, in every domain that this flow uses: run the command on each of them, or take both numbers from the patch management. CurrentBuildNumber and UBR together are the full build, such as 17763.2061. Ask also when each server was last restarted, because an update may count only after that. Compare with the build of July 2021: 14393.4530 for Server 2016 and 17763.2061 for 2019. Server 2022 and 2025 came out later. For Server 2012 and 2012 R2, ask the patch management whether the updates up to July 2021 are installed.",
+        "command": "Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion' | Select-Object CurrentBuildNumber, UBR",
         "file_path": null,
         "navigation": null,
-        "expected_output": "DC has the November 2020 (or later) cumulative update that fixes CVE-2020-17049. Absence means the constrained-delegation protection can be bypassed by the Bronze Bit attack.",
+        "expected_output": "Every Windows domain controller has the build of July 2021 or a later one and was restarted after that update, or it runs Server 2022 or 2025, and every KDC that isn't Windows is protected too (see below): true (secure). The fix for CVE-2020-17049 is enforced there and can't be switched off, so the next step isn't needed. The build is new enough, but the server wasn't restarted since the update: leave the question open until it is. One Windows domain controller is older: the next step decides. A KDC that isn't Windows counts as protected from these versions on: MIT krb5 1.20; Samba 4.15.1, and in the 4.13 series 4.13.13; a Samba that was built with MIT krb5 only if that is 1.20 or later. If the flow has only KDCs that aren't Windows and all of them are protected: true (secure). An older or unclear version of such a KDC, Samba 4.14 included, or a Windows build that nobody can read: leave the question open, unless another KDC already shows false. For a KDC that isn't Windows, note the product and its version.",
         "source": "CVE-2020-17049 (Kerberos KCD/S4U2Proxy delegation-constraint bypass, Bronze Bit; Red Hat Bugzilla 2025721 / Microsoft advisory)"
       },
       {
         "type": "process_audit",
-        "instruction": "Confirm Bronze Bit enforcement is active (not left in compatibility) per the Microsoft advisory rollout guidance.",
+        "instruction": "Only for Windows domain controllers older than July 2021: ask the AD team which cumulative update is installed there, and what the registry value PerformTicketSignature is.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Patch applied AND enforcement mode confirmed enabled = true (secure). Patched but left in compatibility/audit = effectively still exposed.",
+        "expected_output": "An update of December 2020 or later, and the value is 2 on every such domain controller: true (secure), if the step before left no KDC open. An older update, another value or no value: false (insecure), because the fix isn't enforced there. Nobody can say: leave the question open.",
         "source": "CVE-2020-17049 (Kerberos KCD/S4U2Proxy delegation-constraint bypass, Bronze Bit; Red Hat Bugzilla 2025721 / Microsoft advisory)"
       }
     ],
@@ -688,15 +688,15 @@
   {
     "option_name": "sensitive_accounts_marked_not_delegable",
     "option_description": "Attests that privileged/sensitive accounts are placed in the Protected Users group and/or marked 'sensitive and cannot be delegated' (userAccountControl NOT_DELEGATED, 0x100000 = 1048576) so their tickets cannot be forwarded or delegated.",
-    "security_impact": "One of the OR-triggers for \"Unconstrained / abused delegation (Bronze Bit)\" — fires when this is false: sensitive accounts remain delegable, the precise targets the Bronze Bit bypass impersonates.",
+    "security_impact": "The exposure \"Unconstrained / abused delegation (Bronze Bit)\" fires when this is false: sensitive accounts remain delegable, the precise targets the Bronze Bit bypass impersonates.",
     "how_to_obtain": [
       {
         "type": "command",
         "instruction": "Identify privileged accounts that are NOT marked NOT_DELEGATED (UAC 0x100000) — the exposed delegable set.",
-        "command": "Get-ADUser -Filter 'AdminCount -eq 1' -Properties userAccountControl,memberOf | Where-Object { -not ($_.userAccountControl -band 1048576) } | Select Name",
+        "command": "Get-ADUser -Filter 'AdminCount -eq 1' -Properties userAccountControl,memberOf | Where-Object { $_.SamAccountName -ne 'krbtgt' -and -not ($_.userAccountControl -band 1048576) } | Select Name",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Empty = all privileged accounts are non-delegable (secure). Any privileged account returned lacks the NOT_DELEGATED flag and is delegable (firing) unless covered by Protected Users membership.",
+        "expected_output": "The command leaves out krbtgt, the KDC's own account. Empty = all privileged accounts are non-delegable (secure). Any privileged account returned lacks the NOT_DELEGATED flag and is delegable (firing) unless covered by Protected Users membership.",
         "source": "general-knowledge"
       },
       {

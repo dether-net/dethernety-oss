@@ -2,7 +2,7 @@
   {
     "option_name": "unpatched_known_rce_cve",
     "option_description": "Whether the running firmware/build is affected by an unpatched CISA KEV-listed CVE for this appliance family (FortiOS CVE-2024-21762, PAN-OS CVE-2024-3400, Ivanti CVE-2023-46805/CVE-2024-21887, Citrix Bleed CVE-2023-4966), covering both the auth-bypass/RCE chain and the memory-disclosure session-token-leak primitive.",
-    "security_impact": "Primary OR-trigger of \"Unpatched KEV appliance exploit (auth-bypass / RCE chain)\" and also referenced by \"Session token theft bypassing MFA\" (the Citrix-Bleed memory-disclosure primitive); the exposure fires when true (the running build is affected by an unpatched KEV CVE).",
+    "security_impact": "The exposures \"Unpatched KEV appliance exploit (auth-bypass / RCE chain)\" and \"Session token theft bypassing MFA\" fire when this is true (the running build is affected by an unpatched KEV CVE). The flaw behind the session token theft is a memory disclosure like Citrix Bleed. As long as this isn't answered with false, more than 90 days without a firmware update raise \"Unpatched KEV appliance exploit (auth-bypass / RCE chain)\" too.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -11,7 +11,7 @@
         "file_path": null,
         "navigation": null,
         "expected_output": "Version compared against vendor advisory + CISA KEV; an affected build is a finding",
-        "source": "CISA BOD 22-01 Known Exploited Vulnerabilities"
+        "source": "CISA Known Exploited Vulnerabilities catalog"
       },
       {
         "type": "process_audit",
@@ -19,7 +19,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Cross-check the running build against KEV entries for the platform (FortiOS CVE-2024-21762/CVE-2022-40684, PAN-OS CVE-2024-3400, Ivanti CVE-2023-46805/CVE-2024-21887, Citrix CVE-2023-4966).",
+        "expected_output": "Look up every KEV entry for this product in today's catalog; the CVEs in the question are only examples. The build is affected by at least one of them and doesn't have the fix: true (insecure). The vendor's advisories show for all of them that the build is fixed or not affected: false (secure). If the advisories leave it unclear for an entry, ask the vendor before you answer false. If the owner shows that the cloud provider runs the gateway and patches it, and that you hold no firmware of it yourself, answer false, which is the secure value here. Note that and who showed it, and answer again if that changes.",
         "source": "Threat Actors Exploit Multiple Vulnerabilities in Ivanti Connect Secure and Policy Secure Gateways (CISA AA24-060B)"
       }
     ],
@@ -32,7 +32,7 @@
   {
     "option_name": "firmware_end_of_support",
     "option_description": "Whether the appliance runs an end-of-support / end-of-life firmware image that no longer receives security fixes, meaning newly disclosed KEV CVEs will never be patched on this build.",
-    "security_impact": "One of the OR-triggers for \"Unpatched KEV appliance exploit (auth-bypass / RCE chain)\"; fires when true (build is past its security-fix support window).",
+    "security_impact": "The exposure \"Unpatched KEV appliance exploit (auth-bypass / RCE chain)\" fires when this is true (the build is past its security-fix support window). As long as this isn't answered with false, more than 90 days without a firmware update raise it too.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -40,8 +40,8 @@
         "command": "show system status / get system status (FortiGate) | show version (Cisco ASA) | show system info (PAN-OS) — capture model + firmware/build",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Version compared against vendor advisory + CISA KEV; an affected build is a finding",
-        "source": "CISA BOD 22-01 Known Exploited Vulnerabilities"
+        "expected_output": "Note the model and the firmware branch. This step gives no answer yet: the next one compares them with the vendor's end-of-support dates.",
+        "source": "CISA Known Exploited Vulnerabilities catalog"
       },
       {
         "type": "process_audit",
@@ -49,7 +49,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Running branch is within its vendor security-fix support window (secure); a branch past its EoL/EoS date is a finding.",
+        "expected_output": "Running branch is within its vendor security-fix support window (secure); a branch past its EoL/EoS date is a finding. If the owner shows that the cloud provider runs the gateway and patches it, and that you hold no firmware of it yourself, answer false, which is the secure value here. Note that and who showed it, and answer again if that changes.",
         "source": "general-knowledge"
       }
     ],
@@ -61,17 +61,17 @@
   },
   {
     "option_name": "days_since_last_firmware_update",
-    "option_description": "Number of days since the gateway firmware was last updated. Internet-facing VPN appliances are mass-exploited shortly after disclosure, so a stale patch cadence is itself an exposure proxy.",
-    "security_impact": "An OR-trigger for \"Unpatched KEV appliance exploit (auth-bypass / RCE chain)\"; fires when the value exceeds the 90-day patch-currency threshold.",
+    "option_description": "Number of days since the gateway firmware was last updated. Internet-facing VPN appliances are mass-exploited shortly after disclosure, so a long time without an update is a warning by itself.",
+    "security_impact": "The exposure \"Unpatched KEV appliance exploit (auth-bypass / RCE chain)\" fires when the answer is above 90, until \"Unpatched Known-Exploited CVE Present\" and \"Firmware End-of-Support\" are both answered with false. After that, \"Firmware not updated for more than 90 days\" fires instead.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Read the running firmware build and its install/upgrade date from the appliance status/update history, then compute days elapsed to today.",
+        "instruction": "Read which firmware build is running.",
         "command": "show system status / get system status (FortiGate) | show version (Cisco ASA) | show system info (PAN-OS) — capture model + firmware/build",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Version compared against vendor advisory + CISA KEV; an affected build is a finding",
-        "source": "CISA BOD 22-01 Known Exploited Vulnerabilities"
+        "expected_output": "Note the running build. This step gives no number yet: the next step finds in the update history when this build was installed. The build's release date is not the installation date.",
+        "source": "CISA Known Exploited Vulnerabilities catalog"
       },
       {
         "type": "process_audit",
@@ -79,7 +79,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Days since last firmware update is small (recently patched, e.g. <90); a large value indicates a stale patch cadence.",
+        "expected_output": "Enter the number of days. Up to 90 is secure, more is insecure. If the owner shows that the cloud provider runs the gateway and patches it, and that you hold no firmware of it yourself, enter 0. Note that and who showed it, and answer again if that changes.",
         "source": "general-knowledge"
       }
     ],
@@ -93,24 +93,24 @@
   {
     "option_name": "session_idle_timeout_minutes",
     "option_description": "Idle timeout (minutes) for an established authenticated VPN/admin session before it is terminated. A long or absent idle timeout widens the window in which a stolen session token (e.g. Citrix Bleed CVE-2023-4966) can be replayed.",
-    "security_impact": "An OR-trigger for \"Session token theft bypassing MFA\"; fires when above a tight bound (>15 minutes).",
+    "security_impact": "The exposure \"Session token theft bypassing MFA\" fires when the answer is above 15 or is 0. With 0, an idle session never times out.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Read the admin and SSL-VPN idle-timeout settings and record the value in minutes.",
-        "command": "config system global; show | grep admintimeout  (FortiGate). Harden: 'set admintimeout 5'. SSL-VPN: 'config vpn ssl settings' -> 'set idle-timeout'/'set auth-timeout'",
+        "instruction": "Run each line on its own. FortiGate: read the idle timeouts. admintimeout is in minutes, idle-timeout in seconds: divide it by 60 and round up.",
+        "command": "show full-configuration system global | grep admintimeout\nshow full-configuration vpn ssl settings | grep idle-timeout",
         "file_path": null,
         "navigation": null,
-        "expected_output": "admintimeout small (e.g. 5) and SSL-VPN idle/auth timeouts set (secure) vs large/disabled (insecure)",
+        "expected_output": "admintimeout is small (such as 5) and idle-timeout is 900 or less, which is 15 minutes (secure). A large value, or an idle-timeout of 0, which is no limit, is insecure. Enter the longer of the two in minutes, or 0 if idle-timeout is 0. If one of the two lines is missing, that setting wasn't read: don't answer from the other alone.",
         "source": "FortiGate Hardening Guide — System administrator best practices"
       },
       {
         "type": "process_audit",
-        "instruction": "On non-FortiGate platforms, locate the vendor-equivalent SSL-VPN/admin idle-timeout setting and record minutes.",
+        "instruction": "On non-FortiGate platforms, locate the vendor's idle timeouts of the VPN session and of the admin sign-in. Check their unit, and enter the longest one in minutes, rounded up, also when groups or portals differ.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Idle session timeout is short (~5 min, <=15); no idle timeout / very long sessions is a finding.",
+        "expected_output": "Idle session timeout is short (~5 min, <=15); no idle timeout / very long sessions is a finding. If the VPN session of any group or portal, or the admin sign-in, has no idle timeout, enter 0.",
         "source": "general-knowledge"
       }
     ],
@@ -124,24 +124,24 @@
   {
     "option_name": "max_session_lifetime_hours",
     "option_description": "Maximum absolute lifetime (hours) of an authenticated session/token regardless of activity. Long-lived or never-expiring sessions let a hijacked token persist indefinitely after the leak, even post-patch.",
-    "security_impact": "An OR-trigger for \"Session token theft bypassing MFA\"; fires when above a bounded maximum (>24h).",
+    "security_impact": "The exposure \"Session token theft bypassing MFA\" fires when the answer is above 24 or is 0. With 0, a session has no maximum lifetime.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Read the absolute session/auth-timeout setting and record the value in hours.",
-        "command": "config system global; show | grep admintimeout  (FortiGate). Harden: 'set admintimeout 5'. SSL-VPN: 'config vpn ssl settings' -> 'set idle-timeout'/'set auth-timeout'",
+        "instruction": "FortiGate: read how long an SSL VPN session lasts at most. auth-timeout is in seconds: divide it by 3600 and round up (28800 is 8 hours).",
+        "command": "show full-configuration vpn ssl settings | grep auth-timeout",
         "file_path": null,
         "navigation": null,
-        "expected_output": "admintimeout small (e.g. 5) and SSL-VPN idle/auth timeouts set (secure) vs large/disabled (insecure)",
+        "expected_output": "auth-timeout is at most 86400, one day (secure). A larger value, or 0, which is no limit, is insecure. Enter 0 only for no limit. No output means nothing was read.",
         "source": "FortiGate Hardening Guide — System administrator best practices"
       },
       {
         "type": "process_audit",
-        "instruction": "On non-FortiGate platforms, locate the vendor-equivalent absolute auth/session-timeout setting and record hours.",
+        "instruction": "On non-FortiGate platforms, locate the vendor's setting for the longest time that a session may last. Check its unit, and enter it in hours, rounded up. If groups or portals differ, enter the longest.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "A bounded re-authentication interval (<=24h); never-expiring or multi-day sessions is a finding.",
+        "expected_output": "A bounded re-authentication interval (<=24h); never-expiring or multi-day sessions is a finding. If the sessions of any group or portal have no limit, enter 0.",
         "source": "general-knowledge"
       }
     ],
@@ -155,15 +155,15 @@
   {
     "option_name": "session_monitoring_enabled",
     "option_description": "Whether active VPN sessions are monitored for anomalous source/geo/parallel use and exported to SIEM so a hijacked session can be detected and revoked.",
-    "security_impact": "An OR-trigger for \"Session token theft bypassing MFA\"; fires when monitoring is absent (false).",
+    "security_impact": "The exposure \"Session token theft bypassing MFA\" fires when this is false (monitoring is absent).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Confirm session/connection logs are exported off-box so live session inventory can be monitored centrally.",
-        "command": "show log syslog/forwarding config (FortiGate 'config log syslogd setting' -> 'set status enable' + server; PAN-OS log-forwarding profile to syslog)",
+        "instruction": "Confirm session/connection logs are exported off-box so live session inventory can be monitored centrally. FortiGate: the command below. On PAN-OS, read the log-forwarding profile and Device > Log Settings in the web interface.",
+        "command": "show full-configuration log syslogd setting | grep 'set status\\|set server'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Remote syslog/SIEM target configured and enabled (secure) vs logging off or local-only (insecure)",
+        "expected_output": "\"set status enable\" with the address of a central server: the logs are exported, and whether anyone is alerted is a check of its own. \"set status disable\" means logs stay on the device, unless FortiAnalyzer or a second syslog server is set (insecure). No output means nothing was read.",
         "source": "FortiGate Hardening Guide — System administrator best practices"
       },
       {
@@ -185,7 +185,7 @@
   {
     "option_name": "concurrent_session_limit_enforced",
     "option_description": "Whether a per-user concurrent-session cap is enforced, constraining a hijacked-token attacker logging in parallel with the legitimate user and aiding detection of anomalous duplicate sessions.",
-    "security_impact": "An OR-trigger for \"Session token theft bypassing MFA\"; fires when no cap is enforced (false).",
+    "security_impact": "The exposure \"Session token theft bypassing MFA\" fires when this is false (no cap is enforced).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -198,11 +198,11 @@
       },
       {
         "type": "command",
-        "instruction": "Where the platform exposes it, read the per-user concurrent-session setting from the SSL-VPN portal config.",
-        "command": "config vpn ssl web portal; show (FortiGate — review 'limit-user-logins' / per-portal login cap); PAN-OS GlobalProtect gateway 'Agent > Client Settings' max user sessions",
+        "instruction": "Where the platform exposes it, read the per-user concurrent-session setting from the SSL-VPN portal config. FortiGate: the command below. PAN-OS: GlobalProtect gateway, Agent > Client Settings, maximum user sessions.",
+        "command": "show vpn ssl web portal | grep 'edit \"\\|limit-user-logins'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A non-zero per-user concurrent-session cap is set (secure) vs unlimited concurrent sessions per identity (insecure)",
+        "expected_output": "\"set limit-user-logins enable\" under every portal in use: one session per user (secure). A portal without it: unlimited concurrent sessions per identity (insecure). No output means nothing was read.",
         "source": "general-knowledge"
       }
     ],
@@ -215,7 +215,7 @@
   {
     "option_name": "mfa_enforced_for_vpn_login",
     "option_description": "Whether multi-factor (ideally phishing-resistant) authentication is enforced for ALL remote-access VPN logins with no exception groups.",
-    "security_impact": "The defining OR-trigger of \"Valid-account abuse / missing MFA\"; fires (insecure) when login is single-factor/password-only or MFA is optional/bypassable, so stolen/sprayed/stuffed credentials alone grant External Remote Services access.",
+    "security_impact": "The exposure \"Valid-account abuse / missing MFA\" fires when this is false (login is single-factor/password-only, or MFA is optional/bypassable). Stolen/sprayed/stuffed credentials alone then grant External Remote Services access.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -223,7 +223,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Auth policy shows every VPN realm/portal requires a second factor (RADIUS/SAML push, TOTP, or certificate); no exception groups. Verify phishing-resistant factors per CISA fact sheet.",
+        "expected_output": "If the owner shows that the gateway has only tunnels between sites, and that nobody can sign in to it as a VPN user: true, and the next step isn't needed. Note why and who showed it, and answer again if that changes. Otherwise: Auth policy shows every VPN realm/portal requires a second factor (RADIUS/SAML push, TOTP, or certificate); no exception groups. Verify phishing-resistant factors per CISA fact sheet.",
         "source": "CISA Implementing Phishing-Resistant MFA fact sheet"
       },
       {
@@ -245,15 +245,15 @@
   {
     "option_name": "rate_limiting_or_lockout_enabled",
     "option_description": "Whether account lockout / login throttling (non-zero lockout threshold + duration, bounded SSH grace time) is configured on the public VPN portal and admin interface.",
-    "security_impact": "An OR-trigger for both \"Valid-account abuse / missing MFA\" and \"Internet-exposed management interface / default credentials\"; fires (insecure) when there is no lockout / unlimited attempts, allowing unblunted password spraying and credential stuffing.",
+    "security_impact": "The exposure \"Valid-account abuse / missing MFA\" fires when this is false (there is no lockout, and attempts are unlimited) and \"Failed-Auth Alerting Enabled\" is false. The exposure \"Internet-exposed management interface / default credentials\" fires when this is false. Without a lockout, nothing slows down password spraying and credential stuffing.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Read the admin lockout threshold/duration and SSH grace-time settings.",
-        "command": "config system global; show | grep 'admin-lockout-threshold\\|admin-lockout-duration\\|admin-ssh-grace-time'  (FortiGate). Harden: 'set admin-lockout-threshold 3', 'set admin-lockout-duration 300', 'set admin-ssh-grace-time 30'",
+        "instruction": "Run each line on its own. FortiGate: read the lockout settings of the admin sign-in and of the SSL VPN portal.",
+        "command": "show full-configuration system global | grep 'admin-lockout\\|admin-ssh-grace-time'\nshow full-configuration vpn ssl settings | grep 'login-attempt-limit\\|login-block-time'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Non-zero lockout threshold + duration and short SSH grace time (secure) vs unset/zero (insecure)",
+        "expected_output": "A small lockout threshold with a duration, a short SSH grace time, and a login-attempt-limit above 0 with a login-block-time above 0 (secure). A login-attempt-limit or a login-block-time of 0 means that the portal does not lock (insecure). No output means nothing was read.",
         "source": "FortiGate Hardening Guide — System administrator best practices"
       },
       {
@@ -275,15 +275,15 @@
   {
     "option_name": "failed_auth_alerting_enabled",
     "option_description": "Whether authentication events (including failures) are forwarded to a central SIEM/syslog with failed-auth burst alerting and anomalous-session-source alerting enabled.",
-    "security_impact": "An OR-trigger for both \"Valid-account abuse / missing MFA\" and \"No connection / auth logging to SIEM\"; fires (insecure) when logging is disabled/local-only or no failed-auth alerting exists.",
+    "security_impact": "The exposure \"Valid-account abuse / missing MFA\" fires when this is false (logging is disabled/local-only, or no failed-auth alerting exists) and \"Brute-Force Lockout / Login Throttling Enabled\" is false. The exposure \"No connection / auth logging to SIEM\" fires when this is false.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Confirm authentication events are exported to a remote syslog/SIEM target.",
-        "command": "show log syslog/forwarding config (FortiGate 'config log syslogd setting' -> 'set status enable' + server; PAN-OS log-forwarding profile to syslog)",
+        "instruction": "Confirm authentication events are exported to a remote syslog/SIEM target. FortiGate: the command below. On PAN-OS, read the log-forwarding profile and Device > Log Settings in the web interface.",
+        "command": "show full-configuration log syslogd setting | grep 'set status\\|set server'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Remote syslog/SIEM target configured and enabled (secure) vs logging off or local-only (insecure)",
+        "expected_output": "\"set status enable\" with the address of a central server: the logs are exported, and whether anyone is alerted is a check of its own. \"set status disable\" means logs stay on the device, unless FortiAnalyzer or a second syslog server is set (insecure). No output means nothing was read.",
         "source": "FortiGate Hardening Guide — System administrator best practices"
       },
       {
@@ -305,16 +305,16 @@
   {
     "option_name": "vpn_auth_source",
     "option_description": "Which identity store the VPN authenticates against — a central IdP (RADIUS/SAML), LDAP directory, certificate CA, or local on-appliance accounts.",
-    "security_impact": "An OR-trigger for \"Valid-account abuse / missing MFA\"; fires (insecure) on local_appliance_accounts, which permits shared/local accounts that bypass central MFA and lifecycle controls.",
+    "security_impact": "The exposure \"Valid-account abuse / missing MFA\" fires when the answer is \"local_appliance_accounts\", which permits shared/local accounts that bypass central MFA and lifecycle controls.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Read the authentication server / backend the VPN binds to.",
-        "command": "show authentication server config (FortiGate 'config user radius'/'config user saml'; PAN-OS authentication-profile referencing RADIUS/SAML server-profile)",
+        "instruction": "Run each line on its own. FortiGate: list the authentication servers by name and the users with their type, and see which of them the VPN's user groups contain. The filters leave out the shared secrets and password hashes. On PAN-OS, read Device > Authentication Profile in the web interface.",
+        "command": "show user radius | grep 'config\\|edit'\nshow user saml | grep 'config\\|edit'\nshow user ldap | grep 'config\\|edit'\nshow user local | grep 'config user\\|edit \"\\|set type'\nshow user group | grep 'edit\\|member'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "External RADIUS/SAML/LDAP/cert server referenced (secure) vs local-user-db as the VPN auth source (insecure)",
-        "source": "FortiGate Hardening Guide — System administrator best practices"
+        "expected_output": "If the owner shows that the gateway has only tunnels between sites, and that nobody can sign in to it as a VPN user, leave the question unanswered and note it: an open answer raises no finding here, and the next step isn't needed. Otherwise: Look at the members of the VPN's groups. A user with \"set type password\" is a local account: if there is any, answer local_appliance_accounts (insecure). A user with the type ldap, radius or tacacs+ signs in at that server and is no local account. If the members are only such users and external RADIUS, SAML, LDAP or certificate servers, choose the value of the server (secure). The first four print at least their \"config user ...\" line; without it, nothing was read.",
+        "source": "general-knowledge"
       },
       {
         "type": "process_audit",
@@ -341,20 +341,20 @@
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Read the IKE phase1 version/mode configuration.",
-        "command": "show vpn ike-sa / show running-config crypto ikev1|ikev2 (vendor-dependent: FortiGate 'config vpn ipsec phase1-interface' then 'show full-configuration | grep ike-version'; Cisco ASA 'show run crypto ikev1 | crypto ikev2')",
+        "instruction": "Read the IKE phase1 version/mode configuration. The first line is for FortiGate, the second for Cisco ASA. The FortiGate filter leaves out the pre-shared keys. On other platforms, go on with the next step.",
+        "command": "show full-configuration vpn ipsec phase1-interface | grep 'config vpn\\|edit \"\\|set ike-version\\|set mode '\nshow running-config crypto ikev1",
         "file_path": null,
         "navigation": null,
-        "expected_output": "ike-version 2 (secure) vs ike-version 1 / aggressive mode keyword present (insecure)",
-        "source": "NSA/CISA Selecting and Hardening Standards-based Remote Access VPN Solutions (2021)"
+        "expected_output": "FortiGate: every tunnel has ike-version 2, or ike-version 1 with mode main: true (secure). Any tunnel with mode aggressive: false (insecure). Only the \"config vpn\" line: no tunnel is listed here, and the next step decides. Cisco ASA: \"crypto ikev1 am-disable\" is there, or IKEv1 isn't enabled on any interface: true (secure). IKEv1 is enabled on an interface and that line is missing: false (insecure), because aggressive mode is allowed by default. An error, or no output on FortiGate, answers nothing.",
+        "source": "general-knowledge"
       },
       {
         "type": "process_audit",
-        "instruction": "Review the phase-1 proposals against NIST recommendations — IKEv2 required, IKEv1 aggressive mode and PSK-only auth flagged.",
+        "instruction": "Review the phase-1 settings of every tunnel and look for IKEv1 aggressive mode.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Phase-1 proposals reviewed against NIST SP 800-77r1 Appendix recommendations — IKEv2 required, IKEv1 aggressive mode and PSK-only auth flagged.",
+        "expected_output": "No phase-1 setting allows IKEv1 aggressive mode: true (secure). Any that does: false (insecure). IKEv1 in main mode and pre-shared keys are worth a note, but don't change this answer. If the gateway offers no IPsec VPN at all, answer true, and note that and who showed it.",
         "source": "NIST SP 800-77r1 Guide to IPsec VPNs"
       }
     ],
@@ -367,7 +367,7 @@
   {
     "option_name": "least_privilege_access_enforced",
     "option_description": "Whether the gateway enforces a per-user/per-group least-privilege access policy that restricts which internal services and subnets an admitted session may reach (granular dst/service-scoped firewall rules from the VPN zone into the trust zone).",
-    "security_impact": "An OR-trigger for \"Flat internal access after admission\"; fires when false (any admitted session reaches the whole internal network, enabling lateral movement).",
+    "security_impact": "The exposure \"Flat internal access after admission\" fires when this is false (any admitted session reaches the whole internal network). This enables lateral movement.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -397,7 +397,7 @@
   {
     "option_name": "permit_any_from_vpn_pool",
     "option_description": "Whether a broad 'permit any-any' firewall rule exists from the VPN pool/SSL-VPN interface into internal trust zones, granting every admitted session flat reachability of the internal network.",
-    "security_impact": "An OR-trigger for \"Flat internal access after admission\"; the insecure value is true (a permit-any rule collapses the segmentation the gateway is meant to enforce).",
+    "security_impact": "The exposure \"Flat internal access after admission\" fires when this is true. The insecure value is true (a permit-any rule collapses the segmentation the gateway is meant to enforce).",
     "how_to_obtain": [
       {
         "type": "command",
@@ -427,7 +427,7 @@
   {
     "option_name": "vpn_pool_to_trust_segmentation_enforced",
     "option_description": "Supporting context: whether downstream network segmentation (VLAN/zone separation, internal microsegmentation, or a segmentation firewall) constrains traffic originating from the VPN pool so even a broadly-permitted session cannot freely pivot across the trusted zone.",
-    "security_impact": "Defense-in-depth contextual evidence for \"Flat internal access after admission\" (referenced by the rule but not its primary trigger); true indicates downstream containment limiting lateral movement.",
+    "security_impact": "This answer raises no finding by itself. It is defense-in-depth evidence beside \"Least-Privilege Access Policy Enforced\". True indicates downstream containment that limits lateral movement.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -439,12 +439,12 @@
         "source": "NIST SP 800-46 Rev. 2 - Guide to Enterprise Telework, Remote Access, and BYOD Security"
       },
       {
-        "type": "network_test",
-        "instruction": "From a host in the VPN pool, probe reachability across the trusted zone to confirm segmentation actually constrains pivoting.",
-        "command": "From an admitted VPN client, attempt connections to internal subnets the user should not reach (e.g. 'nmap -sT <internal-segment-cidr>')",
+        "type": "process_audit",
+        "instruction": "Ask the network's owner for the rules of the internal firewall, VLANs or microsegmentation that apply to the addresses of the VPN pool. Don't scan the network.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Connections to out-of-scope internal segments are filtered/blocked (secure) vs broad reachability across the trusted zone (insecure)",
+        "expected_output": "Rules behind the gateway limit what the VPN pool reaches: true (secure). Only the gateway's own policy limits it, or nothing does: false (insecure).",
         "source": "general-knowledge"
       }
     ],
@@ -457,24 +457,24 @@
   {
     "option_name": "management_ui_internet_exposed",
     "option_description": "Whether the web/CLI admin interface (HTTPS/SSH) is reachable from the internet/WAN (e.g. allowaccess includes https/ssh on the external interface, admin bound to 0.0.0.0).",
-    "security_impact": "The defining OR-trigger of \"Internet-exposed management interface / default credentials\"; fires when true — internet-exposed admin panels are the primary entry point for appliance RCE/auth-bypass CVEs.",
+    "security_impact": "The exposure \"Internet-exposed management interface / default credentials\" fires when this is true. Internet-exposed admin panels are the primary entry point for appliance RCE/auth-bypass CVEs.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Read the WAN interface allowaccess and admin bind/trustedhost configuration.",
-        "command": "config system interface; edit <wan>; show full | grep allowaccess  (FortiGate). To harden: 'unset allowaccess' on external interface; restrict admins with 'config system admin' -> 'set trustedhost1 <cidr>'",
+        "instruction": "FortiGate: read which interfaces allow administration, and look at the one that faces the internet.",
+        "command": "show system interface | grep 'edit \"\\|allowaccess'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "allowaccess on WAN has no https/ssh (secure) vs allowaccess includes https ssh on the external interface with no trustedhost restriction (insecure)",
+        "expected_output": "The internet-facing interface has no http, https, ssh or telnet in allowaccess, or no allowaccess line (secure). Any of them there is insecure; trusted hosts on every admin account limit it, but do not make up for it. No output means nothing was read. For another product, its owner shows the settings that the next step names.",
         "source": "FortiGate Hardening Guide — System administrator best practices"
       },
       {
         "type": "network_test",
-        "instruction": "From an external host, attempt to reach the admin port over the WAN IP.",
+        "instruction": "Ask the owner of the gateway for the dated record, newer than the last change of its settings, of their own attempt from an external host to reach the admin port over the WAN IP. Don't make it yourself. The settings come first wherever they can decide, but an admin login page, or an SSH or Telnet login of the gateway, that answered in a fresh record counts, whatever they show.",
         "command": "From an external host: attempt to reach the admin port (e.g. 'curl -k https://<wan-ip>:<admin-sport>/')",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Connection refused/filtered from the internet (secure) vs admin login page served to arbitrary internet source (insecure)",
+        "expected_output": "In the record, the admin login page, or an SSH or Telnet login of the gateway, answers: true (insecure). Refused, filtered or another page shows only that this port offers no administration to this address. Answer false (secure) only if the configuration also shows that no internet-facing interface allows administration over HTTPS, HTTP, SSH or Telnet (PAN-OS: the interface management profile; Cisco ASA: the \"http\" and \"ssh\" lines for the outside interface). No record, or only an older one: this configuration decides alone. Nobody can show it: leave the question open, unless a fresh record already means true.",
         "source": "CISA Enterprise VPN Security advisory (AA20-073A)"
       }
     ],
@@ -487,7 +487,7 @@
   {
     "option_name": "default_accounts_removed_or_changed",
     "option_description": "Whether the factory default admin password has been rotated and no vendor backdoor/maintenance accounts use shipped defaults.",
-    "security_impact": "An OR-trigger for \"Internet-exposed management interface / default credentials\"; fires when false (default vendor credentials still valid).",
+    "security_impact": "The exposure \"Internet-exposed management interface / default credentials\" fires when this is false (default vendor credentials are still valid).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -500,11 +500,11 @@
       },
       {
         "type": "command",
-        "instruction": "Enumerate configured admin accounts to verify none retain default usernames/credentials.",
-        "command": "config system admin; show (FortiGate — review the admin account list); PAN-OS 'show admins' / Cisco ASA 'show running-config username'",
+        "instruction": "List the admin accounts by name only. FortiGate: the command below. PAN-OS: show admins all. Cisco ASA: read the user list in ASDM, because the configuration line also prints the password hash. Ask the owner when the shipped password was changed, and do not try it.",
+        "command": "show system admin | grep 'edit \"'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Admin accounts are uniquely named with rotated credentials (secure) vs default 'admin' account still using shipped defaults (insecure)",
+        "expected_output": "Admin accounts have their own names and rotated credentials (secure) vs a default 'admin' account whose shipped password was never changed (insecure). No output means nothing was read: every device has at least one admin.",
         "source": "general-knowledge"
       }
     ],
@@ -517,15 +517,15 @@
   {
     "option_name": "admin_access_ip_restricted",
     "option_description": "Whether administrative access is restricted to trusted source IPs/CIDRs (e.g. FortiGate trustedhost, management ACL) rather than reachable from any source.",
-    "security_impact": "An OR-trigger for \"Internet-exposed management interface / default credentials\"; fires when false — admin login served to arbitrary internet sources, enabling brute-force/default-credential attacks.",
+    "security_impact": "The exposure \"Internet-exposed management interface / default credentials\" fires when this is false (the admin login is served to arbitrary internet sources). This enables brute-force/default-credential attacks.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Read the trusted-host / management ACL restricting admin access source IPs.",
-        "command": "config system interface; edit <wan>; show full | grep allowaccess  (FortiGate). To harden: 'unset allowaccess' on external interface; restrict admins with 'config system admin' -> 'set trustedhost1 <cidr>'",
+        "instruction": "FortiGate: read the trusted hosts of each admin account. The filter leaves out the password hashes the full command prints.",
+        "command": "show system admin | grep 'edit \"\\|trusthost'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "allowaccess on WAN has no https/ssh (secure) vs allowaccess includes https ssh on the external interface with no trustedhost restriction (insecure)",
+        "expected_output": "Every admin has trusthost lines that name management subnets (secure). An admin with none, or with 0.0.0.0, can sign in from any address the interface accepts (insecure). No output means nothing was read: every device has at least one admin.",
         "source": "FortiGate Hardening Guide — System administrator best practices"
       },
       {
@@ -547,15 +547,15 @@
   {
     "option_name": "auth_events_logged",
     "option_description": "Whether the gateway records VPN connect/disconnect and authentication events — both success and failure.",
-    "security_impact": "An OR-trigger for \"No connection / auth logging to SIEM\"; fires when false (credential abuse and anomalous sessions leave no record).",
+    "security_impact": "The exposure \"No connection / auth logging to SIEM\" fires when this is false. Credential abuse and anomalous sessions then leave no record.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Confirm event/auth logging is enabled and forwarded on the gateway.",
-        "command": "show log syslog/forwarding config (FortiGate 'config log syslogd setting' -> 'set status enable' + server; PAN-OS log-forwarding profile to syslog)",
+        "instruction": "Confirm that the gateway records VPN, sign-in and system events. FortiGate: the command below. On PAN-OS, read the log-forwarding profile and Device > Log Settings in the web interface.",
+        "command": "show full-configuration log eventfilter | grep 'set event\\|set vpn\\|set user\\|set system'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Remote syslog/SIEM target configured and enabled (secure) vs logging off or local-only (insecure)",
+        "expected_output": "event, vpn, user and system are enabled: the device records these events (secure). Any of them disabled is insecure. No output means nothing was read.",
         "source": "FortiGate Hardening Guide — System administrator best practices"
       },
       {
@@ -577,15 +577,15 @@
   {
     "option_name": "external_siem_forwarding_enabled",
     "option_description": "Whether connection and authentication logs are exported off-box to a central SIEM/syslog target (not local-only).",
-    "security_impact": "An OR-trigger for \"No connection / auth logging to SIEM\"; fires when false — a compromised gateway can impair its own local logging to evade detection (ATT&CK T1562.008) when records never leave the device.",
+    "security_impact": "The exposure \"No connection / auth logging to SIEM\" fires when this is false. When records never leave the device, a compromised gateway can impair its own local logging to evade detection.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Read the remote-syslog / log-forwarding configuration and confirm an off-box target is enabled.",
-        "command": "show log syslog/forwarding config (FortiGate 'config log syslogd setting' -> 'set status enable' + server; PAN-OS log-forwarding profile to syslog)",
+        "instruction": "Read the remote-syslog / log-forwarding configuration and confirm an off-box target is enabled. FortiGate: the command below. On PAN-OS, read the log-forwarding profile and Device > Log Settings in the web interface.",
+        "command": "show full-configuration log syslogd setting | grep 'set status\\|set server'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Remote syslog/SIEM target configured and enabled (secure) vs logging off or local-only (insecure)",
+        "expected_output": "\"set status enable\" with the address of a central server (secure). \"set status disable\" means logs stay on the device, unless FortiAnalyzer or a second syslog server is set (insecure). No output means nothing was read.",
         "source": "FortiGate Hardening Guide — System administrator best practices"
       },
       {
@@ -607,7 +607,7 @@
   {
     "option_name": "client_posture_check_enabled",
     "option_description": "Whether endpoint health/posture evaluation (AV present, OS patch level, disk encryption — e.g. a Host Information Profile / host-check policy) is configured and runs before VPN tunnel admission.",
-    "security_impact": "An OR-trigger for \"No client posture / device-compliance gating\"; fires when false — any device with valid credentials is admitted into the trusted zone.",
+    "security_impact": "The exposure \"No client posture / device-compliance gating\" fires when this is false. Any device with valid credentials is then admitted into the trusted zone.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -637,7 +637,7 @@
   {
     "option_name": "vpn_ztna_posture_gating_enabled",
     "option_description": "Whether the posture/compliance result is actually ENFORCED at admission — non-compliant or unmanaged devices are denied or quarantined rather than the check being advisory/log-only.",
-    "security_impact": "An OR-trigger for \"No client posture / device-compliance gating\"; fires when gating is not enforced, so an unmanaged or compromised host reaches the internal network.",
+    "security_impact": "The exposure \"No client posture / device-compliance gating\" fires when this is false (the result of the posture check is not enforced). An unmanaged or compromised host then reaches the internal network.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -650,8 +650,8 @@
       },
       {
         "type": "network_test",
-        "instruction": "Attempt admission from a deliberately non-compliant test device to confirm the posture result is enforced as a hard gate.",
-        "command": "From a non-compliant test endpoint (e.g. AV disabled), attempt VPN tunnel admission and observe the result",
+        "instruction": "Try to open a tunnel from a test device that fails the posture check, for example with its antivirus switched off, and see whether it is let in. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
         "file_path": null,
         "navigation": null,
         "expected_output": "Non-compliant device is denied or quarantined at admission (secure) vs admitted with only a log entry / advisory warning (insecure)",
@@ -667,15 +667,15 @@
   {
     "option_name": "managed_certificate_required_for_admission",
     "option_description": "Whether a managed/enterprise device certificate is required as part of admission, distinguishing corporate-managed endpoints from arbitrary personal hosts presenting only user credentials.",
-    "security_impact": "An OR-trigger for \"No client posture / device-compliance gating\"; fires when no managed-certificate requirement exists, allowing any credentialed device in.",
+    "security_impact": "The exposure \"No client posture / device-compliance gating\" fires when this is false (no managed-certificate requirement exists). This allows any credentialed device in.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Read the VPN authentication configuration for a required machine/device certificate alongside user credentials.",
-        "command": "show authentication server config (FortiGate 'config user radius'/'config user saml'; PAN-OS authentication-profile referencing RADIUS/SAML server-profile) — and review certificate/machine-cert requirement on the portal/gateway",
+        "instruction": "Read whether the VPN asks for a device certificate next to the user's credentials. FortiGate SSL VPN: the command below. On PAN-OS, read the certificate profile in the GlobalProtect portal and gateway authentication settings.",
+        "command": "show vpn ssl settings | grep 'config\\|edit\\|reqclientcert\\|client-cert'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Admission requires a managed/enterprise device certificate in addition to user credentials (secure) vs credentials-only admission (insecure)",
+        "expected_output": "'set reqclientcert enable' for everybody, or 'set client-cert enable' in every authentication rule, with the certificate issued to managed devices: secure. Neither line: credentials alone are enough (insecure). No output means nothing was read. Each 'edit' line under 'config authentication-rule' is one rule.",
         "source": "FortiGate Hardening Guide — System administrator best practices"
       },
       {
@@ -684,7 +684,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Authentication methods enumerated: certificate-based machine/user auth confirmed required for admission, not appliance-local credentials-only.",
+        "expected_output": "Admission requires a certificate that is issued only to managed devices, next to the user's credentials: true (secure). Only a user certificate that can also be installed on a personal device, or credentials alone: false (insecure).",
         "source": "NIST SP 800-113 Guide to SSL VPNs"
       }
     ],

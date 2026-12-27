@@ -5,5 +5,5 @@
   "type": "data",
   "description": "User credentials — also called passwords, secrets, private keys, password hashes, API keys, or login secrets — the secrets that authenticate principals. Theft yields direct impersonation and account takeover. The place to look for credentials, passwords/hashes, secret keys, login secrets, or the data that proves who a principal is.",
   "category": "Sensitive Information",
-  "status": "draft"
+  "status": "reviewed"
 }

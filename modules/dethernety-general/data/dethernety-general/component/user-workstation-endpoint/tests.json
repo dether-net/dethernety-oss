@@ -15,7 +15,7 @@
       "removable_media_control_enabled": false,
       "os_patch_current": false,
       "automatic_updates_enabled": false,
-      "days_since_last_security_patch": 31,
+      "days_since_last_security_patch": 0,
       "credential_guard_enabled": false,
       "lsa_protection_enabled": false,
       "endpoint_runs_as_least_privileged_user": false,
@@ -36,6 +36,7 @@
       "Phishing-driven user execution (initial access)",
       "Unmanaged / unmonitored endpoint with network exposure",
       "Exploitation of unpatched OS / third-party client software",
+      "Automatic updates are off, or nobody has looked",
       "Boot-level persistence / firmware bootkit",
       "Lost or stolen device data exposure"
     ]
@@ -56,14 +57,14 @@
       "removable_media_control_enabled": true,
       "os_patch_current": true,
       "automatic_updates_enabled": true,
-      "days_since_last_security_patch": 0,
+      "days_since_last_security_patch": 1,
       "credential_guard_enabled": true,
       "lsa_protection_enabled": true,
       "endpoint_runs_as_least_privileged_user": true,
       "phishing_resistant_mfa_enabled": true,
       "endpoint_full_disk_encryption_on": true,
       "tpm_present_and_ready": true,
-      "screen_lock_timeout_minutes": 0,
+      "screen_lock_timeout_minutes": 1,
       "remote_wipe_enabled": true,
       "secure_boot_enabled": true,
       "managed_device_enrollment_enforced": true,
@@ -104,7 +105,9 @@
       "host_firewall_enabled": true,
       "vpn_ztna_posture_gating_enabled": true
     },
-    "expectedExposures": []
+    "expectedExposures": [
+      "Lost or stolen device data exposure"
+    ]
   },
   {
     "name": "Minimal Input",
@@ -116,6 +119,7 @@
       "Phishing-driven user execution (initial access)",
       "Unmanaged / unmonitored endpoint with network exposure",
       "Exploitation of unpatched OS / third-party client software",
+      "Automatic updates are off, or nobody has looked",
       "Boot-level persistence / firmware bootkit",
       "Lost or stolen device data exposure"
     ]

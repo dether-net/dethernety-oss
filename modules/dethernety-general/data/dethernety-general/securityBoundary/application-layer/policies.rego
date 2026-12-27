@@ -64,7 +64,16 @@ _trusted_relationship_at_internal_interface_def := {
     "category": "NETWORK",
     "criticality": "high",
     "score": 8.5,
-    "exploited_by": [],
+    "exploited_by": [
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1606",
+            "attributes": {
+                "justification": "Where the internal interface accepts unsigned identity headers, an adversary who reaches it writes such a header themselves and acts as any user (Forge Web Credentials, T1606)."
+            }
+        }
+    ],
     "attack_vector": "NETWORK"
 }
 

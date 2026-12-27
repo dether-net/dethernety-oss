@@ -4,7 +4,7 @@ package _dt_built_in.exposures.dns_server
 
 _cache_poisoning_spoofed_answer_injection_def := {
     "name": "Cache poisoning / spoofed-answer injection",
-    "description": "A resolver that does not validate DNSSEC signatures (or runs a build before the CVE-2025-40778 fix line that is overly lenient in accepting answer records) lets a remote, off-path attacker inject forged domain-to-IP mappings into the cache, silently redirecting clients to attacker-controlled hosts.",
+    "description": "A resolver that does not validate DNSSEC signatures (or runs a build without the fix for a flaw such as CVE-2025-40778, which makes it too lenient in accepting answer records) lets a remote, off-path attacker inject forged domain-to-IP mappings into the cache, silently redirecting clients to attacker-controlled hosts. It also shows when the build lacks the fix for a flaw of another kind.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "critical",
@@ -36,7 +36,7 @@ exposures contains _cache_poisoning_spoofed_answer_injection_def if {
 
 _open_recursive_resolver_amplification_reflection_ddos_def := {
     "name": "Open recursive resolver \u2014 amplification & reflection DDoS",
-    "description": "Recursion enabled with no allow-recursion ACL turns the server into an open resolver abused as a reflector: spoofed-source small queries yield large responses flooding a third-party victim. Restricted recursion, Response Rate Limiting, and minimal-responses are the mitigations.",
+    "description": "Recursion that is open to untrusted clients turns the server into an open resolver abused as a reflector: spoofed-source small queries yield large responses flooding a third-party victim. Restricted recursion, Response Rate Limiting, and minimal-responses are the mitigations.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
@@ -149,7 +149,7 @@ exposures contains _dns_tunneling_exfiltration_over_dns_undetected_def if {
 
 _exposed_unauthenticated_rndc_control_channel_def := {
     "name": "Exposed / unauthenticated rndc control channel",
-    "description": "An rndc administrative control channel bound to a non-loopback address or without an HMAC shared-secret key permits remote takeover of the nameserver \u2014 reconfiguring recursion, dumping cache, or stopping the service.",
+    "description": "An rndc administrative control channel that is bound to a non-loopback address, or whose key others can read or know, permits takeover of the nameserver \u2014 reconfiguring recursion, dumping cache, or stopping the service.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
@@ -158,8 +158,18 @@ _exposed_unauthenticated_rndc_control_channel_def := {
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
-            "value": "T1190",
-            "attributes": {}
+            "value": "T1489",
+            "attributes": {
+                "justification": "Whoever can reach the rndc channel and has its key can tell the nameserver to stop (Service Stop, T1489)."
+            }
+        },
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1552.001",
+            "attributes": {
+                "justification": "Where others can read the file with the rndc key, an adversary takes the key from it and controls the nameserver (Unsecured Credentials: Credentials In Files, T1552.001)."
+            }
         }
     ],
     "attack_vector": "NETWORK"
@@ -242,7 +252,7 @@ exposures contains _version_disclosure_over_exposed_listener_def if {
 
 _unpatched_named_remotely_exploitable_poisoning_dos_cves_def := {
     "name": "Unpatched named \u2014 remotely-exploitable poisoning & DoS CVEs",
-    "description": "Running a build below the relevant ISC fix line directly enables the attacks this component models \u2014 cache poisoning (CVE-2025-40778, fixed 9.18.41/9.20.15/9.21.14) and resource-exhaustion DoS (DoH flood / malformed DNSKEY / additional-section bloat). Patch level is the supply-chain control floor.",
+    "description": "Running a build that lacks a published security fix enables the attacks this component models \u2014 forged answers in the cache (such as CVE-2025-40778) and a server that stops (DoH flood / malformed DNSKEY / additional-section bloat). A flaw can also allow code to run (CVE-2026-94300, needs a signed message to replay). Patch level is the supply-chain control floor. It also shows when the fixes came later than the organisation's own time limit, or while nobody has said whether named was patched in time.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "critical",
@@ -251,17 +261,17 @@ _unpatched_named_remotely_exploitable_poisoning_dos_cves_def := {
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
-            "value": "T1190",
+            "value": "T1499.004",
             "attributes": {
-                "justification": "An unpatched named exposes a remotely-exploitable public-facing service flaw (cache poisoning CVE-2025-40778), the classic Exploit Public-Facing Application path."
+                "justification": "The unpatched DoS CVEs (DoH flood / malformed DNSKEY / additional-section bloat) are application/system exploitation driving endpoint denial of service against named."
             }
         },
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
-            "value": "T1499.004",
+            "value": "T1557",
             "attributes": {
-                "justification": "The unpatched DoS CVEs (DoH flood / malformed DNSKEY / additional-section bloat) are application/system exploitation driving endpoint denial of service against named."
+                "justification": "Where the server still has a flaw such as CVE-2025-40778, an adversary puts forged answers into the cache and sends clients to a system of their own (Adversary-in-the-Middle, T1557)."
             }
         }
     ],

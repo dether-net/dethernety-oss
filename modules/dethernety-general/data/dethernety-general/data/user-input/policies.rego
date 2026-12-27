@@ -106,13 +106,7 @@ _missing_server_side_allowlist_input_validation_def := {
     "category": "",
     "criticality": "high",
     "score": 7.5,
-    "exploited_by": [
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1190"
-        }
-    ],
+    "exploited_by": [],
     "attack_vector": "NETWORK"
 }
 
@@ -235,7 +229,7 @@ exposures contains _os_command_injection_def if {
 
 _insecure_deserialization_of_untrusted_data_def := {
     "name": "Insecure deserialization of untrusted data",
-    "description": "Native/binary deserialization of attacker-controlled objects (Java ObjectInputStream/XMLDecoder, Python pickle/yaml.load, PHP unserialize, .NET BinaryFormatter/TypeNameHandling) triggers gadget chains to remote code execution. Mitigated by pure-data formats, class allow-listing, and signed-then-verified payloads (OWASP Deserialization).",
+    "description": "Native/binary deserialization of attacker-controlled objects (Java ObjectInputStream/XMLDecoder, Python pickle/yaml.load, PHP unserialize, .NET BinaryFormatter/TypeNameHandling) triggers gadget chains to remote code execution. Avoid it with pure-data formats. A class allow-list or a signature that is verified first lowers the risk (OWASP Deserialization).",
     "type": "misconfiguration",
     "category": "",
     "criticality": "critical",

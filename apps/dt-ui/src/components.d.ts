@@ -69,6 +69,7 @@ declare module 'vue' {
     FlowAnswersOffer: typeof import('./components/DataFlow/SettingsTabs/FlowAnswersOffer.vue')['default']
     FolderDialog: typeof import('./components/Dialogs/Browser/FolderDialog.vue')['default']
     FolderSelectDialog: typeof import('./components/Dialogs/Browser/FolderSelectDialog.vue')['default']
+    GuideStepText: typeof import('./components/DataFlow/GuideStepText.vue')['default']
     HolderAnswersPane: typeof import('./components/DataFlow/HolderAnswersPane.vue')['default']
     HomeCard: typeof import('./components/Home/HomeCard.vue')['default']
     IdentityEventTimeline: typeof import('./components/Modules/IdentityEventTimeline.vue')['default']

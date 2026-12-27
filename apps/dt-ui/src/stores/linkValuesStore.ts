@@ -624,6 +624,11 @@ export const useLinkValuesStore = defineStore('linkValues', () => {
   }
   /** A holder's own class, with its guide, as read; none until read, with no class, or after an error. */
   const holderGuideOf = (holderId: string) => guideOf(holderGuideKey(holderId))
+  /** Whether the last read of a holder's class failed; the next `readHolderGuide` reads it again. */
+  const holderGuideFailed = (holderId: string): boolean => {
+    const key = holderGuideKey(holderId)
+    return key !== null && classGuides.value.get(key)?.state === 'error'
+  }
   /** A data class, with its guide, as read. */
   const dataClassGuideOf = (dataClassId: string) => guideOf(`data:${dataClassId}`)
 
@@ -1352,6 +1357,7 @@ export const useLinkValuesStore = defineStore('linkValues', () => {
     readHolderGuide,
     readDataClassGuide,
     holderGuideOf,
+    holderGuideFailed,
     dataClassGuideOf,
     reconcile,
   }

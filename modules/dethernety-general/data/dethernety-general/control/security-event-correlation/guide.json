@@ -2,7 +2,7 @@
   {
     "option_name": "centralized_log_aggregation",
     "option_description": "Whether logs from all logging-capable assets are forwarded into one central SIEM/data lake, establishing the correlation substrate so no single source is the only copy.",
-    "security_impact": "Satisfies the countermeasure \"Centralized multi-source log aggregation\" — fires when centralized_log_aggregation is true — providing the cross-source substrate (CIS 8.9 / AU-6(3)) without which multi-step attacks (T1078, T1021) are never linkable. Without it, each source sits in a siloed console and an attacker who clears one source's local log erases the only copy.",
+    "security_impact": "The control \"Centralized multi-source log aggregation\" counts when this is true and \"Required Log Source Classes Onboarded\" is true. This provides the cross-source substrate (CIS 8.9 / AU-6(3)) without which multi-step attacks are never linkable. Without this, each source sits in a siloed console and an attacker who clears one source's local log erases the only copy.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -32,7 +32,7 @@
   {
     "option_name": "required_log_source_classes_onboarded",
     "option_description": "Whether every in-scope logging-capable asset class (host/EDR, network, identity/IdP, cloud, application) is actively forwarding with fresh last-seen timestamps — no silent blind-spot class.",
-    "security_impact": "One of the OR-conditions of \"Centralized multi-source log aggregation\" — fires when required_log_source_classes_onboarded is true. An un-onboarded class (e.g. identity or cloud) is a blind spot through which a multi-step chain (T1078) escapes; the protection is present only when all in-scope classes report fresh ingest.",
+    "security_impact": "The control \"Centralized multi-source log aggregation\" counts when this is true and \"Centralized Log Aggregation\" is true. An un-onboarded class (e.g. identity or cloud) is a blind spot through which a multi-step chain escapes; the protection is present only when all in-scope classes report fresh ingest.",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -62,7 +62,7 @@
   {
     "option_name": "logs_stored_on_separate_system",
     "option_description": "Whether the aggregated correlation substrate is stored on infrastructure isolated from the monitored assets, so a source's identity cannot delete its own forwarded records.",
-    "security_impact": "Contextual evidence for \"Centralized multi-source log aggregation\" and load-bearing in the retention/tamper facet. When false, an attacker who compromises a source (T1070) can erase its own copy of the multi-step trail; separate-system storage satisfies AU-9(2).",
+    "security_impact": "This answer doesn't count as protection by itself. It is context for the centralization of the logs, and it matters for their retention and their protection against tampering. When this is false, an attacker who compromises a source can erase the source's own copy of the multi-step trail. Storage on a separate system satisfies AU-9(2).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -92,7 +92,7 @@
   {
     "option_name": "cross_source_correlation_enabled",
     "option_description": "Whether enabled correlation rules stitch events across multiple repositories/source classes (identity, host/EDR, network, cloud) rather than evaluating each source in isolation.",
-    "security_impact": "One of the OR-conditions of \"Cross-source multi-stage correlation into a single incident\" — fires when cross_source_correlation_enabled is true — satisfying AU-6(3) cross-repository correlation. Without it a multi-step chain spanning sources (T1078/T1021/T1071) is never linked.",
+    "security_impact": "The control \"Cross-source multi-stage correlation into a single incident\" counts when this is true and \"Multi-Stage Incident Correlation Enabled\" is true. This satisfies AU-6(3) cross-repository correlation. Without it a multi-step chain spanning sources (T1078/T1021/T1071) is never linked.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -105,11 +105,11 @@
       },
       {
         "type": "gui",
-        "instruction": "In SIEM > Correlation Searches / Analytic Rules, filter to enabled multi-datamodel rules and confirm rules draw from more than one source type.",
+        "instruction": "In SIEM > Correlation Searches / Analytic Rules, filter to enabled multi-datamodel rules and confirm rules draw from more than one source class, such as identity and host.",
         "command": null,
         "file_path": null,
         "navigation": "SIEM > Correlation Searches / Analytic Rules — filter to enabled multi-datamodel rules",
-        "expected_output": "Enabled rules drawing from multiple source types (secure) vs. single-source, single-event rules only (insecure)",
+        "expected_output": "Enabled rules that join events of two or more source classes, such as identity and host (secure) vs. only rules that stay inside one class, even with several source types (insecure)",
         "source": "NIST SP 800-53 Rev 5 AU-6(5) Integrated Analysis of Audit Records"
       }
     ],
@@ -122,7 +122,7 @@
   {
     "option_name": "multistage_incident_correlation_enabled",
     "option_description": "Whether at least one enabled multi-datamodel correlation rule exists per major attack chain (lateral movement, C2, credential access) that links sequential stages into a single incident object.",
-    "security_impact": "One of the OR-conditions of \"Cross-source multi-stage correlation into a single incident\" — fires when multistage_incident_correlation_enabled is true. It is the core protection of this control: linking sequential stages (IdP brute-force -> host EDR alert -> lateral movement) into one incident surfaces chains (T1021/T1110) invisible to any single-source rule.",
+    "security_impact": "The control \"Cross-source multi-stage correlation into a single incident\" counts when this is true and \"Cross-Source Correlation Enabled\" is true. Multi-stage correlation is the core protection of this control: linking sequential stages (IdP brute-force -> host EDR alert -> lateral movement) into one incident surfaces chains (T1021) invisible to any single-source rule.",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -151,16 +151,16 @@
   },
   {
     "option_name": "detection_rules_attack_mapped",
-    "option_description": "Whether every enabled detection/correlation rule is tagged with one or more MITRE ATT&CK technique IDs, so coverage can be quantified per technique rather than assumed.",
-    "security_impact": "One of the OR-conditions of \"ATT&CK-mapped detection coverage with gap measurement\" — fires when detection_rules_attack_mapped is true. Without per-rule technique tags, coverage cannot be measured and undetected techniques stay invisible (enterprise SIEMs miss ~79% of techniques when coverage is unmeasured).",
+    "option_description": "Whether every enabled detection/correlation rule is tagged with one or more MITRE ATT&CK technique IDs, so coverage can be quantified per technique rather than assumed. A rule for which no technique fits may go without an ID, if the rule itself or a list says so.",
+    "security_impact": "The control \"ATT&CK-mapped detection coverage with gap measurement\" counts when this is true, \"ATT&CK Coverage Measured and Trended\" is true and \"ATT&CK Technique Coverage Percentage\" is 80 or more. Without per-rule technique tags, coverage cannot be measured and undetected techniques stay invisible (enterprise SIEMs miss ~79% of techniques when coverage is unmeasured).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Sample enabled detection rules and confirm each carries one or more ATT&CK technique IDs; verify against the ATT&CK Navigator-style coverage heatmap that mappings exist and untagged rules are the exception.",
+        "instruction": "Sample enabled detection rules and confirm each carries one or more ATT&CK technique IDs. For a rule without one, see whether the rule itself or a list says that no technique fits, such as for a rule for operations.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "ATT&CK Navigator-style coverage heatmap exists and each detection maps to technique IDs (secure) vs. rules untagged / no coverage map (insecure)",
+        "expected_output": "Each sampled rule has one or more technique IDs, or the rule itself or a list says that no technique fits (secure) vs. any other enabled rule without one (insecure). A rule for which a technique does fit, such as one for failed sign-ins, needs an ID, whatever the list says. The coverage map is the question \"ATT&CK Coverage Measured and Trended\".",
         "source": "ReliaQuest — Measuring Detection Coverage with MITRE ATT&CK"
       },
       {
@@ -169,7 +169,7 @@
         "command": null,
         "file_path": null,
         "navigation": "SIEM > Correlation Searches / Analytic Rules > (rule) > Annotations / MITRE ATT&CK mapping",
-        "expected_output": "Technique IDs populated on enabled rules (secure) vs. blank ATT&CK annotation fields (insecure)",
+        "expected_output": "Technique IDs populated on enabled rules, except on those that the first step allows without one (secure) vs. a blank ATT&CK annotation field on any other enabled rule (insecure)",
         "source": "ReliaQuest — Measuring Detection Coverage with MITRE ATT&CK"
       }
     ],
@@ -182,7 +182,7 @@
   {
     "option_name": "attack_coverage_measured_and_trended",
     "option_description": "Whether an ATT&CK Navigator-style coverage heatmap is maintained and trended over time, with zero-coverage techniques tracked to closure.",
-    "security_impact": "One of the OR-conditions of \"ATT&CK-mapped detection coverage with gap measurement\" — fires when attack_coverage_measured_and_trended is true. Turns detection from assumed to quantified; without trending and a tracked gap backlog, blind spots persist undetected.",
+    "security_impact": "The control \"ATT&CK-mapped detection coverage with gap measurement\" counts when this is true, \"Detection Rules ATT&CK-Mapped\" is true and \"ATT&CK Technique Coverage Percentage\" is 80 or more. This turns detection from assumed to quantified; without trending and a tracked gap backlog, blind spots persist undetected.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -190,7 +190,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Coverage metric computed against the ATT&CK matrix with a trend line and a gap backlog (secure); coverage never measured / gaps unknown (insecure)",
+        "expected_output": "Coverage metric that counts only techniques with at least one tested detection, with a trend line and a gap backlog (secure); untested rules counted as covered, coverage never measured, no trend, or gaps unknown (insecure)",
         "source": "Help Net Security — Enterprise SIEMs miss 79% of known MITRE ATT&CK techniques"
       },
       {
@@ -212,7 +212,7 @@
   {
     "option_name": "attack_technique_coverage_pct",
     "option_description": "Percentage of in-scope MITRE ATT&CK techniques that have at least one TESTED detection. Read it from the coverage dashboard; the protection is effective at >= 80%.",
-    "security_impact": "One of the conditions of \"ATT&CK-mapped detection coverage with gap measurement\" — the protection is present when attack_technique_coverage_pct >= 80. Below threshold, a meaningful fraction of techniques (e.g. T1071/T1098/T1003) have no tested detection — the documented baseline is ~79% of techniques missed.",
+    "security_impact": "The control \"ATT&CK-mapped detection coverage with gap measurement\" counts when the answer is 80 or more, \"Detection Rules ATT&CK-Mapped\" is true and \"ATT&CK Coverage Measured and Trended\" is true. With a lower coverage, a meaningful fraction of techniques (e.g. command and control over application-layer protocols, account manipulation or credential dumping) has no tested detection. The documented baseline is ~79% of techniques missed.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -243,7 +243,7 @@
   {
     "option_name": "ueba_anomaly_analytics_enabled",
     "option_description": "Whether User and Entity Behavior Analytics (UEBA) is enabled, modeling normal user/entity activity and scoring deviations to catch novel and credential-abuse attacks that static signatures miss.",
-    "security_impact": "One of the OR-conditions of \"Behavioral and UEBA anomaly analytics\" — fires when ueba_anomaly_analytics_enabled is true — providing D3FEND D3-UBA behavioral detection mitigating valid-account abuse and credential access (T1078/T1110/T1003).",
+    "security_impact": "The control \"Behavioral and UEBA anomaly analytics\" counts when this is true, \"Entity Baseline Trained\" is true and \"Baseline Training Window (Days)\" is 14 or more. This provides D3FEND D3-UBA behavioral detection mitigating valid-account abuse and credential access (T1078/T1110).",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -256,11 +256,11 @@
       },
       {
         "type": "process_audit",
-        "instruction": "Confirm the UEBA module is licensed/enabled in production (not a disabled trial) and that its anomaly scores feed downstream correlation/risk scoring rather than sitting in a separate dead-end console.",
+        "instruction": "Confirm the UEBA module is licensed/enabled in production (not a disabled trial), and see where its anomaly scores go: into the alerting, or to a console of its own that somebody reads.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "UEBA enabled and integrated into the alerting pipeline (secure) vs. present but disabled / disconnected (insecure)",
+        "expected_output": "UEBA enabled and connected to the alerting (secure); enabled with a console of its own also counts if somebody reads the scores there (secure) vs. disabled, or scores that nobody reads (insecure)",
         "source": "Exabeam — UEBA primer (risk-based alerting / false-positive reduction)"
       }
     ],
@@ -273,7 +273,7 @@
   {
     "option_name": "entity_baseline_trained",
     "option_description": "Whether per-user and per-entity behavioral baselines are trained and active, giving the analytics a learned reference rather than a cold/empty model.",
-    "security_impact": "One of the OR-conditions of \"Behavioral and UEBA anomaly analytics\" — fires when entity_baseline_trained is true. A cold-start model produces noise or silence; a trained baseline is what lets anomaly scoring (D3-UBA) reliably flag deviation for credential-abuse detection (T1078).",
+    "security_impact": "The control \"Behavioral and UEBA anomaly analytics\" counts when this is true, \"UEBA Anomaly Analytics Enabled\" is true and \"Baseline Training Window (Days)\" is 14 or more. A cold-start model produces noise or silence; a trained baseline is what lets anomaly scoring (D3-UBA) reliably flag deviation for credential-abuse detection (T1078).",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -303,7 +303,7 @@
   {
     "option_name": "baseline_training_window_days",
     "option_description": "Length in days of the activity window over which the behavioral baseline is trained. Read the configured learning-window value; a window >= 14 days is required for a statistically meaningful profile.",
-    "security_impact": "One of the conditions of \"Behavioral and UEBA anomaly analytics\" — the protection is present when baseline_training_window_days >= 14. Too short a window overfits to a brief sample, producing false anomalies or missing real deviation (D3-UBA reliability).",
+    "security_impact": "The control \"Behavioral and UEBA anomaly analytics\" counts when the answer is 14 or more, \"UEBA Anomaly Analytics Enabled\" is true and \"Entity Baseline Trained\" is true. Too short a window overfits to a brief sample, producing false anomalies or missing real deviation (D3-UBA reliability).",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -334,15 +334,15 @@
   {
     "option_name": "impossible_travel_detection_enabled",
     "option_description": "Whether geolocation-based impossible-travel logon detection is enabled — successive authentications from geographically distant locations within a physically impossible interval are flagged (D3FEND D3-UGLPA).",
-    "security_impact": "One of the OR-conditions of \"Behavioral and UEBA anomaly analytics\" — fires when impossible_travel_detection_enabled is true — providing D3FEND D3-UGLPA geolocation-velocity analysis, surfacing valid-account abuse and credential theft (T1078/T1110).",
+    "security_impact": "The control \"Behavioral and UEBA anomaly analytics\" counts when this is true. This provides D3FEND D3-UGLPA geolocation-velocity analysis, surfacing valid-account abuse and credential theft (T1078/T1110).",
     "how_to_obtain": [
       {
         "type": "gui",
-        "instruction": "In SIEM/UEBA > Models / Anomaly Rules, confirm a geolocation-velocity / impossible-travel detector is enabled against authentication events (maps to D3FEND D3-UGLPA).",
+        "instruction": "In SIEM/UEBA > Models / Anomaly Rules, confirm a geolocation-velocity / impossible-travel detector is enabled against authentication events (maps to D3FEND D3-UGLPA). If there is none, look also in the risk detections of the identity provider.",
         "command": null,
         "file_path": null,
         "navigation": "SIEM/UEBA > Models / Anomaly Rules — confirm baselining is trained and anomaly detectors active",
-        "expected_output": "An enabled impossible-travel / geo-velocity rule mapping to D3-UGLPA (secure) vs. no geolocation logon analysis (insecure)",
+        "expected_output": "An enabled impossible-travel / geo-velocity rule mapping to D3-UGLPA, also one in the identity provider whose alerts reach the incident pipeline (secure) vs. no geolocation logon analysis in any of these places (insecure)",
         "source": "MITRE D3FEND — User Behavior Analysis (D3-UBA)"
       },
       {
@@ -363,8 +363,8 @@
   },
   {
     "option_name": "authentication_thresholding_enabled",
-    "option_description": "Whether authentication-event thresholding/anomaly analysis is enabled — abnormal volumes or patterns of authentication events (failed-logon spikes, off-baseline access) are detected (D3FEND D3-ANET).",
-    "security_impact": "One of the OR-conditions of \"Behavioral and UEBA anomaly analytics\" — fires when authentication_thresholding_enabled is true — providing D3FEND D3-ANET authentication-event thresholding, catching brute-force and credential-reuse (T1110/T1078).",
+    "option_description": "Whether authentication-event thresholding/anomaly analysis is enabled — abnormal volumes or patterns of authentication events (failed-logon spikes, off-baseline access) are detected (D3FEND D3-ANET), with thresholds from a learned baseline of what is normal here. A rule with a fixed number of failed sign-ins doesn't count.",
+    "security_impact": "The control \"Behavioral and UEBA anomaly analytics\" counts when this is true. This provides authentication-event thresholding as D3FEND describes it, and catches brute-force and credential-reuse attacks (T1110/T1078).",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -372,16 +372,16 @@
         "command": null,
         "file_path": null,
         "navigation": "SIEM/UEBA > Models / Anomaly Rules — confirm baselining is trained and anomaly detectors active",
-        "expected_output": "An enabled authentication-thresholding detector mapping to D3-ANET (secure) vs. no authn anomaly analysis (insecure)",
+        "expected_output": "An enabled authentication-thresholding detector mapping to D3-ANET (secure, together with the next step) vs. no authn anomaly analysis (insecure)",
         "source": "MITRE D3FEND — User Behavior Analysis (D3-UBA)"
       },
       {
         "type": "process_audit",
-        "instruction": "Confirm thresholds are derived from the trained baseline (adaptive) rather than a single static count, so the detector tracks normal authentication volume per entity.",
+        "instruction": "See how the thresholds are set: from the trained baseline (adaptive), or as a fixed count.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Baseline-driven adaptive thresholds (secure) vs. one fixed global threshold or none (weaker/insecure)",
+        "expected_output": "Thresholds from the trained baseline of what is normal here (secure) vs. only a fixed number, also one that was chosen for this environment, or no threshold (insecure). Nobody can show how they are set: leave the question open",
         "source": "Exabeam — UEBA primer (risk-based alerting / false-positive reduction)"
       }
     ],
@@ -394,7 +394,7 @@
   {
     "option_name": "detection_as_code_version_controlled",
     "option_description": "Whether correlation/detection content (e.g. Sigma rules) is authored and maintained in version control rather than hand-edited in the SIEM console, giving change history, auditability, and rollback (CM-2/CM-3).",
-    "security_impact": "One of the OR-conditions of \"Detection-as-code rule lifecycle and content currency\" — fires when detection_as_code_version_controlled is true — satisfying CM-2 version-controlled baseline. Hand-edited console rules have no audit trail or rollback, so a bad or removed rule silently loses coverage.",
+    "security_impact": "The control \"Detection-as-code rule lifecycle and content currency\" counts when this is true, \"Detection Content Peer Reviewed\" is true, \"Detection Content CI Tested\" is true and \"Detection Content Update Cadence (Days)\" is 90 or less. This satisfies CM-2 version-controlled baseline. Hand-edited console rules have no audit trail or rollback, so a bad or removed rule silently loses coverage.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -407,12 +407,12 @@
       },
       {
         "type": "command",
-        "instruction": "Validate the rule repository with sigma-cli to confirm rules are real version-controlled Sigma content that converts cleanly to the target backend.",
-        "command": "sigma check ./rules/ && sigma convert -t <backend> ./rules/",
+        "instruction": "In a copy of the rule repository, list the latest commits that changed the detection rules. The rules can be in any language, such as Sigma, SPL or KQL.",
+        "command": "git -C <rules-repo> log -10 --format='%h %cs %an' -- <rules-folder>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "sigma-cli validates rule syntax and converts to the target SIEM query language with no errors (secure pipeline gate); validation errors indicate untested rules",
-        "source": "SigmaHQ — Getting Started (sigma-cli)"
+        "expected_output": "Commits by the people or jobs that change the rules show version control (supports true; step 1 decides whether production is deployed from it). \"Not a git repository\" or no commits: this folder is not under Git, so ask where the rules are kept. Another version-control system counts too: read its history there.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -424,7 +424,7 @@
   {
     "option_name": "detection_content_peer_reviewed",
     "option_description": "Whether changes to detection content are merged only through peer-reviewed pull requests with required reviewer approval, enforcing the change-control gate (CM-3).",
-    "security_impact": "One of the OR-conditions of \"Detection-as-code rule lifecycle and content currency\" — fires when detection_content_peer_reviewed is true — satisfying CM-3 change-control. Without a review gate, an unreviewed or malicious rule change reaches production unchecked.",
+    "security_impact": "The control \"Detection-as-code rule lifecycle and content currency\" counts when this is true, \"Detection-as-Code Version Controlled\" is true, \"Detection Content CI Tested\" is true and \"Detection Content Update Cadence (Days)\" is 90 or less. This satisfies CM-3 change-control. Without a review gate, an unreviewed or malicious rule change reaches production unchecked.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -437,11 +437,11 @@
       },
       {
         "type": "gui",
-        "instruction": "In the repo host (e.g. GitHub/GitLab) settings, confirm the protected branch requires at least one approving review and blocks self-merge.",
+        "instruction": "In the repo host (e.g. GitHub/GitLab) settings, confirm the protected branch requires at least one approving review and blocks self-merge, and that nobody can bypass this.",
         "command": null,
         "file_path": null,
-        "navigation": "Repo > Settings > Branches / Branch protection — require pull request reviews before merging",
-        "expected_output": "Required-approvals >= 1 with the production branch protected (secure) vs. no required reviews (insecure)",
+        "navigation": "Repo > Settings > Branches / Branch protection — require pull request reviews before merging; on GitHub also Settings > Rules > Rulesets",
+        "expected_output": "Required approvals >= 1 on the production branch, and nobody can bypass them (on GitHub: \"Do not allow bypassing the above settings\" is on, or the bypass list of the ruleset is empty) (secure) vs. no required review in either place, or people who can bypass it (insecure)",
         "source": "general-knowledge"
       }
     ],
@@ -454,7 +454,7 @@
   {
     "option_name": "detection_content_ci_tested",
     "option_description": "Whether detection content passes automated CI/CD testing — syntax validation, unit tests, and integration tests against sample telemetry — before deployment.",
-    "security_impact": "One of the OR-conditions of \"Detection-as-code rule lifecycle and content currency\" — fires when detection_content_ci_tested is true. CI testing catches broken or non-firing rules pre-release; without it a syntactically valid but non-matching rule silently loses coverage.",
+    "security_impact": "The control \"Detection-as-code rule lifecycle and content currency\" counts when this is true, \"Detection-as-Code Version Controlled\" is true, \"Detection Content Peer Reviewed\" is true and \"Detection Content Update Cadence (Days)\" is 90 or less. CI testing catches detection rules that are broken or never raise an alert before they are released. Without CI testing, a detection rule with valid syntax that matches nothing silently loses coverage.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -462,17 +462,17 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "A detection-as-code repo with a CI test stage that gates deployment (secure) vs. rules deployed with no automated testing (insecure)",
+        "expected_output": "The CI pipeline runs syntax checks, unit tests and integration tests against sample telemetry, and a failure stops the deployment (secure) vs. one of the three missing, for example syntax checks only, or no gate (insecure)",
         "source": "NIST SP 800-53 Rev 5 Configuration Management (CM) family"
       },
       {
-        "type": "command",
-        "instruction": "Reproduce the CI gate locally: run sigma check for syntax and sigma convert to confirm rules build against the target backend, mirroring the pipeline's pass condition.",
-        "command": "sigma check ./rules/ && sigma convert -t <backend> ./rules/",
+        "type": "gui",
+        "instruction": "Open the last pipeline runs of the rule repository, and read which test jobs ran before the deployment job.",
+        "command": null,
         "file_path": null,
-        "navigation": null,
-        "expected_output": "sigma-cli validates and converts with no errors (matches the CI pass condition); errors reveal rules that would fail or never fire",
-        "source": "SigmaHQ — Getting Started (sigma-cli)"
+        "navigation": "Repo host > CI/CD pipelines of the rule repository > latest runs, also failed ones",
+        "expected_output": "The runs show passed syntax, unit and sample-telemetry tests before the deployment job, and a failed run was not deployed (secure) vs. one of these tests missing, or a deployment after a failed run (insecure). If no run has failed yet, read in the pipeline definition that the deployment job needs the test jobs to pass.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -484,7 +484,7 @@
   {
     "option_name": "detection_content_update_cadence_days",
     "option_description": "Maximum days between scheduled refreshes of detection content against evolving TTPs (vendor packs, community Sigma, new CVEs). Read the scheduled refresh interval; the protection is present at a cadence <= 90 days.",
-    "security_impact": "One of the conditions of \"Detection-as-code rule lifecycle and content currency\" — the protection is present when detection_content_update_cadence_days <= 90. Stale, frozen rules silently lose coverage as attackers shift TTPs; a long cadence means new techniques (T1071/T1098) go undetected.",
+    "security_impact": "The control \"Detection-as-code rule lifecycle and content currency\" counts when the answer is 90 or less, \"Detection-as-Code Version Controlled\" is true, \"Detection Content Peer Reviewed\" is true and \"Detection Content CI Tested\" is true. Stale, frozen rules silently lose coverage as attackers shift TTPs; a long cadence means new techniques go undetected.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -492,7 +492,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "A documented update cadence in days and the latest content-pack/Sigma-ruleset version applied (secure at <= 90); last update months/years old (insecure)",
+        "expected_output": "A documented update cadence in days and the latest content-pack/Sigma-ruleset version applied (secure at <= 90); last update months/years old (insecure). If there is no scheduled update, do not enter 0: leave the question unanswered and note it.",
         "source": "NIST SP 800-92 Guide to Computer Security Log Management"
       },
       {
@@ -501,7 +501,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "A scheduled refresh job with commit/run history at or under the cadence (secure) vs. no recurring update mechanism (insecure)",
+        "expected_output": "A scheduled refresh job with commit/run history at or under the cadence (secure) vs. no recurring update mechanism (insecure, but without a number: do as step 1 says)",
         "source": "general-knowledge"
       }
     ],
@@ -514,26 +514,26 @@
   },
   {
     "option_name": "clocks_synced_to_trusted_time_source",
-    "option_description": "Whether all log-producing sources synchronize their clocks to at least two approved/trusted NTP sources, so emitted timestamps share a common, drift-bounded reference.",
-    "security_impact": "One of the OR-conditions of \"Synchronized time for reliable event sequencing\" — fires when clocks_synced_to_trusted_time_source is true — satisfying CIS 8.4 (>=2 synced sources) and AU-8. When false, clock drift mis-orders an attack chain's events and makes cross-source correlation (T1021/T1078) unreliable.",
+    "option_description": "Whether all log-producing sources synchronize their clocks to at least two approved/trusted NTP sources, so emitted timestamps share a common, drift-bounded reference. A host with only one source is fine too, if that is the cloud provider's own time service, which counts by itself, or an internal time server or a domain controller that itself follows at least two trusted sources or the provider's service.",
+    "security_impact": "The control \"Synchronized time for reliable event sequencing\" counts when this is true and \"Timestamps Normalized to UTC at Ingest\" is true. This supports CIS 8.4 and AU-8. When false, clock drift mis-orders an attack chain's events and makes cross-source correlation unreliable.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Confirm log sources sync to >= 2 approved/trusted NTP servers with bounded fleet-wide drift, satisfying CIS 8.4 'standardize time synchronization using at least two synchronized time sources' and AU-8.",
+        "instruction": "Confirm log sources sync to >= 2 approved/trusted NTP servers with bounded fleet-wide drift, satisfying CIS 8.4 'standardize time synchronization using at least two synchronized time sources' and AU-8. Where a host has only one source, follow the chain up to the cloud provider's time service, or to the first server that has several sources, and judge that one.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "CIS 8.4 two-source time synchronization and AU-8 timestamp requirements met (secure) vs. clock drift / single or no NTP source (insecure)",
+        "expected_output": "CIS 8.4 two-source time synchronization and AU-8 timestamp requirements met (secure) vs. clock drift / no NTP source (insecure). A host with a single source is fine too, if the chain leads to the cloud provider's own time service or to an internal time server or a domain controller with at least two trusted sources. A chain that ends at any other single source = insecure. Nobody can show where the chain ends: leave the question open.",
         "source": "CIS Controls v8 Control 8 (Audit Log Management)"
       },
       {
         "type": "command",
-        "instruction": "On a representative log source, check the clock-sync state and configured NTP sources. (Linux: timedatectl status or chronyc tracking / chronyc sources; Windows: w32tm /query /status.)",
-        "command": "timedatectl status   # or: chronyc tracking / w32tm /query /status",
+        "instruction": "On a representative log source, check the clock-sync state and the configured NTP sources. Run only the line for its time service: the first for Linux with chrony, the second for Linux with systemd-timesyncd, the third for Windows.",
+        "command": "chronyc -n sources\ntimedatectl status ; timedatectl show-timesync\nw32tm /query /status ; w32tm /query /peers",
         "file_path": null,
         "navigation": null,
-        "expected_output": "System clock synchronized: yes, with >= 2 configured NTP sources (secure) vs. 'not synchronized' (insecure)",
-        "source": "CIS Controls v8 Control 8 (Audit Log Management)"
+        "expected_output": "The clock is synchronized (chrony: one source has * as its second character, so ^* for a server or #* for a clock of the machine or of its host; timedatectl: \"System clock synchronized: yes\"; Windows: the source is a time server or the cloud provider's own time service, not the local clock) and two or more approved sources are listed (secure) vs. not synchronized, or no approved source (insecure). Only one source on a synchronized clock: secure if it is the cloud provider's own time service (the list can show it as an address or as a clock of the virtual machine's host: look up in the provider's documentation how it appears); if it is an internal time server or a domain controller, judge that server's own sources in the same way; any other single source is insecure. Nobody can show that server's sources: leave the question open. For chrony, a source with ? or x as its second character does not count. A # as the first character doesn't show which clock it is, for example the provider's or a GPS receiver: ask the owner. For systemd-timesyncd, the fallback servers do not count as configured sources. A Windows computer in a domain lists only its domain controller: then run the third line on the domain controller with the role PDC emulator, and judge the sources that are listed there. An error answers nothing.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -545,7 +545,7 @@
   {
     "option_name": "timestamps_in_utc",
     "option_description": "Whether ingested event timestamps from every source are normalized to a single canonical timezone (UTC) at ingest, eliminating mixed-timezone skew.",
-    "security_impact": "One of the OR-conditions of \"Synchronized time for reliable event sequencing\" — fires when timestamps_in_utc is true. Mixed local timezones reaching correlation cause non-deterministic event ordering, breaking multi-stage chain reconstruction (T1021) even when clocks are synced.",
+    "security_impact": "The control \"Synchronized time for reliable event sequencing\" counts when this is true and \"Clocks Synced to Trusted Time Source\" is true. Mixed local timezones reaching correlation cause non-deterministic event ordering, breaking multi-stage chain reconstruction even when clocks are synced.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -558,11 +558,11 @@
       },
       {
         "type": "gui",
-        "instruction": "In the SIEM, inspect indexed event time fields across several source types and confirm the canonical/_time field is stored and displayed in UTC regardless of source locale.",
+        "instruction": "In the SIEM, set your own display time zone to UTC. Then take a fresh event of each source type, and compare its event time with the time when the SIEM received it.",
         "command": null,
         "file_path": null,
         "navigation": "SIEM > search a sample across source types — inspect the canonical event-time field / timezone metadata",
-        "expected_output": "Canonical event-time stored in UTC across all source types (secure) vs. per-source local-time values (insecure)",
+        "expected_output": "The two times differ only by the normal delivery delay, seconds or minutes, for every source type (secure) vs. a source that is off by about its time zone offset, earlier or later (insecure)",
         "source": "general-knowledge"
       }
     ],
@@ -575,7 +575,7 @@
   {
     "option_name": "threat_intel_enrichment_enabled",
     "option_description": "Whether events and entities are enriched at ingest/correlation time with threat intelligence (known-bad IP/domain/file-hash indicators) and asset/identity context.",
-    "security_impact": "One of the OR-conditions of \"Risk-based alerting with threat-intel enrichment\" — fires when threat_intel_enrichment_enabled is true — satisfying AU-6(5) integrated analysis. Without enrichment, known-bad observables and asset criticality never feed the scoring layer, so chains (T1071) are scored blind.",
+    "security_impact": "The control \"Risk-based alerting with threat-intel enrichment\" counts when this is true, \"Risk-Based Alerting Enabled\" is true and \"Alert Tuning Process Enabled\" is true. This satisfies AU-6(5) integrated analysis. Without enrichment, known-bad observables and asset criticality never feed the scoring layer, so chains (T1071) are scored blind.",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -583,7 +583,7 @@
         "command": null,
         "file_path": null,
         "navigation": "SIEM > Threat Intelligence / Enrichment — confirm active intel feeds and enrichment lookups bound to correlation searches",
-        "expected_output": "AU-6(5) integrated analysis with external intel satisfied; matches generate/raise notables (secure) vs. raw events with no enrichment (insecure)",
+        "expected_output": "Events are joined with threat-intel indicators and also with asset/identity context, which satisfies AU-6(5) integrated analysis (secure) vs. only one of the two, or raw events with no enrichment (insecure)",
         "source": "NIST SP 800-53 Rev 5 AU-6(5) Integrated Analysis of Audit Records"
       },
       {
@@ -592,7 +592,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Live, recently-updated feeds joined at ingest/correlation (secure) vs. stale feeds or per-rule isolated lookups (weaker/insecure)",
+        "expected_output": "Live, recently-updated feeds joined at ingest/correlation (secure) vs. stale feeds or per-rule isolated lookups (weaker/insecure). This judges only the feeds: step 1 also needs the asset/identity context.",
         "source": "NIST SP 800-53 Rev 5 AU-6(5) Integrated Analysis of Audit Records"
       }
     ],
@@ -605,7 +605,7 @@
   {
     "option_name": "risk_based_alerting_enabled",
     "option_description": "Whether the platform assigns risk scores to enriched events/entities and raises an investigative notable only when accumulated risk crosses a threshold, instead of one alert per rule firing.",
-    "security_impact": "One of the OR-conditions of \"Risk-based alerting with threat-intel enrichment\" — fires when risk_based_alerting_enabled is true — satisfying AU-6(5). Risk aggregation surfaces multi-step chains as a single prioritized notable; one-alert-per-rule buries the chain in fatigue.",
+    "security_impact": "The control \"Risk-based alerting with threat-intel enrichment\" counts when this is true, \"Threat-Intel Enrichment Enabled\" is true and \"Alert Tuning Process Enabled\" is true. This satisfies AU-6(5). Risk aggregation surfaces multi-step chains as a single prioritized notable; one-alert-per-rule buries the chain in fatigue.",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -635,7 +635,7 @@
   {
     "option_name": "alert_tuning_process_enabled",
     "option_description": "Whether an ongoing alert/false-positive tuning process exists (threshold review, suppression of benign-true patterns, periodic precision review) so the alerting layer stays effective over time.",
-    "security_impact": "One of the OR-conditions of \"Risk-based alerting with threat-intel enrichment\" — fires when alert_tuning_process_enabled is true — satisfying the CIS 8.11 log-review cadence. Without tuning, false-positive noise buries real correlated incidents and analysts stop trusting alerts.",
+    "security_impact": "The control \"Risk-based alerting with threat-intel enrichment\" counts when this is true, \"Threat-Intel Enrichment Enabled\" is true and \"Risk-Based Alerting Enabled\" is true. This satisfies the CIS 8.11 log-review cadence. Without tuning, false-positive noise buries real correlated incidents and analysts stop trusting alerts.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -665,7 +665,7 @@
   {
     "option_name": "alert_response_sla_enforced",
     "option_description": "Whether surfaced notable incidents auto-route to the IR queue and are governed by a defined, enforced response-time SLA (IR-4/IR-5), reducing attacker dwell time.",
-    "security_impact": "One of the OR-conditions of \"Alerting SLA, SOAR handoff, and protected evidence retention\" — fires when alert_response_sla_enforced is true — satisfying IR-4/IR-5. Detection without a time-bound response does not reduce dwell time; notables sit unactioned.",
+    "security_impact": "The control \"Alerting SLA, SOAR handoff, and protected evidence retention\" counts when this is true, \"SOAR Response Handoff Enabled\" is true, \"Audit Log Tamper-Evident\" is true and \"Log Retention (Days)\" is 90 or more. This satisfies IR-4/IR-5. Detection without a time-bound response does not reduce dwell time; notables sit unactioned.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -695,7 +695,7 @@
   {
     "option_name": "soar_response_handoff_enabled",
     "option_description": "Whether correlated incidents auto-route into the SOAR / IR ticketing workflow (case creation, orchestration, playbook handoff) instead of remaining console-only alerts.",
-    "security_impact": "One of the OR-conditions of \"Alerting SLA, SOAR handoff, and protected evidence retention\" — fires when soar_response_handoff_enabled is true — satisfying IR-4. It closes the detection-to-response loop; console-only alerts that no one watches leave detections unactioned.",
+    "security_impact": "The control \"Alerting SLA, SOAR handoff, and protected evidence retention\" counts when this is true, \"Alert Response SLA Enforced\" is true, \"Audit Log Tamper-Evident\" is true and \"Log Retention (Days)\" is 90 or more. This satisfies IR-4. It closes the detection-to-response loop; console-only alerts that no one watches leave detections unactioned.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -725,7 +725,7 @@
   {
     "option_name": "audit_log_tamper_evident",
     "option_description": "Whether the centralized log/SIEM store is integrity-protected via write-once / cryptographic tamper-evidence and access-restricted (AU-9(2)/(3)/(4)).",
-    "security_impact": "One of the OR-conditions of \"Alerting SLA, SOAR handoff, and protected evidence retention\" — fires when audit_log_tamper_evident is true — satisfying AU-9(3) cryptographic integrity and AU-9(4) restricted audit management. Without it, an attacker who reaches the SIEM can silently erase or alter the multi-step trail (T1070).",
+    "security_impact": "The control \"Alerting SLA, SOAR handoff, and protected evidence retention\" counts when this is true, \"Alert Response SLA Enforced\" is true, \"SOAR Response Handoff Enabled\" is true and \"Log Retention (Days)\" is 90 or more. This satisfies AU-9(3) cryptographic integrity and AU-9(4) restricted audit management. Without this, an attacker who reaches the SIEM can silently erase or alter the multi-step trail (T1070).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -738,11 +738,11 @@
       },
       {
         "type": "gui",
-        "instruction": "In the log-store / object-store settings, confirm WORM / immutability (e.g. retention lock) is enabled and review the access-control roles permitted to delete or modify retained data.",
+        "instruction": "In the log-store / object-store settings, confirm that WORM / immutability (e.g. retention lock) or a cryptographic protection (e.g. signed or chained records) is enabled, and review the access-control roles permitted to delete or modify retained data.",
         "command": null,
         "file_path": null,
-        "navigation": "Log store / object store > Retention / Immutability settings and IAM roles — confirm WORM lock on and delete rights restricted",
-        "expected_output": "Immutability/WORM enabled and delete/modify rights limited to a privileged subset (secure) vs. mutable store with broad delete rights (insecure)",
+        "navigation": "Log store / object store > Retention / Immutability or integrity settings and IAM roles — confirm the protection is on and delete rights restricted",
+        "expected_output": "WORM or immutability is on, or the records are protected cryptographically so that a change is found, and only a privileged subset can delete or modify data (secure) vs. neither of the two protections, or broad delete rights (insecure)",
         "source": "general-knowledge"
       }
     ],
@@ -755,7 +755,7 @@
   {
     "option_name": "log_retention_days",
     "option_description": "Number of days correlated events are retained hot/online. Read the configured online/hot retention period; the protection is present at >= 90 days (CIS 8.10).",
-    "security_impact": "One of the conditions of \"Alerting SLA, SOAR handoff, and protected evidence retention\" — the protection is present when log_retention_days >= 90 (CIS 8.10). Short retention means the early stages of a slow, multi-month campaign are gone before correlation/IR reaches them.",
+    "security_impact": "The control \"Alerting SLA, SOAR handoff, and protected evidence retention\" counts when the answer is 90 or more (CIS 8.10), \"Alert Response SLA Enforced\" is true, \"SOAR Response Handoff Enabled\" is true and \"Audit Log Tamper-Evident\" is true. Short retention means the early stages of a slow, multi-month campaign are gone before correlation/IR reaches them.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -763,16 +763,16 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "A configured hot/searchable retention value in days; CIS 8.10 met at >= 90 (secure) vs. sub-week retention (insecure)",
+        "expected_output": "A configured hot/searchable retention value in days; CIS 8.10 met at >= 90 (secure) vs. below 90 (insecure). If the indexes differ, enter the shortest retention. If the events never expire, enter 3650 and note that their retention has no end.",
         "source": "CIS Controls v8 Control 8 (Audit Log Management)"
       },
       {
         "type": "gui",
-        "instruction": "In the SIEM index/storage policy, read the searchable retention setting per index and confirm correlated-event indexes meet >= 90 days, with longer archival where regulation requires.",
+        "instruction": "In the SIEM index/storage policy, read the searchable retention setting per index and confirm correlated-event indexes meet >= 90 days, with longer archival where regulation requires. Also search for the oldest event in each index.",
         "command": null,
         "file_path": null,
         "navigation": "SIEM > Indexes / Storage policy — read searchable retention period per relevant index",
-        "expected_output": "Index retention >= 90 days for correlated-event data (secure) vs. logs rotated/expired in days (insecure)",
+        "expected_output": "Index retention >= 90 days for correlated-event data (secure) vs. logs rotated/expired in days (insecure). If an index has collected events for longer than its configured period, but its oldest event is clearly younger than that period, something such as a size limit removes data earlier: enter the days that can really be searched.",
         "source": "general-knowledge"
       }
     ],

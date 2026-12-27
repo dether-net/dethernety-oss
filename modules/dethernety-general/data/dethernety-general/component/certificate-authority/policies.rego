@@ -106,7 +106,7 @@ exposures contains _unconstrained_over_trusted_issuing_ca_def if {
 
 _ca_signing_key_theft_no_hsm_custody_def := {
     "name": "CA signing-key theft (no HSM custody)",
-    "description": "A software/on-disk or DPAPI-protected exportable CA signing key (no HSM/KMS) is exported by any local administrator via certutil or a PFX/system-state backup and used off-box to forge unlimited trusted certificates. A non-exportable HSM/KMS-backed key (FIPS 140-2 L2/L3+, awskms://, gcpkms://, pkcs11:) makes key theft from a disk image worthless; key-bundling backups widen this same exposure.",
+    "description": "A software/on-disk or DPAPI-protected exportable CA signing key (no HSM/KMS) is exported by any local administrator via certutil or a PFX/system-state backup and used off-box to forge unlimited trusted certificates; one in HashiCorp Vault without an HSM is open to whoever has Vault's storage and can unseal it. A non-exportable HSM/KMS-backed key (FIPS 140-2 L2/L3+, awskms://, gcpkms://, pkcs11:) makes key theft from a disk image worthless; key-bundling backups widen this same exposure.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "critical",
@@ -315,14 +315,6 @@ _disabled_or_non_attributable_issuance_auditing_def := {
     "criticality": "medium",
     "score": 5.3,
     "exploited_by": [
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1685",
-            "attributes": {
-                "justification": "Issuance and admin-action auditing that lives only on the CA host, partially enabled and never centrally retained, lets an adversary with CA administration disable or degrade that telemetry before minting rogue certificates (Disable or Modify Tools, T1685)."
-            }
-        },
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",

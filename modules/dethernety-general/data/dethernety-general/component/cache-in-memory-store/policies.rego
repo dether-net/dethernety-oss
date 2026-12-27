@@ -143,8 +143,10 @@ _memory_exhaustion_denial_of_service_def := {
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
-            "value": "T1499.003",
-            "attributes": {}
+            "value": "T1499.002",
+            "attributes": {
+                "justification": "An adversary can flood the cache with writes until its host runs out of memory, because no maxmemory limit is set or nothing is evicted when memory fills."
+            }
         }
     ],
     "attack_vector": "NETWORK"
@@ -165,7 +167,7 @@ exposures contains _memory_exhaustion_denial_of_service_def if {
 
 _insufficient_audit_logging_def := {
     "name": "Insufficient audit logging",
-    "description": "With no persistent logfile/syslog (volatile stdout-only) and the slowlog disabled (-1), there is no durable record of who connected or which abusive/expensive commands (KEYS, big SORT, repeated AUTH failures) ran \u2014 blinding detection of scraping, brute-force, and DoS against the cache.",
+    "description": "With no lasting log (no logfile, no syslog, and nothing that collects and keeps the standard output), or with the slowlog disabled (-1), there is no durable record of who connected or which abusive/expensive commands (KEYS, big SORT, repeated AUTH failures) ran \u2014 blinding detection of scraping, brute-force, and DoS against the cache.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "medium",

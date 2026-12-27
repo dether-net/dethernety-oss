@@ -5,7 +5,7 @@
       "edr_agent_active_with_tamper_protection": {
         "type": "boolean",
         "title": "EDR Agent Active With Tamper Protection",
-        "description": "Healthy EDR agent deployed on all inventoried endpoints with self/tamper protection that prevents disabling or uninstalling the agent (mitigates T1562.001 impair-defenses). Secure when true.",
+        "description": "Healthy EDR agent deployed on all inventoried endpoints with self/tamper protection that prevents disabling or uninstalling the agent (mitigates T1685, Disable or Modify Tools). Secure when true.",
         "default": false
       },
       "behavior_monitoring_enabled": {

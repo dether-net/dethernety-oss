@@ -2,7 +2,7 @@
   {
     "option_name": "nids_sensor_coverage_at_chokepoints",
     "option_description": "Whether network IDS sensors are deployed at all major ingress/egress and inter-zone chokepoints and are actively analyzing live traffic, so no path to critical segments is uninspected.",
-    "security_impact": "Satisfies \"Sensor coverage at chokepoints and critical hosts\" — fires as one of that rule's OR-conditions when nids_sensor_coverage_at_chokepoints is true (co-trigger with hids_on_critical_hosts). Present coverage closes the blind spots an attacker would otherwise traverse undetected, supporting D3FEND D3-NTA network traffic analysis and ATT&CK mitigation M1031.",
+    "security_impact": "The control \"Sensor coverage at chokepoints and critical hosts\" counts when this is true and \"Host IDS on Critical Hosts\" is true. Sensors at the chokepoints close the blind spots that an attacker would otherwise traverse undetected. They support network traffic analysis (D3FEND D3-NTA) and network intrusion prevention.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -14,24 +14,25 @@
         "source": "NIST SP 800-94 Guide to IDPS"
       },
       {
-        "type": "network_test",
-        "instruction": "Send a benign known-signature trigger (e.g. an EICAR test pattern) across each segment of interest and confirm a corresponding alert appears on the sensor/SIEM, proving the path is genuinely inspected.",
+        "type": "log_analysis",
+        "instruction": "On each sensor, read the capture counters of every monitored interface twice, some minutes apart, the connections that the sensor saw there, and the latest events per monitored segment.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "A test probe sent across each segment of interest produces a corresponding alert on the sensor/SIEM, proving the path is actually inspected and not a coverage hole.",
-        "source": "NIST SP 800-94 Guide to IDPS"
+        "expected_output": "The packet counter of each monitored interface grows at about the rate of the segment's real traffic, few packets are dropped, and the sensor sees unicast connections between hosts that you know: it analyzes live traffic (secure so far; step 1 shows whether each chokepoint has a sensor). Recent events from a segment confirm it, but a quiet segment can have none. A counter that stands still while the segment carries traffic, only broadcast or multicast, or far less traffic than the segment has, is a coverage hole (insecure). A sensor that cannot be read answers nothing.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "hids_on_critical_hosts",
     "option_description": "Whether host-based IDS/IPS agents are installed, running, and reporting on the inventory of critical hosts (crown-jewel servers, domain controllers, sensitive workloads), complementing network sensors with host-level visibility.",
-    "security_impact": "Satisfies \"Sensor coverage at chokepoints and critical hosts\" — fires as one of that rule's OR-conditions when hids_on_critical_hosts is true (co-trigger with nids_sensor_coverage_at_chokepoints). Host sensors also see traffic that is encrypted on the wire but cleartext on the host, closing part of the encrypted blind spot (CIS Control 13).",
+    "security_impact": "The control \"Sensor coverage at chokepoints and critical hosts\" counts when this is true and \"NIDS Sensor Coverage at Chokepoints\" is true. Host sensors also see traffic that is encrypted on the wire but cleartext on the host, closing part of the encrypted blind spot (CIS Control 13).",
     "how_to_obtain": [
       {
         "type": "command",
@@ -54,62 +55,65 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "detection_rules_present_and_enabled",
     "option_description": "Whether signature/detection rulesets are loaded and the relevant rule categories are enabled (not disabled wholesale to silence noise), so the sensor actually compares traffic against known-malicious patterns.",
-    "security_impact": "Satisfies \"Signature detection enabled with current rulesets\" — fires as one of that rule's OR-conditions when detection_rules_present_and_enabled is true (co-trigger with threat_signatures_current). Loaded, enabled rules realise D3FEND D3-NTSA network traffic signature analysis.",
+    "security_impact": "The control \"Signature detection enabled with current rulesets\" counts when this is true and \"Threat Signatures Current\" is true. Loaded, enabled rules realise D3FEND D3-NTSA network traffic signature analysis.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Run the config test and list loaded rule files to confirm a non-trivial rule count and that relevant categories are enabled (vendor NGFW: confirm the threat-prevention profile shows enabled signature categories).",
-        "command": "suricata -T -c /etc/suricata/suricata.yaml | grep -i rules; ls /var/lib/suricata/rules/",
+        "instruction": "Run the config test and list the rule files to confirm a non-trivial count of loaded rules (vendor NGFW: confirm the threat-prevention profile shows enabled signature categories).",
+        "command": "sudo suricata -T -v -c /etc/suricata/suricata.yaml 2>&1 | grep -iE 'rule|error'; ls -l /var/lib/suricata/rules/",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Config test reports a non-trivial loaded rule count and rule files present; relevant categories enabled in suricata.yaml/enable.conf. (Command shape per Suricata operation; vendor NGFW equivalent: threat-prevention profile shows enabled signature categories.)",
-        "source": "MITRE D3FEND D3-NTSA Network Traffic Signature Analysis"
+        "expected_output": "The config test reports a non-trivial count of loaded rules, and rule files are present (secure so far; the next step shows the categories). A count of 0 means that no rule is loaded (insecure). No count, or an error, answers nothing. (Vendor NGFW equivalent: threat-prevention profile shows enabled signature categories.)",
+        "source": "general-knowledge"
       },
       {
-        "type": "config_file",
-        "instruction": "Inspect the rule-enablement config to confirm exploit, C2, scanning, and lateral-movement categories are enabled rather than left at default-only samples.",
-        "command": null,
-        "file_path": "/etc/suricata/enable.conf",
+        "type": "command",
+        "instruction": "Count the active rules per category in the file that the sensor loads, to confirm exploit, C2, scanning, and lateral-movement categories are enabled rather than left at default-only samples.",
+        "command": "sudo grep -v '^#' /var/lib/suricata/rules/suricata.rules | grep -oE 'msg:\"[A-Z0-9_-]+ [A-Z0-9_-]+' | sort | uniq -c",
+        "file_path": "/var/lib/suricata/rules/suricata.rules",
         "navigation": null,
-        "expected_output": "Relevant rule categories (ET/Talos/vendor exploit, C2, scanning, lateral-movement) explicitly enabled, not an empty or default-only sample set.",
+        "expected_output": "Active rules are listed for the relevant categories: exploit, C2/malware, scanning and lateral movement; their names depend on the rule source (secure). A relevant category that is missing here is not enabled (insecure); /etc/suricata/disable.conf can show what was switched off. A missing /etc/suricata/enable.conf is normal. No output answers nothing: look in suricata.yaml for the rule files that are loaded.",
         "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "threat_signatures_current",
     "option_description": "Whether signature/content feeds are updated automatically and frequently (at least daily), so the engine detects newly-weaponized exploits rather than relying on stale signatures.",
-    "security_impact": "Satisfies \"Signature detection enabled with current rulesets\" — fires as one of that rule's OR-conditions when threat_signatures_current is true (co-trigger with detection_rules_present_and_enabled). Current signatures keep D3-NTSA detection effective against current threats (also the supply-chain/content-currency facet).",
+    "security_impact": "The control \"Signature detection enabled with current rulesets\" counts when this is true and \"Detection Rules Present and Enabled\" is true. Current signatures keep D3-NTSA detection effective against current threats.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Confirm a scheduled update job is enabled and the rules file was modified recently (vendor NGFW: confirm the dynamic-update schedule for Antivirus/Threat content shows recent successful pulls).",
-        "command": "systemctl status suricata-update.timer; stat -c '%y' /var/lib/suricata/rules/suricata.rules",
+        "instruction": "Find the scheduled update job, a timer or a cron job, and read its schedule, its last log and the date of the rules file (vendor NGFW: confirm the dynamic-update schedule for Antivirus/Threat content shows recent successful pulls). The command names the cron files only; open them for the schedule.",
+        "command": "systemctl list-timers --all | grep -i suricata; sudo grep -rls suricata-update /etc/crontab /etc/cron.* /var/spool/cron; stat -c '%y' /var/lib/suricata/rules/suricata.rules; sudo suricatasc -c ruleset-reload-time",
         "file_path": null,
         "navigation": null,
-        "expected_output": "An enabled scheduled update job and a recent rules-file modification time (within ~24h). NIST SP 800-94 recommends keeping IDPS software and signatures updated. (Vendor NGFW: dynamic-update schedule shows recent successful pulls.)",
-        "source": "NIST SP 800-94 Guide to IDPS"
+        "expected_output": "A timer or cron job runs the update at least daily, its log shows a successful last run, and the sensor also loaded the rules (secure). It loaded them if the reload time from the last command is after the date of the rules file, or if the job reloads or restarts Suricata after the update. An error of the last command answers nothing: read the job. Rules that are only downloaded are insecure. The rules file can be older than a day if the feed had no changes; then the log decides. A job that runs less often, or that fails, is insecure. No job in either place: look for another scheduler before you answer false. NIST SP 800-94 recommends keeping IDPS software and signatures updated. (Vendor NGFW: dynamic-update schedule shows recent successful pulls.)",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "behavior_monitoring_enabled",
     "option_description": "Whether anomaly/behavioral (baseline-deviation) detection runs alongside signature matching, so novel/zero-day and slow-and-low activity with no matching signature can still be flagged.",
-    "security_impact": "Satisfies \"Anomaly and behavioral detection complementing signatures\" — fires as one of that rule's OR-conditions when behavior_monitoring_enabled is true (co-trigger with network_flow_logging_enabled). Maps to D3FEND statistical/community-deviation analysis (D3-NTCD, D3-ANAA), catching what signatures miss.",
+    "security_impact": "The control \"Anomaly and behavioral detection complementing signatures\" counts when this is true and \"Network Flow Logging Enabled\" is true. This maps to D3FEND statistical/community-deviation analysis (D3-NTCD, D3-ANAA), catching what signatures miss.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -123,13 +127,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "network_flow_logging_enabled",
     "option_description": "Whether network flow telemetry (NetFlow/IPFIX/cloud flow logs) is collected from chokepoints and fed into anomaly detection and threat hunting, rather than captured and discarded.",
-    "security_impact": "Satisfies \"Anomaly and behavioral detection complementing signatures\" — fires as one of that rule's OR-conditions when network_flow_logging_enabled is true (co-trigger with behavior_monitoring_enabled). Flow records feed D3FEND D3-NTCD community-deviation and D3-NTA traffic analysis.",
+    "security_impact": "The control \"Anomaly and behavioral detection complementing signatures\" counts when this is true and \"Behavioral Detection Enabled\" is true. Flow records feed the analysis of community deviation (D3FEND D3-NTCD) and of network traffic.",
     "how_to_obtain": [
       {
         "type": "log_analysis",
@@ -143,13 +148,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "tls_inspection_enabled",
     "option_description": "Whether the IDS has visibility into encrypted (TLS) traffic — via decryption/inspection at a chokepoint or via host sensors that see cleartext on the endpoint — so encrypted channels are not a detection blind spot.",
-    "security_impact": "Satisfies \"Encrypted-traffic visibility\" — fires as that rule's sole OR-condition when tls_inspection_enabled is true. Closes the false-negative source D3FEND D3-NTSA explicitly identifies (encryption/obfuscation), mitigating evasion via encryption (ATT&CK T1573).",
+    "security_impact": "The control \"Encrypted-traffic visibility\" counts when this is true. This closes the source of false negatives that D3FEND explicitly identifies for the signature analysis of network traffic (encryption/obfuscation). It mitigates evasion via encryption (ATT&CK T1573).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -163,33 +169,35 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "centralized_log_aggregation",
     "option_description": "Whether IDS/IPS alerts and logs are forwarded to a centralized, monitored SIEM/SOC and correlated with other telemetry, rather than retained only on the sensor.",
-    "security_impact": "Satisfies \"Alerts aggregated and acted on under SLA\" — fires as one of that rule's OR-conditions when centralized_log_aggregation is true (co-triggers: monitored_response_function_present, clocks_synced_to_trusted_time_source). An alert nobody sees provides no protection; SIEM is the complementary aggregation layer (CIS Control 13).",
+    "security_impact": "The control \"Alerts aggregated and acted on under SLA\" counts when this is true, \"Monitored Response Function Present\" is true and \"Clocks Synced to Trusted Time Source\" is true. An alert nobody sees provides no protection; SIEM is the complementary aggregation layer (CIS Control 13).",
     "how_to_obtain": [
       {
         "type": "log_analysis",
-        "instruction": "Confirm IDS alert events are arriving in the central SIEM (eve.json / syslog forwarding configured and events visible), correlated with other sources.",
+        "instruction": "Confirm IDS alert events are arriving in the central SIEM (eve.json / syslog forwarding configured and events visible), correlated with other sources, and that somebody watches them there.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "IDS alert events visible in the central SIEM (eve.json / syslog forwarding configured and arriving). NIST SP 800-94 positions SIEM as a complementary technology aggregating IDPS output. CIS Control 13 calls for centralized security event alerting.",
+        "expected_output": "IDS alert events of every sensor arrive in the central SIEM (eve.json / syslog forwarding configured), and the SIEM is actively monitored: IDS alerts there have an assigned queue or on-call owner and recent acknowledgements (secure). Alerts kept only on the sensor, or a SIEM that nobody watches, are insecure. NIST SP 800-94 positions SIEM as a complementary technology aggregating IDPS output. CIS Control 13 calls for centralized security event alerting.",
         "source": "NIST SP 800-94 Guide to IDPS"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "monitored_response_function_present",
     "option_description": "Whether a monitored SOC/MDR function (internal or managed) triages IDS alerts under documented response SLAs, so detections translate into action rather than accumulating unread.",
-    "security_impact": "Satisfies \"Alerts aggregated and acted on under SLA\" — fires as one of that rule's OR-conditions when monitored_response_function_present is true (co-triggers: centralized_log_aggregation, clocks_synced_to_trusted_time_source). CIS Control 13 requires an enterprise process to investigate and respond to events.",
+    "security_impact": "The control \"Alerts aggregated and acted on under SLA\" counts when this is true, \"Centralized Log Aggregation\" is true and \"Clocks Synced to Trusted Time Source\" is true. CIS Control 13 requires an enterprise process to investigate and respond to events.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -203,53 +211,56 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "clocks_synced_to_trusted_time_source",
     "option_description": "Whether all sensors and log collectors are NTP-synced to a trusted source so multi-sensor event timestamps correlate reliably during investigation.",
-    "security_impact": "Satisfies \"Alerts aggregated and acted on under SLA\" — fires as one of that rule's OR-conditions when clocks_synced_to_trusted_time_source is true (co-triggers: centralized_log_aggregation, monitored_response_function_present). Accurate common time is foundational to multi-sensor correlation (CIS Control 8.4).",
+    "security_impact": "The control \"Alerts aggregated and acted on under SLA\" counts when this is true, \"Centralized Log Aggregation\" is true and \"Monitored Response Function Present\" is true. Accurate common time is foundational to multi-sensor correlation (CIS Control 8.4).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "On each sensor/collector, confirm NTP synchronization is active with a small offset to an approved source.",
+        "instruction": "On each sensor/collector, confirm NTP synchronization is active with a small offset to a trusted source, such as an internal time server, the cloud provider's time service or a well-known public one.",
         "command": "timedatectl show -p NTPSynchronized; chronyc tracking",
         "file_path": null,
         "navigation": null,
-        "expected_output": "NTPSynchronized=yes and a small offset to an approved source on each sensor/collector. CIS Control 8 (8.4) requires standardized time sync using at least two approved NTP sources.",
+        "expected_output": "NTPSynchronized=yes and a small offset to a trusted source on each sensor/collector: true (secure). One trusted source is enough. Authenticated NTP is better, but isn't needed here. NTPSynchronized=no, a large offset or a source that isn't trusted, on one of them: false (insecure). An error from timedatectl or chronyc answers nothing: ask the host's administrator to show whether the clock is synchronized, from which source, and with which offset. Nobody can say: leave the question open, unless another host already means false.",
         "source": "CIS Controls v8 - Control 8 Audit Log Management"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "ids_detection_tuned_and_reviewed",
     "option_description": "Whether the IDS is tuned per-environment with documented suppression/threshold rationale and a periodic alert-quality review, so the signal is not drowned by noise nor silenced by over-suppression.",
-    "security_impact": "Satisfies \"Detection tuned for accuracy\" — fires as that rule's sole OR-condition when ids_detection_tuned_and_reviewed is true. Tuning maintains the low false-positive / acceptable false-negative balance NIST SP 800-94 requires for analysts to act on alerts.",
+    "security_impact": "The control \"Detection tuned for accuracy\" counts when this is true. Tuning maintains the low false-positive / acceptable false-negative balance NIST SP 800-94 requires for analysts to act on alerts.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Review tuning records: suppression/threshold configuration, evidence of a periodic alert-quality review, and a defined process for adjusting rules.",
+        "instruction": "Review tuning records: suppression/threshold configuration with the reason for each entry, evidence of a periodic alert-quality review, and a defined process for adjusting rules.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Tuning records: suppression/threshold config, periodic alert-quality review, and a defined process for adjusting rules. NIST SP 800-94 recommends ongoing tuning to maintain detection accuracy and reduce false positives/negatives.",
+        "expected_output": "Each suppression and threshold has a documented reason, dated records show a periodic alert-quality review, and there is a defined process for adjusting rules (secure). Suppressions without a reason, or no review, are insecure. NIST SP 800-94 recommends ongoing tuning to maintain detection accuracy and reduce false positives/negatives.",
         "source": "NIST SP 800-94 Guide to IDPS"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "ids_sensor_hardened_and_patched",
     "option_description": "Whether the IDS/IDPS platform itself is hardened — management access restricted and software patched — so the sensor sitting in the traffic path is not an attack surface of its own.",
-    "security_impact": "Satisfies \"Sensor integrity and fail-safe behavior\" — fires as one of that rule's OR-conditions when ids_sensor_hardened_and_patched is true (co-triggers: ids_sensor_fail_mode_defined, ids_sensor_health_monitored). NIST SP 800-94 recommends securing the IDPS components, as the sensor is an attractive target.",
+    "security_impact": "The control \"Sensor integrity and fail-safe behavior\" counts when this is true, \"Sensor Fail-Mode Defined\" is true and \"Sensor Health Monitored\" is true. NIST SP 800-94 recommends securing the IDPS components, as the sensor is an attractive target.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -263,13 +274,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "ids_sensor_fail_mode_defined",
     "option_description": "Whether inline deployments have an intentional, documented fail-open or fail-closed posture aligned to risk appetite, rather than an undefined default behavior.",
-    "security_impact": "Satisfies \"Sensor integrity and fail-safe behavior\" — fires as one of that rule's OR-conditions when ids_sensor_fail_mode_defined is true (co-triggers: ids_sensor_hardened_and_patched, ids_sensor_health_monitored). NIST SP 800-94 notes inline IPS needs a deliberate fail-open vs fail-closed decision.",
+    "security_impact": "The control \"Sensor integrity and fail-safe behavior\" counts when this is true, \"Sensor Hardened and Patched\" is true and \"Sensor Health Monitored\" is true. NIST SP 800-94 notes inline IPS needs a deliberate fail-open vs fail-closed decision.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -277,19 +289,20 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "A documented fail-open/closed choice for inline deployments. NIST SP 800-94 recommends securing the IDPS components and deciding fail behavior deliberately.",
+        "expected_output": "A documented fail-open or fail-closed choice exists for every inline sensor (secure). An inline sensor without one is insecure. If the sensor configuration or the network diagram shows that all sensors are passive (tap or SPAN), answer true, with a note that there is no inline sensor and who showed it. NIST SP 800-94 recommends securing the IDPS components and deciding fail behavior deliberately.",
         "source": "NIST SP 800-94 Guide to IDPS"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "ids_sensor_health_monitored",
     "option_description": "Whether sensor health/heartbeat is monitored and alerts on loss, so a silently failed or degraded sensor does not create an undetected blind spot.",
-    "security_impact": "Satisfies \"Sensor integrity and fail-safe behavior\" — fires as one of that rule's OR-conditions when ids_sensor_health_monitored is true (co-triggers: ids_sensor_hardened_and_patched, ids_sensor_fail_mode_defined). NIST SP 800-94 notes a silently-dead sensor blinds detection.",
+    "security_impact": "The control \"Sensor integrity and fail-safe behavior\" counts when this is true, \"Sensor Hardened and Patched\" is true and \"Sensor Fail-Mode Defined\" is true. NIST SP 800-94 notes a silently-dead sensor blinds detection.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -303,7 +316,8 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   }
 ]

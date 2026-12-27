@@ -4,29 +4,29 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Connect without TLS to the service's port and see whether it answers in plaintext.",
-        "command": "curl -sv http://<host>:<port>/ -o /dev/null",
+        "instruction": "Ask the owner on which ports the service listens, and whether its settings let a client connect without TLS on one of them, for example on port 80 beside 443, or because TLS is offered but not required. One port that serves plaintext is enough for Optional. A port that serves only something else than this flow, such as health checks or metrics, doesn't count. Ask also for the dated record of a test with this command against each of the ports that count. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but plaintext in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "curl -sS -o /dev/null -w '%{http_code}\\n' http://<host>:<port>/",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A refused connection, a TLS error or a redirect to https:// means plaintext is not served. A normal response in plaintext means Optional (or None, if TLS is not offered at all).",
+        "expected_output": "The settings let nobody connect without TLS, or a plain HTTP port only redirects to https://: Required, unless a fresh record shows plaintext. A client can connect with or without TLS: Optional. TLS is not offered at all: None, unless a tunnel or service mesh encrypts the whole path. Then it is Required if nobody can reach the service around it, otherwise Optional. A test made through that tunnel, from inside the mesh or on the server itself shows only the inner connection, so it doesn't count there. In the record, the command prints the status code only. The service's own answer means that plaintext is served: Optional, or None if TLS is not offered at all. A 3xx does not say where it leads: check in the server's settings that it goes to https://, which counts as Required. A 403 can be the refusal of plain HTTP itself: if the owner shows that the settings refuse every request over plain HTTP, plaintext is refused. A 400 can come from a TLS port that refuses plain HTTP, and a 426 asks for an upgrade: neither shows that plaintext is served. The owner then repeats the test with https:// and -k: if that answers, or if the server refuses it with an alert, such as certificate required or handshake failure, this port speaks TLS and refuses plaintext. If the error is \"wrong version number\", this port speaks only plain HTTP: ask the owner whether the service answers calls there (plaintext is served) or refuses every one of them (plaintext is refused). Any other error answers nothing. 000 means no HTTP answer. For an HTTP service it counts as refused plaintext when the TLS step on the same host and port succeeds. For any other protocol it shows nothing: the listener settings decide, or a record of the owner's test with the service's own client with TLS turned off. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "NIST SP 800-52 Rev. 2"
       },
       {
         "type": "network_test",
-        "instruction": "Check that the same port completes a TLS handshake.",
-        "command": "openssl s_client -connect <host>:<port> -servername <host> </dev/null",
+        "instruction": "Ask the owner whether the same port offers TLS, by its settings, and for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> -brief </dev/null",
         "file_path": null,
         "navigation": null,
-        "expected_output": "CONNECTED, a certificate chain and a negotiated protocol mean TLS is offered.",
+        "expected_output": "In the record, \"CONNECTION ESTABLISHED\" with a protocol version means that TLS is offered. So does an alert from the server, such as handshake failure: it refused this client, over TLS. \"wrong version number\" means that the port does not start with TLS: for a service that starts in plaintext and then switches to TLS, the owner adds -starttls smtp, imap, ldap, mysql or postgres. PostgreSQL and LDAP give \"unexpected eof\" or an errno line instead: that answers nothing until the option is added. A timeout or a refused connection answers nothing. The test needs OpenSSL: the openssl that macOS ships (LibreSSL) has no -brief option. No record, or only an older one: the settings decide.",
         "source": "NIST SP 800-52 Rev. 2"
       },
       {
         "type": "network_test",
         "instruction": "Check that the ACME directory is served over HTTPS and whether any plain-HTTP enrollment endpoint (such as a legacy SCEP path) still answers.",
-        "command": "curl -sI https://<ca-host>/acme/<provisioner>/directory; curl -sI http://<ca-host>/acme/<provisioner>/directory",
+        "command": "curl -sS -o /dev/null -w '%{http_code}\\n' https://<ca-host>/acme/<provisioner>/directory; curl -sS -o /dev/null -w '%{http_code}\\n' http://<ca-host>/acme/<provisioner>/directory",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Enrollment served only over HTTPS, with no plain-HTTP enrollment endpoint answering, means Required. A plain-HTTP enrollment endpoint answering 200 on http:// means None if this flow enrolls over it, Optional if this flow uses HTTPS while the plain-HTTP path stays open.",
+        "expected_output": "Enrollment served only over HTTPS, with no plain-HTTP enrollment endpoint answering, means Required. A plain-HTTP enrollment endpoint answering 200, 401 or 403 on http:// means None if this flow enrolls over it, Optional if this flow uses HTTPS while the plain-HTTP path stays open. The first line is the https:// status, the second the http:// one. 404 for both answers nothing: check the address first. A redirect from http:// to https:// counts as Required. The command tests the ACME path only: test a SCEP address on http:// the same way. 000 means that no answer came, except with a certificate error: then HTTPS did answer, so repeat with --cacert and the CA's root certificate. 400 on http:// can come from the TLS port itself. 000 for both without a certificate error answers nothing.",
         "source": "RFC 8555 §6.1 (HTTPS required) / step-ca acme-basics (ACME API requires HTTPS)"
       }
     ],
@@ -45,11 +45,11 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Try a handshake that offers only TLS 1.1.",
-        "command": "openssl s_client -connect <host>:<port> -servername <host> -tls1_1 </dev/null",
+        "instruction": "Ask the owner which protocol versions the server's TLS settings allow, for example ssl_protocols in nginx, or the TLS policy of a load balancer. If a setting is missing, the default of the installed version counts. The settings of the TLS library on that system count too: if the owner shows that it refuses a version, the server doesn't accept it. Ask also for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but an older version in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "nmap --script +ssl-enum-ciphers -p <port> <host>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A handshake failure means TLS 1.1 is refused. A completed handshake means Below TLS 1.2. Repeat with -tls1_2 to tell TLS 1.2 from TLS 1.3.",
+        "expected_output": "Where SSH 2, IKEv2, WireGuard or SMB 3 does the encrypting instead of TLS: Other, current. For TLS, the oldest version that the settings allow, or that the record lists, is the answer: SSLv3, TLSv1.0 or TLSv1.1 means Below TLS 1.2. TLSv1.2 means TLS 1.2, and TLSv1.3 alone means TLS 1.3. The test needs a current nmap: older releases do not list TLS 1.3. No version listed answers nothing. A failed openssl s_client -tls1_1 handshake proves nothing by itself: OpenSSL's default security level refuses TLS 1.0 and 1.1 on the client, unless the owner adds -cipher 'DEFAULT:@SECLEVEL=0', which lets the client offer them. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "NIST SP 800-52 Rev. 2"
       }
     ],
@@ -70,11 +70,11 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Look at the key exchange group the server negotiates.",
+        "instruction": "Ask the owner which key exchange groups and cipher suites the server's TLS settings allow, and whether every client of this flow offers an ML-KEM group. If a setting is missing, the default of the installed version counts. Ask also for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but a weaker result in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
         "command": "openssl s_client -connect <host>:<port> -servername <host> -brief </dev/null",
         "file_path": null,
         "navigation": null,
-        "expected_output": "\"Negotiated TLS1.3 group: X25519MLKEM768\" or another ML-KEM group means post-quantum or hybrid; ECDHE or X25519 alone means ephemeral; an RSA key exchange suite (TLS_RSA_WITH_…) means static RSA.",
+        "expected_output": "By the settings: they allow only ML-KEM groups, and nothing older than TLS 1.3: Post-quantum or hybrid. If they allow other groups too, the answer is the same if all clients of this flow are known to offer ML-KEM and the server prefers it. Otherwise, the suite that the clients of this flow get decides. Any TLS 1.3 suite, or an older one with ECDHE or DHE in the name: Ephemeral. A suite for TLS 1.2 or older without them, such as AES256-GCM-SHA384 or TLS_RSA_WITH_AES_256_GCM_SHA384: Static RSA. A suite for TLS 1.2 or older whose name starts with PSK or TLS_PSK: Pre-shared key. In the record, \"Negotiated TLS1.3 group: X25519MLKEM768\" or another ML-KEM group means post-quantum or hybrid only if every client of this flow gets one. To check, the owner repeats the command with -groups X25519:P-256:P-384:P-521 added, which offers no ML-KEM. If the server refuses it with an alert, such as handshake failure, the owner repeats it once more with -tls1_2 in place of -groups and its list, because ML-KEM exists only in TLS 1.3. If the server refuses that too: post-quantum or hybrid. A refusal because the client shows no certificate answers nothing here: the owner repeats the test with a client certificate, or the settings decide. If one of the two connects, the server still serves clients without ML-KEM: judge that output instead, unless all clients of this flow are known to offer ML-KEM, which is post-quantum or hybrid too. TLS 1.3 with another group, such as X25519, or a cipher suite whose name starts with ECDHE- or DHE-: ephemeral. TLS 1.2 or below with a cipher suite whose name starts with neither, for example AES256-GCM-SHA384: static RSA, or Pre-shared key if the name starts with PSK. OpenSSL before 3.5 offers no ML-KEM: if it shows a classical result or the server refuses it, the test has to be repeated with OpenSSL 3.5 or later. For a service that starts in plaintext and then switches to TLS, the owner adds -starttls smtp, imap, ldap, mysql or postgres. A timeout, a refused connection or another error, such as \"unexpected eof\" or \"wrong version number\", answers nothing. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "IETF draft-ietf-tls-ecdhe-mlkem"
       },
       {
@@ -103,11 +103,11 @@
     "how_to_obtain": [
       {
         "type": "config_review",
-        "instruction": "Find the caller's TLS settings and look for verification turned off (verify=False, insecure_skip_verify, -k, rejectUnauthorized: false, sslmode=require without verify-full).",
+        "instruction": "The owner of the caller looks at its TLS settings and tells you only those on the certificate check. Don't open the file: a password can stand beside them. Among these settings, look for verification turned off (verify=False, insecure_skip_verify, -k, rejectUnauthorized: false, sslmode=require without verify-full). Look also for a name check that is turned off (check_hostname=False, sslmode=verify-ca, a hostname verifier that accepts everything). If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "No such setting and a trusted CA bundle means Trusted CA; a fixed fingerprint means Pinned; verification off means Self-signed or not validated.",
+        "expected_output": "A fixed fingerprint means Pinned. Otherwise, verification off means Self-signed or not validated. So does the name check off, unless the caller checks another identity in the certificate instead, such as the SPIFFE ID. No such setting means Trusted CA only if the caller has a trusted CA bundle and checks the chain and the name by default: its owner shows that, because some clients check nothing by default, for example nginx as a proxy. For PostgreSQL, a missing sslmode setting does not show that the certificate is checked, because the usual default, prefer, checks nothing. There, Trusted CA needs sslmode=verify-full or another client setting that checks the chain and the name. Where a service mesh makes the TLS connection, let its owner show whether its proxies check the certificate against the CA of the mesh: Trusted CA (public or your own) if they do, Self-signed or not validated if they don't. Nobody can show the caller's settings: Unknown.",
         "source": "OWASP Transport Layer Security Cheat Sheet"
       },
       {
@@ -135,16 +135,16 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "List the cipher suites the server accepts.",
-        "command": "nmap --script ssl-enum-ciphers -p <port> <host>",
+        "instruction": "Ask the owner which cipher suites the server's TLS settings allow, for example ssl_ciphers in nginx, or the TLS policy of a load balancer. If a setting is missing, the default of the installed version counts. Ask also for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but a weak suite in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "nmap --script +ssl-enum-ciphers -p <port> <host>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Only grade-A AEAD suites means Strong only; CBC, RC4, 3DES or export suites means Weak accepted; NULL or anonymous suites means Null or anonymous accepted.",
+        "expected_output": "In the settings and in the record: only AEAD suites (GCM, CCM or CHACHA20 in the name; in the record, all with grade A) means Strong only; CBC, RC4, 3DES or export suites means Weak accepted; NULL or anonymous suites means Null or anonymous accepted. No suite listed answers nothing. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "NIST SP 800-52 Rev. 2"
       },
       {
         "type": "what_counts",
-        "instruction": "Also Weak accepted: a Diffie-Hellman group below 2048 bits (IKEv1, IKEv2), a server certificate with an RSA key below 2048 bits or a SHA-1 signature, and insecure renegotiation on TLS 1.2.",
+        "instruction": "Also Weak accepted: a Diffie-Hellman group below 2048 bits (IKEv1, IKEv2, and the DHE suites of TLS), a server certificate with an RSA key below 2048 bits or a SHA-1 signature, and insecure renegotiation on TLS 1.2.",
         "command": null,
         "file_path": null,
         "navigation": null,
@@ -154,10 +154,10 @@
       {
         "type": "network_test",
         "instruction": "Test-negotiate the enrollment endpoint for NULL and anonymous (aNULL/eNULL) suites, which RFC 7030 forbids for EST.",
-        "command": "testssl.sh --cipher-per-proto https://<ca-host>:443 | grep -iE 'null|anon'; openssl s_client -connect <ca-host>:443 -cipher 'aNULL:eNULL' </dev/null",
+        "command": "testssl.sh --cipher-per-proto https://<ca-host>:443 | grep -iE 'null|anon'; openssl s_client -connect <ca-host>:443 -tls1_2 -cipher 'aNULL:eNULL:@SECLEVEL=0' -brief </dev/null",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A failed handshake, with no NULL or anonymous suite listed, rules them out. Any aNULL or eNULL suite accepted means Null or anonymous accepted.",
+        "expected_output": "A handshake failure alert from the server, with no NULL or anonymous suite listed, rules them out. \"CONNECTION ESTABLISHED\", or any aNULL or eNULL suite listed, means Null or anonymous accepted. \"no ciphers available\" comes from the client, which then has tested nothing. A timeout or a refused connection answers nothing.",
         "source": "RFC 7030 §3.3 (HTTPS MUST, TLS 1.1+, NULL/anon MUST NOT)"
       }
     ],
@@ -176,11 +176,11 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Connect without a client certificate.",
-        "command": "openssl s_client -connect <host>:<port> -servername <host> </dev/null",
+        "instruction": "Ask the owner whether the server's settings require a certificate from the caller, only ask for one, or do neither, for example ssl_verify_client in nginx, and whether this holds for every path that this flow uses. Ask also for the dated record of a test with this command, which connects without a client certificate. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but if the service answers the request of a caller without a certificate in a fresh record, that counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> -tls1_2 </dev/null 2>&1 | grep -oE 'Acceptable client certificate CA names|Client Certificate Types|Cipher is [A-Z0-9_()-]+|alert [a-z ]+|wrong version number|(connect|read|write):errno|unexpected eof'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "\"Acceptable client certificate CA names\" followed by a handshake failure means Required; the names with a completed handshake means Optional; neither means No.",
+        "expected_output": "By the settings: every caller needs a certificate that the server checks: Required. The server asks for one, but serves callers without it too: Optional. It doesn't ask, or it accepts any certificate without checking who issued it: No. In the record, \"Client Certificate Types\" or \"Acceptable client certificate CA names\" means that the server asks for a client certificate. Asked, with an alert such as handshake failure or bad certificate: Required, whatever cipher is named, unless the settings show that the server accepts any certificate. Asked, with a cipher, no alert and no errno or unexpected eof line: Optional, unless the service refuses the caller afterwards: nginx, for example, completes the handshake and then answers 400, which is Required. A cipher and neither line: No, unless the settings require a certificate for every path that this flow uses, which is Required: some servers ask for it only when the request arrives, and this command sends none. Asked, and then \"read:errno\", \"write:errno\" or \"unexpected eof\": the server dropped the connection, which can mean Required: read its settings. \"Cipher is (NONE)\" without an alert, \"connect:errno\" or no output answers nothing. So does \"wrong version number\", or an errno or unexpected eof line when no certificate was asked for: for a service that starts in plaintext, the owner adds -starttls smtp, imap, ldap, mysql or postgres. The command uses TLS 1.2, because TLS 1.3 refuses a missing certificate only after the handshake looks complete. A server that accepts only TLS 1.3 gives a protocol version alert: read its settings instead. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "IETF RFC 8446"
       }
     ],
@@ -197,7 +197,7 @@
   {
     "option_name": "acme_multi_perspective_validation_enabled",
     "option_description": "Attests the CA corroborates ACME http-01/dns-01 domain-control validation from >=2 geographically distant vantage points (Multi-Perspective Issuance Corroboration, CA/Browser Forum SC-067), so a localized BGP/DNS hijack reaching one validator cannot forge a passing challenge.",
-    "security_impact": "One of the OR-triggers for \"Spoofable ACME domain-control validation\" — fires when this is false (single-vantage validation), letting a BGP/DNS hijack of the one validator mint a cert for a domain the attacker does not control. MPIC is the network-leg defense paired with CAA binding and DNSSEC.",
+    "security_impact": "The exposure \"Spoofable ACME domain-control validation\" fires when this is false (single-vantage validation), \"CAA Account/Method Binding Enforced\" is false and \"DNSSEC Validated for DNS-01 Challenge\" is false. A BGP/DNS hijack of the one validator can then mint a cert for a domain the attacker does not control. Multi-perspective validation (MPIC) is the defense on the network side, paired with CAA binding and DNSSEC.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -205,7 +205,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "CA operator attests MPIC is enabled (>=2 remote vantage points corroborate). Single-vantage step-ca = residual risk, set false.",
+        "expected_output": "If the owner shows that the CA offers no ACME enrollment, the answer is true. Note it and who showed it, and answer again if that changes. Otherwise: CA operator attests MPIC is enabled (>=2 remote vantage points corroborate). Single-vantage step-ca = residual risk, set false.",
         "source": "CA/Browser Forum Ballot SC-067 / Let's Encrypt multi-vantage-point validation (USENIX Security '21)"
       }
     ],
@@ -218,7 +218,7 @@
   {
     "option_name": "caa_method_binding_enforced",
     "option_description": "Attests the domain publishes CAA records (RFC 8657) with accounturi= (bind issuance to one ACME account) and validationmethods= (restrict the permitted domain-control method, e.g. dns-01 only), and that the CA honors them.",
-    "security_impact": "One of the OR-triggers for \"Spoofable ACME domain-control validation\" — fires when false (no CAA account/method binding), so a hijacked vantage can pass an unauthorized method and a stolen account elsewhere can mint certs for the domain.",
+    "security_impact": "The exposure \"Spoofable ACME domain-control validation\" fires when this is false (no CAA account/method binding), \"ACME Multi-Perspective Domain-Control Validation Enabled\" is false and \"DNSSEC Validated for DNS-01 Challenge\" is false. A hijacked vantage point can then pass an unauthorized method, and a stolen account elsewhere can mint certs for the domain.",
     "how_to_obtain": [
       {
         "type": "network_test",
@@ -226,16 +226,16 @@
         "command": "dig +short CAA example.com",
         "file_path": null,
         "navigation": null,
-        "expected_output": "0 issue \"<ca-host>; accounturi=https://<ca>/acme/acct/1234; validationmethods=dns-01\" (secure) vs no CAA / bare issue with no params (insecure)",
+        "expected_output": "If the owner shows that the CA offers no ACME enrollment, the answer is true and the steps aren't needed. Note it and who showed it, and answer again if that changes. Otherwise: 0 issue \"<ca-host>; accounturi=https://<ca>/acme/acct/1234; validationmethods=dns-01\": both parameters are present, which supports true (secure), if the CA honors them (next step). Only one of them, or none: false (insecure). No output: query each parent domain in turn, because the closest CAA record above the name applies. False only if none of them has one. With +short, a failed lookup prints nothing either: run dig without +short and read the status. An error status such as SERVFAIL, or a timeout, answers nothing.",
         "source": "RFC 8657 (accounturi / validationmethods CAA parameters)"
       },
       {
         "type": "config_file",
-        "instruction": "Confirm the ACME provisioner publishes its caaIdentities so clients can pin CAA against the CA's issuer-domain-name.",
+        "instruction": "Confirm the ACME provisioner publishes its caaIdentities so clients can pin CAA against the CA's issuer-domain-name. Then ask the CA's operator whether the CA checks the CAA records, with accounturi and validationmethods, before it issues.",
         "command": "step ca provisioner list | jq '.[] | select(.type==\"ACME\") | .caaIdentities'",
         "file_path": "ca.json",
         "navigation": null,
-        "expected_output": "caaIdentities populated so the CA's issuer-domain-name is published for clients to set CAA against",
+        "expected_output": "caaIdentities only publishes the name that clients put into their CAA records. It doesn't show that the CA checks them: the operator's answer decides. The CA checks them, and the step before found both parameters: true. The CA doesn't check them: false. Nobody can say: leave the question open, unless the step before already means false.",
         "source": "step-ca provisioners docs (caaIdentities JSON field)"
       }
     ],
@@ -248,7 +248,7 @@
   {
     "option_name": "dnssec_validated_for_dns_challenge",
     "option_description": "Attests the domain's DNS is DNSSEC-signed and the CA performs DNSSEC validation when resolving the dns-01 TXT record and the CAA lookup, so an off-path DNS hijack/cache-poisoning cannot forge the challenge TXT or strip CAA undetected.",
-    "security_impact": "One of the OR-triggers for \"Spoofable ACME domain-control validation\" — fires when false. DNSSEC is the third leg (alongside MPIC and CAA binding) that closes single-vantage domain-control spoofing of the dns-01 challenge and CAA lookup.",
+    "security_impact": "The exposure \"Spoofable ACME domain-control validation\" fires when this is false, \"ACME Multi-Perspective Domain-Control Validation Enabled\" is false and \"CAA Account/Method Binding Enforced\" is false. DNSSEC is the third leg (alongside MPIC and CAA binding) that closes single-vantage domain-control spoofing of the dns-01 challenge and CAA lookup.",
     "how_to_obtain": [
       {
         "type": "network_test",
@@ -256,7 +256,7 @@
         "command": "dig +dnssec example.com SOA; dig DS example.com",
         "file_path": null,
         "navigation": null,
-        "expected_output": "RRSIG records and a DS record present, resolver returns the 'ad' (authenticated-data) flag = DNSSEC validated (secure); no DS/RRSIG = unsigned zone (insecure).",
+        "expected_output": "If the owner shows that the CA offers no ACME enrollment, the answer is true and the steps aren't needed. Note it and who showed it, and answer again if that changes. Otherwise: RRSIG records and a DS record present, resolver returns the 'ad' (authenticated-data) flag = DNSSEC validated (secure); no DS/RRSIG = unsigned zone (insecure). Ask for the zone, not for a host name in it: the SOA record in the first output names the zone, also when it stands in the authority section. If you asked for another name, repeat both queries with the zone's name before you judge. An error status such as SERVFAIL, or a timeout, answers nothing.",
         "source": "general-knowledge"
       },
       {
@@ -278,15 +278,15 @@
   {
     "option_name": "enrollment_client_authentication_required",
     "option_description": "Attests the enrollment flow requires the requesting client to authenticate before issuance (ACME EAB, EST mTLS / HTTP-Basic-over-TLS, or a per-device SCEP secret), so no path mints certificates for an unauthenticated caller.",
-    "security_impact": "One of the OR-triggers for \"Weak enrollment authentication / open issuance oracle\" — fires when false: any party that can reach the endpoint (ACME finalize, EST simpleenroll, SCEP) can mint certificates, an unauthenticated issuance oracle.",
+    "security_impact": "The exposure \"Weak enrollment authentication / open issuance oracle\" fires when this is false: any party that can reach the endpoint (ACME finalize, EST simpleenroll, SCEP) can mint certificates, an unauthenticated issuance oracle.",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Probe each enrollment path (EST simpleenroll, ACME finalize, SCEP) without credentials and confirm it rejects the request before issuance.",
-        "command": "curl -k https://<est-host>/.well-known/est/simpleenroll -o /dev/null -w '%{http_code}\\n'  # expect 401/handshake-fail without client cert",
+        "instruction": "Ask the CA's operator which enrollment paths are switched on (EST simpleenroll, ACME finalize, SCEP), and for the dated record, newer than the last change of the enrollment settings, of their own request to each of them without credentials, for EST with this command, and for ACME as a new client without EAB: it should be rejected before issuance. Don't send a request yourself: a path that is open could issue a certificate. The next step comes first wherever it can decide, but a path that is open in a fresh record counts, whatever that step shows.",
+        "command": "curl -k -sS -o /dev/null -w '%{http_code}\\n' https://<est-host>/.well-known/est/simpleenroll",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Without credentials: TLS handshake requires a client cert OR 401 (secure). 200/enroll succeeding unauthenticated on any path = insecure (set false).",
+        "expected_output": "In the record, without credentials: a TLS error that a client certificate is required, or 401: supports true for this path, and the next step decides on all of them. 200, or an enrolment that succeeds unauthenticated on any path, is insecure (set false). 403, 404, 405 or another status proves nothing: the server can refuse the request for its method or its path. Then the EST server's client authentication setting decides, which the operator shows. A timeout or a name that does not resolve answers nothing. \"handshake failure\" alone does not name the reason: the setting decides. So it does without a record, or with only an older one.",
         "source": "RFC 7030 §3.3/§3.2 (TLS client auth, server MUST be authenticated, NULL/anon forbidden)"
       },
       {
@@ -295,7 +295,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Operator confirms every enrollment endpoint gates issuance on client authentication; any open path sets this false.",
+        "expected_output": "Operator confirms, with the setting of each path, that every enrollment endpoint gates issuance on client authentication: true, unless a fresh record shows an open path; any open path sets this false. Nobody can show the setting of every path: a good fresh record of each remaining path decides; without it, leave the question open, unless one path is known to be open.",
         "source": "general-knowledge"
       }
     ],
@@ -308,15 +308,15 @@
   {
     "option_name": "acme_external_account_binding_required",
     "option_description": "Attests the ACME provisioner requires External Account Binding (RFC 8555 externalAccountBinding; step-ca --require-eab / requireEAB:true), tying account creation to a pre-issued MAC key/keyID so only pre-authorized clients can enroll.",
-    "security_impact": "One of the OR-triggers for \"Weak enrollment authentication / open issuance oracle\" — fires when false: ACME account creation is open and anyone passing a domain challenge can obtain a cert from the internal CA.",
+    "security_impact": "The exposure \"Weak enrollment authentication / open issuance oracle\" fires when this is false: ACME account creation is open and anyone passing a domain challenge can obtain a cert from the internal CA.",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Read the ACME provisioner's requireEAB flag and confirm a managed EAB key list exists; verify account creation rejects requests lacking a valid externalAccountBinding.",
-        "command": "step ca provisioner list | jq '.[] | select(.type==\"ACME\") | .requireEAB'; step ca acme eab list <provisioner>",
+        "command": "step ca provisioner list | jq '.[] | select(.type==\"ACME\") | {name, requireEAB}'; step ca acme eab list <provisioner>",
         "file_path": "ca.json",
         "navigation": null,
-        "expected_output": "requireEAB: true and a managed EAB key list (secure). Add via: step ca provisioner add <name> --type ACME --require-eab; step ca acme eab add <provisioner> <ref>",
+        "expected_output": "requireEAB: true for every ACME provisioner of this flow, and a managed EAB key list: true (secure). requireEAB: false or null for one of them: false (insecure). No output from the first command, or an error, answers nothing by itself. If the owner shows that the CA offers no ACME enrollment, the answer is true. Note it and who showed it, and answer again if that changes. Add via: step ca provisioner add <name> --type ACME --require-eab; step ca acme eab add <provisioner> <ref>",
         "source": "step-ca provisioners / step ca acme eab add reference (--require-eab flag, eab add command)"
       }
     ],
@@ -329,15 +329,15 @@
   {
     "option_name": "est_mutual_tls_client_auth_required",
     "option_description": "Attests the EST endpoint (RFC 7030) requires TLS client-certificate authentication (or HTTP-Basic/Digest strictly over TLS) for simpleenroll, with the server authenticated in the handshake and no NULL/anon ciphers.",
-    "security_impact": "One of the OR-triggers for \"Weak enrollment authentication / open issuance oracle\" — fires when false: the EST endpoint accepts unauthenticated enrollment requests, an open issuance oracle.",
+    "security_impact": "The exposure \"Weak enrollment authentication / open issuance oracle\" fires when this is false: the EST endpoint accepts unauthenticated enrollment requests, an open issuance oracle.",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Hit EST /simpleenroll without a client certificate and confirm the handshake demands a cert or the server returns 401.",
-        "command": "curl -k https://<est-host>/.well-known/est/simpleenroll -o /dev/null -w '%{http_code}\\n'  # expect 401/handshake-fail without client cert",
+        "instruction": "Ask the CA's operator for the client authentication setting of EST /simpleenroll, and for the dated record, newer than its last change, of their own request with this command without a client certificate: the handshake should demand a cert, or the server return 401. Don't send the request yourself. The setting comes first wherever it can decide, but an open endpoint in a fresh record counts, whatever it says.",
+        "command": "curl -k -sS -o /dev/null -w '%{http_code}\\n' https://<est-host>/.well-known/est/simpleenroll",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Without a client cert: TLS handshake requires cert OR 401 (secure). 200/enroll succeeding unauthenticated = insecure.",
+        "expected_output": "If the owner shows that the CA offers no EST enrollment, the answer is true. Note it and who showed it, and answer again if that changes. Otherwise, the setting requires a client certificate for enrollment, or a password only over TLS: secure, unless a fresh record shows the endpoint open. The setting requires neither: insecure. In the record, without a client certificate: a TLS error that one is required supports secure. 401 means that the server asks for a sign-in. A password (HTTP Basic or Digest) counts as well (secure), if the server takes it only over TLS: the operator shows in its settings that enrollment isn't open on http://. If it is: false (insecure). 200, or an enrolment that succeeds unauthenticated, is insecure. 403, 404, 405 or another status proves nothing: the server can refuse the request for its method or its path. Then the setting decides. A timeout or a name that does not resolve answers nothing. \"handshake failure\" alone does not name the reason: the setting decides. So it does without a record, or with only an older one. Nobody can show the setting: a good fresh record decides, for a 401 only if the owner shows that nothing is open on http://; without one, leave the question open.",
         "source": "RFC 7030 §3.3/§3.2 (TLS client auth, server MUST be authenticated, NULL/anon forbidden)"
       },
       {
@@ -359,15 +359,15 @@
   {
     "option_name": "scep_static_challenge_password_in_use",
     "option_description": "Attests the SCEP provisioner authenticates enrollment with a single static, long-lived, broadly-distributed shared challenge password rather than a dynamic per-device/one-time secret. A leaked or sniffed static challenge lets an attacker enroll arbitrary devices.",
-    "security_impact": "One of the OR-triggers for \"Weak enrollment authentication / open issuance oracle\" — fires when true (static shared secret in use). Secure value is false (dynamic per-enrollment challenge).",
+    "security_impact": "The exposure \"Weak enrollment authentication / open issuance oracle\" fires when this is true (static shared secret in use). Secure value is false (dynamic per-enrollment challenge).",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Inspect the SCEP provisioner challenge: a single literal shared challenge string across all devices sets this true; a dynamic per-device one-time challenge sets it false.",
+        "instruction": "Inspect the SCEP provisioner challenge: a single literal shared challenge string across all devices sets this true; a dynamic per-device one-time challenge sets it false. The command prints only whether a challenge is set, not the challenge password, so ask the owner how the devices get their challenge. The command is for step-ca: for another SCEP server, the owner's answer decides.",
         "command": "step ca provisioner list | jq '.[] | select(.type==\"SCEP\") | {challengeStatic: (.challenge!=null), encryptionAlgorithmIdentifier, minimumPublicKeyLength}'",
         "file_path": "ca.json",
         "navigation": null,
-        "expected_output": "A single literal 'challenge' string shared across devices = static-secret finding (true). A dynamic per-device one-time challenge = false.",
+        "expected_output": "challengeStatic shows only whether a challenge is set in step-ca, so neither value is an answer by itself: the owner's answer decides. All devices use a single shared challenge password: true. Each device gets a dynamic one-time challenge: false. The server asks for no challenge at all: there is no shared password, so false. But then anybody can enroll: \"Enrollment Client Authentication Required\" is false as well, unless the clients authenticate in another way. The owner can't say: leave the question open. No output, or an error, is no answer by itself. If the owner shows that the CA offers no SCEP enrollment, the answer is false. Note it and who showed it, and answer again if that changes.",
         "source": "step-ca provisioners docs (SCEP challenge / encryptionAlgorithmIdentifier default 0=DES-CBC / minimumPublicKeyLength default 2048)"
       }
     ],
@@ -379,16 +379,16 @@
   },
   {
     "option_name": "enrollee_supplies_subject_disabled",
-    "option_description": "True when the CA constrains the requester-supplied CSR Subject/SAN/EKU to the identity the enrollment principal is authorized for (x509 name policy, certificate template, or disableCustomSANs on cloud provisioners) rather than blindly honoring whatever the CSR asks for.",
-    "security_impact": "One of the OR-triggers for \"Requester-supplied SAN/Subject honored at issuance\" — fires when false (the ESC1-analogue): a low-privilege enrollee can mint a certificate impersonating any host or user. step-ca X5C/JWK provisioners issue for ANY Subject by default unless a template/name-policy restricts.",
+    "option_description": "True when the CA constrains the requester-supplied CSR Subject/SAN/EKU to the identity the enrollment principal is authorized for (x509 name policy, certificate template, or disableCustomSANs on cloud provisioners) rather than blindly honoring whatever the CSR asks for. With ACME, OIDC and SCEP, the question's text says what counts.",
+    "security_impact": "The exposure \"Requester-supplied SAN/Subject honored at issuance\" fires when this is false (the ESC1-analogue): a low-privilege enrollee can mint a certificate impersonating any host or user. Step-ca X5C/JWK provisioners issue for ANY Subject by default unless a template/name-policy restricts.",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Inspect each provisioner for an x509 template / allow-deny name policy bounding SANs, and check cloud provisioners for disableCustomSANs. Absent template on X5C/JWK = unconstrained.",
-        "command": "step ca provisioner list | jq '.[] | {type, claims, options}'; cat <template>.tpl",
+        "instruction": "Inspect each provisioner for an x509 template / allow-deny name policy bounding SANs, and check cloud provisioners for disableCustomSANs. X5C/JWK or SCEP with neither a template nor a name policy nor another check that ties the names to the client = unconstrained.",
+        "command": "step ca provisioner list | jq '.[] | {name, type, disableCustomSANs, claims, options}'; cat <template>.tpl",
         "file_path": "ca.json / templates/*.tpl",
         "navigation": null,
-        "expected_output": "Provisioner carries an x509 template / allow-deny name policy bounding SANs; cloud provisioner shows disableCustomSANs:true (sets true). Absent template + X5C/JWK = unconstrained, ESC1-style (false).",
+        "expected_output": "No output, or an error, answers nothing. The list shows every provisioner of the CA. Judge the one with which the clients of this flow enrol; ask the CA's administrator if you don't know it. If the clients use several, the weakest decides. Provisioner carries an x509 template / allow-deny name policy bounding SANs; cloud provisioner shows disableCustomSANs:true (sets true). X5C/JWK or SCEP with no such template or policy, and no other check that ties the names to the client = unconstrained, ESC1-style (false). So is a cloud provisioner with disableCustomSANs:false and no such template or policy. For X5C/JWK and SCEP, disableCustomSANs is null, because they don't have this setting. If it is null for a cloud provisioner, ask the administrator which value applies. Nobody can say: leave the question open, unless a template or a name policy bounds the names. The output can lack a name policy: before you record false, ask the CA's administrator whether one applies to this provisioner (authority.policy in ca.json) and which names it allows. One that bounds the names to what the enrollee may have: true. For X5C/JWK and SCEP, ask also whether another check ties the names to the client: if the administrator shows one, true. Nobody can say whether there is such a policy or check: leave the question open. A template that passes on the names of the request unchanged limits nothing. For ACME, the CA issues only names that the client proved by a challenge: this counts as constrained (true). For OIDC with no such template or policy: true if the owner shows that the CA takes the names from the ID token, that no template of your own takes names from the request, and that no enrolling client is one of the provisioner's administrators (admins), for whom this doesn't hold. If one is, or the CA or a template takes names from the request: false. The owner can't show it: leave the question open.",
         "source": "step-ca provisioners docs (disableCustomSANs, X5C 'any Subject names' + templates) / EJBCA Certificate Profile Fields (Allow Subject DN Override risk)"
       }
     ],
@@ -400,16 +400,16 @@
   },
   {
     "option_name": "custom_sans_allowed_unconstrained",
-    "option_description": "True when the provisioner accepts arbitrary requester-chosen SANs with no allow/deny bound — disableCustomSANs is off on a cloud provisioner, or an X5C/JWK provisioner has no SAN-bounding template. Captures the disableCustomSANs control point from the insecure polarity.",
-    "security_impact": "One of the OR-triggers for \"Requester-supplied SAN/Subject honored at issuance\" — fires when true (custom SANs unconstrained). Secure value is false (custom SANs disabled / bounded). Distinct polarity from enrollee_supplies_subject_disabled.",
+    "option_description": "True when the provisioner accepts arbitrary requester-chosen SANs with no allow/deny bound — disableCustomSANs is off on a cloud provisioner, or an X5C/JWK provisioner has no SAN-bounding template. Captures the disableCustomSANs control point from the insecure polarity. With ACME, OIDC and SCEP, the question's text says what counts.",
+    "security_impact": "The exposure \"Requester-supplied SAN/Subject honored at issuance\" fires when this is true (custom SANs unconstrained). The secure answer is false (custom SANs disabled / bounded). For \"Enrollee-Supplied Subject Constrained\" it is the other way round: there, true is the secure answer.",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Check whether the provisioner accepts arbitrary requester SANs: disableCustomSANs off / no bounding template sets this true.",
-        "command": "step ca provisioner list | jq '.[] | {type, claims, options}'; cat <template>.tpl",
+        "instruction": "Check whether the provisioner accepts arbitrary requester SANs: disableCustomSANs off or not available, and neither a template nor a name policy that bounds the SANs nor another check that ties them to the client, sets this true. ACME and OIDC are judged differently, as the result says.",
+        "command": "step ca provisioner list | jq '.[] | {name, type, disableCustomSANs, claims, options}'; cat <template>.tpl",
         "file_path": "ca.json / templates/*.tpl",
         "navigation": null,
-        "expected_output": "Cloud provisioner with disableCustomSANs:false, or X5C/JWK with no SAN-bounding template = true (unconstrained). disableCustomSANs:true / bounding template = false.",
+        "expected_output": "No output, or an error, answers nothing. The list shows every provisioner of the CA. Judge the one with which the clients of this flow enrol; ask the CA's administrator if you don't know it. If the clients use several, the weakest decides. Cloud provisioner with disableCustomSANs:false and neither a template nor a name policy that bounds the SANs = true (unconstrained). So is X5C/JWK or SCEP with neither of them and no other check that ties the names to the client. disableCustomSANs:true, or such a template or name policy = false. For X5C/JWK and SCEP, disableCustomSANs is null, because they don't have this setting: the template, a name policy or another check decides. If it is null for a cloud provisioner, ask the administrator which value applies. Nobody can say: leave the question open, unless a template or a name policy bounds the names. The output can lack a name policy: before you record true, ask the CA's administrator whether one applies to this provisioner (authority.policy in ca.json) and which names it allows. One that bounds the names: false. For X5C/JWK and SCEP, ask also whether another check ties the names to the client: if the administrator shows one, false. Nobody can say whether there is such a policy or check: leave the question open. A template that passes on the names of the request unchanged limits nothing. For ACME, the CA issues only names that the client proved by a challenge: false. For OIDC with neither such a template nor such a policy: false if the owner shows that the CA takes the names from the ID token, that no template of your own takes names from the request, and that no enrolling client is one of the provisioner's administrators (admins), for whom this doesn't hold. If one is, or the CA or a template takes names from the request: true. The owner can't show it: leave the question open.",
         "source": "step-ca provisioners docs (disableCustomSANs, X5C 'any Subject names' + templates) / EJBCA Certificate Profile Fields (Allow Subject DN Override risk)"
       }
     ],
@@ -421,16 +421,16 @@
   },
   {
     "option_name": "issuance_template_or_name_policy_enforced",
-    "option_description": "True when an x509 certificate template or allow/deny name policy is attached to the enrollment provisioner that bounds the allowed DNS/IP SANs, Subject DN, and EKU per authorized identity.",
-    "security_impact": "One of the OR-triggers for \"Requester-supplied SAN/Subject honored at issuance\" — fires when false (the absent-template X5C/JWK case), so the CA honors arbitrary Subject/SAN. Secondary trigger for the ESC1-analogue weakness from the policy-enforcement angle.",
+    "option_description": "True when an x509 certificate template or allow/deny name policy is attached to the enrollment provisioner that bounds the allowed DNS/IP SANs, Subject DN, and EKU per authorized identity. With ACME, OIDC and SCEP, the question's text says what counts.",
+    "security_impact": "The exposure \"Requester-supplied SAN/Subject honored at issuance\" fires when this is false (the absent-template X5C/JWK case). The CA then honors arbitrary Subject/SAN. This is a weakness like ESC1, seen from the side of policy enforcement.",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Confirm a certificate template or x509 allow/deny name policy is bound to the provisioner, bounding SAN/Subject/EKU per identity.",
-        "command": "step ca provisioner list | jq '.[] | {type, claims, options}'; cat <template>.tpl",
+        "instruction": "Confirm a certificate template or x509 allow/deny name policy is bound to the provisioner, bounding SAN/Subject/EKU per identity. For a cloud provisioner, read disableCustomSANs too. ACME and OIDC are judged differently, as the result says.",
+        "command": "step ca provisioner list | jq '.[] | {name, type, disableCustomSANs, claims, options}'; cat <template>.tpl",
         "file_path": "ca.json / templates/*.tpl",
         "navigation": null,
-        "expected_output": "An x509 template / allow-deny name policy is present and bound (true); no template/policy on the provisioner = false (unconstrained).",
+        "expected_output": "No output, or an error, answers nothing. The list shows every provisioner of the CA. Judge the one with which the clients of this flow enrol; ask the CA's administrator if you don't know it. If the clients use several, the weakest decides. An x509 template / allow-deny name policy is present and bound (true). A cloud provisioner with disableCustomSANs:true counts too (true). A cloud provisioner with disableCustomSANs:false and no such template or policy = false (unconstrained). So is X5C/JWK or SCEP with no such template or policy and no other check that ties the names to the client. For X5C/JWK and SCEP, disableCustomSANs is null, because they don't have this setting. If it is null for a cloud provisioner, ask the administrator which value applies. Nobody can say: leave the question open, unless a template or a name policy bounds the names. The output can lack a name policy: before you record false, ask the CA's administrator whether one applies to this provisioner (authority.policy in ca.json) and which names it allows. One that bounds the names to what the enrollee may have: true. For X5C/JWK and SCEP, ask also whether another check ties the names to the client: if the administrator shows one, true. Nobody can say whether there is such a policy or check: leave the question open. A template that passes on the names of the request unchanged limits nothing. For ACME, the CA issues only names that the client proved by a challenge: true, also without a template. For OIDC with no such template or policy: true if the owner shows that the CA takes the names from the ID token, that no template of your own takes names from the request, and that no enrolling client is one of the provisioner's administrators (admins), for whom this doesn't hold. If one is, or the CA or a template takes names from the request: false. The owner can't show it: leave the question open.",
         "source": "step-ca provisioners docs (disableCustomSANs, X5C 'any Subject names' + templates) / EJBCA Certificate Profile Fields (Allow Subject DN Override risk)"
       }
     ],
@@ -442,8 +442,8 @@
   },
   {
     "option_name": "enrollment_provisioner_type",
-    "option_description": "Which provisioner mints certificates on this enrollment flow (acme/scep/est/jwk/oidc/x5c/cloud). Context for interpreting the SAN/Subject constraint: X5C/JWK default to 'any Subject', cloud provisioners expose disableCustomSANs, ACME finalize honors the CSR SANs.",
-    "security_impact": "Not itself a trigger. Provides context for \"Requester-supplied SAN/Subject honored at issuance\" — disambiguates which constraint mechanism (template, disableCustomSANs, CSR honoring) the assessor must check.",
+    "option_description": "Which provisioner mints certificates on this enrollment flow (acme/scep/est/jwk/oidc/x5c/cloud). Context for interpreting the SAN/Subject constraint: X5C/JWK default to 'any Subject', cloud provisioners expose disableCustomSANs. With ACME, the CA issues only names that the client has proved by a challenge.",
+    "security_impact": "This answer raises no finding by itself. It shows which constraint mechanism (template, disableCustomSANs, CSR honoring) the assessor must check. This helps to answer \"Issuance Template / Name Policy Enforced\" and \"Custom SANs Allowed Unconstrained\".",
     "how_to_obtain": [
       {
         "type": "config_file",
@@ -451,7 +451,7 @@
         "command": "step ca provisioner list | jq '.[] | {name, type}'",
         "file_path": "ca.json",
         "navigation": null,
-        "expected_output": "List of provisioners with type one of acme/scep/est/jwk/oidc/x5c/cloud, identifying the enrollment mechanism in use.",
+        "expected_output": "List of provisioners with their type, which shows the enrollment mechanism in use. Record \"cloud\" for the type of a cloud provider, such as AWS, GCP or Azure. The types acme, scep, est, jwk, oidc and x5c have the same name as the choice. If the list shows several types, record the one with which the clients of this flow enrol. If the clients use several, or their type isn't among the choices, leave the question open and note the types. No output, or an error, answers nothing.",
         "source": "step-ca provisioners docs (challenges JSON field)"
       }
     ],
@@ -466,7 +466,7 @@
   {
     "option_name": "private_key_delivered_in_transit",
     "option_description": "Whether the certificate private key traverses the enrollment channel (server-side keygen with PKCS#12 key delivery). True = the issued private key is on the wire and in CA memory; secure (false) keeps the private key client-side so only the CSR/public key crosses the channel.",
-    "security_impact": "One of the OR-triggers for \"Issued private key exposed in transit\" — fires when true: the private key is on the wire and in CA memory, exposed to MITM and CA compromise.",
+    "security_impact": "The exposure \"Issued private key exposed in transit\" fires when this is true: the private key is on the wire and in CA memory, exposed to MITM and CA compromise.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -487,7 +487,7 @@
   {
     "option_name": "client_side_key_generation",
     "option_description": "Whether the requesting host generates the keypair locally and submits a CSR carrying only the public key (RFC 8555 finalize / RFC 7030 simpleenroll). Secure value is true.",
-    "security_impact": "One of the OR-triggers for \"Issued private key exposed in transit\" — fires when false, because the CA generates the key and returns it (PKCS#12 with private key in transit / resident at the CA).",
+    "security_impact": "The exposure \"Issued private key exposed in transit\" fires when this is false, because the CA generates the key and returns it (PKCS#12 with private key in transit / resident at the CA).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -507,29 +507,33 @@
   },
   {
     "option_name": "scep_payload_encryption_algorithm",
-    "option_description": "The SCEP encryptionAlgorithmIdentifier used to wrap the PKCS#7 enrollment payload (step-ca default 0 = DES-CBC). des_cbc/3des_cbc provide no real confidentiality for an issued private key carried in the SCEP response; secure value is aes256_cbc (encryptionAlgorithmIdentifier=2).",
-    "security_impact": "One of the OR-triggers for \"Issued private key exposed in transit\" — fires when the weak DES/3DES algorithms are selected, so a SCEP response carrying private material has no real confidentiality.",
+    "option_description": "The SCEP encryptionAlgorithmIdentifier used to wrap the PKCS#7 enrollment payload (step-ca default 0 = DES-CBC). des_cbc/3des_cbc provide no real confidentiality for an issued private key carried in the SCEP response. AES-128 and AES-256, in CBC or GCM mode, are secure.",
+    "security_impact": "The exposure \"Issued private key exposed in transit\" fires when the answer is \"des_cbc\" or \"3des_cbc\": these algorithms are weak, so a SCEP response carrying private material has no real confidentiality.",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Read the SCEP provisioner encryptionAlgorithmIdentifier; 0/1 (DES/3DES-CBC) are weak, 2 (aes256_cbc) is secure. Default is 0=DES-CBC and must be overridden.",
+        "instruction": "Read the SCEP provisioner encryptionAlgorithmIdentifier; in step-ca, 0 (DES-CBC) is weak, and 1 to 4 (AES-128 and AES-256, in CBC or GCM mode) are secure. Default is 0=DES-CBC and must be overridden.",
         "command": "step ca provisioner list | jq '.[] | select(.type==\"SCEP\") | {challengeStatic: (.challenge!=null), encryptionAlgorithmIdentifier, minimumPublicKeyLength}'",
         "file_path": "ca.json",
         "navigation": null,
-        "expected_output": "encryptionAlgorithmIdentifier:2 (aes256_cbc) = secure. Default 0 (DES-CBC) / 1 (3DES-CBC) = weak finding.",
+        "expected_output": "In step-ca, 0 is DES-CBC, the default, and so is null: weak finding. 2 is AES-256-CBC (aes256_cbc): secure. 1 is AES-128-CBC: record aes128_cbc. 3 is AES-128-GCM: record aes128_gcm. 4 is AES-256-GCM: record aes256_gcm. These three are secure too. If there are several SCEP provisioners, record the weakest. For another CA than step-ca, ask its administrator which algorithm encrypts the SCEP response, and record it; DES is des_cbc and 3DES is 3des_cbc. No output, or an error, answers nothing. If the CA offers no SCEP, or nobody can say, leave the question open.",
         "source": "step-ca provisioners docs (SCEP challenge / encryptionAlgorithmIdentifier default 0=DES-CBC / minimumPublicKeyLength default 2048)"
       }
     ],
     "value_type": "enum",
     "typical_values": [
-      "des_cbc",
-      "aes256_cbc"
+      "aes256_cbc",
+      "aes256_gcm",
+      "aes128_cbc",
+      "aes128_gcm",
+      "3des_cbc",
+      "des_cbc"
     ]
   },
   {
     "option_name": "enrollment_tokens_short_lived_single_use",
     "option_description": "Attests that JWK/OIDC/X5C provisioner enrollment tokens (bearer JWTs that authorize cert issuance) are short-lived and single-use. When false, a stolen or replayed long-lived reusable token mints trusted certs at will, bypassing challenge validation.",
-    "security_impact": "One of the OR-triggers for \"Provisioner / enrollment-token compromise\" — fires when false (long-lived/reusable token). Secure value is true.",
+    "security_impact": "The exposure \"Provisioner / enrollment-token compromise\" fires when this is false (long-lived/reusable token). Secure value is true.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -537,7 +541,7 @@
         "command": "step ca provisioner list | jq '.[] | {name,type}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Enumerate JWK/OIDC/X5C provisioners; confirm token TTL is short, tokens are bound (sub/sans/sha), and single-use. Long-lived/replayable tokens = false.",
+        "expected_output": "The list only shows which JWK/OIDC/X5C provisioners to ask about. Ask the CA's owner for the lifetime of the tokens in use (exp minus iat), without showing a token, and whether the CA refuses a token that was used before. Short-lived and refused: true. One of the two missing: false. If the owner shows that the CA has no JWK, OIDC or X5C provisioner and takes no other enrollment token, the answer is true. Note it and who showed it, and answer again if that changes. Nobody can say: leave the question open.",
         "source": "step-ca provisioners docs (JWK token bound to SANs/CN/root fingerprint; OIDC ID tokens; X5C signed-by-cert) / general-knowledge"
       }
     ],
@@ -550,7 +554,7 @@
   {
     "option_name": "enrollment_token_bound_to_identity",
     "option_description": "Attests that enrollment tokens are cryptographically bound to the expected SAN/CN plus the CA root fingerprint (sub/sans/sha audience binding), so a captured token cannot be redirected to mint a cert for an arbitrary identity.",
-    "security_impact": "One of the OR-triggers for \"Provisioner / enrollment-token compromise\" — fires when false: an unbound bearer token is a general-purpose issuance grant.",
+    "security_impact": "The exposure \"Provisioner / enrollment-token compromise\" fires when this is false: an unbound bearer token is a general-purpose issuance grant.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -558,7 +562,7 @@
         "command": "step ca provisioner list | jq '.[] | {name,type}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Confirm JWK/X5C tokens are bound (sub/sans/sha) to the expected identity + root fingerprint. Unbound bearer tokens = false.",
+        "expected_output": "The list only shows which provisioners to ask about. Ask the owner of the token issuer which claims a token carries, without showing the token. sub and sans for the expected name, and sha for the fingerprint of the CA's root certificate: true. Tokens that aren't bound this way: false. If the owner shows that the CA takes no enrollment tokens, the answer is true. Note it and who showed it, and answer again if that changes. Nobody can say: leave the question open.",
         "source": "step-ca provisioners docs (JWK token bound to SANs/CN/root fingerprint; OIDC ID tokens; X5C signed-by-cert) / general-knowledge"
       }
     ],
@@ -571,7 +575,7 @@
   {
     "option_name": "provisioner_signing_key_protected",
     "option_description": "Attests the provisioner signing key / JWK provisioner password / OIDC trust material is access-controlled, stored in a secret manager, and rotated — not broadly shared. Theft lets an attacker mint trusted certs at will.",
-    "security_impact": "One of the OR-triggers for \"Provisioner / enrollment-token compromise\" — fires when false (unprotected/broadly-shared key).",
+    "security_impact": "The exposure \"Provisioner / enrollment-token compromise\" fires when this is false (unprotected/broadly-shared key).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -579,7 +583,7 @@
         "command": "step ca provisioner list | jq '.[] | {name,type}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Verify provisioner key custody/rotation: key in a secret manager with access control and rotation = true; broadly-shared/static key = false.",
+        "expected_output": "If the list shows only provisioners of the type ACME, and the CA's administrator confirms that there are no others, there is no such key, because an ACME provisioner holds none: true. Note who confirmed it, and answer again if that changes. Otherwise: Verify provisioner key custody/rotation: key in a secret manager with access control and rotation = true; broadly-shared/static key = false.",
         "source": "step-ca provisioners docs (JWK token bound to SANs/CN/root fingerprint; OIDC ID tokens; X5C signed-by-cert) / general-knowledge"
       }
     ],
@@ -592,7 +596,7 @@
   {
     "option_name": "oidc_id_token_claims_validated",
     "option_description": "For OIDC provisioners, attests the ID token's iss/aud/exp claims are pinned and validated rather than treating a client secret as the only gate.",
-    "security_impact": "One of the OR-triggers for \"Provisioner / enrollment-token compromise\" — fires when false: a token from the wrong issuer/audience or an expired token can drive issuance.",
+    "security_impact": "The exposure \"Provisioner / enrollment-token compromise\" fires when this is false: a token from the wrong issuer/audience or an expired token can drive issuance.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -600,7 +604,7 @@
         "command": "step ca provisioner list | jq '.[] | select(.type==\"OIDC\") | {name, clientID, configurationEndpoint, admins}'",
         "file_path": "ca.json",
         "navigation": null,
-        "expected_output": "OIDC provisioner pins issuer (configurationEndpoint) and clientID (aud) and enforces exp = true. Client-secret-only gating without claim pinning = false.",
+        "expected_output": "OIDC provisioner pins issuer (configurationEndpoint) and clientID (aud) and enforces exp = true. Client-secret-only gating without claim pinning = false. If the owner shows that the CA has no OIDC provisioner, the answer is true. Note it and who showed it, and answer again if that changes. No output alone, or an error, answers nothing.",
         "source": "step-ca provisioners docs (JWK token bound to SANs/CN/root fingerprint; OIDC ID tokens; X5C signed-by-cert) / general-knowledge"
       }
     ],
@@ -613,15 +617,15 @@
   {
     "option_name": "max_leaf_validity_days",
     "option_description": "Maximum validity (in days) a certificate issued by this enrollment flow may carry, mapped from the provisioner's maxTLSCertDuration (step-ca claims; default 24h). Bounding lifetime caps the blast radius of a mis-issuance or compromised key.",
-    "security_impact": "One of the OR-triggers for \"Unbounded validity + missing revocation\" — fires (HIGH_IS_INSECURE) above ~397 days (the CA/Browser-Forum leaf cap), and especially unbounded/multi-year durations up to the 3650-day max: a single mis-issued or stolen cert stays trusted for years.",
+    "security_impact": "The exposure \"Unbounded validity + missing revocation\" fires when the answer is above 397 and \"Revocation (CRL/OCSP) Configured\" is false. The CA/Browser-Forum leaf cap is ~397 days. With a longer validity, and especially with unbounded/multi-year durations up to the 3650-day max, a single mis-issued or stolen cert stays trusted for years.",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Read the provisioner maxTLSCertDuration (and defaultTLSCertDuration) and express in days; confirm it is bounded and not overridable to years.",
-        "command": "step ca provisioner list | jq '.[].claims | {minTLSCertDuration,maxTLSCertDuration,defaultTLSCertDuration,disableRenewal}'",
+        "command": "step ca provisioner list | jq '.[] | {name, type, max: .claims.maxTLSCertDuration, default: .claims.defaultTLSCertDuration}'",
         "file_path": "ca.json",
         "navigation": null,
-        "expected_output": "maxTLSCertDuration e.g. \"24h\" (step-ca default), defaultTLSCertDuration \"24h\" — bounded (well below 397 days). Multi-year / unbounded = finding.",
+        "expected_output": "Record max of this flow's provisioner in days: \"24h\" is 1, \"2160h\" is 90. 397 or less is bounded; multi-year is what the finding is about. null means that the provisioner sets no limit itself: read authority.claims.maxTLSCertDuration in ca.json. If it isn't set there either, step-ca's default of 24h applies. No output, or an error, answers nothing.",
         "source": "step-ca provisioners docs (minTLSCertDuration/maxTLSCertDuration/defaultTLSCertDuration claims)"
       }
     ],
@@ -636,16 +640,16 @@
   {
     "option_name": "crl_or_ocsp_configured",
     "option_description": "Whether the enrollment flow's issued certificates carry a working revocation path (OCSP responder URI and/or CRL distribution point) so a mis-issued or compromised certificate can be recalled before natural expiry.",
-    "security_impact": "One of the OR-triggers for \"Unbounded validity + missing revocation\" — fires when false (no OCSP/CRL): combined with long validity, a bad certificate is trusted with no recall mechanism for years.",
+    "security_impact": "The exposure \"Unbounded validity + missing revocation\" fires when this is false (no OCSP/CRL) and \"Maximum Issued Certificate Validity (Days)\" is above 397: a bad certificate is then trusted for years with no recall mechanism.",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Inspect an issued cert for an OCSP responder URI / CRL distribution point and verify the endpoint is reachable (or that validity is short enough to make revocation moot).",
-        "command": "openssl x509 -in issued.pem -noout -ocsp_uri; dig +short CAA example.com",
+        "instruction": "Inspect an issued cert for an OCSP responder URI / CRL distribution point with this command, which only reads the file. Then ask the CA's administrator whether the endpoint at that address is in operation and reachable for those who check the certificates, for example from their monitoring, or from the dated record, newer than the last change of the endpoint, of their own request from the network of those who check the certificates. Don't send a request to it yourself.",
+        "command": "openssl x509 -in issued.pem -noout -text | grep -A4 -E 'Authority Information Access|CRL Distribution Points'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Issued cert carries an OCSP URI / CRL DP (reachable), or validity is short enough to make revocation moot = true. Neither = false.",
-        "source": "AWS Private CA revocation docs (corpus: short-lived UsageMode reduces revocation dependence) / general-knowledge"
+        "expected_output": "The certificate carries an OCSP URI or a CRL distribution point, and the administrator shows that at least one such address is in operation and reachable for those who check the certificates: true, unless a fresh record from their network shows that none of them answers. A CA Issuers address alone is neither. No such address is in operation or reachable for them, or none answered in that fresh record: false. Nobody can say whether one is in operation and reachable for them: leave the question open. Neither in the certificate: false, also for a short validity, which \"Maximum Issued Certificate Validity (Days)\" covers. An error message means that nothing was read.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -657,7 +661,7 @@
   {
     "option_name": "issuance_rate_limiting_enabled",
     "option_description": "Whether the enrollment flow enforces per-account / per-IP issuance rate limits (orders per window) with issuance-spike alerting. When false, a compromised credential or buggy client can flood the CA and mass-mint certificates unthrottled.",
-    "security_impact": "One of the OR-triggers for \"Unmonitored / unthrottled issuance\" — fires when false: unbounded issuance permits resource exhaustion and mass-minting from a compromised credential.",
+    "security_impact": "The exposure \"Unmonitored / unthrottled issuance\" fires when this is false: unbounded issuance permits resource exhaustion and mass-minting from a compromised credential.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -665,7 +669,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Reverse-proxy / CA config attests issuance rate limits (orders per account/IP per window). step-ca OSS has limited built-in rate limiting — usually enforced at proxy; record where.",
+        "expected_output": "Reverse-proxy / CA config shows issuance rate limits (orders per account/IP per window), and an alert on issuance spikes is set up: true. One of the two missing: false. step-ca OSS has limited built-in rate limiting, so the limits are usually set at the proxy; record where.",
         "source": "general-knowledge / step-ca operational guidance"
       }
     ],
@@ -678,15 +682,15 @@
   {
     "option_name": "issuance_audit_logging_enabled",
     "option_description": "Whether every issuance is recorded in a structured, immutable audit log capturing provisioner, principal, requested vs issued SAN/Subject, serial, validity (notAfter), and challenge type.",
-    "security_impact": "One of the OR-triggers for \"Unmonitored / unthrottled issuance\" — fires when false: mis-issuance and provisioner abuse are undetectable and unattributable.",
+    "security_impact": "The exposure \"Unmonitored / unthrottled issuance\" fires when this is false: mis-issuance and provisioner abuse are undetectable and unattributable.",
     "how_to_obtain": [
       {
         "type": "log_analysis",
-        "instruction": "Confirm per-issuance records (provisioner, subject/SANs, serial, validity, challenge type) are present in the CA logs.",
-        "command": "journalctl -u step-ca | grep -i 'sign\\|provisioner\\|certificate' | tail",
+        "instruction": "Confirm per-issuance records (provisioner, principal, requested and issued SAN/Subject, serial, notAfter, challenge type) are present in the CA logs. The command counts the records, because a log line can hold an enrollment token. Have the CA's administrator check in one record that these fields are there, and say where the log is kept and who can change it.",
+        "command": "journalctl -u step-ca | grep -cE '(^|[^A-Za-z_-])serial\"?[=:]'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Per-issuance records with provisioner name, subject/SANs, serial, validity present (secure); silence = no audit trail (false).",
+        "expected_output": "Above 0: there are issuance records; true if the record the administrator checked has the provisioner, the principal, the requested and the issued SAN/Subject, the serial, notAfter and, where the enrollment uses a challenge, its type, and the log is kept where it can't be changed. One of these missing: false. 0 although certificates were issued: no audit trail (false). A message about permissions, or 'No entries', means that nothing was read, even with a 0 after it.",
         "source": "general-knowledge / step-ca operational guidance"
       }
     ],
@@ -699,15 +703,15 @@
   {
     "option_name": "audit_logs_forwarded_to_siem",
     "option_description": "Whether issuance audit records are shipped off-host to a SIEM / central log store rather than retained local-only and mutable. Local-only logs can be tampered with or wiped by an attacker who reaches the CA host.",
-    "security_impact": "One of the OR-triggers for \"Unmonitored / unthrottled issuance\" — fires when false: local-only mutable logs defeat detection of mis-issuance after a CA-host compromise.",
+    "security_impact": "The exposure \"Unmonitored / unthrottled issuance\" fires when this is false: local-only mutable logs defeat detection of mis-issuance after a CA-host compromise.",
     "how_to_obtain": [
       {
         "type": "log_analysis",
-        "instruction": "Confirm issuance audit records are forwarded off-host to a SIEM/central store rather than kept local-only and mutable.",
-        "command": "journalctl -u step-ca | grep -i 'sign\\|provisioner\\|certificate' | tail",
+        "instruction": "Confirm issuance audit records are forwarded off-host to a SIEM/central store rather than kept local-only and mutable. The command counts the records on the CA, to compare with the number in the SIEM for the same time.",
+        "command": "journalctl -u step-ca --since '-1 day' | grep -cE '(^|[^A-Za-z_-])serial\"?[=:]'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Issuance records are exported to a SIEM/central store (verify a forwarder/shipper is configured and records arrive) = true; local-only retention = false.",
+        "expected_output": "Issuance records are exported to a SIEM/central store (verify a forwarder/shipper is configured and records arrive) = true; local-only retention = false. A message about permissions, or 'No entries', means that nothing was read, even with a 0 after it.",
         "source": "general-knowledge / step-ca operational guidance"
       }
     ],

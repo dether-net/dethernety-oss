@@ -51,6 +51,14 @@ _management_plane_authentication_bypass_def := {
             "attributes": {
                 "justification": "Crafted HTTP/HTTPS requests to the public-facing admin interface bypass authentication and grant admin-level command execution on the NGFW (CVE-2022-40684) \u2014 exploitation of a public-facing application."
             }
+        },
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1210",
+            "attributes": {
+                "justification": "An adversary can send crafted requests to the firewall's admin interface that bypass authentication and run admin commands, such as rewriting the ruleset."
+            }
         }
     ],
     "attack_vector": "NETWORK"
@@ -212,7 +220,16 @@ _insufficient_traffic_admin_logging_to_external_siem_def := {
     "category": "",
     "criticality": "medium",
     "score": 6.5,
-    "exploited_by": [],
+    "exploited_by": [
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1070",
+            "attributes": {
+                "justification": "Where the logs stay only on the firewall, an adversary who controls it wipes them, and no copy outside the device shows what happened (Indicator Removal, T1070)."
+            }
+        }
+    ],
     "attack_vector": "NETWORK"
 }
 
@@ -262,14 +279,6 @@ _firewall_self_dos_connection_table_exhaustion_with_fail_open_def := {
             "value": "T1499.001",
             "attributes": {
                 "justification": "OS Exhaustion Flood \u2014 saturating the appliance OS/CPU resources (session table, state memory) until traffic is dropped or the device fails open."
-            }
-        },
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1498.001",
-            "attributes": {
-                "justification": "Direct Network Flood \u2014 a volumetric flood directed at the single non-HA device amplifies the availability impact and can trigger the fail-open condition."
             }
         }
     ],

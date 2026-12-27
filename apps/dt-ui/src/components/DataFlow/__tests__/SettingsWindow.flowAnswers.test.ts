@@ -50,6 +50,12 @@ const FormStub = defineComponent({
   render: () => null,
 })
 
+const DialogStub = defineComponent({
+  name: 'AttributesDialog',
+  props: { flowEnds: { type: Array, default: undefined } },
+  render: () => null,
+})
+
 let flow: ReturnType<typeof useFlowStore>
 let wrapper: VueWrapper<any> | null = null
 
@@ -83,7 +89,7 @@ const openOn = async (item: unknown, stubs: Record<string, unknown> = {}) => {
     shallow: true,
     global: {
       // Auto-imported in the app.
-      components: { AttributesForm: FormStub },
+      components: { AttributesForm: FormStub, AttributesDialog: DialogStub },
       stubs: {
         teleport: true,
         VHover: { name: 'VHover', template: '<div><slot :is-hovering="false" :props="{}" /></div>' },
@@ -207,6 +213,86 @@ it('a component has no such offer', async () => {
   expect(w.find('.offer-stub').exists()).toBe(false)
   await save(w, { encryption_in_transit: 'required' })
   expect(offer).not.toHaveBeenCalled()
+})
+
+describe('the help of the classes at a flow\'s ends, in the expanded view', () => {
+  const help = (name: string) => ({ id: name, name, guide: [{ option_name: 'flow.in.min_version', option_description: name }] })
+  const ends = (w: VueWrapper<any>) => w.findComponent({ name: 'AttributesDialog' }).props('flowEnds')
+  const expand = async (w: VueWrapper<any>) => {
+    w.vm.showAttributesDialog = true
+    await flushPromises()
+  }
+  const classed = (id: string, type: string, label: string, classId: string) => {
+    const made = node(id, type, label)
+    return { ...made, data: { ...made.data, classId } }
+  }
+  beforeEach(() => {
+    flow.$patch({
+      nodes: [
+        classed('S1', 'STORE', 'Ledger', 'C-db'), classed('S2', 'STORE', 'Archive', 'C-files'),
+        classed('P1', 'PROCESS', 'App', 'C-app'), node('P2', 'PROCESS', 'Job'),
+      ] as any,
+      edges: [
+        { id: 'F1', source: 'P1', target: 'S1', label: 'Query', data: { dataItems: [] } },
+        { id: 'F2', source: 'P2', target: 'P1', label: 'Call', data: { dataItems: [] } },
+        { id: 'F3', source: 'P1', target: 'S2', label: 'Export', data: { dataItems: [] } },
+      ] as any,
+    })
+    m.getComponentClass.mockImplementation(async ({ componentId }: { componentId: string }) =>
+      help(componentId === 'S1' ? 'Database' : 'Application'))
+  })
+
+  it('is read when the view opens, for both ends, the target first', async () => {
+    const w = await openOn(flow.edges[0])
+    expect(m.getComponentClass).not.toHaveBeenCalled()
+    await expand(w)
+    expect(m.getComponentClass.mock.calls.map(([asked]) => asked.componentId)).toEqual(['S1', 'P1'])
+    expect(ends(w)).toEqual([
+      { end: 'target', elementId: 'S1', name: 'Ledger', className: 'Database', guide: help('Database').guide, failed: false },
+      { end: 'source', elementId: 'P1', name: 'App', className: 'Application', guide: help('Application').guide, failed: false },
+    ])
+  })
+
+  it('leaves out an end with no class', async () => {
+    const w = await openOn(flow.edges[1])
+    await expand(w)
+    expect(ends(w).map((end: { name: string }) => end.name)).toEqual(['App'])
+    expect(m.getComponentClass).toHaveBeenCalledTimes(1)
+  })
+
+  it('is not read for an element', async () => {
+    const w = await openOn(flow.nodes[0])
+    m.getComponentClass.mockClear()
+    await expand(w)
+    expect(ends(w)).toEqual([])
+    expect(m.getComponentClass).not.toHaveBeenCalled()
+  })
+
+  it('says a failed read, and tries again at the next opening', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    m.getComponentClass.mockRejectedValueOnce(new Error('down'))
+    const w = await openOn(flow.edges[0])
+    await expand(w)
+    expect(ends(w)[0]).toEqual({ end: 'target', elementId: 'S1', name: 'Ledger', failed: true })
+    w.vm.showAttributesDialog = false
+    await flushPromises()
+    await expand(w)
+    expect(ends(w)[0]).toMatchObject({ name: 'Ledger', className: 'Database', failed: false })
+  })
+
+  it('is read for another flow selected while the view is open, and the first one\'s late answer is not shown there', async () => {
+    const slow = deferred<unknown>()
+    m.getComponentClass.mockImplementation(({ componentId }: { componentId: string }) =>
+      (componentId === 'S1' ? slow.promise : Promise.resolve(help(componentId === 'S2' ? 'File store' : 'Application'))))
+    const w = await openOn(flow.edges[0])
+    await expand(w)
+    flow.setSelectedItem({ item: flow.edges[2] })
+    await flushPromises()
+    slow.resolve(help('Database'))
+    await flushPromises()
+    expect(ends(w).map((end: { end: string, name: string, className: string }) => [end.end, end.name, end.className]))
+      .toEqual([['target', 'Archive', 'File store'], ['source', 'App', 'Application']])
+  })
 })
 
 // A flow keeps its name in `label`, not in `data.label`.

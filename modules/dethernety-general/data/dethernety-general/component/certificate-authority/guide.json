@@ -2,16 +2,16 @@
   {
     "option_name": "enrollee_supplies_subject_disabled",
     "option_description": "Whether the CA builds the certificate Subject/SAN from a trusted directory/identity source so a low-privileged requester cannot dictate identity (true = secure: CT_FLAG_SUBJECT_REQUIRE_DIRECTORY_PATH set / EJBCA 'Allow Subject DN Override by CSR' disabled).",
-    "security_impact": "One of the OR-triggers for \"Weak issuance authorization (enrollee-supplied identity)\" — fires when false (CT_FLAG_ENROLLEE_SUPPLIES_SUBJECT set on a template carrying an auth EKU with low-priv enrollment and no approval), the ESC1 root cause that lets any enrollee mint a cert with a domain admin's UPN in the SAN.",
+    "security_impact": "The exposure \"Weak issuance authorization (enrollee-supplied identity)\" fires when this is false, \"Enrollee Template Grants Authentication EKU\" is true and \"Enrollee-Supplied SAN Requires Manager Approval\" is false (CT_FLAG_ENROLLEE_SUPPLIES_SUBJECT set on a template carrying an auth EKU with low-priv enrollment and no approval), the ESC1 root cause that lets any enrollee mint a cert with a domain admin's UPN in the SAN.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "AD CS: enumerate templates and the mspki-certificate-name-flag, cross-checking with Certify.exe or PSPKIAudit for vulnerable subject handling.",
-        "command": "certutil -v -template | findstr /i \"ENROLLEE_SUPPLIES_SUBJECT\"",
+        "instruction": "AD CS: enumerate templates and the mspki-certificate-name-flag, cross-checking with Certify.exe or PSPKIAudit for vulnerable subject handling. Run both commands on the CA's host. The first lists the templates that this CA publishes, the second shows the flags of every template in the directory. The Certificate Templates console shows on each template's Security tab who can enroll in it.",
+        "command": "certutil -CATemplates\ncertutil -v -template | findstr /i \"TemplatePropCommonName CT_FLAG_ENROLLEE_SUPPLIES_SUBJECT CT_FLAG_SUBJECT_REQUIRE FAILED\"",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Secure: CT_FLAG_SUBJECT_REQUIRE_DIRECTORY_PATH (subject built from directory). Insecure: CT_FLAG_ENROLLEE_SUPPLIES_SUBJECT set on a template with an auth EKU + low-priv enroll + no manager approval (ESC1).",
-        "source": "SpecterOps — Certified Pre-Owned: Abusing Active Directory Certificate Services (ESC1-ESC8)"
+        "expected_output": "Judge only the templates that this CA publishes and that low-privileged users can enroll in. Each flag belongs to the template name above it. Insecure (false): one of them has a flag whose name begins with CT_FLAG_ENROLLEE_SUPPLIES_SUBJECT, whatever its EKU is. Secure (true): none has one, because the CA then builds the subject from the directory (CT_FLAG_SUBJECT_REQUIRE_DIRECTORY_PATH or a similar flag), also if no such flag is printed. The EKU and the approval don't count here; they belong to \"Enrollee Template Grants Authentication EKU\" and \"Enrollee-Supplied SAN Requires Manager Approval\". No template names, an error from the first command, or a line with FAILED: nothing was read. \"Access is denied\" behind a template's name isn't such an error: it only means that your own account can't enroll or auto-enroll in this template. The CA publishes it all the same.",
+        "source": "general-knowledge"
       },
       {
         "type": "config_file",
@@ -32,24 +32,24 @@
   {
     "option_name": "template_grants_authentication_eku",
     "option_description": "Whether an enrollee-reachable template grants an authentication-capable EKU (Client Authentication 1.3.6.1.5.5.7.3.2, PKINIT Client Auth 1.3.6.1.5.2.3.4, or Smart Card Logon 1.3.6.1.4.1.311.20.2.2) that turns a requested SAN into domain authentication.",
-    "security_impact": "One of the OR-triggers for \"Weak issuance authorization (enrollee-supplied identity)\" — combined with requester-supplied subject and no approval, an auth EKU on a low-priv-enrollable template is what makes an ESC1 SAN abusable as domain logon.",
+    "security_impact": "The exposure \"Weak issuance authorization (enrollee-supplied identity)\" fires when this is true, \"Enrollee-Supplied Subject Disabled\" is false and \"Enrollee-Supplied SAN Requires Manager Approval\" is false — combined with requester-supplied subject and no approval, an auth EKU on a low-priv-enrollable template is what makes an ESC1 SAN abusable as domain logon.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Review pKIExtendedKeyUsage per template; flag templates granting auth EKUs enrollable by broad groups.",
-        "command": "certutil -v -template",
+        "instruction": "Review pKIExtendedKeyUsage per template; flag templates granting auth EKUs enrollable by broad groups. Run both commands on the CA's host. The first lists the templates that this CA publishes, the second shows every template in the directory.",
+        "command": "certutil -CATemplates\ncertutil -v -template",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Insecure: Any Purpose / empty EKU / auth EKU on a template enrollable by broad groups. Secure: scoped EKU OIDs matching the certificate's real purpose.",
+        "expected_output": "Judge only the templates that this CA publishes. True (insecure): Any Purpose / empty EKU / auth EKU on a published template enrollable by broad groups, also when authentication is its intended use. False (secure): no such template has one of these. An error from one of the commands means that nothing was read. \"Access is denied\" behind a template's name isn't such an error: it only means that your own account can't enroll or auto-enroll in this template. The CA publishes it all the same.",
         "source": "SpecterOps — Certified Pre-Owned: Abusing Active Directory Certificate Services (ESC1-ESC8)"
       },
       {
         "type": "config_file",
-        "instruction": "EJBCA: review the Certificate Profile Extended Key Usage field — confirm scoped OIDs, not blanket assignment.",
+        "instruction": "EJBCA: review the Certificate Profile Extended Key Usage field of each profile that enrollees can use.",
         "command": null,
         "file_path": "EJBCA certificate profile",
         "navigation": "EJBCA Admin GUI -> Certificate Profiles -> <profile> -> Extended Key Usage",
-        "expected_output": "Secure: explicit EKU OIDs per RFC 5280 for the intended use; avoid broad assignments.",
+        "expected_output": "True (insecure): a profile that enrollees can use lists Client Authentication, PKINIT Client Auth, Smart Card Logon or Any Purpose, or has no Extended Key Usage at all, also when authentication is its intended use. False (secure): no such profile has one of these.",
         "source": "EJBCA (Keyfactor) — Certificate Profile Fields"
       }
     ],
@@ -62,16 +62,16 @@
   {
     "option_name": "enrollee_supplied_san_requires_approval",
     "option_description": "Whether issuance for any template allowing requester-supplied subject/SAN (or carrying an auth/SubCA/enrollment-agent EKU) is held pending Certificate Manager approval or a required RA signature (CT_FLAG_PEND_ALL_REQUESTS / msPKI-RA-Signature).",
-    "security_impact": "One of the OR-triggers for \"Weak issuance authorization (enrollee-supplied identity)\" — fires when false (auto-issue with no manager approval), removing the compensating control that neutralises ESC1.",
+    "security_impact": "The exposure \"Weak issuance authorization (enrollee-supplied identity)\" fires when this is false (auto-issue with no manager approval), \"Enrollee-Supplied Subject Disabled\" is false and \"Enrollee Template Grants Authentication EKU\" is true. The compensating control that neutralises ESC1 is then missing.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Check msPKI-Enrollment-Flag for CT_FLAG_PEND_ALL_REQUESTS and msPKI-RA-Signature for required authorized signatures on sensitive templates.",
-        "command": "certutil -v -template",
+        "instruction": "Check msPKI-Enrollment-Flag for CT_FLAG_PEND_ALL_REQUESTS and msPKI-RA-Signature for required authorized signatures on sensitive templates. Run both commands on the CA's host. The first lists the templates that this CA publishes, the second shows every template in the directory.",
+        "command": "certutil -CATemplates\ncertutil -v -template",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Secure: PEND_ALL_REQUESTS set (or RA signatures required) on sensitive templates. Insecure: neither — request auto-issues.",
-        "source": "Microsoft Learn — Securing PKI: Technical Controls for Securing PKI"
+        "expected_output": "Judge only the templates that this CA publishes. A template is sensitive if the requester can supply the subject or SAN, or if it has an authentication, subordinate CA or enrollment agent EKU. Secure (true): PEND_ALL_REQUESTS set (or RA signatures required) on every sensitive template. Insecure (false): one of them has neither — the request auto-issues. The CA publishes no sensitive template: true, and note it. An error from one of the commands means that nothing was read. \"Access is denied\" behind a template's name isn't such an error: it only means that your own account can't enroll or auto-enroll in this template. The CA publishes it all the same.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -83,15 +83,15 @@
   {
     "option_name": "any_purpose_or_subca_eku_enrollable",
     "option_description": "Whether a low-privilege-enrollable template grants the Any Purpose EKU (2.5.29.37.0) or carries no EKU at all (subordinate-CA capable), yielding a certificate usable for any purpose including authentication or sub-CA creation (ESC2).",
-    "security_impact": "One of the OR-triggers for \"Weak issuance authorization (enrollee-supplied identity)\" — fires when true (Any Purpose or empty EKU enrollable), the ESC2 primitive.",
+    "security_impact": "The exposure \"Weak issuance authorization (enrollee-supplied identity)\" fires when this is true (Any Purpose or empty EKU enrollable), the ESC2 primitive.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Review pKIExtendedKeyUsage per template; flag templates with Any Purpose (2.5.29.37.0), no EKU, or auth EKUs enrollable by Domain Users.",
-        "command": "certutil -v -template",
+        "instruction": "Review pKIExtendedKeyUsage per template; flag templates with Any Purpose (2.5.29.37.0) or no EKU that low-privileged users can enroll in. Run both commands on the CA's host. The first lists the templates that this CA publishes, the second shows every template in the directory.",
+        "command": "certutil -CATemplates\ncertutil -v -template",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Insecure: Any Purpose / empty EKU / auth EKU on a template enrollable by broad groups. Secure: scoped EKU OIDs matching the certificate's real purpose.",
+        "expected_output": "Judge only the templates that this CA publishes. Insecure (true): Any Purpose or an empty EKU on a published template that low-privileged users can enroll in. Secure (false): every such template has specific EKU OIDs. A specific authentication EKU, such as Client Authentication, doesn't count here: it has its own question, \"Enrollee Template Grants Authentication EKU\". An error from one of the commands means that nothing was read. \"Access is denied\" behind a template's name isn't such an error: it only means that your own account can't enroll or auto-enroll in this template. The CA publishes it all the same.",
         "source": "SpecterOps — Certified Pre-Owned: Abusing Active Directory Certificate Services (ESC1-ESC8)"
       },
       {
@@ -113,7 +113,7 @@
   {
     "option_name": "ca_wide_san_attribute_flag_disabled",
     "option_description": "Whether the CA-wide 'allow user-defined SAN in request attribute' policy flag is disabled (AD CS: EDITF_ATTRIBUTESUBJECTALTNAME2 absent from policy\\EditFlags). True = secure.",
-    "security_impact": "One of the OR-triggers for \"CA-wide SAN injection / issuance-control bypass\" — fires when false (EDITF_ATTRIBUTESUBJECTALTNAME2 present), the ESC6 flag that globally re-enables ESC1-style impersonation across every template regardless of per-template hardening.",
+    "security_impact": "The exposure \"CA-wide SAN injection / issuance-control bypass\" fires when this is false (EDITF_ATTRIBUTESUBJECTALTNAME2 present), the ESC6 flag that globally re-enables ESC1-style impersonation across every template regardless of per-template hardening.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -134,7 +134,7 @@
   {
     "option_name": "manage_ca_rights_restricted",
     "option_description": "Whether CA-management rights (ManageCA / 'CA administrator' role) are restricted to dedicated Tier-0 admin accounts and withheld from broad/unprivileged principals, so the CA-wide SAN policy flag cannot be silently re-flipped.",
-    "security_impact": "An OR-trigger for both \"CA-wide SAN injection / issuance-control bypass\" and \"Weak / default CA admin access and role separation\" — fires when false (ESC7), where a broad/low-priv ManageCA holder can flip EDITF_ATTRIBUTESUBJECTALTNAME2 at will, voiding every per-template control.",
+    "security_impact": "The exposures \"CA-wide SAN injection / issuance-control bypass\" and \"Weak / default CA admin access and role separation\" fire when this is false (ESC7), where a broad/low-priv ManageCA holder can flip EDITF_ATTRIBUTESUBJECTALTNAME2 at will, voiding every per-template control.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -155,7 +155,7 @@
   {
     "option_name": "name_constraints_enforced",
     "option_description": "Whether the issuing/subordinate CA certificate carries an X.509 NameConstraints extension (permitted/excluded DNS, IP, email, directory subtrees) scoping which identities it may ever sign, bound to the org's owned namespaces.",
-    "security_impact": "One of the OR-triggers for \"Unconstrained / over-trusted issuing CA\" — fires when false (no NameConstraints), letting the CA (or a stolen subordinate key) mint certificates for ANY name including domains it does not own.",
+    "security_impact": "The exposure \"Unconstrained / over-trusted issuing CA\" fires when this is false (no NameConstraints). This lets the CA (or a stolen subordinate key) mint certificates for ANY name including domains it does not own.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -185,7 +185,7 @@
   {
     "option_name": "path_length_constraint_set",
     "option_description": "Whether the issuing CA certificate's BasicConstraints pathLenConstraint is set to bound how many further intermediate CAs may chain below it (pathLen=0 on a leaf issuing CA = no further sub-CAs).",
-    "security_impact": "One of the OR-triggers for \"Unconstrained / over-trusted issuing CA\" — fires when false (pathLen unset/over-large), letting the CA spawn rogue subordinate CAs. EJBCA does not validate path length at issuance, so it must be set deliberately.",
+    "security_impact": "The exposure \"Unconstrained / over-trusted issuing CA\" fires when this is false (pathLen unset/over-large). This lets the CA spawn rogue subordinate CAs. EJBCA does not validate path length at issuance, so it must be set deliberately.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -193,7 +193,7 @@
         "command": "openssl x509 -in issuing-ca.crt -noout -text | grep -A2 'Basic Constraints'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Secure: 'CA:TRUE, pathlen:0' on the issuing CA. Insecure: CA:TRUE with no pathlen, permitting rogue sub-CA creation.",
+        "expected_output": "Secure: 'CA:TRUE, pathlen:0' on the issuing CA. Insecure: CA:TRUE with no pathlen, permitting rogue sub-CA creation. pathlen:1 or more: secure only if that many CA levels below this CA are planned. On a CA that issues only leaf certificates, any value above 0 is too large (insecure).",
         "source": "EJBCA (Keyfactor) — Certificate Profile Fields"
       }
     ],
@@ -206,7 +206,7 @@
   {
     "option_name": "offline_root_ca",
     "option_description": "Whether the trust-anchor root (and policy CA) is kept offline and separated from online issuing/subordinate CAs, rather than a flat hierarchy with an online root signing leaf certs or a CA co-located with a domain controller.",
-    "security_impact": "A secondary OR-trigger for \"Unconstrained / over-trusted issuing CA\" — fires when false (online root issuing leaves or Tier-0 co-location), amplifying the blast radius so a single compromise forges unlimited trust across namespaces.",
+    "security_impact": "The exposure \"Unconstrained / over-trusted issuing CA\" fires when this is false. An online root that issues leaf certificates, or an issuing CA co-located with Tier-0 roles, amplifies the blast radius: a single compromise then forges unlimited trust across namespaces.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -226,8 +226,8 @@
   },
   {
     "option_name": "key_storage",
-    "option_description": "The custody tier of the CA signing key: HSM/KMS-backed (hsm_fips_l3, hsm_fips_l2) where disk-image theft is worthless, vs software_non_exportable (still recoverable from a disk image) and software_exportable (any local admin exports the on-disk PEM / DPAPI key).",
-    "security_impact": "The primary OR-trigger for \"CA signing-key theft (no HSM custody)\" — fires when in [software_exportable, software_non_exportable], letting a local admin export the key and forge unlimited trusted certificates off-box.",
+    "option_description": "The custody tier of the CA signing key: HSM/KMS-backed (hsm_fips_l3, hsm_fips_l2) where disk-image theft is worthless, vs software_non_exportable (still recoverable from a disk image) and software_exportable (any local admin exports the on-disk PEM / DPAPI key). A key in HashiCorp Vault counts as software, unless an HSM holds it.",
+    "security_impact": "The exposure \"CA signing-key theft (no HSM custody)\" fires when the answer is \"software_exportable\" or \"software_non_exportable\". This lets a local admin export the key and forge unlimited trusted certificates off-box.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -235,7 +235,7 @@
         "command": "certutil -getreg CA\\CSP\\Provider",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Secure: provider names a hardware KSP/HSM (e.g. nCipher, Luna); key non-exportable. Insecure: 'Microsoft Software Key Storage Provider' / a readable ca-key.pem on disk.",
+        "expected_output": "Secure: provider names a hardware KSP/HSM (e.g. nCipher, Luna); key non-exportable. Insecure: 'Microsoft Software Key Storage Provider' / a readable ca-key.pem on disk. Any other Microsoft software provider, such as Microsoft Strong Cryptographic Provider, is software too. HSM: take the FIPS 140 level from the certificate of the HSM model. Level 3 or higher: hsm_fips_l3. Level 2: hsm_fips_l2. Software: software_exportable for a key file on disk or a key marked exportable, otherwise software_non_exportable. For a key in HashiCorp Vault, the next step decides.",
         "source": "Microsoft Learn — Securing PKI: Protecting CA Keys and Critical Artifacts"
       },
       {
@@ -244,7 +244,7 @@
         "command": null,
         "file_path": "CA config (e.g. ca.json / cfssl config / ca.cfg)",
         "navigation": null,
-        "expected_output": "Secure: KMS/PKCS#11 URI (awskms://, gcpkms://, azurekms://, hashivault://, pkcs11:) for the signing key. Insecure: a plaintext on-disk key file path.",
+        "expected_output": "Secure: KMS/PKCS#11 URI (awskms://, gcpkms://, azurekms://, pkcs11:) for the signing key, if an HSM holds it. Its FIPS level decides, as in the first step. If only software holds it there, the rule for software in the first step decides. Insecure: a plaintext on-disk key file path. A key in HashiCorp Vault (hashivault://) counts as software, unless an HSM holds it. Ask Vault's owner whether exportable or allow_plaintext_backup is switched on for this key: software_exportable if one of them is, otherwise software_non_exportable. If an HSM holds the key, the HSM's FIPS level decides. An HSM that only unseals Vault doesn't hold the CA's key. Nobody can say it: leave the question open.",
         "source": "Sigstore Cosign — KMS key management overview"
       }
     ],
@@ -259,7 +259,7 @@
   {
     "option_name": "ca_key_bundled_in_routine_backup",
     "option_description": "Whether routine backups bundle an exportable CA signing-key PFX onto general backup infrastructure (full system-state / certutil -backup) rather than DB-only backups with the key PFX isolated under chain-of-custody.",
-    "security_impact": "An OR-trigger for \"CA signing-key theft (no HSM custody)\" — fires when true, where the key is reachable from shared backup systems and a brute-forceable PFX hands an attacker the whole PKI.",
+    "security_impact": "The exposure \"CA signing-key theft (no HSM custody)\" fires when this is true, where the key is reachable from shared backup systems and a brute-forceable PFX hands an attacker the whole PKI.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -280,16 +280,16 @@
   {
     "option_name": "http_enrollment_endpoint_exposed",
     "option_description": "Whether an HTTP-based enrollment endpoint (AD CS Web Enrollment /certsrv, CES/CEP, or NDES /CertSrv/mscep) is reachable on this CA. The relay attack surface exists only when such an endpoint is present.",
-    "security_impact": "An OR-trigger (the gating precondition) for \"NTLM relay to HTTP enrollment endpoint\" — fires when true; if web enrollment is removed entirely the ESC8 vector is closed.",
+    "security_impact": "The exposure \"NTLM relay to HTTP enrollment endpoint\" fires when this is true, but only together with other answers. If web enrollment is removed entirely the ESC8 vector is closed.",
     "how_to_obtain": [
       {
-        "type": "network_test",
-        "instruction": "Probe for the web-enrollment endpoints (http(s)://<ca>/certsrv, /CertSrv/mscep for NDES) and confirm whether they are present and reachable on the CA host.",
-        "command": "curl -sk -o /dev/null -w '%{http_code}' https://<ca>/certsrv/",
+        "type": "command",
+        "instruction": "On the CA host, and on each server that offers enrollment for this CA, read in PowerShell which web enrollment roles are installed: Web Enrollment (/certsrv), CES, CEP and NDES (/CertSrv/mscep).",
+        "command": "Get-WindowsFeature ADCS-Web-Enrollment,ADCS-Enroll-Web-Svc,ADCS-Enroll-Web-Pol,ADCS-Device-Enrollment | Select-Object Name,InstallState",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Secure: endpoints removed/absent (connection refused / 404). Insecure: /certsrv, CES/CEP, or NDES /CertSrv/mscep present and reachable (ESC8 relay surface exists).",
-        "source": "SpecterOps — Certified Pre-Owned: Abusing Active Directory Certificate Services (ESC1-ESC8)"
+        "expected_output": "One of them Installed: true (insecure, the ESC8 relay surface exists), unless the server's owner shows that its site doesn't exist, is stopped or can't be reached by any client. None Installed on any of these servers: false (secure). A CA that isn't AD CS doesn't have these endpoints: false. On an AD CS server, an error or an empty output means that nothing was read.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -301,15 +301,15 @@
   {
     "option_name": "web_enrollment_https_enforced",
     "option_description": "Whether the web-enrollment / CES-CEP / NDES endpoints are served HTTPS-only (plain HTTP bindings removed). True = secure.",
-    "security_impact": "An OR-trigger for \"NTLM relay to HTTP enrollment endpoint\" — fires when false (HTTP accepted), letting coerced NTLM auth be relayed over an unprotected channel to obtain an auth-capable certificate (ESC8).",
+    "security_impact": "The exposure \"NTLM relay to HTTP enrollment endpoint\" fires when this is false (HTTP accepted) and \"HTTP Enrollment Endpoint Exposed\" is true. This lets coerced NTLM auth be relayed over an unprotected channel to obtain an auth-capable certificate (ESC8).",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Verify the IIS/enrollment site bindings expose HTTPS only and that plain-HTTP bindings are removed on /certsrv, CES/CEP, and NDES.",
-        "command": "curl -sI http://<ca>/certsrv/",
+        "instruction": "Ask the administrator of the enrollment server to show the IIS/enrollment site bindings: they should expose HTTPS only, with plain-HTTP bindings removed on /certsrv, CES/CEP, and NDES. Ask also for the dated record, newer than the last change of the bindings and the SSL settings, of their own test with this command against each of these paths. Don't send the request yourself. The bindings and the SSL settings come first wherever they can decide, but an enrollment page that answered over HTTP in a fresh record counts, whatever they show.",
+        "command": "curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\\n' http://<ca>/certsrv/",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Secure: plain HTTP refused / redirects to HTTPS only; only HTTPS bindings present. Insecure: HTTP binding answers on the enrollment endpoint.",
+        "expected_output": "Secure: only HTTPS bindings present, or a plain HTTP binding that only redirects to HTTPS or refuses every request (Require SSL). In the record, plain HTTP refused / redirects to HTTPS only supports it. Insecure: HTTP binding answers on the enrollment endpoint. A 401 is such an answer: it offers the sign-in over HTTP. A 403 can be IIS refusing plain HTTP (Require SSL): the site's SSL settings decide. A 404 says only that this path is not served over HTTP. The owner checks first that the same address answers over https://; a certificate error there is an answer too. If neither answers, nothing was read. No record, or only an older one: the bindings and the SSL settings decide. Nobody can show them: leave the question open, unless a fresh record already means insecure.",
         "source": "SpecterOps — Certified Pre-Owned: Abusing Active Directory Certificate Services (ESC1-ESC8)"
       }
     ],
@@ -322,7 +322,7 @@
   {
     "option_name": "extended_protection_for_authentication_enabled",
     "option_description": "Whether IIS Extended Protection for Authentication (EPA / channel binding) is set to Required on the Windows Authentication of the enrollment endpoints, binding the authentication to the TLS channel.",
-    "security_impact": "An OR-trigger for \"NTLM relay to HTTP enrollment endpoint\" — fires when false; EPA Required defeats cross-protocol NTLM relay to the enrollment endpoint (ESC8).",
+    "security_impact": "The exposure \"NTLM relay to HTTP enrollment endpoint\" fires when this is false and \"HTTP Enrollment Endpoint Exposed\" is true. EPA Required defeats cross-protocol NTLM relay to the enrollment endpoint (ESC8).",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -342,16 +342,16 @@
   },
   {
     "option_name": "ntlm_authentication_disabled_on_enrollment",
-    "option_description": "Whether NTLM is disabled on the HTTP enrollment endpoints (Kerberos/Negotiate-only), so coerced NTLM auth cannot be relayed there at all.",
-    "security_impact": "An OR-trigger for \"NTLM relay to HTTP enrollment endpoint\" — fires when false; disabling NTLM removes the relayed credential the ESC8 chain depends on.",
+    "option_description": "Whether NTLM is disabled on the HTTP enrollment endpoints (Kerberos only), so coerced NTLM auth cannot be relayed there at all. NTLM, or plain Negotiate, which can fall back to NTLM, is acceptable only where every enrollment endpoint that accepts it enforces both HTTPS and Extended Protection.",
+    "security_impact": "The exposure \"NTLM relay to HTTP enrollment endpoint\" fires when this is false and \"HTTP Enrollment Endpoint Exposed\" is true. Disabling NTLM removes the relayed credential the ESC8 chain depends on.",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Verify the enrollment endpoints accept Kerberos/Negotiate only and that NTLM is disabled (site auth providers / network policy).",
+        "instruction": "Verify the enrollment endpoints accept Kerberos only and that NTLM is disabled (site auth providers / network policy).",
         "command": null,
         "file_path": null,
-        "navigation": "IIS Manager -> <enrollment site> -> Authentication -> Windows Authentication -> Providers (Negotiate only, NTLM removed)",
-        "expected_output": "Secure: only Kerberos/Negotiate offered; NTLM removed from providers / blocked by policy. Insecure: NTLM accepted on the enrollment endpoint.",
+        "navigation": "IIS Manager -> <enrollment site> -> Authentication -> Windows Authentication -> Providers (only Negotiate:Kerberos)",
+        "expected_output": "Secure: on every enrollment endpoint, Negotiate:Kerberos is the only provider, or a policy blocks incoming NTLM on its server. Also secure: NTLM or plain Negotiate is in the list, but every enrollment endpoint that accepts one of them enforces both HTTPS and Extended Protection, because the relay is stopped there. \"Web Enrollment HTTPS-Only Enforced\" and \"Extended Protection for Authentication Required\" show both. Extended Protection that is used only when the client supports it doesn't prove that it is enforced, so it counts as not enforced. An endpoint where Windows Authentication is off offers no NTLM, so it doesn't count here. If it is off on every endpoint: true. Insecure: NTLM or plain Negotiate is in the list, no policy blocks NTLM, and one of these endpoints doesn't enforce both, because Negotiate falls back to NTLM. Nobody can say it for one endpoint: leave the question open, unless another one already means false.",
         "source": "SpecterOps — Certified Pre-Owned: Abusing Active Directory Certificate Services (ESC1-ESC8)"
       }
     ],
@@ -364,7 +364,7 @@
   {
     "option_name": "manage_certificates_rights_restricted",
     "option_description": "Whether the ManageCertificates (Certificate Manager) issuance/approval permission is restricted to dedicated, vetted certificate-officer accounts and not held by broad or unprivileged principals.",
-    "security_impact": "An OR-trigger for \"Weak / default CA admin access and role separation\" — fires when false (granted broadly), where a holder can approve their own pending request, bypassing manager approval (ESC7).",
+    "security_impact": "The exposure \"Weak / default CA admin access and role separation\" fires when this is false (granted broadly), where a holder can approve their own pending request, bypassing manager approval (ESC7).",
     "how_to_obtain": [
       {
         "type": "command",
@@ -385,7 +385,7 @@
   {
     "option_name": "ca_admin_mfa_enforced",
     "option_description": "Whether MFA / smart-card is enforced for interactive CA management access and CA admins use dedicated alternate (not daily-driver) accounts.",
-    "security_impact": "An OR-trigger for \"Weak / default CA admin access and role separation\" — fires when false (password-only console access), easing credential abuse on ManageCA/ManageCertificates holders.",
+    "security_impact": "The exposure \"Weak / default CA admin access and role separation\" fires when this is false (password-only console access). This eases credential abuse on ManageCA/ManageCertificates holders.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -406,7 +406,7 @@
   {
     "option_name": "role_separation_enabled",
     "option_description": "Whether Common-Criteria role separation is enforced so no single identity holds both ManageCA and ManageCertificates (admin vs issuer vs auditor vs backup duties split), and the setting is change-monitored.",
-    "security_impact": "An OR-trigger for \"Weak / default CA admin access and role separation\" — fires when false (role separation off/unset), where one account both weakens policy and approves issuance.",
+    "security_impact": "The exposure \"Weak / default CA admin access and role separation\" fires when this is false (role separation off/unset), where one account both weakens policy and approves issuance.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -427,16 +427,16 @@
   {
     "option_name": "template_acls_hardened",
     "option_description": "Whether ACLs on certificate-template AD objects limit Write/WriteDacl/WriteProperty/FullControl to Domain Admins / dedicated PKI-admin groups, with no such rights for unprivileged principals.",
-    "security_impact": "An OR-trigger for \"Weak / default CA admin access and role separation\" — fires when false, where a non-Tier-0 principal holding WriteDacl/WriteProperty/FullControl can reconfigure a benign template into an ESC1 template (ESC4).",
+    "security_impact": "The exposure \"Weak / default CA admin access and role separation\" fires when this is false, where a non-Tier-0 principal holding WriteDacl/WriteProperty/FullControl can reconfigure a benign template into an ESC1 template (ESC4).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Enumerate ACEs on certificate-template AD objects with PSPKIAudit / BloodHound ADCSESC4 edges.",
-        "command": "Get-AuditCertificateTemplateAcl",
+        "instruction": "Enumerate ACEs on certificate-template AD objects with PSPKIAudit, BloodHound ADCSESC4 edges, or this command in PowerShell with the ActiveDirectory module.",
+        "command": "$b=\"CN=Certificate Templates,CN=Public Key Services,CN=Services,$((Get-ADRootDSE).configurationNamingContext)\"; Get-ADObject -SearchBase $b -Filter * | ForEach-Object { $o=$_; (Get-Acl \"AD:$($o.DistinguishedName)\").Access | Where-Object { $_.AccessControlType -eq 'Allow' -and $_.ActiveDirectoryRights -match 'Write|GenericAll' } | Select-Object @{n='Object';e={$o.Name}},IdentityReference,ActiveDirectoryRights }",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Secure: only Tier-0 admins hold Write rights. Insecure: unprivileged principal with WriteDacl/WriteProperty/FullControl on a template (ESC4).",
-        "source": "SpecterOps — Certified Pre-Owned: Abusing Active Directory Certificate Services (ESC1-ESC8)"
+        "expected_output": "The command lists who holds a right to write on which template; GenericAll is FullControl. Secure: only Tier-0 admins hold Write rights. Insecure: unprivileged principal with WriteDacl/WriteProperty/FullControl on a template (ESC4). An error or an empty output means that nothing was read.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -448,16 +448,16 @@
   {
     "option_name": "pki_object_acls_hardened",
     "option_description": "Whether ACLs on PKI infrastructure objects (CA computer object, NTAuthCertificates, CN=Public Key Services PKI containers) are Tier-0-protected with no Write/FullControl for unprivileged principals.",
-    "security_impact": "An OR-trigger for \"Weak / default CA admin access and role separation\" — fires when false, where dangerous ACLs on PKI objects/NTAuth enable RBCD or NTAuth poisoning to compromise the CA/forest (ESC5).",
+    "security_impact": "The exposure \"Weak / default CA admin access and role separation\" fires when this is false, where dangerous ACLs on PKI objects/NTAuth enable RBCD or NTAuth poisoning to compromise the CA/forest (ESC5).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Enumerate ACEs over CN=Public Key Services,CN=Services,CN=Configuration with BloodHound ADCSESC5 edges / PSPKIAudit.",
-        "command": "Get-AuditCertificateTemplateAcl",
+        "instruction": "Enumerate ACEs over CN=Public Key Services,CN=Services,CN=Configuration and on the CA's computer object with BloodHound ADCSESC5 edges, PSPKIAudit, or this command in PowerShell with the ActiveDirectory module. It leaves out the single templates, which have their own question, \"Certificate-Template ACLs Hardened\".",
+        "command": "$b=\"CN=Public Key Services,CN=Services,$((Get-ADRootDSE).configurationNamingContext)\"; @(Get-ADObject -SearchBase $b -LDAPFilter '(!(objectClass=pKICertificateTemplate))') + @(Get-ADComputer <ca-host>) | ForEach-Object { $o=$_; (Get-Acl \"AD:$($o.DistinguishedName)\").Access | Where-Object { $_.AccessControlType -eq 'Allow' -and $_.ActiveDirectoryRights -match 'Write|GenericAll' } | Select-Object @{n='Object';e={$o.Name}},IdentityReference,ActiveDirectoryRights }",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Secure: only Tier-0 admins hold Write rights on PKI objects. Insecure: unprivileged principal with WriteDacl/WriteProperty/FullControl on a PKI container/NTAuth (ESC5).",
-        "source": "SpecterOps — Certified Pre-Owned: Abusing Active Directory Certificate Services (ESC1-ESC8)"
+        "expected_output": "The command lists who holds a right to write on which object; GenericAll is FullControl. Secure: only Tier-0 admins hold Write rights on PKI objects. Rights that a CA holds itself don't count: as SELF, through its own computer account, or through the group Cert Publishers if only the computer accounts of CAs are members. Insecure: unprivileged principal with WriteDacl/WriteProperty/FullControl on the CA's computer object or a PKI container/NTAuth (ESC5). An error or an empty output means that nothing was read.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -469,7 +469,7 @@
   {
     "option_name": "crl_or_ocsp_configured",
     "option_description": "Whether the CA publishes a working revocation method — a CRL and/or OCSP responder — with CDP/AIA URLs embedded in issued certificates.",
-    "security_impact": "An OR-trigger for \"Missing or stale revocation lifecycle\" — fires when false (no revocation mechanism configured), so a compromised or mis-issued certificate stays trusted until natural expiry with no kill-switch.",
+    "security_impact": "The exposure \"Missing or stale revocation lifecycle\" fires when this is false (no revocation mechanism configured), so a compromised or mis-issued certificate stays trusted until natural expiry with no kill-switch.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -477,16 +477,16 @@
         "command": "openssl x509 -in leaf.crt -noout -text | grep -A4 -E 'CRL Distribution|Authority Information Access'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Secure: CDP/AIA URLs present pointing to a CRL/OCSP method. Insecure: no CDP/AIA — no revocation configured.",
+        "expected_output": "Secure: CDP/AIA URLs present pointing to a CRL/OCSP method. Insecure: no CDP/AIA — no revocation configured, unless the CA's owner shows that every certificate that it issues without such an address lives at most 7 days; then this step supports true, note it, and the next step decides.",
         "source": "AWS Private CA — Plan your certificate revocation method"
       },
       {
         "type": "process_audit",
-        "instruction": "Confirm a revocation method is selected and managed (OCSP and/or CRL); for cloud/managed CAs verify RevocationConfiguration Crl/Ocsp Enabled = true.",
+        "instruction": "Confirm a revocation method is selected and managed (OCSP and/or CRL); for cloud/managed CAs verify RevocationConfiguration Crl/Ocsp Enabled = true. If there is no revocation method, ask the CA's owner for the longest lifetime of the certificates that it issues.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Secure: managed revocation enabled. Insecure: revocation absent — a compromised cert stays trusted until expiry.",
+        "expected_output": "Managed revocation enabled: secure, if the step before is good too. Insecure: revocation absent — a compromised cert stays trusted until expiry, unless the CA's owner shows that every certificate that it issues lives at most 7 days; then answer true and note it.",
         "source": "AWS Private CA — Plan your certificate revocation method"
       }
     ],
@@ -499,16 +499,16 @@
   {
     "option_name": "crl_distribution_point_reachable",
     "option_description": "Whether the CDP/AIA URLs embedded in issued certificates are actually reachable by relying parties so CRL/OCSP fetches succeed.",
-    "security_impact": "An OR-trigger for \"Missing or stale revocation lifecycle\" — fires when false (dead URL, network-isolated, DNS failure), where relying parties silently fall open and revocation is unenforced even though a method is nominally configured.",
+    "security_impact": "The exposure \"Missing or stale revocation lifecycle\" fires when this is false (dead URL, network-isolated, DNS failure), where relying parties silently fall open and revocation is unenforced even though a method is nominally configured.",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "From a relying-party vantage point, fetch the CDP/AIA URLs embedded in a leaf cert and confirm they resolve and return current data.",
-        "command": "openssl x509 -in leaf.crt -noout -text | grep -A4 -E 'CRL Distribution|Authority Information Access'",
+        "instruction": "From a relying-party vantage point, fetch the CDP/AIA URLs embedded in a leaf cert and confirm they resolve and return current data. The first command prints the URLs. Run the second for each CRL URL, and the third for an OCSP URL. For an ldap URL, run certutil -verify -urlfetch leaf.crt on a Windows machine of the domain.",
+        "command": "openssl x509 -in leaf.crt -noout -text | grep -A4 -E 'CRL Distribution|Authority Information Access'\ncurl -sS -w '%{stderr}%{http_code}\\n' '<CRL URL>' | openssl crl -inform DER -noout -nextupdate\nopenssl ocsp -issuer issuing-ca.crt -cert leaf.crt -url '<OCSP URL>' -noverify",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Secure: CDP/AIA URLs present and reachable. Insecure: unreachable URL / DNS failure — revocation fetch fails.",
-        "source": "AWS Private CA — Plan your certificate revocation method"
+        "expected_output": "Secure: CDP/AIA URLs present, and each one answers: for a CRL, the second command prints 200 and a date in the future; for OCSP, the third prints a status for the certificate. Insecure: a URL gives an error, another code or an expired date, seen from a machine that relies on these certificates and has a working network. If the second command prints 200 but no date, try it without -inform DER. No CRL and no OCSP address in the certificate: insecure (false), unless the CA's owner shows that every certificate that it issues without such an address lives at most 7 days; then, if the CA also issues certificates with one, check one of those, otherwise answer true and note it. An error from the first command means that the certificate was not read.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -520,16 +520,16 @@
   {
     "option_name": "crl_response_fresh",
     "option_description": "Whether the published CRL's nextUpdate is in the future (not expired) and OCSP responses carry a short next-update — i.e. revocation data is current.",
-    "security_impact": "An OR-trigger for \"Missing or stale revocation lifecycle\" — fires when false (CRL stale/expired), where relying parties may treat it as invalid and fall open, leaving revoked certificates trusted.",
+    "security_impact": "The exposure \"Missing or stale revocation lifecycle\" fires when this is false (CRL stale/expired), where relying parties may treat it as invalid and fall open, leaving revoked certificates trusted.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Fetch the CRL and check its nextUpdate is in the future; confirm a short configured CRL next-update interval.",
-        "command": "openssl crl -in fetched.crl -noout -nextupdate",
+        "instruction": "Fetch the CRL and check its nextUpdate is in the future; confirm a short configured CRL next-update interval. If the CA offers OCSP, read the times of a response too. Check only the methods in use. For a CRL with an ldap address, the first command doesn't work: run certutil -verify -urlfetch leaf.crt on a Windows machine of the domain and read the CRL's NextUpdate there.",
+        "command": "curl -sSf '<CRL URL>' | openssl crl -inform DER -noout -nextupdate\nopenssl ocsp -issuer issuing-ca.crt -cert leaf.crt -url '<OCSP URL>' -noverify -resp_text | grep -E 'This Update|Next Update'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Secure: nextUpdate in the future (fresh). Insecure: expired CRL — relying parties may fall open.",
-        "source": "AWS Private CA — Plan your certificate revocation method"
+        "expected_output": "Secure: every method in use is current: the CRL's nextUpdate is in the future, and the OCSP response has a Next Update in the future, a short time ahead. Insecure: one of them is expired, or the OCSP response has no short Next Update — relying parties may fall open. An error or an empty output means that nothing was read. For a CRL in PEM format, leave out -inform DER. The CA offers neither a CRL nor OCSP: insecure (false), unless the CA's owner shows that every certificate that it issues lives at most 7 days; then answer true and note it.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -541,16 +541,16 @@
   {
     "option_name": "max_leaf_validity_days",
     "option_description": "The maximum validity period (in days) the CA grants to leaf certificates. HIGH_IS_INSECURE: an over-long lifetime widens the window a compromised or mis-issued certificate stays usable before natural expiry.",
-    "security_impact": "An OR-trigger for \"Missing or stale revocation lifecycle\" — fires when greater than 397 days (the CA/Browser Forum public-TLS leaf ceiling), most damaging precisely when revocation is missing or stale.",
+    "security_impact": "The exposure \"Missing or stale revocation lifecycle\" fires when the answer is above 397. This number of days is the CA/Browser Forum ceiling for public TLS leaf certificates. A longer validity is most damaging precisely when revocation is missing or stale.",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Read the issuing profile / template validity (EJBCA validity field; AD CS ValidityPeriod/ValidityPeriodUnits).",
-        "command": null,
+        "instruction": "Read the issuing profile / template validity (EJBCA validity field; AD CS ValidityPeriod/ValidityPeriodUnits). On an AD CS enterprise CA, read also which templates the CA publishes (third command) and the validity of each one (fourth command).",
+        "command": "certutil -getreg CA\\ValidityPeriodUnits\ncertutil -getreg CA\\ValidityPeriod\ncertutil -CATemplates\ncertutil -v -template | findstr /i \"TemplatePropCommonName TemplatePropValidityPeriod\"",
         "file_path": "EJBCA certificate profile / AD CS registry",
-        "navigation": "EJBCA Admin GUI -> Certificate Profiles -> <profile> -> Validity (or certutil -getreg CA\\ValidityPeriod / ValidityPeriodUnits)",
-        "expected_output": "Secure: bounded validity (<= 397 days for leaves). Insecure: excessive lifetime widening the trusted window.",
-        "source": "EJBCA (Keyfactor) — Certificate Profile Fields"
+        "navigation": "EJBCA Admin GUI -> Certificate Profiles -> <profile> -> Validity",
+        "expected_output": "Enter the longest validity that a leaf certificate can get, in days. AD CS enterprise CA: a certificate gets the shorter of the template's validity and the registry value, so take the longest result among the published leaf templates. AD CS standalone CA: take the registry value. Secure: bounded validity (<= 397 days for leaves). Insecure: excessive lifetime widening the trusted window. An error means that nothing was read.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "integer",
@@ -564,7 +564,7 @@
   {
     "option_name": "requester_validity_override_disabled",
     "option_description": "Whether the requester CANNOT dictate certificate lifetime (EJBCA 'Allow Validity Override' disabled, or the AD CS template not honouring a requester-supplied notAfter).",
-    "security_impact": "An OR-trigger for \"Missing or stale revocation lifecycle\" — fires when false (override enabled), letting an enrollee demand an arbitrary over-long lifetime, widening the trusted window beyond the CA's intended bound.",
+    "security_impact": "The exposure \"Missing or stale revocation lifecycle\" fires when this is false (override enabled). This lets an enrollee demand an arbitrary over-long lifetime, widening the trusted window beyond the CA's intended bound.",
     "how_to_obtain": [
       {
         "type": "config_file",
@@ -572,7 +572,7 @@
         "command": null,
         "file_path": "EJBCA certificate profile / AD CS registry",
         "navigation": "EJBCA Admin GUI -> Certificate Profiles -> <profile> -> Allow Validity Override",
-        "expected_output": "Secure: Allow Validity Override disabled. Insecure: override enabled — requester dictates lifetime.",
+        "expected_output": "Secure: Allow Validity Override disabled. Insecure: override enabled — requester dictates lifetime. AD CS: the CA's administrator shows whether the CA honours an end date that the requester sets. It ignores such a date: secure. It honours it only up to the validity of the template and the registry value, so that the requester can only shorten the lifetime: secure. The requester can get a longer lifetime than these allow: insecure. The place to start is the flag EDITF_ATTRIBUTEENDDATE in the output of certutil -getreg policy\\EditFlags. If nobody can show it, leave the question open.",
         "source": "EJBCA (Keyfactor) — Certificate Profile Fields"
       }
     ],
@@ -585,25 +585,25 @@
   {
     "option_name": "signing_hash_algorithm",
     "option_description": "The hash algorithm the CA uses in its certificate signatures. SHA-256+ is the modern floor; sha1/md5 are deprecated and produce forgeable signatures.",
-    "security_impact": "An OR-trigger for \"Weak signing algorithm\" — fires on in [sha1, md5], undermining the integrity of every certificate the CA signs.",
+    "security_impact": "The exposure \"Weak signing algorithm\" fires when the answer is \"sha1\" or \"md5\". This undermines the integrity of every certificate the CA signs.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Read the issuing CA cert's Signature Algorithm.",
-        "command": "openssl x509 -in issuing-ca.crt -noout -text | grep -E 'Signature Algorithm'",
+        "instruction": "Read the Signature Algorithm of a certificate that this CA issued recently. The CA's own certificate doesn't show it, because the CA above signed that one.",
+        "command": "openssl x509 -in leaf.crt -noout -text | grep -E -A1 'Signature Algorithm'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Secure: sha256WithRSAEncryption or stronger. Insecure: sha1WithRSAEncryption / md5.",
-        "source": "EJBCA (Keyfactor) — Certificate Profile Fields"
+        "expected_output": "The hash in the name decides: SHA-256 or stronger is secure, SHA-1 or MD5 is insecure. With rsassaPss, the line \"Hash Algorithm\" directly under the signature line in the certificate's text names the hash, and \"sha1 (default)\" there means SHA-1. A line \"Hash Algorithm\" anywhere else doesn't count. ED25519 shows no hash and needs none, so it isn't weak, but none of the answers fits: leave the question open and note why. If you don't see the hash of any other signature, ask the CA's owner for it. An error or no line answers nothing.",
+        "source": "general-knowledge"
       },
       {
         "type": "config_file",
         "instruction": "EJBCA: check the Certificate Profile signature algorithm; AD CS: read the configured hash algorithm from the registry.",
-        "command": "certutil -getreg ca\\csp\\HashAlgorithm",
+        "command": "certutil -getreg ca\\csp",
         "file_path": "EJBCA certificate profile / AD CS registry",
         "navigation": "EJBCA Admin GUI -> Certificate Profiles -> <profile> -> Signature Algorithm",
-        "expected_output": "Secure: hash SHA-256+. Insecure: SHA-1 / MD5 permitted.",
-        "source": "EJBCA (Keyfactor) — Certificate Profile Fields"
+        "expected_output": "Secure: hash SHA-256+. Insecure: SHA-1 / MD5 permitted. AD CS: look at the Provider line first. If there is none, or if its name doesn't show whether it is a key storage provider, ask the CA's owner. With a key storage provider, CNGHashAlgorithm decides, and HashAlgorithm doesn't count: it shows ffffffff or an old value there. With any other provider, HashAlgorithm decides (8004 = SHA-1, 8003 = MD5, 800c = SHA-256), also if CNGHashAlgorithm is there. If this doesn't fit the certificate of the first step, find out why before you answer. If nobody can say which kind of provider it is, leave the question open. An error answers nothing.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "enum",
@@ -617,7 +617,7 @@
   {
     "option_name": "ca_key_algorithm_strength",
     "option_description": "The CA signing key's algorithm and strength. Floors are RSA >= 2048 (3072+ for long-lived roots) or P-256/P-384 ECDSA; rsa_1024 or smaller is below the floor and brute-forcible.",
-    "security_impact": "An OR-trigger for \"Weak signing algorithm\" — fires on in [rsa_1024, rsa_512], a forgeable signing key that undermines the entire chain.",
+    "security_impact": "The exposure \"Weak signing algorithm\" fires when the answer is \"rsa_1024\" or \"rsa_512\" — a forgeable signing key that undermines the entire chain.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -629,13 +629,13 @@
         "source": "EJBCA (Keyfactor) — Certificate Profile Fields"
       },
       {
-        "type": "config_file",
-        "instruction": "EJBCA: confirm 'Available Bit Lengths' enforces RSA >= 2048 / modern ECC.",
+        "type": "gui",
+        "instruction": "EJBCA: read the key specification of the CA's signing key in its crypto token.",
         "command": null,
-        "file_path": "EJBCA certificate profile",
-        "navigation": "EJBCA Admin GUI -> Certificate Profiles -> <profile> -> Available Bit Lengths",
-        "expected_output": "Secure: minimum bit length >= 2048. Insecure: sub-2048 permitted.",
-        "source": "EJBCA (Keyfactor) — Certificate Profile Fields"
+        "file_path": null,
+        "navigation": "EJBCA Admin GUI > Crypto Tokens > <the CA's token> > the key used for certSignKey",
+        "expected_output": "Enter the algorithm and size of that key. RSA 2048 or more, or P-256/P-384: secure. RSA 1024 or smaller: insecure. 'Available Bit Lengths' in a certificate profile doesn't count here: it limits the keys of the issued certificates.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "enum",
@@ -651,7 +651,7 @@
   {
     "option_name": "issuance_audit_logging_enabled",
     "option_description": "Whether the CA records every certificate issuance, revocation, and template change to an audit log across all event categories (AD CS: AuditFilter = 127 AND the OS 'Audit object access' policy enabled Success/Failure).",
-    "security_impact": "An OR-trigger for \"Disabled or non-attributable issuance auditing\" — fires when false/partial, where rogue-certificate minting (the goal of every ESC primitive) becomes invisible.",
+    "security_impact": "The exposure \"Disabled or non-attributable issuance auditing\" fires when this is false. Partial logging also counts as false. Without full logging, the minting of rogue certificates (the goal of every ESC primitive) becomes invisible.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -672,7 +672,7 @@
   {
     "option_name": "audit_logs_forwarded_to_siem",
     "option_description": "Whether CA issuance/revocation/admin audit events are centrally retained by forwarding to a SIEM rather than left only in the local host event log.",
-    "security_impact": "An OR-trigger for \"Disabled or non-attributable issuance auditing\" — fires when false, where locally-only logs are non-attributable, clearable on host compromise, and unavailable for PKI-abuse detection across the estate.",
+    "security_impact": "The exposure \"Disabled or non-attributable issuance auditing\" fires when this is false, where locally-only logs are non-attributable, clearable on host compromise, and unavailable for PKI-abuse detection across the estate.",
     "how_to_obtain": [
       {
         "type": "log_analysis",
@@ -693,7 +693,7 @@
   {
     "option_name": "admin_action_logging_enabled",
     "option_description": "Whether CA administrative actions — template changes, CA security/ACL edits, policy-flag changes (e.g. EDITF_ATTRIBUTESUBJECTALTNAME2), role-separation toggles — are audited and attributable to individual operators.",
-    "security_impact": "An OR-trigger for \"Disabled or non-attributable issuance auditing\" — fires when false, where a config-weakening admin action that enables an ESC primitive leaves no attributable trace.",
+    "security_impact": "The exposure \"Disabled or non-attributable issuance auditing\" fires when this is false, where a config-weakening admin action that enables an ESC primitive leaves no attributable trace.",
     "how_to_obtain": [
       {
         "type": "log_analysis",
@@ -714,7 +714,7 @@
   {
     "option_name": "audit_logs_tamper_protected",
     "option_description": "Whether CA audit logs are tamper-resistant — write-once / off-host retained so a local administrator (or attacker who minted a rogue cert) cannot delete or edit the issuance record.",
-    "security_impact": "An OR-trigger for \"Disabled or non-attributable issuance auditing\" — fires when false, where even enabled logs are unreliable evidence because the very subject they would incriminate can clear them.",
+    "security_impact": "The exposure \"Disabled or non-attributable issuance auditing\" fires when this is false, where even enabled logs are unreliable evidence because the very subject they would incriminate can clear them.",
     "how_to_obtain": [
       {
         "type": "log_analysis",

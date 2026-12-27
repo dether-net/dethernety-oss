@@ -68,7 +68,7 @@
           }
         ],
         "title": "Minimum version",
-        "description": "The oldest protocol version the server accepts on this connection. Below TLS 1.2 means TLS 1.1, TLS 1.0 or SSL is still accepted. Other, current covers SSH 2, IKEv2, WireGuard and SMB 3; Other, legacy covers older protocols such as SSH 1, PPTP and SMB 1 or 2 without encryption. IKEv1 in main mode: choose Other, current, and answer Ciphers, which judges the proposals and groups. It is deprecated: plan the move to IKEv2. Aggressive mode is asked on the gateway."
+        "description": "The oldest protocol version the server accepts on this connection. Below TLS 1.2 means TLS 1.1, TLS 1.0 or SSL is still accepted. Other, current covers SSH 2, IKEv2, WireGuard and SMB 3; Other, legacy covers older protocols such as SSH 1 and PPTP. IKEv1 in main mode: choose Other, current, and answer Ciphers, which judges the proposals and groups. It is deprecated: plan the move to IKEv2. Aggressive mode is asked on the gateway."
       },
       "key_exchange": {
         "type": "string",
@@ -160,7 +160,7 @@
           }
         ],
         "title": "Ciphers",
-        "description": "Which cipher suites the server still accepts. Weak means CBC with SHA-1, RC4, 3DES or export suites; null or anonymous means suites without encryption or without authentication. Asked once the minimum version is answered and is not TLS 1.3, which allows strong suites only. SSH and IKEv2 can still accept weak ciphers with a post-quantum key exchange, so the question stays."
+        "description": "Which cipher suites the server still accepts. Weak means CBC, RC4, 3DES or export suites; in IPsec, AES-CBC with SHA-256 or stronger is not weak; null or anonymous means suites without encryption or without authentication. Asked once the minimum version is answered and is not TLS 1.3, which allows strong suites only. SSH and IKEv2 can still accept weak ciphers with a post-quantum key exchange, so the question stays."
       },
       "mutual_tls": {
         "type": "string",
@@ -223,13 +223,13 @@
       "content_security_policy_enforced": {
         "type": "boolean",
         "title": "Content-Security-Policy Enforced",
-        "description": "Attests that the HTTP/S flow returns a Content-Security-Policy response header enforcing a deny-by-default policy (default-src 'none' or equivalent; script-src 'self' or nonce/strict-dynamic; object-src 'none'; base-uri 'self'; frame-ancestors 'none'). Interpreted boolean — the assessor verifies the directive set rather than substring-matching the raw header. True on a hardened flow; false when the header is absent or weakened.",
+        "description": "Attests that the HTTP/S flow returns a Content-Security-Policy response header enforcing a deny-by-default policy (default-src 'none' or equivalent; script-src 'self' or nonce/strict-dynamic; object-src 'none'; base-uri 'self'; frame-ancestors 'none', 'self' or a short list of trusted sites). The assessor verifies the directive set, not single words in the raw header. True on a hardened flow; false when the header is absent or weakened.",
         "default": false
       },
       "csp_allows_unsafe_inline_or_eval": {
         "type": "boolean",
         "title": "CSP Allows unsafe-inline / unsafe-eval / Wildcard",
-        "description": "Attests that the Content-Security-Policy on this flow weakens script-src (or default-src) with 'unsafe-inline', 'unsafe-eval', a wildcard '*' source, or a comparably permissive token that re-enables arbitrary script execution. True when XSS payloads would execute under the policy; false on a locked-down policy. Secure-firing polarity: condition fires when this is true.",
+        "description": "Attests that the Content-Security-Policy on this flow weakens script-src (or default-src) with 'unsafe-inline', 'unsafe-eval', a wildcard '*' source, or a comparably permissive token that re-enables arbitrary script execution. True when XSS payloads would execute under the policy; false on a locked-down policy. 'unsafe-inline' beside a nonce or a hash doesn't count, because browsers ignore it there. 'unsafe-eval' counts wherever it applies to scripts. The exposure fires when this is true.",
         "default": false
       },
       "x_content_type_options_nosniff_set": {
@@ -251,8 +251,8 @@
       },
       "cors_credentials_with_wildcard_origin": {
         "type": "boolean",
-        "title": "CORS Credentials Paired with Wildcard / Reflected Origin",
-        "description": "Attests whether the flow ever returns Access-Control-Allow-Credentials: true together with Access-Control-Allow-Origin: '*' (or a fully reflected Origin). True = the dangerous credentialed-wildcard combination is observed on at least one endpoint — any origin can read authenticated JSON. False = credentialed responses are paired only with an explicit, vetted single origin.",
+        "title": "CORS Credentials Paired with Reflected Origin",
+        "description": "Whether the flow ever returns Access-Control-Allow-Credentials: true together with an Access-Control-Allow-Origin that repeats whatever Origin the request names. True (insecure) = at least one endpoint does, or accepts 'null' in the same way — any origin can read authenticated JSON. False = credentialed responses name only an explicit, vetted origin, or '*': browsers don't let a page read a credentialed response with '*'. A '*' is asked about in \"CORS Origin Allow-list Strict\".",
         "default": false
       },
       "csrf_token_or_double_submit_enforced": {
@@ -264,7 +264,7 @@
       "samesite_attribute_set": {
         "type": "boolean",
         "title": "Cookie SameSite Attribute Set (Strict/Lax)",
-        "description": "Attestation: every session/auth cookie issued on this flow carries an effective SameSite attribute (Strict or Lax) so the browser refuses to attach it to cross-site requests. True when SameSite=Strict or =Lax is set on all auth cookies (secure); false when SameSite is absent or set to None without a compensating CSRF token (insecure — primary in-browser CSRF defence missing). Verified per OWASP CSRF Prevention Cheat Sheet via Set-Cookie inspection. Canonical workspace attribute.",
+        "description": "Attestation: every session/auth cookie issued on this flow carries an effective SameSite attribute (Strict or Lax) so the browser refuses to attach it to cross-site requests. True when SameSite=Strict or =Lax is set on all auth cookies (secure); false when SameSite is absent or set to None without a compensating CSRF token (insecure — primary in-browser CSRF defence missing). Verified per OWASP CSRF Prevention Cheat Sheet by reading the cookie's name and flags, not its value.",
         "default": false
       },
       "content_type_strict_validation": {
@@ -275,42 +275,42 @@
       "cookie_httponly_flag": {
         "type": "boolean",
         "title": "Cookie HttpOnly Flag Set on Auth Cookies",
-        "description": "Attestation: every session/auth cookie issued on this flow carries the HttpOnly attribute, so document.cookie cannot read it from JavaScript. True when HttpOnly is present on all auth cookies (secure); false when any auth cookie is issued without HttpOnly (insecure — XSS-to-session-theft path open). Verified per OWASP Session Management Cheat Sheet via Set-Cookie inspection.",
+        "description": "Attestation: every session/auth cookie issued on this flow carries the HttpOnly attribute, so document.cookie cannot read it from JavaScript. True when HttpOnly is present on all auth cookies (secure); false when any auth cookie is issued without HttpOnly (insecure — XSS-to-session-theft path open). Verified per OWASP Session Management Cheat Sheet by reading the cookie's name and flags, not its value.",
         "default": false
       },
       "cookie_secure_flag": {
         "type": "boolean",
         "title": "Cookie Secure Flag Set on Auth Cookies",
-        "description": "Attestation: every session/auth cookie issued on this flow carries the Secure attribute, so the browser refuses to send it over plaintext HTTP. True when Secure is present on all auth cookies (secure); false when any auth cookie is issued without Secure (insecure — cookie leaks over any cleartext request). Verified per OWASP Secure Cookie Attribute guidance via Set-Cookie inspection.",
+        "description": "Attestation: every session/auth cookie issued on this flow carries the Secure attribute, so the browser refuses to send it over plaintext HTTP. True when Secure is present on all auth cookies (secure); false when any auth cookie is issued without Secure (insecure — cookie leaks over any cleartext request). Verified per OWASP Secure Cookie Attribute guidance by reading the cookie's name and flags, not its value.",
         "default": false
       },
       "request_framing_normalized_front_back": {
         "type": "boolean",
         "title": "Request Framing Normalized Front-to-Back (Smuggling-Safe)",
-        "description": "Attests that the front-end (CDN/reverse proxy) and back-end origin parse HTTP/1.1 Content-Length and Transfer-Encoding identically, and that any HTTP/2-to-HTTP/1 downgrade at the edge strips/normalises framing headers — so length-ambiguous CL.TE, TE.CL, TE.TE, H2.CL, and H2.TE requests are rejected (400) rather than smuggled. True when the channel has been probed (PortSwigger HTTP Request Smuggler / smuggler.py) and all desync variants are normalised or refused, and front+back are patched past the Kettle-disclosed desync CVE wave (CVE-2019-18277, CVE-2019-20372, CVE-2022-26377). False when any variant smuggles a follow-up request past edge auth/WAF.",
+        "description": "Attests that the front-end (CDN/reverse proxy) and back-end origin parse HTTP/1.1 Content-Length and Transfer-Encoding identically, and that any HTTP/2-to-HTTP/1 downgrade at the edge strips/normalises framing headers — so length-ambiguous CL.TE, TE.CL, TE.TE, H2.CL, and H2.TE requests are rejected (400) rather than smuggled. True when the channel has been probed (PortSwigger HTTP Request Smuggler / smuggler.py) and all desync variants are normalised or refused, and front+back are patched against three published request-smuggling flaws (CVE-2019-18277, CVE-2019-20372, CVE-2022-26377). False when any variant smuggles a follow-up request past edge auth/WAF.",
         "default": false
       },
       "http_method_allow_list_enforced": {
         "type": "boolean",
         "title": "HTTP Method Allow-list Enforced",
-        "description": "Interpreted boolean attested on the flow: endpoints accept ONLY the HTTP methods they implement (typically GET/HEAD/POST/PUT/PATCH/DELETE/OPTIONS as designed) and return 405 Method Not Allowed for any other verb. True when an enforced allow-list is in place at the edge or framework; false when arbitrary/unsupported verbs (or default-accept behavior) slip through and can bypass auth filters scoped only to GET/POST."
+        "description": "Endpoints accept ONLY the HTTP methods they implement (typically GET/HEAD/POST/PUT/PATCH/DELETE/OPTIONS as designed) and any other verb is refused with 405 or 501, or with another refusal by a rule that covers every endpoint. True when an enforced allow-list is in place at the edge or framework; false when arbitrary/unsupported verbs (or default-accept behavior) slip through and can bypass auth filters scoped only to GET/POST."
       },
       "trace_track_methods_blocked": {
         "type": "boolean",
         "title": "TRACE / TRACK Methods Blocked",
-        "description": "Interpreted boolean attested on the flow: TRACE and TRACK HTTP methods are explicitly disabled (return 405) at every reachable endpoint, defeating Cross-Site Tracing (XST) and cookie-reflection via the request-echoing TRACE response. True when both verbs are confirmed blocked end-to-end (curl -X TRACE / -X TRACK both return 405); false when either is accepted and the request is echoed.",
+        "description": "TRACE and TRACK HTTP methods are refused at every reachable endpoint, with 405 or 501, or with another refusal by a rule that covers every endpoint, defeating Cross-Site Tracing (XST) and cookie-reflection via the request-echoing TRACE response. True when both verbs are confirmed blocked end-to-end. False when either method is accepted, also if the answer doesn't repeat the request.",
         "default": false
       },
       "waf_active_blocking_on_public_web": {
         "type": "boolean",
         "title": "WAF Active-Blocking on Public Web Flow",
-        "description": "Attestation: a WAF (cloud or ModSecurity + OWASP CRS) sits in front of the public HTTP/S flow in ACTIVE BLOCKING mode (not monitor/detect-only), with paranoia level and anomaly threshold tuned to actually block injection/XSS/command payloads (CRS paranoia >=1, inbound anomaly score threshold ~5). True when the assessor has verified — via the canonical curl '<script>alert(1)</script>' probe returning 403 and/or SecRuleEngine On with a non-permissive threshold — that hostile payloads are being denied at the edge. False when there is no WAF, the WAF is in DetectionOnly/monitor mode, or the threshold is high enough that nothing blocks in practice.",
+        "description": "Attestation: a WAF (cloud or ModSecurity + OWASP CRS) sits in front of the public HTTP/S flow in ACTIVE BLOCKING mode (not monitor/detect-only), with paranoia level and anomaly threshold tuned to actually block injection/XSS/command payloads (CRS paranoia >=1, inbound anomaly score threshold ~5). True when the assessor has verified — by the WAF's own setting (blocking mode, such as SecRuleEngine On, with a non-permissive threshold), or by a harmless string that looks like an attack and gets a 403 where the same request without it is answered, on a test system with the production settings, with its owner's agreement — that hostile payloads are being denied at the edge. False when there is no WAF, the WAF is in DetectionOnly/monitor mode, or the threshold is high enough that nothing blocks in practice.",
         "default": false
       },
       "request_size_and_complexity_limits_enforced": {
         "type": "boolean",
         "title": "Request Size and Complexity Limits Enforced",
-        "description": "Attestation that the edge (CDN / reverse proxy / API gateway) enforces a bounded maximum on request-body size and decoded complexity (e.g. nginx client_max_body_size, Apache LimitRequestBody, ASP.NET MaxRequestBodySize, plus JSON depth / decompression-ratio caps) appropriate to each endpoint, so a single client cannot submit unbounded uploads, JSON bombs, or zip/gzip decompression bombs that exhaust memory, disk, or CPU on the back end. True iff a bounded directive is provably present at the edge and oversized payloads receive 413 Payload Too Large; false if the body size is unbounded or limits are only advisory.",
+        "description": "Attestation that the edge (CDN / reverse proxy / API gateway) enforces a bounded maximum on request-body size (e.g. nginx client_max_body_size, Apache LimitRequestBody, ASP.NET MaxRequestBodySize) appropriate to each endpoint, and the edge or the application limits JSON depth and the size after decompression, so a single client cannot submit unbounded uploads, JSON bombs, or zip/gzip decompression bombs that exhaust memory, disk, or CPU on the back end. True when the edge limits the size of a request and refuses more with 413, and when the depth of JSON and the size after decompression are limited too, at the edge or in the application, as far as the endpoints accept such bodies. False if a limit that these endpoints need is missing, or only warns.",
         "default": false
       }
     },

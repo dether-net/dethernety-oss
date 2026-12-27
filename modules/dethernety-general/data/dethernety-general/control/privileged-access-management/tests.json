@@ -5,21 +5,21 @@
     "input": {
       "privileged_credentials_vaulted": false,
       "credential_rotation_enforced": false,
-      "credential_rotation_max_days": 0,
+      "credential_rotation_max_days": 91,
       "secrets_in_secret_manager_not_repo": false,
       "vault_at_rest_encryption_strength": "AES_128",
       "no_standing_admin_privileges_jit_required": false,
-      "max_elevation_window_hours": 0,
+      "max_elevation_window_hours": 5,
       "periodic_privilege_recertification": false,
       "bastion_mediates_all_admin_access": false,
       "phishing_resistant_authenticator_required": false,
       "provisioning_requires_approval": false,
       "segregation_of_duties_enforced": false,
       "break_glass_dual_control_enforced": false,
-      "break_glass_max_window_hours": 0,
+      "break_glass_max_window_hours": 5,
       "dedicated_attributable_admin_accounts_enforced": false,
       "service_account_inventory_governed": false,
-      "dormant_account_disable_window_days": 0,
+      "dormant_account_disable_window_days": 46,
       "offboarding_credential_revocation_enforced": false,
       "privileged_access_via_pam_with_session_recording": false,
       "identity_access_audit_logging_enabled": false,
@@ -66,8 +66,8 @@
     "expectedCountermeasures": [
       "hardened_broker_transport_tls",
       "credential_vaulting_rotation_and_secrets_management",
-      "dedicated_attributable_admin_accounts_with_discovery_and_dormant_disablement",
       "just_in_time_zero_standing_privilege_elevation",
+      "dedicated_attributable_admin_accounts_with_discovery_and_dormant_disablement",
       "non_bypassable_session_brokering_with_phishing_resistant_mfa",
       "governed_approval_workflow_with_separation_and_break_glass_dual_control"
     ]
@@ -104,8 +104,8 @@
       "server_certificate_validated": true
     },
     "expectedCountermeasures": [
-      "dedicated_attributable_admin_accounts_with_discovery_and_dormant_disablement",
       "just_in_time_zero_standing_privilege_elevation",
+      "dedicated_attributable_admin_accounts_with_discovery_and_dormant_disablement",
       "non_bypassable_session_brokering_with_phishing_resistant_mfa",
       "governed_approval_workflow_with_separation_and_break_glass_dual_control"
     ]

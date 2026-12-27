@@ -112,7 +112,7 @@ countermeasures contains _credential_vaulting_rotation_and_secrets_management_de
 
 _just_in_time_zero_standing_privilege_elevation_def := {
     "name": "just_in_time_zero_standing_privilege_elevation",
-    "description": "Admins hold no persistent elevated rights; privilege is granted just-in-time for a bounded window (e.g. <=4h) and auto-revoked at task end/timeout, with no permanent membership in Domain Admins / root / cloud Owner groups, scoped to least privilege and recertified quarterly. PRESENT, this eliminates the standing-admin surface that privilege-escalation and elevation-control abuse depend on and removes always-on memberships an attacker could hijack.",
+    "description": "Admins hold no persistent elevated rights; privilege is granted just-in-time for a bounded window (e.g. <=4h) and auto-revoked at task end/timeout, with no permanent membership in Domain Admins / root / cloud Owner groups except for documented emergency accounts and built-in accounts that can't be removed, which nobody uses for daily work and whose every use raises an alert (the root or built-in administrator account of a host, or its default account with sudo rights, such as ec2-user, may also be used for daily work and without an alert, if people get the right to use it only for a limited time; a permanent sudo right of a person, or of an account that a person can use at any time, still counts as a permanent right), scoped to least privilege and recertified quarterly. PRESENT, this eliminates the standing-admin surface that privilege-escalation and elevation-control abuse depend on and removes always-on memberships an attacker could hijack.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
@@ -181,7 +181,6 @@ _just_in_time_zero_standing_privilege_elevation_def := {
 }
 
 just_in_time_zero_standing_privilege_elevation[_just_in_time_zero_standing_privilege_elevation_def] if {
-    input.no_standing_admin_privileges_jit_required == true
     input.no_standing_admin_privileges_jit_required == true
     input.max_elevation_window_hours <= 4
     input.periodic_privilege_recertification == true
@@ -257,8 +256,6 @@ _non_bypassable_session_brokering_with_phishing_resistant_mfa_def := {
 
 non_bypassable_session_brokering_with_phishing_resistant_mfa[_non_bypassable_session_brokering_with_phishing_resistant_mfa_def] if {
     input.bastion_mediates_all_admin_access == true
-    input.bastion_mediates_all_admin_access == true
-    input.phishing_resistant_authenticator_required == true
     input.phishing_resistant_authenticator_required == true
 }
 
@@ -406,6 +403,14 @@ _dedicated_attributable_admin_accounts_with_discovery_and_dormant_disablement_de
             "attributes": {
                 "justification": "Valid Accounts \u2014 monthly+ discovery and 24-48h new-account detection surface unauthorized use of privileged/dormant accounts."
             }
+        },
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1136",
+            "attributes": {
+                "justification": "Continuous discovery of privileged accounts shows ones an adversary has newly created, and disabling dormant accounts limits the footholds left to use."
+            }
         }
     ],
     "attack_vector": "LOCAL"
@@ -436,14 +441,6 @@ _tamper_evident_privileged_session_recording_audit_logging_and_anomaly_monitorin
             "value": "M1047",
             "attributes": {
                 "justification": "Audit: privileged session recording, full-context audit logging, and real-time anomaly monitoring constitute auditing of privileged activity."
-            }
-        },
-        {
-            "label": "MitreAttackMitigation",
-            "property": "attack_id",
-            "value": "M1026",
-            "attributes": {
-                "justification": "Privileged Account Management: tamper-evident logging and monitoring of privileged sessions/accounts governs and surveils privileged use."
             }
         },
         {

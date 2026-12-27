@@ -1,26 +1,35 @@
 [
   {
     "option_name": "data_store_publicly_routable",
-    "option_description": "Interpreted from the cache's bind/listen configuration: true when the instance listens on a publicly or broadly reachable interface (0.0.0.0, '* -::*', all interfaces) rather than loopback or a specific trusted private IP. The assessor derives this from the raw `bind` value; true is the exposed (insecure) state.",
-    "security_impact": "One of the OR-triggers for \"Unauthenticated internet-exposed instance\" (CVSS 9.8, T1190/T1133). It fires when data_store_publicly_routable is true AND default_user_unauthenticated is true, and again when data_store_publicly_routable is true AND protected_mode_enabled is false — a reachable interface is the precondition that turns missing auth into full unauthenticated network read/write.",
+    "option_description": "Interpreted from the cache's bind/listen configuration: true when the instance listens on a publicly or broadly reachable interface (0.0.0.0, '* -::*', all interfaces) rather than loopback or a specific trusted private IP. In a container with a network of its own, the address inside it doesn't decide. True when others than its own applications can reach the port: because it is published on an address of the host, because the cluster lets them, or because an untrusted host in the same network segment gets to the container. True is the exposed (insecure) state.",
+    "security_impact": "The exposure \"Unauthenticated internet-exposed instance\" fires when this is true and either \"Default User Unauthenticated\" is true or \"Protected Mode Enabled\" is false. A reachable interface is the precondition that turns missing authentication into full unauthenticated read and write access over the network (T1190).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Read the network interfaces Redis listens on and interpret loopback/specific-private (false) versus 0.0.0.0/all-interfaces (true).",
+        "instruction": "Read the network interfaces Redis listens on and interpret loopback/specific-private (false) versus 0.0.0.0/all-interfaces (true). Ask the owner first whether the cache runs in a container with a network of its own. If it does, this address doesn't decide: the last step does.",
         "command": "redis-cli CONFIG GET bind",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Secure: 1) \"bind\" 2) \"127.0.0.1 -::1\" or a specific private IP. Insecure (publicly routable): \"0.0.0.0\" or all interfaces.",
+        "expected_output": "If the cache runs in a container with a network of its own, go on with the last step, whatever the value is. If nobody can say whether it does, leave the question open. In every other case, the value decides, also in a container that uses the host's network. The second line is the value. Secure (false): only loopback (\"127.0.0.1 -::1\") or a specific trusted private IP. Insecure (true): \"0.0.0.0\", \"*\", \"* -::*\", or a public IP address. An empty value means all interfaces on Redis before 6.2: true. On a newer version, an empty value doesn't decide it: ask the administrator which addresses Redis listens on. An error means that nothing was read.",
         "source": "Redis Security (official documentation)"
       },
       {
         "type": "command",
-        "instruction": "Cross-check protected-mode, since binding all interfaces with protected-mode off is what actually makes the instance reachable unauthenticated.",
+        "instruction": "Read protected-mode as well, for the question \"Protected Mode Enabled\".",
         "command": "redis-cli CONFIG GET protected-mode",
         "file_path": null,
         "navigation": null,
-        "expected_output": "1) \"protected-mode\" 2) \"yes\" (secure) or \"no\" (insecure).",
+        "expected_output": "1) \"protected-mode\" 2) \"yes\" or \"no\". This value doesn't change the answer here, which comes from bind or, in a container with a network of its own, from the last step. Use it for \"Protected Mode Enabled\".",
         "source": "Redis Security (official documentation)"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "Only if the cache runs in a container with a network of its own: ask the owner who can reach its port. Ask whether the container runs in a cluster such as Kubernetes. If it does, ask whether pods other than the cache's own applications, or others from outside the cluster, can reach the port, and which network rules limit it. If it doesn't, ask whether the port is published, and on which address of the host. Ask whether Docker or Podman runs the container and its version, whether it runs as root, whether Docker works in its experimental nftables mode or is set to \"iptables\": false, whether an untrusted host stands in the same network segment, and whether a firewall in front of the host also filters the traffic inside that segment. For Podman, ask also whether Docker runs on the same host, and whether Podman uses netavark's driver for firewalld. If the port is published on more than 127.0.0.1, ask which rules limit it, where they stand and what happens to everybody else. If others can reach the host over IPv6, ask about the rules for IPv6 too.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "In a cluster, publishing doesn't decide, and a firewall in front of the host doesn't keep out other pods. Pods other than the cache's own applications, or others from outside the cluster, can reach the port: true (insecure). The owner shows that only its own applications can reach it, for example because a network rule inside the cluster keeps out all other pods, and the cluster enforces such rules: false (secure). A rule that the cluster doesn't enforce keeps out nobody. Not in a cluster, and the port isn't published, or only on 127.0.0.1: false (secure) from Docker 28.0.0 on, unless \"iptables\" is set to false. With an older or unknown version, with \"iptables\": false or with Podman, it is false only if no untrusted host stands in the same network segment. If one does: true (insecure), unless a firewall in front of the host also filters the traffic inside that segment and lets only the cache's own applications reach the port: then false (secure). The same condition holds if nobody can say whether \"iptables\" is set to false, or whether Docker or Podman runs the container. Not in a cluster, and the port is published on more than 127.0.0.1: true (insecure), unless the owner shows that only the cache's own applications have a route to it, with no untrusted host in the same network segment, or that one of these lets only its own applications reach the published port and blocks everybody else: (1) a firewall in front of the host; for an untrusted host in the same network segment, it counts only if it also filters the traffic inside that segment; (2) if Docker publishes the port as root in its normal setup, that is, not in the experimental nftables mode and without \"iptables\": false: in the chain DOCKER-USER itself, a DROP or REJECT at the container's port for everybody else; (3) firewalld with StrictForwardPorts=yes, if Docker publishes the port as root in its normal setup, or Podman as root without netavark's driver for firewalld. If one of them does: false (secure). If others can reach the host over IPv6, the rules for IPv6 have to do the same. Nobody has shown whether these work: a rule in DOCKER-USER for a port of Podman if Docker runs on the same host too; StrictForwardPorts=yes for a port of Docker in its experimental nftables mode or with \"iptables\": false; any rule on the host for a port of rootless Docker or rootless Podman. If only such an unproven rule protects the port, leave the question open. Any other rule on the host, such as one in ufw or INPUT, doesn't count for a published port. If the answer depends on something that nobody can show, leave the question open, unless something else already means true.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -32,33 +41,33 @@
   {
     "option_name": "default_user_unauthenticated",
     "option_description": "Interpreted boolean over the composite Redis ACL/auth state: true when the built-in 'default' user is reachable with no credentials — shipped as 'user default on nopass ~* &* +@all' with no requirepass and no ACL password. True is the unauthenticated full-access (insecure) state.",
-    "security_impact": "One of the OR-triggers for \"Unauthenticated internet-exposed instance\" (CVSS 9.8, T1190/T1133). It fires when default_user_unauthenticated is true AND data_store_publicly_routable is true — a passwordless +@all default user reachable over the network is the classic mass-internet cache compromise (sessions/tokens dumped, FLUSHALL/CONFIG/Lua usable).",
+    "security_impact": "The exposure \"Unauthenticated internet-exposed instance\" fires when this is true and \"Data Store Publicly Routable\" is true. A passwordless +@all default user that can be reached over the network is the classic mass-internet cache compromise: sessions and tokens are dumped, and FLUSHALL, CONFIG and Lua are usable (T1190).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "List ACL users and inspect the built-in default user's flags for the shipped passwordless full-access state.",
-        "command": "redis-cli ACL LIST",
+        "instruction": "List the ACL users by name. A single name, default, means every client signs in as the built-in user. Do not use ACL LIST for this: it prints the password hashes.",
+        "command": "redis-cli ACL USERS",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Insecure: line 'user default on nopass ~* &* +@all'. Secure: 'user default on #<sha256-hash> ...' (password set) or 'user default off', plus least-privilege named users.",
+        "expected_output": "The user names. Only 'default' means the next step decides the answer. A NOAUTH error means a password is already asked for on this connection: sign in as an administrator and repeat. Any other error means nothing was read.",
         "source": "Redis ACL (official documentation)"
       },
       {
         "type": "command",
-        "instruction": "Inspect the default user directly to confirm whether a password is set and commands are narrowed.",
-        "command": "redis-cli ACL GETUSER default",
+        "instruction": "Read the default user's flags and command rules, without its password hashes. The filter leaves out the lines with a password hash.",
+        "command": "redis-cli ACL GETUSER default | grep -vE '[0-9a-fA-F]{64}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Insecure: flags include 'nopass'. Secure: 'passwords' array non-empty (a sha256 hash) and commands narrowed from '+@all'.",
+        "expected_output": "Insecure (true): 'on' with 'nopass'. Secure (false): 'off', or 'on' without 'nopass' (a password is needed), also with '+@all'; how wide the rights are is answered in \"Least-Privilege Access Enforced\". An on or off line shows that the user was read. Without one, nothing was read: check the connection with redis-cli PING.",
         "source": "Redis ACL (official documentation)"
       },
       {
         "type": "command",
-        "instruction": "Confirm no legacy single-password auth is set for the default user.",
-        "command": "redis-cli CONFIG GET requirepass",
-        "file_path": null,
+        "instruction": "Check whether the configuration file sets a legacy password for the default user. The command counts the setting and does not show the password.",
+        "command": "grep -cE '^[[:space:]]*requirepass[[:space:]]+\"?[^\"[:space:]]' /etc/redis/redis.conf",
+        "file_path": "/etc/redis/redis.conf",
         "navigation": null,
-        "expected_output": "Secure: a non-empty value. Insecure: 1) \"requirepass\" 2) \"\" (empty — no password). Combine with ACL state to confirm the default user is truly unauthenticated.",
+        "expected_output": "1: a password is set in the file. 0: none is, so the default user is open unless an ACL password is set (the step before). A password set at run time is not in the file. An error message means nothing was read, so it answers nothing.",
         "source": "Redis Security (official documentation)"
       }
     ],
@@ -71,7 +80,7 @@
   {
     "option_name": "protected_mode_enabled",
     "option_description": "Maps to Redis `protected-mode` (default yes): the safety net that, when bound to all interfaces with no password, accepts only loopback connections. true = 'yes' (secure); the condition fires on false ('no'), which on a reachable interface with no auth opens unauthenticated network access.",
-    "security_impact": "One of the OR-triggers for \"Unauthenticated internet-exposed instance\" (CVSS 9.8, T1190/T1133). It fires when protected_mode_enabled is false AND data_store_publicly_routable is true — disabling the safety net on an exposed, unauthenticated instance removes the last barrier to network read/write.",
+    "security_impact": "The exposure \"Unauthenticated internet-exposed instance\" fires when this is false and \"Data Store Publicly Routable\" is true. Protected mode is the safety net: turning it off on an exposed, unauthenticated instance removes the last barrier to read and write access over the network (T1190).",
     "how_to_obtain": [
       {
         "type": "command",
@@ -79,7 +88,7 @@
         "command": "redis-cli CONFIG GET protected-mode",
         "file_path": null,
         "navigation": null,
-        "expected_output": "1) \"protected-mode\" 2) \"yes\" (secure, protected_mode_enabled=true) or \"no\" (insecure, =false).",
+        "expected_output": "1) \"protected-mode\" 2) \"yes\" (secure, the answer is true) or \"no\" (insecure, the answer is false).",
         "source": "Redis Security (official documentation)"
       }
     ],
@@ -91,16 +100,16 @@
   },
   {
     "option_name": "bind",
-    "option_description": "Raw Redis `bind` value (network interfaces the cache listens on), e.g. '0.0.0.0', '* -::*', '127.0.0.1 -::1', or a specific private IP. Source field the assessor interprets into data_store_publicly_routable; retained for context.",
-    "security_impact": "Context (DERIVATION_INPUT) feeding the derived trigger data_store_publicly_routable in \"Unauthenticated internet-exposed instance\". The raw bind string is not itself an OR-condition in the policy — the interpreted boolean it produces is — so capture it verbatim to justify that derivation.",
+    "option_description": "Raw Redis `bind` value (network interfaces the cache listens on), e.g. '0.0.0.0', '* -::*', '127.0.0.1 -::1', or a specific private IP. Use it to answer \"Data Store Publicly Routable\"; retained for context.",
+    "security_impact": "This answer raises no finding by itself. It helps to answer \"Data Store Publicly Routable\". Record the raw bind string exactly as it is configured, so that it backs up that answer.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Capture the raw bind string verbatim for context behind data_store_publicly_routable.",
+        "instruction": "Capture the raw bind string verbatim for context behind \"Data Store Publicly Routable\".",
         "command": "redis-cli CONFIG GET bind",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Secure: 1) \"bind\" 2) \"127.0.0.1 -::1\" or a specific private IP. Insecure: \"0.0.0.0\" or all interfaces.",
+        "expected_output": "Secure: 1) \"bind\" 2) \"127.0.0.1 -::1\" or a specific private IP. Insecure: \"0.0.0.0\" or all interfaces. In a container with a network of its own, this address doesn't decide: \"Data Store Publicly Routable\" says what does. An error means that nothing was read: don't record it as the value.",
         "source": "Redis Security (official documentation)"
       }
     ],
@@ -113,29 +122,29 @@
   },
   {
     "option_name": "requirepass",
-    "option_description": "Raw Redis `requirepass` value — legacy single-password auth for the default user. Empty ('') means no password via this mechanism; combined with the ACL state it determines default_user_unauthenticated. Retained for context (ACL-based auth may set the default password instead).",
-    "security_impact": "Context (DERIVATION_INPUT) feeding default_user_unauthenticated in \"Unauthenticated internet-exposed instance\". The raw value is not a direct OR-condition; the interpreted unauthenticated boolean it helps derive is. Capture it to evidence whether legacy auth is set.",
+    "option_description": "Whether Redis has a password in its `requirepass` setting (the legacy single-password sign-in of the default user). Never record the password itself: answer 'configured' when one is set, and leave this empty when none is. Together with the ACL state it decides \"Default User Unauthenticated\". Context only: it raises nothing by itself, and with ACLs the default user's password may be set there instead.",
+    "security_impact": "This answer raises no finding by itself. It helps to answer \"Default User Unauthenticated\", and that answer can raise one. Record only whether a password is set.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Read the legacy single-password auth value; combine with ACL state to derive default_user_unauthenticated.",
-        "command": "redis-cli CONFIG GET requirepass",
-        "file_path": null,
+        "instruction": "Check whether the configuration file sets this password, without showing it. Never record the password itself: answer 'configured' when one is set, and leave the value empty when none is.",
+        "command": "grep -cE '^[[:space:]]*requirepass[[:space:]]+\"?[^\"[:space:]]' /etc/redis/redis.conf",
+        "file_path": "/etc/redis/redis.conf",
         "navigation": null,
-        "expected_output": "Secure: a non-empty value. Insecure: 1) \"requirepass\" 2) \"\" (empty — no password). When ACLs are used the default user password may be set via ACL instead.",
+        "expected_output": "1: a password is set, record 'configured'. 0: none is set in the file, leave the value empty; with ACLs, the default user's password may be set there instead. An error message means nothing was read, so it answers nothing.",
         "source": "Redis Security (official documentation)"
       }
     ],
     "value_type": "string",
     "typical_values": [
       "",
-      "<long high-entropy random password>"
+      "configured"
     ]
   },
   {
     "option_name": "persistence_enabled",
     "option_description": "Whether the cache writes in-memory state to disk via RDB snapshots (the 'save' schedule) or the append-only file (appendonly yes). When true for a session/token tier, transient secrets are durably written to disk — the firing (insecure) value for this transient-secret store.",
-    "security_impact": "The shared trigger for \"Persistence files readable by every local user\" (CVSS 7.1, T1005/T1552). It fires when persistence_enabled is true AND dump_files_world_readable is true — persistence is the precondition that puts transient sessions/tokens into files on disk. How the persisted copies are encrypted is answered per data item on the link to this store.",
+    "security_impact": "The exposure \"Persistence files readable by every local user\" fires when this is true and \"Dump Files World-Readable\" is true. Persistence is the precondition that puts transient sessions and tokens into files on disk (T1005/T1552). How the persisted copies are encrypted is answered per data item on the link to this store.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -152,7 +161,7 @@
         "command": "redis-cli CONFIG GET save",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A schedule like \"3600 1 300 100 60 10000\" (snapshotting on, persistence_enabled=true) or \"\" (disabled). When set, verify the dir's file permissions.",
+        "expected_output": "A schedule like \"3600 1 300 100 60 10000\" (snapshotting on, the answer is true) or \"\" (disabled). When set, verify the dir's file permissions.",
         "source": "Redis configuration file reference"
       }
     ],
@@ -165,7 +174,7 @@
   {
     "option_name": "dump_files_world_readable",
     "option_description": "Whether the persistence directory and its dump.rdb/appendonly files carry broad (world/group-readable) permissions, letting any local user or co-tenant read the persisted secrets. Positive-insecure complement of the config-files-not-world-readable attestation; true fires the exposure.",
-    "security_impact": "One of the conditions of \"Persistence files readable by every local user\" (CVSS 7.1, T1005/T1552). It fires when dump_files_world_readable is true AND persistence_enabled is true — broadly-readable dumps expose persisted sessions/tokens to any host-local reader, and disk encryption does not stop that reader.",
+    "security_impact": "The exposure \"Persistence files readable by every local user\" fires when this is true and \"Persistence Enabled\" is true. Broadly readable dumps expose persisted sessions and tokens to any local reader on the host, and disk encryption does not stop that reader (T1005/T1552).",
     "how_to_obtain": [
       {
         "type": "command",
@@ -178,11 +187,11 @@
       },
       {
         "type": "command",
-        "instruction": "List permissions on the dump/AOF files in the persistence directory.",
-        "command": "ls -l <dir>/dump.rdb <dir>/appendonly*",
+        "instruction": "List the permissions of the persistence directory and of the dump/AOF files in it.",
+        "command": "ls -laR <dir>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "World- or group-readable (e.g. 0644 / 0640 to a broad group) => dump_files_world_readable=true. Owner-only (e.g. 0600 / 0640 to redis only) => false.",
+        "expected_output": "The line with the name \".\" shows the directory itself; each directory below it has its own. A snapshot or append-only file that is world- or group-readable (e.g. 0644, or 0640 to a broad group), in a directory that these users can enter: true. The files or the directory are closed to everybody but redis (e.g. 0600, or 0640 to redis only): false. No snapshot or append-only file in the list: check first that this is the directory from the step before. If it is, and the administrator shows that persistence is off (appendonly \"no\" and save \"\"), answer false and note it. If persistence is on, leave the question open and answer it when the first file is there. An error means that nothing was read: repeat with an account that may read the directory.",
         "source": "general-knowledge"
       }
     ],
@@ -194,8 +203,8 @@
   },
   {
     "option_name": "cache_patched_within_sla",
-    "option_description": "Whether the running Redis engine has been patched within the remediation SLA to a release fixing known critical CVEs — notably CVE-2025-49844 (RediShell), the Lua use-after-free enabling sandbox escape to native RCE. Secure value is true; the exposure fires when false.",
-    "security_impact": "One of the OR-triggers for \"RediShell Lua sandbox escape to RCE\" (CVSS 10.0, T1059.011/T1190). It fires when cache_patched_within_sla is false AND scripting_restricted_for_app_users is false — an unpatched engine with Lua scripting reachable by app users leaves the use-after-free sandbox-escape path open.",
+    "option_description": "Whether the running Redis or Valkey engine has been patched within the remediation SLA to a release fixing known critical CVEs — notably CVE-2025-49844 (RediShell), the Lua use-after-free enabling sandbox escape to native RCE. In a service that a cloud provider runs, the fix that is applied decides, not the number. Secure value is true; the exposure fires when false.",
+    "security_impact": "The exposure \"RediShell Lua sandbox escape to RCE\" fires when this is false and \"Scripting Restricted For App Users\" is false. An unpatched engine whose Lua scripting can be reached by app users leaves the use-after-free path to a sandbox escape open.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -203,7 +212,7 @@
         "command": "redis-cli INFO server | grep redis_version",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Compare redis_version against the fixed release for CVE-2025-49844 (RediShell). At/after the fixed cutoff within SLA => true; pre-fix => false.",
+        "expected_output": "First run redis-cli INFO server | grep valkey_version too. If it shows a line, the engine is Valkey: redis_version is only a compatibility number there, so compare valkey_version with Valkey's own advisory, in the same way as described here for Redis. Compare redis_version against the fixed release of the deployed branch for CVE-2025-49844 (RediShell). At/after the fixed release, within SLA => true. On a managed service of a cloud provider, the fix that is applied decides, not the number: ask the owner to show that it is applied, and since when. AWS ElastiCache and MemoryDB: the service update with the fix, or a later one, has to be applied. If ElastiCache's console shows \"No service updates found\" for this cluster, in its region and without a filter, it is; ElastiCache Serverless gets fixes by itself. Google Memorystore: Google's bulletin on the flaw decides; in Memorystore for Redis, Google has fixed this one without the customer. Azure: Microsoft's written answer counts. Another provider: its own statement counts. The fix is applied, within SLA => true. A fix that the provider applies by itself counts as in time, unless its bulletin or statement shows a date later than the SLA allows. The fix isn't applied, or it came in later than the SLA allows => false. Nobody can say whether it is applied or, if the owner had to apply it, since when: leave the question open. Elsewhere, a lower version => false, unless Redis comes from a Linux distribution's package: the fix can be in the package although the version number stays lower, so compare the package version with the distribution's own advisory for this CVE. A package with the fix, installed within SLA, and the server was restarted after that => true. The server still runs from before the fix was installed => false. If nobody can say whether it was restarted, leave the question open. The fix came in later than the SLA allows => false. If nobody can show when it came in, leave the question open. If Valkey comes from a distribution's package, the distribution's advisory decides here too, not Valkey's own. If the advisory names no fixed release for the deployed branch, and it isn't a managed service: a branch that first came out after the fix, newer than the newest one that the advisory names, contains it => true. An older branch, with no package that has the fix installed => false, unless the advisory says that the branch isn't affected: then true. An error or no line at all means that nothing was read: leave the question open, unless this is a managed service, where the fix that is applied decides.",
         "source": "Redis Security Advisory: CVE-2025-49844 (RediShell)"
       }
     ],
@@ -216,24 +225,24 @@
   {
     "option_name": "scripting_restricted_for_app_users",
     "option_description": "Whether EVAL/EVALSHA/SCRIPT/FCALL (the Lua scripting attack surface) is removed from the credentials applications use — i.e. app/named ACL users carry '-@scripting' rather than inheriting the default user's '+@all'. Secure value is true; the exposure fires when false.",
-    "security_impact": "Shared OR-trigger for \"RediShell Lua sandbox escape to RCE\" (CVSS 10.0, T1059.011/T1190). It fires when scripting_restricted_for_app_users is false AND cache_patched_within_sla is false, and again when scripting_restricted_for_app_users is false AND unpatched_known_rce_cve is true — leaving scripting reachable keeps the RediShell sandbox-escape surface available.",
+    "security_impact": "The exposure \"RediShell Lua sandbox escape to RCE\" fires when this is false and either \"Cache Patched Within SLA\" is false or \"Unpatched Known RCE CVE\" is true. Leaving scripting reachable keeps the RediShell sandbox-escape surface available.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Check whether scripting commands are restricted for the app credentials by inspecting the relevant ACL user.",
-        "command": "redis-cli ACL GETUSER default",
+        "instruction": "Read the command rules of the ACL user an application signs in with, without its password hashes. Repeat for each application user.",
+        "command": "redis-cli ACL GETUSER <app-user> | grep -vE '[0-9a-fA-F]{64}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Secure app users carry '-@scripting' (or EVAL/SCRIPT excluded) so the Lua attack surface is removed; insecure when scripting remains in the command set.",
+        "expected_output": "Secure: '-@scripting' in the rules, or a list of allowed commands without EVAL, EVALSHA, SCRIPT and FCALL. Insecure: scripting remains, as with a plain '+@all'. An on or off line shows that the user was read. Without one, nothing was read: check the connection with redis-cli PING. No output also when there is no user of that name.",
         "source": "Redis ACL (official documentation)"
       },
       {
         "type": "command",
-        "instruction": "List all ACL users and verify named app users (not just default) exclude scripting commands.",
-        "command": "redis-cli ACL LIST",
+        "instruction": "List the ACL users by name, to be sure that the step before covers every application user and not only default.",
+        "command": "redis-cli ACL USERS",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Per-app named users carrying -@scripting => true. App credentials inheriting +@all / scripting commands => false.",
+        "expected_output": "The user names. Every application user excludes scripting: true. An application that signs in as default with '+@all', or a user that keeps the scripting commands: false. An error means nothing was read.",
         "source": "Redis ACL (official documentation)"
       }
     ],
@@ -245,8 +254,8 @@
   },
   {
     "option_name": "unpatched_known_rce_cve",
-    "option_description": "Interpreted boolean: the running redis_version is at or below the vulnerable range for a known critical RCE CVE that remains unremediated — specifically CVE-2025-49844 (RediShell). Secure value is false; the exposure fires when true.",
-    "security_impact": "An OR-trigger for \"RediShell Lua sandbox escape to RCE\" (CVSS 10.0, T1059.011/T1190). It fires when unpatched_known_rce_cve is true AND scripting_restricted_for_app_users is false — a vulnerable version with scripting reachable is the exploitable RediShell configuration.",
+    "option_description": "Interpreted boolean: the version of the running Redis or Valkey engine is at or below the vulnerable range for a known critical RCE CVE that remains unremediated — specifically CVE-2025-49844 (RediShell). In a service that a cloud provider runs, the fix that is applied decides, not the number. Secure value is false; the exposure fires when true.",
+    "security_impact": "The exposure \"RediShell Lua sandbox escape to RCE\" fires when this is true and \"Scripting Restricted For App Users\" is false. A vulnerable version with reachable scripting is the exploitable RediShell configuration.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -254,7 +263,7 @@
         "command": "redis-cli INFO server | grep redis_version",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Compare redis_version against the CVE-2025-49844 (RediShell) fixed-version cutoff for the deployed branch. At/below vulnerable range and unremediated => true.",
+        "expected_output": "First run redis-cli INFO server | grep valkey_version too. If it shows a line, the engine is Valkey: redis_version is only a compatibility number there, so compare valkey_version with Valkey's own advisory, in the same way as described here for Redis. Compare redis_version against the fixed release of the deployed branch for CVE-2025-49844 (RediShell). At/after the fixed release => false. On a managed service of a cloud provider, the fix that is applied decides, not the number: ask the owner to show that it is applied. AWS ElastiCache and MemoryDB: the service update with the fix, or a later one, has to be applied. If ElastiCache's console shows \"No service updates found\" for this cluster, in its region and without a filter, it is; ElastiCache Serverless gets fixes by itself. Google Memorystore: Google's bulletin on the flaw decides; in Memorystore for Redis, Google has fixed this one without the customer. Azure: Microsoft's written answer counts. Another provider: its own statement counts. The fix is applied => false. It isn't => true. Nobody can say whether it is: leave the question open. Elsewhere, lower and unremediated => true. If Redis comes from a Linux distribution's package, the fix can be in the package although the version number stays lower: compare the package version with the distribution's own advisory for this CVE. A package with the fix, and the server was restarted after it was installed => false. The server still runs from before that => true. If nobody can say, leave the question open. If Valkey comes from a distribution's package, the distribution's advisory decides here too, not Valkey's own. If the advisory names no fixed release for the deployed branch, and it isn't a managed service: a branch that first came out after the fix, newer than the newest one that the advisory names, contains it => false. An older branch, with no package that has the fix installed => true, unless the advisory says that the branch isn't affected: then false. An error or no line at all means that nothing was read: leave the question open, unless this is a managed service, where the fix that is applied decides.",
         "source": "Redis Security Advisory: CVE-2025-49844 (RediShell)"
       }
     ],
@@ -266,8 +275,8 @@
   },
   {
     "option_name": "redis_version",
-    "option_description": "Raw running engine version string from 'redis-cli INFO server | grep redis_version'. Context only — interpreted against the CVE-2025-49844 (RediShell) fixed-release cutoff to derive cache_patched_within_sla / unpatched_known_rce_cve. Not pattern-matched directly.",
-    "security_impact": "Context (DERIVATION_INPUT) feeding the patch-currency derivations in \"RediShell Lua sandbox escape to RCE\". The raw version string is not itself an OR-condition; the interpreted patch booleans it produces are. Capture it to evidence the version verdict.",
+    "option_description": "Raw running engine version string from 'redis-cli INFO server | grep redis_version'. On Valkey, record valkey_version. Compare it with the CVE-2025-49844 (RediShell) fixed-release cutoff to answer \"Cache Patched Within SLA\" and \"Unpatched Known RCE CVE\". This question raises no finding by itself.",
+    "security_impact": "This answer raises no finding by itself. It helps to answer \"Cache Patched Within SLA\" and \"Unpatched Known RCE CVE\". Record the raw version string as evidence for those two answers.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -275,7 +284,7 @@
         "command": "redis-cli INFO server | grep redis_version",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A line like 'redis_version:7.4.1' — recorded verbatim; feeds cache_patched_within_sla / unpatched_known_rce_cve.",
+        "expected_output": "A line like 'redis_version:7.4.1' — recorded verbatim. Run redis-cli INFO server | grep valkey_version too. If it shows a line, the engine is Valkey, and redis_version is only a compatibility number: record the valkey_version line instead, with its name, so that nobody compares the number with Redis's advisory. It helps to answer \"Cache Patched Within SLA\" and \"Unpatched Known RCE CVE\". An error or no line at all means that nothing was read: leave the question open.",
         "source": "Redis Security Advisory: CVE-2025-49844 (RediShell)"
       }
     ],
@@ -289,7 +298,7 @@
   {
     "option_name": "dangerous_commands_acl_restricted",
     "option_description": "Whether app/named ACL users carry -@dangerous/-@admin so destructive/administrative commands (FLUSHALL, FLUSHDB, KEYS, CONFIG, SHUTDOWN, DEBUG) are not grantable to them. True only when those categories are excluded from the credentials apps actually use; false fires the exposure.",
-    "security_impact": "One of the OR-triggers for \"Over-privileged / destructive command access\" (CVSS 8.1, T1485). It fires when dangerous_commands_acl_restricted is false AND dangerous_commands_renamed_or_disabled is false — destructive commands reachable by neither ACL nor rename means a compromised app credential can FLUSHALL/CONFIG/KEYS at will.",
+    "security_impact": "The exposure \"Over-privileged / destructive command access\" fires when this is false and \"Dangerous Commands Renamed Or Disabled\" is false. When neither ACLs nor renaming block the destructive commands, a compromised app credential can use FLUSHALL, CONFIG and KEYS at will (T1485).",
     "how_to_obtain": [
       {
         "type": "command",
@@ -302,11 +311,11 @@
       },
       {
         "type": "command",
-        "instruction": "List ACL users and confirm app credentials exclude the dangerous/admin categories.",
-        "command": "redis-cli ACL LIST",
+        "instruction": "Read the command rules of each application's ACL user, without its password hashes, and check that the dangerous and admin categories are excluded.",
+        "command": "redis-cli ACL GETUSER <app-user> | grep -vE '[0-9a-fA-F]{64}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Dangerous/admin categories excluded for app users (e.g. '... -@dangerous -@admin') => true. App users with +@all / no exclusions => false.",
+        "expected_output": "'-@dangerous' after the allowed categories, with or without '-@admin' (every admin command is also in the dangerous category), and none of the six commands FLUSHALL, FLUSHDB, KEYS, CONFIG, SHUTDOWN and DEBUG allowed again after it, or a list of single commands with none of the six: true. One of the six allowed: false. '+@all', '+@write', '+@read' or '+@keyspace' with no '-@dangerous' after it: false, because each holds at least one of them. An on or off line shows that the user was read. Without one, nothing was read: check the connection with redis-cli PING. No output also when there is no user of that name.",
         "source": "Redis ACL (official documentation)"
       }
     ],
@@ -318,16 +327,16 @@
   },
   {
     "option_name": "dangerous_commands_renamed_or_disabled",
-    "option_description": "Whether dangerous commands are neutralised at the engine level via the legacy `rename-command` mechanism (e.g. `rename-command FLUSHALL \"\"` to disable, or renamed to an unguessable token) for CONFIG/FLUSHALL/FLUSHDB/KEYS/DEBUG/SHUTDOWN. False (all commands available under normal names) is the secondary trigger.",
-    "security_impact": "One of the OR-triggers for \"Over-privileged / destructive command access\" (CVSS 8.1, T1485). It fires when dangerous_commands_renamed_or_disabled is false AND dangerous_commands_acl_restricted is false — AND-ed with the ACL facet, it means destructive commands are reachable by neither defence.",
+    "option_description": "Whether dangerous commands are neutralised at the engine level via the legacy `rename-command` mechanism (e.g. `rename-command FLUSHALL \"\"` to disable, or renamed to an unguessable token) for each of CONFIG/FLUSHALL/FLUSHDB/KEYS/DEBUG/SHUTDOWN. One of them left under its normal name means false.",
+    "security_impact": "The exposure \"Over-privileged / destructive command access\" fires when this is false and \"Dangerous Commands ACL-Restricted\" is false. Neither of the two defences, renaming and ACLs, then blocks the destructive commands (T1485).",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Grep the redis config for rename-command directives neutralising destructive commands (CONFIG GET does not list renamed commands).",
-        "command": "grep -i '^rename-command' /etc/redis/redis.conf",
+        "instruction": "Grep the redis config for rename-command directives neutralising destructive commands (CONFIG GET does not list renamed commands). The command leaves out a new name, because it works like a password.",
+        "command": "grep -oiE '^rename-command +\"?[a-z]+\"?( +\"\")?' /etc/redis/redis.conf",
         "file_path": "/etc/redis/redis.conf",
         "navigation": null,
-        "expected_output": "Secure: lines like 'rename-command FLUSHALL \"\"' (disabled) or renamed to an unguessable token => true. Insecure: no rename-command lines => false.",
+        "expected_output": "Secure: a line for each of the six commands CONFIG, FLUSHALL, FLUSHDB, KEYS, DEBUG and SHUTDOWN, with \"\" after it (disabled) or nothing (renamed) => true, if the file's owner says that each new name is unguessable. Ask only for yes or no, not for the name. Insecure: one of the six without a line, or with a new name that is easy to guess => false. If nobody can say whether a new name is easy to guess, leave the question open, unless another of the six already means false. An error message means nothing was read, so it answers nothing.",
         "source": "Redis Security (official documentation)"
       }
     ],
@@ -339,16 +348,16 @@
   },
   {
     "option_name": "least_privilege_access_enforced",
-    "option_description": "Whether least-privilege named users exist for applications (each scoped to the keys/commands it needs) rather than every client authenticating as the all-powerful built-in `default` user (`+@all`). Interpreted from `ACL LIST` / a configured `aclfile`. False (only the single full-access default user) fires this exposure on its own.",
-    "security_impact": "An OR-trigger for \"Over-privileged / destructive command access\" (CVSS 8.1, T1485). It fires on its own when least_privilege_access_enforced is false — if every client is the +@all default user, any compromised credential inherits FLUSHALL/CONFIG/KEYS.",
+    "option_description": "Whether least-privilege named users exist for applications (each scoped to the keys/commands it needs) rather than every client authenticating as the all-powerful built-in `default` user (`+@all`). Interpreted from the user names in `ACL USERS` and each application user's rules, read without the password hashes, or from a configured `aclfile`, read without its passwords and hashes. False (only the single full-access default user) fires this exposure on its own.",
+    "security_impact": "The exposure \"Over-privileged / destructive command access\" fires when this is false. If every client is the +@all default user, any compromised credential inherits FLUSHALL, CONFIG and KEYS (T1485).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "List ACL users and check whether per-app scoped named users exist or only the built-in default user is present.",
-        "command": "redis-cli ACL LIST",
+        "instruction": "List the ACL users by name, then read each application user's rules and key patterns without the password hashes: redis-cli ACL GETUSER <app-user> | grep -vE '[0-9a-fA-F]{64}'",
+        "command": "redis-cli ACL USERS",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Per-app scoped named users present (e.g. 'user app-read on ... ~app:* +@read') => true. Only 'user default on ... +@all' => false.",
+        "expected_output": "A named user per application, each limited to its own keys and commands (for example '~app:*' and '+@read'): true. Only 'default', or application users with every key ('~*', or a bare '*' in Redis 6) and '+@all': false. An error means nothing was read.",
         "source": "Redis ACL (official documentation)"
       },
       {
@@ -357,7 +366,7 @@
         "command": "redis-cli CONFIG GET aclfile",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Secure: a configured path (e.g. /etc/redis/users.acl). Insecure: empty (no external ACL file; rely on a single default user).",
+        "expected_output": "This value doesn't decide the answer. A path (e.g. /etc/redis/users.acl) shows only where users can be defined, and an empty value doesn't prove that only the default user exists. The users' rules from the first step decide.",
         "source": "Redis ACL (official documentation)"
       }
     ],
@@ -369,16 +378,16 @@
   },
   {
     "option_name": "aclfile",
-    "option_description": "Raw `CONFIG GET aclfile` value — path to the external ACL file defining least-privilege named users. Empty means only the built-in default user exists; supports deriving least_privilege_access_enforced. Context only, not a trigger.",
-    "security_impact": "Context (DERIVATION_INPUT) feeding least_privilege_access_enforced in \"Over-privileged / destructive command access\". The raw path is not itself an OR-condition; the interpreted least-privilege boolean it supports is. Capture it to evidence whether scoped users are even defined.",
+    "option_description": "Raw `CONFIG GET aclfile` value — path to the external ACL file defining least-privilege named users. Users can also stand in `user` lines of redis.conf or be made with ACL SETUSER, so an empty value doesn't prove that only the built-in default user exists. This answer helps with \"Least-Privilege Access Enforced\" and raises no finding by itself.",
+    "security_impact": "This answer raises no finding by itself. It helps to answer \"Least-Privilege Access Enforced\". A path shows where scoped users can be defined; an empty value doesn't prove that there are none.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Read the aclfile path (or empty) for context behind least_privilege_access_enforced.",
+        "instruction": "Read the aclfile path (or empty). It helps to answer \"Least-Privilege Access Enforced\".",
         "command": "redis-cli CONFIG GET aclfile",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Secure: a configured path. Insecure: empty (no external ACL file; rely on a single default user).",
+        "expected_output": "A path: enter it. It shows that an external ACL file is configured, not what its users may do. Empty: enter an empty value. There is no external ACL file, but this doesn't prove that only the default user exists, because users can also stand in `user` lines of redis.conf or be made with ACL SETUSER. Whether the users' rights are narrow is answered in \"Least-Privilege Access Enforced\". An error means that nothing was read: leave the question open.",
         "source": "Redis ACL (official documentation)"
       }
     ],
@@ -391,7 +400,7 @@
   {
     "option_name": "maxmemory_limit_set",
     "option_description": "Interpreted from the Redis 'maxmemory' config key: true when a sized non-zero memory cap is configured (e.g. 4gb), false when maxmemory is 0/unset (unbounded growth). With no cap a flood of writes drives the host to OOM, taking down the hot-data tier fronting auth/session state.",
-    "security_impact": "The dominant OR-trigger for \"Memory-exhaustion denial of service\" (CVSS 6.5, T1499.003/T1499.001). It fires on its own when maxmemory_limit_set is false, and also pairs with maxmemory_policy=noeviction — an unbounded cache lets an attacker or runaway client write until the host OOMs.",
+    "security_impact": "The exposure \"Memory-exhaustion denial of service\" fires when this is false. An unbounded cache lets an attacker or a runaway client write until the host runs out of memory (T1499.002).",
     "how_to_obtain": [
       {
         "type": "command",
@@ -399,7 +408,7 @@
         "command": "redis-cli CONFIG GET maxmemory",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Secure: a non-zero byte limit (maxmemory_limit_set=true). Insecure: \"0\" (unbounded, =false).",
+        "expected_output": "Secure: a non-zero byte limit (the answer is true). Insecure: \"0\" (unbounded, the answer is false).",
         "source": "Redis configuration file reference"
       }
     ],
@@ -412,7 +421,7 @@
   {
     "option_name": "maxmemory_policy",
     "option_description": "The Redis 'maxmemory-policy' eviction policy applied when the memory limit is reached. 'noeviction' returns errors on writes once full rather than evicting — when paired with an unset maxmemory and TTL-bearing session data this is an availability hazard. A volatile-*/allkeys-* policy with a set maxmemory bounds growth.",
-    "security_impact": "An OR-trigger for \"Memory-exhaustion denial of service\" (CVSS 6.5, T1499.003/T1499.001). It fires when maxmemory_policy eq 'noeviction' AND maxmemory_limit_set is false — a noeviction policy with no cap means a write flood drives OOM rather than bounded eviction.",
+    "security_impact": "The exposure \"Memory-exhaustion denial of service\" fires when the answer is \"noeviction\" and \"Maxmemory Limit Set\" is false. This answer never changes the result, because the exposure already fires whenever \"Maxmemory Limit Set\" is false. With a noeviction policy and no cap, a flood of writes drives the host out of memory instead of leading to bounded eviction (T1499.002).",
     "how_to_obtain": [
       {
         "type": "command",
@@ -434,12 +443,12 @@
   },
   {
     "option_name": "maxmemory",
-    "option_description": "Raw value of the Redis 'maxmemory' config key (e.g. \"0\" for unbounded, or a byte limit like \"4gb\"). Retained as context; the load-bearing trigger is the interpreted boolean maxmemory_limit_set derived from this value.",
-    "security_impact": "Context (DERIVATION_INPUT) feeding maxmemory_limit_set in \"Memory-exhaustion denial of service\". The raw value is not itself an OR-condition; the interpreted cap boolean it produces is. Capture it to evidence whether a cap exists.",
+    "option_description": "Raw value of the Redis 'maxmemory' config key (e.g. \"0\" for unbounded, or a byte limit like \"4gb\"). Retained as context; use it to answer \"Maxmemory Limit Set\".",
+    "security_impact": "This answer raises no finding by itself. It helps to answer \"Maxmemory Limit Set\". Record the raw value as evidence of whether a cap exists.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Capture the raw maxmemory value verbatim for context behind maxmemory_limit_set.",
+        "instruction": "Capture the raw maxmemory value verbatim for context behind \"Maxmemory Limit Set\".",
         "command": "redis-cli CONFIG GET maxmemory",
         "file_path": null,
         "navigation": null,
@@ -456,25 +465,25 @@
   },
   {
     "option_name": "persistent_logging_absent",
-    "option_description": "Interpreted: Redis has no durable log destination — `logfile` is empty AND syslog is not enabled — so operational/audit logs go to volatile stdout only. Derived from `CONFIG GET logfile` (empty) together with the absence of `syslog-enabled yes`; true means there is no persistent audit trail.",
-    "security_impact": "An OR-trigger for \"Insufficient audit logging\" (CVSS 5.3, T1562.012/T1562). It fires on its own when persistent_logging_absent is true — stdout-only logging leaves no durable record of who connected, blinding detection of scraping, brute-force, and DoS.",
+    "option_description": "True when Redis has no durable log destination: `logfile` is empty, syslog is not enabled, and nothing collects and keeps stdout. Operational/audit logs are then lost when the process ends or the machine restarts, so there is no persistent audit trail. Systemd's journal counts only if it is kept across a restart of the machine, a container's output only if it is sent to a place that outlives the container.",
+    "security_impact": "The exposure \"Insufficient audit logging\" (CVSS 5.3) fires when this is true. This answer alone is enough, and other answers can raise it as well. There is then no lasting record of who connected, so scraping, brute-force attempts and DoS can go undetected.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Read the log destination; an empty logfile with no syslog means volatile stdout-only logging.",
+        "instruction": "Read the log destination. An empty logfile with no syslog means that the logs go to stdout only, where they last only if something collects and keeps them.",
         "command": "redis-cli CONFIG GET logfile",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Secure: a file path (and/or syslog-enabled yes). Insecure: empty with no syslog (persistent_logging_absent=true).",
+        "expected_output": "A file path: false (secure). Empty: go on with the next step. An error means that nothing was read, so it answers nothing.",
         "source": "Redis configuration file reference"
       },
       {
         "type": "command",
-        "instruction": "Check whether syslog forwarding is enabled, since syslog can provide durable off-box retention even with an empty logfile.",
+        "instruction": "Check whether syslog forwarding is enabled, since syslog can provide durable off-box retention even with an empty logfile. If the logfile is empty and syslog is off, ask the owner whether Redis runs with `daemonize yes`, and what collects and keeps its stdout.",
         "command": "redis-cli CONFIG GET syslog-enabled",
         "file_path": null,
         "navigation": null,
-        "expected_output": "\"yes\" provides a durable path; \"no\" with an empty logfile => persistent_logging_absent=true.",
+        "expected_output": "\"yes\" provides a durable path: false (secure). \"no\" with an empty logfile: stdout decides. A systemd journal that is kept across a restart of the machine, or a log collection that sends a container's output to a place that outlives the container: false. Nothing collects and keeps stdout, the journal is lost at a restart, or the output stays only with the container: true (insecure). With `daemonize yes`, Redis then keeps no log at all: true. Nobody can say where stdout goes: leave the question open. An error means that nothing was read: leave the question open, unless the step before shows a file path.",
         "source": "general-knowledge"
       }
     ],
@@ -486,16 +495,16 @@
   },
   {
     "option_name": "logfile",
-    "option_description": "Raw Redis `logfile` config value (`CONFIG GET logfile`). Empty with no syslog means logs are emitted to stdout only (volatile). Retained for context to derive persistent_logging_absent.",
-    "security_impact": "Context (DERIVATION_INPUT) feeding persistent_logging_absent in \"Insufficient audit logging\". The raw value is not itself an OR-condition; the interpreted no-durable-log boolean it helps derive is. Capture it to evidence the log destination.",
+    "option_description": "Raw Redis `logfile` config value (`CONFIG GET logfile`). Empty with no syslog means that the logs go to stdout only. They last only if something collects and keeps them there, such as systemd's journal or the log collection of a container platform. This answer helps with \"Persistent Logging Absent\".",
+    "security_impact": "This answer raises no finding by itself. It helps to answer \"Persistent Logging Absent\". Record the raw value as evidence of where the logs go.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Capture the raw logfile path (or empty) for context behind persistent_logging_absent.",
+        "instruction": "Capture the raw logfile path (or empty). It helps to answer \"Persistent Logging Absent\".",
         "command": "redis-cli CONFIG GET logfile",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Secure: a file path (and/or syslog-enabled yes). Insecure: empty with no syslog.",
+        "expected_output": "A file path: enter it. The logs go to this file. Empty: enter an empty value. Without syslog, the logs then go to stdout only, and they last only if something collects and keeps them there. Whether that is so is answered in \"Persistent Logging Absent\". An error means that nothing was read: leave the question open.",
         "source": "Redis configuration file reference"
       }
     ],
@@ -507,16 +516,16 @@
   },
   {
     "option_name": "syslog_enabled",
-    "option_description": "Raw Redis `syslog-enabled` config value. When true, Redis ships logs to syslog (which can forward off-box for durable retention). Used together with `logfile` to derive persistent_logging_absent.",
-    "security_impact": "Context (DERIVATION_INPUT) feeding persistent_logging_absent in \"Insufficient audit logging\". The raw value is not itself an OR-condition; it combines with logfile to derive the no-durable-log boolean. Capture it to evidence whether off-box log retention exists.",
+    "option_description": "Raw Redis `syslog-enabled` config value. When true, Redis ships logs to syslog (which can forward off-box for durable retention). Used together with `logfile` to answer \"Persistent Logging Absent\".",
+    "security_impact": "This answer raises no finding by itself. Together with \"Logfile (raw)\", it helps to answer \"Persistent Logging Absent\". Record the raw value as evidence of whether Redis sends its logs to syslog, which can forward them off-box.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Read syslog-enabled and combine with logfile to derive persistent_logging_absent.",
+        "instruction": "Read syslog-enabled. Together with \"Logfile (raw)\", it helps to answer \"Persistent Logging Absent\".",
         "command": "redis-cli CONFIG GET syslog-enabled",
         "file_path": null,
         "navigation": null,
-        "expected_output": "\"yes\" (logs to syslog, can forward off-box) or \"no\". Combine with an empty logfile to conclude no durable log.",
+        "expected_output": "\"yes\": true (logs go to syslog, which can forward off-box). \"no\": false. With an empty logfile, the logs then go to stdout only; whether something keeps them there is answered in \"Persistent Logging Absent\". An error means that nothing was read: leave the question open.",
         "source": "general-knowledge"
       }
     ],
@@ -529,7 +538,7 @@
   {
     "option_name": "slowlog_log_slower_than",
     "option_description": "Redis `slowlog-log-slower-than` threshold in microseconds. A negative value (-1) disables the slow-query log — the closest Redis has to command-level audit — removing any record of abusive/expensive commands (KEYS, big SORT, repeated AUTH failures) that signal scraping/brute-force/DoS. Secure is a positive threshold (e.g. 10000); insecure (firing) is < 0.",
-    "security_impact": "An OR-trigger for \"Insufficient audit logging\" (CVSS 5.3, T1562.012/T1562). It fires on its own when slowlog_log_slower_than lt 0 — a disabled slowlog (-1) removes visibility into abusive/expensive commands.",
+    "security_impact": "The exposure \"Insufficient audit logging\" fires when the answer is below 0. A disabled slowlog (-1) removes visibility into abusive and expensive commands.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -550,7 +559,7 @@
   {
     "option_name": "access_audit_trail_enabled",
     "option_description": "Whether a durable audit trail of access (who connected, when) is captured and retained for this component. Supporting context for the audit-logging posture; not itself the trigger for this exposure.",
-    "security_impact": "Contextual evidence (CONTEXTUAL_EVIDENCE) supporting \"Insufficient audit logging\"; it is not one of the policy's OR-conditions (persistent_logging_absent and slowlog_log_slower_than<0 are what fire). It records whether connection/access events are durably retained.",
+    "security_impact": "This answer raises no finding by itself. It records whether connection and access events are durably retained. The findings on audit logging come from \"Persistent Logging Absent\" and from a value below 0 in \"Slowlog Log Slower Than (microseconds)\".",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -571,7 +580,7 @@
   {
     "option_name": "security_events_fully_logged",
     "option_description": "Whether security-relevant events (authentication failures, privileged/abusive commands) are fully captured in logs. Supporting context; the volatile-stdout and disabled-slowlog conditions are what actually fire the exposure.",
-    "security_impact": "Contextual evidence (CONTEXTUAL_EVIDENCE) supporting \"Insufficient audit logging\"; it is not one of the policy's OR-conditions. It records whether auth failures and privileged-command events are captured.",
+    "security_impact": "This answer raises no finding by itself. It records whether authentication failures and the use of privileged commands are captured in the logs.",
     "how_to_obtain": [
       {
         "type": "log_analysis",
@@ -592,7 +601,7 @@
   {
     "option_name": "logs_stored_on_separate_system",
     "option_description": "Whether logs are shipped to and retained on a separate system (off-box, tamper-resistant). Supporting context for the durability of any audit trail; relevant to whether stdout-only logging is recoverable.",
-    "security_impact": "Contextual evidence (CONTEXTUAL_EVIDENCE) supporting \"Insufficient audit logging\"; it is not one of the policy's OR-conditions. It records whether logs survive off-box (tamper-resistant retention) independent of the firing conditions.",
+    "security_impact": "This answer raises no finding by itself. It records whether logs survive off-box, in tamper-resistant retention.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -714,7 +723,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "A key held in a key service, a symmetric key (such as AES) or a key derived from a passphrase: Symmetric. An RSA or elliptic-curve key or certificate: RSA or elliptic curve. A post-quantum key encapsulation (such as ML-KEM): Post-quantum. A deprecated algorithm (DES or 3DES) or an RSA key below 2048 bits: Weak algorithm or short key. Nothing that says which: Unknown.",
+        "expected_output": "A symmetric key (such as AES), also one held in a key service, or a key derived from a passphrase: Symmetric. An RSA or elliptic-curve key or certificate, also one held in a key service: RSA or elliptic curve. A post-quantum key encapsulation (such as ML-KEM): Post-quantum. A deprecated algorithm (DES or 3DES) or an RSA key below 2048 bits: Weak algorithm or short key. Nothing that says which: Unknown.",
         "source": "general-knowledge"
       }
     ]
@@ -760,7 +769,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Copies written encrypted, or to an encrypted backup store, mean Encrypted; plain copies mean Not encrypted; a backup store that is its own holder in this model means Modelled separately. No copies of the snapshot files made elsewhere, or persistence off (appendonly \"no\" and save \"\"), means No backups.",
+        "expected_output": "Copies written encrypted, or to an encrypted backup store, mean Encrypted; plain copies mean Not encrypted; a backup store that is its own holder in this model means Modelled separately. No copies made elsewhere means No backups. Persistence off (appendonly \"no\" and save \"\") doesn't prove that: ask the owner also about copies made with BGSAVE or redis-cli --rdb, and about the provider's snapshots.",
         "source": "general-knowledge"
       }
     ]

@@ -5,5 +5,5 @@
   "type": "Firewall Policy",
   "description": "Firewall policy — also called firewall rules, the ACL/rule set, security-group or NACL configuration, or allow/deny lists — the rule set governing which traffic may cross network boundaries and defining the enforced segmentation posture. The configured policy, distinct from the firewall that enforces it. The place to look for firewall rules, the network ACL/rule set, security-group config, or the policy controlling cross-zone traffic.",
   "category": "Network Security",
-  "status": "draft"
+  "status": "reviewed"
 }

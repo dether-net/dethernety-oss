@@ -16,13 +16,13 @@
       "no_standing_admin_privileges_jit_required": {
         "type": "boolean",
         "title": "No Standing Admin Privileges (JIT/PIM Required)",
-        "description": "Zero standing admin privileges; admin role activation JIT/PIM, time-bounded, gated by approval+MFA, auto-revoked.",
+        "description": "Zero standing admin privileges; admin role activation JIT/PIM, time-bounded, gated by approval+MFA, auto-revoked. This question is about people. The permanent role of a deployment pipeline is judged by \"Per-Environment CI/CD Workload Identity\" and \"IAM Grants Scoped (No Wildcard Actions)\", that of any other service by the second of them. Documented emergency accounts, and built-in accounts that can't be removed, such as the root user of a cloud account, may keep a permanent right, if nobody uses them for daily work and every use raises an alert. The root or built-in administrator account of a host, or its default account with sudo rights, such as ec2-user, may also be used for daily work and without an alert, if people get the right to use it only for a limited time. A permanent sudo right of a person, or of an account that a person can use at any time, still counts as a permanent right.",
         "default": false
       },
       "least_privilege_access_enforced": {
         "type": "boolean",
         "title": "IAM Grants Scoped (No Wildcard Actions)",
-        "description": "Privileged IAM policies scoped to specific Actions/Resources; no wildcard Action/Resource; no long-lived admin service-principal keys.",
+        "description": "Privileged IAM policies scoped to specific Actions/Resources; no wildcard in Action; no wildcard in Resource, except for actions that accept no narrower one (a star behind a named resource, such as arn:aws:s3:::my-bucket/*, isn't a wildcard here; a star that completes a name, such as arn:aws:s3:::my-app-*, isn't one, as long as everything with this beginning belongs to the application; a star in place of the whole name, such as arn:aws:s3:::* or arn:aws:iam::<account>:role/*, is one, unless a condition limits it to the application's own resources, for example by a tag, or it stands only for resources that the actions create and whose IDs aren't known before; a star in place of the region isn't one, and neither is one in place of the account, if the rest names a resource of the application's own; for sts:AssumeRole, a star in place of the account is one, unless a condition limits it to your own accounts or organization); no long-lived admin service-principal keys.",
         "default": false
       },
       "cicd_pipeline_identity_per_environment_no_long_lived_keys": {
@@ -69,7 +69,7 @@
       "management_plane_isolated_from_data_plane": {
         "type": "boolean",
         "title": "Management Plane Network-Segmented from Data Plane",
-        "description": "Mgmt network L3-segmented from data plane by default-deny firewall; no flat VPN or over-broad peering/SGs bridging. Workloads cannot initiate into mgmt plane.",
+        "description": "Mgmt network L3-segmented from data plane by default-deny firewall; no flat VPN or over-broad peering/SGs bridging. Workloads can open connections only to named services there that they need, such as the secret store or the log collector, each by a rule for this service and port. They reach no interface that serves only administration. Where one port serves both, as a secret store's can, the rights of the workload's sign-in exclude administration.",
         "default": false
       },
       "paw_required_for_control_plane_access": {

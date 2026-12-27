@@ -20,7 +20,7 @@
       "sso_federation_enabled": {
         "type": "boolean",
         "title": "Sign-In Federated to the Organization's Identity Provider",
-        "description": "Presence discriminator: TRUE when the tenant signs its users in through the organization's own identity provider (SSO federation). FALSE when users sign in with passwords held by the service. It gates the local sign-in check and never fires on its own."
+        "description": "TRUE when the tenant signs its users in through the organization's own identity provider (SSO federation). FALSE when users sign in with passwords held by the service. The question \"Local Sign-In Limited to Emergency Accounts\" depends on this one. This question raises no finding by itself."
       },
       "local_signin_restricted_to_break_glass": {
         "type": "boolean",
@@ -50,7 +50,7 @@
       "integration_credentials_governed": {
         "type": "boolean",
         "title": "Integration Credentials Governed",
-        "description": "TRUE when every non-human tenant identity (service principal, OAuth client, connected app, API key, integration user, including agents and apps the organization builds in the tenant) has an owner, least-privilege scopes and expiring or rotated credentials. FALSE when long-lived secrets, broad scopes or ownerless integrations exist."
+        "description": "TRUE when every non-human tenant identity (service principal, OAuth client, connected app, API key, integration user, including agents and apps the organization builds in the tenant) has an owner, least-privilege scopes and expiring or rotated credentials. FALSE when long-lived secrets, broad scopes or ownerless integrations exist. For a vendor's own app, whose keys the tenant can't see, an owner, the least scopes and a regular review of the grant are enough."
       },
       "cross_tenant_collaboration_restricted": {
         "type": "boolean",
@@ -76,7 +76,7 @@
         "type": "integer",
         "minimum": 0,
         "title": "Audit Log Retention (Days)",
-        "description": "Number of days the tenant keeps searchable audit records, inside the service or in organization-owned storage. Values below a year leave too short a window to investigate a slow intrusion."
+        "description": "Number of days the tenant keeps searchable audit records, inside the service or in organization-owned storage. If the sign-in, admin and data access records are kept for different periods, or those of some users for a shorter one, enter the shortest. A kind that isn't recorded counts as 0. Values below a year leave too short a window to investigate a slow intrusion."
       },
       "audit_log_streaming_enabled": {
         "type": "boolean",

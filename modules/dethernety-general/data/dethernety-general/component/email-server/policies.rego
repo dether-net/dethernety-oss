@@ -42,52 +42,6 @@ exposures contains _domain_spoofing_via_missing_or_weak_email_authentication_def
     count(domain_spoofing_via_missing_or_weak_email_authentication) > 0
 }
 
-_cleartext_transport_starttls_stripping_mitm_def := {
-    "name": "Cleartext transport / STARTTLS stripping (MITM)",
-    "description": "Opportunistic STARTTLS can be stripped by an active on-path attacker, silently downgrading the session to cleartext and exposing mail contents and credentials in transit. Mitigated only by downgrade-resistant transport (MTA-STS mode:enforce or DANE) backed by TLS-RPT failure visibility.",
-    "type": "misconfiguration",
-    "category": "",
-    "criticality": "high",
-    "score": 7.4,
-    "exploited_by": [
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1689",
-            "attributes": {}
-        },
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1557",
-            "attributes": {}
-        }
-    ],
-    "attack_vector": "NETWORK"
-}
-
-cleartext_transport_starttls_stripping_mitm[_cleartext_transport_starttls_stripping_mitm_def] if {
-    input.opportunistic_tls_only == true
-    not input.mta_sts_enforce_mode
-    not input.dane_outbound_enabled
-}
-
-cleartext_transport_starttls_stripping_mitm[_cleartext_transport_starttls_stripping_mitm_def] if {
-    input.smtpd_tls_security_level == "none"
-}
-
-cleartext_transport_starttls_stripping_mitm[_cleartext_transport_starttls_stripping_mitm_def] if {
-    input.smtp_tls_security_level == "none"
-}
-
-cleartext_transport_starttls_stripping_mitm[_cleartext_transport_starttls_stripping_mitm_def] if {
-    input.weak_tls_versions_enabled == true
-}
-
-exposures contains _cleartext_transport_starttls_stripping_mitm_def if {
-    count(cleartext_transport_starttls_stripping_mitm) > 0
-}
-
 _open_relay_abuse_def := {
     "name": "Open relay abuse",
     "description": "An MTA missing reject_unauth_destination, or with mynetworks scoped to overly broad/public ranges, relays arbitrary mail for any client \u2014 enabling spam/phishing distribution, IP-reputation blacklisting, and backscatter. This is an authorization failure at the relay-control boundary.",
@@ -118,32 +72,6 @@ open_relay_abuse[_open_relay_abuse_def] if {
 
 exposures contains _open_relay_abuse_def if {
     count(open_relay_abuse) > 0
-}
-
-_plaintext_smtp_auth_credential_capture_def := {
-    "name": "Plaintext SMTP AUTH credential capture",
-    "description": "Offering SMTP AUTH on cleartext connections (smtpd_tls_auth_only=no) lets a passive sniffer or MITM harvest mailbox credentials in the clear, yielding account takeover and an authenticated relay/exfil foothold.",
-    "type": "misconfiguration",
-    "category": "",
-    "criticality": "high",
-    "score": 7.5,
-    "exploited_by": [
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1040",
-            "attributes": {}
-        }
-    ],
-    "attack_vector": "NETWORK"
-}
-
-plaintext_smtp_auth_credential_capture[_plaintext_smtp_auth_credential_capture_def] if {
-    input.smtp_auth_allowed_without_tls == true
-}
-
-exposures contains _plaintext_smtp_auth_credential_capture_def if {
-    count(plaintext_smtp_auth_credential_capture) > 0
 }
 
 _inbound_phishing_and_malware_delivery_no_content_filtering_def := {
@@ -266,7 +194,7 @@ exposures contains _recipient_enumeration_and_version_disclosure_def if {
 
 _unpatched_mta_remote_code_execution_def := {
     "name": "Unpatched MTA remote code execution",
-    "description": "Critical MTA flaws permit unauthenticated remote code execution \u2014 Exim CVE-2019-10149 ('Return of the WIZard', RCE as root, exploited in the wild) and the 2023 SMTP-service CVE-2023-42115 (CVSS 9.8 out-of-bounds write). An internet-facing MTA on an unpatched branch is directly exploitable for full host compromise.",
+    "description": "Critical MTA flaws permit unauthenticated remote code execution \u2014 Exim CVE-2019-10149 ('Return of the WIZard', RCE as root, exploited in the wild) and the 2023 SMTP-service CVE-2023-42115 (CVSS 9.8 out-of-bounds write). Later flaws of this kind count too. An internet-facing MTA on an unpatched branch is directly exploitable for full host compromise. For an internet-facing MTA, the finding also shows when fixes came later than the organisation's own time limit, or while nobody has answered whether it is patched in time.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "critical",

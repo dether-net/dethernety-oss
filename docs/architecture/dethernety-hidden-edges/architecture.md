@@ -245,7 +245,7 @@ The capture rows' breakers on the flow's connection have these ways past them:
 | Answers on the flow | Rows | `instead` |
 |---|---|---|
 | `cipher_policy`: `null_or_anonymous_accepted`, with `min_version` answered and not `tls1_3` | All four | `cipher_policy`: `strong_only` |
-| `min_version`: `other_legacy` (such as SSH 1, PPTP, or SMB without encryption) | All four | `min_version`: `other_current` |
+| `min_version`: `other_legacy` (such as SSH 1 or PPTP) | All four | `min_version`: `other_current` |
 | `hsts`: `shorter` or `none`, which only HTTP/S Request asks | The two interception rows | `hsts`: `one_year_or_more` |
 
 The validator refuses a `bypassed_when` on a `true_enables` breaker, an empty one or one of more than 8 ways, and a way that has no question, a question without codes or no `instead`. It also refuses an `instead` on a question not in the way's `answers` or with a code that itself gets past, and a way that asks a question the breaker reads itself.

@@ -1,17 +1,17 @@
 [
   {
     "option_name": "data_store_publicly_routable",
-    "option_description": "Attestation that the data tier (DB instances, cache nodes, object stores) is NOT directly reachable from any untrusted/public network. Insecure when true.",
-    "security_impact": "Triggers exposure \"Direct public exposure of the data store\" (T1190) — one of its OR-conditions, firing when data_store_publicly_routable is true. Public reachability of a data-tier port lets an attacker target a service CVE without ever traversing the application-tier PEP.",
+    "option_description": "Whether the data tier (DB instances, cache nodes, object stores) is directly reachable from an untrusted or public network. True is the insecure state.",
+    "security_impact": "The exposure \"Direct public exposure of the data store\" fires when this is true (T1190). Public reachability of a data-tier port lets an attacker target a service CVE without ever traversing the application-tier PEP.",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "From a public/untrusted vantage point (not inside the VPC), port-scan the data-tier endpoints — relational DB port (5432/3306/1433), cache port (6379/11211), object-store port (9000), MongoDB (27017). Confirm every port filtered/closed.",
-        "command": "nmap -Pn -p 5432,3306,6379,27017,9000 <data-tier-host-or-VIP>",
+        "instruction": "Ask the owner of the data tier for the dated record, newer than the last change of the routes, the public addresses and the rules, of their own port scan with this command from a public/untrusted vantage point (not inside the VPC): relational DB port (5432/3306/1433), cache port (6379/11211), object-store port (9000), MongoDB (27017). The record names the place of the scan and says whether each store answered an allowed host at the same time. Don't scan it yourself. The next two steps come first wherever they can decide, but a port that answered in a fresh record counts, whatever they show.",
+        "command": "nmap -Pn -p 1433,3306,5432,6379,9000,11211,27017,<other-data-port> <public-IP-or-name-of-the-store>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "All data-tier ports show filtered/closed from public probe; no banner, no TCP handshake completion.",
-        "source": "NIST SP 800-41r1 Guidelines on Firewalls"
+        "expected_output": "In the record, all data-tier ports show filtered/closed from the public probe; no banner, no TCP handshake completion: this supports false (secure), and the next two steps decide. A port that is open: true (insecure). No record, or only an older one: the next two steps decide. Nobody can show the routes, the public addresses and the rules: a good fresh record of every store on its real port decides, if each store answered an allowed host at the same time; without it, leave the question open, unless something else already means true.",
+        "source": "general-knowledge"
       },
       {
         "type": "process_audit",
@@ -19,7 +19,7 @@
         "command": "aws ec2 describe-route-tables --filters Name=association.subnet-id,Values=<data-subnet>; aws rds describe-db-instances --query 'DBInstances[*].[DBInstanceIdentifier,PubliclyAccessible]'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Route table contains only intra-VPC / NAT-egress entries (no IGW target); every RDS PubliclyAccessible flag is false.",
+        "expected_output": "Route table contains only intra-VPC / NAT-egress entries (no IGW target); every RDS PubliclyAccessible flag is false. An empty RouteTables list means that the subnet uses the VPC's main route table. Read that one: aws ec2 describe-route-tables --filters Name=vpc-id,Values=<vpc-id> Name=association.main,Values=true",
         "source": "NIST SP 800-41r1 Guidelines on Firewalls"
       },
       {
@@ -34,51 +34,53 @@
     ],
     "value_type": "boolean",
     "typical_values": [
+      true,
       false
     ]
   },
   {
     "option_name": "data_tier_crossing_only_via_app_pep",
-    "option_description": "Attestation that every ingress path into the data tier transits the application-tier Policy Enforcement Point (API gateway, service-mesh sidecar, identity-aware proxy) — no alternate non-PEP path exists.",
-    "security_impact": "Triggers exposure \"Direct public exposure of the data store\" (T1190) — one of its OR-conditions, firing when data_tier_crossing_only_via_app_pep is false. An alternate path that skips the PEP voids per-request authn/authz on the crossing.",
+    "option_description": "Attestation that every ingress path into the data tier transits the application-tier Policy Enforcement Point (API gateway, service-mesh sidecar, identity-aware proxy), or, for administrators, the recorded PAM or jump host — no other path exists. Replication, backup and monitoring don't count here: \"Mgmt Paths Subject to Same PEP Controls\" judges them.",
+    "security_impact": "The exposure \"Direct public exposure of the data store\" fires when this is false (T1190). An alternate path that skips both the PEP and the administrators' recorded PAM or jump host voids per-request authn/authz on the crossing.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Reachability analysis: enumerate every principal (security-group, IAM role, peering, transit gateway, VPN, Direct Connect) that can reach the data-tier endpoints. Confirm each documented path lands at an app-tier PEP and that direct paths exist only for explicitly-approved break-glass.",
+        "instruction": "Reachability analysis: enumerate every principal (security-group, IAM role, peering, transit gateway, VPN, Direct Connect) that can reach the data-tier endpoints. Confirm that every path lands at an app-tier PEP, or, for administrators, at the recorded PAM or jump host, break-glass access included. Ask the owner of the PAM or jump host to show that it records the sessions. Leave out the paths for replication, backup and monitoring: \"Mgmt Paths Subject to Same PEP Controls\" judges them. Any other path, even an approved one, means false.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Single approved ingress: data-tier security group accepts only from the app-tier service identity / mesh sidecar; break-glass channel is documented, PAM-gated, disabled-by-default.",
+        "expected_output": "Secure, if the next steps agree: apart from the rules for replication, backup and monitoring, the data-tier security group accepts only the app-tier service identity / mesh sidecar and the recorded PAM or jump host. Insecure: any other source, a jump host that doesn't record the sessions, or a rule for replication, backup or monitoring that also lets in other sources. Nobody can show whether the sessions are recorded: leave the question open, unless another path already means false.",
         "source": "NIST SP 800-207 Zero Trust Architecture"
       },
       {
         "type": "network_test",
-        "instruction": "From an attacker-modelled foothold inside a non-app-tier workload (e.g., a CI runner, an unrelated service pod), attempt a TCP connect to the data-tier port. Repeat across each non-app-tier subnet/security-group.",
+        "instruction": "Ask the owner for the dated record of a test with this command, made from an attacker-modelled foothold inside a non-app-tier workload (e.g., a CI runner, an unrelated service pod). Don't make the test yourself. If there is no record that is newer than the last change of the security groups, the network rules or the mesh policies, the owner can make the test now. The test attempts a TCP connect to the data-tier port and covers each non-app-tier subnet/security-group. It leaves out the PAM or jump host and the sources for replication, backup and monitoring that step 1 found. If the data store uses another port, the test uses this one. Steps 1 and 3 come first wherever they can decide, but a bad result in a fresh record counts, whatever they show.",
         "command": "nc -zv <data-tier-host> 5432 ; nc -zv <data-tier-host> 6379",
         "file_path": null,
         "navigation": null,
-        "expected_output": "All connections refused / filtered. Only sources inside the app-tier security group can complete a TCP handshake on a data port.",
+        "expected_output": "All connections refused / filtered. Apart from the PAM or jump host and the sources for replication, backup and monitoring, only sources inside the app-tier security group can complete a TCP handshake on a data port. Any other source that connects means false. From a pod in a service mesh, nc can reach only the pod's own proxy, so 'open' proves nothing: step 3 decides then. Any error other than a refusal or a timeout answers nothing. Refused connections alone aren't enough for true: step 1 has to be secure too. No record, or only an older one: no answer from this step, and steps 1 and 3 decide without it. Nobody can show the rules from step 1: leave the question open, unless a source that connects already means false.",
         "source": "NIST SP 800-125B Secure Virtual Network Configuration for VM Protection"
       },
       {
         "type": "config_file",
-        "instruction": "Inspect the service-mesh / API-gateway configuration (Istio AuthorizationPolicy, Envoy filter chain, AWS API Gateway resource policy) and confirm the only routes that reach a data-tier upstream are gated by an application-tier identity claim.",
-        "command": "kubectl get authorizationpolicy -A -o yaml | grep -A5 data-tier",
+        "instruction": "Inspect the service-mesh / API-gateway configuration (Istio AuthorizationPolicy, Envoy filter chain, AWS API Gateway resource policy) and confirm the only routes that reach a data-tier upstream are gated by an application-tier identity claim, or by the identity of the recorded PAM or jump host. Routes for replication, backup and monitoring don't count here. The mesh's root namespace is often istio-system; its policies hold for all namespaces.",
+        "command": "kubectl get authorizationpolicy -n <data-namespace> -o yaml ; kubectl get authorizationpolicy -n <mesh-root-namespace> -o yaml",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Mesh policy explicitly requires the app-tier service-account principal on every route to a data-tier upstream; no allow-all or empty principal block.",
-        "source": "NIST SP 800-207A ZTA Model for Cloud-Native Apps"
+        "expected_output": "If there is no service mesh and no API gateway in front of the data tier, leave this step out: steps 1 and 2 decide. An error answers nothing. Apart from the routes for replication, backup and monitoring, mesh policy explicitly requires the app-tier service-account principal, or the one of the recorded PAM or jump host, on every route to a data-tier upstream; no allow-all or empty principal block. If the data-tier workloads run in the mesh and no policy selects them, the mesh lets every caller in: insecure, unless a NetworkPolicy or the security group from step 1 admits only the application tier and the recorded PAM or jump host, apart from the sources for replication, backup and monitoring. If the data-tier workloads aren't in the mesh, the policy has no effect: then only the NetworkPolicy or the security group counts.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "per_workload_db_identity_used",
     "option_description": "Attestation that each app workload authenticates to the data store with its own least-privilege service identity (IAM database auth, SPIFFE SVID, per-app DB role) — not a shared superuser credential.",
-    "security_impact": "Triggers exposure \"Anonymous/shared-credential crossing of the boundary\" (T1078) — one of its OR-conditions, firing when per_workload_db_identity_used is false. A single shared DB credential gives every leaked .env / image scan the blast radius of the entire data tier.",
+    "security_impact": "The exposure \"Anonymous/shared-credential crossing of the boundary\" fires when this is false. A single shared DB credential gives every leaked .env / image scan the blast radius of the entire data tier.",
     "how_to_obtain": [
       {
         "type": "config_file",
@@ -91,8 +93,8 @@
       },
       {
         "type": "log_analysis",
-        "instruction": "Sample the data-tier auth log over a 24-hour window and group connections by authenticated principal. Confirm distinct principals per app rather than a single high-volume shared account.",
-        "command": "psql -c \"SELECT usename, count(*) FROM pg_stat_activity GROUP BY usename;\" ; aws cloudtrail lookup-events --lookup-attributes AttributeKey=EventName,AttributeValue=connect",
+        "instruction": "Sample the data-tier auth log over a 24-hour window and group connections by authenticated principal. Confirm distinct principals per app rather than a single high-volume shared account. The command shows the connections open now: for the 24 hours, have the log's owner count the connections per principal.",
+        "command": "psql -c \"SELECT usename, count(*) FROM pg_stat_activity GROUP BY usename;\"",
         "file_path": null,
         "navigation": null,
         "expected_output": "Auth log shows N distinct app-role principals (one per app), absence of a single high-volume shared admin/root principal handling normal traffic.",
@@ -101,30 +103,31 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "data_tier_credentials_short_lived",
-    "option_description": "Attestation that credentials crossing the data-tier boundary are short-lived / dynamically issued (Vault leases, IAM session tokens, X.509 SVIDs) — not long-lived static passwords pinned in config files.",
-    "security_impact": "Triggers exposure \"Anonymous/shared-credential crossing of the boundary\" (T1078) — one of its OR-conditions, firing when data_tier_credentials_short_lived is false. Long-lived pinned credentials survive image leaks, IaC commits, and engineer offboarding indefinitely.",
+    "option_description": "Attestation that credentials crossing the data-tier boundary are short-lived / dynamically issued (Vault leases, IAM session tokens, X.509 SVIDs) — not long-lived static passwords pinned in config files. A password that a secret store changes by itself counts too, if no password works for longer than 7 days.",
+    "security_impact": "The exposure \"Anonymous/shared-credential crossing of the boundary\" fires when this is false. Long-lived pinned credentials survive image leaks, IaC commits, and engineer offboarding indefinitely.",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Inspect the secret-issuance configuration (Vault DB secrets engine, AWS Secrets Manager rotation, IAM RDS auth, SPIRE workload registration) and read each app's credential TTL / lease duration.",
-        "command": "vault read database/roles/app_orders ; aws secretsmanager describe-secret --secret-id <name> --query 'RotationRules'",
+        "command": "vault read database/roles/app_orders ; aws secretsmanager describe-secret --secret-id <name> --query '[RotationEnabled,RotationRules,LastRotatedDate]'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Each app role has a documented short TTL (typically <=24h for Vault leases, <=15min for IAM RDS auth tokens); rotation enabled with a defined interval.",
-        "source": "OWASP Secrets Management Cheat Sheet"
+        "expected_output": "Each app role has a documented short TTL (typically <=24h for Vault leases, <=15min for IAM RDS auth tokens); or rotation enabled so that no password works for longer than 7 days. Where the store alternates between two users, a password works for about two periods, so the period may be at most half as long. A rotation that leaves a password valid for longer doesn't count. For Secrets Manager, the first value must be true: false or null means that nothing rotates the secret, even if an interval is shown. The last value is the date of the last change: if it is longer ago than the period, the rotation doesn't work, and it doesn't count.",
+        "source": "general-knowledge"
       },
       {
         "type": "process_audit",
-        "instruction": "Pick three application services at random and ask the operator to demonstrate where the DB password lives at runtime. Confirm it is fetched at startup (or per-connection) from a broker — not baked into a config file or environment variable that has lived for months.",
+        "instruction": "Pick three application services at random and ask the operator to demonstrate where the DB password lives at runtime, without showing its value. Confirm it is fetched at startup (or per-connection) from a broker — not baked into a config file or environment variable that has lived for months.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Operator demonstrates a Vault/SecretsManager/IRSA fetch with a documented TTL; no long-lived static password exists in the deployment manifest.",
+        "expected_output": "Operator demonstrates a Vault/SecretsManager/IRSA fetch with a documented TTL, or with a rotation that meets the first step; no long-lived static password exists in the deployment manifest.",
         "source": "OWASP Secrets Management Cheat Sheet"
       },
       {
@@ -139,42 +142,44 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "least_privilege_db_account",
     "option_description": "Attestation that the app-tier role's grants on the data store are scoped to per-query need — no ALL PRIVILEGES, no s3:*, no Redis ACL +@all ~*, no superuser/db_owner/consoleAdmin.",
-    "security_impact": "Triggers exposure \"Broken authorization at the crossing - over-privileged grants enabling bulk harvesting\" (T1213) — one of its OR-conditions, firing when least_privilege_db_account is false. Wildcard grants turn a successful SQLi or credential leak into a tenancy-wide scrape.",
+    "security_impact": "The exposure \"Broken authorization at the crossing - over-privileged grants enabling bulk harvesting\" fires when this is false (T1213). Wildcard grants turn a successful SQLi or credential leak into a tenancy-wide scrape.",
     "how_to_obtain": [
       {
         "type": "command",
         "instruction": "Enumerate the per-app role's grants on each data engine and confirm they list specific schemas/tables/buckets/key-patterns with the minimum verbs — never SUPERUSER, ALL PRIVILEGES, consoleAdmin, or +@all ~*.",
-        "command": "psql -c \"\\du\" -c \"SELECT * FROM information_schema.role_table_grants WHERE grantee='app_orders';\" ; mysql -e \"SHOW GRANTS FOR 'app'@'%';\" ; mc admin policy info ALIAS app-policy ; redis-cli ACL GETUSER app",
+        "command": "psql -d <database> -c \"\\du\" -c \"SELECT c.oid::regclass AS object, string_agg(p, ',') AS rights FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace CROSS JOIN unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER']) AS p WHERE c.relkind IN ('r','p','v','m','f') AND n.nspname NOT IN ('pg_catalog','information_schema') AND has_table_privilege('app_orders', c.oid, p) GROUP BY c.oid;\" ; mysql -e \"SELECT '*.*' AS object, PRIVILEGE_TYPE, IS_GRANTABLE FROM information_schema.USER_PRIVILEGES WHERE GRANTEE LIKE '_app_@%' UNION SELECT TABLE_SCHEMA, PRIVILEGE_TYPE, IS_GRANTABLE FROM information_schema.SCHEMA_PRIVILEGES WHERE GRANTEE LIKE '_app_@%' UNION SELECT CONCAT(TABLE_SCHEMA, '.', TABLE_NAME), PRIVILEGE_TYPE, IS_GRANTABLE FROM information_schema.TABLE_PRIVILEGES WHERE GRANTEE LIKE '_app_@%';\" ; mc admin policy info --json ALIAS app-policy | jq -c '([.policyInfo.Policy.Statement // empty] | flatten)[] | {Effect, Action, NotAction, Resource, NotResource, conditions: ((.Condition // {}) | map_values(keys))}' ; redis-cli ACL GETUSER app | grep -vE '[0-9a-fA-F]{64}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Grants enumerate explicit schemas/tables/buckets/key-patterns and verbs (SELECT/INSERT/UPDATE on named objects); absence of SUPERUSER/ALL PRIVILEGES/consoleAdmin/+@all ~*.",
-        "source": "MITRE ATT&CK T1078 Valid Accounts"
+        "expected_output": "Grants enumerate explicit schemas/tables/buckets/key-patterns and verbs (SELECT/INSERT/UPDATE on named objects); absence of SUPERUSER/ALL PRIVILEGES/consoleAdmin/+@all ~*. The Redis filter leaves out the user's password hashes. An error from a command means that engine was not read. For MinIO, the filter prints one line for each statement of the policy, with only the names of the condition keys, because a condition can hold a shared secret: ask the administrator what the conditions limit. null means that the statement doesn't have this part. NotAction and NotResource mean everything except what they name. No line at all for MinIO means that the policy was not read. Read every policy that the app's user or its groups hold: mc admin policy entities ALIAS lists them. In PostgreSQL, the list also counts rights that the account has through a group role, and all seven rights on a table are ALL PRIVILEGES. It covers one database: an empty list means that the account has no right on a table there, so check that it is the app's database. Do not use SHOW GRANTS on MySQL or MariaDB: MariaDB also prints the account's password hash. The query always gives at least one row on *.* (USAGE means no server-wide right). On MySQL and MariaDB, ALL PRIVILEGES shows as a long list of single rights: many rows on *.*, or SUPER, FILE or CREATE USER among them, is insecure. A role given to the account is not in the list. Find its roles (MySQL 8: SELECT FROM_USER FROM mysql.role_edges WHERE TO_USER = 'app'; MariaDB: SELECT Role FROM mysql.roles_mapping WHERE User = 'app'), then, on MySQL, run the query again for each role, with LIKE '%<role>%'. On MariaDB, use SHOW GRANTS FOR <role>; instead: a role has no password, so no hash is printed, and the query does not show a role's server-wide rights.",
+        "source": "general-knowledge"
       },
       {
         "type": "command",
-        "instruction": "For S3/MinIO buckets backing the data tier, evaluate the bucket policy and IAM role policy together — confirm no Action: \"s3:*\" combined with Resource: \"arn:aws:s3:::*\".",
-        "command": "aws iam get-role-policy --role-name <app-role> --policy-name <inline> ; aws s3api get-bucket-policy --bucket <data-bucket>",
+        "instruction": "For S3/MinIO buckets backing the data tier, evaluate the bucket policy and IAM role policy together — confirm no Action: \"s3:*\" combined with Resource: \"arn:aws:s3:::*\". The first two commands list the role's attached and inline policies: read every policy in both lists. The third reads an inline one. For an attached one, use aws iam get-policy --policy-arn <arn> --query Policy.DefaultVersionId, then aws iam get-policy-version --policy-arn <arn> --version-id <version>. For the bucket policy, the command shows the values of the TLS, network and account conditions and hides the others, because a policy can compare a header with a shared secret. NoSuchBucketPolicy means that there is no policy.",
+        "command": "aws iam list-attached-role-policies --role-name <app-role> ; aws iam list-role-policies --role-name <app-role> ; aws iam get-role-policy --role-name <app-role> --policy-name <inline> ; aws s3api get-bucket-policy --bucket <data-bucket> --query Policy --output text | jq '([.Statement] | flatten)[] | {Effect, Principal, NotPrincipal, Action, NotAction, Resource, conditions: ((.Condition // {}) | map_values(with_entries(if (.key | test(\"^(s3:TlsVersion|aws:(SecureTransport|Source(Vpce|Vpc|Ip|Arn|Account)|Principal(OrgID|Arn|Account)))$\"; \"i\")) then . else .value = \"(hidden)\" end)))}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Policy enumerates explicit object actions (s3:GetObject, s3:PutObject) on named bucket-and-prefix resources; no wildcard action or resource.",
-        "source": "AWS Well-Architected Security Pillar — Protecting Data at Rest"
+        "expected_output": "Judge only the Allow statements that give the app's role access to the data store: those with an s3 action, with * or with NotAction. Each of them names single actions that the app uses, on named buckets or prefixes; no wildcard action, and no resource that covers all buckets. s3:ListBucket on the named bucket is fine. Statements for other services or other principals and Deny statements don't count here. A condition that matches everybody (0.0.0.0/0 or *) limits nothing, and Principal {\"AWS\": \"*\"} is the same as \"*\".",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "bulk_read_volume_anomaly_alerted",
     "option_description": "Attestation that volume/rate anomalies (rows-read-per-minute, full-table-scan bursts, large result-set transfers, mass S3 GetObject) emit alerts consistent with T1213 bulk-harvest detection.",
-    "security_impact": "Triggers exposure \"Broken authorization at the crossing - over-privileged grants enabling bulk harvesting\" (T1213) — one of its OR-conditions, firing when bulk_read_volume_anomaly_alerted is false. Without volume monitoring, an authorised identity scraping the entire dataset looks identical to normal traffic.",
+    "security_impact": "The exposure \"Broken authorization at the crossing - over-privileged grants enabling bulk harvesting\" fires when this is false (T1213). Without volume monitoring, an authorised identity scraping the entire dataset looks identical to normal traffic.",
     "how_to_obtain": [
       {
         "type": "config_file",
@@ -188,49 +193,50 @@
       {
         "type": "api",
         "instruction": "For AWS data tiers, confirm CloudWatch metric filters or GuardDuty findings cover S3 mass-download and RDS Performance Insights anomalies; confirm alarms route to an on-call destination.",
-        "command": "aws cloudwatch describe-alarms --query 'MetricAlarms[?contains(AlarmName,`bulk`) || contains(AlarmName,`exfil`)]' ; aws guardduty list-findings --finding-criteria '{\"Criterion\":{\"type\":{\"Eq\":[\"Exfiltration:S3/AnomalousBehavior\"]}}}'",
+        "command": "aws cloudwatch describe-alarms --query 'MetricAlarms[?contains(AlarmName,`bulk`) || contains(AlarmName,`exfil`)]' ; aws guardduty list-detectors ; aws guardduty get-detector --detector-id <detector-id> --query '[Status,Features[?Name==`S3_DATA_EVENTS`]]'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Named alarms exist with InsufficientDataActions/OKActions/AlarmActions routing to SNS pager; GuardDuty has S3 protection enabled.",
-        "source": "MITRE ATT&CK T1213 Data from Information Repositories"
+        "expected_output": "Named alarms exist with InsufficientDataActions/OKActions/AlarmActions routing to SNS pager; GuardDuty has S3 protection enabled: its Status and the one of S3_DATA_EVENTS are both ENABLED. An empty detector list means that GuardDuty is off in this Region.",
+        "source": "general-knowledge"
       },
       {
         "type": "process_audit",
-        "instruction": "Ask the SOC operator to walk through the last bulk-read alert: time-to-page, principal, response action. Tabletop a synthetic full-table scan and confirm it triggers a page within the documented SLO.",
+        "instruction": "Ask the SOC operator to walk through the last bulk-read alert: time-to-page, principal, response action. If there was no real alert since the last change of the rules, ask for the dated record of the SOC's own test: a synthetic full-table scan on a test system that has the production settings and is watched by the same rules or, announced to the owner of the data, on test data in production, and whether it triggered a page within the documented SLO. The record says that the scan was large enough to pass the threshold of the rule. Don't start such a scan yourself. The rules in the steps before come first wherever they can decide, but a scan in a fresh record that triggered no alert counts, whatever they show.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "SOC produces an incident ticket from a real bulk-read alert OR a tabletop run that fired within the SLO; clear ownership recorded.",
+        "expected_output": "SOC produces an incident ticket from a real bulk-read alert OR the record of a test that fired within the SLO; clear ownership recorded: supports true. A test of this kind triggered no alert: false. A scan below the threshold, or on a test system that these rules don't watch, proves nothing. No real alert and no fresh record: the rules and alarms in the steps before decide. Nobody can show the rules and alarms: a real alert or a good fresh record decides only if it covers every data store; without it, leave the question open, unless a fresh record already means false.",
         "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "privileged_access_via_pam_with_session_recording",
     "option_description": "Attestation that DBA / break-glass access transits a recorded PAM / jump host (Teleport, BeyondTrust, AWS Session Manager) with MFA, time-boxed approval, and session recording. Direct DBA credentials are not held on workstations.",
-    "security_impact": "Triggers exposure \"Boundary bypass via trusted DBA / management-path channel\" (T1199, T1599) — one of its OR-conditions, firing when privileged_access_via_pam_with_session_recording is false. A phished DBA workstation walks straight into the data tier on a path that bypasses every app-tier control.",
+    "security_impact": "The exposure \"Boundary bypass via trusted DBA / management-path channel\" fires when this is false. A phished DBA workstation walks straight into the data tier on a path that bypasses every app-tier control.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Pull a sample of the last 10 DBA interventions from the ticketing system. Confirm each launched via the PAM portal with MFA, has a recorded session artefact, and originated from the PAM jump host's IP in the data-tier auth log — not a workstation.",
+        "instruction": "Pull a sample of the last 10 DBA interventions from the ticketing system. Confirm each launched via the PAM portal with MFA, has a recorded session artefact, and originated from the PAM jump host's IP in the data-tier auth log — not a workstation. Ask the DBA team and the owner of the endpoints whether a DBA password, key or saved connection is kept on a workstation.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "100% of DBA activity transits PAM with a recording artefact and MFA assertion; no successful data-tier login from a non-PAM source for any DBA role.",
+        "expected_output": "100% of DBA activity transits PAM with a recording artefact and MFA assertion; no successful data-tier login from a non-PAM source for any DBA role. PAM issues or injects the credential: a standing DBA credential on a workstation means false.",
         "source": "CIS Controls v8 Control 12 Network Infrastructure Management"
       },
       {
         "type": "log_analysis",
-        "instruction": "Grep the data-tier auth log for any DBA-role login whose source IP is not the PAM jump host's CIDR. Any hit is a finding.",
-        "command": "grep -E 'usename=(dba|admin|postgres|root)' /var/log/postgresql/postgresql-*.log | awk '{print $N}' # filter source IP not in PAM CIDR",
+        "instruction": "List the DBA-role logins in the data-tier auth log and look for one whose source IP is not in the PAM jump host's CIDR. Any such login is a finding. On PostgreSQL, this needs log_connections=on and the client address (%h) in log_line_prefix. Put in the names of your DBA roles.",
+        "command": "grep -hE 'connection authorized: user=(dba|admin|postgres|root)( |$)' /var/log/postgresql/postgresql-*.log",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Zero hits — every DBA-role login arrives from the PAM jump host CIDR range.",
-        "source": "MITRE ATT&CK T1078 Valid Accounts"
+        "expected_output": "Every line shows an address of the PAM jump host. [local] instead of an address is a login on the database host itself: check that the session on that host came through PAM. No line at all proves nothing: a login through PAM must show up first.",
+        "source": "general-knowledge"
       },
       {
         "type": "config_file",
@@ -244,13 +250,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "mgmt_paths_subject_to_same_pep_controls",
     "option_description": "Attestation that every management-plane path (mgmt VLAN, DBaaS support tunnel, monitoring agent, replication link, backup agent) enforces the same authn/authz/inspection as the primary app-tier crossing.",
-    "security_impact": "Triggers exposure \"Boundary bypass via trusted DBA / management-path channel\" (T1199, T1599) — one of its OR-conditions, firing when mgmt_paths_subject_to_same_pep_controls is false. A replication or monitoring channel that bridges the boundary without per-request authn becomes the attacker's preferred path.",
+    "security_impact": "The exposure \"Boundary bypass via trusted DBA / management-path channel\" fires when this is false. A replication or monitoring channel that bridges the boundary without per-request authn becomes the attacker's preferred path.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -263,11 +270,11 @@
       },
       {
         "type": "network_test",
-        "instruction": "From a compromised-monitoring-agent perspective (simulate the agent's identity/network position), attempt to read or write outside the agent's narrow scope. Confirm the data tier refuses.",
-        "command": "psql -h <data-host> -U datadog -c 'SELECT * FROM customer;' # should fail with insufficient privilege",
+        "instruction": "Ask the database's administrator to show the rights of the monitoring agent's account, for example with the dated output of this command: signed in as that account, it asks the database whether the account may read a business table. The query reads no row. Don't sign in with the agent's account yourself. Ask for the rights of the other management paths (backup agent, replication link) in the same way.",
+        "command": "psql -h <data-host> -U datadog -c \"SELECT has_table_privilege('customer', 'SELECT');\"",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Agent identity is scoped — read attempts outside its narrow grant (e.g., pg_stat_*) are rejected; cannot read business tables.",
+        "expected_output": "In the output, f: the agent's account cannot read the table (secure for this path). t: it can (insecure). A refused connection from outside the agent's own network position is also a control, but it doesn't show the account's rights; any other error means nothing was read. No output, an error instead of f or t, or an output that is older than the last change of the rights: the rights that the administrator shows decide. An account that has to read the data for its task, such as a backup agent or a replication link, is no finding by that alone; then the first step decides on this path. Nobody can show the rights of one of the paths: leave the question open, unless another path is already insecure.",
         "source": "NIST SP 800-125B Secure Virtual Network Configuration for VM Protection"
       },
       {
@@ -282,78 +289,80 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "data_tier_ingress_scoped_per_workload_identity",
     "option_description": "Attestation that data-tier ingress rules scope source to a per-app workload identity (per-service security-group, SPIFFE SVID, per-app IAM DB role) — no flat 'app-tier -> all-databases' allow rule.",
-    "security_impact": "Triggers exposure \"Lateral movement from a compromised peer workload\" (T1021) — its sole OR-condition, firing when data_tier_ingress_scoped_per_workload_identity is false. A flat allow rule lets RCE in one app pivot east-west into a peer's database.",
+    "security_impact": "The exposure \"Lateral movement from a compromised peer workload\" fires when this is false. A flat allow rule lets RCE in one app pivot east-west into a peer's database.",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "From inside workload A's pod/instance, attempt a TCP connect to workload B's data-store endpoint. Repeat across the service matrix (A->B, A->C, B->C, ...).",
+        "instruction": "Ask the owner for the dated record of a test with this command, made from inside workload A's pod/instance. Don't make the test yourself. If there is no record that is newer than the last change of the security groups or the network policies, the owner can make the test now. The test attempts a TCP connect to workload B's data-store endpoint and covers the whole service matrix (A->B, A->C, B->C, ...). The next step comes first wherever it can decide, but a bad result in a fresh record counts, whatever that step shows.",
         "command": "kubectl exec -it <pod-A> -- nc -zv <db-B-endpoint> 5432",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Cross-service connections are refused / filtered; only A->A-store and B->B-store paths open the TCP socket.",
+        "expected_output": "Cross-service connections are refused / filtered; only the paths from an application to a store that it needs open the TCP socket. Any other path that opens it means false. With a service mesh, nc can reach only the pod's own proxy, so 'open' proves nothing: judge the mesh's AuthorizationPolicy for each store instead (which principals it allows). No record, or only an older one: no answer from this step, and the next step decides.",
         "source": "MITRE ATT&CK T1021 Remote Services"
       },
       {
         "type": "config_file",
-        "instruction": "Inspect the Kubernetes NetworkPolicy / cloud security-group rules expressed in IaC. Confirm each data-store SG accepts only from the matching app's SG/service-account, not from a shared 'app-tier' SG.",
-        "command": "kubectl get networkpolicy -A -o yaml ; aws ec2 describe-security-groups --group-ids <db-sg> --query 'SecurityGroups[*].IpPermissions[*].UserIdGroupPairs'",
+        "instruction": "Inspect the Kubernetes NetworkPolicy / cloud security-group rules expressed in IaC. The command doesn't show the rules of a service mesh: if there is one, have the owner show the AuthorizationPolicy of each store too. Confirm that each data-store SG lets in only the applications that need this store, each by a rule for its own SG/service-account, not by a shared 'app-tier' SG. Rules for sources that are not applications, such as a jump host, replication, backup or monitoring, don't count here.",
+        "command": "kubectl get networkpolicy -A -o yaml ; aws ec2 describe-security-groups --group-ids <db-sg> --query 'SecurityGroups[*].IpPermissions'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Each data-store SG ingress lists only the matching app's SG ID (e.g., db-orders accepts from sg-app-orders only); no shared sg-app-tier appears.",
-        "source": "NIST SP 800-125B Secure Virtual Network Configuration for VM Protection"
+        "expected_output": "Each data-store SG ingress names only the applications that need this store, each by its own SG ID (e.g., db-orders accepts from sg-app-orders); no shared sg-app-tier appears. No CIDR range or prefix list (IpRanges, Ipv6Ranges, PrefixListIds) admits the app tier. For a store that runs in Kubernetes, the NetworkPolicy that selects it takes the place of the security group. In a service mesh, an AuthorizationPolicy that selects the store and allows only the service accounts of these applications is enough too. If the store runs in Kubernetes and neither selects it, every workload gets in: false. All this in order means true, if the step before found no other open path. A shared rule, or a range that admits the app tier, means false, unless such a mesh policy narrows it. An error, or nobody can show the rules: leave the question open, unless the step before already means false.",
+        "source": "general-knowledge"
       },
       {
         "type": "process_audit",
         "instruction": "Walk the IaC repository (Terraform/Pulumi/CloudFormation) for the data-tier networking module. Confirm the source-of-truth defines per-service ingress, not just runtime-observed behaviour.",
-        "command": "grep -r 'security_group' <iac-repo>/data-tier/",
+        "command": "grep -rnoiE '[a-z0-9_:]*security_?group[a-z0-9_]*' <iac-repo>/data-tier/",
         "file_path": null,
         "navigation": null,
-        "expected_output": "IaC declares per-service ingress with explicit source SG/role identifiers; no module-level for_each loop that produces a flat allow.",
+        "expected_output": "IaC declares per-service ingress with explicit source SG/role identifiers; no module-level for_each loop that produces a flat allow. The command prints only the place and the match: open the file there to judge it. A commented-out line does not count. An error means that nothing was read.",
         "source": "OWASP Network Segmentation Cheat Sheet"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "backup_destinations_in_approved_region_and_account",
     "option_description": "Attestation that backups/snapshots are only written/copied/shared to pre-approved destinations within the boundary's trust scope — no public bucket, no untrusted cross-account share, no unrestricted region copy.",
-    "security_impact": "Triggers exposure \"Backup / snapshot exfiltration outside the boundary\" (T1552) — one of its OR-conditions, firing when backup_destinations_in_approved_region_and_account is false. A snapshot shared cross-account is silent data egress invisible to runtime controls.",
+    "security_impact": "The exposure \"Backup / snapshot exfiltration outside the boundary\" fires when this is false. A snapshot shared cross-account is silent data egress invisible to runtime controls.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Enumerate every snapshot and check for cross-account share permissions. Any non-self CreateVolumePermission or non-null AttributeValues principal is a finding.",
-        "command": "aws ec2 describe-snapshots --owner-ids self --query 'Snapshots[?CreateVolumePermissions!=null]' ; aws rds describe-db-snapshots --query 'DBSnapshots[?AttributeValues!=null]'",
+        "instruction": "Enumerate every snapshot and check for cross-account share permissions. The first command reads the EBS snapshots, the second the RDS snapshots. For Aurora, do the same with describe-db-cluster-snapshots and describe-db-cluster-snapshot-attributes. Repeat in every Region that holds snapshots.",
+        "command": "for s in $(aws ec2 describe-snapshots --owner-ids self --query 'Snapshots[].SnapshotId' --output text); do aws ec2 describe-snapshot-attribute --snapshot-id \"$s\" --attribute createVolumePermission --query '[SnapshotId,CreateVolumePermissions]'; done\nfor s in $(aws rds describe-db-snapshots --snapshot-type manual --query 'DBSnapshots[].DBSnapshotIdentifier' --output text); do aws rds describe-db-snapshot-attributes --db-snapshot-identifier \"$s\"; done",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Empty array — no snapshot is shared with a non-trusted AWS account; no 'all' (public) principal anywhere.",
-        "source": "NIST SP 800-209 Security Guidelines for Storage Infrastructure"
+        "expected_output": "For each snapshot, no group or value 'all' (public), and no account ID that isn't approved. An empty list next to a snapshot means that it isn't shared. No output at all means that this Region has no such snapshot, or, with an error, that nothing was read.",
+        "source": "general-knowledge"
       },
       {
         "type": "command",
-        "instruction": "Inspect the backup bucket's policy and ACL. Confirm no Principal:* and no public ACL grant; confirm bucket is in an approved region.",
-        "command": "aws s3api get-bucket-policy --bucket <backup-bucket> ; aws s3api get-bucket-acl --bucket <backup-bucket> ; aws s3api get-bucket-location --bucket <backup-bucket>",
+        "instruction": "Inspect the backup bucket's policy and ACL. Confirm that no Allow statement opens it to everybody or to an account that isn't approved, and no public ACL grant; confirm bucket is in an approved region. The command shows the values of the TLS, network and account conditions and hides the others, because a policy can compare a header with a shared secret. NoSuchBucketPolicy means that there is no policy.",
+        "command": "aws s3api get-bucket-policy --bucket <backup-bucket> --query Policy --output text | jq '([.Statement] | flatten)[] | {Effect, Principal, NotPrincipal, Action, NotAction, Resource, conditions: ((.Condition // {}) | map_values(with_entries(if (.key | test(\"^(s3:TlsVersion|aws:(SecureTransport|Source(Vpce|Vpc|Ip|Arn|Account)|Principal(OrgID|Arn|Account)))$\"; \"i\")) then . else .value = \"(hidden)\" end)))}' ; aws s3api get-bucket-acl --bucket <backup-bucket> ; aws s3api get-bucket-location --bucket <backup-bucket>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Bucket policy contains no Principal:* statement; ACL lists only the bucket owner; LocationConstraint matches the approved-region allowlist.",
+        "expected_output": "No Allow statement names an account that isn't approved, or Principal * without a condition that limits it to approved ones (a Deny for * is fine); ACL lists only the bucket owner; LocationConstraint is an approved region (null means us-east-1). A condition that matches everybody (0.0.0.0/0 or *) limits nothing, and Principal {\"AWS\": \"*\"} is the same as \"*\".",
         "source": "AWS Well-Architected Security Pillar — Protecting Data at Rest"
       },
       {
         "type": "command",
-        "instruction": "Inspect the AWS Backup vault access policy and confirm restore/copy/delete actions are scoped to the approved restore role and the destination region list is bounded.",
-        "command": "aws backup get-backup-vault-access-policy --backup-vault-name <vault> ; aws backup list-backup-vaults",
+        "instruction": "Inspect the AWS Backup vault access policy and confirm that it gives no account access that isn't approved, and that the backup plans copy only to approved Regions and accounts. Run the last command for every backup plan in the list: it shows where the plan copies the backups.",
+        "command": "aws backup get-backup-vault-access-policy --backup-vault-name <vault> ; aws backup list-backup-vaults ; aws backup list-backup-plans ; aws backup get-backup-plan --backup-plan-id <plan-id> --query 'BackupPlan.Rules[].CopyActions[].DestinationBackupVaultArn'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Vault policy restricts backup:CopyIntoBackupVault and backup:StartRestoreJob to a dedicated restore-role ARN; destination regions enumerated, not wildcard.",
-        "source": "NIST SP 800-209 Security Guidelines for Storage Infrastructure"
+        "expected_output": "No Allow statement of a vault policy lets an account that isn't approved, or everybody, copy into the vault or read from it (secure); one that does is insecure. ResourceNotFoundException for a vault that list-backup-vaults shows means that it has no access policy, so no other account has access through one (secure). Every destination ARN names an approved region and account; an empty list means that the plan copies nothing.",
+        "source": "general-knowledge"
       },
       {
         "type": "command",
@@ -367,31 +376,32 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "backup_egress_audited_separately",
     "option_description": "Attestation that the backup/snapshot channel emits its own audit trail (snapshot share events, backup-vault policy changes, cross-region copies) to a tamper-resistant store outside data-tier admin scope.",
-    "security_impact": "Triggers exposure \"Backup / snapshot exfiltration outside the boundary\" (T1552) — one of its OR-conditions, firing when backup_egress_audited_separately is false. Without backup-channel audit, exfiltration via snapshot share is invisible to the primary data-tier monitoring.",
+    "security_impact": "The exposure \"Backup / snapshot exfiltration outside the boundary\" fires when this is false. Without backup-channel audit, exfiltration via snapshot share is invisible to the primary data-tier monitoring.",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Confirm CloudTrail (or equivalent) is enabled, multi-region, and logging ModifySnapshotAttribute, ModifyDBSnapshotAttribute, CopySnapshot, and PutBackupVaultAccessPolicy events to a centralised log account.",
-        "command": "aws cloudtrail describe-trails --query 'trailList[*].[Name,IsMultiRegionTrail,S3BucketName]' ; aws cloudtrail get-event-selectors --trail-name <trail>",
+        "instruction": "Confirm CloudTrail (or equivalent) is enabled, multi-region, and logging ModifySnapshotAttribute, ModifyDBSnapshotAttribute, CopySnapshot, and PutBackupVaultAccessPolicy events to a centralised log account. The first command shows each trail's ARN. Use it in the other two: for a trail of the organization or of another home Region, the name isn't enough.",
+        "command": "aws cloudtrail describe-trails --query 'trailList[*].[Name,TrailARN,IsMultiRegionTrail,S3BucketName]' ; aws cloudtrail get-event-selectors --trail-name <trail-arn> ; aws cloudtrail get-trail-status --name <trail-arn> --query IsLogging",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Trail is multi-region with IsLogging=true; event selectors capture management events including snapshot-attribute and backup-vault changes; destination S3 bucket lives in a centralised log account.",
-        "source": "NIST SP 800-92 Guide to Computer Security Log Management"
+        "expected_output": "Trail is multi-region with IsLogging=true (the last command prints true; false means that nothing is recorded); event selectors capture management events including snapshot-attribute and backup-vault changes; destination S3 bucket lives in a centralised log account. An error is no answer: the owner of the trail then shows these settings.",
+        "source": "general-knowledge"
       },
       {
         "type": "api",
-        "instruction": "Verify the centralised-log account S3 bucket policy denies write/delete from the data-tier account, and that object-lock or MFA-delete is enabled.",
-        "command": "aws s3api get-bucket-policy --bucket <log-bucket> ; aws s3api get-object-lock-configuration --bucket <log-bucket>",
+        "instruction": "Verify that the policy of the S3 bucket in the centralised log account lets no identity of the data-tier account change or delete the logs, and that object-lock or MFA-delete is enabled. The command shows the values of the TLS, network and account conditions and hides the others, because a policy can compare a header with a shared secret. NoSuchBucketPolicy means that there is no policy.",
+        "command": "aws s3api get-bucket-policy --bucket <log-bucket> --query Policy --output text | jq '([.Statement] | flatten)[] | {Effect, Principal, NotPrincipal, Action, NotAction, Resource, conditions: ((.Condition // {}) | map_values(with_entries(if (.key | test(\"^(s3:TlsVersion|aws:(SecureTransport|Source(Vpce|Vpc|Ip|Arn|Account)|Principal(OrgID|Arn|Account)))$\"; \"i\")) then . else .value = \"(hidden)\" end)))}' ; aws s3api get-object-lock-configuration --bucket <log-bucket> ; aws s3api get-bucket-versioning --bucket <log-bucket>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Bucket policy denies s3:DeleteObject and s3:PutObject from the data-tier account; ObjectLockEnabled=Enabled with COMPLIANCE or GOVERNANCE retention.",
-        "source": "NIST SP 800-53 Rev 5 AU-9 Protection of Audit Information"
+        "expected_output": "No Allow statement lets identities of the data-tier account change or delete the logs. The bucket is in another account, so no explicit Deny is needed. And ObjectLockEnabled=Enabled with COMPLIANCE or GOVERNANCE retention, or MFADelete=Enabled. ObjectLockConfigurationNotFoundError means that there is no Object Lock. A condition that matches everybody (0.0.0.0/0 or *) limits nothing, and Principal {\"AWS\": \"*\"} is the same as \"*\".",
+        "source": "general-knowledge"
       },
       {
         "type": "process_audit",
@@ -405,7 +415,8 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
@@ -428,17 +439,17 @@
         "command": "aws kms get-key-policy --key-id <key-id> --policy-name default",
         "file_path": null,
         "navigation": null,
-        "expected_output": "The destructive actions granted only to a separate key-administrator role, and the data-tier roles granted only kms:Decrypt and kms:GenerateDataKey, means Separate. A role that holds both means Same people.",
+        "expected_output": "The destructive actions granted only to a separate key-administrator role, and the data-tier roles granted only kms:Decrypt and kms:GenerateDataKey: the roles are separate in the key policy. Step 3 checks the roles' own policies, and step 4 decides whether the people are separate too. A role that holds both means Same people. A statement for the account's root principal (arn:aws:iam::<account>:root) names no role: the account's IAM policies then decide who administers the key, so step 3 settles it.",
         "source": "AWS Well-Architected Security Pillar — Protecting Data at Rest"
       },
       {
         "type": "api",
         "instruction": "AWS: for each data-tier operator role, evaluate its effective permissions on the destructive key actions across all attached and inline policies.",
-        "command": "aws iam simulate-principal-policy --policy-source-arn arn:aws:iam::<account>:role/<dba-role> --action-names kms:ScheduleKeyDeletion kms:DisableKey kms:PutKeyPolicy",
+        "command": "aws iam simulate-principal-policy --policy-source-arn arn:aws:iam::<account>:role/<dba-role> --action-names kms:ScheduleKeyDeletion kms:DisableKey kms:PutKeyPolicy --resource-arns <key-arn>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "implicitDeny or explicitDeny for every destructive action means Separate for that role. An allow means Same people.",
-        "source": "OWASP Key Management Cheat Sheet"
+        "expected_output": "allowed for a destructive action means Same people, if step 2 shows a statement that gives the account's root principal this action. Without such a statement, the role's own policies have no effect on the key, and only what the key policy gives the role itself counts (step 2). implicitDeny: the role's own policies don't allow it, but the key policy still can, so read it in step 2. explicitDeny: the role can't do it. If no data-tier role can do any of them, go on with step 4. An error means that nothing was read.",
+        "source": "general-knowledge"
       },
       {
         "type": "process_audit",
@@ -462,49 +473,50 @@
   {
     "option_name": "data_tier_crossings_audit_logged_to_tamper_resistant_store",
     "option_description": "Attestation that every data-tier crossing (successful connection, failed auth, DDL, DML at sensitivity threshold) is logged and ships to a tamper-resistant store outside DBA administrative scope.",
-    "security_impact": "Triggers exposure \"Unmonitored crossings - audit gap at the boundary\" (T1562, T1070) — one of its OR-conditions, firing when data_tier_crossings_audit_logged_to_tamper_resistant_store is false. Logs kept inside DBA scope can be wiped by an attacker who reaches that scope.",
+    "security_impact": "The exposure \"Unmonitored crossings - audit gap at the boundary\" fires when this is false (T1070). Logs kept inside DBA scope can be wiped by an attacker who reaches that scope.",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "For each data engine, confirm connection + DDL/DML logging is enabled. PostgreSQL: log_connections / log_disconnections / log_statement / pgaudit config. MySQL: general_log + audit_log plugin. MongoDB: auditLog in db.getCmdLineOpts(). AWS RDS: EnabledCloudwatchLogsExports.",
-        "command": "psql -c \"SHOW log_connections;\" -c \"SHOW log_disconnections;\" -c \"SHOW log_statement;\" ; mongosh --eval 'db.getCmdLineOpts().parsed.auditLog' ; aws rds describe-db-instances --query 'DBInstances[*].EnabledCloudwatchLogsExports'",
+        "command": "psql -c \"SHOW log_connections;\" -c \"SHOW log_disconnections;\" -c \"SHOW log_statement;\" -c \"SHOW pgaudit.log;\" -c \"SHOW pgaudit.role;\" ; mongosh --eval 'db.getCmdLineOpts().parsed.auditLog' ; aws rds describe-db-instances --query 'DBInstances[*].EnabledCloudwatchLogsExports'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "log_connections=on, log_disconnections=on, log_statement=ddl (at minimum); pgaudit.log includes 'role,ddl,write'; RDS exports ['postgresql','upgrade'] or equivalent to CloudWatch.",
-        "source": "PCI DSS v4.0 Requirement 10 — Log and Monitor All Access"
+        "expected_output": "log_connections is on, all, or a list that contains authentication or authorization (PostgreSQL 18 and later can show a list), log_disconnections is on, and both DDL and DML are logged; RDS exports ['postgresql','upgrade'] or equivalent to CloudWatch. DDL is logged if pgaudit.log includes ddl or all, or if log_statement is ddl, mod or all. DML is logged if pgaudit.log includes write or all, or if log_statement is mod or all. DML on the sensitive tables alone is enough too: then pgaudit.role names a role, and the owner shows that this role has write rights on all of those tables. An unrecognized parameter pgaudit.log means that pgaudit isn't loaded, so only log_statement counts. log_connections is off, empty or a list without these two, log_disconnections is off, or DDL or DML isn't logged: false.",
+        "source": "general-knowledge"
       },
       {
         "type": "config_file",
-        "instruction": "Confirm the log destination is a centralised log account / SIEM outside the DBA's IAM scope. Confirm the destination bucket has object-lock or equivalent write-once protection.",
-        "command": "aws s3api get-object-lock-configuration --bucket <log-bucket> ; aws s3api get-bucket-policy --bucket <log-bucket>",
+        "instruction": "Confirm the log destination is a centralised log account / SIEM outside the DBA's IAM scope. Confirm the destination bucket has object-lock or equivalent write-once protection. The command shows the values of the TLS, network and account conditions and hides the others, because a policy can compare a header with a shared secret. NoSuchBucketPolicy means that there is no policy.",
+        "command": "aws s3api get-object-lock-configuration --bucket <log-bucket> ; aws s3api get-bucket-policy --bucket <log-bucket> --query Policy --output text | jq '([.Statement] | flatten)[] | {Effect, Principal, NotPrincipal, Action, NotAction, Resource, conditions: ((.Condition // {}) | map_values(with_entries(if (.key | test(\"^(s3:TlsVersion|aws:(SecureTransport|Source(Vpce|Vpc|Ip|Arn|Account)|Principal(OrgID|Arn|Account)))$\"; \"i\")) then . else .value = \"(hidden)\" end)))}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Destination bucket lives in a log-archive account; ObjectLockEnabled=Enabled; bucket policy denies Put/Delete from the data-tier account.",
+        "expected_output": "Destination bucket lives in a log-archive account; ObjectLockEnabled=Enabled; no Allow statement of the bucket policy lets identities of the data-tier account change or delete the logs. The bucket is in another account, so no explicit Deny is needed. A condition that matches everybody (0.0.0.0/0 or *) limits nothing, and Principal {\"AWS\": \"*\"} is the same as \"*\".",
         "source": "NIST SP 800-53 Rev 5 AU-9 Protection of Audit Information"
       },
       {
         "type": "process_audit",
-        "instruction": "Verify with the DBA team that they cannot delete or alter shipped logs — they can read for diagnostics but cannot purge. Attempt a delete from a DBA principal as a falsification test.",
-        "command": "aws s3api delete-object --bucket <log-bucket> --key <test-key> # invoked under DBA principal",
+        "instruction": "Run each line on its own. Verify with the DBA team that they cannot delete or alter shipped logs: they can read for diagnostics but cannot purge. Ask the policy simulator about the DBA role; it evaluates the policies and deletes nothing.",
+        "command": "aws iam simulate-principal-policy --policy-source-arn <role-arn> --action-names s3:DeleteObject s3:DeleteObjectVersion s3:PutObject --resource-arns 'arn:aws:s3:::<log-bucket>/*' --query 'EvaluationResults[].[EvalActionName,EvalResourceName,EvalDecision]'\naws iam simulate-principal-policy --policy-source-arn <role-arn> --action-names s3:PutLifecycleConfiguration s3:PutBucketPolicy --resource-arns 'arn:aws:s3:::<log-bucket>' --query 'EvaluationResults[].[EvalActionName,EvalResourceName,EvalDecision]'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "AccessDenied — the DBA principal cannot delete from the log archive. Confirms tamper-resistance.",
+        "expected_output": "explicitDeny for every action: the role cannot delete or change the logs (secure). implicitDeny: the role's own policies do not allow it, but a bucket policy in the same account still can, so read that policy too. allowed: only the bucket's policy or Object Lock can still stop it, so read those. The simulation does not look at them. An error means nothing was read.",
         "source": "NIST SP 800-92 Guide to Computer Security Log Management"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "failed_auth_and_admin_events_alerted",
     "option_description": "Attestation that failed authentication attempts and privileged / admin events (role/grant changes, DDL, bulk-read anomalies) generate alerts on a defined path (SIEM, pager).",
-    "security_impact": "Triggers exposure \"Unmonitored crossings - audit gap at the boundary\" (T1562, T1070) — one of its OR-conditions, firing when failed_auth_and_admin_events_alerted is false. Logging without alerting means brute-force, privilege escalation, and DDL go unnoticed in real time.",
+    "security_impact": "The exposure \"Unmonitored crossings - audit gap at the boundary\" fires when this is false (T1070). Logging without alerting means brute-force, privilege escalation, and DDL go unnoticed in real time.",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Inspect the SIEM detection rule set for the data tier. Confirm named rules for: failed-auth-burst-per-principal, GRANT/REVOKE/CREATE USER, DDL on production schemas, role membership change.",
+        "instruction": "Inspect the SIEM detection rule set for the data tier. Confirm named rules for: failed-auth-burst-per-principal, GRANT/REVOKE/CREATE USER, DDL on production schemas, role membership change, bulk-read anomalies.",
         "command": null,
         "file_path": null,
         "navigation": null,
@@ -522,8 +534,8 @@
       },
       {
         "type": "process_audit",
-        "instruction": "Tabletop: generate 20 failed-auth attempts against the data tier from a test workload. Confirm a page reaches the on-call within the documented SLO.",
-        "command": "for i in {1..20}; do PGPASSWORD=wrong psql -h <data-host> -U app_orders -c 'SELECT 1'; done",
+        "instruction": "Cause a few failed sign-ins to the data tier with a test account, as many as the alert rule names, and see whether a page reaches the on-call within the documented time. Do this only on a test system that has the production settings, with its owner's agreement. A record of the last such test answers the question as well.",
+        "command": null,
         "file_path": null,
         "navigation": null,
         "expected_output": "On-call receives a page within the documented detection SLO (typically <=5 min); the alert names the principal and source IP.",
@@ -532,7 +544,8 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   }
 ]

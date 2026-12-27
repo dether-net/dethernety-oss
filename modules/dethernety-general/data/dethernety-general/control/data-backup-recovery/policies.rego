@@ -23,21 +23,21 @@ _automated_backups_at_adequate_frequency_rpo_def := {
             "attributes": {}
         }
     ],
-    "mitigates": [
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1490",
-            "attributes": {
-                "justification": "Automated, frequency-bounded backups under a documented recovery process preserve recoverable copies so an attacker who deletes snapshots/backups cannot inhibit system recovery (M1053 -> T1490)."
-            }
-        },
+    "responds_to": [
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
             "value": "T1485",
             "attributes": {
-                "justification": "Regularly-scheduled backups bounding the RPO provide a clean prior copy to restore from after destructive data deletion/overwrite (M1053 -> T1485)."
+                "justification": "Scheduled backups with a defined recovery point give a clean copy to restore after an adversary destroys or overwrites data, though they do not stop the destruction itself."
+            }
+        },
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1486",
+            "attributes": {
+                "justification": "Scheduled backups with a defined recovery point limit how much data is lost when an adversary encrypts it, though they do not stop the encryption itself."
             }
         }
     ],
@@ -87,6 +87,16 @@ _backups_encrypted_at_rest_and_in_transit_def := {
             }
         }
     ],
+    "protects_against": [
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1040",
+            "attributes": {
+                "justification": "Encrypting backup traffic in transit keeps an adversary who sniffs the network from reading the recovery data."
+            }
+        }
+    ],
     "attack_vector": "NETWORK"
 }
 
@@ -129,13 +139,15 @@ _backup_immutability_worm_object_lock_def := {
             "attributes": {
                 "justification": "Immutable WORM-protected backups (Object Lock COMPLIANCE mode) cannot be deleted or overwritten even by a privileged credential holder, so an adversary cannot inhibit system recovery by destroying historical backup versions."
             }
-        },
+        }
+    ],
+    "responds_to": [
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
             "value": "T1486",
             "attributes": {
-                "justification": "Immutable point-in-time backup versions survive a ransomware credential compromise, letting the org restore to a clean pre-encryption state rather than pay extortion for impact-encrypted data."
+                "justification": "Immutable versions keep a clean copy that an adversary cannot encrypt, so the data can be restored without paying. They do not stop the encryption of the primary data."
             }
         },
         {
@@ -143,7 +155,7 @@ _backup_immutability_worm_object_lock_def := {
             "property": "attack_id",
             "value": "T1485",
             "attributes": {
-                "justification": "COMPLIANCE-mode WORM retention prevents destructive overwrite/deletion of backup object versions, so wiper-style data destruction cannot reach the immutable recovery copies."
+                "justification": "Immutable backup copies survive an attempt to wipe the data, so it can be restored. They do not stop the destruction of the primary data."
             }
         }
     ],
@@ -164,7 +176,7 @@ _isolated_air_gapped_copy_3_2_1_def := {
     "description": "The control enforces at least one isolated instance of recovery data \u2014 offline, air-gapped, off-site, or in a separate cloud account/region \u2014 so a compromise of production cannot reach all copies. Presence of a copy living in a trust domain unreachable from production credentials is asserted (3-2-1 rule).",
     "type": "misconfiguration",
     "category": "",
-    "criticality": "critical",
+    "criticality": "high",
     "score": 8.8,
     "responds_with": [
         {
@@ -188,13 +200,15 @@ _isolated_air_gapped_copy_3_2_1_def := {
             "attributes": {
                 "justification": "An isolated/air-gapped or separate-account/region backup copy cannot be reached and deleted from the production trust domain, so an adversary attempting to inhibit system recovery by destroying backups (T1490) cannot reach all copies."
             }
-        },
+        }
+    ],
+    "responds_to": [
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
             "value": "T1485",
             "attributes": {
-                "justification": "Destructive/wiper actors deleting or overwriting data (T1485) cannot destroy an isolated copy held offline or in a separate cloud account/region, preserving a recoverable instance of the data."
+                "justification": "A copy held offline or in a separate account stays available after an adversary destroys the production data, so it can be restored. It does not stop the destruction in production."
             }
         }
     ],
@@ -277,13 +291,13 @@ _restoration_regularly_tested_rto_with_integrity_verification_def := {
             }
         }
     ],
-    "mitigates": [
+    "detects": [
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
             "value": "T1490",
             "attributes": {
-                "justification": "Regularly tested restoration with integrity verification ensures a viable, uncorrupted recovery path exists, defeating Inhibit System Recovery \u2014 the adversary cannot rely on backups being untested or silently corrupted."
+                "justification": "Regular restore tests on a sample of assets, with an integrity check, can reveal damaged or unusable backups before they are needed."
             }
         }
     ],
@@ -325,13 +339,13 @@ _retention_versioning_and_point_in_time_recovery_def := {
             }
         }
     ],
-    "mitigates": [
+    "responds_to": [
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
             "value": "T1490",
             "attributes": {
-                "justification": "Retained version history and PITR provide alternative recovery points an attacker inhibiting system recovery (deleting current snapshots/backups) cannot reach, so a clean pre-incident state survives."
+                "justification": "Older versions and recovery points can still serve for a restore when an adversary has damaged recent backups. Retention by itself does not stop the versions from being deleted."
             }
         },
         {
@@ -339,7 +353,7 @@ _retention_versioning_and_point_in_time_recovery_def := {
             "property": "attack_id",
             "value": "T1485",
             "attributes": {
-                "justification": "Versioned, sufficiently-retained recovery points let the org restore data destroyed/overwritten by a destructive actor from a point before the destruction window."
+                "justification": "Older versions let the organization restore data from a point before an adversary destroyed or overwrote it. They do not stop the destruction itself."
             }
         }
     ],
@@ -377,13 +391,13 @@ _backup_job_monitoring_and_failure_alerting_def := {
             "attributes": {}
         }
     ],
-    "mitigates": [
+    "detects": [
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
             "value": "T1490",
             "attributes": {
-                "justification": "Monitoring backup-job success/failure and alerting on changes to Object Lock / versioning state surfaces an adversary's attempt to inhibit system recovery (deleting/tampering with backups) before recovery is needed, supporting the backup-data mitigation (M1053) against Inhibit System Recovery."
+                "justification": "Alerts on failed backup jobs and on changes to the lock or versioning settings can reveal tampering with the means of recovery before the backups are needed."
             }
         }
     ],

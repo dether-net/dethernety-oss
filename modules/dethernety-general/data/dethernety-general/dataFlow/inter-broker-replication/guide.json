@@ -4,20 +4,20 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Connect without TLS to the service's port and see whether it answers in plaintext.",
-        "command": "curl -sv http://<host>:<port>/ -o /dev/null",
+        "instruction": "Ask the owner on which ports the service listens, and whether its settings let a client connect without TLS on one of them, for example on port 80 beside 443, or because TLS is offered but not required. One port that serves plaintext is enough for Optional. A port that serves only something else than this flow, such as health checks or metrics, doesn't count. Ask also for the dated record of a test with this command against each of the ports that count. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but plaintext in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "curl -sS -o /dev/null -w '%{http_code}\\n' http://<host>:<port>/",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A refused connection, a TLS error or a redirect to https:// means plaintext is not served. A normal response in plaintext means Optional (or None, if TLS is not offered at all).",
+        "expected_output": "The settings let nobody connect without TLS, or a plain HTTP port only redirects to https://: Required, unless a fresh record shows plaintext. A client can connect with or without TLS: Optional. TLS is not offered at all: None, unless a tunnel or service mesh encrypts the whole path. Then it is Required if nobody can reach the service around it, otherwise Optional. A test made through that tunnel, from inside the mesh or on the server itself shows only the inner connection, so it doesn't count there. In the record, the command prints the status code only. The service's own answer means that plaintext is served: Optional, or None if TLS is not offered at all. A 3xx does not say where it leads: check in the server's settings that it goes to https://, which counts as Required. A 403 can be the refusal of plain HTTP itself: if the owner shows that the settings refuse every request over plain HTTP, plaintext is refused. A 400 can come from a TLS port that refuses plain HTTP, and a 426 asks for an upgrade: neither shows that plaintext is served. The owner then repeats the test with https:// and -k: if that answers, or if the server refuses it with an alert, such as certificate required or handshake failure, this port speaks TLS and refuses plaintext. If the error is \"wrong version number\", this port speaks only plain HTTP: ask the owner whether the service answers calls there (plaintext is served) or refuses every one of them (plaintext is refused). Any other error answers nothing. 000 means no HTTP answer. For an HTTP service it counts as refused plaintext when the TLS step on the same host and port succeeds. For any other protocol it shows nothing: the listener settings decide, or a record of the owner's test with the service's own client with TLS turned off. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "NIST SP 800-52 Rev. 2"
       },
       {
         "type": "network_test",
-        "instruction": "Check that the same port completes a TLS handshake.",
-        "command": "openssl s_client -connect <host>:<port> -servername <host> </dev/null",
+        "instruction": "Ask the owner whether the same port offers TLS, by its settings, and for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> -brief </dev/null",
         "file_path": null,
         "navigation": null,
-        "expected_output": "CONNECTED, a certificate chain and a negotiated protocol mean TLS is offered.",
+        "expected_output": "In the record, \"CONNECTION ESTABLISHED\" with a protocol version means that TLS is offered. So does an alert from the server, such as handshake failure: it refused this client, over TLS. \"wrong version number\" means that the port does not start with TLS: for a service that starts in plaintext and then switches to TLS, the owner adds -starttls smtp, imap, ldap, mysql or postgres. PostgreSQL and LDAP give \"unexpected eof\" or an errno line instead: that answers nothing until the option is added. A timeout or a refused connection answers nothing. The test needs OpenSSL: the openssl that macOS ships (LibreSSL) has no -brief option. No record, or only an older one: the settings decide.",
         "source": "NIST SP 800-52 Rev. 2"
       },
       {
@@ -35,7 +35,7 @@
         "command": "grep -E 'replicationTlsEnabled|brokerClientTlsEnabled' broker.conf",
         "file_path": "broker.conf",
         "navigation": null,
-        "expected_output": "replicationTlsEnabled=true and brokerClientTlsEnabled=true means Required. Absent or false means None: replicator traffic runs in cleartext.",
+        "expected_output": "replicationTlsEnabled=true and brokerClientTlsEnabled=true means Required, if the next step finds only TLS URLs. brokerClientTlsEnabled absent or false means None, because replicator traffic runs in cleartext, unless the remote cluster's own entry sets it to true. If only replicationTlsEnabled is absent or false, look up whether your Pulsar version still uses it: if so, None; if not, brokerClientTlsEnabled decides alone.",
         "source": "Apache Pulsar #824 (replicationTlsEnabled) + geo-replication docs"
       },
       {
@@ -46,6 +46,15 @@
         "navigation": null,
         "expected_output": "Only the TLS URLs (brokerServiceUrlTls, serviceUrlTls, set with --broker-url-secure / --url-secure) means Required. Plaintext URLs registered beside the TLS ones means Optional (plaintext still accepted); plaintext URLs only means None.",
         "source": "Apache Pulsar geo-replication docs"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "Cleartext and Server not authenticated are rated 8.1, high, on this flow: it carries a full copy of every replicated topic, and the credentials the brokers use with each other, so whoever reads the connection, or poses as a broker, gets both.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
       }
     ],
     "option_description": "Whether the connection encrypts what it carries, for every client. Optional means a client can still connect without encryption; a redirect from HTTP to HTTPS counts as Required. A tunnel or service mesh counts only if it covers the whole path, and a proxy that ends TLS makes two flows.",
@@ -63,11 +72,11 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Try a handshake that offers only TLS 1.1.",
-        "command": "openssl s_client -connect <host>:<port> -servername <host> -tls1_1 </dev/null",
+        "instruction": "Ask the owner which protocol versions the server's TLS settings allow, for example ssl_protocols in nginx, or the TLS policy of a load balancer. If a setting is missing, the default of the installed version counts. The settings of the TLS library on that system count too: if the owner shows that it refuses a version, the server doesn't accept it. Ask also for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but an older version in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "nmap --script +ssl-enum-ciphers -p <port> <host>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A handshake failure means TLS 1.1 is refused. A completed handshake means Below TLS 1.2. Repeat with -tls1_2 to tell TLS 1.2 from TLS 1.3.",
+        "expected_output": "Where SSH 2, IKEv2, WireGuard or SMB 3 does the encrypting instead of TLS: Other, current. For TLS, the oldest version that the settings allow, or that the record lists, is the answer: SSLv3, TLSv1.0 or TLSv1.1 means Below TLS 1.2. TLSv1.2 means TLS 1.2, and TLSv1.3 alone means TLS 1.3. The test needs a current nmap: older releases do not list TLS 1.3. No version listed answers nothing. A failed openssl s_client -tls1_1 handshake proves nothing by itself: OpenSSL's default security level refuses TLS 1.0 and 1.1 on the client, unless the owner adds -cipher 'DEFAULT:@SECLEVEL=0', which lets the client offer them. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "NIST SP 800-52 Rev. 2"
       }
     ],
@@ -88,11 +97,11 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Look at the key exchange group the server negotiates.",
+        "instruction": "Ask the owner which key exchange groups and cipher suites the server's TLS settings allow, and whether every client of this flow offers an ML-KEM group. If a setting is missing, the default of the installed version counts. Ask also for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but a weaker result in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
         "command": "openssl s_client -connect <host>:<port> -servername <host> -brief </dev/null",
         "file_path": null,
         "navigation": null,
-        "expected_output": "\"Negotiated TLS1.3 group: X25519MLKEM768\" or another ML-KEM group means post-quantum or hybrid; ECDHE or X25519 alone means ephemeral; an RSA key exchange suite (TLS_RSA_WITH_…) means static RSA.",
+        "expected_output": "By the settings: they allow only ML-KEM groups, and nothing older than TLS 1.3: Post-quantum or hybrid. If they allow other groups too, the answer is the same if all clients of this flow are known to offer ML-KEM and the server prefers it. Otherwise, the suite that the clients of this flow get decides. Any TLS 1.3 suite, or an older one with ECDHE or DHE in the name: Ephemeral. A suite for TLS 1.2 or older without them, such as AES256-GCM-SHA384 or TLS_RSA_WITH_AES_256_GCM_SHA384: Static RSA. A suite for TLS 1.2 or older whose name starts with PSK or TLS_PSK: Pre-shared key. In the record, \"Negotiated TLS1.3 group: X25519MLKEM768\" or another ML-KEM group means post-quantum or hybrid only if every client of this flow gets one. To check, the owner repeats the command with -groups X25519:P-256:P-384:P-521 added, which offers no ML-KEM. If the server refuses it with an alert, such as handshake failure, the owner repeats it once more with -tls1_2 in place of -groups and its list, because ML-KEM exists only in TLS 1.3. If the server refuses that too: post-quantum or hybrid. A refusal because the client shows no certificate answers nothing here: the owner repeats the test with a client certificate, or the settings decide. If one of the two connects, the server still serves clients without ML-KEM: judge that output instead, unless all clients of this flow are known to offer ML-KEM, which is post-quantum or hybrid too. TLS 1.3 with another group, such as X25519, or a cipher suite whose name starts with ECDHE- or DHE-: ephemeral. TLS 1.2 or below with a cipher suite whose name starts with neither, for example AES256-GCM-SHA384: static RSA, or Pre-shared key if the name starts with PSK. OpenSSL before 3.5 offers no ML-KEM: if it shows a classical result or the server refuses it, the test has to be repeated with OpenSSL 3.5 or later. For a service that starts in plaintext and then switches to TLS, the owner adds -starttls smtp, imap, ldap, mysql or postgres. A timeout, a refused connection or another error, such as \"unexpected eof\" or \"wrong version number\", answers nothing. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "IETF draft-ietf-tls-ecdhe-mlkem"
       },
       {
@@ -121,11 +130,11 @@
     "how_to_obtain": [
       {
         "type": "config_review",
-        "instruction": "Find the caller's TLS settings and look for verification turned off (verify=False, insecure_skip_verify, -k, rejectUnauthorized: false, sslmode=require without verify-full).",
+        "instruction": "The owner of the caller looks at its TLS settings and tells you only those on the certificate check. Don't open the file: a password can stand beside them. Among these settings, look for verification turned off (verify=False, insecure_skip_verify, -k, rejectUnauthorized: false, sslmode=require without verify-full). Look also for a name check that is turned off (check_hostname=False, sslmode=verify-ca, a hostname verifier that accepts everything). If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "No such setting and a trusted CA bundle means Trusted CA; a fixed fingerprint means Pinned; verification off means Self-signed or not validated.",
+        "expected_output": "A fixed fingerprint means Pinned. Otherwise, verification off means Self-signed or not validated. So does the name check off, unless the caller checks another identity in the certificate instead, such as the SPIFFE ID. No such setting means Trusted CA only if the caller has a trusted CA bundle and checks the chain and the name by default: its owner shows that, because some clients check nothing by default, for example nginx as a proxy. For PostgreSQL, a missing sslmode setting does not show that the certificate is checked, because the usual default, prefer, checks nothing. There, Trusted CA needs sslmode=verify-full or another client setting that checks the chain and the name. Where a service mesh makes the TLS connection, let its owner show whether its proxies check the certificate against the CA of the mesh: Trusted CA (public or your own) if they do, Self-signed or not validated if they don't. Nobody can show the caller's settings: Unknown.",
         "source": "OWASP Transport Layer Security Cheat Sheet"
       },
       {
@@ -136,6 +145,15 @@
         "navigation": null,
         "expected_output": null,
         "source": "general-knowledge"
+      },
+      {
+        "type": "config_review",
+        "instruction": "Brokers have settings of their own for this. The owner of the brokers looks there and tells you only these settings; don't open the files, because a password can stand beside them. For Kafka, look for ssl.endpoint.identification.algorithm set to an empty value; for Pulsar, for tlsHostnameVerificationEnabled=false in broker.conf (if the line is absent, look up the default of your version); for RabbitMQ, for verify_none in the client section of inter_node_tls.config, and whether that section has a verify line at all; for NATS, for insecure: true in the tls block of cluster{} or gateway{}.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "verify_none or insecure: true: Self-signed or not validated. So is a check of the name that is off, as with the Kafka and Pulsar settings: the broker then accepts any server with a certificate from that CA. RabbitMQ without a verify line in the client section: Trusted CA only if the owner shows that a node with a certificate of another CA is refused, from a dated test record or the documentation of their Erlang version. If the record or the documentation shows that such a node is accepted: Self-signed or not validated. Nobody can show it: leave the question open. Pulsar without the line: the default of your version decides whether the name is checked. In all other cases without these settings, the first step decides.",
+        "source": "OWASP Transport Layer Security Cheat Sheet"
       }
     ],
     "option_description": "How the caller checks the server: the chain up to a CA it trusts with the name and the expiry, a certificate or key known in advance, or no check.",
@@ -153,16 +171,16 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "List the cipher suites the server accepts.",
-        "command": "nmap --script ssl-enum-ciphers -p <port> <host>",
+        "instruction": "Ask the owner which cipher suites the server's TLS settings allow, for example ssl_ciphers in nginx, or the TLS policy of a load balancer. If a setting is missing, the default of the installed version counts. Ask also for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but a weak suite in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "nmap --script +ssl-enum-ciphers -p <port> <host>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Only grade-A AEAD suites means Strong only; CBC, RC4, 3DES or export suites means Weak accepted; NULL or anonymous suites means Null or anonymous accepted.",
+        "expected_output": "In the settings and in the record: only AEAD suites (GCM, CCM or CHACHA20 in the name; in the record, all with grade A) means Strong only; CBC, RC4, 3DES or export suites means Weak accepted; NULL or anonymous suites means Null or anonymous accepted. No suite listed answers nothing. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "NIST SP 800-52 Rev. 2"
       },
       {
         "type": "what_counts",
-        "instruction": "Also Weak accepted: a Diffie-Hellman group below 2048 bits (IKEv1, IKEv2), a server certificate with an RSA key below 2048 bits or a SHA-1 signature, and insecure renegotiation on TLS 1.2.",
+        "instruction": "Also Weak accepted: a Diffie-Hellman group below 2048 bits (IKEv1, IKEv2, and the DHE suites of TLS), a server certificate with an RSA key below 2048 bits or a SHA-1 signature, and insecure renegotiation on TLS 1.2.",
         "command": null,
         "file_path": null,
         "navigation": null,
@@ -185,38 +203,38 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Connect without a client certificate.",
-        "command": "openssl s_client -connect <host>:<port> -servername <host> </dev/null",
+        "instruction": "Ask the owner whether the server's settings require a certificate from the caller, only ask for one, or do neither, for example ssl_verify_client in nginx, and whether this holds for every path that this flow uses. Ask also for the dated record of a test with this command, which connects without a client certificate. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but if the service answers the request of a caller without a certificate in a fresh record, that counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> -tls1_2 </dev/null 2>&1 | grep -oE 'Acceptable client certificate CA names|Client Certificate Types|Cipher is [A-Z0-9_()-]+|alert [a-z ]+|wrong version number|(connect|read|write):errno|unexpected eof'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "\"Acceptable client certificate CA names\" followed by a handshake failure means Required; the names with a completed handshake means Optional; neither means No.",
+        "expected_output": "By the settings: every caller needs a certificate that the server checks: Required. The server asks for one, but serves callers without it too: Optional. It doesn't ask, or it accepts any certificate without checking who issued it: No. In the record, \"Client Certificate Types\" or \"Acceptable client certificate CA names\" means that the server asks for a client certificate. Asked, with an alert such as handshake failure or bad certificate: Required, whatever cipher is named, unless the settings show that the server accepts any certificate. Asked, with a cipher, no alert and no errno or unexpected eof line: Optional, unless the service refuses the caller afterwards: nginx, for example, completes the handshake and then answers 400, which is Required. A cipher and neither line: No, unless the settings require a certificate for every path that this flow uses, which is Required: some servers ask for it only when the request arrives, and this command sends none. Asked, and then \"read:errno\", \"write:errno\" or \"unexpected eof\": the server dropped the connection, which can mean Required: read its settings. \"Cipher is (NONE)\" without an alert, \"connect:errno\" or no output answers nothing. So does \"wrong version number\", or an errno or unexpected eof line when no certificate was asked for: for a service that starts in plaintext, the owner adds -starttls smtp, imap, ldap, mysql or postgres. The command uses TLS 1.2, because TLS 1.3 refuses a missing certificate only after the handshake looks complete. A server that accepts only TLS 1.3 gives a protocol version alert: read its settings instead. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "IETF RFC 8446"
       },
       {
         "type": "config_file",
         "instruction": "Read the client-certificate setting on the Kafka inter-broker listener.",
-        "command": "grep -E 'ssl.client.auth|inter.broker.listener.name' server.properties",
+        "command": "grep -E '^[^#]*(ssl.client.auth|inter.broker.listener.name|security.inter.broker.protocol|listener.security.protocol.map)' server.properties",
         "file_path": "server.properties",
         "navigation": null,
-        "expected_output": "ssl.client.auth=required (on the inter-broker listener, or broker-wide) means Required; requested means Optional; none or absent means No.",
-        "source": "Confluent mTLS+RBAC inter-broker config"
+        "expected_output": "Use the setting of the inter-broker listener itself (listener.name.<listener>.ssl.client.auth) if there is one. Else the broker-wide ssl.client.auth counts, but only if that listener uses SSL: Kafka ignores it for a SASL_SSL listener. The setting that counts decides: required means Required; requested means Optional; none, or no setting that counts, means No. An error means nothing was read.",
+        "source": "general-knowledge"
       },
       {
         "type": "config_file",
         "instruction": "Read the peer verification settings of RabbitMQ inter-node TLS.",
-        "command": "grep -E 'verify_peer|verify_none|fail_if_no_peer_cert' /etc/rabbitmq/inter_node_tls.config",
+        "command": "sed 's/%.*//' /etc/rabbitmq/inter_node_tls.config | grep -noE '\\{[[:space:]]*(server|client)[[:space:]]*,|verify_peer|verify_none|fail_if_no_peer_cert[[:space:]]*,[[:space:]]*(true|false)'",
         "file_path": "/etc/rabbitmq/inter_node_tls.config",
         "navigation": null,
-        "expected_output": "In the server section, {verify, verify_peer} with {fail_if_no_peer_cert, true} means Required; verify_peer with fail_if_no_peer_cert false means Optional; verify_none means No.",
-        "source": "RabbitMQ Clustering (Inter-node) TLS docs"
+        "expected_output": "A setting belongs to the last {server, or {client, line above it. Only the server section counts here: verify_peer with fail_if_no_peer_cert true means Required; verify_peer with fail_if_no_peer_cert false, or without that line, means Optional; verify_none, or no verify line, means No. No {server, line or an error answers nothing.",
+        "source": "general-knowledge"
       },
       {
         "type": "config_file",
-        "instruction": "Read the tls block of the NATS cluster routes (and of gateway{} for superclusters).",
-        "command": "sed -n '/cluster *{/,/}/p' nats-server.conf",
+        "instruction": "Read the tls block of the NATS cluster routes (and of gateway{} for superclusters). The command prints the block and setting names with their line numbers, not the passwords. Follow the { and } lines: a setting belongs to the last block that is not closed yet; read a file named by an include line the same way.",
+        "command": "sed -E 's/(^|[[:space:]])(#|\\/\\/).*//' nats-server.conf | grep -noE '(cluster|gateway|leafnodes|tls|authorization)[[:space:]]*[:=]?[[:space:]]*\\{|[{}]|verify[a-z_]*[[:space:]]*[:=]?[[:space:]]*(true|false|yes|no|on|off)|(password|pass)[[:space:]]*[:=]|^[[:space:]]*include[[:space:]]+[^[:space:]]+'",
         "file_path": "nats-server.conf",
         "navigation": null,
-        "expected_output": "A tls{} block with verify: true or verify_and_map: true means Required; a tls{} block without either means No. No tls{} block at all is an encryption in transit of None.",
+        "expected_output": "A tls{} block inside cluster{} or gateway{} means Required: NATS always checks the peer's certificate on these connections, with or without a verify line. No tls{} block at all is an encryption in transit of None. An error message means nothing was read, so it answers nothing.",
         "source": "NATS Clustering Configuration docs"
       }
     ],
@@ -232,25 +250,34 @@
   },
   {
     "option_name": "unauthenticated_cluster_join_allowed",
-    "option_description": "Whether the cluster permits anonymous/unauthenticated peers to join or act (MSK ClientAuthentication.Unauthenticated.Enabled=true, or allow.everyone.if.no.acl.found=true; any broker accepting cluster membership without proving identity).",
-    "security_impact": "One of the OR-triggers of \"Rogue broker / unauthenticated cluster join\" — fires (is_true) when an unauthenticated node can become a cluster peer / replication participant (T1078).",
+    "option_description": "Whether the cluster permits anonymous/unauthenticated peers to join or act (MSK ClientAuthentication.Unauthenticated.Enabled=true; any broker accepting cluster membership without proving identity). allow.everyone.if.no.acl.found=true counts here only if at least one listener accepts connections without a sign-in.",
+    "security_impact": "The exposure \"Rogue broker / unauthenticated cluster join\" fires when this is true: an unauthenticated node can become a cluster peer / replication participant.",
     "how_to_obtain": [
       {
         "type": "api",
         "instruction": "Inspect the MSK cluster's client-authentication posture.",
-        "command": "aws kafka describe-cluster-v2 --cluster-arn <arn> --query 'ClusterInfo.Provisioned.ClientAuthentication'",
+        "command": "aws kafka describe-cluster-v2 --cluster-arn <arn> --query 'ClusterInfo.Provisioned.{ClientAuthentication: ClientAuthentication, ClientBroker: EncryptionInfo.EncryptionInTransit.ClientBroker}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Sasl/Tls enabled and Unauthenticated.Enabled=false. Unauthenticated true = anonymous access permitted.",
+        "expected_output": "Unauthenticated true = anonymous access permitted: true (insecure). ClientBroker is TLS_PLAINTEXT or PLAINTEXT: there is a listener without a sign-in, whatever Unauthenticated says: true (insecure). Sasl/Tls enabled, Unauthenticated.Enabled=false and ClientBroker is TLS: every client has to sign in, so allow.everyone.if.no.acl.found doesn't count here: false (secure). What that setting allows to clients that sign in is asked in \"Cluster Route / Gateway Authorization Enforced\". A field that is missing or null answers nothing. If the other field doesn't already mean true, ask the owner whether the cluster accepts connections without a sign-in: if it does, true (insecure); if not, false (secure). Nobody can say: leave the question open. An error answers nothing.",
         "source": "MSK describe-cluster-v2 (corpus reuse)"
       },
       {
         "type": "config_file",
-        "instruction": "Check the Kafka broker does not allow everyone when no ACL is found.",
-        "command": "grep -E 'allow.everyone.if.no.acl.found|authorizer.class.name' server.properties",
+        "instruction": "Check that the Kafka broker gives no rights to connections without a sign-in, through allow.everyone.if.no.acl.found=true or in another way. Ask Kafka's administrator also for the ACLs on the cluster, because they don't stand in this file.",
+        "command": "grep -E '^[^#]*(allow.everyone.if.no.acl.found|authorizer.class.name|super.users|listeners[[:space:]]*=|listener.security.protocol.map|ssl.client.auth)' server.properties",
         "file_path": "server.properties",
         "navigation": null,
-        "expected_output": "allow.everyone.if.no.acl.found=false with an authorizer configured. true = anonymous/unauthorized peers effectively permitted.",
+        "expected_output": "An authorizer.class.name line with allow.everyone.if.no.acl.found=false, or without that line, because false is the default: false (secure), unless connections without a sign-in have rights. They do if User:ANONYMOUS stands in super.users, or if ACLs let User:ANONYMOUS or User:* act on the cluster: whoever reaches a listener without a sign-in has these rights: true, unless every listener asks for an identity (SASL, or ssl.client.auth=required). allow.everyone.if.no.acl.found=true counts here only if at least one listener accepts connections without a sign-in: then true. If every listener asks for an identity, false (secure); what the setting allows to clients that sign in is asked in \"Cluster Route / Gateway Authorization Enforced\". If a listener accepts connections without a sign-in and nobody can say what the ACLs give to User:ANONYMOUS and User:*, leave the question open, unless something else here already means true. No authorizer.class.name line: Kafka checks no permissions, so whoever reaches a listener can act: true, unless every listener asks for an identity in the same way. The listeners, their protocol map and ssl.client.auth show whether every listener does: SASL_SSL and SASL_PLAINTEXT ask for an identity, SSL only with ssl.client.auth=required, PLAINTEXT never. For an SSL listener, its own line listener.name.<listener>.ssl.client.auth counts before the general ssl.client.auth line. A SASL_SSL listener ignores the general line: from Kafka 2.8.0 on, only its own line counts there. It asks for an identity anyway, by SASL. Look up a listener's own name, such as INTERNAL, in the map. No listeners line means PLAINTEXT. Commented-out lines are left out. An error means nothing was read.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "For another broker than Kafka, ask its owner what a new node must show to join.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "RabbitMQ: a node needs the Erlang cookie, so false; whether the cookie is strong is asked in \"Cluster-Membership Secret (Erlang Cookie) Strong & Non-Default\". NATS: a cluster{} or gateway{} block with neither an authorization block nor a tls block takes any peer: true; with one of the two in each of these blocks: false. Pulsar: false only if authenticationEnabled=true in broker.conf and no anonymous role has rights on the cluster, otherwise true. Nobody can say: leave the question open.",
         "source": "general-knowledge"
       }
     ],
@@ -262,26 +289,44 @@
   },
   {
     "option_name": "cluster_route_authorization_enforced",
-    "option_description": "Whether server-to-server cluster routes / gateway connections require route-level authorization (credential or mapped identity) before joining the mesh, independent of transport encryption (NATS cluster{authorization{}} and gateway{authorization{}}; Pulsar/Kafka inter-broker principal in super.users/ACLs).",
-    "security_impact": "One of the OR-triggers of \"Rogue broker / unauthenticated cluster join\" — fires (is_false) when discovered routes accept unauthorized peers, allowing an attacker server to route into the cluster (T1078).",
+    "option_description": "Whether server-to-server cluster routes / gateway connections make the peer prove an identity before it joins the mesh, by a credential or by a certificate that the server checks. Encryption alone, without a certificate from the peer, doesn't count (NATS: an authorization block or a tls block in cluster{} and in gateway{}; Pulsar/Kafka inter-broker principal in super.users/ACLs). Kafka: false if every client that signs in may act as a broker. That is so without an authorizer, with allow.everyone.if.no.acl.found=true and no ACL on the resource Cluster (ACLs on topics don't count), or with an ACL on it that gives everybody (User:*) the right ClusterAction or All. On MSK with IAM as the only sign-in: true, because IAM decides, and neither the setting nor the ACLs count.",
+    "security_impact": "The exposure \"Rogue broker / unauthenticated cluster join\" fires when this is false: discovered routes accept unauthorized peers, allowing an attacker server to route into the cluster.",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Confirm NATS cluster routes require user/password authorization.",
-        "command": "sed -n '/cluster *{/,/}/p' nats-server.conf | grep -A3 authorization",
+        "instruction": "Confirm NATS cluster routes, and gateways if there is a gateway{} block, make the peer prove an identity, with a user and password or with a certificate. The command prints the block and setting names with their line numbers, not the passwords. Follow the { and } lines: a setting belongs to the last block that is not closed yet; read a file named by an include line the same way.",
+        "command": "sed -E 's/(^|[[:space:]])(#|\\/\\/).*//' nats-server.conf | grep -noE '(cluster|gateway|leafnodes|tls|authorization)[[:space:]]*[:=]?[[:space:]]*\\{|[{}]|verify[a-z_]*[[:space:]]*[:=]?[[:space:]]*(true|false|yes|no|on|off)|(password|pass)[[:space:]]*[:=]|^[[:space:]]*include[[:space:]]+[^[:space:]]+'",
         "file_path": "nats-server.conf",
         "navigation": null,
-        "expected_output": "authorization{} with user/password present under cluster{}. Absent = routes accept unauthenticated peers.",
+        "expected_output": "An authorization{} block with a password or pass setting, or a tls{} block, inside cluster{}, and one of the two inside gateway{} if there is a gateway{} block (secure). With a tls{} block there, NATS always checks the peer's certificate, with or without a verify line. Neither of the two in one of these blocks = those connections accept unauthenticated peers (insecure). No cluster{} and no gateway{} block in any of these files: this answers nothing; ask the owner where the connections between the servers are set. An error message means nothing was read, so it answers nothing.",
         "source": "NATS Clustering Configuration docs"
       },
       {
         "type": "config_file",
-        "instruction": "Confirm the Kafka inter-broker principal is explicitly authorized (super.users / ACLs).",
-        "command": "grep -E 'super.users|ssl.client.auth' server.properties",
+        "instruction": "Confirm the Kafka inter-broker principal is explicitly authorized (super.users / ACLs). Ask Kafka's administrator also for the ACLs on the resource Cluster, because they don't stand in this file. ACLs on topics don't count. On MSK, ask the owner first which kinds of sign-in the cluster accepts, and whether it also accepts connections without a sign-in. If IAM is the only way in, nothing more is needed. Otherwise, ask for the ACLs and for the value of allow.everyone.if.no.acl.found: it stands in the cluster's MSK configuration, not in a file that you can read. Look up the default in Amazon's documentation if it isn't set.",
+        "command": "grep -E '^[^#]*(authorizer.class.name|super.users|ssl.client.auth|security.inter.broker.protocol|inter.broker.listener.name)|^[^#]*allow.everyone.if.no.acl.found' server.properties",
         "file_path": "server.properties",
         "navigation": null,
-        "expected_output": "The inter-broker cert CN appears in super.users (or has explicit ClusterAction ACLs). Missing = routes/peers not authorized at the cluster layer.",
-        "source": "Confluent mTLS+RBAC inter-broker config"
+        "expected_output": "For MSK, there is no file to read: go to the sentences on MSK at the end. If neither allow.everyone.if.no.acl.found nor an ACL for everybody already means insecure, as said below: an authorizer.class.name line, and the principal that the brokers use with each other (the name in the certificate with mutual TLS, the user name with SASL) appears in super.users or has explicit ClusterAction ACLs: secure. User:ANONYMOUS there means that the brokers show no identity: insecure. If the brokers use TLS without SASL, ssl.client.auth must be required for the listener that they use. A line listener.name.<listener>.ssl.client.auth for this listener counts before the general ssl.client.auth line. With another value in the line that counts, or with neither line, a broker can join without a certificate, whatever name stands in super.users: insecure. If they use neither TLS nor SASL (PLAINTEXT), they show no identity, whatever name stands in super.users: insecure. Ask the owner which of these they use if the output doesn't show it. Nobody can say: leave the question open, unless something else here already means insecure. The brokers' principal is neither in super.users nor in explicit ClusterAction ACLs = routes/peers not authorized at the cluster layer (insecure). Without an authorizer.class.name line, super.users and ACLs have no effect: insecure too. With allow.everyone.if.no.acl.found=true and no ACL on the resource Cluster (ACLs on topics don't count), every client that signs in may act as a broker: insecure, also if the brokers' principal stands in super.users. So is an ACL on the resource Cluster that gives everybody (User:*) the right ClusterAction or All, whatever the value; a right only to describe the cluster isn't insecure. In all other cases, the rest of this step decides. No line with allow.everyone.if.no.acl.found means false, the default. Nobody can say which ACLs there are on the resource Cluster: leave the question open, unless something else here already means insecure. An error means nothing was read. MSK with IAM as the only way in: true (secure), because IAM decides, and neither the setting nor the ACLs count. MSK with another kind of sign-in, or with connections without a sign-in, alone or beside IAM: the setting and the ACLs decide, insecure in the same cases as above, otherwise secure. But if IAM is accepted too and only the setting would mean insecure, leave the question open. On MSK, ask nobody how the brokers prove their identity to each other: AWS runs that part, and nobody can see it. Nobody can say which kinds of sign-in the MSK cluster accepts, or show the setting or the ACLs where they decide: leave the question open, unless something else already means insecure.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "config_file",
+        "instruction": "For Pulsar, confirm that the broker checks identities and permissions, and that the role the brokers use with each other is authorized. Ask the owner which role that is.",
+        "command": "grep -E '^[[:space:]]*(authenticationEnabled|authorizationEnabled|superUserRoles|anonymousUserRole)[[:space:]]*=' broker.conf",
+        "file_path": "broker.conf",
+        "navigation": null,
+        "expected_output": "authenticationEnabled=true and authorizationEnabled=true, and the role that the brokers use is in superUserRoles or has its own permissions: secure, unless anonymousUserRole names a role that has these rights too (insecure). One of the two false or absent: insecure. An error means nothing was read.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "For RabbitMQ, ask the owner what a node must show before it joins the cluster.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "A node has to show the Erlang cookie, which is a credential of its own beside the encryption: true. Whether the cookie is strong is asked in \"Cluster-Membership Secret (Erlang Cookie) Strong & Non-Default\". Nobody can say: leave the question open.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -293,7 +338,7 @@
   {
     "option_name": "replication_broker_auth_plugin_enabled",
     "option_description": "Whether geo-replication / cross-cluster brokers authenticate to remote peers using a broker-client auth plugin (Pulsar brokerClientTlsEnabled + brokerClientAuthenticationPlugin=AuthenticationTls with brokerClientTrustCertsFilePath; Kafka MM2 per-cluster SSL keystore identity).",
-    "security_impact": "One of the OR-triggers of \"Rogue broker / unauthenticated cluster join\" — fires (is_false) when replication connects to peer clusters anonymously, letting an unverified/spoofed broker participate in replication (T1078).",
+    "security_impact": "The exposure \"Rogue broker / unauthenticated cluster join\" fires when this is false: replication connects to peer clusters anonymously, letting an unverified/spoofed broker participate in replication.",
     "how_to_obtain": [
       {
         "type": "config_file",
@@ -301,17 +346,35 @@
         "command": "grep -E 'brokerClientTlsEnabled|brokerClientAuthenticationPlugin|brokerClientTrustCertsFilePath' broker.conf",
         "file_path": "broker.conf",
         "navigation": null,
-        "expected_output": "brokerClientTlsEnabled=true with a non-empty brokerClientAuthenticationPlugin and trust certs path. Empty plugin = unauthenticated broker-to-broker replication.",
+        "expected_output": "If the owner shows that this flow replicates to no other cluster, the answer is true and the steps aren't needed. Note it and who showed it, and answer again if that changes. Otherwise: brokerClientTlsEnabled=true with a non-empty brokerClientAuthenticationPlugin and trust certs path. Empty plugin = unauthenticated broker-to-broker replication.",
         "source": "Apache Pulsar geo-replication / TLS authentication docs"
       },
       {
         "type": "command",
-        "instruction": "Confirm the registered remote cluster uses TLS-secure service URLs and an auth plugin.",
-        "command": "pulsar-admin clusters get <remote-cluster> | grep -E 'brokerServiceUrlTls|serviceUrlTls|authentication'",
+        "instruction": "Confirm the registered remote cluster uses TLS-secure service URLs and an auth plugin. The filter leaves out the authentication parameters, which can hold a token.",
+        "command": "pulsar-admin clusters get <remote-cluster> | jq '{serviceUrlTls, brokerServiceUrlTls, brokerClientTlsEnabled, authenticationPlugin}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Remote cluster registered with the TLS (secure) service URLs (--broker-url-secure / --url-secure) and an auth plugin, not the plaintext URLs.",
+        "expected_output": "serviceUrlTls and brokerServiceUrlTls are set, and authenticationPlugin names a plugin. A plugin of null means that the remote cluster's entry sets none: broker.conf then decides (the step before). A jq error or no output means nothing was read.",
         "source": "Apache Pulsar geo-replication docs"
+      },
+      {
+        "type": "config_file",
+        "instruction": "For Kafka MirrorMaker 2, read how it signs in to each cluster. The command prints the protocol, the sign-in mechanism and the keystore's path, no passwords.",
+        "command": "grep -noE '^[^#=]*(security\\.protocol|sasl\\.mechanism|ssl\\.keystore\\.location)[[:space:]]*=[[:space:]]*[^[:space:]]*' connect-mirror-maker.properties",
+        "file_path": "connect-mirror-maker.properties",
+        "navigation": null,
+        "expected_output": "Judge each cluster alias. SSL with a keystore, or SASL_SSL or SASL_PLAINTEXT: MirrorMaker signs in to that cluster. If that is so for every alias: true. PLAINTEXT, no security.protocol that applies to the alias, or SSL without a keystore: it connects anonymously, and one such alias means false. An error means nothing was read.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "For RabbitMQ or NATS, ask the owner how this side signs in to the other cluster, without showing a URI or a password.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "RabbitMQ: every federation upstream and shovel signs in with a user other than guest, or with a client certificate: true. One that uses guest, or names neither a user nor a certificate: false. Whether that user is shared is asked in \"Replication Credentials Dedicated, Not Shared\". NATS: gateway{} has an authorization block or a tls block on both sides: true. Neither of them on one side: false. Nobody can say: leave the question open.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -323,15 +386,15 @@
   {
     "option_name": "erlang_cookie_value_non_default",
     "option_description": "Whether the shared secret gating RabbitMQ cluster membership (the Erlang cookie / .erlang.cookie) is a long, high-entropy, randomly-generated value distributed out-of-band — not a default, predictable, or weak value. Any process presenting the same cookie can join the Erlang distribution and run rabbitmqctl.",
-    "security_impact": "One of the OR-triggers of \"Weak/default Erlang cookie enabling rogue RabbitMQ node\" (and also referenced by \"Replication credential / Erlang-cookie exposure at rest\") — fires (is_false) when the cookie is default/predictable/weak so a rogue node can join (T1552).",
+    "security_impact": "The exposures \"Weak/default Erlang cookie enabling rogue RabbitMQ node\" and \"Replication credential / Erlang-cookie exposure at rest\" fire when this is false: the cookie is default/predictable/weak so a rogue node can join (T1552).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Inspect the .erlang.cookie file permissions, owner, and value entropy.",
+        "instruction": "Check the owner and the permissions of the .erlang.cookie file. Do not print the file: its content is the cookie.",
         "command": "ls -l /var/lib/rabbitmq/.erlang.cookie && stat -c '%a' /var/lib/rabbitmq/.erlang.cookie",
         "file_path": "/var/lib/rabbitmq/.erlang.cookie",
         "navigation": null,
-        "expected_output": "Permissions 400 (or 600) owned by rabbitmq; file content high-entropy. World/group-readable or default value = rogue-node cluster-join risk.",
+        "expected_output": "If the owner shows that this flow doesn't use RabbitMQ, the answer is true and the steps aren't needed. Note that there is no Erlang cookie and who showed it, and answer again if that changes. Otherwise: Permissions 400 (or 600), owned by rabbitmq. Anybody else who can read the file can join the cluster. This does not show how the value was made: the next step does. An error means nothing was read.",
         "source": "general-knowledge"
       },
       {
@@ -353,7 +416,7 @@
   {
     "option_name": "erlang_cookie_file_permissions_restricted",
     "option_description": "Whether the on-disk cluster-membership secret file (.erlang.cookie) is protected with restrictive ownership and permissions — mode 0400 (or 0600) owned by the rabbitmq service user, not world- or group-readable.",
-    "security_impact": "One of the OR-triggers of \"Weak/default Erlang cookie enabling rogue RabbitMQ node\" (and also \"Replication credential / Erlang-cookie exposure at rest\") — fires (is_false) when world/group-readable, letting any local process read the standing credential and take over the cluster (T1552).",
+    "security_impact": "The exposures \"Weak/default Erlang cookie enabling rogue RabbitMQ node\" and \"Replication credential / Erlang-cookie exposure at rest\" fire when this is false: the cookie file is world/group-readable, letting any local process read the standing credential and take over the cluster (T1552).",
     "how_to_obtain": [
       {
         "type": "command",
@@ -361,7 +424,7 @@
         "command": "ls -l /var/lib/rabbitmq/.erlang.cookie && stat -c '%a' /var/lib/rabbitmq/.erlang.cookie",
         "file_path": "/var/lib/rabbitmq/.erlang.cookie",
         "navigation": null,
-        "expected_output": "Permissions 400 (or 600) owned by rabbitmq; file content high-entropy. World/group-readable or default value = rogue-node cluster-join risk.",
+        "expected_output": "If the owner shows that this flow doesn't use RabbitMQ, the answer is true. Note that there is no Erlang cookie and who showed it, and answer again if that changes. Otherwise: Permissions 400 (or 600), owned by rabbitmq: true. Readable by the group or by others, or another owner: false. Do not print the file: its content is the cookie. An error means nothing was read.",
         "source": "general-knowledge"
       }
     ],
@@ -374,24 +437,33 @@
   {
     "option_name": "replication_principal_least_privilege",
     "option_description": "Whether the replication/mirror principal (Kafka MirrorMaker/MM2 user, RabbitMQ federation/shovel user, NATS account, Pulsar broker-client identity) is scoped to only the operations replication needs — source READ + target WRITE/ClusterAction/IdempotentWrite on the specific mirrored resources — with no cluster-wide ALL/admin grant.",
-    "security_impact": "One of the OR-triggers of \"Over-broad replication / mirror credentials\" — fires (is_false) when the mirror principal holds broad Allow ALL / Topic:* / cluster admin, so a compromised mirror process can read/write arbitrary topics/queues across both clusters (T1078).",
+    "security_impact": "The exposure \"Over-broad replication / mirror credentials\" fires when this is false: the mirror principal holds broad Allow ALL / Topic:* / cluster admin, so a compromised mirror process can read/write arbitrary topics/queues across both clusters (T1078).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "List the Kafka ACLs bound to the mirror principal.",
+        "instruction": "List the Kafka ACLs bound to the mirror principal, on both clusters. On both, also list the ACLs of 'User:*' the same way, and read super.users in server.properties.",
         "command": "kafka-acls --bootstrap-server <b> --list --principal User:<mirror-principal>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Only the narrow ACLs replication needs (Read on source topics, Write/ClusterAction/IdempotentWrite on target). Allow ALL / Topic:* / cluster admin = over-broad replication creds.",
+        "expected_output": "The brokers' own principal isn't meant here. If the owner shows that no mirror, federation, shovel or geo-replication runs, the answer is true and the steps aren't needed. Note it and who showed it, and answer again if that changes. Otherwise: Only the narrow ACLs replication needs (Read on source topics, Write/ClusterAction/IdempotentWrite on target). Allow ALL / Topic:* / cluster admin = over-broad replication creds. ACLs of User:* count for the mirror principal as well. A mirror principal named in super.users has every right, whatever the list shows: over-broad. An empty list does not show a narrow scope: the principal can be a super user or use the ACLs of User:*, or no authorizer is set, and then nothing limits it. A message that no authorizer is configured means that nothing limits the principal: over-broad. Any other error means nothing was read. If the Kafka broker asks for TLS or a sign-in, add --command-config <file> with an administrator's client settings. Don't show the file: it can hold a password.",
         "source": "Kafka geo-replication (MirrorMaker) docs"
       },
       {
         "type": "command",
-        "instruction": "List the RabbitMQ federation/shovel user's permissions.",
+        "instruction": "List the RabbitMQ federation/shovel user's permissions. Read the user's tags with rabbitmqctl list_users too.",
         "command": "rabbitmqctl list_user_permissions <federation-user>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Federation/shovel user limited to the specific vhost + resources it mirrors; '.*' configure/write/read on all vhosts = over-broad.",
+        "expected_output": "Federation/shovel user limited to the specific vhost + resources it mirrors, without the administrator tag (secure). '.*' for configure, write and read = over-broad, also on one vhost. The administrator tag = over-broad. An error means nothing was read.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "For NATS or Pulsar, ask the owner which rights the replication identity has.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Only the subjects, topics or namespaces that are replicated: true. All of them, or administrator rights, such as a Pulsar role in superUserRoles of the remote cluster: false. The owner can't show it: leave the question open.",
         "source": "general-knowledge"
       }
     ],
@@ -404,15 +476,15 @@
   {
     "option_name": "replication_credentials_dedicated_not_shared",
     "option_description": "Whether the replication/mirror credential is a dedicated identity used solely for the replication path, not shared with application/client principals.",
-    "security_impact": "One of the OR-triggers of \"Over-broad replication / mirror credentials\" — fires (is_false) when replication reuses an application or shared-admin principal, collapsing the blast radius so a compromise grants both application access and cross-cluster replication read/write (T1078).",
+    "security_impact": "The exposure \"Over-broad replication / mirror credentials\" fires when this is false: replication reuses an application or shared-admin principal, collapsing the blast radius so a compromise grants both application access and cross-cluster replication read/write (T1078).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Identify the principal used by the mirror/federation path and confirm it is distinct from app/client principals (compare its CN/username against application ACL subjects).",
+        "instruction": "Identify the principal used by the mirror/federation path and compare its CN/username with the principals that the applications and administrators use. Then list its ACLs.",
         "command": "kafka-acls --bootstrap-server <b> --list --principal User:<mirror-principal>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "The replication principal is a distinct identity not also used by application clients. Same principal appearing on application ACLs = shared credential reuse.",
+        "expected_output": "If the owner shows that no mirror, federation, shovel or geo-replication runs, the answer is true and the steps aren't needed. Note it and who showed it, and answer again if that changes. Otherwise: An application or an administrator uses the same principal = shared credential reuse (insecure). The list shows what the principal may do, not who uses it: ACLs that replication does not need, such as for topics that are not mirrored or for an application's consumer group, point to reuse. Otherwise the next step decides. No output or an error answers nothing. If the Kafka broker asks for TLS or a sign-in, add --command-config <file> with an administrator's client settings. Don't show the file: it can hold a password.",
         "source": "Kafka geo-replication (MirrorMaker) docs"
       },
       {
@@ -434,15 +506,15 @@
   {
     "option_name": "federation_peers_explicitly_allowlisted",
     "option_description": "Whether the set of remote clusters permitted to participate in federation/geo-replication is explicitly enumerated (Kafka MM2 source/target list, Pulsar clusters list, NATS gateways[], RabbitMQ federation upstreams) and matches the intended topology.",
-    "security_impact": "One of the OR-triggers of \"Untrusted / spoofed federation or geo-replication peer\" — fires (is_false) on wildcard / unbounded peer acceptance, letting an untrusted or attacker-impersonated cluster cross the trust boundary and inject/exfiltrate replicated messages (T1199).",
+    "security_impact": "The exposure \"Untrusted / spoofed federation or geo-replication peer\" fires when this is false. Wildcard / unbounded peer acceptance lets an untrusted or attacker-impersonated cluster cross the trust boundary and inject/exfiltrate replicated messages.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Enumerate the registered Pulsar peer clusters and inspect each.",
-        "command": "pulsar-admin clusters list && for c in $(pulsar-admin clusters list); do pulsar-admin clusters get $c; done",
+        "instruction": "List the registered Pulsar peer clusters by name, then read each one's addresses: pulsar-admin clusters get <cluster> | jq '{serviceUrlTls, brokerServiceUrlTls}'. The full entry can also hold a token.",
+        "command": "pulsar-admin clusters list",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Only intended peer clusters are registered, each with TLS-secure URLs. Unexpected cluster entries = untrusted federation peer.",
+        "expected_output": "If the owner shows that this flow has no remote cluster and that none can connect by itself (NATS: no gateway{} block), the answer is true and the steps aren't needed. Note it and who showed it, and answer again if that changes. Otherwise: Only intended peer clusters are registered, each with TLS-secure URLs. Unexpected cluster entries = untrusted federation peer. An error means nothing was read.",
         "source": "Apache Pulsar geo-replication docs"
       },
       {
@@ -451,7 +523,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Architecture review: the set of registered remote clusters (Kafka MM2 source/target list, Pulsar clusters list, NATS gateways[], RabbitMQ federation upstreams) matches the intended federation topology; truststore/CA scope does not trust beyond the federation.",
+        "expected_output": "Architecture review: the set of registered remote clusters (Kafka MM2 source/target list, Pulsar clusters list, NATS gateways[], RabbitMQ federation upstreams) matches the intended federation topology; truststore/CA scope does not trust beyond the federation. For NATS the list alone is not a limit: gateway{} must also have reject_unknown_cluster: true (reject_unknown in older versions). Without it, the gateway also accepts clusters that are not in the list: false.",
         "source": "general-knowledge"
       }
     ],
@@ -464,7 +536,7 @@
   {
     "option_name": "federation_ca_trust_scoped",
     "option_description": "Whether the trust store backing inter-cluster federation/geo-replication is limited to the federation CA(s) only, not a public/wide CA bundle.",
-    "security_impact": "One of the OR-triggers of \"Untrusted / spoofed federation or geo-replication peer\" — fires (is_false) on over-broad CA trust, where any cluster bearing a certificate from the broadly-trusted CA can impersonate a legitimate federation peer (T1199).",
+    "security_impact": "The exposure \"Untrusted / spoofed federation or geo-replication peer\" fires when this is false. With over-broad CA trust, any cluster bearing a certificate from the broadly-trusted CA can impersonate a legitimate federation peer.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -472,7 +544,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Architecture review: truststore/CA scope does not trust beyond the federation — it contains only the federation CA(s), not a public/wide CA bundle.",
+        "expected_output": "If the owner shows that this flow has no remote cluster, the answer is true and the steps aren't needed. Note it and who showed it, and answer again if that changes. Otherwise: Architecture review: truststore/CA scope does not trust beyond the federation — it contains only the federation CA(s), not a public/wide CA bundle.",
         "source": "general-knowledge"
       },
       {
@@ -494,7 +566,7 @@
   {
     "option_name": "remote_peer_endpoint_verified",
     "option_description": "Whether each registered remote federation/replication peer is verified to be the cluster it is registered as: the identity it presents is bound to that named cluster, not merely to any cluster the trust store accepts. Whether the peer's certificate is validated at all is the connection's server certificate question.",
-    "security_impact": "One of the OR-triggers of \"Untrusted / spoofed federation or geo-replication peer\" — fires (is_false) when a remote peer is accepted without checking it is the expected named cluster, so a spoofed or wrong cluster can substitute for a legitimate peer (T1199).",
+    "security_impact": "The exposure \"Untrusted / spoofed federation or geo-replication peer\" fires when this is false: a remote peer is accepted without checking it is the expected named cluster, so a spoofed or wrong cluster can substitute for a legitimate peer.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -502,16 +574,16 @@
         "command": "pulsar-admin clusters get <remote-cluster> | grep -E 'brokerServiceUrl|serviceUrl'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Every registered URL resolves to a host of the intended named cluster. A URL pointing at another cluster, or at a host nobody can place, means the peer is not verified to be the named cluster.",
+        "expected_output": "If the owner shows that this flow has no remote cluster, the answer is true and the steps aren't needed. Note it and who showed it, and answer again if that changes. Otherwise: Every registered URL resolves to a host of the intended named cluster. A URL pointing at another cluster, or at a host nobody can place, means the peer is not verified to be the named cluster.",
         "source": "Apache Pulsar geo-replication docs"
       },
       {
         "type": "network_test",
-        "instruction": "Handshake against the registered remote endpoint and compare the identity in its certificate with the named peer cluster.",
+        "instruction": "Ask the owner of the replicating side to show in its settings whether it checks the name in the peer's certificate. Ask also for the dated record, newer than the last change of the peer's certificate, of their own test with this command against the endpoint of each registered remote peer, and compare the identity in each certificate with the named peer cluster. Don't connect yourself.",
         "command": "openssl s_client -connect <remote-peer-host>:<port> </dev/null 2>&1 | openssl x509 -noout -subject -ext subjectAltName",
         "file_path": null,
         "navigation": null,
-        "expected_output": "The certificate subject or SAN names the expected peer cluster: true. A certificate that validates but names another cluster, or a generic identity shared by several clusters: false.",
+        "expected_output": "For every registered peer, the certificate subject or SAN names the expected peer cluster, and the replicating side checks that name (Pulsar: tlsHostnameVerificationEnabled=true in broker.conf; Kafka: ssl.endpoint.identification.algorithm not set to an empty value): true. For one of them, the name is not checked, or the certificate names another cluster or a generic identity shared by several clusters: false. No certificate in the output answers nothing. No record, only an older one, or one without a certificate: the owner of the peer can show the names in its certificate instead. If nobody can show them, but the check of the name is on and the URLs in the step before name that cluster's hosts, that is enough for true. Nobody can show whether the name is checked: leave the question open, unless the certificate or the step before already means false.",
         "source": "general-knowledge"
       }
     ],
@@ -524,24 +596,24 @@
   {
     "option_name": "replication_credentials_embedded_in_uri",
     "option_description": "Whether replication/federation endpoint credentials are embedded inline in connection URIs at rest (e.g. RabbitMQ federation/shovel amqps://user:pass@host URIs).",
-    "security_impact": "One of the OR-triggers of \"Replication credential / Erlang-cookie exposure at rest\" — fires (is_true) when standing creds sit in plaintext config and can be read to impersonate the replication path (T1552).",
+    "security_impact": "The exposure \"Replication credential / Erlang-cookie exposure at rest\" fires when this is true: standing creds sit in plaintext config and can be read to impersonate the replication path (T1552).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Inspect RabbitMQ federation/shovel/upstream definitions for inline user:pass@host credentials in the URIs.",
-        "command": "rabbitmqctl list_parameters | grep -E 'federation-upstream|shovel'",
+        "instruction": "Count the RabbitMQ federation and shovel definitions that hold a user and password in their URI. The command does not show them. Repeat for each virtual host with -p <vhost>. The commands in this guide are for RabbitMQ only. For another broker, its owner says only whether a URI holds a user and a password; one that does means true, none means false. The owner can't say: leave the question open.",
+        "command": "rabbitmqctl list_parameters | grep -cE 'amqps?://[^@ ]+:[^@ ]+@'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Upstream/shovel URIs reference credentials indirectly or via a vault; an amqps://user:pass@host with a literal password = credentials embedded in URI at rest.",
+        "expected_output": "0 with no error: no URI in the definitions of this virtual host holds a password. If that is so for every virtual host, go on with the next step. Above 0 = credentials embedded in URI at rest. An error from rabbitmqctl means nothing was read, even with a 0 after it.",
         "source": "general-knowledge"
       },
       {
         "type": "config_file",
-        "instruction": "Grep on-disk federation/shovel definition files for embedded credentials in amqp(s) URIs.",
-        "command": "grep -REn 'amqps?://[^@ ]+:[^@ ]+@' /etc/rabbitmq/",
+        "instruction": "List the on-disk federation/shovel definition files with credentials in an amqp(s) URI. The command prints file names, not the lines.",
+        "command": "grep -RlE 'amqps?://[^@ ]+:[^@ ]+@' /etc/rabbitmq/",
         "file_path": "/etc/rabbitmq/",
         "navigation": null,
-        "expected_output": "No matches = creds not inlined. Any amqps://user:pass@host hit = replication credentials embedded in URI at rest.",
+        "expected_output": "No output with no error = creds not inlined in these files: false, if the count in the step before is 0 for every virtual host. For a listed file, its owner says only whether a federation, shovel or upstream URI there holds a real user and password. One real one: credentials are embedded in a URI at rest (true). A commented-out example doesn't count. The owner can't say: leave the question open, unless the step before or another file already means true. An error message means nothing was read, so it answers nothing.",
         "source": "general-knowledge"
       }
     ],
@@ -554,15 +626,15 @@
   {
     "option_name": "replication_credentials_externalized_from_config",
     "option_description": "Whether replication credentials (MirrorMaker keystore/truststore passwords, federation/shovel passwords, broker-client auth parameters) are externalized out of plaintext config files rather than written literally into them.",
-    "security_impact": "One of the OR-triggers of \"Replication credential / Erlang-cookie exposure at rest\" — fires (is_false) when creds sit in cleartext config at rest, readable to impersonate the replication path (T1552).",
+    "security_impact": "The exposure \"Replication credential / Erlang-cookie exposure at rest\" fires when this is false: creds sit in cleartext config at rest, readable to impersonate the replication path (T1552).",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Inspect MirrorMaker/Connect and broker config for literal keystore/truststore passwords vs indirect references.",
-        "command": "grep -E 'ssl.keystore.password|ssl.truststore.password|sasl.jaas.config|brokerClientAuthenticationParameters' server.properties connect-mirror-maker.properties broker.conf",
+        "instruction": "Inspect MirrorMaker/Connect and broker config for literal keystore/truststore passwords vs indirect references. The command prints the setting's name and whether ${ or file: follows it, never a value.",
+        "command": "grep -noE '^[^#=]*(ssl\\.keystore\\.password|ssl\\.truststore\\.password|sasl\\.jaas\\.config|brokerClientAuthenticationParameters)[[:space:]]*=[[:space:]]*(\\$\\{|file:)?' server.properties connect-mirror-maker.properties broker.conf",
         "file_path": "server.properties / connect-mirror-maker.properties / broker.conf",
         "navigation": null,
-        "expected_output": "Passwords resolved via ${env}/secret refs or a config provider, not literal cleartext values. A literal password string = credentials in cleartext config at rest.",
+        "expected_output": "A name followed by ${ or file: is a reference. A name with nothing after it can be a literal: open that line in an editor (a sasl.jaas.config line holds its password further on). A literal password string = credentials in cleartext config at rest. No output with no error: these files set none. An error names a file that was not read; expect one for a product you do not run.",
         "source": "general-knowledge"
       },
       {
@@ -584,7 +656,7 @@
   {
     "option_name": "secrets_stored_in_secret_manager",
     "option_description": "Whether replication credentials and keystore passwords are sourced from a managed secret store / secret manager rather than committed to disk in cleartext.",
-    "security_impact": "One of the OR-triggers of \"Replication credential / Erlang-cookie exposure at rest\" — fires (is_false) when secrets are stored on disk rather than resolved from a managed store at runtime (T1552).",
+    "security_impact": "The exposure \"Replication credential / Erlang-cookie exposure at rest\" fires when this is false: secrets are stored on disk rather than resolved from a managed store at runtime (T1552).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -598,10 +670,10 @@
       {
         "type": "config_file",
         "instruction": "Check that config references secret-manager paths/refs rather than literal secret values.",
-        "command": "grep -REn 'vault:|secretmanager|aws:secretsmanager|\\$\\{.*\\}' server.properties broker.conf connect-mirror-maker.properties",
+        "command": "grep -noE '^[[:space:]]*[A-Za-z0-9._-]+[[:space:]]*[=:][[:space:]]*(vault:|[$][{][A-Za-z]*:?)' server.properties broker.conf connect-mirror-maker.properties\ngrep -HniE '^[[:space:]]*[a-z0-9._-]*(password|secret|jaas[.]config|keystore[.]key|authenticationparameters)[a-z0-9._-]*[[:space:]]*[=:]' server.properties broker.conf connect-mirror-maker.properties | grep -vE '[=:][[:space:]]*(vault:|[$][{])' | sed -nE 's/^([^:]*:[0-9]+:[[:space:]]*[A-Za-z0-9._-]+).*/\\1/p'",
         "file_path": "server.properties / broker.conf / connect-mirror-maker.properties",
         "navigation": null,
-        "expected_output": "Config carries secret-store references/placeholders, not inline secret material. Literal secrets on disk = not resolved via a secret manager.",
+        "expected_output": "The first command prints the settings that take their value from a reference, and the kind of reference. The second names the password and secret settings that hold something else. None there is secure only if every reference leads to a secret manager. For ${file:, ${directory: or ${env: ask the owner what fills that file or variable: a cleartext file kept on disk is insecure. A literal secret on disk is not resolved through a secret manager (insecure). An empty setting is named too, and so is a sasl.jaas.config whose password is a reference inside the line: look at those in an editor. An error for a file you do not have is expected; errors for all of them mean that nothing was read.",
         "source": "general-knowledge"
       }
     ],
@@ -614,15 +686,15 @@
   {
     "option_name": "config_file_permissions_hardened",
     "option_description": "Whether the on-disk replication config files holding credentials (broker.conf, server.properties, MirrorMaker/connect properties, federation definitions) have restrictive ownership/permissions and are not world/group-readable.",
-    "security_impact": "One of the OR-triggers of \"Replication credential / Erlang-cookie exposure at rest\" — fires (is_false) when the config files are world/group-readable, exposing any embedded replication credentials (T1552).",
+    "security_impact": "The exposure \"Replication credential / Erlang-cookie exposure at rest\" fires when this is false: the config files are world/group-readable, exposing any embedded replication credentials (T1552).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Inspect the mode and owner of the replication config files that may hold credentials.",
-        "command": "stat -c '%a %U %n' server.properties broker.conf connect-mirror-maker.properties /etc/rabbitmq/rabbitmq.conf 2>/dev/null",
-        "file_path": "server.properties / broker.conf / connect-mirror-maker.properties / /etc/rabbitmq/rabbitmq.conf",
+        "instruction": "Ask the owner which replication config files hold a credential, without showing it. Add those that are missing in the command, with their real paths. Then inspect the mode and owner of all of them.",
+        "command": "stat -c '%a %U %n' server.properties broker.conf connect-mirror-maker.properties /etc/rabbitmq/rabbitmq.conf /etc/rabbitmq/advanced.config /etc/rabbitmq/definitions.json 2>/dev/null",
+        "file_path": "server.properties / broker.conf / connect-mirror-maker.properties / /etc/rabbitmq/rabbitmq.conf / /etc/rabbitmq/advanced.config / /etc/rabbitmq/definitions.json",
         "navigation": null,
-        "expected_output": "Mode 0600/0640 owned by the broker service user, not world/group-readable (no trailing rwx for other). World/group-readable = config secrets exposed at rest.",
+        "expected_output": "A file counts only if it holds a credential: its owner says whether it does, without showing it. For RabbitMQ, check also the files in /etc/rabbitmq/conf.d/ and the definitions file that load_definitions or definitions.local.path names. Every file that counts has mode 600 or 400 and is owned by the broker service user or by root: true (secure). One of them is readable by the group (such as 0640) or by others (such as 0644) = config secrets exposed at rest: false (insecure). One of them has the mode 600 or 400, but belongs to another account: true if the owner shows that nobody but the broker's administrators can use this account, false if somebody else can use it. Nobody can say who can use it: leave the question open, unless another file already means false. If the owner shows that none of the files holds a credential: true. Note it and who showed it, and answer again if that changes. Nobody can say whether a file with a wider mode holds one: leave the question open, unless another file already means false. No line for a file means that it was not read: use its real path, and run the command with sudo, unless you do not run that product or have no such file.",
         "source": "general-knowledge"
       }
     ],
@@ -635,7 +707,7 @@
   {
     "option_name": "inter_broker_listener_network_isolated",
     "option_description": "Whether the inter-broker/replication listener is bound to a private/internal interface and firewalled so it is reachable only from peer cluster nodes (a dedicated INTERNAL listener on a private interface; the inter-broker port filtered/closed from the client/public network).",
-    "security_impact": "One of the OR-triggers of \"Inter-broker listener not network-isolated\" — fires (is_false) when the replication port is bound broadly (0.0.0.0) or reachable from client/public networks, exposing the east-west channel to rogue-join and on-path sniffing even with TLS on (T1040).",
+    "security_impact": "The exposure \"Inter-broker listener not network-isolated\" fires when this is false: the replication port is bound broadly (0.0.0.0) or reachable from client/public networks, exposing the east-west channel to rogue-join and on-path sniffing even with TLS on.",
     "how_to_obtain": [
       {
         "type": "config_file",
@@ -648,11 +720,11 @@
       },
       {
         "type": "network_test",
-        "instruction": "Scan the inter-broker port from a client/public network position.",
+        "instruction": "Ask the owner of the brokers for the firewall rules of the inter-broker port, and for the dated record, newer than the last change of these rules and the listeners, of their own scan with this command from a client/public network position. The record names this place and says whether a peer node reached the port at the same time. Don't scan it yourself. The settings come first wherever they can decide, but an open port in a fresh record counts, whatever they show.",
         "command": "nmap -p <inter-broker-port> <broker-host-from-client-network>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Inter-broker port filtered/closed from client/public networks; open from anywhere = exposed replication listener.",
+        "expected_output": "The rules let only the peer nodes in, and in the record the inter-broker port is filtered/closed from client/public networks: supports true, together with the first step, if a peer node reached the port at the same time. Without that, a closed port proves nothing. Open from a network other than the peers' = exposed replication listener: false. No record, or only an older one: the first step and the rules decide. A listener on a private interface that the rules leave open to clients: false. Nobody can show the rules: with a listener on a private interface, a good fresh record from the client network decides; without it, leave the question open, unless the first step already means false. Nobody can show which interface the listener is bound to: leave the question open, unless the rules or a fresh record already mean false.",
         "source": "general-knowledge"
       }
     ],
@@ -665,15 +737,15 @@
   {
     "option_name": "replication_listener_internet_reachable",
     "option_description": "Whether the inter-broker/replication port is reachable from a public/internet-facing or client network position (advertised/bound on 0.0.0.0, no firewall/security-group restriction to the peer subnet).",
-    "security_impact": "One of the OR-triggers of \"Inter-broker listener not network-isolated\" — fires (is_true) when the replication port is reachable from outside the cluster trust zone, inviting rogue broker join and traffic capture (T1040).",
+    "security_impact": "The exposure \"Inter-broker listener not network-isolated\" fires when this is true: the replication port is reachable from outside the cluster trust zone, inviting rogue broker join and traffic capture.",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Scan the replication port from outside the cluster trust zone (public/internet position).",
+        "instruction": "Ask the owner of the brokers for the dated record, newer than the last change of the rules and the listeners, of their own scan of the replication port with this command from outside the cluster trust zone (public/internet position and client network). Don't scan it yourself. The next step comes first wherever it can decide, but an open port in a fresh record counts, whatever that step shows.",
         "command": "nmap -p <inter-broker-port> <broker-host-from-client-network>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Inter-broker port filtered/closed from client/public networks; open from anywhere = exposed replication listener.",
+        "expected_output": "In the record, inter-broker port filtered/closed from client/public networks supports false (secure), if a peer node reached it at the same time; open from one of them = exposed replication listener (true). No record, or only an older one: the next step decides.",
         "source": "general-knowledge"
       },
       {
@@ -682,7 +754,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Security-group/firewall scopes the inter-broker port to the peer subnet only. A 0.0.0.0/0 or client-network allow rule = internet/client-reachable replication listener.",
+        "expected_output": "Security-group/firewall scopes the inter-broker port to the peer subnet only. A 0.0.0.0/0 or client-network allow rule = internet/client-reachable replication listener. Nobody can show the rules: a good fresh record from both places in the step before decides; without it, leave the question open, unless a fresh record already means true.",
         "source": "general-knowledge"
       }
     ],
@@ -695,7 +767,7 @@
   {
     "option_name": "inter_broker_listener_separate_from_client",
     "option_description": "Whether the inter-broker/replication channel uses a distinct listener/interface dedicated to peer-node traffic, separate from the client-facing listener (e.g. inter.broker.listener.name points at a distinct INTERNAL listener, not the shared client listener).",
-    "security_impact": "One of the OR-triggers of \"Inter-broker listener not network-isolated\" — fires (is_false) when a single shared listener serves both clients and replication, removing the segmentation that would let the replication port be firewalled independently to peers only (T1040).",
+    "security_impact": "The exposure \"Inter-broker listener not network-isolated\" fires when this is false: a single shared listener serves both clients and replication, removing the segmentation that would let the replication port be firewalled independently to peers only.",
     "how_to_obtain": [
       {
         "type": "config_file",
@@ -708,11 +780,11 @@
       },
       {
         "type": "network_test",
-        "instruction": "Verify the inter-broker port differs from / is reachable separately to the client port.",
+        "instruction": "Compare the ports and interfaces of the two listeners in the output of the step before: the inter-broker listener has to use another port or another interface than the client listener. If nobody can show that file, ask the owner of the brokers for the dated record, newer than the last change of the listeners, of their own scan with this command. Don't scan them yourself.",
         "command": "nmap -p <inter-broker-port>,<client-port> <broker-host>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Distinct ports/interfaces for replication vs clients, allowing independent firewalling. Same single port serving both = shared listener, no segmentation.",
+        "expected_output": "Distinct ports/interfaces for replication vs clients, allowing independent firewalling. Same single port serving both = shared listener, no segmentation: false. The scan alone, whether it finds two open ports or only one, doesn't show which one the replication uses: the setting in the step before decides that. Nobody can show it: leave the question open, unless the owner names one port for both.",
         "source": "general-knowledge"
       }
     ],

@@ -95,7 +95,7 @@
       "object_versioning_enabled": {
         "type": "boolean",
         "title": "Object Versioning Enabled",
-        "description": "Version history enabled on the backup store so a clean pre-incident version can be restored (M1053). Secure true.",
+        "description": "Version history enabled on the backup store so a clean pre-incident version can be restored (M1053). A store that keeps each backup as a recovery point of its own, such as a backup vault or the repository of a backup tool, counts too, if a new backup doesn't overwrite an older one before its retention ends. Secure true.",
         "default": false
       },
       "point_in_time_recovery_enabled": {

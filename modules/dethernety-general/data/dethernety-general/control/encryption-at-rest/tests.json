@@ -12,7 +12,7 @@
       "keys_managed_in_hsm_or_kms": false,
       "envelope_encryption_kek_dek_split": false,
       "key_rotation_enabled": false,
-      "key_rotation_period_days": 0,
+      "key_rotation_period_days": 366,
       "kms_key_protection_policy_enforced": false,
       "kms_admin_separated_from_db_admin": false,
       "customer_managed_key_used": false,
@@ -44,13 +44,13 @@
       "secret_access_audited": true
     },
     "expectedCountermeasures": [
-      "At-rest encryption enabled on all persisted stores",
+      "Keys held in a dedicated KMS/HSM with envelope encryption",
+      "Key rotation on a bounded cryptoperiod",
       "Customer-managed keys with crypto-shred deletion",
       "FIPS-approved strong algorithm and key strength",
-      "Key rotation on a bounded cryptoperiod",
+      "Least-privilege key policy with separation of duties",
       "Key-usage and key-management audit logging",
-      "Keys held in a dedicated KMS/HSM with envelope encryption",
-      "Least-privilege key policy with separation of duties"
+      "At-rest encryption enabled on all persisted stores"
     ]
   },
   {
@@ -75,12 +75,12 @@
       "secret_access_audited": true
     },
     "expectedCountermeasures": [
-      "At-rest encryption enabled on all persisted stores",
-      "Customer-managed keys with crypto-shred deletion",
-      "Key rotation on a bounded cryptoperiod",
-      "Key-usage and key-management audit logging",
       "Keys held in a dedicated KMS/HSM with envelope encryption",
-      "Least-privilege key policy with separation of duties"
+      "Key rotation on a bounded cryptoperiod",
+      "Customer-managed keys with crypto-shred deletion",
+      "Least-privilege key policy with separation of duties",
+      "Key-usage and key-management audit logging",
+      "At-rest encryption enabled on all persisted stores"
     ]
   },
   {

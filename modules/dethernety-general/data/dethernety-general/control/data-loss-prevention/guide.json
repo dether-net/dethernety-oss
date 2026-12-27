@@ -2,7 +2,7 @@
   {
     "option_name": "data_classification_scheme_established",
     "option_description": "Whether a documented data-classification scheme (e.g. Public/Internal/Confidential/Restricted per CIS 3.7) is maintained and referenced by DLP detection policies, giving the engine a definition of 'sensitive content' to match against.",
-    "security_impact": "Satisfies the countermeasure \"Sensitive data classified and discovered\" — fires as one of its OR-conditions when data_classification_scheme_established is true (the other being sensitive_data_inventory_and_discovery == maintained_with_discovery_scans). Present, this protection establishes the classification baseline DLP relies on to recognize sensitive data (CIS 3.7).",
+    "security_impact": "The control \"Sensitive data classified and discovered\" counts when this is true and \"Sensitive Data Inventory & Discovery\" is \"maintained_with_discovery_scans\". With this in place, this protection establishes the classification baseline DLP relies on to recognize sensitive data (CIS 3.7).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -25,13 +25,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "sensitive_data_inventory_and_discovery",
     "option_description": "State of the sensitive-data inventory and data-at-rest discovery: whether a current inventory is maintained and periodic discovery scans run against storage/repositories (CIS 3.1/3.2), so shadow data is visible to enforcement.",
-    "security_impact": "Satisfies the countermeasure \"Sensitive data classified and discovered\" — fires as one of its OR-conditions when sensitive_data_inventory_and_discovery == maintained_with_discovery_scans (the other being data_classification_scheme_established true). Present at that value, DLP knows where sensitive repositories are and can cover them (CIS 3.1/3.2).",
+    "security_impact": "The control \"Sensitive data classified and discovered\" counts when the answer is \"maintained_with_discovery_scans\" and \"Data Classification Scheme Established\" is true. Present at that value, DLP knows where sensitive repositories are and can cover them (CIS 3.1/3.2).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -60,7 +61,7 @@
   {
     "option_name": "network_egress_dlp_enabled",
     "option_description": "Whether a network DLP capability is deployed and actively inspecting outbound traffic at managed interfaces / the network perimeter (SC-7(10); CIS 3.13) — the core egress protection.",
-    "security_impact": "Satisfies the countermeasure \"Egress network DLP enforced in blocking mode\" — fires as one of its OR-conditions when network_egress_dlp_enabled is true (the other being dlp_enforcement_mode == block). Present, sensitive content leaving via the network is inspected at managed egress points.",
+    "security_impact": "The control \"Egress network DLP enforced in blocking mode\" counts when this is true and \"DLP Enforcement Mode\" is \"block\". With this in place, sensitive content leaving via the network is inspected at managed egress points.",
     "how_to_obtain": [
       {
         "type": "network_test",
@@ -73,40 +74,41 @@
       },
       {
         "type": "network_test",
-        "instruction": "Run a controlled positive test: send sensitive-pattern content (a synthetic SSN/credit-card test string) over an outbound channel and verify the DLP egress point detects/blocks it.",
+        "instruction": "Ask the owner for the dated record of a controlled test: the owner sends sensitive-pattern content (a synthetic SSN/credit-card test string) over an outbound channel that the DLP inspects, and sees whether the DLP egress point detects or blocks it. Don't make the test yourself. If there is no record that is newer than the last change of the DLP or of the path to the internet, the owner can make the test now.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Sensitive-pattern test content sent over an outbound channel is detected/blocked by the DLP egress point. Insecure: test content traverses unimpeded.",
+        "expected_output": "The DLP egress point detected or blocked the test content: supports true, together with step 1. Insecure: the test content went out and the DLP recorded nothing, although the owner shows that it matches a policy. If the owner can't show this, the test answers nothing. No record, or only an older one: step 1 decides. Nobody can say whether the DLP inspects the outbound traffic: leave the question open, unless the record already means insecure.",
         "source": "CIS Controls v8 Control 3 Data Protection (Assessment Specification)"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "dlp_enforcement_mode",
-    "option_description": "Enforcement mode of high-severity DLP policies: block (actively stops matching transfers) versus monitor (only alerts/logs) or off (disabled).",
-    "security_impact": "Satisfies the countermeasure \"Egress network DLP enforced in blocking mode\" — fires as one of its OR-conditions when dlp_enforcement_mode == block (the other being network_egress_dlp_enabled true). At block, the control actually prevents exfiltration rather than merely logging it (the monitor-only bypass vector is closed).",
+    "option_description": "Enforcement mode of high-severity DLP policies: block (actively stops matching transfers) versus monitor (only alerts/logs) or off (disabled). If the high-severity policies for outbound network traffic differ, choose the weakest: off before monitor, monitor before block. A weaker policy doesn't count where a stricter one covers the same data and the same traffic, and the product applies the stricter one. Where a product stops at the first match, the first of these two in its list counts.",
+    "security_impact": "The control \"Egress network DLP enforced in blocking mode\" counts when the answer is \"block\" and \"Network Egress DLP Enabled\" is true. At block, the control actually prevents exfiltration rather than merely logging it, as monitor-only does.",
     "how_to_obtain": [
       {
         "type": "gui",
-        "instruction": "In the DLP console, open the high-severity sensitive-data policies and confirm their action is set to Block/Prevent, not Monitor/Audit-only.",
+        "instruction": "In the DLP console, open every high-severity sensitive-data policy for outbound network traffic. Note for each one whether it is switched on, its action (Block/Prevent, or Monitor/Audit-only), and which data and which traffic it covers. Leave out policies of lower severity. Leave out policies on devices, in the mail gateway and in the web proxy too: they have questions of their own. Policies of a cloud service for web traffic belong to \"Web & Cloud (CASB) DLP Enabled\".",
         "command": null,
         "file_path": null,
         "navigation": "DLP console > Policies > (high-severity sensitive-data policy) > Enforcement action",
-        "expected_output": "DLP console shows high-severity sensitive-data policies set to Block/Prevent (not Monitor/Audit-only). Insecure: all policies in monitor-only mode so nothing is actually blocked.",
-        "source": "CIS Controls v8 Control 3 Data Protection (Assessment Specification)"
+        "expected_output": "All of these policies are switched on and set to Block/Prevent: block, unless step 2 shows something else. They differ: choose the weakest, off before monitor, monitor before block. Off means that a policy is switched off, monitor that it only alerts or logs. A weaker policy doesn't count where a stricter one covers the same data and the same traffic, and the product applies the stricter one. If the stricter one covers only a part of it, the weaker one still counts for the rest. Where a product stops at the first match, the first of these two in its list counts. Look there also for a rule further up that lets the same traffic out without any DLP: for this traffic the policy isn't enforced (off). As of December 2026, Microsoft Purview applies the strictest. Palo Alto's firewall stops at the first matching rule. Netskope stops at the first matching policy. Only after a policy that is set to alert and continue does it go on to the next one. For another product, the owner shows which one is applied. A policy for data that the organization no longer holds doesn't count, if the owner shows this. No policy that counts: off. Nobody can say which data and traffic a policy covers, or which policy the product applies: leave the question open, unless the answer is the same with and without this policy.",
+        "source": "CIS Controls v8 Control 3 Data Protection (Assessment Specification); Microsoft Learn - DLP policy reference; Palo Alto Networks PAN-OS Administrator's Guide - Security Policy; Netskope Docs - Best Practices for Real-time Protection Policies"
       },
       {
         "type": "network_test",
-        "instruction": "Positively confirm enforcement: send synthetic sensitive content matching a high-severity policy over a covered channel and verify the transfer is actually blocked (not just logged).",
+        "instruction": "Ask the owner for the dated record of a test that confirms enforcement, made from inside the network on a path that the policy covers. Don't make the test yourself. If there is no record that is newer than the last change of these policies or of the path to the internet, the owner can make the test now. Step 1 comes first wherever it can decide, but a bad result in a fresh record counts, whatever step 1 shows. In the test, the owner sends synthetic sensitive content matching a high-severity policy out over the network. The record says at which exit this was, whether the transfer was actually blocked (not just logged), and whether an event was recorded. If step 1 left out a weaker policy because of a stricter one, the content matches both. If the network has more than one exit to the internet, the test covers each exit where these policies apply.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "The matching transfer is blocked/prevented and a block event is recorded. Insecure: transfer completes with only a monitor-mode log entry.",
+        "expected_output": "The matching transfer is blocked/prevented and a block event is recorded: supports block, but only for this data, this traffic and this exit. For what wasn't tested, step 1 decides, if the owner shows that the DLP stands in the path there and can block; if nobody can, leave the question open, unless the answer is already off. It is blocked, but no DLP event is recorded: something else may have stopped it, so the test answers nothing until the owner shows that the DLP did. Insecure: transfer completes with only a monitor-mode log entry, also at only one exit (monitor, or off if step 1 already says off). If it completes and no event is recorded, the owner first checks that the content matches the policy and that this traffic passes the DLP: until then, the test answers nothing. If both are so and there is still no block and no event, the policy isn't enforced: off. No record, or only an older one: no answer from this step. Then nothing counts as tested, and step 1 decides on the same condition: the owner shows that the DLP stands in the path and can block. If nobody can, leave the question open, unless the answer is already off.",
         "source": "general-knowledge"
       }
     ],
@@ -118,7 +120,7 @@
   {
     "option_name": "tls_inspection_enabled",
     "option_description": "Whether TLS/SSL inspection (decrypt-inspect-re-encrypt) is enabled on the DLP egress path so encrypted channels are not a content-inspection blind spot (SC-7(10)).",
-    "security_impact": "Satisfies the countermeasure \"TLS/SSL inspection on the DLP egress path\" — fires as one of its OR-conditions when tls_inspection_enabled is true (the other being deep_packet_inspection_enabled true). Present, it closes the DLP-blindness-via-encrypted-channels vector so encrypted outbound content is inspected.",
+    "security_impact": "The control \"TLS/SSL inspection on the DLP egress path\" counts when this is true and \"Deep Packet Inspection Enabled\" is true. TLS/SSL inspection closes the DLP-blindness-via-encrypted-channels vector, so encrypted outbound content is inspected.",
     "how_to_obtain": [
       {
         "type": "network_test",
@@ -141,13 +143,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "deep_packet_inspection_enabled",
     "option_description": "Whether deep packet inspection / protocol-format adherence is enforced on the DLP egress path so content is examined beyond headers (SC-7(10) names DPI and protocol-format adherence as exfiltration-prevention techniques).",
-    "security_impact": "Satisfies the countermeasure \"TLS/SSL inspection on the DLP egress path\" — fires as one of its OR-conditions when deep_packet_inspection_enabled is true (the other being tls_inspection_enabled true). Present, payload content is inspected, helping detect Exfiltration Over Alternative Protocol.",
+    "security_impact": "The control \"TLS/SSL inspection on the DLP egress path\" counts when this is true and \"TLS/SSL Inspection Enabled\" is true. With this in place, payload content is inspected, helping detect Exfiltration Over Alternative Protocol.",
     "how_to_obtain": [
       {
         "type": "network_test",
@@ -170,13 +173,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "endpoint_dlp_agent_coverage",
     "option_description": "Whether endpoint DLP agents are deployed and reporting on all managed endpoints (workstations/laptops/servers) and reconciled to the asset inventory (M1057; CIS 3.13), covering local actions network DLP cannot see.",
-    "security_impact": "Satisfies the countermeasure \"Endpoint and removable-media DLP coverage\" — fires as one of its OR-conditions when endpoint_dlp_agent_coverage is true (the other being removable_media_control_enabled true). Present, off-network and local exfiltration (T1052, T1005) is monitored on endpoints.",
+    "security_impact": "The control \"Endpoint and removable-media DLP coverage\" counts when this is true and \"Removable Media Control Enabled\" is true. With this in place, off-network and local exfiltration (T1052) is monitored on endpoints.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -199,13 +203,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "removable_media_control_enabled",
     "option_description": "Whether device control blocks or encrypts sensitive-content writes to USB / removable media (CIS 3.9; M1057 counters T1052/.001 exfiltration over physical medium).",
-    "security_impact": "Satisfies the countermeasure \"Endpoint and removable-media DLP coverage\" — fires as one of its OR-conditions when removable_media_control_enabled is true (the other being endpoint_dlp_agent_coverage true). Present, USB exfiltration of sensitive data is blocked or forced to encryption.",
+    "security_impact": "The control \"Endpoint and removable-media DLP coverage\" counts when this is true and \"Endpoint DLP Agent Coverage\" is true. Present, USB exfiltration of sensitive data is blocked or forced to encryption.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -213,28 +218,29 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Endpoint DLP/device-control policy blocks or restricts sensitive-content writes to removable media and enforces encryption on permitted removable media. Insecure: unrestricted USB writes of sensitive data.",
+        "expected_output": "Endpoint DLP/device-control policy blocks or restricts sensitive-content writes to removable media and enforces encryption on permitted removable media. Insecure: unrestricted USB writes of sensitive data, also if they are monitored or logged.",
         "source": "CIS Controls v8 Control 3 Data Protection (Assessment Specification)"
       },
       {
         "type": "network_test",
-        "instruction": "Positively test on a managed endpoint: attempt to copy a synthetic sensitive file to a USB device and confirm the write is blocked or the media is force-encrypted.",
+        "instruction": "Ask the owner for the dated record of a test on a managed endpoint: the owner tries to copy a synthetic sensitive file to a USB device and sees whether the write is blocked or the media is encrypted by force. Don't make the test yourself. If there is no record that is newer than the last change of this policy, the owner can make the test now.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "The sensitive-content write to removable media is blocked (or only succeeds onto encrypted media). Insecure: the file copies to plain USB unimpeded.",
+        "expected_output": "The write was blocked, or succeeded only onto encrypted media: supports true, together with step 1. Insecure: the file was copied to a plain USB device, whatever the policy says, unless the owner shows that the file doesn't match the policy; then the test answers nothing. No record, or only an older one: step 1 decides. Nobody can say what the policy does: leave the question open, unless the record already means insecure.",
         "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "email_dlp_gateway_enabled",
     "option_description": "Whether outbound email is routed through a DLP-inspecting mail gateway operating in enforce mode (blocking/quarantining sensitive attachments and body content) — a primary exfiltration and accidental-leak channel.",
-    "security_impact": "Satisfies the countermeasure \"Email, web, and cloud (CASB) channel coverage\" — fires as one of its OR-conditions when email_dlp_gateway_enabled is true (the other being web_cloud_casb_dlp_enabled true). Present, sensitive content leaving via email is detected and blocked.",
+    "security_impact": "The control \"Email, web, and cloud (CASB) channel coverage\" counts when this is true and \"Web & Cloud (CASB) DLP Enabled\" is true. With this in place, sensitive content leaving via email is detected and blocked.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -242,28 +248,29 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Outbound email is routed through a DLP-inspecting mail gateway with sensitive-content policies in enforce mode. Insecure: outbound mail bypasses DLP.",
+        "expected_output": "Outbound email is routed through a DLP-inspecting mail gateway with sensitive-content policies in enforce mode. Insecure: outbound mail bypasses DLP, or the gateway only monitors or logs it.",
         "source": "MITRE ATT&CK Mitigation M1057 Data Loss Prevention"
       },
       {
         "type": "network_test",
-        "instruction": "Positively test: send an outbound email containing synthetic sensitive content matching an enforce-mode policy and confirm it is blocked or quarantined.",
+        "instruction": "Ask the owner for the dated record of a test: the owner sends an outbound email with synthetic sensitive content that matches a policy in enforce mode, to a mailbox of their own outside, and sees whether it is blocked or quarantined. Don't make the test yourself. If there is no record that is newer than the last change of these policies or of the mail route, the owner can make the test now.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "The test email is blocked/quarantined by the mail-gateway DLP policy. Insecure: it delivers externally with no action.",
+        "expected_output": "The DLP policy of the mail gateway blocked or quarantined the test email: supports true, together with step 1. Insecure: it was delivered outside with no action, whatever the settings say, unless the owner shows that the content doesn't match a policy; then the test answers nothing. No record, or only an older one: step 1 decides. Nobody can say how outbound mail is routed: leave the question open, unless the record already means insecure.",
         "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "web_cloud_casb_dlp_enabled",
     "option_description": "Whether web uploads and cloud-app traffic are inspected via SWG/CASB enforce-mode DLP (mitigates T1567 exfiltration over web services and T1537 transfer to cloud accounts).",
-    "security_impact": "Satisfies the countermeasure \"Email, web, and cloud (CASB) channel coverage\" — fires as one of its OR-conditions when web_cloud_casb_dlp_enabled is true (the other being email_dlp_gateway_enabled true). Present, sensitive uploads to web services and sanctioned/unsanctioned cloud apps are blocked.",
+    "security_impact": "The control \"Email, web, and cloud (CASB) channel coverage\" counts when this is true and \"Email DLP Gateway Enabled\" is true. With this in place, sensitive uploads to web services and sanctioned/unsanctioned cloud apps are blocked.",
     "how_to_obtain": [
       {
         "type": "network_test",
@@ -286,13 +293,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "information_flow_rules_bound_to_classification",
     "option_description": "Whether DLP enforces information-flow restrictions that are bound to data classification labels/categories (AC-4) — e.g. block confidential data egressing in the clear to the Internet, restrict cross-domain transfers by content.",
-    "security_impact": "Satisfies the countermeasure \"Information-flow rules bound to classification with governed exceptions\" — fires as one of its OR-conditions when information_flow_rules_bound_to_classification is true (the other being dlp_exceptions_governed_and_recertified true). Present, the control operationalizes AC-4 information-flow enforcement.",
+    "security_impact": "The control \"Information-flow rules bound to classification with governed exceptions\" counts when this is true and \"DLP Exceptions Governed & Recertified\" is true. This operationalizes AC-4 information-flow enforcement.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -315,13 +323,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "dlp_exceptions_governed_and_recertified",
     "option_description": "Whether DLP exceptions / allow-lists are documented, approved, time-bound, and periodically recertified so they do not become permanent exfiltration gaps (AC-4 / SC-7(10)).",
-    "security_impact": "Satisfies the countermeasure \"Information-flow rules bound to classification with governed exceptions\" — fires as one of its OR-conditions when dlp_exceptions_governed_and_recertified is true (the other being information_flow_rules_bound_to_classification true). Present, it closes the ungoverned-exception bypass vector.",
+    "security_impact": "The control \"Information-flow rules bound to classification with governed exceptions\" counts when this is true and \"Information-Flow Rules Bound to Classification\" is true. Governed exceptions close the ungoverned-exception bypass vector.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -344,13 +353,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "dlp_policy_hit_alerting_enabled",
     "option_description": "Whether DLP policy hits raise alerts into a monitored SOC/SIEM incident workflow rather than only being silently logged (SI-4; SC-7(10)), so detections become response and active-attack signal is reviewed.",
-    "security_impact": "Satisfies the countermeasure \"Policy-hit alerting, tuning, and exfiltration testing\" — fires as one of its OR-conditions when dlp_policy_hit_alerting_enabled is true (the other being exfiltration_testing_performed true). Present, policy hits are surfaced into a monitored detection/response workflow.",
+    "security_impact": "The control \"Policy-hit alerting, tuning, and exfiltration testing\" counts when this is true and \"Exfiltration Testing Performed\" is true. With this in place, policy hits are surfaced into a monitored detection/response workflow.",
     "how_to_obtain": [
       {
         "type": "log_analysis",
@@ -373,13 +383,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "exfiltration_testing_performed",
     "option_description": "Whether exfiltration-capability tests are run on a defined frequency (synthetic sensitive data sent over each covered channel) to validate that DLP detects and blocks representative egress attempts (SC-7(10)).",
-    "security_impact": "Satisfies the countermeasure \"Policy-hit alerting, tuning, and exfiltration testing\" — fires as one of its OR-conditions when exfiltration_testing_performed is true (the other being dlp_policy_hit_alerting_enabled true). Present, the control is periodically validated rather than assumed effective.",
+    "security_impact": "The control \"Policy-hit alerting, tuning, and exfiltration testing\" counts when this is true and \"DLP Policy-Hit Alerting Enabled\" is true. This is periodically validated rather than assumed effective.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -402,7 +413,8 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   }
 ]

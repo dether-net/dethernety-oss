@@ -2,140 +2,153 @@
   {
     "option_name": "encrypted_at_rest",
     "option_description": "Whether the primary persistence layer (database, volume, or object store) applies at-rest encryption so storage-media compromise yields ciphertext rather than readable content.",
-    "security_impact": "Satisfies \"At-rest encryption enabled on all persisted stores\" — one of that countermeasure's AND-conditions — firing when encrypted_at_rest is true alongside storage_encryption_enabled, tde_enabled and backups_encrypted. Confirms the protection mitigating cloud/local storage data theft (ATT&CK T1530/T1005, M1041; D3FEND D3-DENCR/D3-FE).",
+    "security_impact": "The control \"At-rest encryption enabled on all persisted stores\" counts when this is true, \"Storage-Layer Encryption Enabled\" is true, \"Transparent Data Encryption Enabled\" is true and \"Backups And Snapshots Encrypted\" is true. This confirms the protection that mitigates cloud/local storage data theft (ATT&CK M1041; D3FEND D3-DENCR/D3-FE).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Check that every RDS database instance reports storage encryption enabled (the primary managed-store exemplar).",
-        "command": "aws rds describe-db-instances --query 'DBInstances[].{id:DBInstanceIdentifier,enc:StorageEncrypted}'",
+        "instruction": "If the primary store is an RDS database, check that its instance reports storage encryption enabled.",
+        "command": "aws rds describe-db-instances --region <region> --db-instance-identifier <db-instance> --query 'DBInstances[].{id:DBInstanceIdentifier,enc:StorageEncrypted}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "StorageEncrypted: true for every instance (secure); any false is an unencrypted store. Mirrors CIS AWS RDS.3.",
-        "source": "CIS AWS Foundations Benchmark (Security Hub control mapping)"
+        "expected_output": "enc true: the primary store is encrypted (secure). enc false: it is an unencrypted store. An error, such as an instance that is not found, answers nothing: check the name, the Region and the account. If the primary store is something else, such as S3, DynamoDB or a self-managed database, read the encryption setting of that store instead. Mirrors CIS AWS RDS.3.",
+        "source": "general-knowledge"
       },
       {
         "type": "command",
         "instruction": "Verify a self-managed block device is encrypted by dumping its LUKS header.",
-        "command": "sudo cryptsetup luksDump /dev/<device>",
+        "command": "sudo cryptsetup luksDump /dev/<device> | grep -iE 'cipher|key:|MK bits'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A valid LUKS header with a Cipher line present (secure: the block device is encrypted); 'Device is not a valid LUKS device' means the volume is cleartext.",
+        "expected_output": "A Cipher line for the device that holds the data (secure). No Cipher line doesn't mean \"not encrypted\": the message of cryptsetup decides. \"Device is not a valid LUKS device\" means only that this device has no LUKS header: check its parent device (lsblk -f) and the encryption setting of the cloud volume, array, drive or file system before you answer false. Another error, or no output and no message, answers nothing.",
         "source": "NIST SP 800-111 Guide to Storage Encryption Technologies for End User Devices"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "storage_encryption_enabled",
     "option_description": "Whether the underlying block/disk/object storage layer has volume- or bucket-level encryption enabled (e.g. EBS, S3 SSE, managed-disk encryption).",
-    "security_impact": "Satisfies \"At-rest encryption enabled on all persisted stores\" — one of that countermeasure's AND-conditions — firing when storage_encryption_enabled is true together with encrypted_at_rest, tde_enabled and backups_encrypted. Protects against local/physical media theft (ATT&CK T1005, M1041).",
+    "security_impact": "The control \"At-rest encryption enabled on all persisted stores\" counts when this is true, \"Data Encrypted At Rest\" is true, \"Transparent Data Encryption Enabled\" is true and \"Backups And Snapshots Encrypted\" is true. This protects against local/physical media theft (ATT&CK M1041).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Confirm EBS default encryption is on and that no volume is left unencrypted.",
-        "command": "aws ec2 get-ebs-encryption-by-default; aws ec2 describe-volumes --query 'Volumes[?Encrypted==`false`].VolumeId'",
+        "instruction": "List the EBS volumes with their encryption, and read the encryption setting of each bucket that holds the data. Run it for every Region in use, and leave out the part for a kind of storage that is not used.",
+        "command": "aws ec2 get-ebs-encryption-by-default --region <region>; aws ec2 describe-volumes --region <region> --query 'Volumes[].[VolumeId,Encrypted]' --output text; aws s3api get-bucket-encryption --bucket <bucket>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "EbsEncryptionByDefault: true and an empty unencrypted-volume list (secure); any unencrypted volume is a gap. Mirrors CIS AWS EC2.7.",
-        "source": "CIS AWS Foundations Benchmark (Security Hub control mapping)"
+        "expected_output": "Every volume shows True and every bucket shows an SSEAlgorithm (secure). A volume with False is a gap. No volume listed answers nothing for EBS: check the Region and the account. EbsEncryptionByDefault shows only whether new volumes are encrypted by default (CIS AWS EC2.7). An error answers nothing.",
+        "source": "general-knowledge"
       },
       {
         "type": "command",
         "instruction": "For on-prem/self-managed volumes, verify the block device exposes a valid encryption header.",
-        "command": "sudo cryptsetup luksDump /dev/<device>",
+        "command": "sudo cryptsetup luksDump /dev/<device> | grep -iE 'cipher|key:|MK bits'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A valid LUKS header with a Cipher line present (secure); 'not a valid LUKS device' means the volume is cleartext.",
+        "expected_output": "A Cipher line for the device (secure). No Cipher line doesn't mean \"not encrypted\": the message of cryptsetup decides. \"not a valid LUKS device\" means only that this device has no LUKS header: check its parent device (lsblk -f) and the encryption setting of the array, hypervisor, drive or file system before you answer false. Another error, or no output and no message, answers nothing.",
         "source": "NIST SP 800-111 Guide to Storage Encryption Technologies for End User Devices"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "tde_enabled",
-    "option_description": "Whether the database engine applies Transparent Data Encryption so data files, transaction logs, and tempdb are encrypted at the storage layer.",
-    "security_impact": "Satisfies \"At-rest encryption enabled on all persisted stores\" — one of that countermeasure's AND-conditions — firing when tde_enabled is true alongside encrypted_at_rest, storage_encryption_enabled and backups_encrypted. Ensures DB files/logs/backups are not written in cleartext (ATT&CK T1005, M1041).",
+    "option_description": "Whether the database's files, logs and temporary files are encrypted without the application noticing: by the engine's own TDE, by the storage encryption of a managed database service, or, for an engine without TDE, by an encrypted volume under all of them.",
+    "security_impact": "The control \"At-rest encryption enabled on all persisted stores\" counts when this is true, \"Data Encrypted At Rest\" is true, \"Storage-Layer Encryption Enabled\" is true and \"Backups And Snapshots Encrypted\" is true. This ensures DB files/logs/backups are not written in cleartext (ATT&CK M1041).",
     "how_to_obtain": [
       {
         "type": "command",
         "instruction": "Confirm the DB instance reports storage encryption with a KMS key bound (RDS storage encryption also covers logs, automated backups, snapshots and read replicas).",
-        "command": "aws rds describe-db-instances --query 'DBInstances[].{id:DBInstanceIdentifier,enc:StorageEncrypted,kms:KmsKeyId}'",
+        "command": "aws rds describe-db-instances --region <region> --db-instance-identifier <db-instance> --query 'DBInstances[].{id:DBInstanceIdentifier,enc:StorageEncrypted,kms:KmsKeyId}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "StorageEncrypted true with a KmsKeyId set (secure); false = cleartext DB storage.",
-        "source": "CIS AWS Foundations Benchmark (Security Hub control mapping)"
+        "expected_output": "enc true with a kms value, for each RDS database in scope (secure). enc false: the service doesn't encrypt the storage. Go to the next step then, because the engine's own TDE counts too. An error, such as an instance that is not found, answers nothing: check the name, the Region and the account. For a database outside RDS go to the next step. If the owner shows that there is no database, choose true, and note what is missing and who showed it.",
+        "source": "general-knowledge"
       },
       {
         "type": "process_audit",
-        "instruction": "For a self-managed engine (SQL Server / Oracle / MySQL), confirm engine-level TDE is enabled on the database and its log files.",
+        "instruction": "For a managed database service other than RDS, read in its settings whether it encrypts the storage. For a self-managed engine (SQL Server / Oracle / MySQL), or if the managed service doesn't encrypt the storage, confirm engine-level TDE is enabled on the database and its log files.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Engine reports TDE/encryption-state ENABLED for the database, log, and tempdb files; no datafile is written in cleartext.",
+        "expected_output": "The managed service encrypts its storage: true (secure). Engine reports TDE/encryption-state ENABLED for the database, log, and tempdb files; no datafile is written in cleartext: true too. A managed service with neither of the two: false (insecure). A database that you run yourself, with an engine that has TDE, but not for all these files: false, also on an encrypted volume. The owner shows that the engine of such a database has no TDE: the next step decides. If nobody can show it, leave the question open.",
         "source": "general-knowledge"
+      },
+      {
+        "type": "command",
+        "instruction": "Only for a database that you run yourself and whose engine has no TDE: ask the owner on which devices the database's files, logs and temporary files are, and dump the LUKS header of each of these devices.",
+        "command": "sudo cryptsetup luksDump /dev/<device> | grep -iE 'cipher|key:|MK bits'",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "A Cipher line for every device that holds the database's files, logs or temporary files: true (secure). No Cipher line doesn't mean \"not encrypted\": the message of cryptsetup decides. \"Device is not a valid LUKS device\" means only that this device has no LUKS header: check its parent device (lsblk -f) and the encryption setting of the cloud volume, array, drive or file system. Every one of these places is encrypted in one of these ways: true (secure). One of them is not encrypted in any of these ways: false (insecure). Another error, or no output and no message, answers nothing. If nobody can say where the files are or whether a place is encrypted, leave the question open, unless another place already means false.",
+        "source": "NIST SP 800-111 Guide to Storage Encryption Technologies for End User Devices"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "backups_encrypted",
     "option_description": "Whether automated backups, snapshots, and exported copies inherit or enforce at-rest encryption — not just the live store.",
-    "security_impact": "Satisfies \"At-rest encryption enabled on all persisted stores\" — one of that countermeasure's AND-conditions — firing when backups_encrypted is true with the other store flags. Closes the snapshot/backup exposure path where an unencrypted backup copy bypasses the primary store's protection (ATT&CK T1530, M1041).",
+    "security_impact": "The control \"At-rest encryption enabled on all persisted stores\" counts when this is true, \"Data Encrypted At Rest\" is true, \"Storage-Layer Encryption Enabled\" is true and \"Transparent Data Encryption Enabled\" is true. Encrypted snapshots and backups close the exposure path where an unencrypted backup copy bypasses the primary store's protection (ATT&CK M1041).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "List any self-owned EBS snapshots that are not encrypted.",
-        "command": "aws ec2 describe-snapshots --owner-ids self --query 'Snapshots[?Encrypted==`false`].SnapshotId'",
+        "instruction": "List your own EBS snapshots and the RDS instance and cluster snapshots with their encryption. Run it for every Region in use.",
+        "command": "aws ec2 describe-snapshots --region <region> --owner-ids self --query 'Snapshots[].[SnapshotId,Encrypted]' --output text; aws rds describe-db-snapshots --region <region> --query 'DBSnapshots[].[DBSnapshotIdentifier,Encrypted]' --output text; aws rds describe-db-cluster-snapshots --region <region> --query 'DBClusterSnapshots[].[DBClusterSnapshotIdentifier,StorageEncrypted]' --output text",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Empty list = all snapshots encrypted (secure); any returned SnapshotId is an unencrypted backup copy.",
-        "source": "CIS AWS Foundations Benchmark (Security Hub control mapping)"
+        "expected_output": "Every snapshot shows True (secure so far; check exported copies and other backups in the next step). A snapshot with False is an unencrypted backup copy. No snapshot listed, or an error, answers nothing: check the Region and the account, and how the backups are made.",
+        "source": "general-knowledge"
       },
       {
         "type": "process_audit",
-        "instruction": "Review the backup process to confirm backups/snapshots receive at-rest protection equivalent to primary data, with keys in a separate trust domain.",
+        "instruction": "Review the backup process to confirm that snapshots, backups and exported copies are encrypted at rest.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Review confirms backups/snapshots receive equivalent at-rest protection to primary data and their keys live in a separate trust domain.",
+        "expected_output": "Snapshots, backups and exported copies are all encrypted, also with the same key as the source (secure); one of them in cleartext (insecure).",
         "source": "NIST SP 800-209 Security Guidelines for Storage Infrastructure"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "at_rest_encryption_strength",
-    "option_description": "The at-rest cipher and key strength: strong = AES-256 (or AES-128 minimum) FIPS-approved algorithm; weak = legacy/short-key ciphers; none = unencrypted.",
-    "security_impact": "Satisfies \"FIPS-approved strong algorithm and key strength\" — one of that countermeasure's AND-conditions — firing when at_rest_encryption_strength equals \"strong\" together with fips_validated_module true. Defeats weak/legacy-cipher cryptanalysis (DES/3DES/RC4) (ATT&CK M1041).",
+    "option_description": "The at-rest cipher and key strength: strong = AES with a key of 128 bits or more, or another FIPS-approved algorithm of at least this strength; weak = DES, 3DES, RC4 or another old cipher; none = unencrypted.",
+    "security_impact": "The control \"FIPS-approved strong algorithm and key strength\" counts when the answer is \"strong\" and \"FIPS-Validated Crypto Module\" is true. This defeats weak/legacy-cipher cryptanalysis (DES/3DES/RC4) (ATT&CK M1041).",
     "how_to_obtain": [
       {
         "type": "command",
         "instruction": "Read the cipher and key size from the encrypted volume's LUKS header.",
-        "command": "sudo cryptsetup luksDump /dev/<device> | grep -i cipher",
+        "command": "sudo cryptsetup luksDump /dev/<device> | grep -iE 'cipher|key:|MK bits'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "cipher: aes-xts-plain64 with a 512-bit keysize → AES-256 (XTS splits the key, so 512-bit keysize = AES-256) (secure); a non-AES or short-key cipher is weak.",
-        "source": "NIST SP 800-111 Guide to Storage Encryption Technologies for End User Devices"
+        "expected_output": "The cipher aes-xts-plain64 with a volume key of 512 bits (LUKS2: the line \"Key\"; LUKS1: the line \"MK bits\") is AES-256, because XTS splits the key (strong). With 256 bits, it is AES-128 (strong too). AES in another mode is strong with a key of 128 bits or more. DES, 3DES, RC4 or another old cipher is weak. For any other cipher, the next step decides. No output answers nothing.",
+        "source": "general-knowledge"
       },
       {
         "type": "process_audit",
-        "instruction": "Confirm the algorithm is a FIPS-approved cipher implemented by a validated module, not legacy crypto.",
+        "instruction": "Confirm that the algorithm and key size are FIPS-approved, not legacy crypto.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Verify the crypto module backing the store appears on the NIST CMVP validated-modules list (FIPS 140-3). Requirement is not merely 'use AES-256' but 'use a CMVP-validated module'.",
+        "expected_output": "The algorithm in use is AES with a key of 128 bits or more, or another FIPS-approved algorithm of at least this strength: strong. DES, 3DES, RC4 or another old cipher: weak. A current algorithm that isn't FIPS-approved is neither of the two: leave the question open, and note the algorithm. No encryption: none. Nobody can show which algorithm is in use: leave the question open. Whether the module is validated is the question \"FIPS-Validated Crypto Module\".",
         "source": "FIPS 140-3 / NIST Cryptographic Module Validation Program (CMVP)"
       }
     ],
@@ -146,16 +159,16 @@
   },
   {
     "option_name": "fips_validated_module",
-    "option_description": "Whether the encryption is performed by a FIPS 140-2/140-3 CMVP-validated cryptographic module rather than unvalidated or proprietary crypto.",
-    "security_impact": "Satisfies \"FIPS-approved strong algorithm and key strength\" — one of that countermeasure's AND-conditions — firing when fips_validated_module is true alongside at_rest_encryption_strength == \"strong\". Assures the AES implementation is correctly validated, hardening against cryptanalytic recovery (ATT&CK M1041).",
+    "option_description": "Whether the encryption is performed by a CMVP-validated cryptographic module (FIPS 140-3, or FIPS 140-2 in a system that already used the module in September 2026) rather than unvalidated or proprietary crypto.",
+    "security_impact": "The control \"FIPS-approved strong algorithm and key strength\" counts when this is true and \"At-Rest Encryption Strength\" is \"strong\". A validated module assures that the AES implementation is correct, which hardens it against cryptanalytic recovery (ATT&CK M1041).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Verify the module backing at-rest encryption appears on the NIST CMVP validated-modules list with an active certificate.",
+        "instruction": "Verify the module backing at-rest encryption appears on the NIST CMVP validated-modules list with an active certificate. For a FIPS 140-2 certificate, ask the owner whether this system already used the module in September 2026, the date that NIST set for moving these certificates to its historical list. For such an older system, the certificate may be historical.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Verify the crypto module backing the store appears on the NIST CMVP validated-modules list (FIPS 140-3). Requirement is not merely 'use AES-256' but 'use a CMVP-validated module'.",
+        "expected_output": "The module backing the store stands on the list with an active FIPS 140-3 certificate, or with an active or historical FIPS 140-2 certificate in a system that already used it in September 2026: true. A FIPS 140-2 certificate in a newer system, a FIPS 140-3 certificate that is no longer active, a revoked certificate or no entry: false. Nobody can say which module it is, or since when the system uses it where that matters: leave the question open. Requirement is not merely 'use AES-256' but 'use a CMVP-validated module'.",
         "source": "FIPS 140-3 / NIST Cryptographic Module Validation Program (CMVP)"
       },
       {
@@ -170,22 +183,23 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "keys_managed_in_hsm_or_kms",
     "option_description": "Whether master/key-encryption keys live in a dedicated KMS or HSM in a separate trust domain from the data store, rather than in app config or alongside the ciphertext.",
-    "security_impact": "Satisfies \"Keys held in a dedicated KMS/HSM with envelope encryption\" — one of that countermeasure's AND-conditions — firing when keys_managed_in_hsm_or_kms is true together with envelope_encryption_kek_dek_split. Prevents a single storage compromise from yielding both ciphertext and the key (ATT&CK T1552, M1041).",
+    "security_impact": "The control \"Keys held in a dedicated KMS/HSM with envelope encryption\" counts when this is true and \"Envelope Encryption (KEK/DEK Split)\" is true. This prevents a single storage compromise from yielding both ciphertext and the key (ATT&CK T1552.004, M1041).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "List KMS keys and confirm key material is managed in KMS/HSM rather than embedded with the data.",
-        "command": "aws kms list-keys && aws kms describe-key --key-id <id> --query 'KeyMetadata.{mgr:KeyManager,origin:Origin,store:KeyStoreId}'",
+        "instruction": "Read the key that the data store's own encryption setting names (for RDS: KmsKeyId), and confirm that this key is held in KMS/HSM rather than embedded with the data.",
+        "command": "aws kms describe-key --region <region> --key-id <key-of-the-store> --query 'KeyMetadata.{mgr:KeyManager,origin:Origin,store:CustomKeyStoreId}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Key material managed in KMS (Origin AWS_KMS or EXTERNAL/CloudHSM custom key store), not embedded with the data (secure).",
-        "source": "AWS KMS encryption best practices (AWS Prescriptive Guidance)"
+        "expected_output": "origin AWS_KMS, EXTERNAL, AWS_CLOUDHSM or EXTERNAL_KEY_STORE: the store's master key is held in a KMS or HSM, not with the data (secure). Another key of the account shows nothing about this store. If the store names no KMS key, or the command gives an error, this step answers nothing: find out in the next step where the master key is kept.",
+        "source": "general-knowledge"
       },
       {
         "type": "process_audit",
@@ -199,42 +213,44 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "envelope_encryption_kek_dek_split",
-    "option_description": "Whether a key-encryption-key wraps per-object data-encryption keys (envelope encryption), so DEKs are never stored or used in plaintext.",
-    "security_impact": "Satisfies \"Keys held in a dedicated KMS/HSM with envelope encryption\" — one of that countermeasure's AND-conditions — firing when envelope_encryption_kek_dek_split is true alongside keys_managed_in_hsm_or_kms. Ensures a leaked persisted DEK is useless without the KMS-held KEK (ATT&CK T1552, M1041).",
+    "option_description": "Whether a key-encryption-key wraps per-object data-encryption keys (envelope encryption), so that data keys are never stored in plaintext. In memory, a data key is in plaintext while it is used; that is normal.",
+    "security_impact": "The control \"Keys held in a dedicated KMS/HSM with envelope encryption\" counts when this is true and \"Keys Held In Dedicated KMS/HSM\" is true. This ensures a leaked persisted DEK is useless without the KMS-held KEK (ATT&CK T1552.004, M1041).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Generate a data key from the KEK to demonstrate the envelope pattern in use.",
-        "command": "aws kms generate-data-key --key-id <kek-id> --key-spec AES_256",
+        "instruction": "Look for data keys that applications already ask for under the KEK. Do not generate one to test: the command prints the key in plaintext.",
+        "command": "aws cloudtrail lookup-events --lookup-attributes AttributeKey=ResourceName,AttributeValue=<kek-arn> --max-items 500 --query \"Events[?starts_with(EventName,'GenerateDataKey')].EventName\"",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Returns Plaintext (used locally to encrypt, then discarded) and CiphertextBlob (the wrapped DEK persisted alongside data) — demonstrating the KEK/DEK envelope pattern.",
+        "expected_output": "GenerateDataKey or GenerateDataKeyWithoutPlaintext in the list: data keys are wrapped under this KEK (the KEK/DEK envelope pattern). The next step decides whether a data key is also stored in plaintext. An empty list means none among the key's latest 500 events of the last 90 days in this region; other events, such as Decrypt, can fill those, so raise --max-items for a busy key. An error means nothing was read.",
         "source": "AWS KMS encryption best practices (AWS Prescriptive Guidance)"
       },
       {
         "type": "process_audit",
-        "instruction": "Design review confirming DEKs are wrapped by a KMS KEK and stored separately from data, with KEKs separate from DEKs.",
+        "instruction": "Design review confirming DEKs are wrapped by a KMS KEK, and the KEK is kept apart from the DEKs and the data.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Design review confirms DEKs are generated/wrapped by a KMS KEK (e.g. KMS GenerateDataKey returns plaintext + ciphertext DEK; only the ciphertext DEK is persisted). DEKs stored separately from data, and KEKs stored separately from DEKs.",
+        "expected_output": "Design review confirms DEKs are generated/wrapped by a KMS KEK (e.g. KMS GenerateDataKey returns plaintext + ciphertext DEK). Only the ciphertext (wrapped) DEK is persisted; it may be stored with the data. The KEK is kept apart from both, in the KMS: true. If a KEK wraps the data keys but is kept in another place, such as an HSM or a file, this is true too; whether that place is good enough is asked in \"Keys Held In Dedicated KMS/HSM\". A data key is stored in plaintext, or no KEK wraps it: false. Nobody can show it: leave the question open.",
         "source": "NIST SP 800-57 Part 1 Rev. 5 Recommendation for Key Management"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "key_rotation_enabled",
     "option_description": "Whether the KMS/key policy has automatic rotation enabled for the keys protecting this data, rather than using a key indefinitely.",
-    "security_impact": "Satisfies \"Key rotation on a bounded cryptoperiod\" — one of that countermeasure's AND-conditions — firing when key_rotation_enabled is true together with key_rotation_period_days <= 365. Bounds the cryptoperiod per NIST SP 800-57 (ATT&CK M1041).",
+    "security_impact": "The control \"Key rotation on a bounded cryptoperiod\" counts when this is true and \"Key Rotation Period (Days)\" is 365 or less. Rotation bounds the cryptoperiod per NIST SP 800-57 (ATT&CK M1041).",
     "how_to_obtain": [
       {
         "type": "command",
@@ -247,23 +263,24 @@
       },
       {
         "type": "process_audit",
-        "instruction": "Confirm a documented rotation schedule exists per key type.",
+        "instruction": "For keys outside AWS KMS, confirm in the settings of the key manager that it rotates them automatically.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Documented cryptoperiod per key type with a defined rotation schedule; NIST 800-57 assigns bounded cryptoperiods rather than indefinite use.",
+        "expected_output": "The key manager rotates the keys by itself (secure); only a documented schedule, or a rotation by hand (insecure).",
         "source": "NIST SP 800-57 Part 1 Rev. 5 Recommendation for Key Management"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "key_rotation_period_days",
     "option_description": "The configured key cryptoperiod in days; <= 365 satisfies NIST SP 800-57 bounded-cryptoperiod guidance.",
-    "security_impact": "Satisfies \"Key rotation on a bounded cryptoperiod\" — one of that countermeasure's AND-conditions — firing when key_rotation_period_days <= 365 together with key_rotation_enabled true. Keeps the originator-usage period bounded so a compromised key has limited reach (ATT&CK M1041).",
+    "security_impact": "The control \"Key rotation on a bounded cryptoperiod\" counts when the answer is 365 or less and \"Automatic Key Rotation Enabled\" is true. This keeps the originator-usage period bounded so a compromised key has limited reach (ATT&CK M1041).",
     "how_to_obtain": [
       {
         "type": "command",
@@ -271,16 +288,16 @@
         "command": "aws kms get-key-rotation-status --key-id <id>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "KeyRotationEnabled: true with RotationPeriodInDays bounded (default 365). A value <= 365 satisfies the rule; rotation off or unbounded is insecure.",
+        "expected_output": "KeyRotationEnabled: true with RotationPeriodInDays bounded (default 365). A value <= 365 satisfies the rule, a longer one does not. With rotation off there is no number here: go on with the next step.",
         "source": "AWS KMS — Rotate AWS KMS keys (developer guide)"
       },
       {
         "type": "process_audit",
-        "instruction": "Verify the documented cryptoperiod per key type matches NIST 800-57 originator-usage guidance.",
+        "instruction": "Read the documented cryptoperiod of the keys that protect this data.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Documented cryptoperiod per key type (e.g. ~1-2 yr originator-usage for symmetric data-encryption keys) rather than indefinite use.",
+        "expected_output": "The documented cryptoperiod is 365 days or less. Enter the longest period that applies to these keys, in days; if the interval configured in the first step is longer, that one counts. A longer period does not meet the threshold, even where NIST SP 800-57 would allow up to two years. If the keys are never rotated, do not enter 0: leave the question unanswered and note it.",
         "source": "NIST SP 800-57 Part 1 Rev. 5 Recommendation for Key Management"
       }
     ],
@@ -292,37 +309,38 @@
   },
   {
     "option_name": "kms_key_protection_policy_enforced",
-    "option_description": "Whether the key policy/grants are scoped to specific principals and actions with no kms:* wildcard, following least privilege.",
-    "security_impact": "Satisfies \"Least-privilege key policy with separation of duties\" — one of that countermeasure's AND-conditions — firing when kms_key_protection_policy_enforced is true together with kms_admin_separated_from_db_admin. Removes the over-broad grant that lets a principal both administer and decrypt with the key (ATT&CK T1552).",
+    "option_description": "Whether the key policy/grants are scoped to specific principals and actions with no kms:* wildcard, following least privilege. AWS's default statement for the key's own account (arn:aws:iam::<account-id>:root) doesn't count by itself: the account's IAM policies are read instead. The roles with which a few named people administer the whole account don't count.",
+    "security_impact": "The control \"Least-privilege key policy with separation of duties\" counts when this is true and \"Key Admin Separated From Data Admin\" is true. This removes the over-broad grant that lets a principal both administer and decrypt with the key.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Retrieve the key policy and check for any kms:* wildcard grant to a broad principal.",
+        "instruction": "Retrieve the key policy and check it for kms:* grants and for wildcard principals.",
         "command": "aws kms get-key-policy --key-id <id> --policy-name default --query 'Policy' --output text",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No statement granting Action 'kms:*' to a broad principal (secure). A kms:* grant gives a principal both administer AND use of the key.",
+        "expected_output": "No Allow statement has Action \"kms:*\" or \"*\" or uses NotAction, and none has Principal \"*\" or {\"AWS\": \"*\"} without a condition that limits it (secure so far; go on with the next step). One such statement is insecure: a kms:* grant gives even a single named principal both administration and use of the key. Only two kinds of principals are left out of this. One is the key's own account in AWS's default statement (arn:aws:iam::<account-id>:root or the bare account number, also inside a list, with the ID of the account that holds the key; both forms are the same principal): this statement only hands the decision to the account's IAM policies, so the next step decides. The other is a role with which a few named people administer the whole account: the owner shows which roles these are and who can use them. If the policy has no such statement for anybody else, it is secure so far too. Any other principal with such a statement counts, also one that stands beside the key's own account in the default statement, and so does another account: insecure. An error answers nothing.",
         "source": "AWS KMS encryption best practices (AWS Prescriptive Guidance)"
       },
       {
         "type": "process_audit",
-        "instruction": "Confirm IAM policies referencing the key are likewise scoped and contain no kms:* wildcard.",
+        "instruction": "If the key policy has no statement for the key's own account, neither as its ARN nor as its bare number, the IAM policies don't open this key: skip this step, and the step before decides. If its statement allows only a few actions, the IAM policies open the key only for these: look only at these actions. Otherwise, confirm that the account's IAM policies that cover the key, by its ARN or with Resource *, are likewise scoped and contain no kms:* wildcard. Leave out the roles with which a few named people administer the whole account.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "IAM policies grant only the specific KMS actions a principal needs; no kms:* in IAM or key policy.",
+        "expected_output": "IAM policies grant only the specific KMS actions a principal needs; no kms:* in them, and none in the key policy apart from what the step before leaves out (secure, if the step before is secure so far). A policy that covers the key and allows kms:* or *, or allows everything except a few actions (NotAction) without leaving out KMS, to anybody else than the roles with which a few named people administer the whole account: insecure. An administrator role that a service or a large group of people can use counts too: insecure. If the key policy opens only a few actions for the key's own account, such a policy or role isn't insecure by itself: insecure only if somebody gets one of these few actions without needing it, otherwise secure, if the step before is secure so far. Nobody can show the policies, who can use these roles, or who needs these few actions: leave the question open, unless something else already means insecure.",
         "source": "AWS KMS encryption best practices (AWS Prescriptive Guidance)"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "kms_admin_separated_from_db_admin",
     "option_description": "Whether separation of duties holds: principals that administer keys are distinct from those that administer or read the data store.",
-    "security_impact": "Satisfies \"Least-privilege key policy with separation of duties\" — one of that countermeasure's AND-conditions — firing when kms_admin_separated_from_db_admin is true together with kms_key_protection_policy_enforced. Prevents a single custodian from both accessing data and exporting keys (ATT&CK T1552).",
+    "security_impact": "The control \"Least-privilege key policy with separation of duties\" counts when this is true and \"Least-Privilege Key Policy Enforced\" is true. This prevents a single custodian from both accessing data and exporting keys.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -345,13 +363,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "customer_managed_key_used",
     "option_description": "Whether encryption uses org-controlled customer-managed/BYOK keys rather than provider-default keys, enabling independent rotation, policy, and revocation.",
-    "security_impact": "Satisfies \"Customer-managed keys with crypto-shred deletion\" — one of that countermeasure's AND-conditions — firing when customer_managed_key_used is true together with secure_deletion_or_crypto_shred. Gives the org policy control needed for independent revocation and crypto-shred (ATT&CK M1041).",
+    "security_impact": "The control \"Customer-managed keys with crypto-shred deletion\" counts when this is true and \"Secure Deletion / Crypto-Shred\" is true. This gives the org policy control needed for independent revocation and crypto-shred (ATT&CK M1041).",
     "how_to_obtain": [
       {
         "type": "command",
@@ -374,21 +393,22 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "secure_deletion_or_crypto_shred",
     "option_description": "Whether a documented secure-deletion path exists whereby destroying the key (crypto-shred) renders the data irrecoverable.",
-    "security_impact": "Satisfies \"Customer-managed keys with crypto-shred deletion\" — one of that countermeasure's AND-conditions — firing when secure_deletion_or_crypto_shred is true together with customer_managed_key_used. Enables NIST Purge-level cryptographic erase for secure deletion and data-residency exit (ATT&CK M1041).",
+    "security_impact": "The control \"Customer-managed keys with crypto-shred deletion\" counts when this is true and \"Customer-Managed Keys Used\" is true. This enables NIST Purge-level cryptographic erase for secure deletion and data-residency exit (ATT&CK M1041).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Confirm a working key-deletion (crypto-shred) path by scheduling deletion of a test key.",
-        "command": "aws kms schedule-key-deletion --key-id <id> --pending-window-in-days 7",
+        "instruction": "Look for a key deletion the team has already carried out. Do not schedule one to test the path: once a key is deleted, everything encrypted under it is lost.",
+        "command": "aws cloudtrail lookup-events --lookup-attributes AttributeKey=EventName,AttributeValue=ScheduleKeyDeletion --query 'Events[].[EventTime,EventName]'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Key scheduled for deletion; once deleted, all data encrypted under it is permanently unrecoverable (cryptographic erase). Confirms a working crypto-shred path.",
+        "expected_output": "An event shows that a deletion was scheduled in the last 90 days; it can still be cancelled in the waiting time, and EventName DeleteKey shows one that was carried out. An empty list means it was not, which does not prove that there is none: read the procedure and the record of its last use (the next step). An error means nothing was read.",
         "source": "AWS KMS encryption best practices (AWS Prescriptive Guidance)"
       },
       {
@@ -403,22 +423,23 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "key_management_audit_logging_enabled",
     "option_description": "Whether KMS API calls and key-administration events are captured to a tamper-evident audit trail (e.g. CloudTrail/KMS logs).",
-    "security_impact": "Satisfies \"Key-usage and key-management audit logging\" — one of that countermeasure's AND-conditions — firing when key_management_audit_logging_enabled is true together with secret_access_audited. Makes misuse of decrypt/admin rights visible for accountability (ATT&CK M1041).",
+    "security_impact": "The control \"Key-usage and key-management audit logging\" counts when this is true and \"Key/Secret Access Audited\" is true. This makes misuse of decrypt/admin rights visible for accountability.",
     "how_to_obtain": [
       {
-        "type": "log_analysis",
-        "instruction": "Look up KMS events in CloudTrail to confirm key-usage and key-admin operations are logged.",
-        "command": "aws cloudtrail lookup-events --lookup-attributes AttributeKey=EventSource,AttributeValue=kms.amazonaws.com",
+        "type": "command",
+        "instruction": "List the CloudTrail trails in the Region of the key, and confirm that one of them is running and records the KMS events. Take the ARN from the first command for the other two. The event history of CloudTrail exists without any trail, so events found there do not show this.",
+        "command": "aws cloudtrail describe-trails --region <region> --query 'trailList[].{arn:TrailARN,home:HomeRegion,multi:IsMultiRegionTrail,validation:LogFileValidationEnabled}'; aws cloudtrail get-trail-status --region <region> --name <trail-arn> --query IsLogging; aws cloudtrail get-event-selectors --region <region> --trail-name <trail-arn>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "KMS Encrypt/Decrypt/GenerateDataKey/RotateKey/ScheduleKeyDeletion events present with source IP and principal (secure); absent = key use is unaudited.",
-        "source": "AWS KMS encryption best practices (AWS Prescriptive Guidance)"
+        "expected_output": "A trail that covers this Region (multi true, or home is this Region) has IsLogging true and records management events, both read and write, and its event selectors do not exclude kms.amazonaws.com (secure so far; the next step is about integrity). No such trail, or KMS events excluded: the key events are not captured to a trail (insecure). An error answers nothing.",
+        "source": "general-knowledge"
       },
       {
         "type": "process_audit",
@@ -432,22 +453,23 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "secret_access_audited",
     "option_description": "Whether each key/secret access is logged with the requesting principal and source IP, enabling forensic attribution.",
-    "security_impact": "Satisfies \"Key-usage and key-management audit logging\" — one of that countermeasure's AND-conditions — firing when secret_access_audited is true together with key_management_audit_logging_enabled. Provides per-access attribution so abuse of granted decrypt rights is traceable (ATT&CK M1041).",
+    "security_impact": "The control \"Key-usage and key-management audit logging\" counts when this is true and \"Key-Management Audit Logging Enabled\" is true. This provides per-access attribution so abuse of granted decrypt rights is traceable.",
     "how_to_obtain": [
       {
         "type": "log_analysis",
-        "instruction": "Inspect KMS access events in CloudTrail and confirm each carries the principal identity and source IP.",
-        "command": "aws cloudtrail lookup-events --lookup-attributes AttributeKey=EventSource,AttributeValue=kms.amazonaws.com",
+        "instruction": "Inspect the latest key and secret reads in CloudTrail and confirm each carries the principal identity and source IP. The command shows the name and time of up to 50 events of each kind, and whether they record a principal and a source address, not who they are.",
+        "command": "for e in Decrypt GetSecretValue; do aws cloudtrail lookup-events --region <region> --lookup-attributes AttributeKey=EventName,AttributeValue=$e --max-items 50 --query 'Events[].CloudTrailEvent' --output json | jq -c '.[] | fromjson | {eventName, eventTime, principal: (.userIdentity != null), sourceIp: (.sourceIPAddress != null)}'; done",
         "file_path": null,
         "navigation": null,
-        "expected_output": "KMS Encrypt/Decrypt/GenerateDataKey events present, each recording userIdentity (principal) and sourceIPAddress; absent or anonymized = inadequate attribution.",
-        "source": "AWS KMS encryption best practices (AWS Prescriptive Guidance)"
+        "expected_output": "Every line shows principal true and sourceIp true, for Decrypt and, if Secrets Manager is used, for GetSecretValue (secure). A line with false is inadequate attribution. No line for one of them means no such event in the last 90 days in this Region, which answers nothing. An error answers nothing either.",
+        "source": "general-knowledge"
       },
       {
         "type": "process_audit",
@@ -461,7 +483,8 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   }
 ]

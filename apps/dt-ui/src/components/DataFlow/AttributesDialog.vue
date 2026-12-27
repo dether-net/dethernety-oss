@@ -3,6 +3,8 @@
   import { Class } from '@dethernety/dt-core'
   import { useFlowStore } from '@/stores/flowStore'
   import type { UISchemaElement } from '@jsonforms/core'
+  import GuideStepText from '@/components/DataFlow/GuideStepText.vue'
+  import { flowEndGuideEntry, type FlowEnd } from '@/utils/guide'
   import type { IssueSubject } from '@/utils/issues/issueForm'
   import AddIssueButton from '@/components/Issues/AddIssueButton.vue'
   import UnsavedChangesPrompt from '@/components/Dialogs/General/UnsavedChangesPrompt.vue'
@@ -18,6 +20,8 @@
     attributesLoading?: boolean;
     attributesTemplateWarning?: boolean;
     bufferedMode?: boolean;
+    /** For a flow: its ends, whose classes may have help for its questions. */
+    flowEnds?: FlowEnd[];
   }
 
   interface Guide {
@@ -43,6 +47,7 @@
     attributesLoading: false,
     attributesTemplateWarning: false,
     bufferedMode: false,
+    flowEnds: () => [],
     itemId: null,
     itemName: null,
     itemClass: null,
@@ -79,6 +84,20 @@
       filteredGuide.value = null
     }
   }
+
+  /** The questions shown, each with the ends of the flow whose class has help for it. */
+  const guideCards = computed(() => (filteredGuide.value ?? []).map(item => ({
+    item,
+    ends: props.flowEnds.flatMap(flowEnd => {
+      const entry = flowEndGuideEntry(flowEnd.guide, flowEnd.end, item.option_name)
+      if (!entry) return []
+      const spoken = [`Help for the flow's ${flowEnd.end}`, flowEnd.name, flowEnd.className].filter(Boolean).join(', ')
+      return [{ ...flowEnd, entry, spoken }]
+    }),
+  })))
+  /** The elements whose class could not be read, each once: an element can be both ends. */
+  const unreadEnds = computed(() =>
+    [...new Map(props.flowEnds.filter(({ failed }) => failed).map(({ elementId, name }) => [elementId, name]))])
 
   /** The schema's title for a guide entry's field, when it has one: a field's own name may be a prefixed key. */
   const guideTitle = (optionName: string): string | null => {
@@ -274,9 +293,16 @@
                 </v-card-title>
                 <v-card-text class="flex-grow-1 d-flex flex-column pa-0">
                   <v-sheet class="overflow-y-auto flex-grow-1 pa-1" :style="`max-height: calc(85vh - ${bufferedMode ? 280 : 200}px);`">
+                    <div role="status">
+                      <template v-if="guideCards.length > 0">
+                        <p v-for="[elementId, name] in unreadEnds" :key="elementId" class="guide-faint text-body-small px-4 pb-2">
+                          The help of {{ name }} could not be read.
+                        </p>
+                      </template>
+                    </div>
                     <v-card
                       class="elevation-0"
-                      v-for="item in filteredGuide"
+                      v-for="{ item, ends } in guideCards"
                       :key="item.option_name"
                     >
                       <v-card-title>
@@ -296,8 +322,40 @@
                           <AddIssueButton :subject="issueSubject(props.itemId, item)" />
                         </div>
                         <v-divider class="my-2" />
+                        <template v-if="ends.length > 0">
+                          <div class="guide-band">For this flow's ends</div>
+                          <v-expansion-panels class="elevation-0">
+                            <v-expansion-panel
+                              v-for="flowEnd in ends"
+                              :key="`${flowEnd.end}:${flowEnd.elementId}`"
+                              class="elevation-0"
+                              :data-flow-end="flowEnd.end"
+                            >
+                              <v-expansion-panel-title
+                                :aria-label="flowEnd.spoken"
+                                class="text-body-small border-thin border-secondary rounded-lg elevation-1 my-1 py-2"
+                                static
+                              >
+                                <div class="guide-end">
+                                  <div class="text-body-small" data-flow-end-line>
+                                    <span class="guide-faint">{{ flowEnd.end === 'target' ? 'To' : 'From' }}</span> {{ flowEnd.name }}
+                                  </div>
+                                  <div v-if="flowEnd.className" class="text-body-small guide-faint" data-flow-end-line>{{ flowEnd.className }}</div>
+                                </div>
+                              </v-expansion-panel-title>
+                              <v-expansion-panel-text class="elevation-0">
+                                <p v-if="flowEnd.entry.option_description" class="text-body-small mb-2">{{ flowEnd.entry.option_description }}</p>
+                                <p v-if="flowEnd.entry.security_impact" class="text-body-small mb-2">
+                                  <strong>Security Impact:</strong> {{ flowEnd.entry.security_impact }}
+                                </p>
+                                <GuideStepText v-for="(step, i) in flowEnd.entry.how_to_obtain" :key="i" class="guide-step" :step="step" />
+                              </v-expansion-panel-text>
+                            </v-expansion-panel>
+                          </v-expansion-panels>
+                          <div v-if="item.how_to_obtain?.length" class="guide-band">General steps</div>
+                        </template>
                         <v-expansion-panels class="elevation-0">
-                          <v-expansion-panel v-for="howToObtain in item.how_to_obtain" :key="howToObtain.type" class="elevation-0">
+                          <v-expansion-panel v-for="(howToObtain, i) in item.how_to_obtain" :key="i" class="elevation-0">
                             <v-expansion-panel-title
                               class="text-body-small text-capitalize border-thin border-secondary rounded-lg elevation-1 my-1"
                               height="20px"
@@ -306,28 +364,7 @@
                               <span class="text-body-small text-capitalize">{{ howToObtain.type.replaceAll('_', ' ') }}</span>
                             </v-expansion-panel-title>
                             <v-expansion-panel-text class="elevation-0">
-                              <v-sheet class="text-body-small elevation-0">
-                                <div v-if="howToObtain.instruction">
-                                  <span class="text-body-small"><strong>Instruction:</strong></span><br>
-                                  <span class="text-body-small">{{ howToObtain.instruction }}</span><br><br>
-                                </div>
-                                <div v-if="howToObtain.command">
-                                  <span class="text-body-small"><strong>Command:</strong></span><br>
-                                  <span class="text-body-small text-code">{{ howToObtain.command }}</span><br><br>
-                                </div>
-                                <div v-if="howToObtain.file_path">
-                                  <span class="text-body-small"><strong>File Path:</strong></span><br>
-                                  <span class="text-body-small">{{ howToObtain.file_path }}</span><br><br>
-                                </div>
-                                <div v-if="howToObtain.navigation">
-                                  <span class="text-body-small"><strong>Navigation:</strong></span><br>
-                                  <span class="text-body-small">{{ howToObtain.navigation }}</span><br><br>
-                                </div>
-                                <div v-if="howToObtain.expected_output">
-                                  <span class="text-body-small"><strong>Expected Output:</strong></span><br>
-                                  <span class="text-body-small">{{ howToObtain.expected_output }}</span><br>
-                                </div>
-                              </v-sheet>
+                              <GuideStepText :step="howToObtain" />
                             </v-expansion-panel-text>
                           </v-expansion-panel>
                         </v-expansion-panels>
@@ -377,7 +414,29 @@
   .content-window {
     border-color: rgba(var(--v-theme-quinary), 1);
   }
-  .text-code {
-    color: rgba(var(--v-theme-quinary), 1);
+  .guide-band {
+    margin: 12px 0 4px;
+    font-size: 0.71875rem;
+    font-weight: 500;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: rgb(var(--v-theme-tertiary, 233, 196, 106));
+  }
+  /* The light theme declares no tertiary, so its section titles take the on-surface colour. */
+  .v-theme--light .guide-band {
+    color: rgba(var(--v-theme-on-surface), var(--v-high-emphasis-opacity));
+  }
+  .guide-end {
+    min-width: 0;
+    padding-inline-end: 8px;
+    overflow-wrap: anywhere;
+  }
+  .guide-step + .guide-step {
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
+  }
+  .guide-faint {
+    opacity: 0.7;
   }
 </style>

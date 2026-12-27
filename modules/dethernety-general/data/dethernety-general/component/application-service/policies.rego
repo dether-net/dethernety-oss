@@ -320,7 +320,7 @@ exposures contains _broken_authentication_session_hijacking_weak_jwt_validation_
 
 _hardcoded_leaked_secrets_over_privileged_service_identity_def := {
     "name": "Hardcoded / leaked secrets & over-privileged service identity",
-    "description": "Credentials/keys committed to source/config/IaC are harvested and reused against downstream stores; a shared superuser/root workload identity (no least-privilege scoping) turns any foothold into broad downstream compromise.",
+    "description": "Credentials/keys committed to source/config/IaC are harvested and reused against downstream stores; a shared or over-privileged workload identity (no least-privilege scoping) turns any foothold into broad downstream compromise.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
@@ -347,7 +347,7 @@ _hardcoded_leaked_secrets_over_privileged_service_identity_def := {
             "property": "attack_id",
             "value": "T1078",
             "attributes": {
-                "justification": "Valid Accounts: a shared superuser/root workload identity is reused as a valid account for broad downstream compromise."
+                "justification": "Valid Accounts: a shared or over-privileged workload identity is reused as a valid account for broad downstream compromise."
             }
         }
     ],

@@ -2,16 +2,16 @@
   {
     "option_name": "unpatched_known_rce_cve",
     "option_description": "Whether the running NGFW firmware is at or below a release affected by a publicly-known, CISA-KEV-listed pre-auth RCE/auth-bypass CVE (e.g. PAN-OS GlobalProtect CVE-2024-3400, FortiOS SSL-VPN CVE-2024-21762) and not yet at the vendor fixed release.",
-    "security_impact": "References the exposure \"Unpatched firmware pre-auth RCE on exposed VPN/portal service\" — it is the is_true OR-trigger of that exposure's first AND-group (paired with vpn_portal_service_internet_exposed), firing T1190 / T1542.002 when the appliance runs vulnerable firmware reachable on an internet-facing service.",
+    "security_impact": "The exposure \"Unpatched firmware pre-auth RCE on exposed VPN/portal service\" fires when this is true and \"VPN/Portal Service Internet-Exposed\" is true. The appliance then runs vulnerable firmware that can be reached on an internet-facing service (T1190).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Read the running firmware version and compare it against the vendor fixed-release advisories for every KEV-listed edge CVE (PAN-OS/FortiOS), within CISA BOD 22-01 remediation deadlines.",
+        "instruction": "Read the running firmware version and compare it with the vendor's advisories for every flaw from CISA's list of exploited flaws (KEV) that concerns this product (PAN-OS or FortiOS) and lets somebody run code or get past the login without signing in.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Firmware version is at/above the fixed release for any KEV-listed edge CVE (PAN-OS/FortiOS) within CISA BOD 22-01 remediation deadlines. TRUE (insecure) when at/below a vulnerable build.",
-        "source": "CISA BOD 22-01 Known Exploited Vulnerabilities"
+        "expected_output": "At or above the fixed release for every such flaw: false (secure). At or below a vulnerable build for one of them: true (insecure), also if a patch deadline is still running. The deadline is asked in \"Edge Appliance Patched Within SLA\".",
+        "source": "CISA Known Exploited Vulnerabilities catalog"
       },
       {
         "type": "command",
@@ -32,25 +32,25 @@
   {
     "option_name": "vpn_portal_service_internet_exposed",
     "option_description": "Whether the appliance's internet-facing pre-auth services — GlobalProtect gateway/portal (PAN-OS) or SSL-VPN/sslvpnd (FortiOS) — accept connections from untrusted/internet zones.",
-    "security_impact": "Necessary second AND-condition of the exposure \"Unpatched firmware pre-auth RCE on exposed VPN/portal service\" — appears (is_true) in BOTH of that exposure's AND-groups; without internet reachability the firmware flaw is not remotely exploitable (T1190).",
+    "security_impact": "The exposure \"Unpatched firmware pre-auth RCE on exposed VPN/portal service\" fires when this is true and either \"Unpatched Known Pre-Auth RCE CVE\" is true or \"Edge Appliance Patched Within SLA\" is false. Without internet reachability, the firmware flaw is not remotely exploitable (T1190).",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "From an untrusted/internet source range, probe the GlobalProtect portal/gateway (TCP 443) or FortiOS SSL-VPN listener and confirm whether it answers.",
-        "command": "nmap -Pn -p 443,10443 <appliance-public-ip>",
+        "instruction": "First read the port on which the VPN service listens (FortiGate: get vpn ssl settings | grep port; GlobalProtect: TCP 443). Then ask the owner of the firewall for the dated record, newer than the last change of the VPN settings and the policies, of their own scan of that port with this command from an untrusted/internet source range, which shows whether it answers. Don't scan it yourself. The settings in the next step come first wherever they can decide, but an open port in a fresh record counts, whatever they show.",
+        "command": "nmap -Pn -p <vpn-port> <appliance-public-ip>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Secure: the VPN/portal port is filtered/closed from untrusted ranges (behind a VPN-broker). TRUE (insecure) when the portal/SSL-VPN responds to internet sources.",
+        "expected_output": "In the record, the portal/SSL-VPN port is open to internet sources: true (insecure). It is closed or filtered from untrusted ranges, for example behind a VPN-broker: supports false (secure). A closed port says something only if it is the configured VPN port, on the address where the service listens. No record, or only an older one: the next step decides.",
         "source": "general-knowledge"
       },
       {
         "type": "command",
         "instruction": "Inspect which interface/zone the SSL-VPN / GlobalProtect listener is bound to and whether that interface faces untrusted zones.",
-        "command": "show system interface <external-interface>   # FortiOS; PAN-OS: review GlobalProtect gateway interface/zone binding",
+        "command": "get vpn ssl settings | grep 'status\\|port\\|source-'   # FortiOS; PAN-OS: review the interface/zone of each GlobalProtect portal and gateway",
         "file_path": null,
         "navigation": null,
-        "expected_output": "SSL-VPN/GlobalProtect bound only to interfaces not reachable from internet/untrusted source ranges.",
-        "source": "FortiGate Hardening Guide — System administrator best practices"
+        "expected_output": "FortiGate: SSL-VPN is enabled, source-interface names an internet-facing interface, and source-address doesn't limit it to trusted ranges: true (insecure), unless the owner shows a rule, on this firewall or in front of it, that closes the configured port to the internet. SSL-VPN is disabled, or it listens only on interfaces that the internet can't reach: false (secure). PAN-OS: judge the interface of each GlobalProtect portal and gateway in the same way. The owner shows that this firewall has no SSL-VPN and no GlobalProtect portal or gateway: false, with a note that says so and who showed it. An error or no output alone means nothing was read. Nobody can show the settings: leave the question open, unless a fresh record already means true.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -61,26 +61,26 @@
   },
   {
     "option_name": "edge_appliance_patched_within_sla",
-    "option_description": "Whether the edge appliance firmware (FortiOS/FortiProxy/PAN-OS) is patched to the vendor fixed release within the remediation SLA (e.g. CISA BOD 22-01 KEV deadlines). Read with is_false.",
-    "security_impact": "Read is_false in TWO exposures: it is the second AND-group's patch-currency trigger of \"Unpatched firmware pre-auth RCE on exposed VPN/portal service\" (paired with vpn_portal_service_internet_exposed), and an OR-trigger of \"Management-plane authentication bypass\" (CVE-2022-40684 exists only on unpatched firmware). Fires when the appliance is NOT patched within SLA.",
+    "option_description": "Whether the firmware of the edge appliance (FortiOS/FortiProxy/PAN-OS) was patched to the vendor's fixed release within the organisation's own deadline, and for a flaw from CISA's list of exploited flaws (KEV) never later than 14 days after it was listed.",
+    "security_impact": "The exposure \"Unpatched firmware pre-auth RCE on exposed VPN/portal service\" fires when this is false and \"VPN/Portal Service Internet-Exposed\" is true. The exposure \"Management-plane authentication bypass\" fires when this is false. The authentication bypass CVE-2022-40684 exists only on unpatched firmware.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Confirm the firmware is at/above the vendor fixed release for all applicable KEV CVEs and that the patch was applied within the organisation's remediation SLA.",
+        "instruction": "Confirm that the firmware is at or above the vendor's fixed release for every flaw from CISA's list of exploited flaws (KEV) that applies. Ask for the organisation's own patch deadline and for two dates for each flaw: when it was listed, and when the fix was installed.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Firmware version is at/above the fixed release for any KEV-listed edge CVE (PAN-OS/FortiOS) within CISA BOD 22-01 remediation deadlines. is_false (insecure) when not patched within SLA.",
-        "source": "CISA BOD 22-01 Known Exploited Vulnerabilities"
+        "expected_output": "Every listed flaw that applies has its fix, installed within the organisation's own deadline and no later than 14 days after the flaw was listed: true (secure). If the organisation has no deadline of its own, the 14 days count. A longer deadline doesn't help. A fix was installed later, or is still missing after one of the two limits: false (insecure). A fix is still missing, but both limits are still running: leave the question open, and answer when the fix is in or a limit is over. Nobody can show the version or the dates: leave the question open.",
+        "source": "CISA BOD 26-04 (Prioritizing Security Updates Based on Risk)"
       },
       {
         "type": "gui",
-        "instruction": "On PAN-OS, confirm the update path is healthy so patches can be applied promptly: verify update-server identity and that content auto-install is scheduled.",
+        "instruction": "On PAN-OS, read the running software version. Then find, for each listed flaw that applies, when the first version with its fix was installed, and compare that date with both limits from the step before. If the log no longer goes back that far, take the date from the change record.",
         "command": null,
         "file_path": null,
-        "navigation": "Device > Dynamic Updates / Device > Setup > Services (Verify Update Server Identity)",
-        "expected_output": "CIS 1.6.1 'Verify Update Server Identity' checked; CIS 4.1/4.2 AV and Applications-and-Threats set to Download and Install on a frequent schedule (Palo Alto).",
-        "source": "CIS Palo Alto Firewall Benchmark"
+        "navigation": "Device > Software; Monitor > Logs > System (installation date)",
+        "expected_output": "The running version has the fix for every listed flaw that applies, and the first version with each fix was installed within both limits: supports true. One of these first versions was installed later: false (insecure). A later upgrade to a newer version doesn't matter. The running version lacks a fix: the step before says what that means. The schedules under Device > Dynamic Updates install signatures, not firmware, so they don't answer this question.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -92,12 +92,12 @@
   {
     "option_name": "admin_interface_internet_reachable",
     "option_description": "Whether the firewall's administrative/management interface (FortiGate allowaccess https/ssh on an external interface, or a PAN-OS mgmt profile without a restrictive permitted-IP list) is reachable from untrusted/internet source ranges.",
-    "security_impact": "An is_true OR-trigger of the exposure \"Management-plane authentication bypass\" — it is the precondition that turns a management-plane auth-bypass flaw (CVE-2022-40684) into a remotely exploitable admin takeover (T1190 / T1562.013).",
+    "security_impact": "The exposure \"Management-plane authentication bypass\" fires when this is true. An admin interface that the internet can reach is the precondition that turns a management-plane auth-bypass flaw (CVE-2022-40684) into a remotely exploitable admin takeover (T1190).",
     "how_to_obtain": [
       {
         "type": "command",
         "instruction": "Inspect the allowaccess list on the internet-facing FortiGate interface and confirm admin protocols are not exposed there.",
-        "command": "show system interface <external-interface>",
+        "command": "show system interface <external-interface> | grep 'edit\\|set ip\\|allowaccess'",
         "file_path": null,
         "navigation": null,
         "expected_output": "allowaccess on internet-facing interface does NOT include https/ssh/http/telnet; admin access only on mgmt interface (FortiGate).",
@@ -105,20 +105,20 @@
       },
       {
         "type": "command",
-        "instruction": "Confirm admin accounts restrict source IPs so even a reachable interface only accepts mgmt subnets.",
-        "command": "show system admin",
+        "instruction": "Confirm admin accounts restrict source IPs so even a reachable interface only accepts mgmt subnets. The filter leaves out the password hashes the full command prints.",
+        "command": "show system admin | grep 'edit \"\\|trusthost'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Each admin has trustedhost1..N set to specific mgmt subnets (e.g. 172.25.176.0/24); empty/0.0.0.0/0 trustedhost is insecure (FortiGate).",
+        "expected_output": "FortiGate: \"edit\" lines name the admins. Each has trusthost1..N set to specific mgmt subnets (e.g. 172.25.176.0/24): supports false (secure). An admin with no trusthost line, or with 0.0.0.0, accepts any source that reaches the interface: true (insecure) if step 1 found https, ssh, http or telnet on an internet-facing interface. If step 1 found none, this step doesn't change the answer. No output means nothing was read: every device has at least one admin.",
         "source": "FortiGate Hardening Guide — System administrator best practices"
       },
       {
         "type": "gui",
-        "instruction": "On PAN-OS, confirm Permitted IP Addresses are set on every interface-mgmt profile that enables SSH/HTTPS/SNMP.",
+        "instruction": "On PAN-OS, confirm Permitted IP Addresses are set on the Management interface and on every interface-mgmt profile that enables SSH/HTTPS/SNMP.",
         "command": null,
         "file_path": null,
-        "navigation": "Network > Network Profiles > Interface Mgmt (Permitted IP Addresses per profile)",
-        "expected_output": "CIS 1.2.1/1.2.2: 'Permitted IP Addresses' set on every interface-mgmt profile where SSH/HTTPS/SNMP is enabled, restricted to mgmt addresses only (Palo Alto).",
+        "navigation": "Device > Setup > Interfaces > Management (Permitted IP Addresses); Network > Network Profiles > Interface Mgmt (Permitted IP Addresses per profile)",
+        "expected_output": "CIS 1.2.1/1.2.2: 'Permitted IP Addresses' set on the Management interface and on every interface-mgmt profile where SSH/HTTPS/SNMP is enabled, restricted to mgmt addresses only (Palo Alto): supports false (secure). An empty list accepts every source that reaches the interface: true (insecure) if the internet can reach it.",
         "source": "CIS Palo Alto Firewall Benchmark"
       }
     ],
@@ -131,24 +131,24 @@
   {
     "option_name": "control_plane_api_not_publicly_exposed",
     "option_description": "Whether the device's control-plane/management API (the HTTP/HTTPS admin endpoint a bypass request targets) is NOT exposed to public/untrusted networks. Secure value is TRUE.",
-    "security_impact": "An is_false OR-trigger of the exposure \"Management-plane authentication bypass\" — when the API is publicly exposed (FALSE), a crafted-request authentication bypass becomes reachable by an unauthenticated remote attacker (T1190).",
+    "security_impact": "The exposure \"Management-plane authentication bypass\" fires when this is false. When the API is publicly exposed, an unauthenticated remote attacker can reach an authentication bypass with a crafted request (T1190).",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "From an untrusted source range, probe the management/control-plane HTTPS API port and confirm it does not answer.",
-        "command": "nmap -Pn -p 443,4443 <appliance-public-ip>",
+        "instruction": "First read the configured admin ports for HTTP and HTTPS (FortiGate: get system global | grep 'admin-port\\|admin-sport'; PAN-OS: 80 and 443, and also 4443 on an interface that has a GlobalProtect portal or gateway). Then ask the owner of the firewall for the dated record, newer than the last change of the management settings, of their own scan of these ports with this command from an untrusted source range: the management/control-plane API should not answer. If a port was open, the owner opened it in a browser from there and says which page answered. Don't scan the ports yourself. The settings in the next step come first wherever they can decide, but an admin page or API that answered in a fresh record counts, whatever they show.",
+        "command": "nmap -Pn -p <admin-http-port>,<admin-https-port> <appliance-public-ip>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Secure: the control-plane API port is filtered/closed from untrusted ranges. is_false (insecure) when the admin API responds to public sources.",
+        "expected_output": "In the record, all of these ports are closed or filtered from untrusted ranges, or only something else answers there, such as a GlobalProtect portal on 443: supports true (secure). The admin page or API answers public sources on one of them: false (insecure). A closed port says something only if it is the configured admin port. No record, or only an older one: the next step decides.",
         "source": "general-knowledge"
       },
       {
         "type": "command",
-        "instruction": "Confirm the allowaccess/mgmt-profile binding so the admin HTTPS endpoint listens only on management interfaces.",
-        "command": "show system interface <external-interface>",
+        "instruction": "On FortiGate, read allowaccess on each interface that untrusted networks reach, and confirm that the HTTP/HTTPS admin endpoint is off there. Repeat the command for each of these interfaces. On PAN-OS and other firewalls, the owner shows the same for each of these interfaces: on PAN-OS, whether its interface management profile allows HTTP or HTTPS, and from which addresses. If untrusted networks reach the management interface itself, the owner shows for it too whether HTTP or HTTPS is on, and from which addresses.",
+        "command": "show system interface <external-interface> | grep 'edit\\|set ip\\|allowaccess'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "allowaccess on internet-facing interface does NOT include https/ssh/http/telnet; admin access only on mgmt interface (FortiGate).",
+        "expected_output": "FortiGate: only http and https count here. No interface that untrusted networks reach has one of them in allowaccess: true (secure), unless a fresh record in step 1 shows that the admin page or API answered. One has: false (insecure), unless trusted hosts on all admins or a local-in policy are meant to keep it closed to untrusted sources: then a fresh record in step 1 decides, and without one, the owner shows these restrictions: they cover every admin or every untrusted source: true; if they don't, or if nobody can show them: false. The same holds on another firewall. No output means nothing was read. Nobody can show the settings: leave the question open, unless a fresh record already means false.",
         "source": "FortiGate Hardening Guide — System administrator best practices"
       }
     ],
@@ -161,24 +161,24 @@
   {
     "option_name": "edge_management_interfaces_not_internet_reachable",
     "option_description": "Whether edge-appliance management interfaces (HTTPS/SSH/SNMP admin, GUI, CLI) are not reachable from the internet — segmented behind a management network/jump host and source-IP restricted. Secure value is TRUE.",
-    "security_impact": "Read is_false as an OR-trigger of TWO exposures: \"Management-plane authentication bypass\" and \"Internet-exposed management plane with default or weak admin credentials\". When FALSE the management plane is internet-reachable and exploitable by the auth bypass or default-credential attack (T1190 / T1133).",
+    "security_impact": "The exposures \"Management-plane authentication bypass\" and \"Internet-exposed management plane with default or weak admin credentials\" fire when this is false. The management plane is then reachable from the internet and exploitable by the authentication bypass or a default-credential attack (T1190 / T1133).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Verify admin access is bound to a dedicated management interface and that the internet-facing interface's allowaccess excludes admin protocols.",
-        "command": "show system interface <external-interface>",
+        "instruction": "Verify admin access is bound to a dedicated management interface and that the allowaccess of every internet-facing interface excludes admin protocols. Repeat the command for each of these interfaces.",
+        "command": "show system interface <external-interface> | grep 'edit\\|set ip\\|allowaccess'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "allowaccess on internet-facing interface does NOT include https/ssh/http/telnet; admin access only on mgmt interface (FortiGate).",
+        "expected_output": "FortiGate: no internet-facing interface has https, ssh, http, telnet or snmp in allowaccess: supports true (secure). One of them on such an interface: false (insecure). No output means nothing was read.",
         "source": "FortiGate Hardening Guide — System administrator best practices"
       },
       {
         "type": "gui",
-        "instruction": "On PAN-OS, confirm Permitted IP Addresses on each mgmt profile restrict admin access to management subnets only.",
+        "instruction": "On PAN-OS, confirm Permitted IP Addresses on the Management interface and on each mgmt profile restrict admin access to management subnets only.",
         "command": null,
         "file_path": null,
-        "navigation": "Network > Network Profiles > Interface Mgmt (Permitted IP Addresses per profile)",
-        "expected_output": "CIS 1.2.1/1.2.2: 'Permitted IP Addresses' set on every interface-mgmt profile where SSH/HTTPS/SNMP is enabled, restricted to mgmt addresses only (Palo Alto).",
+        "navigation": "Device > Setup > Interfaces > Management (Permitted IP Addresses); Network > Network Profiles > Interface Mgmt (Permitted IP Addresses per profile)",
+        "expected_output": "CIS 1.2.1/1.2.2: 'Permitted IP Addresses' set on the Management interface and on every interface-mgmt profile where SSH/HTTPS/SNMP is enabled, restricted to mgmt addresses only (Palo Alto): supports true (secure). An empty list accepts every source that reaches the interface: false (insecure) if the internet can reach it.",
         "source": "CIS Palo Alto Firewall Benchmark"
       }
     ],
@@ -191,24 +191,24 @@
   {
     "option_name": "default_accounts_removed_or_changed",
     "option_description": "Whether all vendor default admin accounts/passwords (e.g. admin/admin) have been changed, renamed, or disabled so no account uses a publicly-known default credential.",
-    "security_impact": "An is_false OR-trigger of the exposure \"Internet-exposed management plane with default or weak admin credentials\" — when vendor defaults remain in use (FALSE), default-credential brute-force/guessing of the management plane succeeds (T1110 / T1133).",
+    "security_impact": "The exposure \"Internet-exposed management plane with default or weak admin credentials\" fires when this is false. When vendor defaults remain in use, default-credential brute-force/guessing of the management plane succeeds (T1110 / T1133).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Enumerate admin accounts and confirm none retain a vendor default credential and default accounts are renamed/disabled; attempt the vendor default login and confirm it fails.",
+        "instruction": "Enumerate the admin accounts, confirm that default accounts are renamed or disabled, and ask each owner when the shipped password was changed. Do not try it.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "No account uses a vendor default password; default 'admin' login fails. Vendor defaults favor ease-of-use over security and must be removed.",
+        "expected_output": "No account still has the password it was shipped with. Vendor defaults favor ease-of-use over security and must be removed.",
         "source": "CIS Controls v8 Control 4 — Secure Configuration of Enterprise Assets and Software"
       },
       {
         "type": "command",
-        "instruction": "List configured admin accounts on FortiGate to check for the default 'admin' account.",
-        "command": "show system admin",
+        "instruction": "List the FortiGate admin accounts by name to check for the default 'admin' account. The configuration cannot show whether a password is still the default: ask the owner when it was last changed, and do not try it.",
+        "command": "show system admin | grep 'edit \"'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Admin account list shows the default 'admin' renamed/disabled and no account with a default password (FortiGate).",
+        "expected_output": "The default 'admin' is renamed or disabled, or its owner confirms that its password was changed. No output means nothing was read: every device has at least one admin.",
         "source": "FortiGate Hardening Guide — System administrator best practices"
       }
     ],
@@ -221,15 +221,15 @@
   {
     "option_name": "mfa_available",
     "option_description": "Whether multi-factor/two-factor authentication (FortiToken / RADIUS+OTP, or a PAN-OS MFA-backed authentication profile) is available and enforced for privileged admin logins.",
-    "security_impact": "An is_false OR-trigger of the exposure \"Internet-exposed management plane with default or weak admin credentials\" — single-factor password-only login (FALSE) leaves no second factor to resist credential theft/guessing on the management plane (T1110 / T1133).",
+    "security_impact": "The exposure \"Internet-exposed management plane with default or weak admin credentials\" fires when this is false. A login with only a password leaves no second factor to resist credential theft/guessing on the management plane (T1110 / T1133).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Read admin account config and confirm two-factor is enabled on privileged admins.",
-        "command": "show system admin",
+        "instruction": "Read which admins have two-factor sign-in. The filter leaves out the password hashes the full command prints.",
+        "command": "show system admin | grep 'edit \"\\|two-factor'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "two-factor enabled on admin accounts (FortiGate supports FortiToken / FortiToken Mobile two-factor).",
+        "expected_output": "FortiGate: \"edit\" lines name the admins. A two-factor line under each privileged admin (FortiGate supports FortiToken and FortiToken Mobile). An admin without one signs in with a password only, unless a remote server asks for the second factor. No output means nothing was read.",
         "source": "FortiGate Hardening Guide — System administrator best practices"
       },
       {
@@ -251,24 +251,24 @@
   {
     "option_name": "admin_trusted_host_restriction_enabled",
     "option_description": "Whether every admin account/management profile restricts access to a small permitted-IP/trusted-host set (FortiGate 'config system admin' trustedhostN; CIS PAN-OS 1.2.1/1.2.2 Permitted IP Addresses on each SSH/HTTPS/SNMP mgmt profile).",
-    "security_impact": "An is_false OR-trigger of the exposure \"Internet-exposed management plane with default or weak admin credentials\" — when trustedhost is empty/0.0.0.0/0 or no permitted-IP list exists (FALSE), the admin plane accepts logins from any source (T1133 / T1190).",
+    "security_impact": "The exposure \"Internet-exposed management plane with default or weak admin credentials\" fires when this is false. When trustedhost is empty/0.0.0.0/0 or no permitted-IP list exists, the admin plane accepts logins from any source (T1133).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Read each FortiGate admin account's trustedhost entries.",
-        "command": "show system admin",
+        "instruction": "Read each FortiGate admin account's trusthost entries. The filter leaves out the password hashes the full command prints.",
+        "command": "show system admin | grep 'edit \"\\|trusthost'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Each admin has trustedhost1..N set to specific mgmt subnets (e.g. 172.25.176.0/24); empty/0.0.0.0/0 trustedhost is insecure (FortiGate).",
+        "expected_output": "FortiGate: \"edit\" lines name the admins. Each has trusthost1..N set to specific mgmt subnets (e.g. 172.25.176.0/24). An admin with no trusthost line, or with 0.0.0.0, accepts any source (insecure). No output means nothing was read: every device has at least one admin.",
         "source": "FortiGate Hardening Guide — System administrator best practices"
       },
       {
         "type": "gui",
-        "instruction": "On PAN-OS, confirm Permitted IP Addresses are set on every mgmt profile that enables SSH/HTTPS/SNMP.",
+        "instruction": "On PAN-OS, confirm Permitted IP Addresses are set on the Management interface and on every mgmt profile that enables SSH/HTTPS/SNMP.",
         "command": null,
         "file_path": null,
-        "navigation": "Network > Network Profiles > Interface Mgmt (Permitted IP Addresses per profile)",
-        "expected_output": "CIS 1.2.1/1.2.2: 'Permitted IP Addresses' set on every interface-mgmt profile where SSH/HTTPS/SNMP is enabled, restricted to mgmt addresses only (Palo Alto).",
+        "navigation": "Device > Setup > Interfaces > Management (Permitted IP Addresses); Network > Network Profiles > Interface Mgmt (Permitted IP Addresses per profile)",
+        "expected_output": "CIS 1.2.1/1.2.2: 'Permitted IP Addresses' set on the Management interface and on every interface-mgmt profile where SSH/HTTPS/SNMP is enabled, restricted to mgmt addresses only (Palo Alto): supports true. An empty list on the Management interface or on such a profile accepts every source: false (insecure).",
         "source": "CIS Palo Alto Firewall Benchmark"
       }
     ],
@@ -281,24 +281,24 @@
   {
     "option_name": "rate_limiting_or_lockout_enabled",
     "option_description": "Whether failed-login lockout/rate-limiting throttles brute-force against the management plane (FortiGate admin-lockout-threshold + admin-lockout-duration non-zero; CIS PAN-OS 1.4.2 Failed Attempts & Lockout Time non-zero).",
-    "security_impact": "An is_false OR-trigger of the exposure \"Internet-exposed management plane with default or weak admin credentials\" — when lockout is disabled / attempts are unlimited (FALSE), unthrottled credential brute force succeeds (T1110).",
+    "security_impact": "The exposure \"Internet-exposed management plane with default or weak admin credentials\" fires when this is false. When lockout is disabled or attempts are unlimited, unthrottled credential brute force succeeds (T1110).",
     "how_to_obtain": [
       {
         "type": "command",
         "instruction": "Read the FortiGate global admin-lockout settings.",
-        "command": "show system global | grep admin-lockout",
+        "command": "get system global | grep admin-lockout",
         "file_path": null,
         "navigation": null,
-        "expected_output": "admin-lockout-threshold and admin-lockout-duration set to non-default hardened values (FortiGate).",
-        "source": "FortiGate Hardening Guide — System administrator best practices"
+        "expected_output": "FortiGate: admin-lockout-threshold and admin-lockout-duration are both shown and not zero: true. One of them is zero: false (insecure). No output means nothing was read.",
+        "source": "general-knowledge"
       },
       {
         "type": "gui",
-        "instruction": "On PAN-OS, confirm Failed Attempts and Lockout Time are configured non-zero in the Authentication Profile.",
+        "instruction": "On PAN-OS, confirm Failed Attempts and Lockout Time are configured non-zero in the Authentication Profile that the administrators use. For administrators without a profile, read the device's Authentication Settings.",
         "command": null,
         "file_path": null,
-        "navigation": "Device > Authentication Profile > (profile) > Advanced (Failed Attempts / Lockout Time)",
-        "expected_output": "CIS 1.4.2: Failed Attempts & Lockout Time configured non-zero in the Authentication Profile (e.g. 3 attempts / 15 min) (Palo Alto).",
+        "navigation": "Device > Authentication Profile > (profile) > Advanced (Failed Attempts / Lockout Time); Device > Setup > Management > Authentication Settings (Failed Attempts / Lockout Time)",
+        "expected_output": "CIS 1.4.2: Failed Attempts & Lockout Time configured non-zero in the Authentication Profile that the administrators use (e.g. 3 attempts / 15 min) (Palo Alto). For administrators without a profile, the Authentication Settings must be non-zero. A profile that only other users have, such as VPN users, doesn't count.",
         "source": "CIS Palo Alto Firewall Benchmark"
       }
     ],
@@ -311,15 +311,15 @@
   {
     "option_name": "http_or_telnet_admin_enabled",
     "option_description": "Whether cleartext admin protocols HTTP or Telnet are permitted on any management interface (FortiOS allowaccess, CIS PAN 1.2.3-1.2.4). Secure posture allows only HTTPS + SSH.",
-    "security_impact": "An is_true OR-trigger of the exposure \"Cleartext / weak-TLS management transport\" — when HTTP/Telnet admin is enabled (TRUE), admin credentials and config are exposed to sniffing/MITM on the management path (T1040 / T1557).",
+    "security_impact": "The exposure \"Cleartext / weak-TLS management transport\" fires when this is true. When HTTP/Telnet admin is enabled, admin credentials and config are exposed to sniffing/MITM on the management path (T1040 / T1557).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Read the FortiGate interface allowaccess and confirm only https and ssh are listed.",
-        "command": "config system interface / set allowaccess https ssh",
+        "instruction": "Read the FortiGate interfaces' allowaccess settings and confirm that only https and ssh are listed for administration.",
+        "command": "show system interface | grep 'edit \"\\|allowaccess'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "allowaccess lists only https ssh (no http, no telnet) — verify via 'show system interface' (FortiGate).",
+        "expected_output": "No allowaccess line has http or telnet (secure). Either one on any interface is insecure. An interface with no allowaccess line allows no administration. No output means nothing was read.",
         "source": "FortiGate Hardening Guide — System administrator best practices"
       },
       {
@@ -341,24 +341,24 @@
   {
     "option_name": "weak_tls_versions_enabled",
     "option_description": "Interpreted over the FortiOS admin-https-ssl-versions directive: TRUE when legacy SSL/TLS 1.0/1.1 are enabled for the admin HTTPS plane. Secure value is FALSE (TLS 1.2 minimum).",
-    "security_impact": "An is_true OR-trigger of the exposure \"Cleartext / weak-TLS management transport\" — when legacy TLS 1.0/1.1 remain enabled (TRUE), the admin HTTPS plane is downgradeable to weak ciphers vulnerable to sniffing/MITM (T1040 / T1557).",
+    "security_impact": "The exposure \"Cleartext / weak-TLS management transport\" fires when this is true. When legacy TLS 1.0/1.1 remain enabled, the admin HTTPS plane can be downgraded to weak ciphers vulnerable to sniffing/MITM (T1040 / T1557).",
     "how_to_obtain": [
       {
         "type": "command",
         "instruction": "Read the FortiGate admin HTTPS TLS floor.",
-        "command": "show system global | grep admin-https-ssl-versions",
+        "command": "get system global | grep admin-https-ssl-versions",
         "file_path": null,
         "navigation": null,
-        "expected_output": "admin-https-ssl-versions tlsv1-2 (or tlsv1-3) — not tlsv1-1/tlsv1-0 (FortiGate).",
-        "source": "FortiGate Hardening Guide — System administrator best practices"
+        "expected_output": "FortiGate: admin-https-ssl-versions lists only tlsv1-2 and/or tlsv1-3: false (secure). An older version, such as tlsv1-0 or tlsv1-1, anywhere in the list: true (insecure). No output means nothing was read. On another firewall, the owner shows which TLS versions the admin page allows. Nobody can show it: a fresh record in the next step decides; without one, leave the question open.",
+        "source": "general-knowledge"
       },
       {
         "type": "network_test",
-        "instruction": "Handshake against the admin HTTPS port to confirm TLS 1.0/1.1 are refused.",
-        "command": "nmap --script ssl-enum-ciphers -p 443 <appliance-mgmt-ip>",
+        "instruction": "Ask the owner of the firewall for the dated record, newer than the last change of the TLS settings, of their own scan of the admin HTTPS port with this command, which shows whether TLS 1.0/1.1 are refused. If the admin page uses another port than 443, the owner puts that one in its place. Don't connect yourself. The setting in the step before comes first wherever it can decide, but an older version in a fresh record counts, whatever it shows.",
+        "command": "nmap --script +ssl-enum-ciphers -p 443 <appliance-mgmt-ip>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Only TLSv1.2 (and/or TLSv1.3) negotiated; TLSv1.0/TLSv1.1 absent. TRUE (insecure) when TLS 1.0/1.1 negotiate.",
+        "expected_output": "In the record, only TLSv1.2 (and/or TLSv1.3) negotiated; TLSv1.0/TLSv1.1 absent: supports FALSE (secure). TRUE (insecure) when TLS 1.0/1.1 negotiate. No version listed answers nothing. No record, or only an older one: the step before decides.",
         "source": "general-knowledge"
       }
     ],
@@ -371,24 +371,24 @@
   {
     "option_name": "min_tls_version",
     "option_description": "Lowest TLS protocol version accepted on the management HTTPS plane (admin-https-ssl-versions floor). One of TLSv1.0/TLSv1.1/TLSv1.2/TLSv1.3.",
-    "security_impact": "An OR-trigger of the exposure \"Cleartext / weak-TLS management transport\" via the operator `in [TLSv1.0, TLSv1.1]` — the management transport is weak when the negotiated floor is TLSv1.0 or TLSv1.1; the secure floor TLSv1.2/TLSv1.3 does not fire (T1040).",
+    "security_impact": "The exposure \"Cleartext / weak-TLS management transport\" fires when the answer is \"TLSv1.0\" or \"TLSv1.1\". The management transport is weak with such a floor (T1040). The secure floor is TLSv1.2 or TLSv1.3.",
     "how_to_obtain": [
       {
         "type": "command",
         "instruction": "Read the FortiGate admin-https-ssl-versions value, which expresses the negotiated floor.",
-        "command": "show system global | grep admin-https-ssl-versions",
+        "command": "get system global | grep admin-https-ssl-versions",
         "file_path": null,
         "navigation": null,
-        "expected_output": "admin-https-ssl-versions tlsv1-2 (or tlsv1-3) — not tlsv1-1/tlsv1-0 (FortiGate). The floor maps to TLSv1.2/TLSv1.3 (secure) vs TLSv1.0/TLSv1.1 (fires).",
-        "source": "FortiGate Hardening Guide — System administrator best practices"
+        "expected_output": "FortiGate: the oldest version in the list is the answer: tlsv1-0 is TLSv1.0, tlsv1-1 is TLSv1.1, tlsv1-2 is TLSv1.2, and tlsv1-3 alone is TLSv1.3. TLSv1.2 and TLSv1.3 are secure. No output means nothing was read. On another firewall, the owner shows the oldest TLS version that the admin page allows. Nobody can show it: a fresh record in the next step decides; without one, leave the question open.",
+        "source": "general-knowledge"
       },
       {
         "type": "network_test",
-        "instruction": "Determine the lowest version the admin HTTPS plane will negotiate on the wire.",
-        "command": "openssl s_client -connect <appliance-mgmt-ip>:443 -tls1_1   # confirm it is refused",
+        "instruction": "Ask the owner of the firewall for the dated record, newer than the last change of the TLS settings, of their own scan with this command, which lists the protocol versions the admin HTTPS page accepts. If the page uses another port than 443, the owner puts that one in its place. Don't scan it yourself. The setting in the step before comes first wherever it can decide, but an older version in a fresh record counts, whatever it shows.",
+        "command": "nmap --script +ssl-enum-ciphers -p 443 <appliance-mgmt-ip>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "TLS 1.1 handshake refused; lowest negotiable version is TLSv1.2 or TLSv1.3.",
+        "expected_output": "In the record, the oldest version listed is the lowest one the management page accepts. SSLv3, TLSv1.0 or TLSv1.1 listed is insecure; for SSLv3 answer TLSv1.0, the lowest choice. The owner uses a current nmap: older releases do not list TLS 1.3. No version listed answers nothing. No record, or only an older one: the step before decides.",
         "source": "general-knowledge"
       }
     ],
@@ -402,24 +402,24 @@
   {
     "option_name": "self_signed_admin_cert",
     "option_description": "Interpreted from admin-server-cert / the browser admin certificate (CIS PAN 1.2.5): TRUE when the management GUI presents a default self-signed (or expired) certificate rather than a valid CA-issued cert. Secure value is FALSE.",
-    "security_impact": "An is_true OR-trigger of the exposure \"Cleartext / weak-TLS management transport\" — a default self-signed/expired cert (TRUE) prevents admins from detecting MITM on the management session (T1557).",
+    "security_impact": "The exposure \"Cleartext / weak-TLS management transport\" fires when this is true. A default self-signed or expired certificate prevents admins from detecting MITM on the management session (T1557).",
     "how_to_obtain": [
       {
         "type": "gui",
-        "instruction": "On PAN-OS, confirm the browser-based administrator certificate is from a trusted source and not self-signed.",
+        "instruction": "On PAN-OS, confirm the browser-based administrator certificate is from a trusted source and not self-signed. On another firewall, the owner shows the certificate that is set for the admin page, with its issuer and dates; on FortiGate, it is the one that admin-server-cert names.",
         "command": null,
         "file_path": null,
         "navigation": "Device > Certificate Management > Certificates / Device > Setup > Management (SSL/TLS Service Profile for admin)",
-        "expected_output": "CIS 1.2.5: browser-based administrator certificate is from a trusted source, not self-signed, valid dates (Palo Alto).",
+        "expected_output": "CIS 1.2.5: browser-based administrator certificate is from a trusted source, not self-signed, valid dates (Palo Alto): false (secure). A self-signed or expired certificate, or the vendor's default one: true (insecure). The same holds on another firewall. Nobody can show the certificate: a fresh record in the next step decides; without one, leave the question open.",
         "source": "CIS Palo Alto Firewall Benchmark"
       },
       {
         "type": "network_test",
-        "instruction": "Read the management GUI certificate off the wire and check issuer/validity.",
+        "instruction": "Ask the owner of the firewall for the dated output of this command, newer than the last change of the certificate: it reads the management GUI certificate off the wire, with issuer and validity. If the page uses another port than 443, the owner puts that one in its place. Don't connect yourself. The certificate in the step before comes first wherever it can decide, but a bad one in a fresh output counts, whatever it shows.",
         "command": "openssl s_client -connect <appliance-mgmt-ip>:443 -showcerts </dev/null | openssl x509 -noout -issuer -subject -dates",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Issuer is a trusted CA (not self-signed/issuer==subject) with current validity dates. TRUE (insecure) when self-signed or expired.",
+        "expected_output": "In the output, the issuer is a public CA, or the organisation's own CA that the admins' computers trust, and the dates are current: false (secure). Issuer and subject are the same, the certificate is expired, or it is the vendor's default certificate (FortiGate: the issuer names Fortinet): true (insecure). If no certificate is printed, this answers nothing. No output, or only an older one: the step before decides.",
         "source": "general-knowledge"
       }
     ],
@@ -432,24 +432,24 @@
   {
     "option_name": "server_certificate_validated",
     "option_description": "Whether the management TLS server certificate is validated against a trusted source (current validity dates, trusted issuer chain). Secure value is TRUE.",
-    "security_impact": "An is_false OR-trigger of the exposure \"Cleartext / weak-TLS management transport\" — when validation is absent (FALSE), the management session is open to certificate substitution/MITM (T1557).",
+    "security_impact": "The exposure \"Cleartext / weak-TLS management transport\" fires when this is false. Without validation, the management session is open to certificate substitution/MITM (T1557).",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Verify the management server certificate chain validity dates and trusted issuer.",
-        "command": "openssl s_client -connect <appliance-mgmt-ip>:443 </dev/null | openssl x509 -noout -issuer -dates",
+        "instruction": "Ask the owner of the firewall for the dated record, newer than the last change of the certificate, of their own test with this command, which checks the management server certificate chain, validity dates and trusted issuer. The file in the command holds the CA certificates that the admins' computers trust. If the page uses another port than 443, the owner puts that one in its place. Don't connect yourself. The certificate in the next step comes first wherever it can decide, but a bad result in a fresh record counts, whatever it shows.",
+        "command": "openssl s_client -connect <appliance-mgmt-ip>:443 -CAfile <trusted-ca-file> </dev/null 2>/dev/null | grep -E 'issuer=|Verify return code'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Certificate has current validity dates and a trusted issuer chain. FALSE (insecure) when validation cannot be established.",
+        "expected_output": "In the record, an issuer line and \"Verify return code: 0 (ok)\": the chain and the dates are good: true. An issuer line and another code, such as a self-signed or expired certificate: false (insecure). If the code says that an issuer wasn't found, the owner first checks that the file holds the right CA. No issuer line means that no certificate was read, so it answers nothing, whatever the code says. No record, or only an older one: the next step decides.",
         "source": "general-knowledge"
       },
       {
         "type": "gui",
-        "instruction": "On PAN-OS, confirm the admin certificate is from a trusted source with valid dates.",
+        "instruction": "On PAN-OS, confirm the admin certificate is from a trusted source with valid dates. On another firewall, the owner shows the certificate that is set for the admin page, with its issuer and dates.",
         "command": null,
         "file_path": null,
         "navigation": "Device > Certificate Management > Certificates",
-        "expected_output": "CIS 1.2.5: browser-based administrator certificate is from a trusted source, not self-signed, valid dates (Palo Alto).",
+        "expected_output": "CIS 1.2.5: browser-based administrator certificate is from a trusted source, not self-signed, valid dates (Palo Alto): true, if the admins' computers trust the issuer. A self-signed or expired certificate, or an issuer that they don't trust: false. The same holds on another firewall. Nobody can show the certificate: a fresh record in the step before decides; without one, leave the question open.",
         "source": "CIS Palo Alto Firewall Benchmark"
       }
     ],
@@ -462,24 +462,24 @@
   {
     "option_name": "snmp_v1_v2c_enabled",
     "option_description": "Interpreted from the SNMP polling configuration (CIS PAN 1.5.1): TRUE when community-based SNMP v1/v2c is enabled. Secure posture is SNMPv3-only.",
-    "security_impact": "An is_true OR-trigger of the exposure \"Cleartext / weak-TLS management transport\" — community-based SNMP (TRUE) sends community strings across the management/monitoring plane in cleartext, exposing them to sniffing (T1040).",
+    "security_impact": "The exposure \"Cleartext / weak-TLS management transport\" fires when this is true. Community-based SNMP sends community strings across the management/monitoring plane in cleartext, exposing them to sniffing (T1040).",
     "how_to_obtain": [
       {
         "type": "gui",
-        "instruction": "On PAN-OS, confirm the SNMP polling version is V3 and community-based versions are not used.",
+        "instruction": "On PAN-OS, the firewall's owner opens the dialog and tells you only the version, and whether SNMP is in use at all. Don't have the dialog shown to you: the community string can stand there. For a firewall other than PAN-OS or FortiGate, the owner says both in the same way.",
         "command": null,
         "file_path": null,
         "navigation": "Device > Setup > Operations > SNMP Setup (Version V3)",
-        "expected_output": "CIS 1.5.1: SNMP polling version V3 selected; community-based versions not used (Palo Alto).",
+        "expected_output": "SNMP polling version V3 only, and no community-based version in use: FALSE (secure; for Palo Alto, CIS 1.5.1). v1 or v2c in use: TRUE (insecure). The owner confirms that SNMP is not in use: FALSE. Nobody can say: leave the question open.",
         "source": "CIS Palo Alto Firewall Benchmark"
       },
       {
         "type": "command",
-        "instruction": "On FortiGate, inspect the SNMP configuration for any v1/v2c community entries.",
-        "command": "show system snmp community",
+        "instruction": "On FortiGate, check whether any v1/v2c community is configured. The filter leaves out the community string.",
+        "command": "show system snmp community | grep '^ *config \\|^ *edit \\|set status'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No v1/v2c community entries present; only SNMPv3 users configured. TRUE (insecure) when community entries exist.",
+        "expected_output": "Only the \"config system snmp community\" line: none is configured, SNMPv3 users only. An \"edit\" line directly under it is a community: in use (TRUE, insecure), unless \"set status disable\" follows it. The numbered lines under \"config hosts\" are its hosts, not communities. No output at all means nothing was read.",
         "source": "general-knowledge"
       }
     ],
@@ -492,7 +492,7 @@
   {
     "option_name": "ingress_default_deny_enforced",
     "option_description": "Whether the firewall policy terminates in a default-deny (drop-all) posture so traffic not matched by an explicit allow rule is blocked (NIST SP 800-41 Rev.1). TRUE = default-deny (secure).",
-    "security_impact": "An is_false OR-trigger of the exposure \"Default-permit posture / no implicit-deny logging\" — a default-permit/no-terminating-deny posture (FALSE) silently allows unintended traffic across the segmentation boundary (T1599).",
+    "security_impact": "The exposure \"Default-permit posture / no implicit-deny logging\" fires when this is false. A default-permit/no-terminating-deny posture silently allows unintended traffic across the segmentation boundary.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -500,16 +500,16 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Final/cleanup rule in the policy is a deny-all with logging; no rule above it permits 'any/any'. Posture defined from a risk analysis enumerating permitted protocols/ports.",
+        "expected_output": "The final/cleanup rule is a deny-all, explicit or built in, and no rule above it permits any/any: true. No deny-all at the end, or a rule above it that permits any/any: false (insecure). The next step says which rules count as any/any. Whether the deny-all logs is asked in \"Implicit Deny Logged\".",
         "source": "NIST SP 800-41 Rev.1 Guidelines on Firewalls and Firewall Policy"
       },
       {
         "type": "command",
-        "instruction": "Enumerate the policy ruleset and inspect the terminating rule's action.",
+        "instruction": "Enumerate the policy ruleset and inspect the terminating rule's action. With VDOMs, run it in each VDOM (PAN-OS: for each vsys).",
         "command": "show firewall policy   # FortiOS; PAN-OS: show running security-policy",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Terminating/cleanup rule action is deny/drop; no broad any/any permit precedes it. FALSE (insecure) when no terminating deny exists.",
+        "expected_output": "Any/any means a rule that accepts any source, any destination and any service from an untrusted interface or zone, or from any interface or zone. An outbound rule from the internal network and a disabled rule don't count. The built-in PAN-OS rule intrazone-default doesn't count either, because it allows only traffic inside one zone. FortiGate: the built-in implicit deny (policy ID 0) always ends the list and isn't printed, so a missing deny rule is no fault. No accept rule permits any/any: true. One that does: false (insecure). PAN-OS: interzone-default has the action deny, and no rule above it permits any/any: true. Otherwise: false. No output means nothing was read.",
         "source": "general-knowledge"
       }
     ],
@@ -522,7 +522,7 @@
   {
     "option_name": "implicit_deny_logged",
     "option_description": "Whether the implicit/terminating deny rule logs the traffic it drops, producing telemetry for detection and SIEM forwarding (NIST SP 800-41 Rev.1). TRUE = implicit deny logged (secure).",
-    "security_impact": "An is_false OR-trigger of the exposure \"Default-permit posture / no implicit-deny logging\" — when the deny is not logged (FALSE), there is no telemetry on blocked attempts, a blind spot in segmentation enforcement (T1599).",
+    "security_impact": "The exposure \"Default-permit posture / no implicit-deny logging\" fires when this is false. When the deny is not logged, there is no telemetry on blocked attempts, a blind spot in segmentation enforcement.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -530,16 +530,16 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Final/cleanup rule in the policy is a deny-all with logging; no rule above it permits 'any/any'. Posture defined from a risk analysis enumerating permitted protocols/ports.",
+        "expected_output": "The final deny-all, explicit or built in, logs the traffic that it drops: supports true. It doesn't: false (insecure). The next step shows where to read this.",
         "source": "NIST SP 800-41 Rev.1 Guidelines on Firewalls and Firewall Policy"
       },
       {
         "type": "command",
         "instruction": "Inspect the terminating deny rule's logging setting.",
-        "command": "show firewall policy   # confirm 'set logtraffic all' on the deny rule (FortiOS)",
+        "command": "get log setting | grep implicit-log   # FortiOS; PAN-OS: Policies > Security > interzone-default > Actions",
         "file_path": null,
         "navigation": null,
-        "expected_output": "The terminating deny rule has logging enabled (logtraffic all / Log at Session End). FALSE (insecure) when deny logging is off.",
+        "expected_output": "FortiGate: fwpolicy-implicit-log is enable, and fwpolicy6-implicit-log too if IPv6 is used: true. One of them is disable: false (insecure), unless an explicit deny-all rule for this traffic ends the policy and has \"set logtraffic all\" (show firewall policy). PAN-OS: interzone-default has Log at Session End: true. Without it: false, unless an explicit deny-all rule above it logs. No output means nothing was read.",
         "source": "general-knowledge"
       }
     ],
@@ -552,7 +552,7 @@
   {
     "option_name": "external_siem_forwarding_enabled",
     "option_description": "Whether the firewall forwards its logs off-box to a remote syslog/SIEM endpoint (CIS PAN 1.1.1.1 syslog profile with All Logs; CIS Controls v8 Control 8). FALSE means logs stay only on-device.",
-    "security_impact": "An is_false OR-trigger of the exposure \"Insufficient traffic & admin logging to external SIEM\" — without off-box forwarding (FALSE), firewall compromise/policy tampering goes undetected and on-box logs can be wiped (T1562.008 / T1562).",
+    "security_impact": "The exposure \"Insufficient traffic & admin logging to external SIEM\" fires when this is false. Without off-box forwarding, firewall compromise/policy tampering goes undetected and on-box logs can be wiped.",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -582,15 +582,15 @@
   {
     "option_name": "denied_traffic_logging_enabled",
     "option_description": "Whether denied/dropped traffic (including the terminating implicit-deny) is logged and exported. FALSE removes telemetry on blocked attempts.",
-    "security_impact": "An is_false OR-trigger of the exposure \"Insufficient traffic & admin logging to external SIEM\" — when denied-traffic logging is off (FALSE), reconnaissance and policy-bypass attempts leave no record (T1562).",
+    "security_impact": "The exposure \"Insufficient traffic & admin logging to external SIEM\" fires when this is false. When denied-traffic logging is off, reconnaissance and policy-bypass attempts leave no record.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Inspect deny/drop rules and confirm logtraffic is enabled, then confirm denied events reach the off-box collector.",
+        "instruction": "Inspect deny/drop rules and confirm logtraffic is enabled. The implicit deny isn't in this output, so read its logging too (FortiGate: get log setting | grep implicit-log). With VDOMs, do both in each VDOM. Then confirm denied events reach the off-box collector.",
         "command": "show firewall policy   # confirm 'set logtraffic all' on deny rules (FortiOS)",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Deny/drop rules log and denied traffic is exported off-box. FALSE (insecure) when deny logging is off.",
+        "expected_output": "Every deny/drop rule logs (FortiGate: \"set logtraffic all\"), the implicit deny logs too (FortiGate: fwpolicy-implicit-log is enable, or an explicit deny-all rule that logs ends the policy), and denied traffic is exported off-box: true. One of these is missing: false (insecure). No output means nothing was read.",
         "source": "general-knowledge"
       },
       {
@@ -612,7 +612,7 @@
   {
     "option_name": "admin_action_logging_enabled",
     "option_description": "Whether administrative/management-plane actions (logins, privileged operations) are captured and exported to the SIEM. FALSE means admin compromise goes unrecorded off-box.",
-    "security_impact": "An is_false OR-trigger of the exposure \"Insufficient traffic & admin logging to external SIEM\" — when admin-action logging is off (FALSE), unauthorized management-plane activity goes unrecorded off-box (T1562.008).",
+    "security_impact": "The exposure \"Insufficient traffic & admin logging to external SIEM\" fires when this is false. When admin-action logging is off, unauthorized management-plane activity goes unrecorded off-box.",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -642,7 +642,7 @@
   {
     "option_name": "config_change_logging_enabled",
     "option_description": "Whether firewall configuration-change events (ruleset/policy edits) are logged and exported off-box (CIS PAN System/Configuration logs). FALSE means policy tampering produces no retained record.",
-    "security_impact": "An is_false OR-trigger of the exposure \"Insufficient traffic & admin logging to external SIEM\" — when config-change logging is off (FALSE), silently relaxing the ruleset produces no detectable, retained record (T1562.008).",
+    "security_impact": "The exposure \"Insufficient traffic & admin logging to external SIEM\" fires when this is false. When config-change logging is off, silently relaxing the ruleset produces no detectable, retained record.",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -672,7 +672,7 @@
   {
     "option_name": "perimeter_crossings_logged_and_centralized",
     "option_description": "Whether traffic crossing the network perimeter the firewall enforces is logged and centralized to a common store/SIEM. FALSE means boundary crossings are not observable centrally.",
-    "security_impact": "An is_false OR-trigger of the exposure \"Insufficient traffic & admin logging to external SIEM\" — when crossings are not centralized (FALSE), cross-system correlation of an attack against the segmentation device is defeated (T1562).",
+    "security_impact": "The exposure \"Insufficient traffic & admin logging to external SIEM\" fires when this is false. When crossings are not centralized, cross-system correlation of an attack against the segmentation device is defeated.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -680,7 +680,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Logs centralised off-device; denied-traffic and admin-action events present in the SIEM (audit-log management process per CIS Control 8).",
+        "expected_output": "The logs of the traffic that crosses the perimeter, allowed and denied, go to the common SIEM or log store (audit-log management process per CIS Control 8): supports true. Only denied traffic or admin events go there: false (insecure).",
         "source": "CIS Controls v8 — Control 8 Audit Log Management"
       },
       {
@@ -702,7 +702,7 @@
   {
     "option_name": "logs_stored_on_separate_system",
     "option_description": "Whether logs are stored on a system separate from the firewall that generates them, so a device compromise cannot also delete the evidence. FALSE means on-device-only retention.",
-    "security_impact": "An is_false OR-trigger of the exposure \"Insufficient traffic & admin logging to external SIEM\" — on-device-only retention (FALSE) lets an attacker who compromises the device also wipe the evidence (T1562.008).",
+    "security_impact": "The exposure \"Insufficient traffic & admin logging to external SIEM\" fires when this is false. Logs that are kept only on the device let an attacker who compromises the device also wipe the evidence.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -732,7 +732,7 @@
   {
     "option_name": "audit_log_tamper_evident",
     "option_description": "Whether retained audit logs are tamper-evident (write-once / integrity-protected) so on-device wiping or alteration is detectable. FALSE means logs can be silently wiped/edited.",
-    "security_impact": "A secondary is_false OR-trigger of the exposure \"Insufficient traffic & admin logging to external SIEM\" — when logs are not tamper-evident (FALSE), they can be silently wiped or edited after a firewall compromise (T1562.008).",
+    "security_impact": "The exposure \"Insufficient traffic & admin logging to external SIEM\" fires when this is false. Logs that are not tamper-evident can be silently wiped or edited after a firewall compromise.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -762,7 +762,7 @@
   {
     "option_name": "session_table_limits_enforced",
     "option_description": "Whether the firewall enforces session/connection-table protection — per-source and global session limits, SYN-flood / new-connection-rate thresholds — so a flood cannot exhaust the global session table or CPU. TRUE = caps/thresholds in place.",
-    "security_impact": "An is_false OR-trigger of the exposure \"Firewall self-DoS / connection-table exhaustion with fail-open\" — without session-table limits (FALSE), a flood can exhaust the connection table and drop legitimate traffic (T1499.002 / T1499.001).",
+    "security_impact": "The exposure \"Firewall self-DoS / connection-table exhaustion with fail-open\" fires when this is false. Without session-table limits, a flood can exhaust the connection table and drop legitimate traffic (T1499.001).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -779,7 +779,7 @@
         "command": "show firewall DoS-policy   # FortiOS; PAN-OS: review Policies > DoS Protection",
         "file_path": null,
         "navigation": null,
-        "expected_output": "DoS-protection policy present with session/connection thresholds bound to ingress zones.",
+        "expected_output": "FortiGate: a DoS policy is on the ingress interfaces, and its session and SYN-flood anomalies have \"set status enable\" and \"set action block\": supports true. An anomaly without these two lines limits nothing. PAN-OS: a DoS Protection rule for the ingress zones has the action Protect and a profile with limits: supports true. Neither of these, and no other session limits from step 1: false (insecure).",
         "source": "general-knowledge"
       }
     ],
@@ -792,7 +792,7 @@
   {
     "option_name": "ddos_protection_in_place",
     "option_description": "Whether anti-DDoS/flood-protection controls (rate limiting, SYN-cookie / aggregate flood thresholds, or upstream/scrubbing protection) defend the device against volumetric and protocol floods. TRUE = protection present.",
-    "security_impact": "An is_false OR-trigger of the exposure \"Firewall self-DoS / connection-table exhaustion with fail-open\" — without anti-flood protection (FALSE), the device is unprotected against floods aimed at exhausting its capacity (T1498.001 / T1499).",
+    "security_impact": "The exposure \"Firewall self-DoS / connection-table exhaustion with fail-open\" fires when this is false. Without anti-flood protection, the device is unprotected against floods aimed at exhausting its capacity (T1499.001).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -809,7 +809,7 @@
         "command": "show firewall DoS-policy   # FortiOS anomaly/flood thresholds; PAN-OS: Zone Protection profile flood settings",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Flood-protection (SYN-cookie / aggregate thresholds) configured on ingress zones, or an upstream scrubbing service documented.",
+        "expected_output": "FortiGate: the flood anomalies (such as tcp_syn_flood, udp_flood, icmp_flood) on the ingress interfaces have \"set status enable\" and \"set action block\": supports true. An anomaly without these two lines protects nothing. PAN-OS: a Zone Protection profile with flood protection switched on is attached to the ingress zones: supports true. A documented upstream scrubbing service supports true as well. None of these, and no other control from step 1: false (insecure).",
         "source": "general-knowledge"
       }
     ],
@@ -821,8 +821,8 @@
   },
   {
     "option_name": "fails_open_on_overload",
-    "option_description": "Whether the device's behaviour under resource exhaustion/overload is fail-OPEN (passes traffic unfiltered when the session table fills or CPU saturates). TRUE (insecure) = fails open; FALSE = fails closed.",
-    "security_impact": "An is_true OR-trigger of the exposure \"Firewall self-DoS / connection-table exhaustion with fail-open\" — fail-open under overload (TRUE) silently removes the enforcement boundary when resources are exhausted (T1499.001 / T1498.001).",
+    "option_description": "Whether the device's behaviour under resource exhaustion/overload is fail-OPEN (passes traffic unfiltered when the session table fills or CPU saturates). TRUE (insecure) = fails open; FALSE = fails closed. A device that under overload skips only the inspection for malware and attacks, while its policy still filters, doesn't fail open here.",
+    "security_impact": "The exposure \"Firewall self-DoS / connection-table exhaustion with fail-open\" fires when this is true. Failing open under overload silently removes the enforcement boundary when resources are exhausted (T1499.001).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -830,16 +830,16 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Device fails closed / has a defined fail-safe stance that preserves enforcement under overload. TRUE (insecure) when traffic passes unfiltered when resources are exhausted.",
+        "expected_output": "Device fails closed / has a defined fail-safe stance that preserves enforcement under overload. TRUE (insecure) when traffic passes unfiltered when resources are exhausted. If the owner shows that the device under overload skips only the inspection for malware and attacks, while its policy still filters: FALSE with a note. Nobody can show whether the policy still filters then: leave the question open, unless something else already means true.",
         "source": "general-knowledge"
       },
       {
         "type": "command",
-        "instruction": "Inspect the fail-to-wire / bypass setting on inline/transparent interfaces.",
-        "command": "show system global   # check fail-open/bypass behaviour; review HW bypass on inline pairs",
+        "instruction": "On FortiGate, read what happens to traffic when the inspection runs out of resources. If the inspection is skipped then, ask the owner to show whether the policy still filters. Also inspect the fail-to-wire / bypass setting on inline/transparent interfaces.",
+        "command": "get system global | grep av-failopen\nget ips global | grep fail-open",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Inline/transparent interfaces configured fail-closed (no hardware bypass passing traffic) under overload.",
+        "expected_output": "FortiGate: av-failopen is pass or one-shot, or the IPS fail-open is enable: under overload, traffic passes without the inspection for malware or attacks. If the owner shows that the policy still filters then, and no hardware bypass passes traffic: FALSE with a note. If the policy doesn't filter then either: true (insecure). Nobody can show it: leave the question open, unless something else already means true. av-failopen is off, the IPS fail-open is disable, and no hardware bypass on inline pairs passes traffic under overload: supports false. On any device, a hardware bypass that passes traffic under overload: true. No output means nothing was read.",
         "source": "general-knowledge"
       }
     ],
@@ -852,7 +852,7 @@
   {
     "option_name": "ha_failover_configured",
     "option_description": "Whether the firewall runs as an HA pair with session synchronization and link/path monitoring so a single device failure (or a flood that downs one unit) does not collapse the enforcement boundary. TRUE = HA with session sync + monitoring.",
-    "security_impact": "An is_false OR-trigger of the exposure \"Firewall self-DoS / connection-table exhaustion with fail-open\" — a single non-HA device / no link monitoring (FALSE) amplifies availability impact under a flood (T1498.001).",
+    "security_impact": "The exposure \"Firewall self-DoS / connection-table exhaustion with fail-open\" fires when this is false. A single device without HA, or missing link monitoring, amplifies the impact of a flood on availability.",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -882,16 +882,16 @@
   {
     "option_name": "ips_threat_prevention_enabled",
     "option_description": "Whether the NGFW's IPS/threat-prevention engine is active and inspecting traffic (PAN-OS WildFire/Threat-Prevention engine running, FortiGate IPS/AV engine enabled). FALSE means the firewall is a blind passthrough.",
-    "security_impact": "An is_false OR-trigger of the exposure \"Inspection disabled / stale signatures enabling evasion\" — when the engine is disabled (FALSE), the firewall is a blind passthrough that bridges the trusted/untrusted boundary uninspected (T1599 / T1562).",
+    "security_impact": "The exposure \"Inspection disabled / stale signatures enabling evasion\" fires when this is false. When the engine is disabled, the firewall is a blind passthrough that bridges the trusted/untrusted boundary uninspected.",
     "how_to_obtain": [
       {
         "type": "gui",
-        "instruction": "On PAN-OS, confirm a WildFire/threat-prevention profile is active and inspection is running.",
+        "instruction": "On PAN-OS, confirm that Allow rules use a WildFire/threat-prevention profile, so that traffic is inspected.",
         "command": null,
         "file_path": null,
-        "navigation": "Objects > Security Profiles > Vulnerability Protection / Anti-Spyware (engine status via Dashboard)",
-        "expected_output": "CIS 5.3: WildFire/threat-prevention profile enabled on all security policies with an Allow action (Palo Alto). Engine actively inspecting.",
-        "source": "CIS Palo Alto Firewall Benchmark"
+        "navigation": "Policies > Security (Profile column of the Allow rules)",
+        "expected_output": "Allow rules have a WildFire/threat-prevention profile attached: supports true. No Allow rule has one: false (insecure). A profile that exists under Objects but isn't attached to a rule inspects nothing. Whether every Allow rule has one is asked in \"Security Profiles on Allow Rules\".",
+        "source": "general-knowledge"
       },
       {
         "type": "command",
@@ -912,7 +912,7 @@
   {
     "option_name": "threat_signatures_current",
     "option_description": "Whether IPS/AV/application-and-threat content signatures are current (content auto-update enabled and recently applied per CIS Palo Alto 4.1/4.2; FortiGuard content current). FALSE means signatures are stale/manual.",
-    "security_impact": "An is_false OR-trigger of the exposure \"Inspection disabled / stale signatures enabling evasion\" — stale signatures (FALSE) let the engine miss known threats even while running (T1562).",
+    "security_impact": "The exposure \"Inspection disabled / stale signatures enabling evasion\" fires when this is false. Stale signatures let the engine miss known threats even while running.",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -941,25 +941,25 @@
   },
   {
     "option_name": "security_profiles_on_allow_rules",
-    "option_description": "Whether every security policy with an Allow action has a threat-prevention/security profile (IPS, AV, anti-spyware, WildFire/sandboxing) attached so permitted traffic is actually inspected. FALSE means Allow rules pass traffic uninspected.",
-    "security_impact": "An is_false OR-trigger of the exposure \"Inspection disabled / stale signatures enabling evasion\" — Allow rules without profiles (FALSE) pass traffic without inspection even when the engine runs (T1599 / T1562).",
+    "option_description": "Whether every security policy with an Allow action has a threat-prevention/security profile (IPS, AV, anti-spyware, WildFire/sandboxing) attached so permitted traffic is actually inspected. Application control or a web filter alone isn't enough, because neither looks for attacks or malware. FALSE means Allow rules pass traffic uninspected.",
+    "security_impact": "The exposure \"Inspection disabled / stale signatures enabling evasion\" fires when this is false. Allow rules without profiles pass traffic without inspection even when the engine runs.",
     "how_to_obtain": [
       {
         "type": "gui",
-        "instruction": "On PAN-OS, confirm every Allow security policy has a threat-prevention/WildFire profile attached.",
+        "instruction": "On PAN-OS, confirm every Allow security policy has a threat-prevention/WildFire profile attached. See for each rule which kinds of profile it has. If the column shows a group, look at the profiles in the group.",
         "command": null,
         "file_path": null,
         "navigation": "Policies > Security (Profile column on each Allow rule)",
-        "expected_output": "CIS 5.3: WildFire/threat-prevention profile enabled on all security policies with an Allow action (Palo Alto).",
+        "expected_output": "CIS 5.3: WildFire/threat-prevention profile enabled on all security policies with an Allow action (Palo Alto): true (secure). A profile for IPS, AV, anti-spyware or WildFire/sandboxing counts. One Allow rule has no profile, or only application control, a web filter or another profile that looks for neither attacks nor malware: false (insecure), also if all other rules are good. A rule that is switched off lets nothing in and doesn't count. Nobody can say what a rule's profiles do: leave the question open, unless another rule already means false. The rules can't be read: no answer.",
         "source": "CIS Palo Alto Firewall Benchmark"
       },
       {
         "type": "command",
-        "instruction": "On FortiGate, inspect allow policies for attached UTM/security profiles.",
+        "instruction": "On FortiGate, inspect allow policies for attached UTM/security profiles, and see for each policy which kinds of profile it has. With VDOMs, run it in each VDOM.",
         "command": "show firewall policy   # confirm ips-sensor / av-profile set on action accept rules (FortiOS)",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Every accept policy references an IPS sensor / AV / application-control profile. FALSE (insecure) when allow rules have no profile.",
+        "expected_output": "Every accept policy references an IPS sensor, an AV profile or another profile that looks for attacks or malware, directly or through a profile-group that contains one: TRUE (secure). A policy with a profile-group doesn't show the profiles themselves: read the group (show firewall profile-group). FALSE (insecure) when one accept policy, in any VDOM, has no profile, or only application control, a web filter or another profile that looks for neither attacks nor malware. A policy that is switched off lets nothing in and doesn't count. Nobody can say what a policy's profiles do: leave the question open, unless another policy already means FALSE. No output, or an error: nothing was read.",
         "source": "general-knowledge"
       }
     ],
@@ -972,7 +972,7 @@
   {
     "option_name": "tls_inspection_enabled",
     "option_description": "Whether SSL/TLS decryption-and-inspection is applied to traffic crossing the boundary (where policy and privacy allow) so encrypted threats are not a blind spot. FALSE means encrypted traffic passes uninspected.",
-    "security_impact": "A secondary is_false OR-trigger of the exposure \"Inspection disabled / stale signatures enabling evasion\" — without TLS inspection (FALSE), TLS-wrapped malware/C2 and evasion cross the boundary uninspected (T1599).",
+    "security_impact": "The exposure \"Inspection disabled / stale signatures enabling evasion\" fires when this is false. Without TLS inspection, TLS-wrapped malware/C2 and evasion cross the boundary uninspected.",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -1002,7 +1002,7 @@
   {
     "option_name": "config_change_detection_enabled",
     "option_description": "Whether changes to the firewall configuration are detected and recorded through a change-control workflow (NIST CM-3). TRUE when every config edit is captured against a tracked baseline.",
-    "security_impact": "An is_false OR-trigger of the exposure \"Unauthorized config drift without change control\" — ad-hoc unattributed rule edits (FALSE) let unauthorized rule changes silently weaken segmentation undetected (T1562.004 / T1562.013).",
+    "security_impact": "The exposure \"Unauthorized config drift without change control\" fires when this is false. Ad-hoc unattributed rule edits then silently weaken the segmentation, and nobody detects it.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -1032,7 +1032,7 @@
   {
     "option_name": "drift_detection_enabled",
     "option_description": "Whether the running firewall config is automatically compared against a reviewed, version-controlled baseline to surface drift. TRUE when drift is detected and alerted.",
-    "security_impact": "An is_false OR-trigger of the exposure \"Unauthorized config drift without change control\" — with no drift detection (FALSE), malicious or accidental rule changes are undetectable (T1562.004).",
+    "security_impact": "The exposure \"Unauthorized config drift without change control\" fires when this is false. Without drift detection, nobody notices malicious or accidental rule changes.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -1040,7 +1040,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "A documented, version-controlled, reviewed baseline (CM-2) with a change-control workflow (CM-3) and restricted change access (CM-5) for the firewall config.",
+        "expected_output": "The running config is compared automatically with the reviewed, version-controlled baseline (CM-2), and a difference raises an alert: supports true. A baseline without an automatic comparison, or a comparison without an alert: false (insecure).",
         "source": "NIST SP 800-53 Rev 5 Configuration Management (CM) family"
       },
       {
@@ -1062,24 +1062,24 @@
   {
     "option_name": "running_config_matches_baseline",
     "option_description": "Whether the device's currently running configuration matches the approved version-controlled baseline (NIST CM-2). TRUE when running config equals the reviewed baseline.",
-    "security_impact": "An is_false OR-trigger of the exposure \"Unauthorized config drift without change control\" — when uncontrolled drift is present (FALSE), the live ruleset diverges from the authorized segmentation policy (T1562.013).",
+    "security_impact": "The exposure \"Unauthorized config drift without change control\" fires when this is false. When uncontrolled drift is present, the live ruleset diverges from the authorized segmentation policy.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Compare the running configuration against the approved version-controlled baseline.",
+        "instruction": "Confirm that an approved, version-controlled baseline of the firewall configuration exists.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "A documented, version-controlled, reviewed baseline (CM-2) with a change-control workflow (CM-3) and restricted change access (CM-5) for the firewall config.",
+        "expected_output": "An approved, version-controlled baseline (CM-2) exists: the next step compares the running config with it and decides. No baseline: false (insecure).",
         "source": "NIST SP 800-53 Rev 5 Configuration Management (CM) family"
       },
       {
-        "type": "command",
-        "instruction": "Export the running config and diff it against the stored baseline.",
-        "command": "show full-configuration   # FortiOS export; PAN-OS: 'show config running' / Panorama config diff",
+        "type": "process_audit",
+        "instruction": "Compare the running configuration with the stored baseline in the tool that keeps the revisions (FortiManager's revision history, Panorama's config audit, or the team's configuration backup), and note only whether they differ. An exported configuration holds password hashes and keys: do not print it, and do not attach it to a ticket.",
+        "command": null,
         "file_path": null,
-        "navigation": null,
-        "expected_output": "Running config equals the reviewed baseline (empty diff). FALSE (insecure) when uncontrolled drift is present.",
+        "navigation": "FortiManager: Device Manager > the device > Revision History; Panorama: Device > Config Audit",
+        "expected_output": "No difference from the reviewed baseline: TRUE. Changes nobody approved: FALSE (insecure). No baseline to compare with is also FALSE.",
         "source": "general-knowledge"
       }
     ],
@@ -1091,8 +1091,8 @@
   },
   {
     "option_name": "config_backed_up_to_known_good",
-    "option_description": "Whether the firewall configuration is regularly backed up off-box to a known-good, tamper-evident store. TRUE when off-box backups exist and are verified.",
-    "security_impact": "An is_false OR-trigger of the exposure \"Unauthorized config drift without change control\" — with no off-box backup (FALSE), a maliciously altered config is unrecoverable (T1562.004).",
+    "option_description": "Whether the firewall configuration is regularly backed up off-box to a known-good store. TRUE when off-box backups exist and are verified.",
+    "security_impact": "The exposure \"Unauthorized config drift without change control\" fires when this is false. Without an off-box backup, a maliciously altered config is unrecoverable.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -1100,8 +1100,8 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "A documented, version-controlled, reviewed baseline (CM-2) with a change-control workflow (CM-3) and restricted change access (CM-5) for the firewall config.",
-        "source": "NIST SP 800-53 Rev 5 Configuration Management (CM) family"
+        "expected_output": "The configuration is backed up off-box on a schedule, and the backups are verified: supports true. No off-box backup, or backups that nobody verified: false (insecure).",
+        "source": "general-knowledge"
       },
       {
         "type": "process_audit",
@@ -1122,7 +1122,7 @@
   {
     "option_name": "out_of_band_changes_controlled",
     "option_description": "Whether out-of-band (direct CLI/GUI) edits bypassing the change-control workflow are prevented or detected via restricted change access (NIST CM-5). TRUE when OOB changes are blocked or reconciled.",
-    "security_impact": "An is_false OR-trigger of the exposure \"Unauthorized config drift without change control\" — when admins can edit rules ad-hoc with no control (FALSE), silent unauthorized rule changes are permitted (T1562.013).",
+    "security_impact": "The exposure \"Unauthorized config drift without change control\" fires when this is false. When admins can edit rules ad-hoc with no control, silent unauthorized rule changes are possible.",
     "how_to_obtain": [
       {
         "type": "process_audit",

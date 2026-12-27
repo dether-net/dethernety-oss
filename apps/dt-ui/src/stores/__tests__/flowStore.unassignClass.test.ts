@@ -62,6 +62,24 @@ describe('flowStore — a class change on the model root', () => {
   })
 })
 
+describe('flowStore — an element that comes to represent a model', () => {
+  const represent = async (success: boolean) => {
+    changeElementBindingMock.mockResolvedValue({ success })
+    const store = useFlowStore()
+    store.$patch({ nodes: [node('c1', 'k1')] as any })
+    const res = await store.updateRepresentedModel({ nodeId: 'c1', modelId: 'm2' })
+    return { res, classId: (store.nodes[0] as any).data.classId }
+  }
+
+  it('has no class any more, as on the platform', async () => {
+    expect(await represent(true)).toEqual({ res: { success: true }, classId: null })
+  })
+
+  it('keeps its class when the change is refused', async () => {
+    expect(await represent(false)).toEqual({ res: { success: false }, classId: 'k1' })
+  })
+})
+
 describe('flowStore — class unassign (kind: NONE)', () => {
   it('updateNodeClass with null sends a NONE target and clears local data.classId', async () => {
     changeElementBindingMock.mockResolvedValue({ success: true })

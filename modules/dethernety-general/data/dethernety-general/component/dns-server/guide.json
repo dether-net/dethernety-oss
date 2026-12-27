@@ -2,7 +2,7 @@
   {
     "option_name": "dnssec_validation",
     "option_description": "BIND 9 'dnssec-validation' option in named.conf.options — whether the resolver cryptographically validates DNSSEC signatures on answers. 'auto'/'yes' validate signatures; 'no' accepts unchecked (potentially forged) records into the cache.",
-    "security_impact": "Triggers \"Cache poisoning / spoofed-answer injection\" — it is one of that exposure's OR-conditions, firing when dnssec_validation == \"no\" (signatures unchecked, so a remote off-path attacker can inject forged domain->IP records). Validation is the primary cache-poisoning defense for signed zones (D3FEND-adjacent integrity control, ATT&CK T1565.002).",
+    "security_impact": "The exposure \"Cache poisoning / spoofed-answer injection\" fires when the answer is \"no\" (signatures unchecked, so a remote off-path attacker can inject forged domain->IP records). Validation is the primary cache-poisoning defense for signed zones (D3FEND-adjacent integrity control).",
     "how_to_obtain": [
       {
         "type": "config_file",
@@ -10,17 +10,17 @@
         "command": "grep -i 'dnssec-validation' /etc/bind/named.conf.options",
         "file_path": "/etc/bind/named.conf.options",
         "navigation": null,
-        "expected_output": "dnssec-validation auto; (or yes) = secure; dnssec-validation no; or absent in a non-default build = insecure",
+        "expected_output": "dnssec-validation auto; or yes; = secure. dnssec-validation no; = insecure. No such line in named.conf.options or in the other configuration files: the default applies. That is auto, or yes in older versions and in a build made with --disable-auto-validation, so never no. A line commented out with // or # doesn't count. An error means that nothing was read. For another resolver, the owner shows its own setting for DNSSEC validation. Nobody can show the setting: a fresh record in the next step decides, if it shows that validation is active or that signatures aren't checked. Any other record, or none: leave the question open.",
         "source": "BIND 9 Configuration Reference (Administrator Reference Manual)"
       },
       {
         "type": "command",
-        "instruction": "Confirm validation is actually active by querying a deliberately broken-signature name.",
-        "command": "dig +dnssec @<resolver> dnssec-failed.org",
+        "instruction": "Ask the owner of the resolver for the dated record, newer than the last change of its settings, of their own test with these commands: they query a deliberately broken-signature name, and then a name with a valid signature, which shows whether validation is actually active. Don't send the queries yourself. The setting in the step before comes first wherever it can decide, but an address for the first name in a fresh record counts, whatever it shows.",
+        "command": "dig +dnssec @<resolver> dnssec-failed.org\ndig +dnssec @<resolver> isc.org",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A validating resolver returns SERVFAIL (no AD/answer) for a deliberately broken-signature name; an answer with the 'ad' flag for a valid signed name confirms validation is active",
-        "source": "ISC BIND Best Practices - Recursive"
+        "expected_output": "In the record, SERVFAIL for the first name and an answer with the 'ad' flag for the second: validation is active, unless the setting says no: then the setting counts. If nobody can show the setting, answer yes. An address for the first name: the resolver doesn't check signatures (no), whatever the file says. SERVFAIL for the first name and an answer without 'ad' for the second: the SERVFAIL can come from a server that this one forwards to, so the setting in the first step decides. SERVFAIL, REFUSED or no reply for both names answers nothing. No record, or only an older one: the first step decides.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "enum",
@@ -32,16 +32,16 @@
   },
   {
     "option_name": "named_below_cve_fix_line",
-    "option_description": "Interpreted boolean: true when the running BIND 9 (named) build is BELOW the relevant ISC fix line for an active advisory — cache poisoning CVE-2025-40778 (fixed 9.18.41 / 9.20.15 / 9.21.14) plus resource-exhaustion DoS CVEs (CVE-2024-12705 / CVE-2025-8677 / CVE-2024-11187). The security state is a semantic version comparison, not a substring match.",
-    "security_impact": "An OR-trigger of BOTH \"Cache poisoning / spoofed-answer injection\" and \"Unpatched named — remotely-exploitable poisoning & DoS CVEs\" — each fires when named_below_cve_fix_line is_true. A below-fix-line build is overly lenient in accepting answer records (poisoning, ATT&CK T1190) and exposed to remotely-triggerable DoS (T1499.004).",
+    "option_description": "Interpreted boolean: true when the running BIND 9 (named) lacks a published security fix. As of 26 December 2026, BIND needs at least 9.20.30 or 9.21.29, each for its own branch; ISC no longer fixes 9.18. Later flaws count too. The security state is a semantic version comparison, not a substring match. A package in which the distribution has fixed the flaw under an older version number counts as fixed; the distribution's advisory decides then, not the number.",
+    "security_impact": "The exposures \"Cache poisoning / spoofed-answer injection\" and \"Unpatched named — remotely-exploitable poisoning & DoS CVEs\" fire when this is true. A build without ISC's fixes can take forged answers into its cache (poisoning, ATT&CK T1557) and be stopped from the network (T1499.004).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Obtain the running BIND version and compare against the ISC fixed-version line for active advisories.",
+        "instruction": "Obtain the running BIND version and compare it with ISC's list of flaws (https://kb.isc.org/docs/aa-00913).",
         "command": "named -v",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Reports the running BIND version; compare against the ISC fixed-version line for active advisories (>=9.18.41 / 9.20.15 / 9.21.14 clears CVE-2025-40778). A build below the fix line = true (exposed).",
+        "expected_output": "Reports the running BIND version; compare against the ISC fixed-version line for active advisories (as of 26 December 2026 at least 9.20.30 or 9.21.29; compare with the number of the same branch, so 9.20.3 is below the fix line although 9.20.30 looks alike; ISC no longer fixes 9.18 and older branches, so ISC's own builds of them count as below the fix line; for a newer branch that isn't named here, ISC's list decides; a later flaw with a fix raises the fix line). A package in which the distribution has fixed the flaw under an older version number counts as fixed; the distribution's advisory decides then, not the number. For a distribution's package below the fix line, ask the server's owner for the full version of the package, and look up each CVE of the active advisories in the distribution's advisories. The package has the fix for each CVE that affects it, and named was restarted after the fixes were installed = false (secure). One fix is missing, or named still runs from before the fixes were installed = true (exposed), because the running build counts. If nobody can say whether the package has the fixes, leave the question open, unless a missing fix already means true. The next step says what counts if nobody knows whether named was restarted. A running build at or above the fix line of its branch for all active advisories = false (secure), if no build that counts by the next step is below the fix line. Any other build below the fix line = true (exposed), if it counts by the next step. If you can't read ISC's list where it decides, leave the question open, unless a version that counts already means true. An error is no answer.",
         "source": "ISC / Help Net Security — CVE-2025-40778 BIND 9 cache poisoning advisory"
       },
       {
@@ -50,7 +50,7 @@
         "command": "rndc status",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Status output includes the running server version/role; confirm it matches the named -v build before judging it below the fix line",
+        "expected_output": "Status output includes the running server version/role; compare it with named -v. They differ when named wasn't restarted after an update: the running version, from rndc status, counts. An error: the running version wasn't read. Ask the server's owner whether named was restarted after the last update. Yes: the version from named -v runs, and the step before decides. No: an older build still runs, and the owner shows which one: compare that one as in the step before. If nobody knows whether named was restarted, both versions count, and one that means true is enough. With several servers, judge each one by itself: the good answer needs all of them, the bad one only one. The start of the process (ps -eo lstart,comm), beside the date of the installation, shows it; otherwise the owner says it. If the version from before counts and nobody can say which one it was, leave the question open, unless a version that counts already means true.",
         "source": "BIND 9 rndc manual"
       }
     ],
@@ -62,17 +62,17 @@
   },
   {
     "option_name": "named_patched_within_sla",
-    "option_description": "Cross-component patch-cadence facet: the named process is running a release on or after the relevant ISC security-advisory fix line AND that release landed within the organisation's patch-SLA window. Secure value is true (patched within SLA); the exposure fires when false (out-of-SLA build).",
-    "security_impact": "An OR-trigger of \"Unpatched named — remotely-exploitable poisoning & DoS CVEs\", firing when named_patched_within_sla is_false (an out-of-SLA build is exposed to the modeled cache-poisoning CVE-2025-40778 and the DoS CVEs — ATT&CK T1190 / T1499.004). Patch level is the supply-chain control floor.",
+    "option_description": "Cross-component patch-cadence facet: the named process is running a release with all published security fixes (as of 26 December 2026 at least 9.20.30 or 9.21.29, each for its own branch; later flaws count too) AND that release landed within the organisation's patch-SLA window. A package in which the distribution has fixed the flaw under an older version number counts as fixed; the distribution's advisory decides then, not the number. Secure value is true (patched within SLA); the exposure fires when false (out-of-SLA build).",
+    "security_impact": "The exposure \"Unpatched named — remotely-exploitable poisoning & DoS CVEs\" fires when this is false (an out-of-SLA build is exposed to flaws such as the cache poisoning of CVE-2025-40778, and to flaws by which somebody stops the server — ATT&CK T1557 / T1499.004). Patch level is the supply-chain control floor.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Obtain the running BIND release, confirm it is on or after the ISC fix line.",
-        "command": "named -v",
+        "instruction": "Obtain the running BIND release, and confirm by ISC's list (https://kb.isc.org/docs/aa-00913) that it has all published security fixes.",
+        "command": "named -v\nrndc status",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Reports the running BIND version; >=9.18.41 / 9.20.15 / 9.21.14 clears CVE-2025-40778. Below the fix line = false (out of SLA).",
-        "source": "ISC / Help Net Security — CVE-2025-40778 BIND 9 cache poisoning advisory"
+        "expected_output": "named -v shows the installed version, rndc status the running one. They differ when named wasn't restarted after an update; the running one counts. As of 26 December 2026, at least 9.20.30 or 9.21.29, and no later flaw with a fix in ISC's list that is open in it: go on with the next step. Compare with the number of the same branch, so 9.20.3 is below the fix line although 9.20.30 looks alike. ISC no longer fixes 9.18 and older branches, so ISC's own builds of them count as below the fix line. For a newer branch that isn't named here, ISC's list decides. A later flaw with a fix raises the fix line. If you can't read the list where it decides, leave the question open, unless a version that counts already means false. A package in which the distribution has fixed the flaw under an older version number counts as fixed; the distribution's advisory decides then, not the number. For a distribution's package below the fix line, ask the server's owner for the full version of the package, and look up each CVE of the relevant advisories in the distribution's advisories. The package has the fix for each CVE that affects it, and named was restarted after the fixes were installed: go on with the next step. One fix is missing, or named still runs from before the fixes were installed = false (out of SLA). If nobody can say whether the package has the fixes, leave the question open, unless a missing fix already means false. If rndc status shows no version, ask the owner whether named was restarted since the last update. If not, the version from before counts; if nobody knows, both count, and one that means false is enough. With several servers, judge each one by itself: the good answer needs all of them, the bad one only one. If the version from before counts and nobody can say which one it was, leave the question open, unless a version that counts already means false. The start of the process (ps -eo lstart,comm), beside the date of the installation, shows it; otherwise the owner says it. Any other build below the fix line = false (out of SLA). An error is no answer.",
+        "source": "general-knowledge"
       },
       {
         "type": "process_audit",
@@ -80,7 +80,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Change/patch records show the on-or-after-fix-line release was deployed within the org's SLA window for the advisory = true; a gap or no record = false (out of SLA)",
+        "expected_output": "Change/patch records show that the on-or-after-fix-line release, or the distribution's package with the fixes, was deployed within the org's SLA window for the advisory = true; deployed later than the SLA allows = false (out of SLA). If nobody can show when it was deployed, leave the question open.",
         "source": "general-knowledge"
       }
     ],
@@ -92,26 +92,26 @@
   },
   {
     "option_name": "open_recursion_enabled",
-    "option_description": "Interpreted from BIND 'recursion' in named.conf.options: true when the server performs recursive resolution (recursion yes;). An authoritative-only server should have recursion no; (false). True alone is not the exposure but is the precondition for open-resolver reflection abuse.",
-    "security_impact": "Participates in \"Open recursive resolver — amplification & reflection DDoS\" — it is the is_true side of two of that exposure's OR-condition-groups (open_recursion_enabled AND recursion_acl_unrestricted; and open_recursion_enabled AND NOT ddos_protection_in_place). Recursion offered to untrusted clients makes the server a reflector for amplification DDoS (ATT&CK T1498.002).",
+    "option_description": "Interpreted from BIND 'recursion' in named.conf.options: true when the server does recursion for clients outside its own networks. False when recursion is off, or when only its own clients may use it; \"Recursion ACL Unrestricted\" says which list applies. An authoritative-only server should have recursion no; (false). True alone is not the exposure but is the precondition for open-resolver reflection abuse.",
+    "security_impact": "The exposure \"Open recursive resolver — amplification & reflection DDoS\" fires when this is true and either \"Recursion ACL Unrestricted\" is true or \"DDoS Protection In Place\" is false. Recursion offered to untrusted clients makes the server a reflector for amplification DDoS (ATT&CK T1498.002).",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Read the recursion (and allow-recursion) directives in named.conf.options.",
-        "command": "grep -iE 'recursion|allow-recursion' /etc/bind/named.conf.options",
+        "instruction": "Read the recursion directive in named.conf.options. The command also prints the allow lists, which say who may use the recursion.",
+        "command": "grep -noE '^[[:space:]]*(recursion[[:space:]]+[a-z0-9]+|allow-(recursion|query-cache|query)[[:space:]]*[{][^}]*)' /etc/bind/named.conf.options",
         "file_path": "/etc/bind/named.conf.options",
         "navigation": null,
-        "expected_output": "recursion no; (authoritative) or recursion yes; with allow-recursion { trusted; }; = secure; recursion yes; with no allow-recursion = open resolver (insecure)",
+        "expected_output": "If the configuration has views, judge each view by the rules here, with the recursion line and the lists that apply to it: one view that does recursion for clients outside the server's own networks = true. recursion no; = false. recursion yes;, or no recursion line in any of the configuration files: recursion is on, and the list that applies decides. That is allow-recursion; without it allow-query-cache, then allow-query, as in \"Recursion ACL Unrestricted\". Only the server's own clients or networks in this list = false, unless the next step shows the opposite. None of the three set in any of the configuration files: only this host and its own networks may recurse = false, unless the next step shows the opposite. The command reads only one file: look in the other configuration files, and in the files they include, before you take a missing list as not set. { any; } or a list that lets clients outside its own networks in = true. If the list names an acl, read its definition. localhost and localnets need none: they stand for this host and its own networks. A list that goes on below the line has to be read in the file. If nobody can say whether a network in the list is the server's own, leave the question open, unless something else already means true. Lines commented out with // or # are left out; a /* … */ comment is not recognised. An error means that nothing was read. A setting is printed only when it stands first on its line: look in the file for one that stands behind another, as in options { recursion no; };.",
         "source": "BIND 9 Configuration Reference (Administrator Reference Manual)"
       },
       {
         "type": "command",
-        "instruction": "From an off-network/untrusted source IP, ask the server to recursively resolve an external name.",
-        "command": "dig @<server> google.com +short  (from an off-network/untrusted source IP)",
+        "instruction": "Ask the owner for the dated record of a test with this command, made from an off-network/untrusted source IP. Don't make the test yourself. If there is no record that is newer than the last change of the server's configuration or of the network rules in front of it, the owner can make the test now. The test asks the server to recursively resolve an external name. The first step comes first wherever it can decide, but a bad result in a fresh record counts, whatever that step shows.",
+        "command": "dig @<server> google.com A",
         "file_path": null,
         "navigation": null,
-        "expected_output": "An untrusted client should receive REFUSED or no recursive answer; receiving a recursively-resolved answer for an external name confirms open recursion (true)",
-        "source": "ISC BIND Best Practices - Recursive"
+        "expected_output": "A resolved address: the server does recursion for a client outside its own networks (true). REFUSED shows only that this client may not recurse, and a timeout, a connection error or any other reply without an address shows nothing: the recursion setting and the list from the first step decide. No record, or only an older one: no answer from this step, and the first step decides. If nobody can show the configuration, leave the question open, unless a resolved address already means true.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -122,26 +122,26 @@
   },
   {
     "option_name": "recursion_acl_unrestricted",
-    "option_description": "Interpreted from BIND 'allow-recursion' in named.conf.options: true when recursion is offered to untrusted clients — allow-recursion { any; } or no allow-recursion clause while recursion yes;. A trusted ACL like { 10.0.0.0/8; localnets; } is secure (false).",
-    "security_impact": "An OR-trigger of \"Open recursive resolver — amplification & reflection DDoS\" — it is the is_true side of the group (open_recursion_enabled AND recursion_acl_unrestricted). When true, any spoofed-source client can drive recursive queries, turning the resolver into a reflector for amplification/reflection DDoS (ATT&CK T1498.002).",
+    "option_description": "Interpreted from BIND 'allow-recursion' in named.conf.options: true when recursion is offered to untrusted clients: allow-recursion { any; }, or no allow-recursion line and a list that BIND uses in its place that lets everyone in. Without an allow-recursion line BIND uses allow-query-cache, then allow-query; if neither is set, only this host and its own networks may recurse, which is secure (false). A trusted ACL like { 10.0.0.0/8; localnets; } is secure (false).",
+    "security_impact": "The exposure \"Open recursive resolver — amplification & reflection DDoS\" fires when this is true and \"Open Recursion Enabled\" is true. With an unrestricted ACL, any client with a spoofed source address can drive recursive queries. This turns the resolver into a reflector for amplification/reflection DDoS (ATT&CK T1498.002).",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Read the allow-recursion address-match list in named.conf.options and judge whether it scopes recursion to trusted networks.",
-        "command": "grep -i 'allow-recursion' /etc/bind/named.conf.options",
+        "instruction": "Read the allow-recursion, allow-query-cache and allow-query lists in named.conf.options and judge whether the one that applies scopes recursion to trusted networks.",
+        "command": "grep -noE '^[[:space:]]*(recursion[[:space:]]+[a-z0-9]+|allow-(recursion|query-cache|query)[[:space:]]*[{][^}]*)' /etc/bind/named.conf.options",
         "file_path": "/etc/bind/named.conf.options",
         "navigation": null,
-        "expected_output": "allow-recursion { <trusted-acl>; }; = secure (false); allow-recursion { any; }; or missing while recursion yes; = unrestricted (true)",
+        "expected_output": "recursion no; means that nobody may recurse: false, whatever the lists say. Otherwise the list that applies is allow-recursion; without it allow-query-cache, then allow-query. A list with trusted networks only = secure (false); { any; } or a list that lets untrusted networks in = unrestricted (true). None of the three set: only this host and its own networks may recurse = secure (false). If the list names an acl, read its definition. A list that goes on below the line has to be read in the file. Lines commented out with // or # are left out. A setting is printed only when it stands first on its line, so look in the file, and in the files it includes, before you take a missing line as not set. An error means that nothing was read. For another DNS server, the owner shows its own list. Nobody can show the list: leave the question open, unless a fresh record in the next step already means true.",
         "source": "BIND 9 Configuration Reference (Administrator Reference Manual)"
       },
       {
         "type": "command",
-        "instruction": "Probe recursion from an untrusted source IP to prove the ACL actually denies it.",
-        "command": "dig @<server> google.com +short  (from an off-network/untrusted source IP)",
+        "instruction": "Ask the owner of the DNS server for the dated record, newer than the last change of the lists, of their own query with this command from an untrusted source IP, which shows whether the ACL actually denies recursion. Don't send the query yourself. The list in the step before comes first wherever it can decide, but a resolved answer in a fresh record counts, whatever it shows.",
+        "command": "dig @<server> google.com A",
         "file_path": null,
         "navigation": null,
-        "expected_output": "REFUSED / no recursive answer from an untrusted source = ACL restricts (false); a resolved external answer = ACL effectively unrestricted (true)",
-        "source": "ISC BIND Best Practices - Recursive"
+        "expected_output": "In the record, a resolved external answer for an untrusted source = ACL effectively unrestricted (true). status: REFUSED = the server refuses this client: false, if the list in the first step lets no other untrusted network in. A timeout, a connection error or any other reply without an address answers nothing: the list decides. So it does without a record, or with only an older one.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -152,16 +152,16 @@
   },
   {
     "option_name": "ddos_protection_in_place",
-    "option_description": "Shared-vocabulary attestation: true when effective volumetric/reflection DDoS mitigation exists for this DNS service (BIND Response Rate Limiting rate-limit{} block, upstream BCP38 anti-spoofing ingress filtering, or a scrubbing/anycast tier). False means an open resolver has no rate or volume control.",
-    "security_impact": "An OR-trigger of \"Open recursive resolver — amplification & reflection DDoS\" — it is the is_false side of the group (open_recursion_enabled AND NOT ddos_protection_in_place). When false on a recursive server, spoofed-source small queries yield large responses flooding a third-party victim unchecked (ATT&CK T1498.002).",
+    "option_description": "True when effective volumetric/reflection DDoS mitigation exists for this DNS service (BIND Response Rate Limiting rate-limit{} block, upstream BCP38 anti-spoofing ingress filtering, or a scrubbing/anycast tier). False means an open resolver has no rate or volume control.",
+    "security_impact": "The exposure \"Open recursive resolver — amplification & reflection DDoS\" fires when this is false and \"Open Recursion Enabled\" is true. On a recursive server without DDoS protection, small queries with a spoofed source address yield large responses that flood a third-party victim unchecked (ATT&CK T1498.002).",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Check named.conf.options for a Response Rate Limiting block as one form of in-place mitigation.",
-        "command": "grep -A5 -i 'rate-limit' /etc/bind/named.conf.options",
+        "command": "grep -noE '^[[:space:]]*(rate-limit[[:space:]]*([{][^}]*)?|(responses-per-second|window|slip|log-only)[[:space:]]+[^;]+)' /etc/bind/named.conf.options",
         "file_path": "/etc/bind/named.conf.options",
         "navigation": null,
-        "expected_output": "a rate-limit { responses-per-second N; ... }; block present = one mitigation in place; no rate-limit block on an internet-facing server = a gap",
+        "expected_output": "a rate-limit { responses-per-second N; ... }; block present = one mitigation in place; no rate-limit block on an internet-facing server = a gap. log-only yes means that the limit is only logged, not applied. Lines commented out with // or # are left out; a /* … */ comment is not recognised. An error means that nothing was read.",
         "source": "ISC KB aa-00994 — Using Response Rate Limiting (RRL)"
       },
       {
@@ -183,15 +183,15 @@
   {
     "option_name": "response_rate_limiting_enabled",
     "option_description": "Interpreted from the BIND 'rate-limit { responses-per-second N; ... }' block in named.conf.options (ISC RRL): true when a rate-limit block caps identical responses per client-prefix per second. False (no rate-limit block) leaves response volume unbounded.",
-    "security_impact": "An OR-trigger of \"Open recursive resolver — amplification & reflection DDoS\" — it is the is_false side of the group (NOT response_rate_limiting_enabled AND NOT minimal_responses_enabled). When false, the server is an unmitigated reflector for DNS amplification (ATT&CK T1498.002).",
+    "security_impact": "The exposure \"Open recursive resolver — amplification & reflection DDoS\" fires when this is false and \"Minimal Responses Enabled\" is false. Without response rate limiting, the server is an unmitigated reflector for DNS amplification (ATT&CK T1498.002).",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Check named.conf.options for a rate-limit{} block and read its responses-per-second / window / slip knobs.",
-        "command": "grep -A5 -i 'rate-limit' /etc/bind/named.conf.options",
+        "command": "grep -noE '^[[:space:]]*(rate-limit[[:space:]]*([{][^}]*)?|(responses-per-second|window|slip|log-only)[[:space:]]+[^;]+)' /etc/bind/named.conf.options",
         "file_path": "/etc/bind/named.conf.options",
         "navigation": null,
-        "expected_output": "a rate-limit { responses-per-second 5; window 15; slip 2; }; block present = secure (true); no rate-limit block on an internet-facing authoritative server = insecure (false)",
+        "expected_output": "a rate-limit { responses-per-second 5; window 15; slip 2; }; block present = secure (true); no rate-limit block on an internet-facing authoritative server = insecure (false). log-only yes means that the limit is only logged, not applied. Lines commented out with // or # are left out; a /* … */ comment is not recognised. An error means that nothing was read.",
         "source": "ISC KB aa-00994 — Using Response Rate Limiting (RRL)"
       }
     ],
@@ -204,7 +204,7 @@
   {
     "option_name": "minimal_responses_enabled",
     "option_description": "Interpreted from BIND 'minimal-responses' in named.conf.options: true when minimal-responses yes; (or no-auth-recursive) trims unnecessary Additional/Authority records, shrinking response size and thus amplification factor. False (minimal-responses no;) on a public server yields larger responses.",
-    "security_impact": "An OR-trigger of \"Open recursive resolver — amplification & reflection DDoS\" — it is the is_false side of the group (NOT response_rate_limiting_enabled AND NOT minimal_responses_enabled). When false, larger responses increase amplification gain when the server is abused as a reflector (ATT&CK T1498.002).",
+    "security_impact": "The exposure \"Open recursive resolver — amplification & reflection DDoS\" fires when this is false and \"Response Rate Limiting Enabled\" is false. Without minimal responses, the server sends larger responses, and these increase the amplification gain when it is abused as a reflector (ATT&CK T1498.002).",
     "how_to_obtain": [
       {
         "type": "config_file",
@@ -212,7 +212,7 @@
         "command": "grep -i 'minimal-responses' /etc/bind/named.conf.options",
         "file_path": "/etc/bind/named.conf.options",
         "navigation": null,
-        "expected_output": "minimal-responses yes; = secure-leaning (true); no; on a public server = larger amplification surface (false)",
+        "expected_output": "minimal-responses yes; or no-auth-recursive; = true. no; = larger amplification surface (false). No such line in this file or in the other configuration files: the default applies. From BIND 9.12 on that is no-auth-recursive (true), before that no (false); named -v shows the version. A line commented out with // or # doesn't count. An error means that nothing was read.",
         "source": "BIND 9 Configuration Reference (Administrator Reference Manual)"
       }
     ],
@@ -224,25 +224,25 @@
   },
   {
     "option_name": "zone_transfer_unrestricted",
-    "option_description": "Interpreted from allow-transfer in named.conf.local / named.conf.options. True when zone transfers (AXFR/IXFR) are open to any client (allow-transfer { any; }) or the directive is absent on an authoritative zone. False (secure) when allow-transfer is { none; } or scoped to an explicit secondary-IP/key ACL.",
-    "security_impact": "An OR-trigger of \"Unrestricted zone transfer (AXFR) reconnaissance\", firing when zone_transfer_unrestricted is_true — anyone can pull the full zone and enumerate the internal namespace (hostnames, internal IPs) for targeting (ATT&CK T1590.002).",
+    "option_description": "Interpreted from allow-transfer in named.conf.local / named.conf.options. True when zone transfers (AXFR/IXFR) are open to any client (allow-transfer { any; }), or when the directive is absent for an authoritative zone (in the zone, the view and the options) on BIND 9.18 or earlier, where the default is any. False (secure) when allow-transfer is { none; } or scoped to an explicit secondary-IP/key ACL, and when it is absent on BIND 9.20 or later, where the default is none.",
+    "security_impact": "The exposure \"Unrestricted zone transfer (AXFR) reconnaissance\" fires when this is true — anyone can pull the full zone and enumerate the internal namespace (hostnames, internal IPs) for targeting (ATT&CK T1590.002).",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Read the allow-transfer directive across named.conf.options and named.conf.local.",
-        "command": "grep -i 'allow-transfer' /etc/bind/named.conf.options /etc/bind/named.conf.local",
+        "instruction": "Read the version of BIND, and the allow-transfer directive across named.conf.options and named.conf.local. If your configuration stands in other files, search those.",
+        "command": "named -v\ngrep -i 'allow-transfer' /etc/bind/named.conf.options /etc/bind/named.conf.local",
         "file_path": "/etc/bind/named.conf.local",
         "navigation": null,
-        "expected_output": "allow-transfer { none; }; or allow-transfer { key transfer-key; }; = secure (false); allow-transfer { any; }; or absent = insecure (true)",
+        "expected_output": "allow-transfer { none; };, or only named secondaries or keys, such as { key transfer-key; };: false (secure). allow-transfer { any; };: true (insecure). Absent for an authoritative zone, in the zone, the view and the options: on BIND 9.18 or earlier the default is any, so true; on 9.20 or later it is none, so false. An error from grep means that a file was not read. For another DNS server, the owner shows its own setting for zone transfers. Nobody can show the setting: leave the question open, unless a fresh record in the next step already means true. Without the setting, the version that runs counts. If named wasn't restarted since the last update, the version from before counts; if nobody knows, both count, and one that means true is enough. If the version from before counts and nobody can say which one it was, leave the question open, unless a version that counts, or a fresh record in the next step, already means true.",
         "source": "BIND 9 Configuration Reference (Administrator Reference Manual)"
       },
       {
         "type": "command",
-        "instruction": "Attempt an AXFR from an unauthorized source to prove transfers are refused.",
-        "command": "dig @<server> <zone> AXFR",
+        "instruction": "Ask the owner of the DNS server for the dated record of their own AXFR with this command from an unauthorized source, which should be refused. The record must be newer than the last change of the settings and than the installation of the version that it tests, and that version must be one that counts. The command prints the number of records, not the zone, and the owner asks only for a zone of their own. Don't make the transfer yourself. The setting in the step before comes first wherever it can decide, but a transfer that worked from an unauthorized source in a fresh record counts, whatever it shows.",
+        "command": "dig +noall +answer @<server> <zone> AXFR | grep -vc -e '^;' -e '^$'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Should return 'Transfer failed' / REFUSED from an unauthorized source (false); a full zone dump confirms unrestricted AXFR (true)",
+        "expected_output": "In the record, 0, with \"Transfer failed\" or REFUSED when the owner runs dig without the filter: transfers are refused from this source, which supports false. Above 0: the whole zone came back, unrestricted AXFR (true). A 0 also comes from a server that did not answer. No record, or only an older one: the step before decides.",
         "source": "ISC BIND Best Practices - Authoritative"
       }
     ],
@@ -254,17 +254,17 @@
   },
   {
     "option_name": "tsig_authenticated_transfers",
-    "option_description": "Interpreted: whether AXFR/IXFR zone transfers are authenticated with a TSIG HMAC shared secret (a key clause referenced from allow-transfer, e.g. allow-transfer { key transfer-key; }; backed by key \"...\" { algorithm hmac-sha256; secret ...; };). True (secure) when a TSIG key gates transfers; false when gated only by spoofable source-IP ACLs or not authenticated.",
-    "security_impact": "An OR-trigger of TWO exposures: \"Unrestricted zone transfer (AXFR) reconnaissance\" (fires when tsig_authenticated_transfers is_false) and \"Weak transfer/NOTIFY secret — IP-only spoofable trust\" (is_false side of the group tsig_authenticated_transfers AND transfers_gated_by_ip_only). When false, an attacker can spoof a secondary's source IP to pull the zone (ATT&CK T1590.002 / T1565.002).",
+    "option_description": "Interpreted: whether AXFR/IXFR zone transfers are authenticated with a TSIG HMAC shared secret (a key clause referenced from allow-transfer, e.g. allow-transfer { key transfer-key; }; backed by key \"...\" { algorithm hmac-sha256; secret ...; };). True (secure) when a TSIG key gates transfers, or when no transfers are allowed at all (allow-transfer { none; }, or absent on BIND 9.20 or later); false when gated only by spoofable source-IP ACLs or not authenticated.",
+    "security_impact": "The exposure \"Unrestricted zone transfer (AXFR) reconnaissance\" fires when this is false. The exposure \"Weak transfer/NOTIFY secret — IP-only spoofable trust\" fires when this is false and \"Transfers Gated By IP Only\" is true. Without TSIG, an attacker can spoof a secondary's source IP to pull the zone (ATT&CK T1590.002).",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Look for a TSIG key clause and its reference from allow-transfer / server stanzas in named.conf and named.conf.local.",
-        "command": "grep -iE 'key |algorithm hmac|also-notify' /etc/bind/named.conf /etc/bind/named.conf.local",
+        "instruction": "Print the parsed configuration with its shared secrets hidden, and look for a key in allow-transfer. The -x option replaces each secret with question marks; without it, -p prints them.",
+        "command": "named-checkconf && named-checkconf -px | grep -A12 -E 'allow-transfer|^acl|^key'",
         "file_path": "/etc/bind/named.conf.local",
         "navigation": null,
-        "expected_output": "a key \"...\" { algorithm hmac-sha256; secret ...; }; referenced by allow-transfer/server = secure (true); transfers gated only by raw IP ACLs = weaker (false)",
-        "source": "BIND 9 Configuration Reference (Administrator Reference Manual) / rndc manual"
+        "expected_output": "Every element of allow-transfer is a key: true. A plain address in it, or an acl that holds one, lets that address transfer with no key: false. For a name, read its acl block. { none; }: nobody may transfer, so true. No allow-transfer in the output: the server's default applies, and named -v shows the version. On BIND 9.20 or later nobody may transfer: true. On 9.18 or earlier anybody may, without a key: false. An error means the configuration was not read.",
+        "source": "BIND 9 Administrator Reference Manual, named-checkconf"
       },
       {
         "type": "config_file",
@@ -272,7 +272,7 @@
         "command": "grep -i 'allow-transfer' /etc/bind/named.conf.options /etc/bind/named.conf.local",
         "file_path": "/etc/bind/named.conf.local",
         "navigation": null,
-        "expected_output": "allow-transfer { key transfer-key; }; = TSIG-gated (true); allow-transfer { <ip>; }; with no key = IP-only (false)",
+        "expected_output": "allow-transfer { key transfer-key; }; = TSIG-gated (true); allow-transfer { none; }; = no transfers at all (true); allow-transfer { <ip>; }; with no key = IP-only (false). No line: the version decides, as in the step before.",
         "source": "BIND 9 Configuration Reference (Administrator Reference Manual)"
       }
     ],
@@ -285,16 +285,16 @@
   {
     "option_name": "transfers_gated_by_ip_only",
     "option_description": "Interpreted: whether primary->secondary zone transfers are permitted solely on the basis of a raw source-IP address-match list (allow-transfer { <secondary-ip>; };) with no TSIG key requirement, so an attacker who can spoof a known secondary's source address can pull the zone. True when trust rests on IP alone.",
-    "security_impact": "An OR-trigger of \"Weak transfer/NOTIFY secret — IP-only spoofable trust\" — it is the is_true side of the group (NOT tsig_authenticated_transfers AND transfers_gated_by_ip_only). Combined with absent TSIG, this is the spoofable-trust exposure (ATT&CK T1590.002 / T1565.002).",
+    "security_impact": "The exposure \"Weak transfer/NOTIFY secret — IP-only spoofable trust\" fires when this is true and \"TSIG-Authenticated Zone Transfers\" is false. Without TSIG, trust that rests on the source IP alone can be spoofed (ATT&CK T1590.002).",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Inspect allow-transfer / server stanzas in named.conf.local to see whether transfer trust rests on a raw IP address-match list with no key requirement.",
-        "command": "grep -iE 'allow-transfer|server |key ' /etc/bind/named.conf.local",
+        "instruction": "Read the version of BIND, print the parsed configuration with its shared secrets hidden (-x), and read what allow-transfer trusts.",
+        "command": "named -v\nnamed-checkconf && named-checkconf -px | grep -A12 -E 'allow-transfer|^acl'",
         "file_path": "/etc/bind/named.conf.local",
         "navigation": null,
-        "expected_output": "allow-transfer { <secondary-ip>; }; with no key clause = IP-only trust (true); a key clause gating the transfer = false",
-        "source": "BIND 9 Configuration Reference (Administrator Reference Manual)"
+        "expected_output": "The list lets a client in when any one element matches. A plain address in allow-transfer, or an acl that holds one: that address needs no key, so the transfer trusts the IP address (true), even with a key in the same list. Only keys: false. { none; }: nobody may transfer (false). { any; }: everybody may transfer, so no address is trusted (false here; \"Zone Transfer Unrestricted\" asks about it). No allow-transfer in the output: on BIND 9.20 or later the default is none, on 9.18 or earlier it is any, so false here in both cases. An error means the configuration was not read.",
+        "source": "BIND 9 Administrator Reference Manual, named-checkconf"
       }
     ],
     "value_type": "boolean",
@@ -306,16 +306,16 @@
   {
     "option_name": "tsig_authenticated_notify",
     "option_description": "Interpreted: whether NOTIFY/also-notify messaging between primary and secondaries is authenticated with a TSIG HMAC key (referenced from the server stanza covering the also-notify targets), so a spoofed NOTIFY cannot inject a forged zone-change/serial-bump signal. True when NOTIFY carries TSIG; false when gated only by source IP or unauthenticated.",
-    "security_impact": "An OR-trigger of \"Weak transfer/NOTIFY secret — IP-only spoofable trust\", firing when tsig_authenticated_notify is_false (its own single-condition group). When false, a spoofed NOTIFY can inject a forged zone-change/serial-bump signal (ATT&CK T1590.002 / T1565.002).",
+    "security_impact": "The exposure \"Weak transfer/NOTIFY secret — IP-only spoofable trust\" fires when this is false. When false, a spoofed NOTIFY can inject a forged zone-change/serial-bump signal (ATT&CK T1590.002).",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Read also-notify / server / key clauses in named.conf.local to confirm NOTIFY targets are covered by a TSIG key.",
-        "command": "grep -iE 'key |algorithm hmac|also-notify' /etc/bind/named.conf /etc/bind/named.conf.local",
+        "instruction": "Print the parsed configuration with its shared secrets hidden (-x), and check that a key covers each server that gets a NOTIFY: in also-notify itself, or in the server statement for its address.",
+        "command": "named-checkconf && named-checkconf -px | grep -A4 -E 'notify|^[[:space:]]*server[[:space:]]|^(remote-servers|primaries|masters)[[:space:]]'",
         "file_path": "/etc/bind/named.conf.local",
         "navigation": null,
-        "expected_output": "a server/key clause carrying TSIG over the also-notify targets = secure (true); also-notify gated only by source IP or unauthenticated = insecure (false)",
-        "source": "BIND 9 Configuration Reference (Administrator Reference Manual) / rndc manual"
+        "expected_output": "If the owner shows that this server has no zone with other name servers, or that notify is no; and it is a secondary for no zone, there is no NOTIFY to protect: true, and note it. With notify no; on a server that is a secondary, only the NOTIFY messages that it receives count. The owner of each primary shows that the primary sends them with a key: true. One primary sends them without a key: false. Nobody can show it: leave the question open. With notify explicit;, only the also-notify targets get a NOTIFY: a key on every one of them means true. Otherwise the zone's own name servers get one too, also when there is no also-notify in the output: true only if every also-notify target has a key and a server statement with a key covers each of these name servers. If also-notify names a list of servers, read the keys in that list (remote-servers, primaries or masters). One server that gets a NOTIFY and has no key in either place: false. If a block is cut off, raise the number after -A. An error means the configuration was not read.",
+        "source": "BIND 9 Administrator Reference Manual, named-checkconf"
       }
     ],
     "value_type": "boolean",
@@ -327,15 +327,15 @@
   {
     "option_name": "dns_query_logging_enabled",
     "option_description": "Whether the DNS server maintains a query audit trail (BIND 'querylog yes;' or a logging{} channel for the 'queries' category, per named.conf). Off by default for performance (~10x overhead). When false, high-entropy/high-volume subdomain lookups used for tunneling/C2 leave no record.",
-    "security_impact": "An OR-trigger of \"DNS tunneling / exfiltration over DNS undetected\", firing when dns_query_logging_enabled is_false (its own single-condition group). The query audit trail is the primary detection surface for exfiltration over DNS (ATT&CK T1071.004 / T1048).",
+    "security_impact": "The exposure \"DNS tunneling / exfiltration over DNS undetected\" fires when this is false. The query audit trail is the primary detection surface for exfiltration over DNS (ATT&CK T1071.004 / T1048).",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Check named.conf / named.conf.options for querylog or a logging channel covering the 'queries' category.",
-        "command": "grep -iE 'querylog|category queries' /etc/bind/named.conf /etc/bind/named.conf.options",
+        "command": "grep -noE '^[[:space:]]*(querylog[[:space:]]+[a-z]+|category[[:space:]]+\"?queries\"?[[:space:]]*([{][^}]*)?)' /etc/bind/named.conf /etc/bind/named.conf.options",
         "file_path": "/etc/bind/named.conf",
         "navigation": null,
-        "expected_output": "querylog yes; or a logging{} channel for the 'queries' category = audit enabled (true); neither present = no query audit trail (false)",
+        "expected_output": "querylog yes; or a logging{} channel for the 'queries' category = audit enabled (true); neither present = no query audit trail (false). Lines commented out with // or # are left out; a /* … */ comment is not recognised. An error means that nothing was read. querylog no; or a category that goes to null means no query log. Look in the included files too, such as named.conf.local.",
         "source": "BIND 9 Configuration Reference (Administrator Reference Manual)"
       },
       {
@@ -356,16 +356,16 @@
   },
   {
     "option_name": "access_audit_trail_enabled",
-    "option_description": "Shared workspace attestation: an audit trail of access/resolution events is captured for this component. When false there is no record from which DNS tunneling or exfiltration patterns could be reconstructed.",
-    "security_impact": "An OR-trigger of \"DNS tunneling / exfiltration over DNS undetected\", firing when access_audit_trail_enabled is_false (its own single-condition group). Without a durable access/resolution audit trail, encoded-data lookups go undetected (ATT&CK T1071.004 / T1048).",
+    "option_description": "Whether an audit trail of access/resolution events is captured for this component. When false there is no record from which DNS tunneling or exfiltration patterns could be reconstructed.",
+    "security_impact": "The exposure \"DNS tunneling / exfiltration over DNS undetected\" fires when this is false. Without a durable access/resolution audit trail, encoded-data lookups go undetected (ATT&CK T1071.004 / T1048).",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Confirm a logging channel persists resolution/access events durably (file or syslog channel referenced for the relevant categories in named.conf).",
-        "command": "grep -A6 -iE 'logging|channel|category' /etc/bind/named.conf",
+        "instruction": "Confirm a logging channel persists resolution/access events durably (file or syslog channel referenced for the relevant categories in named.conf), or that dnstap or a sensor records the queries. -x replaces each secret in the output with question marks.",
+        "command": "named-checkconf && named-checkconf -px | grep -A30 -E '^logging|querylog|dnstap'",
         "file_path": "/etc/bind/named.conf",
         "navigation": null,
-        "expected_output": "a logging{} channel writing access/resolution categories to a durable destination = true; no audit channel configured = false",
+        "expected_output": "Read the logging block to its end; if the output stops before it, raise the number after -A. A logging{} channel that writes the queries category to a file or to syslog: go on with the next step. querylog yes; without a queries category: the queries go where the default category writes, which is the system log if nothing else is set; go on with the next step. dnstap in the configuration that records the queries, or a sensor that records every query to this server, counts as well: go on with the next step. None of these, for example querylog no; or queries that go to null, and no dnstap or sensor either: false. An error message means the configuration was not read.",
         "source": "BIND 9 Configuration Reference (Administrator Reference Manual)"
       },
       {
@@ -386,16 +386,16 @@
   },
   {
     "option_name": "logs_stored_on_separate_system",
-    "option_description": "Shared workspace attestation: query/audit logs are shipped off-box to a separate system. When false, logs live only on the resolver (tamper-prone, not centrally analyzed) so high-volume/high-entropy tunneling is never correlated.",
-    "security_impact": "An OR-trigger of \"DNS tunneling / exfiltration over DNS undetected\", firing when logs_stored_on_separate_system is_false (its own single-condition group). Off-box shipping is what enables the anomaly analysis that detects tunneling (ATT&CK T1071.004 / T1048).",
+    "option_description": "Whether query/audit logs are shipped off-box to a separate system. When false, logs live only on the resolver (tamper-prone, not centrally analyzed) so high-volume/high-entropy tunneling is never correlated.",
+    "security_impact": "The exposure \"DNS tunneling / exfiltration over DNS undetected\" fires when this is false. Off-box shipping is what enables the anomaly analysis that detects tunneling (ATT&CK T1071.004 / T1048).",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Check whether a logging channel forwards to syslog/remote rather than only a local file.",
-        "command": "grep -A6 -iE 'logging|channel|syslog' /etc/bind/named.conf",
+        "instruction": "Check where the logging channels write: to the host's system log (syslog) or to a local file. BIND itself doesn't send logs to another host. -x replaces each secret in the output with question marks.",
+        "command": "named-checkconf && named-checkconf -px | grep -A30 '^logging'",
         "file_path": "/etc/bind/named.conf",
         "navigation": null,
-        "expected_output": "a channel directing logs to syslog/remote aggregation = shipped off-box (true); only local file{} channels = on-box only (false)",
+        "expected_output": "A syslog channel: the logs leave the host only if its syslog service forwards them. A file channel: only if a log shipper reads that file. Ask the owner of the host which of the two is set up, and to which system; the next step confirms that the logs arrive. Neither forwarding nor a shipper is set up: the logs stay on the host (false). If the configuration names no channel, BIND's built-in channel still writes to the system log: ask about its forwarding too. An error message means the configuration was not read.",
         "source": "BIND 9 Configuration Reference (Administrator Reference Manual)"
       },
       {
@@ -416,16 +416,16 @@
   },
   {
     "option_name": "security_events_fully_logged",
-    "option_description": "Shared workspace attestation: security-relevant events are fully captured (not sampled/truncated). When false, the partial record leaves gaps an adversary can exfiltrate through, leaving DNS C2/tunneling unobserved.",
-    "security_impact": "An OR-trigger of \"DNS tunneling / exfiltration over DNS undetected\", firing when security_events_fully_logged is_false (its own single-condition group). Sampling/truncation leaves detection gaps for DNS C2/tunneling (ATT&CK T1071.004 / T1048).",
+    "option_description": "Whether security-relevant events are fully captured (not sampled/truncated). When false, the partial record leaves gaps an adversary can exfiltrate through, leaving DNS C2/tunneling unobserved.",
+    "security_impact": "The exposure \"DNS tunneling / exfiltration over DNS undetected\" fires when this is false. Sampling/truncation leaves detection gaps for DNS C2/tunneling (ATT&CK T1071.004 / T1048).",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Verify logging channels are not throttled/severity-filtered in a way that drops security-relevant query/abuse events (check severity and any rate/size limits on the channels).",
-        "command": "grep -A6 -iE 'channel|severity|category' /etc/bind/named.conf",
+        "instruction": "Verify logging channels are not throttled/severity-filtered in a way that drops security-relevant query/abuse events (check severity and any rate/size limits on the channels). -x replaces each secret in the output with question marks.",
+        "command": "named-checkconf && named-checkconf -px | grep -A30 '^logging'",
         "file_path": "/etc/bind/named.conf",
         "navigation": null,
-        "expected_output": "channels capture the relevant categories at a severity that retains security-relevant events without sampling = true; severity filtering or truncation that drops them = false",
+        "expected_output": "channels capture the relevant categories at a severity that retains security-relevant events without sampling = true; severity filtering or truncation that drops them = false. An error message means the configuration was not read.",
         "source": "BIND 9 Configuration Reference (Administrator Reference Manual)"
       },
       {
@@ -446,26 +446,17 @@
   },
   {
     "option_name": "rndc_bound_to_loopback_only",
-    "option_description": "Interpreted boolean: true only when the BIND controls{} block binds the rndc administrative channel to a loopback/trusted address (e.g. inet 127.0.0.1 allow { localhost; }). False when the control channel is bound to a non-loopback / routable address.",
-    "security_impact": "An OR-trigger of \"Exposed / unauthenticated rndc control channel\", firing when rndc_bound_to_loopback_only is_false (its own single-condition group). An internet-reachable rndc channel permits remote nameserver takeover — reconfigure recursion, dump/flush cache, stop the service (ATT&CK T1190).",
+    "option_description": "Interpreted boolean: true when the BIND controls{} block binds the rndc administrative channel only to loopback addresses (e.g. inet 127.0.0.1 allow { localhost; }), when there is no such block (BIND 9.18 and later), or when it is empty. False when the control channel is bound to a non-loopback / routable address.",
+    "security_impact": "The exposure \"Exposed / unauthenticated rndc control channel\" fires when this is false. An internet-reachable rndc channel permits remote nameserver takeover — reconfigure recursion, dump/flush cache, stop the service.",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Read the controls{}/inet stanza in named.conf to see which address the rndc channel binds to.",
-        "command": "grep -A4 -i 'controls' /etc/bind/named.conf",
+        "instruction": "Ask the server's owner which configuration file named was started with, and check that one. Read the version of BIND, and the controls{}/inet stanza to see which addresses the rndc channel binds to. -x replaces each secret in the output with question marks. Don't open the file itself, because it can hold the key.",
+        "command": "named -v\nnamed-checkconf '<named.conf>' && named-checkconf -px '<named.conf>' | grep -A12 '^controls'",
         "file_path": "/etc/bind/named.conf",
         "navigation": null,
-        "expected_output": "controls { inet 127.0.0.1 allow { localhost; } keys { \"rndc-key\"; }; }; = loopback-only (true); inet on a non-loopback/routable address = exposed (false)",
+        "expected_output": "If nobody can say which file named was started with, leave the question open, whatever is printed. Read every inet line to the end of the block; if the output stops before it, raise the number after -A. Only loopback addresses, such as inet 127.0.0.1 or inet ::1: true. One address that isn't loopback, or *: false. An empty block, controls { };: the channel is off (true). No controls block and no error: BIND 9.18 and later listens only on 127.0.0.1 and ::1 (true). Before 9.18, a missing block is no answer: leave the question open. An error message means the configuration was not read. Without a controls block, the version that runs counts. If named wasn't restarted since the last update, the version from before counts; if nobody knows, both count, and one below 9.18, or one that nobody can name, leaves the question open.",
         "source": "BIND 9 Configuration Reference (Administrator Reference Manual) / rndc manual"
-      },
-      {
-        "type": "command",
-        "instruction": "Confirm the control channel responds and is reachable only as intended.",
-        "command": "rndc status",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Authenticated status returned over loopback = control channel working; reachability from a routable address indicates non-loopback binding (false)",
-        "source": "BIND 9 rndc manual"
       }
     ],
     "value_type": "boolean",
@@ -476,26 +467,26 @@
   },
   {
     "option_name": "rndc_key_configured",
-    "option_description": "Interpreted boolean: true only when the rndc control channel requires an HMAC shared-secret key — the controls{} inet stanza carries a keys{ \"rndc-key\"; } clause backed by a key { algorithm hmac-sha256; secret ...; } definition. False when no keys clause gates the channel (unauthenticated control).",
-    "security_impact": "An OR-trigger of \"Exposed / unauthenticated rndc control channel\", firing when rndc_key_configured is_false (its own single-condition group). An unauthenticated rndc channel lets any client that can reach it issue administrative commands (ATT&CK T1190).",
+    "option_description": "Interpreted boolean: true when only people and systems that are meant to control the server know the key of the rndc control channel, or when the channel is switched off. False when others can read or know the key. BIND 9.18 and later always demands a key, so a missing keys{} clause alone doesn't mean false.",
+    "security_impact": "The exposure \"Exposed / unauthenticated rndc control channel\" fires when this is false. Whoever knows the key and can reach the channel can issue administrative commands.",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Inspect the keys{} clause of the controls{} block and the matching key definition in named.conf.",
-        "command": "grep -A4 -i 'controls' /etc/bind/named.conf",
+        "instruction": "Ask the server's owner which configuration file named was started with, and check that one. Read the version of BIND, see whether a control channel is open, and which key each inet line names. -x replaces each secret in the output with question marks. Don't open the file itself, because it can hold the key.",
+        "command": "named -v\nnamed-checkconf '<named.conf>' && named-checkconf -px '<named.conf>' | grep -A12 '^controls'",
         "file_path": "/etc/bind/named.conf",
         "navigation": null,
-        "expected_output": "controls { inet ... keys { \"rndc-key\"; }; }; with a matching key { algorithm hmac-sha256; secret ...; } = key-gated (true); no keys clause = unauthenticated (false)",
+        "expected_output": "If nobody can say which file named was started with, leave the question open, whatever is printed. Read the block to its end; if the output stops before it, raise the number after -A. An empty block, controls { };: the channel is off (true), and the next step isn't needed. A keys{} clause names the key, which stands in named.conf or in a file that it includes: the next step decides. An inet line without a keys{} clause, or no controls block and no error: named takes the key from rndc.key, and the next step decides. Before BIND 9.18, a missing block or clause is no answer: leave the question open. An error message means the configuration was not read. Without a block or a clause, the version that runs counts. If named wasn't restarted since the last update, the version from before counts; if nobody knows, both count, and one below 9.18, or one that nobody can name, leaves the question open, unless the next step means false for a key that a version that counts uses.",
         "source": "BIND 9 Configuration Reference (Administrator Reference Manual) / rndc manual"
       },
       {
         "type": "command",
-        "instruction": "Confirm the channel actually demands the shared key — rndc fails without a valid key when authentication is enforced.",
-        "command": "rndc status",
+        "instruction": "Check every key that an inet line names or takes from rndc.key. Ask the owner which files hold it, also copies such as rndc.conf, a backup or a repository. For each one, read only its owner, group and rights; don't open or print it. Ask who can read the copies that aren't on this server, where the key came from, and which other servers use it.",
+        "command": "ls -l '<file-with-the-key>'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Authenticated status with the shared key = enforced (true); the channel responding to administrative commands without a key confirms unauthenticated control (false)",
-        "source": "BIND 9 rndc manual"
+        "expected_output": "True: only named's own user, its group, root and the people who are meant to control the server can read these files, and every key was generated for this server or for servers with the same administrators. False: others can read one of them, or one key was copied from an example, was made up by hand, comes with an image that others can pull, or is shared with servers of other administrators. If a line shows a link to another file, check that file. If nobody can say, or if the key should stand in rndc.key and no such file is found, leave the question open. An error is not an answer. A working rndc status proves nothing, because rndc reads the same key.",
+        "source": "BIND 9 Configuration Reference (Administrator Reference Manual) / rndc manual"
       }
     ],
     "value_type": "boolean",
@@ -507,24 +498,24 @@
   {
     "option_name": "version_string_disclosed",
     "option_description": "Interpreted from the BIND 'version' directive in named.conf.options. True when no 'version none;' (or non-informative string) is set, so the version.bind CHAOS TXT query returns the precise named build. Secure when 'version none;'/'version \"\";' is present.",
-    "security_impact": "An OR-trigger of \"Version disclosure & over-exposed listener\", firing when version_string_disclosed is_true (its own single-condition group). A disclosed version.bind string lets an attacker match the server against known CVEs (ATT&CK T1592).",
+    "security_impact": "The exposure \"Version disclosure & over-exposed listener\" fires when this is true. A disclosed version.bind string lets an attacker match the server against known CVEs (ATT&CK T1592).",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Read the version directive in named.conf.options.",
-        "command": "grep -i 'version' /etc/bind/named.conf.options",
+        "command": "grep -noE '^[[:space:]]*version[[:space:]]+(\"[^\"]*\"|none)' /etc/bind/named.conf.options",
         "file_path": "/etc/bind/named.conf.options",
         "navigation": null,
-        "expected_output": "version none; or version \"\"; = secure (false); no version directive = real version leaked (true)",
+        "expected_output": "version none;, version \"\";, or a text that does not name the version = secure (false); no version directive = real version leaked (true). Lines commented out with // or # are left out; a /* … */ comment is not recognised. An error means that nothing was read. For another DNS server, the owner shows its own setting. Nobody can show the setting: a fresh record in the next step decides; without one, leave the question open.",
         "source": "BIND 9 Configuration Reference (Administrator Reference Manual)"
       },
       {
         "type": "command",
-        "instruction": "Query the version.bind CHAOS TXT record to confirm what the server actually discloses.",
+        "instruction": "Ask the owner of the DNS server for the dated record, newer than the last change of its settings, of their own query with this command for the version.bind CHAOS TXT record, which shows what the server actually discloses. Don't send the query yourself. The directive in the step before comes first wherever it can decide, but a version in a fresh record counts, whatever it shows.",
         "command": "dig @<server> version.bind CHAOS TXT +short",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Empty / refused / generic = secure (false); a precise version like \"9.18.x\" = version disclosure (true)",
+        "expected_output": "In the record, refused / generic, or empty while the server answers other queries = supports false (secure); a precise version like \"9.18.x\" = version disclosure (true). A timeout or a connection error answers nothing. No record, or only an older one: the step before decides",
         "source": "BIND 9 Configuration Reference (Administrator Reference Manual)"
       }
     ],
@@ -537,7 +528,7 @@
   {
     "option_name": "listener_bound_to_any",
     "option_description": "Interpreted from the BIND 'listen-on'/'listen-on-v6' directives in named.conf.options. True when named binds to all interfaces ('listen-on { any; }') on a server meant to be internal-only. Secure when the listen-on list is an explicit interface set scoped to intended networks.",
-    "security_impact": "An OR-trigger of \"Version disclosure & over-exposed listener\", firing when listener_bound_to_any is_true (its own single-condition group). Binding to all interfaces on an internal-only server widens the reachable attack surface beyond intended networks (ATT&CK T1592).",
+    "security_impact": "The exposure \"Version disclosure & over-exposed listener\" fires when this is true. Binding to all interfaces on an internal-only server widens the reachable attack surface beyond intended networks (ATT&CK T1592).",
     "how_to_obtain": [
       {
         "type": "config_file",
@@ -545,16 +536,16 @@
         "command": "grep -iE 'listen-on' /etc/bind/named.conf.options",
         "file_path": "/etc/bind/named.conf.options",
         "navigation": null,
-        "expected_output": "listen-on { <specific-ifaces>; }; = secure (false); listen-on { any; }; on an internal resolver = over-exposed (true)",
+        "expected_output": "Judge listen-on (IPv4) and listen-on-v6 (IPv6) separately. A missing line means any: named then listens on all interfaces. Look in the other configuration files too before you take a line as missing. If named was started with -4, only listen-on counts. Only addresses in the intended networks, or none;, in both = secure (false). On a server meant to be internal-only, { any; } or an address outside these networks in one of the two = over-exposed (true). A server that is meant to be reached from everywhere: false. A line commented out with // or # doesn't count. An error means that nothing was read. For another DNS server, the owner shows on which addresses it listens. Nobody can show it: leave the question open, unless a fresh record in the next step already means true.",
         "source": "BIND 9 Configuration Reference (Administrator Reference Manual)"
       },
       {
         "type": "network_test",
-        "instruction": "Probe the DNS port from outside the intended network to confirm whether the listener answers on interfaces it should not.",
+        "instruction": "Ask the owner of the DNS server for the dated record, newer than the last change of its settings, of their own query with this command from outside the intended network, which shows whether the listener answers on interfaces it should not. Don't send the query yourself. The listen-on lines come first wherever they can decide, but an answer on such an interface in a fresh record counts, whatever they show.",
         "command": "dig @<public-address-of-server> version.bind CHAOS TXT +short",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No response on interfaces the server should not serve = scoped (false); a response from an unintended public interface = bound to any (true)",
+        "expected_output": "In the record, a response on an interface that the server should not serve = over-exposed (true). No response answers nothing, because a firewall can hide the listener: the listen-on lines decide. So they do without a record, or with only an older one.",
         "source": "general-knowledge"
       }
     ],

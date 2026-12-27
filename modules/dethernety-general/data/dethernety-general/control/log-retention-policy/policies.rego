@@ -17,16 +17,6 @@ _adequate_retention_period_enforced_def := {
             "attributes": {}
         }
     ],
-    "mitigates": [
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1070",
-            "attributes": {
-                "justification": "Enforced >=90-day hot retention on an auditable schedule preserves audit/security log evidence beyond intrusion dwell time, so adversary indicator-removal (clearing/deleting/truncating logs) cannot erase the retained record that survives the compromise."
-            }
-        }
-    ],
     "attack_vector": "LOCAL"
 }
 
@@ -66,9 +56,9 @@ _off_box_centralized_aggregation_enforced_def := {
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
-            "value": "T1685.002",
+            "value": "T1070",
             "attributes": {
-                "justification": "Centralized aggregation across assets means logs forwarded off-box before a local logging service is disabled or modified survive in the central store, defeating attempts to blind defenders by tampering with logging at the source."
+                "justification": "Forwarding logs to a separate central store limits log deletion, because an adversary who erases them on a compromised host does not erase the only copy."
             }
         }
     ],
@@ -111,9 +101,9 @@ _log_integrity_tamper_evidence_enforced_def := {
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
-            "value": "T1685.002",
+            "value": "T1070",
             "attributes": {
-                "justification": "Immutable retention-lock plus integrity-protected, authenticated off-box forwarding mean an adversary who disables or modifies logging at the source cannot alter or delete the retained, tamper-evident copies in the central store within the retention window."
+                "justification": "Write-once or retention-locked storage keeps an adversary from silently altering or deleting stored audit records, and cryptographic integrity checks can reveal tampering."
             }
         }
     ],
@@ -201,9 +191,9 @@ _authenticated_encrypted_log_forwarding_enforced_def := {
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
-            "value": "T1565.001",
+            "value": "T1565.002",
             "attributes": {
-                "justification": "Authenticated, TLS/integrity-protected log forwarding prevents an adversary on the adjacent network from intercepting log contents or injecting/altering forged records in transit, defeating stored-data-manipulation attempts against the central log store fed by these forwarders."
+                "justification": "Mutually authenticated, integrity-protected TLS forwarding keeps an adversary from altering or injecting forged log records on their way to the central collector."
             }
         }
     ],
@@ -236,25 +226,11 @@ _storage_sized_for_the_retention_window_def := {
             }
         }
     ],
-    "mitigates": [
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1070",
-            "attributes": {
-                "justification": "Sizing storage to the retention window prevents logs from rotating out before an investigation, so evidence survives even when an adversary attempts Indicator Removal \u2014 the silent loss path that early rotation would otherwise create."
-            }
-        }
-    ],
     "attack_vector": "LOCAL"
 }
 
 storage_sized_for_the_retention_window[_storage_sized_for_the_retention_window_def] if {
     input.log_storage_sized_for_retention == true
-}
-
-storage_sized_for_the_retention_window[_storage_sized_for_the_retention_window_def] if {
-    input.log_flood_overflow_protection == true
 }
 
 countermeasures contains _storage_sized_for_the_retention_window_def if {
@@ -263,7 +239,7 @@ countermeasures contains _storage_sized_for_the_retention_window_def if {
 
 _trusted_time_synchronization_and_secure_end_of_retention_disposal_def := {
     "name": "Trusted time synchronization and secure end-of-retention disposal",
-    "description": "Logging assets synchronize clocks to at least two approved time sources so cross-source forensic timelines are trustworthy, and logs are securely sanitized (Clear/Purge/Destroy matched to media and impact) at end of retention so sensitive audit data is neither left recoverable nor kept indefinitely without basis. Workspace vocab: clocks_synced_to_trusted_time_source.",
+    "description": "Logging assets get their time, directly or through an internal time server, from the cloud provider's time service or from at least two trusted sources, so cross-source forensic timelines are trustworthy, and logs are securely sanitized (Clear/Purge/Destroy matched to media and impact) at end of retention so sensitive audit data is neither left recoverable nor kept indefinitely without basis. Workspace vocab: clocks_synced_to_trusted_time_source.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "medium",

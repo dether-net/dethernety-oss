@@ -65,3 +65,21 @@ export const factGuideLayers = (
   })
   return layers
 }
+
+/** One end of a data flow, with the guide of the element's own class as far as it is read. */
+export interface FlowEnd {
+  end: 'target' | 'source'
+  elementId: string
+  name: string
+  className?: string
+  guide?: unknown
+  /** The class could not be read. */
+  failed: boolean
+}
+
+/**
+ * What a component class says about a question on its flows: its entry `flow.in.<question>` for a flow that ends at the
+ * element, `flow.out.<question>` for one that starts there.
+ */
+export const flowEndGuideEntry = (guide: unknown, end: FlowEnd['end'], question: string): GuideEntry | undefined =>
+  classGuideEntry(guide, `flow.${end === 'target' ? 'in' : 'out'}.${question}`)

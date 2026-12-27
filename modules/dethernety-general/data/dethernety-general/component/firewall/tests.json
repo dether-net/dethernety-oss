@@ -45,11 +45,11 @@
     "expectedExposures": [
       "Cleartext / weak-TLS management transport",
       "Unauthorized config drift without change control",
-      "Management-plane authentication bypass",
       "Unpatched firmware pre-auth RCE on exposed VPN/portal service",
+      "Management-plane authentication bypass",
       "Default-permit posture / no implicit-deny logging",
-      "Firewall self-DoS / connection-table exhaustion with fail-open",
       "Inspection disabled / stale signatures enabling evasion",
+      "Firewall self-DoS / connection-table exhaustion with fail-open",
       "Internet-exposed management plane with default or weak admin credentials",
       "Insufficient traffic & admin logging to external SIEM"
     ]
@@ -155,8 +155,8 @@
       "Unauthorized config drift without change control",
       "Management-plane authentication bypass",
       "Default-permit posture / no implicit-deny logging",
-      "Firewall self-DoS / connection-table exhaustion with fail-open",
       "Inspection disabled / stale signatures enabling evasion",
+      "Firewall self-DoS / connection-table exhaustion with fail-open",
       "Internet-exposed management plane with default or weak admin credentials",
       "Insufficient traffic & admin logging to external SIEM"
     ]

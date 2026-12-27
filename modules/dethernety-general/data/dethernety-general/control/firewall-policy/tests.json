@@ -44,11 +44,11 @@
     "expectedCountermeasures": [
       "Trust-zone segmentation and east-west filtering enforced",
       "Ruleset governance: documented ownership, recertification and change control",
-      "Ingress default-deny enforced",
       "Management plane not internet-reachable and patch-current",
-      "Egress default-deny enforced",
+      "Ingress default-deny enforced",
       "Threat-prevention profiles on allow rules",
       "Least-privilege rules scoped",
+      "Egress default-deny enforced",
       "Denied and security-relevant traffic logged"
     ]
   },
@@ -75,11 +75,11 @@
     "expectedCountermeasures": [
       "Trust-zone segmentation and east-west filtering enforced",
       "Ruleset governance: documented ownership, recertification and change control",
-      "Ingress default-deny enforced",
       "Management plane not internet-reachable and patch-current",
-      "Egress default-deny enforced",
+      "Ingress default-deny enforced",
       "Threat-prevention profiles on allow rules",
       "Least-privilege rules scoped",
+      "Egress default-deny enforced",
       "Denied and security-relevant traffic logged"
     ]
   },

@@ -11,7 +11,7 @@
       "vlan_hopping_prevention": {
         "type": "boolean",
         "title": "VLAN Hopping Prevention",
-        "description": "Access ports static + DTP disabled + unused native VLAN + BPDU Guard. N/A on cloud-VPC.",
+        "description": "Access ports static + DTP disabled + unused native VLAN + BPDU Guard. In a cloud network without VLANs of your own, answer true with a note.",
         "default": false
       },
       "east_west_within_segment_restricted": {

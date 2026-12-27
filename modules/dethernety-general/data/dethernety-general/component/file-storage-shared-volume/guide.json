@@ -2,11 +2,11 @@
   {
     "option_name": "smbv1_enabled",
     "option_description": "Whether the legacy SMBv1/CIFS dialect is enabled on the file server (EnableSMB1Protocol). SMBv1 lacks signing, encryption, and pre-auth integrity and is the protocol exploited by EternalBlue/MS17-010.",
-    "security_impact": "Triggers the exposure \"SMBv1 wormable remote code execution\" — one of its OR-conditions, firing when smbv1_enabled is true (the EternalBlue/MS17-010 RCE surface behind WannaCry/NotPetya; ATT&CK T1210/T1021.002).",
+    "security_impact": "The exposure \"SMBv1 wormable remote code execution\" fires when this is true. SMBv1 is the EternalBlue/MS17-010 RCE surface behind WannaCry/NotPetya (ATT&CK T1210).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Read the SMBv1 protocol state from the SMB server configuration.",
+        "instruction": "On Windows, read the SMBv1 protocol state from the SMB server configuration. For a Samba server, a NAS or a store without SMB, go to the last step.",
         "command": "Get-SmbServerConfiguration | Select EnableSMB1Protocol",
         "file_path": null,
         "navigation": null,
@@ -19,8 +19,17 @@
         "command": "Get-WindowsOptionalFeature -Online -FeatureName SMB1Protocol",
         "file_path": null,
         "navigation": null,
-        "expected_output": "State : Disabled (secure) vs State : Enabled (insecure); set with Disable-WindowsOptionalFeature -Online -FeatureName SMB1Protocol",
+        "expected_output": "State Disabled: SMBv1 isn't installed, false, whatever the previous step shows. State Enabled: the feature is installed, and EnableSMB1Protocol from the previous step decides.",
         "source": "Microsoft Learn — Detect, enable, and disable SMBv1, SMBv2, and SMBv3 in Windows"
+      },
+      {
+        "type": "command",
+        "instruction": "On a Samba server, read the lowest SMB version that it accepts. On a NAS, read the lowest SMB version in its settings instead.",
+        "command": "testparm -s --parameter-name='server min protocol'",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "NT1, CORE or a LANMAN value, or SMB1 on a NAS: true. SMB2 or higher: false. If the owner shows that the store offers no SMB, answer false and note it. An error is no answer.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -32,16 +41,16 @@
   {
     "option_name": "min_smb_dialect",
     "option_description": "The minimum SMB dialect the server will negotiate with clients. A floor permitting SMB1/CIFS leaves the EternalBlue surface reachable via downgrade; Microsoft guidance is to force an SMB 3.1.1 minimum.",
-    "security_impact": "Triggers the exposure \"SMBv1 wormable remote code execution\" — one of its OR-conditions, firing when min_smb_dialect is in [SMB1, SMB1.0, CIFS] (a floor still permitting the EternalBlue dialect).",
+    "security_impact": "The exposure \"SMBv1 wormable remote code execution\" fires when the answer is \"SMB1\", \"SMB1.0\" or \"CIFS\". Each of these floors still permits the EternalBlue dialect.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Confirm SMBv1/CIFS is not a negotiable dialect floor by reading the SMBv1 protocol state (its absence is the practical SMB3.1.1 floor on modern Windows).",
-        "command": "Get-SmbServerConfiguration | Select EnableSMB1Protocol",
+        "instruction": "On Windows, read whether the server accepts SMBv1/CIFS, and the lowest SMB2 or SMB3 dialect that it accepts. For a Samba server, a NAS or a store without SMB, go to the last step.",
+        "command": "Get-SmbServerConfiguration | Select EnableSMB1Protocol, Smb2DialectMin",
         "file_path": null,
         "navigation": null,
-        "expected_output": "EnableSMB1Protocol : False means CIFS/SMB1 cannot be negotiated (secure floor); True permits the SMB1 dialect (insecure)",
-        "source": "Microsoft Learn — Detect, enable, and disable SMBv1, SMBv2, and SMBv3 in Windows"
+        "expected_output": "EnableSMB1Protocol True: the floor is SMB1, unless the next step shows that the feature isn't installed. False: the floor is Smb2DialectMin (SMB311 is SMB3.1.1). If Smb2DialectMin is None or empty, no minimum is set and the floor is SMB 2.0.2, not SMB3.1.1: record the lowest SMB2 value.",
+        "source": "general-knowledge"
       },
       {
         "type": "command",
@@ -49,8 +58,17 @@
         "command": "Get-WindowsOptionalFeature -Online -FeatureName SMB1Protocol",
         "file_path": null,
         "navigation": null,
-        "expected_output": "State : Disabled — the negotiable dialect floor is SMB2+/SMB3.1.1 (secure); Enabled permits SMB1/CIFS (insecure)",
+        "expected_output": "State Disabled: SMB1 isn't possible, and Smb2DialectMin from the previous step gives the floor. State Enabled: the feature is installed, and EnableSMB1Protocol from the previous step decides.",
         "source": "Microsoft Learn — Detect, enable, and disable SMBv1, SMBv2, and SMBv3 in Windows"
+      },
+      {
+        "type": "command",
+        "instruction": "On a Samba server, read the lowest SMB version that it accepts. On a NAS, read the lowest SMB version in its settings instead.",
+        "command": "testparm -s --parameter-name='server min protocol'",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "NT1, CORE or a LANMAN value is SMB1. SMB2_02 is SMB2.0, SMB2_10 is SMB2.1, SMB3_00 is SMB3.0, SMB3_02 is SMB3.0.2 and SMB3_11 is SMB3.1.1. For SMB2 or SMB3 alone, record the value with the same name. If the owner shows that the store offers no SMB, answer SMB3.1.1 and note it. An error is no answer.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "enum",
@@ -63,7 +81,7 @@
   {
     "option_name": "edge_appliance_patched_within_sla",
     "option_description": "Whether the file-server/NAS appliance OS, firmware, and bundled apps are kept on current vendor-supported versions and patched within the org's remediation SLA, including MS17-010 and CISA-KEV-listed CVEs.",
-    "security_impact": "OR-trigger of three exposures: \"SMBv1 wormable remote code execution\", \"Ransomware mass-encryption of shares\", and \"Unpatched NAS appliance firmware (online brute force surface)\" — fires when edge_appliance_patched_within_sla is false (lagging firmware leaves the mass-exploit surface open; ATT&CK T1190).",
+    "security_impact": "The exposures \"Ransomware mass-encryption of shares\" and \"Unpatched NAS appliance firmware (online brute force surface)\" fire when this is false (lagging firmware leaves the mass-exploit surface open).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -72,7 +90,7 @@
         "file_path": null,
         "navigation": null,
         "expected_output": "Appliance firmware/app versions checked against vendor advisories and CISA KEV with no outstanding known-exploited CVEs (secure); lagging firmware with a KEV-listed CVE (e.g. CVE-2021-28799, CVE-2022-27593) is insecure",
-        "source": "CISA BOD 22-01 Known Exploited Vulnerabilities; NIST SP 800-209 Security Guidelines for Storage Infrastructure"
+        "source": "CISA Known Exploited Vulnerabilities catalog; NIST SP 800-209 Security Guidelines for Storage Infrastructure"
       },
       {
         "type": "process_audit",
@@ -93,16 +111,25 @@
   {
     "option_name": "everyone_full_control_share",
     "option_description": "Interpreted boolean: at least one SMB share grants Everyone or Authenticated Users Full Control/Change on data — an over-broad, least-privilege-violating configuration.",
-    "security_impact": "Triggers the exposure \"Over-broad / world-readable shares (least-privilege failure)\" — one of its OR-conditions, firing when everyone_full_control_share is true (any reachable principal can read/tamper/mass-encrypt; ATT&CK T1135/T1222).",
+    "security_impact": "The exposure \"Over-broad / world-readable shares (least-privilege failure)\" fires when this is true (any reachable principal can read/tamper/mass-encrypt).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Enumerate share ACLs and look for the Everyone / Authenticated Users principal carrying Full or Change rights.",
+        "instruction": "On Windows, enumerate share ACLs and look for the Everyone / Authenticated Users principal carrying Full or Change rights. For a Samba server, a NAS or a store without SMB, go to the last step.",
         "command": "Get-SmbShare | Get-SmbShareAccess",
         "file_path": null,
         "navigation": null,
         "expected_output": "AccountName scoped to specific groups with Read/Change as needed (secure) vs AccountName 'Everyone' AccessRight 'Full' (insecure over-broad share = true)",
         "source": "Microsoft Learn — SMB security hardening (UNC hardening / share access)"
+      },
+      {
+        "type": "command",
+        "instruction": "On a Samba server, list the shares and read who may connect to them and who may write. On a NAS, read the permissions of each share in its settings instead.",
+        "command": "testparm -s | grep -iE '^\\[|read only|valid users|write list'",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Judge each share that holds files, with its own lines and those under [global]. Samba: read only = No, and no valid users line that limits the share to named users or groups: true, unless the owner shows that the share's own ACL (sharesec) doesn't let everybody write. No such share: false. A share without a read only line takes the one under [global]. Without one there either, it is read-only. The names in a write list may write even then. NAS: a share that everybody or every signed-in user may change: true, none: false. If the owner shows that the store offers no SMB, answer false and note it. An error, or no share in the output, is no answer.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -114,14 +141,14 @@
   {
     "option_name": "nfs_export_wildcard_rw",
     "option_description": "Interpreted boolean: at least one NFS export uses a wildcard client spec ('*' or 0.0.0.0/0) combined with blanket read-write, so any reachable host can read/tamper/mass-encrypt the export.",
-    "security_impact": "Triggers the exposure \"Over-broad / world-readable shares (least-privilege failure)\" — one of its OR-conditions, firing when nfs_export_wildcard_rw is true (open host-scope + rw access mode; ATT&CK T1135/T1222).",
+    "security_impact": "The exposure \"Over-broad / world-readable shares (least-privilege failure)\" fires when this is true (open host-scope + rw access mode).",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Read the NFS export table and identify any export with a bare '*'/0.0.0.0/0 client spec carrying rw.",
         "command": "cat /etc/exports",
         "file_path": "/etc/exports",
-        "expected_output": "Each export bound to an explicit CIDR/hostname (secure) vs a bare '*' wildcard client spec (insecure = true)",
+        "expected_output": "An active export for '*' or 0.0.0.0/0 with rw: true. A wildcard export with ro, or exports only for explicit hosts or subnets, isn't such an export. None in this file: the next step decides, because exports can also stand in /etc/exports.d.",
         "source": "Red Hat Enterprise Linux Storage Administration Guide — Securing NFS"
       },
       {
@@ -130,7 +157,7 @@
         "command": "exportfs -v",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Exports show explicit client scope and ro where possible (secure); a wildcard '*' export with rw is insecure (true)",
+        "expected_output": "An export for <world> (this is how exportfs shows '*') or 0.0.0.0/0 with rw: true. Such an export only with ro, or exports only for explicit hosts or subnets: false. If the owner shows that the store offers no NFS, or exportfs -v runs without an error and prints nothing, answer false and note it. On a NAS, read the list of NFS exports in its settings.",
         "source": "Red Hat Enterprise Linux Storage Administration Guide — Securing NFS"
       }
     ],
@@ -143,11 +170,11 @@
   {
     "option_name": "least_privilege_access_enforced",
     "option_description": "Attestation that least-privilege access control is enforced across the store's shares/exports — principals receive only minimum rights (named groups, ro where writes are not needed) and no broad principal holds Full Control.",
-    "security_impact": "Triggers the exposure \"Over-broad / world-readable shares (least-privilege failure)\" — one of its OR-conditions, firing when least_privilege_access_enforced is false (the store's access model is over-broad).",
+    "security_impact": "The exposure \"Over-broad / world-readable shares (least-privilege failure)\" fires when this is false (the store's access model is over-broad).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Review the effective SMB share access model and confirm named groups scoped to minimum rights with no broad Full Control principal.",
+        "instruction": "On Windows, review the effective SMB share access model and confirm named groups scoped to minimum rights with no broad Full Control principal. For a Samba server, a NAS or a store without SMB, use the last step in place of this one.",
         "command": "Get-SmbShare | Get-SmbShareAccess",
         "file_path": null,
         "navigation": null,
@@ -155,12 +182,22 @@
         "source": "Microsoft Learn — SMB security hardening (UNC hardening / share access)"
       },
       {
-        "type": "config_file",
+        "type": "command",
         "instruction": "Review the NFS export access modes and confirm ro is the default unless writes are genuinely required.",
-        "command": "grep -E '\\((rw|ro)' /etc/exports",
-        "file_path": "/etc/exports",
-        "expected_output": "Exports default to ro unless write is required (secure = true) vs blanket rw (broader-than-needed, false)",
+        "command": "exportfs -v",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Each export shows rw or ro in its options, and <world> means every host. Exports default to ro unless write is required (secure = true) vs blanket rw (broader-than-needed, false)",
         "source": "Red Hat Enterprise Linux Storage Administration Guide — Securing NFS"
+      },
+      {
+        "type": "command",
+        "instruction": "On a Samba server, list the shares and read who may connect to them and who may write. On a NAS, read the permissions of each share in its settings instead.",
+        "command": "testparm -s | grep -iE '^\\[|read only|valid users|write list'",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Judge each share that holds files, with its own lines and those under [global]. Every such share is limited to named users or groups (Samba: valid users, or the share's own ACL, which the owner shows with sharesec), and only those who need to write can write: true, if the NFS exports from the step before follow least privilege too, or the owner shows that the store offers no NFS. A share that is open to everybody or to every signed-in user, or that lets somebody write without need: false. If the owner shows that the store offers no SMB, the NFS exports decide alone, and note it. An error, or no share in the output, is no answer.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -172,16 +209,25 @@
   {
     "option_name": "access_based_enumeration_disabled",
     "option_description": "Interpreted boolean: Access-Based Enumeration (ABE) is disabled on shares (FolderEnumerationMode = Unrestricted), so all file/folder names are visible to any user regardless of permission.",
-    "security_impact": "Triggers the exposure \"Over-broad / world-readable shares (least-privilege failure)\" — one of its OR-conditions, firing when access_based_enumeration_disabled is true (secondary recon facet exposing sensitive names; ATT&CK T1135).",
+    "security_impact": "The exposure \"Over-broad / world-readable shares (least-privilege failure)\" fires when this is true. Without access-based enumeration, sensitive names are exposed to reconnaissance.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Read the FolderEnumerationMode of each SMB share to determine whether ABE is on.",
-        "command": "Get-SmbShare | Select Name, FolderEnumerationMode",
+        "instruction": "On Windows, read the FolderEnumerationMode of each SMB share to determine whether ABE is on. For a Samba server, a NAS or a store without SMB, go to the next step.",
+        "command": "Get-SmbShare -Special $false | Select Name, FolderEnumerationMode",
         "file_path": null,
         "navigation": null,
         "expected_output": "FolderEnumerationMode : AccessBased (secure, attribute false) vs Unrestricted (insecure, attribute true)",
         "source": "Microsoft Learn — SMB security hardening (share configuration)"
+      },
+      {
+        "type": "command",
+        "instruction": "On a Samba server, list the shares and read which of them hide what the user can't read. On a NAS, read this setting of each share instead.",
+        "command": "testparm -s | grep -iE '^\\[|hide unreadable'",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "hide unreadable = Yes for every share that holds files, in the share itself or under [global]: false. A share without it, or with No: true. On a NAS, the setting is on for every share: false, otherwise true. If the owner shows that the store offers no SMB, answer false and note it. An error, or no share in the output, is no answer.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -192,16 +238,25 @@
   },
   {
     "option_name": "insecure_guest_auth_allowed",
-    "option_description": "Interpreted-secure boolean: true when the SMB client/server permits insecure guest logons (AllowInsecureGuestAuth=1 / EnableSecurityGuest). Guest logons require no password and disable SMB signing/encryption.",
-    "security_impact": "Triggers the exposure \"Anonymous / guest / null-session access\" — one of its OR-conditions, firing when insecure_guest_auth_allowed is true (unauthenticated share enumeration/access; ATT&CK T1135/T1021.002).",
+    "option_description": "Interpreted-secure boolean: true when somebody gets into a share as a guest, without a password. On Windows, AllowInsecureGuestAuth=1 concerns only the SMB client of this machine; for the server, its Guest account and the rights on the shares decide. Guest logons require no password and disable SMB signing/encryption.",
+    "security_impact": "The exposure \"Anonymous / guest / null-session access\" fires when this is true (unauthenticated share enumeration/access; ATT&CK T1135).",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Read the AllowInsecureGuestAuth registry value on the LanmanWorkstation client parameters.",
-        "command": "reg query \"HKLM\\SYSTEM\\CurrentControlSet\\Services\\LanmanWorkstation\\Parameters\" /v AllowInsecureGuestAuth",
+        "instruction": "On a Windows machine that offers the shares, also one with Windows 10 or 11, ask the owner to show four points: whether the Guest account is enabled; whether it is on \"Deny access to this computer from the network\", by itself or through a group; which rights it has on each share and on the files in it, by itself or through a group such as Guests or Everyone; and whether the model \"Guest only\" is set. The commands read AllowInsecureGuestAuth, also in the place where a group policy writes it. This setting concerns only the SMB client of this machine and doesn't make the answer true. For a Samba server, a NAS or a store without SMB, go to the next step.",
+        "command": "reg query \"HKLM\\SYSTEM\\CurrentControlSet\\Services\\LanmanWorkstation\\Parameters\" /v AllowInsecureGuestAuth\nreg query \"HKLM\\Software\\Policies\\Microsoft\\Windows\\LanmanWorkstation\" /v AllowInsecureGuestAuth",
         "file_path": "HKLM\\SYSTEM\\CurrentControlSet\\Services\\LanmanWorkstation\\Parameters",
-        "expected_output": "AllowInsecureGuestAuth REG_DWORD 0x0 (secure, attribute false) vs 0x1 (insecure guest logons enabled, attribute true)",
+        "expected_output": "Windows machine that offers the shares, true (insecure): the Guest account is enabled, isn't on \"Deny access to this computer from the network\", and has rights on at least one share and on files in it. What the group Everyone may do, a guest may do too; what only Authenticated Users may do, a guest may not. False (secure): for every share, one of these three is missing. That the server requires SMB signing changes nothing: this alone doesn't keep a guest out. With the model \"Guest only\", every local account gets in as a guest: the owner also says whether somebody gets into a share this way without a password. If so: true. If not, the three points decide. Nobody can show a point that the answer depends on: leave the question open. AllowInsecureGuestAuth doesn't change this answer, so you can leave the two commands out. The rest of this text is only for somebody who wants to note the value: 0x1 means only that guest fallback is enabled for the SMB client of this machine, 0x0 that it isn't. If its two places hold different values, the administrator says which one is in effect. reg query reports an error for a place where the value isn't set. Not set in either place: the default applies. It is off since Windows 10 1709 (Enterprise, Education, Pro for Workstations) and Windows Server 2019, but still allowed in Windows 10 Home and Pro. Windows 11 Pro has it off from Insider build 25267 on. For any other version, look the default up.",
         "source": "Microsoft Learn — SMB security hardening (SMB insecure guest authentication)"
+      },
+      {
+        "type": "command",
+        "instruction": "On a Samba server, list the shares and read which of them let guests in. On a NAS, read the guest access of each share in its settings instead.",
+        "command": "testparm -s | grep -iE '^\\[|map to guest|guest ok'",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Samba: map to guest has a value other than Never, and a share has guest ok = Yes, itself or from [global]: true, unless the owner shows that the guest account has no access to any of these shares or to the files in them. Otherwise false; without a map to guest line the default Never applies. NAS: a share that lets guests in means true, none means false. If the owner shows that the store offers no SMB, answer false and note it. An error, or no share in the output, is no answer. Nobody can show the guest access of the shares on a NAS: leave the question open, unless one share already means true.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -213,23 +268,23 @@
   {
     "option_name": "null_session_access_allowed",
     "option_description": "Interpreted-secure boolean: true when the SMB server permits anonymous null-session connections (RestrictNullSessAccess=0, RestrictAnonymous low, or shares/named pipes reachable without credentials).",
-    "security_impact": "Triggers the exposure \"Anonymous / guest / null-session access\" — one of its OR-conditions, firing when null_session_access_allowed is true (unauthenticated enumeration of shares/users/host; ATT&CK T1135).",
+    "security_impact": "The exposure \"Anonymous / guest / null-session access\" fires when this is true (unauthenticated enumeration of shares/users/host; ATT&CK T1135).",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Read the RestrictNullSessAccess value on the LanManServer parameters to confirm null sessions are restricted.",
-        "command": "reg query \"HKLM\\System\\CurrentControlSet\\Services\\LanManServer\\Parameters\" /v RestrictNullSessAccess",
+        "instruction": "Read RestrictNullSessAccess, the shares and pipes that are open to null sessions, and RestrictAnonymous. On a NAS or a Samba server, read its own settings for anonymous access instead.",
+        "command": "reg query \"HKLM\\System\\CurrentControlSet\\Services\\LanManServer\\Parameters\" /v RestrictNullSessAccess\nreg query \"HKLM\\System\\CurrentControlSet\\Services\\LanManServer\\Parameters\" /v NullSessionShares\nreg query \"HKLM\\System\\CurrentControlSet\\Services\\LanManServer\\Parameters\" /v NullSessionPipes\nreg query \"HKLM\\System\\CurrentControlSet\\Control\\Lsa\" /v RestrictAnonymous",
         "file_path": "HKLM\\System\\CurrentControlSet\\Services\\LanManServer\\Parameters",
-        "expected_output": "RestrictNullSessAccess REG_DWORD 0x1 (null sessions restricted, secure = false) vs 0x0 (null sessions open, insecure = true)",
+        "expected_output": "RestrictNullSessAccess 0x0, RestrictAnonymous 0x0 or not set, or a name in NullSessionShares or NullSessionPipes: true. None of these: false, unless the next step gets a share list. RestrictNullSessAccess not set means its default, restricted. For a value that isn't set, reg query says that it can't find it. \"Access is denied\" is no answer. A NAS or Samba server that lets nobody in without credentials: false. One that does: true. Nobody can show the settings: leave the question open, unless a fresh record in the next step already means true.",
         "source": "general-knowledge"
       },
       {
         "type": "network_test",
-        "instruction": "Attempt an anonymous null-session share enumeration from an untrusted vantage to confirm shares/named pipes are not reachable without credentials.",
+        "instruction": "Ask the owner of the file server for the dated record, newer than the last change of its settings, of their own anonymous null-session share enumeration with this command from an untrusted vantage: shares/named pipes should not be reachable without credentials. The record says only whether a list came back, not the names. Don't connect yourself. The settings in the step before come first wherever they can decide, but a share list in a fresh record counts, whatever they show.",
         "command": "smbclient -L //<storage-host> -N",
         "file_path": null,
         "navigation": null,
-        "expected_output": "NT_STATUS_ACCESS_DENIED / no anonymous listing (secure = false); a successful share list without credentials is insecure (true)",
+        "expected_output": "In the record, a share list without credentials: true. NT_STATUS_ACCESS_DENIED: the server refused this listing, and the settings from the previous step decide. A timeout, a refused connection or an unknown host is no answer. No record, or only an older one: the settings decide.",
         "source": "general-knowledge"
       }
     ],
@@ -242,14 +297,14 @@
   {
     "option_name": "nfs_auth_sys_only",
     "option_description": "Interpreted-secure boolean: true when NFS exports carrying accessible data rely solely on AUTH_SYS (sec=sys / no sec= option) with no RPCSEC_GSS Kerberos flavor — any reachable client can mount by spoofing UIDs.",
-    "security_impact": "Triggers the exposure \"Anonymous / guest / null-session access\" — one of its OR-conditions, firing when nfs_auth_sys_only is true (AUTH_SYS trusts client UIDs with no cryptographic auth = effectively unauthenticated; ATT&CK T1135).",
+    "security_impact": "The exposure \"Anonymous / guest / null-session access\" fires when this is true (AUTH_SYS trusts client UIDs with no cryptographic auth = effectively unauthenticated; ATT&CK T1135).",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Inspect the sec= options across exports; the absence of a sec= option (or only sec=sys) on sensitive exports is the insecure trigger.",
-        "command": "grep -E 'sec=' /etc/exports",
+        "command": "grep -vE '^[[:space:]]*(#|$)' /etc/exports",
         "file_path": "/etc/exports",
-        "expected_output": "Sensitive exports specify sec=krb5i/krb5p (secure = false); absence of sec= (AUTH_SYS) or only sec=sys is insecure (true)",
+        "expected_output": "Every sensitive export lists a Kerberos flavor (krb5, krb5i or krb5p): false. A sensitive export with no sec= option, or with only sec=sys: true. No output means that this file holds no export: read the next step.",
         "source": "Red Hat Enterprise Linux Storage Administration Guide — Securing NFS"
       },
       {
@@ -258,7 +313,7 @@
         "command": "exportfs -v",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Each sensitive export shows a krb5i/krb5p flavor (secure = false); sys-only is insecure (true)",
+        "expected_output": "Each sensitive export shows a Kerberos flavor (krb5, krb5i or krb5p): false. A sensitive export with only sys: true. If the owner shows that the store offers no NFS, or exportfs -v runs without an error and prints nothing, answer false and note it. On a NAS, read the list of NFS exports in its settings.",
         "source": "Red Hat Enterprise Linux Storage Administration Guide — Securing NFS"
       }
     ],
@@ -271,11 +326,11 @@
   {
     "option_name": "smb_signing_required",
     "option_description": "Whether the SMB server mandates SMB message signing (RequireSecuritySignature). When false, signing is optional and an adjacent attacker can perform an SMB relay/signing-downgrade attack.",
-    "security_impact": "Triggers the exposure \"SMB relay / signing-downgrade and cleartext interception (AiTM)\" — one of its OR-conditions, firing when smb_signing_required is false (enables relay/tamper; ATT&CK T1557/T1187/T1021.002).",
+    "security_impact": "The exposure \"SMB relay and signing downgrade (AiTM)\" fires when this is false: an adversary on the local network can relay a sign-in to this server or tamper with the session (ATT&CK T1557).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Read the server-side mandatory SMB signing setting.",
+        "instruction": "On Windows, read the server-side mandatory SMB signing setting. For a Samba server, a NAS or a store without SMB, go to the last step.",
         "command": "Get-SmbServerConfiguration | Select RequireSecuritySignature, EnableSecuritySignature",
         "file_path": null,
         "navigation": null,
@@ -289,57 +344,24 @@
         "file_path": "HKLM\\System\\CurrentControlSet\\Services\\LanManServer\\Parameters",
         "expected_output": "RequireSecuritySignature REG_DWORD 0x1 (secure) vs 0x0 (insecure)",
         "source": "Microsoft Learn — Overview of Server Message Block signing in Windows"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
-    ]
-  },
-  {
-    "option_name": "smb3_encryption_required",
-    "option_description": "Whether SMB3 end-to-end encryption (AES-128/256-GCM/CCM) is required for SMB traffic server-wide or per share (EncryptData). When false, cleartext SMB transport is permitted.",
-    "security_impact": "Triggers the exposure \"SMB relay / signing-downgrade and cleartext interception (AiTM)\" — one of its OR-conditions, firing when smb3_encryption_required is false (sniff/MITM of credentials and data in transit; ATT&CK T1557).",
-    "how_to_obtain": [
+      },
       {
-        "type": "command",
-        "instruction": "Read the server-wide SMB encryption requirement.",
-        "command": "Get-SmbServerConfiguration | Select EncryptData, RejectUnencryptedAccess",
+        "type": "what_counts",
+        "instruction": "Whether the share's traffic is encrypted (SMB 3 encryption, NFS with krb5p or TLS) is asked on the connection, not here: draw a File Share Access flow from the clients to this store.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "EncryptData : True with RejectUnencryptedAccess : True (secure) — EncryptData False permits cleartext SMB (insecure)",
-        "source": "Microsoft Learn — SMB Security Enhancements (SMB Encryption)"
+        "expected_output": null,
+        "source": "general-knowledge"
       },
       {
         "type": "command",
-        "instruction": "Confirm per-share encryption on shares carrying sensitive data.",
-        "command": "Get-SmbShare | Select Name, EncryptData",
+        "instruction": "On a Samba server, read whether it requires SMB signing. On a NAS, read the SMB signing setting instead.",
+        "command": "testparm -s --parameter-name='server signing'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "EncryptData : True on sensitive shares (secure) vs False (insecure)",
-        "source": "Microsoft Learn — SMB Security Enhancements (SMB Encryption)"
-      }
-    ],
-    "value_type": "boolean",
-    "typical_values": [
-      true,
-      false
-    ]
-  },
-  {
-    "option_name": "reject_unencrypted_access",
-    "option_description": "When SMB encryption is enabled, whether the server rejects clients that cannot negotiate SMB3 encryption (RejectUnencryptedAccess, default true). When false, non-SMB3 clients are allowed onto encrypted shares.",
-    "security_impact": "Triggers the exposure \"SMB relay / signing-downgrade and cleartext interception (AiTM)\" — one of its OR-conditions, firing when reject_unencrypted_access is false (re-opens a cleartext downgrade path the AiTM attacker can force; ATT&CK T1557).",
-    "how_to_obtain": [
-      {
-        "type": "command",
-        "instruction": "Read whether unencrypted (non-SMB3) clients are rejected.",
-        "command": "Get-SmbServerConfiguration | Select RejectUnencryptedAccess",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "RejectUnencryptedAccess : True (secure default) — False allows non-SMB3 clients to bypass encryption (insecure)",
-        "source": "Microsoft Learn — SMB Security Enhancements (SMB Encryption)"
+        "expected_output": "Samba: mandatory or required: true. default: true only if the server is an Active Directory domain controller, otherwise false. Any other value: false. NAS: signing is required for every client: true. It is off, or used only if the client asks for it: false. If the owner shows that the store offers no SMB, answer true and note it. An error is no answer.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -350,17 +372,35 @@
   },
   {
     "option_name": "smb_ntlm_blocked",
-    "option_description": "Whether NTLM authentication is blocked for SMB so Kerberos is enforced (BlockNTLM). When false, a negotiated downgrade from Kerberos to NTLM enables NTLM relay, pass-the-hash, and challenge-response leakage.",
-    "security_impact": "Triggers the exposure \"SMB relay / signing-downgrade and cleartext interception (AiTM)\" — one of its OR-conditions, firing when smb_ntlm_blocked is false (NTLM relay/pass-the-hash to a spoofed server; ATT&CK T1557/T1187).",
+    "option_description": "Whether the server refuses NTLM sign-ins, so that clients have to use Kerberos. When false, an adversary can relay a captured NTLM sign-in to this server, or sign in with a stolen password hash.",
+    "security_impact": "The exposure \"SMB relay and signing downgrade (AiTM)\" fires when this is false: a captured NTLM sign-in can be relayed to this server (ATT&CK T1557).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Read whether the SMB client blocks NTLM for outbound connections.",
-        "command": "Get-SmbClientConfiguration | Select BlockNTLM",
+        "instruction": "On a Windows server, read whether it refuses incoming NTLM. This is the policy \"Network security: Restrict NTLM: Incoming NTLM traffic\". For a Samba server, a NAS or a store without SMB, go to the last step.",
+        "command": "reg query \"HKLM\\SYSTEM\\CurrentControlSet\\Control\\Lsa\\MSV1_0\" /v RestrictReceivingNTLMTraffic",
         "file_path": null,
         "navigation": null,
-        "expected_output": "BlockNTLM : True (secure, Kerberos-only) vs False (NTLM downgrade possible, insecure)",
+        "expected_output": "0x2 refuses NTLM for all accounts (secure, true). 0x1 refuses domain accounts only: local accounts still sign in with NTLM (false). 0x0, or a value that cannot be found, accepts NTLM (insecure, false), unless the domain controllers refuse it for this server. \"Access is denied\" means nothing was read.",
+        "source": "Microsoft Learn — Network security: Restrict NTLM: Incoming NTLM traffic"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "BlockNTLM is a setting of the SMB client. It belongs to the server check on the File Share Access flow, not here.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
         "source": "Microsoft Learn — SMB security hardening (SMB NTLM blocking)"
+      },
+      {
+        "type": "command",
+        "instruction": "On a Samba server, read whether it accepts NTLM. On a NAS, read the NTLM setting of its SMB service instead.",
+        "command": "testparm -s --parameter-name='ntlm auth'",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Samba: disabled refuses NTLM for the server's own accounts. That is true if the server isn't in a domain. If it is, the owner also has to show that NTLM sign-ins of domain accounts to this server are refused: true if so, false if they are accepted. Any other value, such as ntlmv2-only, accepts NTLM: false. NAS: NTLM is refused for all accounts, NTLMv2 included: true. Otherwise false. If the owner shows that the store offers no SMB, answer true and note it. An error is no answer.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -371,15 +411,15 @@
   },
   {
     "option_name": "nfs_export_security_flavor",
-    "option_description": "The RPCSEC_GSS authentication/integrity/privacy flavor for NFS exports (sec= in /etc/exports). Secure values are krb5i or krb5p; 'sys' (AUTH_SYS) trusts client UIDs with no cryptographic auth and carries cleartext.",
-    "security_impact": "Triggers the exposure \"SMB relay / signing-downgrade and cleartext interception (AiTM)\" — one of its OR-conditions, firing when nfs_export_security_flavor eq 'sys' (UID spoofing + sniffing/MITM of AUTH_SYS NFS traffic; ATT&CK T1557).",
+    "option_description": "Who the server believes on an NFS export (sec= in /etc/exports). 'sys' (AUTH_SYS) trusts the user ids the client sends; the Kerberos flavors prove who the user is.",
+    "security_impact": "The exposure \"Anonymous / guest / null-session access\" fires when the answer is \"sys\": the server believes the user id the client sends (ATT&CK T1039). The question \"NFS Relies on AUTH_SYS Only\" raises the same exposure, so answering both gives one finding.",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Read the sec= option for each export; absence of sec= means AUTH_SYS (sys).",
-        "command": "grep -E 'sec=' /etc/exports",
+        "command": "grep -vE '^[[:space:]]*(#|$)' /etc/exports",
         "file_path": "/etc/exports",
-        "expected_output": "Exports carrying sensitive data specify sec=krb5p (secure) — absence of a sec= option means AUTH_SYS / sys (insecure)",
+        "expected_output": "If the owner shows that this store offers no NFS, leave the question unanswered and note it: none of the values fits, an open answer raises no finding here, and the next step isn't needed. Otherwise: Every export lists only Kerberos flavors (krb5, krb5i or krb5p). An export with no sec= option, or with sys in its list, is sys. No output means that this file holds no export: read the next step.",
         "source": "Red Hat Enterprise Linux Storage Administration Guide — Securing NFS"
       },
       {
@@ -388,7 +428,7 @@
         "command": "exportfs -v",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Each export shows its sec= flavor; krb5i/krb5p secure, sys insecure",
+        "expected_output": "Each export shows its sec= flavor: the Kerberos flavors prove the user, sys does not. If exportfs -v runs without an error and prints nothing, there is no NFS export: leave the question unanswered and note it. On a NAS, read the list of NFS exports in its settings.",
         "source": "Red Hat Enterprise Linux Storage Administration Guide — Securing NFS"
       }
     ],
@@ -402,14 +442,14 @@
   {
     "option_name": "nfs_no_root_squash_set",
     "option_description": "Interpreted from the NFS export options: true when any export carries no_root_squash, which trusts the client's root (UID 0) and lets a client-root attacker read/write server files as root.",
-    "security_impact": "Triggers the exposure \"NFS no_root_squash privilege escalation / data tampering\" — its sole condition, firing when nfs_no_root_squash_set is true (client-root writes server files as root — drop SUID binaries, alter ACLs; ATT&CK T1068/T1222).",
+    "security_impact": "The exposure \"NFS no_root_squash privilege escalation / data tampering\" fires when this is true. A client's root can then write server files as root, for example to drop SUID binaries or alter ACLs.",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Inspect /etc/exports for the no_root_squash option on any export (interpret the option list, do not blind substring-match).",
-        "command": "grep -E 'no_root_squash|no_all_squash' /etc/exports",
+        "command": "grep -vE '^[[:space:]]*(#|$)' /etc/exports",
         "file_path": "/etc/exports",
-        "expected_output": "No no_root_squash present, i.e. root_squash in effect (secure = false) — any line containing no_root_squash is insecure (true)",
+        "expected_output": "An active export with no_root_squash: true. None in this file, or no such file: read the next step, because exports can also stand in /etc/exports.d.",
         "source": "Red Hat Enterprise Linux Storage Administration Guide — Securing NFS"
       },
       {
@@ -418,7 +458,7 @@
         "command": "exportfs -v",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Each export shows root_squash in its option list (secure = false); no_root_squash appearing is insecure (true)",
+        "expected_output": "Each export shows root_squash in its option list (secure = false); no_root_squash appearing is insecure (true). If the owner shows that the store offers no NFS, or exportfs -v runs without an error and prints nothing, answer false and note it. On a NAS, read the list of NFS exports in its settings.",
         "source": "Red Hat Enterprise Linux Storage Administration Guide — Securing NFS"
       }
     ],
@@ -431,15 +471,15 @@
   {
     "option_name": "immutable_worm_snapshots_enabled",
     "option_description": "Whether the store keeps immutable/WORM (read-only, retention-locked) point-in-time snapshots that ransomware cannot delete or encrypt.",
-    "security_impact": "Triggers the exposure \"Ransomware mass-encryption of shares\" — one of its OR-conditions, firing when immutable_worm_snapshots_enabled is false (the core enabler of irrecoverable mass-encryption; ATT&CK T1486/T1490).",
+    "security_impact": "The exposure \"Ransomware mass-encryption of shares\" fires when this is false (the core enabler of irrecoverable mass-encryption; ATT&CK T1486/T1490).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Review the snapshot schedule and immutability/retention-lock config, and confirm snapshots survive a delete attempt by the data-plane account.",
+        "instruction": "Review the snapshot schedule and the immutability or retention-lock setting, and read whether the data-plane account may delete snapshots. Do not try a delete on real snapshots: if it works, they are gone.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Evidence of a snapshot schedule with immutability/retention lock (NAS snapshot config, ZFS/Btrfs read-only snapshots, or storage WORM/object-lock) — snapshots survive a delete attempt by the data-plane account (secure); no snapshot/immutability is insecure",
+        "expected_output": "Evidence of a snapshot schedule with immutability/retention lock (NAS snapshot config, ZFS/Btrfs read-only snapshots, or storage WORM/object-lock) — and the data-plane account has no right to delete them (secure); no snapshot/immutability is insecure",
         "source": "NIST SP 800-209 Security Guidelines for Storage Infrastructure"
       }
     ],
@@ -452,15 +492,15 @@
   {
     "option_name": "offline_airgapped_backup_exists",
     "option_description": "Whether at least one backup copy is offline/air-gapped/immutable (3-2-1-1 style), unreachable from the production credentials/network.",
-    "security_impact": "Triggers the exposure \"Ransomware mass-encryption of shares\" — one of its OR-conditions, firing when offline_airgapped_backup_exists is false (ransomware reaching the store can also destroy the last-resort copy; ATT&CK T1490).",
+    "security_impact": "The exposure \"Ransomware mass-encryption of shares\" fires when this is false. Ransomware that reaches the store can then also destroy the last-resort copy (ATT&CK T1490).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Review the backup architecture and the last restore-test record to confirm an offline/air-gapped/immutable copy unreachable from production credentials and network.",
+        "instruction": "Review the backup architecture to confirm an offline/air-gapped/immutable copy unreachable from production credentials and network.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Backup architecture diagram + last successful restore-test record showing an offline/immutable copy (secure); only-online or untested backups are insecure",
+        "expected_output": "At least one offline, air-gapped or immutable copy that the production credentials and the production network can't reach: true. Only online copies that they can reach, or no backup: false. Whether a restore was tested is asked in \"Rollback / Restore Tested\".",
         "source": "NIST SP 800-209 Security Guidelines for Storage Infrastructure"
       }
     ],
@@ -473,17 +513,8 @@
   {
     "option_name": "ransomware_mass_change_detection_enabled",
     "option_description": "Whether bulk-modify/rename/encrypt anomaly detection is in place to surface ransomware mass-encryption early (sudden high-volume file modification on shares).",
-    "security_impact": "Triggers the exposure \"Ransomware mass-encryption of shares\" — one of its OR-conditions, firing when ransomware_mass_change_detection_enabled is false (mass-encryption proceeds unobserved; ATT&CK T1486).",
+    "security_impact": "The exposure \"Ransomware mass-encryption of shares\" fires when this is false (mass-encryption proceeds unobserved; ATT&CK T1486).",
     "how_to_obtain": [
-      {
-        "type": "command",
-        "instruction": "Check for per-share quotas as a baseline and confirm write-rate/rename anomaly alerting is wired to the share activity stream.",
-        "command": "Get-FsrmQuota   # Windows FSRM  /  repquota -a   # Linux",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Quotas defined for data volumes/shares plus active bulk-modify/rename anomaly alerting (secure); none defined and no anomaly detection is insecure",
-        "source": "NIST SP 800-209 Security Guidelines for Storage Infrastructure"
-      },
       {
         "type": "process_audit",
         "instruction": "Confirm a FIM / NAS anomaly-detection / SIEM analytic on file-modify events is active and alerting on sudden high-volume modifications.",
@@ -503,7 +534,7 @@
   {
     "option_name": "config_backed_up_to_known_good",
     "option_description": "Whether the store's configuration/data is captured in a known-good backup that can be restored after compromise.",
-    "security_impact": "Triggers the exposure \"Ransomware mass-encryption of shares\" — one of its OR-conditions, firing when config_backed_up_to_known_good is false (no known-good baseline to recover from; ATT&CK T1490).",
+    "security_impact": "The exposure \"Ransomware mass-encryption of shares\" fires when this is false (no known-good baseline to recover from; ATT&CK T1490).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -524,7 +555,7 @@
   {
     "option_name": "rollback_tested",
     "option_description": "Whether recovery/restore from backup is periodically tested so a real ransomware event can actually be reversed.",
-    "security_impact": "Triggers the exposure \"Ransomware mass-encryption of shares\" — one of its OR-conditions, firing when rollback_tested is false (untested restores may fail when needed, leaving recovery impossible; ATT&CK T1490).",
+    "security_impact": "The exposure \"Ransomware mass-encryption of shares\" fires when this is false (untested restores may fail when needed, leaving recovery impossible; ATT&CK T1490).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -545,15 +576,15 @@
   {
     "option_name": "data_store_publicly_routable",
     "option_description": "Attestation: whether the file-storage host is reachable from a public/internet-routable interface. True means the NAS/file server is exposed to the open internet.",
-    "security_impact": "Triggers the exposure \"Internet-exposed / unsegmented file-sharing service\" — one of its OR-conditions, firing when data_store_publicly_routable is true (direct exploitation/brute force/ransomware scanners; ATT&CK T1190/T1135).",
+    "security_impact": "The exposure \"Internet-exposed / unsegmented file-sharing service\" fires when this is true (direct exploitation/brute force/ransomware scanners; ATT&CK T1190).",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "From an untrusted/internet vantage, probe the file-sharing ports against the store's public IP to confirm it is not internet-reachable.",
-        "command": "nmap -p 139,445,111,2049 <storage-host-or-public-ip>",
+        "instruction": "Read the host's interfaces and the firewall, NAT and port-forwarding rules, or have their owner show them. If the store has a public IP, ask the owner also for the dated record, newer than the last change of the rules and addresses, of their own scan of the file-sharing ports with this command from the internet. Don't scan it yourself. The rules come first wherever they can decide, but an open port in a fresh record counts, whatever they show.",
+        "command": "nmap -Pn -p 139,445,111,2049 <public-ip>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Ports filtered/closed from untrusted networks (secure, attribute false) — any open file-sharing port from the internet is insecure (true)",
+        "expected_output": "A rule that lets the internet reach any of the host's ports, the admin page included, or an open port in the record: true. A public address on the host: true too, unless the firewall rules show that the internet can't reach the host at this address; then it doesn't count. The interfaces and rules show nothing that counts: false. A scan that finds no open port isn't enough for false. No record, or only an older one: the interfaces and rules decide. Nobody can show them: leave the question open, unless a fresh record already means true.",
         "source": "CIS Controls v8 Control 4 Secure Configuration; NIST SP 800-209 Security Guidelines for Storage Infrastructure"
       }
     ],
@@ -566,15 +597,15 @@
   {
     "option_name": "file_sharing_ports_internet_exposed",
     "option_description": "Whether the file-sharing service ports — SMB (TCP 445/139) and/or NFS (TCP/UDP 2049 + rpcbind 111) — are listening on a public interface or otherwise reachable from the internet.",
-    "security_impact": "Triggers the exposure \"Internet-exposed / unsegmented file-sharing service\" — one of its OR-conditions, firing when file_sharing_ports_internet_exposed is true (the network condition behind mass NAS-ransomware campaigns; ATT&CK T1190).",
+    "security_impact": "The exposure \"Internet-exposed / unsegmented file-sharing service\" fires when this is true (the network condition behind mass NAS-ransomware campaigns; ATT&CK T1190).",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Scan the file-sharing ports from an untrusted vantage to confirm they are not listening on a public interface.",
-        "command": "nmap -p 139,445,111,2049 <storage-host-or-public-ip>",
+        "instruction": "Ask the owner of the file server for its public address, if it has one, and for the firewall and port-forwarding rules of the file-sharing ports. Ask also for the dated record, newer than the last change of these, of their own scan with this command from the internet, TCP and UDP, which shows whether the ports are open on a public interface. Don't scan them yourself. The rules come first wherever they can decide, but an open port in a fresh record counts, whatever they show.",
+        "command": "sudo nmap -Pn -sS -sU -p T:139,445,111,2049,U:111,2049 <public-ip>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "445/2049/111 filtered/closed from untrusted networks (secure, attribute false) — open from the internet/untrusted segment is insecure (true)",
+        "expected_output": "In the record, a port is open from the internet: true. All ports are closed on the store's public address, while the store answers its trusted clients: supports false. filtered, or open|filtered on UDP, is no answer, because many providers block these ports on the way. A scan of an address that isn't the store's public one is no answer either. In every case without an open port, without a record or with only an older one, the firewall and port-forwarding rules decide. A rule that lets the internet reach one of these ports: true. No such rule, or no public address and no port forwarding at all: false. Nobody can show the rules: all ports closed in a good fresh record means false; otherwise leave the question open, unless a fresh record already means true.",
         "source": "CIS Controls v8 Control 4 Secure Configuration; NIST SP 800-209 Security Guidelines for Storage Infrastructure"
       }
     ],
@@ -587,15 +618,15 @@
   {
     "option_name": "segment_boundary_enforced",
     "option_description": "Attestation: whether a network-segmentation boundary is enforced between the file-storage service and untrusted VLANs/segments, so file-sharing ports are not reachable from untrusted internal networks.",
-    "security_impact": "Triggers the exposure \"Internet-exposed / unsegmented file-sharing service\" — one of its OR-conditions, firing when segment_boundary_enforced is false (store reachable from untrusted VLANs; ATT&CK T1190/T1135).",
+    "security_impact": "The exposure \"Internet-exposed / unsegmented file-sharing service\" fires when this is false (store reachable from untrusted VLANs; ATT&CK T1190).",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "From a host on an untrusted VLAN, probe the file-sharing ports to confirm the segmentation boundary (firewall/ACL/VLAN) blocks reach.",
-        "command": "nmap -p 139,445,111,2049 <storage-host>",
+        "instruction": "Ask the owner of the network for the dated record, newer than the last change of the rules and the VLANs, of their own scan of the file-sharing ports with this command from a host on an untrusted VLAN, which the segmentation boundary (firewall/ACL/VLAN) should block. Don't scan them yourself. The rules in the next step come first wherever they can decide, but an open port in a fresh record counts, whatever they show.",
+        "command": "nmap -Pn -p 139,445,111,2049 <storage-host>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Ports filtered/unreachable from the untrusted segment (secure = true) — reachable from an untrusted VLAN means no boundary enforced (false)",
+        "expected_output": "In the record, a port is open from an untrusted segment: false. No port is open, while the same command from a trusted client shows open ports: this supports true, but only for this segment, and the next step decides. No open port from the trusted client either is no answer. No record, or only an older one: the next step decides.",
         "source": "CIS Controls v8 Control 4 Secure Configuration; NIST SP 800-209 Security Guidelines for Storage Infrastructure"
       },
       {
@@ -604,7 +635,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Documented firewall/ACL/VLAN rules isolating the store from untrusted segments (secure = true); no segmentation is insecure (false)",
+        "expected_output": "Documented firewall/ACL/VLAN rules isolating the store from untrusted segments (secure = true); no segmentation is insecure (false). Nobody can show the rules: leave the question open, unless a fresh record in the step before already means false",
         "source": "general-knowledge"
       }
     ],
@@ -617,7 +648,7 @@
   {
     "option_name": "media_sanitized_before_disposal",
     "option_description": "Whether drives/volumes are sanitized per NIST SP 800-88r2 (Clear/Purge/Destroy matched to data confidentiality impact) before reuse or disposal, with sanitization records or certificates of destruction retained.",
-    "security_impact": "Triggers the exposure \"Data remanence on decommissioned media\" — one of its OR-conditions, firing when media_sanitized_before_disposal is false (recoverable data remanence on retired media; PHYSICAL vector).",
+    "security_impact": "The exposure \"Data remanence on decommissioned media\" fires when this is false. Data on retired media can then be recovered by somebody who has physical access to them.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -638,7 +669,7 @@
   {
     "option_name": "secure_deletion_or_crypto_shred",
     "option_description": "Whether retired media is rendered unrecoverable via cryptographic erase (destroying the at-rest encryption key) or an equivalent Purge-level secure deletion.",
-    "security_impact": "Triggers the exposure \"Data remanence on decommissioned media\" — one of its OR-conditions, firing when secure_deletion_or_crypto_shred is false (residual data recoverable from retired storage; PHYSICAL vector).",
+    "security_impact": "The exposure \"Data remanence on decommissioned media\" fires when this is false (residual data recoverable from retired storage; PHYSICAL vector).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -658,16 +689,16 @@
   },
   {
     "option_name": "access_audit_trail_enabled",
-    "option_description": "Whether object/file-access audit logging is enabled on sensitive shares (Windows SACL 'Audit Object Access' / Linux auditd file watches) and shipped to a central SIEM.",
-    "security_impact": "Triggers the exposure \"Bulk data exfiltration without DLP or access auditing\" — one of its OR-conditions, firing when access_audit_trail_enabled is false (abnormal bulk reads go unrecorded/unattributed; ATT&CK T1039/T1048.003).",
+    "option_description": "Whether object/file-access audit logging is enabled on sensitive shares (Windows SACL 'Audit Object Access' / Linux auditd file watches) and shipped to a central SIEM. On an NFS server, auditd rules count only together with a record of what the clients read and write.",
+    "security_impact": "The exposure \"Bulk data exfiltration without DLP or access auditing\" fires when this is false (abnormal bulk reads go unrecorded/unattributed; ATT&CK T1039).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Check that file-system object-access auditing is enabled and SACLs are set on sensitive folders, and that events are forwarded to SIEM.",
-        "command": "auditpol /get /subcategory:\"File System\"   # Windows  /  auditctl -l ; ausearch -k <key>   # Linux auditd",
+        "instruction": "Check that file-system object-access auditing is enabled and SACLs are set on sensitive folders, and that events are forwarded to SIEM. The command below is for Windows. On Linux, list the audit rules with auditctl -l, then count the recorded events with ausearch -k <key> --raw | grep -c '^type=SYSCALL'. Do not print the events: they hold users, file names and process arguments. On an NFS server, ask the owner which log shows a client's read of a test file, and a client's write too.",
+        "command": "auditpol /get /subcategory:\"File System\"",
         "file_path": null,
         "navigation": null,
-        "expected_output": "File System auditing shows Success/Failure enabled with SACLs on sensitive folders (secure = true) vs 'No Auditing' (insecure = false)",
+        "expected_output": "True needs both of these. First, on Windows: File System shows Success, or Success and Failure, and the sensitive folders have SACLs that also audit reading. On Linux: a rule for the sensitive folders that also records reading, and a count above 0. A rule or a SACL that records only writing counts like none. If the rule is there and the count is 0, have somebody open a test file in the folder on the server and count again. Still 0: the rule doesn't record, so it counts like none. On an NFS server, this alone isn't enough: the owner also shows a log with the client's read and write of the test file. Such a log comes from the audit of the storage system, or from auditd on the clients. If it comes from the clients, every client that may mount the share needs it. On a NAS or a Samba server, its own file access log counts instead (Samba: vfs objects = full_audit), if it covers the sensitive shares and reading. If the same folders are shared in more than one way, such as SMB and NFS, each way needs its own record: one without a record means false. Second, the owner of the SIEM shows that these events arrive there, on an NFS server also those of the clients. No Auditing, Failure only, no SACLs, no rule and no such log of its own, or no forwarding: false. An NFS server without a log of what the clients read and write: false. Nobody can say whether there is such a log, or whether the events arrive in the SIEM: leave the question open, unless something else already means false. An error is no answer.",
         "source": "CIS Controls v8 Control 8 Audit Log Management; NIST SP 800-92 Guide to Computer Security Log Management"
       }
     ],
@@ -679,16 +710,16 @@
   },
   {
     "option_name": "dlp_egress_controls_enabled",
-    "option_description": "Whether data-loss-prevention controls inspect and constrain sensitive files leaving the share (copy-off, sync, email) on egress paths.",
-    "security_impact": "Triggers the exposure \"Bulk data exfiltration without DLP or access auditing\" — one of its OR-conditions, firing when dlp_egress_controls_enabled is false (the compensating control for over-broad read/exfiltration is absent; ATT&CK T1048.003).",
+    "option_description": "Whether data-loss-prevention controls inspect and constrain sensitive files leaving the share (copy-off, sync, email) on egress paths. The policy has to block, or to ask the user first, at least for the most sensitive files. A policy that only records doesn't count.",
+    "security_impact": "The exposure \"Bulk data exfiltration without DLP or access auditing\" fires when this is false (the compensating control for over-broad read/exfiltration is absent).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Confirm an active DLP policy covers the file store's egress paths and review recent policy-hit telemetry.",
+        "instruction": "Confirm an active DLP policy covers the file store's egress paths and review recent policy-hit telemetry. Read also what the policy does when it finds something: block, ask the user first, or only record.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Evidence of a DLP policy covering the file store's egress (endpoint/network/cloud DLP) and recent policy-hit telemetry (secure = true); no DLP is a gap (false)",
+        "expected_output": "Evidence of a DLP policy covering the file store's egress (endpoint/network/cloud DLP) and recent policy-hit telemetry, and the policy blocks, or asks the user first, at least for the most sensitive files (secure = true); no DLP, or a policy that only records, also if it does so only for the most sensitive files, is a gap (false). Nobody can show what the policy does: leave the question open",
         "source": "CIS Controls v8 Control 3 Data Protection (Safeguard 3.13 DLP on egress)"
       }
     ],
@@ -701,7 +732,7 @@
   {
     "option_name": "bulk_export_monitored_and_alerted",
     "option_description": "Whether abnormal high-volume / bulk read-and-copy activity against the share is monitored and alerted (read-rate / bulk-export anomaly detection via SIEM analytics or UEBA on the audit stream).",
-    "security_impact": "Triggers the exposure \"Bulk data exfiltration without DLP or access auditing\" — one of its OR-conditions, firing when bulk_export_monitored_and_alerted is false (large-scale copies trigger no alert even when individual access is logged; ATT&CK T1039).",
+    "security_impact": "The exposure \"Bulk data exfiltration without DLP or access auditing\" fires when this is false (large-scale copies trigger no alert even when individual access is logged; ATT&CK T1039).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -722,7 +753,7 @@
   {
     "option_name": "unpatched_known_rce_cve",
     "option_description": "Interpreted boolean: the NAS appliance OS or a bundled app runs a firmware/app version carrying a known-exploited (CISA KEV) RCE or improper-authorization CVE — e.g. QNAP HBS 3 CVE-2021-28799 (Qlocker) or Photo Station CVE-2022-27593 (DeadBolt).",
-    "security_impact": "Triggers the exposure \"Unpatched NAS appliance firmware (online brute force surface)\" — one of its OR-conditions, firing when unpatched_known_rce_cve is true (any outstanding KEV-listed exploitable CVE; ATT&CK T1190).",
+    "security_impact": "The exposure \"Unpatched NAS appliance firmware (online brute force surface)\" fires when this is true (any outstanding KEV-listed exploitable CVE).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -731,7 +762,7 @@
         "file_path": null,
         "navigation": null,
         "expected_output": "No outstanding known-exploited CVEs against installed versions (secure = false); a KEV-listed CVE applies, e.g. CVE-2021-28799 or CVE-2022-27593 (insecure = true)",
-        "source": "CISA BOD 22-01 Known Exploited Vulnerabilities; NIST SP 800-209 Security Guidelines for Storage Infrastructure"
+        "source": "CISA Known Exploited Vulnerabilities catalog; NIST SP 800-209 Security Guidelines for Storage Infrastructure"
       }
     ],
     "value_type": "boolean",
@@ -743,7 +774,7 @@
   {
     "option_name": "unnecessary_nas_apps_enabled",
     "option_description": "Interpreted boolean: non-essential bundled NAS applications (e.g. Photo Station, Hybrid Backup Sync, media/web apps) are installed and enabled, expanding the appliance's exploitable attack surface beyond core file sharing.",
-    "security_impact": "Triggers the exposure \"Unpatched NAS appliance firmware (online brute force surface)\" — one of its OR-conditions, firing when unnecessary_nas_apps_enabled is true (bundled apps most frequently carry the mass-exploited KEV CVEs; ATT&CK T1190).",
+    "security_impact": "The exposure \"Unpatched NAS appliance firmware (online brute force surface)\" fires when this is true (bundled apps most frequently carry the mass-exploited KEV CVEs).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -764,7 +795,7 @@
   {
     "option_name": "rate_limiting_or_lockout_enabled",
     "option_description": "Attestation: the store throttles failed authentication against admin UIs and SMB/file shares via a server-side authentication rate limiter (SMB InvalidAuthenticationDelayTimeInMs non-zero, default 2000 ms on WS 2025 / Win11 24H2) and/or account lockout.",
-    "security_impact": "Triggers the exposure \"Unpatched NAS appliance firmware (online brute force surface)\" — one of its OR-conditions, firing when rate_limiting_or_lockout_enabled is false (unthrottled high-rate online credential brute force; ATT&CK T1110).",
+    "security_impact": "The exposure \"Unpatched NAS appliance firmware (online brute force surface)\" fires when this is false (unthrottled high-rate online credential brute force; ATT&CK T1110).",
     "how_to_obtain": [
       {
         "type": "command",
@@ -772,16 +803,16 @@
         "command": "Get-SmbServerConfiguration | Select InvalidAuthenticationDelayTimeInMs",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Non-zero value, e.g. 2000 (secure = true) vs 0 (no throttling, insecure = false)",
+        "expected_output": "Non-zero, e.g. 2000: SMB sign-ins are throttled, and the next step decides about the admin UIs. 0, or empty because this Windows version has no such setting: SMB has no rate limiter, and the next step decides whether account lockout covers SMB and the admin UIs.",
         "source": "Microsoft Learn — SMB security hardening (SMB authentication rate limiter)"
       },
       {
         "type": "process_audit",
-        "instruction": "Confirm account lockout and/or a rate limiter is also active on the appliance admin UIs.",
+        "instruction": "Confirm account lockout and/or a rate limiter is also active on the appliance admin UIs, and on SMB if the previous step shows no rate limiter.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Account lockout / rate limiting active on admin UIs and SMB/file shares (secure = true); no throttling/lockout is insecure (false)",
+        "expected_output": "Account lockout / rate limiting active on admin UIs and SMB/file shares (secure = true); neither of them on the admin UIs or on SMB/file shares is insecure (false). If the store has no admin UI of its own, the sign-ins to SMB or the file shares decide alone.",
         "source": "general-knowledge"
       }
     ],
@@ -800,7 +831,7 @@
         "command": "manage-bde -status   # Windows  /  cryptsetup status <device> ; lsblk -o NAME,TYPE,FSTYPE   # Linux LUKS",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Windows: Conversion Status 'Fully Encrypted', Protection 'On'; Linux: device type 'crypt' / LUKS header present: Storage level (disk, TDE, SSE). No encryption layer: None.",
+        "expected_output": "Windows: Conversion Status 'Fully Encrypted' or 'Used Space Only Encrypted', Protection 'On'; Linux: device type 'crypt' / LUKS header present: Storage level (disk, TDE, SSE). No encryption layer here: also read the encryption setting of the file system (ZFS: zfs get encryption <dataset>), of the NAS or storage array, and of the cloud or virtual disk. Encrypted there: Storage level (disk, TDE, SSE). None only if none of them encrypts.",
         "source": "OWASP Cryptographic Storage Cheat Sheet; NIST SP 800-209 Security Guidelines for Storage Infrastructure"
       },
       {

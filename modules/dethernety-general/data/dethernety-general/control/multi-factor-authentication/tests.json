@@ -16,7 +16,7 @@
       "push_request_rate_limiting_enabled": false,
       "step_up_reauth_for_sensitive_actions": false,
       "mfa_session_lifetime_bounded": false,
-      "session_idle_timeout_minutes": 86400,
+      "session_idle_timeout_minutes": 0,
       "secure_mfa_enrollment_and_recovery": false,
       "mfa_authentication_events_audited": false
     },
@@ -39,18 +39,18 @@
       "push_request_rate_limiting_enabled": true,
       "step_up_reauth_for_sensitive_actions": true,
       "mfa_session_lifetime_bounded": true,
-      "session_idle_timeout_minutes": 0,
+      "session_idle_timeout_minutes": 86400,
       "secure_mfa_enrollment_and_recovery": true,
       "mfa_authentication_events_audited": true
     },
     "expectedCountermeasures": [
       "Weak phishable factors disabled / demoted",
       "MFA enforced on all high-risk access",
-      "Phishing-resistant authenticator required for high-value access",
-      "No MFA bypass — fail-closed, legacy auth blocked, exclusions minimized",
       "Secure enrollment, recovery, and MFA event auditing",
+      "Phishing-resistant authenticator required for high-value access",
       "Anti-MFA-fatigue — number-matching and push rate-limiting",
-      "Step-up re-auth and bounded MFA session lifetime"
+      "Step-up re-auth and bounded MFA session lifetime",
+      "No MFA bypass — fail-closed, legacy auth blocked, exclusions minimized"
     ]
   },
   {
@@ -77,10 +77,10 @@
     "expectedCountermeasures": [
       "Weak phishable factors disabled / demoted",
       "MFA enforced on all high-risk access",
-      "No MFA bypass — fail-closed, legacy auth blocked, exclusions minimized",
       "Secure enrollment, recovery, and MFA event auditing",
       "Anti-MFA-fatigue — number-matching and push rate-limiting",
-      "Step-up re-auth and bounded MFA session lifetime"
+      "Step-up re-auth and bounded MFA session lifetime",
+      "No MFA bypass — fail-closed, legacy auth blocked, exclusions minimized"
     ]
   },
   {

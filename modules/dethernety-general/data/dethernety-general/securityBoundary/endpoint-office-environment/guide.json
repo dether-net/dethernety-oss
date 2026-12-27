@@ -2,15 +2,15 @@
   {
     "option_name": "email_phishing_defenses_layered",
     "option_description": "Whether the email perimeter enforces layered phishing defenses — DMARC in enforce mode (p=reject/quarantine), URL rewriting / safe-links, attachment sandboxing/detonation, and browser safe-browsing on managed endpoints — so the canonical initial-access channel meets a documented control stack.",
-    "security_impact": "One of the OR-triggers of the exposure \"Phishing-driven initial access\" (MITRE T1566) — the rule fires when email_phishing_defenses_layered is false. Layered email defenses are the boundary's first cut at the spearphishing initial-access path.",
+    "security_impact": "The exposure \"Phishing-driven initial access\" fires when this is false (T1566). Layered email defenses are the boundary's first cut at the spearphishing initial-access path.",
     "how_to_obtain": [
       {
         "type": "gui",
-        "instruction": "In the email-security console (Microsoft Defender for Office 365 / Proofpoint TAP / Google Workspace security / Mimecast), inspect anti-phish, safe-links, and safe-attachments policy coverage across the in-scope user population.",
+        "instruction": "In the email-security console (Microsoft Defender for Office 365 / Proofpoint TAP / Google Workspace security / Mimecast), inspect anti-phish, safe-links, and safe-attachments policy coverage across the in-scope user population. In the browser or endpoint policy, check that safe browsing (Google Safe Browsing or Microsoft Defender SmartScreen) is on and that users can't switch it off.",
         "command": null,
         "file_path": null,
         "navigation": "Defender XDR > Email & collaboration > Policies & rules > Threat policies (Anti-phishing, Safe Links, Safe Attachments)",
-        "expected_output": "Anti-phishing, link-rewriting, and attachment-sandboxing policies are present and scoped to all corporate mailboxes; recent (last 30 days) detection events exist and are triaged.",
+        "expected_output": "Anti-phishing, link-rewriting, and attachment-sandboxing policies are present and scoped to all corporate mailboxes; safe browsing is enforced on all managed endpoints; recent (last 30 days) detection events exist and are triaged.",
         "source": "general-knowledge"
       },
       {
@@ -41,7 +41,7 @@
   {
     "option_name": "user_awareness_training_current",
     "option_description": "Whether security-awareness training (with measurable phish-resistance signal) has been completed by the workforce within the last 12 months and is paired with ongoing phishing simulations that produce a trend rather than a one-off attestation.",
-    "security_impact": "One of the OR-triggers of the exposure \"Phishing-driven initial access\" (MITRE T1566) — the rule fires when user_awareness_training_current is false. Human-layer defense against the canonical initial-access path.",
+    "security_impact": "The exposure \"Phishing-driven initial access\" fires when this is false (T1566). Current awareness training is the human-layer defense against the canonical initial-access path.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -49,7 +49,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": ">=95% of active employees show completion of mandatory security-awareness training within the last 12 months; new-hire training tied to onboarding.",
+        "expected_output": "All active employees show completion of the mandatory security-awareness training within the last 12 months; new hires are trained at onboarding.",
         "source": "general-knowledge"
       },
       {
@@ -71,7 +71,7 @@
   {
     "option_name": "managed_device_enrollment_enforced",
     "option_description": "Whether every device permitted onto the corporate network or into corporate SaaS is enrolled in MDM/UEM with an organization-issued device identity, so the boundary's principal is a verified device + user pair rather than an anonymous BYOD host.",
-    "security_impact": "One of the OR-triggers of the exposure \"Unmanaged-device crossing without posture check\" (MITRE T1190) — the rule fires when managed_device_enrollment_enforced is false. Establishes the device-as-principal property required by NIST SP 800-207 ZTA and SP 800-46r2 tiered remote access.",
+    "security_impact": "The exposure \"Unmanaged-device crossing without posture check\" fires when this is false. Enrollment establishes the device-as-principal property required by NIST SP 800-207 ZTA and SP 800-46r2 tiered remote access.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -90,6 +90,15 @@
         "navigation": "Intune > Devices > All devices (or Jamf > Devices > Inventory); compare to Entra/Okta active-user count",
         "expected_output": "In Intune/Jamf admin console: 'Enrolled devices' count vs identity-provider active-user count; any 'Personal' enrollments are explicitly allowed by BYOD policy and segmented.",
         "source": "NIST SP 800-124 Rev. 2 — Mobile Device Security in the Enterprise"
+      },
+      {
+        "type": "log_analysis",
+        "instruction": "In the identity provider's sign-in log of the last 30 days, list the successful sign-ins to company applications from devices that aren't enrolled or not compliant. First check that the log shows the state of the device.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "None, and conditional access blocks such sign-ins. Any successful one means false. A log without the state of the device proves nothing.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -101,24 +110,24 @@
   {
     "option_name": "network_access_control_802_1x_enforced",
     "option_description": "Whether corporate wired switch ports and wifi SSIDs enforce 802.1X (or equivalent NAC) with certificate-based device auth, so only devices presenting a valid org-issued certificate and compliant posture get a corp-network address; rogue devices land on quarantine or guest only.",
-    "security_impact": "One of the OR-triggers of the exposure \"Unmanaged-device crossing without posture check\" (MITRE T1190) — the rule fires when network_access_control_802_1x_enforced is false. CIS Control 13 port-level access control via 802.1X.",
+    "security_impact": "The exposure \"Unmanaged-device crossing without posture check\" fires when this is false. 802.1X is the port-level access control of CIS Control 13.",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Plug a non-domain-joined laptop into a corp wall port (or attempt to join corp SSID with no client cert) and observe DHCP / authorization behavior.",
-        "command": "Plug a non-domain-joined laptop into a corp wall port (or attempt to join corp SSID with no client cert) and observe DHCP / authorization behavior.",
+        "instruction": "Ask the network team for the dated record, newer than the last change of the NAC policy and the SSIDs, of their own test: they connect a test laptop that has no company certificate to an office wall port and to the company SSID, and see what address it gets. Don't connect a device yourself. The next step comes first wherever it can decide, but a laptop that got a corp address in a fresh record counts, whatever that step shows.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Port stays in unauthorized state / SSID rejects auth; no corp IP issued; auth attempt logged in NAC (Cisco ISE / Aruba ClearPass / Forescout).",
+        "expected_output": "In the record, port stays in unauthorized state / SSID rejects auth; no corp IP issued; auth attempt logged in NAC (Cisco ISE / Aruba ClearPass / Forescout): supports true for this port and this SSID, and the next step decides on the others. A corp address for the laptop: false. A guest or quarantine address is no corp address. No record, or only an older one: the next step decides.",
         "source": "CIS Controls v8 Control 13 — Network Monitoring and Defense"
       },
       {
         "type": "gui",
-        "instruction": "Open the NAC console (Cisco ISE / Aruba ClearPass / Forescout) and review the deployment coverage dashboard and recent failed-auth events.",
+        "instruction": "In the NAC console (Cisco ISE / Aruba ClearPass / Forescout), review the deployment coverage dashboard and recent failed-auth events. Compare it with the list of all SSIDs in the wireless controller.",
         "command": null,
         "file_path": null,
         "navigation": "NAC console > Dashboard / Policy > Authentication policies",
-        "expected_output": "NAC dashboard shows >=95% of switch ports / SSIDs configured for 802.1X-required; failed-auth events from unknown devices in the last 7 days.",
+        "expected_output": "Every corporate wired port and SSID requires 802.1X or certificate-based NAC; the dashboard shows failed-auth events from unknown devices in the last 7 days. A corporate port without it, or a corporate SSID that is open or uses a shared key (PSK), means false. Nobody can show the policy for all ports and SSIDs: leave the question open, unless something already means false.",
         "source": "NIST SP 800-46 Rev. 2 — Telework/Remote Access/BYOD"
       }
     ],
@@ -131,24 +140,24 @@
   {
     "option_name": "user_segment_isolated_from_production_tiers",
     "option_description": "Whether the user/endpoint VLAN is firewalled from production data tiers — endpoints reach data only via authenticated application gateways/jump hosts, never via direct L3 routes — so a single endpoint compromise cannot pivot to a database.",
-    "security_impact": "One of the OR-triggers of the exposure \"Lateral movement from owned endpoint to internal services\" (MITRE T1021) — the rule fires when user_segment_isolated_from_production_tiers is false. Contains the lateral-movement blast radius of a single endpoint compromise.",
+    "security_impact": "The exposure \"Lateral movement from owned endpoint to internal services\" fires when this is false. Isolating the user segment contains the lateral-movement blast radius of a single endpoint compromise (T1021).",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "From a representative user-VLAN host, scan the prod data-tier IP range on the canonical database / admin ports and confirm the segmentation firewall denies, not 'open'.",
+        "instruction": "Ask the owner of the network for the dated record, newer than the last change of the rules between the two segments, of their own scan with this command: from a representative user-VLAN host, the prod data-tier IP range on the canonical database / admin ports, and whether the segmentation firewall denies. Don't scan it yourself. The next step comes first wherever it can decide, but an open port in a fresh record counts, whatever that step shows.",
         "command": "nmap -Pn -p 22,3389,1433,3306,5432,6379,9000 <prod-data-tier-IPs>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "All scanned ports filtered/blocked by the segmentation firewall, not 'open'. Connections appear in the firewall deny-log.",
+        "expected_output": "In the record, all scanned ports filtered/blocked by the segmentation firewall, not 'open', and the connections appear in the firewall deny-log: supports true, and the next step decides. A port that is open from the user VLAN: false. closed or refused without an entry in the deny-log doesn't show that a rule blocked the attempt, so the next step decides. So it does without a record, or with only an older one.",
         "source": "NIST SP 800-41 Rev.1 Guidelines on Firewalls and Firewall Policy"
       },
       {
         "type": "process_audit",
-        "instruction": "Architecture diagram + ACL exports show explicit allow rules only for documented app/jump-host crossings; admin access uses a dedicated Privileged Access Workstation per CIS Control 12 Safeguard 12.8.",
+        "instruction": "Ask the owner of the network for the architecture diagram and the ACL exports between the user VLAN and the production data tiers. Check that they have explicit allow rules only for documented app/jump-host crossings, and that admin access uses a dedicated Privileged Access Workstation per CIS Control 12 Safeguard 12.8.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Architecture diagram + ACL exports show explicit allow rules only for documented app/jump-host crossings; admin access uses a dedicated Privileged Access Workstation per CIS Control 12 Safeguard 12.8.",
+        "expected_output": "Architecture diagram + ACL exports show explicit allow rules only for documented app/jump-host crossings; admin access uses a dedicated Privileged Access Workstation per CIS Control 12 Safeguard 12.8. A rule that lets the user VLAN reach a production data tier directly: false. Nobody can show the rules: a good fresh record in the first step decides if it was made from every user VLAN and covers every data tier on its real port and the firewall's deny-log; without it, leave the question open.",
         "source": "CIS Controls v8 Control 12 — Network Infrastructure Management"
       }
     ],
@@ -161,7 +170,7 @@
   {
     "option_name": "admin_protocols_require_pam_and_mfa",
     "option_description": "Whether administrative remote-access protocols (RDP/SMB/WinRM/SSH/VNC) terminate at a PAM-mediated jump host that enforces MFA and session recording, instead of being directly reachable from user endpoints.",
-    "security_impact": "One of the OR-triggers of the exposure \"Lateral movement from owned endpoint to internal services\" (MITRE T1021) — the rule fires when admin_protocols_require_pam_and_mfa is false. Defends the T1021 protocols whose use is legitimate and thus cannot simply be blocked.",
+    "security_impact": "The exposure \"Lateral movement from owned endpoint to internal services\" fires when this is false (T1021). PAM and MFA defend the T1021 protocols whose use is legitimate and thus cannot simply be blocked.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -174,11 +183,11 @@
       },
       {
         "type": "network_test",
-        "instruction": "From a user-VLAN endpoint, attempt direct RDP/SSH to a production server and confirm the segmentation firewall + PAM enforce rejection of the direct path.",
-        "command": "nmap -Pn -p 22,3389,5985 <prod-server-IPs> ; ssh <prod-server>",
+        "instruction": "Ask the owner of the network for the firewall rules between the user VLAN and the production servers for RDP, SMB, WinRM, SSH and VNC. Ask also for the dated record, newer than the last change of these rules, of their own test of the direct path with this command from a user-VLAN endpoint, and for the entries of the firewall's deny-log for this test. Don't scan the servers yourself. The rules come first wherever they can decide, but a direct path that was open in a fresh record counts, whatever they show.",
+        "command": "nmap -Pn -p 22,139,445,3389,5900,5985,5986 <prod-server-IPs>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Direct attempts blocked at the firewall; the only working path is via the PAM broker FQDN with MFA challenge.",
+        "expected_output": "The rules block the direct path, or in the record the direct attempts are blocked at the firewall; the only working path is via the PAM broker FQDN with MFA challenge: supports true, together with the first step. The rules allow the direct path, or a port was open in the record: false. closed or refused without an entry in the deny-log doesn't show that a rule blocked the attempt, so the rules decide. No record, or only an older one: the rules decide. Nobody can show the rules: a good fresh record decides on the direct path if it covers all servers from every user VLAN and the deny-log shows the blocked attempts; without it, leave the question open, unless something already means false. Nobody can show the PAM policy, the MFA or the recordings of the first step: leave the question open too, unless something already means false.",
         "source": "general-knowledge"
       }
     ],
@@ -191,15 +200,15 @@
   {
     "option_name": "third_party_access_scoped_and_audited",
     "option_description": "Whether contractor / MSP / partner access into the corporate environment is time-boxed, scope-limited (per-app / per-resource, not flat VPN), and audit-logged end-to-end so a partner compromise does not become an unmonitored insider.",
-    "security_impact": "One of the OR-triggers of the exposure \"Trusted-relationship / supply-chain access abuse\" (MITRE T1199) — the rule fires when third_party_access_scoped_and_audited is false. Defends the trusted-relationship initial-access path.",
+    "security_impact": "The exposure \"Trusted-relationship / supply-chain access abuse\" fires when this is false (T1199). Scoped and audited third-party access defends the trusted-relationship initial-access path.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Pull the list of active third-party / vendor identities from the IdP and reconcile each against an approved access-request record with a documented expiry, sponsoring owner, and scope.",
+        "instruction": "Pull the list of active third-party / vendor identities from the IdP and reconcile each against an approved access-request record with a documented expiry, sponsoring owner, and scope. Compare the scope with the actual rights: groups, application assignments, VPN and firewall rules.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Every active third-party identity has a current sponsor + expiry within policy (typically <=90 days rolling); stale accounts are disabled.",
+        "expected_output": "Every active third-party identity has a current sponsor + expiry within policy (typically <=90 days rolling), and its actual rights reach only the resources named in the request; stale accounts are disabled. A flat VPN or network access means false.",
         "source": "general-knowledge"
       },
       {
@@ -220,25 +229,25 @@
   },
   {
     "option_name": "third_party_devices_meet_same_posture_bar",
-    "option_description": "Whether vendor / contractor endpoints crossing the boundary meet the same MDM enrollment, EDR coverage, and patch-posture bar as employee-owned corporate devices, rather than being allowed in as unmanaged BYOD.",
-    "security_impact": "One of the OR-triggers of the exposure \"Trusted-relationship / supply-chain access abuse\" (MITRE T1199) — the rule fires when third_party_devices_meet_same_posture_bar is false. Closes the unmanaged-third-party-device variant of supply-chain risk.",
+    "option_description": "Whether vendor / contractor endpoints crossing the boundary meet the same MDM enrollment, EDR coverage, and patch-posture bar as employee-owned corporate devices, or reach only a managed virtual desktop or an isolated browser and nothing else inside the boundary, rather than being allowed in as unmanaged BYOD.",
+    "security_impact": "The exposure \"Trusted-relationship / supply-chain access abuse\" fires when this is false. Holding third-party devices to the same posture bar closes the unmanaged-third-party-device variant of supply-chain risk (T1199).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Review the third-party access policy and confirm it requires either an org-issued (MDM-enrolled, EDR-covered) device, or a virtual-desktop / browser-isolation path that prevents direct device access; sample a few active vendors to confirm.",
+        "instruction": "Review the third-party access policy and confirm it either requires a device with the same MDM, EDR and patch posture as employee devices, or admits the device only to a managed virtual desktop or an isolated browser and to nothing else inside the boundary; sample a few active vendors to confirm.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Documented policy + sampled evidence: vendor users either use org-issued endpoints or connect via VDI / Cloudflare Browser Isolation / Citrix; no raw VPN-from-unmanaged-laptop path remains.",
+        "expected_output": "Documented policy + sampled evidence: vendor users either use endpoints with the same MDM, EDR and patch baseline as employees, or reach only a managed virtual desktop or an isolated browser (such as VDI / Cloudflare Browser Isolation / Citrix) and nothing else inside the boundary: true. A vendor device without this posture reaches anything else there, for example through a raw VPN from an unmanaged laptop: false. Nobody can show it: leave the question open.",
         "source": "NIST SP 800-46 Rev. 2 — Telework/Remote Access/BYOD"
       },
       {
         "type": "gui",
-        "instruction": "In the IdP conditional-access policy console, confirm third-party identity groups are subject to a compliant-device or VDI-only grant control.",
+        "instruction": "In the IdP conditional-access policy console, confirm third-party identity groups are subject to a grant control that requires a compliant device, or that admits them only to the managed virtual desktop or the isolated browser.",
         "command": null,
         "file_path": null,
         "navigation": "Entra ID > Protection > Conditional Access > Policies (filter on vendor groups)",
-        "expected_output": "Conditional-access policy for vendor groups requires compliant device or restricts to VDI app; no broad allow-from-any-device exists.",
+        "expected_output": "Conditional-access policy for vendor groups requires compliant device, or restricts to the managed virtual desktop or the isolated browser and nothing else; no broad allow-from-any-device exists. The compliance policy behind it checks the same MDM, EDR and patch level as for employees. No such policy for a vendor group: the written policy isn't enforced here, so the owner shows what else keeps out a device without this posture. Nothing does: false. If you can't see the policies, or nobody can show it, leave the question open.",
         "source": "general-knowledge"
       }
     ],
@@ -251,7 +260,7 @@
   {
     "option_name": "endpoint_full_disk_encryption_on",
     "option_description": "Whether every corporate endpoint enforces full-disk encryption (BitLocker / FileVault / dm-crypt-LUKS) with recovery keys escrowed centrally, so a lost or stolen device cannot leak data and can be remotely revoked.",
-    "security_impact": "One of the OR-triggers of the exposure \"Stolen device with cleartext data and live session cookies\" (MITRE T1539) — the rule fires when endpoint_full_disk_encryption_on is false. Converts physical theft from a data breach into a billable replacement.",
+    "security_impact": "The exposure \"Stolen device with cleartext data and live session cookies\" fires when this is false (T1539). Full-disk encryption converts physical theft from a data breach into a billable replacement.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -281,7 +290,7 @@
   {
     "option_name": "remote_wipe_and_lost_device_response_tested",
     "option_description": "Whether MDM/UEM remote-wipe capability exists AND the lost-device response runbook has been exercised end-to-end (selective wipe for BYOD, full wipe for corp-owned) within the last 12 months, so the control is known to work — not merely configured.",
-    "security_impact": "One of the OR-triggers of the exposure \"Stolen device with cleartext data and live session cookies\" (MITRE T1539) — the rule fires when remote_wipe_and_lost_device_response_tested is false. Verifies the data-at-rest protection has an exercised recovery path.",
+    "security_impact": "The exposure \"Stolen device with cleartext data and live session cookies\" fires when this is false (T1539). An exercised remote wipe and lost-device runbook verifies that the data-at-rest protection has an exercised recovery path.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -311,7 +320,7 @@
   {
     "option_name": "edr_agent_active_with_tamper_protection",
     "option_description": "Whether every in-scope endpoint runs a centrally-managed EDR/XDR agent that is healthy, streaming telemetry off-box to a central SIEM, and tamper-protected so a local admin (or attacker who escalated to one) cannot silently disable it.",
-    "security_impact": "One of the OR-triggers of the exposure \"Endpoint ransomware impact across user segment\" (MITRE T1486 / T1021) — the rule fires when edr_agent_active_with_tamper_protection is false. Also covers the credential-capture detection surface.",
+    "security_impact": "The exposure \"Endpoint ransomware impact across user segment\" fires when this is false (T1486). An active EDR agent also covers the credential-capture detection surface.",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -319,16 +328,16 @@
         "command": null,
         "file_path": null,
         "navigation": "EDR console > Sensors / Endpoints > Coverage report",
-        "expected_output": "EDR console coverage report: agent-installed % = MDM-enrolled %; last-seen <24h for all assets; tamper-protection ON; SIEM ingestion confirms recent events from the host.",
+        "expected_output": "EDR console coverage report: agent-installed % = MDM-enrolled %; last-seen <24h for all assets that are switched on; tamper-protection ON; SIEM ingestion confirms recent events from the host.",
         "source": "CIS Controls v8 Control 10 — Malware Defenses"
       },
       {
         "type": "log_analysis",
-        "instruction": "In the SIEM, count distinct endpoints sending EDR telemetry in the last 24 hours and compare to the MDM-enrolled count; flag any host silent for >72h.",
+        "instruction": "In the SIEM, list the distinct endpoints sending EDR telemetry in the last 24 hours and compare them with the endpoint inventory, not only with the MDM; flag any host silent for >72h.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "SIEM query: count of distinct endpoints sending EDR events in last 24h matches MDM enrolled count (>=95%); zero hosts with stale (>72h) telemetry without a ticketed reason.",
+        "expected_output": "SIEM query: every endpoint of the inventory sent EDR events in the last 24h, or was switched off; zero hosts with stale (>72h) telemetry without a ticketed reason. An endpoint without an agent means false.",
         "source": "CIS Controls v8 Control 13 — Network Monitoring and Defense"
       }
     ],
@@ -341,15 +350,15 @@
   {
     "option_name": "endpoint_to_endpoint_smb_rdp_restricted",
     "option_description": "Whether SMB / RDP / WinRM between user-segment endpoints is blocked or tightly restricted by host firewall + microsegmentation, so a single ransomware infection cannot fan out across the user VLAN over flat L2.",
-    "security_impact": "One of the OR-triggers of the exposure \"Endpoint ransomware impact across user segment\" (MITRE T1486 / T1021) — the rule fires when endpoint_to_endpoint_smb_rdp_restricted is false. Caps the blast radius of a single endpoint infection.",
+    "security_impact": "The exposure \"Endpoint ransomware impact across user segment\" fires when this is false. Restricting SMB/RDP between endpoints caps the blast radius of a single endpoint infection (T1486).",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "From one user-VLAN endpoint, scan another user-VLAN endpoint on SMB/RDP/WinRM and confirm the host firewall (or microsegmentation policy) denies.",
+        "instruction": "Ask the owner of the endpoints for the dated record, newer than the last change of the firewall policy, of their own scan with this command: from one user-VLAN endpoint, another user-VLAN endpoint on SMB/RDP/WinRM, and whether the host firewall (or microsegmentation policy) denies. Don't scan it yourself. The next step comes first wherever it can decide, but an open port in a fresh record counts, whatever that step shows.",
         "command": "nmap -Pn -p 139,445,3389,5985 <peer-endpoint-IP>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Ports filtered/closed; connection refused or no route; the host firewall logs the inbound deny.",
+        "expected_output": "In the record, all ports filtered, and the log of the peer's firewall or of the microsegmentation shows the denied attempts: blocked, which supports true. open: insecure. closed or refused: this doesn't show that a rule blocked the attempt, so step 2 decides. No route, or no entry in a log: nothing was proved. The owner checks that the peer is on and has this address; then step 2 decides. So it does without a record, or with only an older one.",
         "source": "general-knowledge"
       },
       {
@@ -358,7 +367,7 @@
         "command": null,
         "file_path": null,
         "navigation": "Intune > Endpoint security > Firewall (or microsegmentation console > Policy)",
-        "expected_output": "Policy explicitly blocks inbound 445/3389/5985 from peer endpoints; admin paths from designated PAW source ranges are the only exceptions.",
+        "expected_output": "Policy explicitly blocks inbound 445/3389/5985 from peer endpoints; admin paths from designated PAW source ranges are the only exceptions. A policy that lets peers in, or none at all: insecure. Nobody can show the policy: leave the question open, unless a fresh record in step 1 already means insecure.",
         "source": "MITRE ATT&CK T1021 — Remote Services"
       }
     ],
@@ -371,7 +380,7 @@
   {
     "option_name": "endpoint_runs_as_least_privileged_user",
     "option_description": "Whether day-to-day interactive user accounts on endpoints are non-admin; local-admin rights require a separate elevation account or a PAM-mediated request (LAPS / JIT), defeating one-click malware persistence and disabling-of-EDR by a phished user.",
-    "security_impact": "One of the OR-triggers of the exposure \"Credential and session capture on endpoint\" (MITRE T1056 / T1539) — the rule fires when endpoint_runs_as_least_privileged_user is false. Without least-privilege, malware inherits admin tokens and trivially bypasses EDR tamper-protection.",
+    "security_impact": "The exposure \"Credential and session capture on endpoint\" fires when this is false (T1056, T1539). Without least-privilege, malware inherits admin tokens and trivially bypasses EDR tamper-protection.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -384,11 +393,11 @@
       },
       {
         "type": "gui",
-        "instruction": "MDM/AD policy report: 'Standard user' set on >=95% of devices; local-admin elevations recorded in audit log.",
+        "instruction": "In the MDM/AD policy report, check that 'Standard user' is set on all devices, how local-admin rights are given, and that elevations are recorded in the audit log.",
         "command": null,
         "file_path": null,
         "navigation": "Intune > Devices > Configuration profiles (Local user / LAPS policy) ; or AD GPO RSoP",
-        "expected_output": "MDM/AD policy report: 'Standard user' set on >=95% of devices; local-admin elevations recorded in audit log.",
+        "expected_output": "MDM/AD policy report: 'Standard user' set on all devices; local-admin rights only through a separate named account, LAPS or JIT-PAM, and elevations recorded in audit log. A day-to-day account with admin rights means false.",
         "source": "NIST SP 800-46 Rev. 2 — Telework/Remote Access/BYOD"
       }
     ],
@@ -400,8 +409,8 @@
   },
   {
     "option_name": "session_binding_or_short_session_lifetime",
-    "option_description": "Whether SSO sessions are cryptographically bound to the device (DPoP / mTLS / WebAuthn-bound tokens, Entra continuous-access evaluation, token-protection / token-binding) OR short-lived (<=24h) with conditional-access re-evaluation, so a stolen browser cookie cannot replay indefinitely from an attacker host.",
-    "security_impact": "One of the OR-triggers of the exposure \"Credential and session capture on endpoint\" (MITRE T1056 / T1539) — the rule fires when session_binding_or_short_session_lifetime is false. Directly addresses the infostealer-then-cookie-replay attack pattern that defeats plain MFA.",
+    "option_description": "Whether SSO sessions are cryptographically bound to the device (DPoP / mTLS / WebAuthn-bound tokens, token-protection / token-binding) OR short-lived (<=24h) with conditional-access re-evaluation, so a stolen browser cookie cannot replay indefinitely from an attacker host.",
+    "security_impact": "The exposure \"Credential and session capture on endpoint\" fires when this is false (T1056, T1539). Device-bound or short-lived sessions directly address the infostealer-then-cookie-replay attack pattern that defeats plain MFA.",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -409,7 +418,7 @@
         "command": null,
         "file_path": null,
         "navigation": "Entra ID > Protection > Conditional Access > Policies > Session (or Okta > Security > Authentication policies)",
-        "expected_output": "Sign-in frequency <=24h for sensitive apps OR token-protection / CAE / DPoP / WebAuthn-bound is enabled; persistent browser sessions disabled for high-risk apps.",
+        "expected_output": "Sign-in frequency <=24h with conditional access for all SSO sessions, OR the sessions are bound to the device (token protection, DPoP, mTLS, WebAuthn-bound); persistent browser sessions disabled for high-risk apps. Continuous access evaluation (CAE) alone is neither. Token protection counts only for the apps that it covers. For browser sessions, the owner shows another binding, or the short lifetime decides.",
         "source": "general-knowledge"
       },
       {
@@ -431,15 +440,15 @@
   {
     "option_name": "endpoint_audit_logs_centralised",
     "option_description": "Whether security-relevant endpoint events (sign-ins, privilege escalation, EDR detections, USB insertion, policy drift) ship off-box to a central SIEM with >=90 days hot retention, so a host compromise cannot erase its tracks and insider activity is reviewable.",
-    "security_impact": "The sole OR-trigger of the exposure \"Unmonitored crossing - endpoint audit gap\" (MITRE T1562 / T1070) — the rule fires when endpoint_audit_logs_centralised is false. Defends against defense-evasion (disable/clear logs) by holding tamper-evident off-box copies.",
+    "security_impact": "The exposure \"Unmonitored crossing - endpoint audit gap\" fires when this is false (T1070). Centralised logs defend against defense-evasion (disable/clear logs) by holding tamper-evident off-box copies.",
     "how_to_obtain": [
       {
         "type": "log_analysis",
-        "instruction": "SIEM holds endpoint sign-in (4624/4625), privilege-elevation, and EDR-detect events from a sample of 5 endpoints for the past 90+ days; gaps correlate to documented downtime only.",
+        "instruction": "SIEM holds endpoint sign-in (4624/4625), privilege-elevation, EDR-detect, USB-insertion and policy-drift events from a sample of 5 endpoints for the past 90+ days; gaps correlate to documented downtime only.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "SIEM holds endpoint sign-in (4624/4625), privilege-elevation, and EDR-detect events from a sample of 5 endpoints for the past 90+ days; gaps correlate to documented downtime only.",
+        "expected_output": "SIEM holds endpoint sign-in (4624/4625), privilege-elevation, EDR-detect, USB-insertion and policy-drift events from a sample of 5 endpoints for the past 90+ days; gaps correlate to documented downtime only.",
         "source": "general-knowledge"
       },
       {

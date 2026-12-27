@@ -2,25 +2,25 @@
   {
     "option_name": "authz_enforced_server_side_centrally",
     "option_description": "Attests that access decisions are made server-side through a single reusable deny-by-default enforcement layer covering function-level and request-method (POST/PUT/DELETE) authorization, never trusting client-supplied role/flag values.",
-    "security_impact": "One of the OR-triggers of \"Broken access control (IDOR / BOLA / missing function-level authz)\" (fires when authz_enforced_server_side_centrally is_false) and of \"Privilege escalation via metadata/parameter tampering & mass assignment\" (also fires is_false). Client-side-only or scattered per-handler authz fires both exposures (CWE-862/863, T1190/T1548).",
+    "security_impact": "The exposures \"Broken access control (IDOR / BOLA / missing function-level authz)\" and \"Privilege escalation via metadata/parameter tampering & mass assignment\" fire when this is false. Authorization that is checked only on the client, or separately in each handler instead of in one central layer, is the weakness behind both (CWE-862/863, T1190).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Code/design review confirms authorization checks live in a shared component invoked on every protected action, deny-by-default; client-side-only checks or scattered per-handler logic = insecure.",
+        "instruction": "Review the code and the design: do the authorization checks live in one shared component on the server, and where does the role or flag they use come from?",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Code/design review confirms authorization checks live in a shared component invoked on every protected action, deny-by-default; client-side-only checks or scattered per-handler logic = insecure.",
+        "expected_output": "Authorization checks live in a shared component on the server, invoked on every protected action, deny-by-default, and never use a role or flag that the client could have set or changed: secure. Client-side-only checks, scattered per-handler logic, or a role or flag taken from a cookie, header or form field that the client could have changed: insecure.",
         "source": "OWASP Top 10 A01:2021 Broken Access Control"
       },
       {
-        "type": "network_test",
-        "instruction": "Issue a privileged request with a low-privilege token and confirm a function-level authorization denial.",
-        "command": "curl -i -X DELETE -H 'Authorization: Bearer <low-priv-token>' https://<service>/admin/<resource>",
+        "type": "process_audit",
+        "instruction": "The step before decides, unless this record shows a bad result. Ask the service's owner for the dated record of a test in which an account with few rights called an administrative function, with each request method that it takes. If there is none, the owner can make the test with a test account, on a test system with the same version and the same settings, never on the live one, and on data made for the test; do not make it yourself. The record has to name the system and the function, and it shows only the status of each call and whether the function was carried out. It must be newer than the last change of the authorization checks.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "403 for a principal lacking the function-level right (secure); 200/204 success = missing function-level authorization (insecure).",
-        "source": "OWASP API Security Top 10 2023 — API8 Security Misconfiguration"
+        "expected_output": "403 for every method: this function is protected, but the step before decides whether one shared layer protects all of them. The function was carried out, whatever the status: function-level authorization is missing (insecure), whatever the step before says, unless the owner shows that the record came from another version or other settings. 401 means that the token was not accepted, so it answers nothing. Any other status, a 2xx without the function being carried out, a missing record or an old one is no answer by itself: the step before decides. Nobody can show what the step before asks for: leave the question open, unless this record already means insecure.",
+        "source": "OWASP API Security Top 10, API5:2023 Broken Function Level Authorization"
       }
     ],
     "value_type": "boolean",
@@ -32,25 +32,25 @@
   {
     "option_name": "object_level_authz_ownership_enforced",
     "option_description": "Attests that every record access verifies the authenticated principal owns / is entitled to the specific object id (queries scoped by subject), never accepting a user-controlled key as proof of authorization.",
-    "security_impact": "One of the OR-triggers of \"Broken access control (IDOR / BOLA / missing function-level authz)\" — fires when object_level_authz_ownership_enforced is_false, yielding IDOR/BOLA (CWE-639, T1190) where one principal reads/modifies another's records by id.",
+    "security_impact": "The exposure \"Broken access control (IDOR / BOLA / missing function-level authz)\" fires when this is false. This yields IDOR/BOLA (CWE-639, T1190) where one principal reads/modifies another's records by id.",
     "how_to_obtain": [
-      {
-        "type": "network_test",
-        "instruction": "Request another user's object id with a different user's token and confirm access is denied.",
-        "command": "curl -i -H 'Authorization: Bearer <userA-token>' https://<service>/api/orders/<userB-object-id>",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "403/404 when accessing another tenant's/user's object id (secure ownership check); 200 returning userB's data = IDOR/BOLA (insecure).",
-        "source": "OWASP API Security Top 10 — Broken Object Property Level Authorization"
-      },
       {
         "type": "process_audit",
         "instruction": "Inspect record-fetch code paths for subject-scoped queries.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Data-access queries are scoped by the authenticated subject (e.g. WHERE owner_id = :current_user), not by the raw client-supplied id alone.",
+        "expected_output": "Every query that reads or changes a record is scoped by the authenticated subject (e.g. WHERE owner_id = :current_user), or the code checks before it that the caller is entitled to this record: secure. Row-level security in the database counts as such a scope if it takes the signed-in user and also applies to the database account that the service uses. Records that everybody may read, such as a public catalogue, don't count for reading, only for changes. Any other record that can be read, or any record that can be changed, with the client-supplied id alone: insecure.",
         "source": "OWASP Top 10 A01:2021 Broken Access Control"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "The step before decides, unless this test shows a bad result. Ask the service's owner for the dated result of a test with two ordinary accounts, A and B, where A has no right to B's records: B asked for a record of its own, such as an order, and then A asked for the same record. If there is none, the owner can make the test with two test accounts, on a test system with the same version and the same settings, never on the live one; do not make it yourself. The result has to name the system and the kind of record. It shows only the status of the two requests and whether A's answer held B's record, no token and no content. It must be newer than the last change of the code that reads these records.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "B got 200, and A got 403 or 404, or a 200 without B's record: the ownership check works for this request only; the step before decides for the other records and for changes. A got B's record: one user can read another's record, IDOR/BOLA (insecure), whatever the step before says, unless A is entitled to this record, everybody may read this kind of record, or the owner shows that the result came from another version or other settings. B didn't get 200, or A got 401 or another error: the test answers nothing. A missing result or an old one is no answer by itself: the step before decides. Nobody can show what the step before asks for: leave the question open, unless this result already means insecure.",
+        "source": "OWASP API Security Top 10, API1:2023 Broken Object Level Authorization"
       }
     ],
     "value_type": "boolean",
@@ -62,7 +62,7 @@
   {
     "option_name": "authn_enforced_on_every_endpoint",
     "option_description": "Attests that every non-public route requires an authenticated principal before business logic runs, with default-deny on unmatched/protected routes (global filter / per-route guard) and an explicit small public allowlist.",
-    "security_impact": "One of the OR-triggers of both \"Broken access control (IDOR / BOLA / missing function-level authz)\" and \"Broken authentication / session hijacking & weak JWT validation\" — fires when authn_enforced_on_every_endpoint is_false, allowing forced-browsing to privileged routes without a session/token (T1190/T1539).",
+    "security_impact": "The exposures \"Broken access control (IDOR / BOLA / missing function-level authz)\" and \"Broken authentication / session hijacking & weak JWT validation\" fire when this is false. This allows forced-browsing to privileged routes without a session/token (T1190/T1539).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -70,16 +70,16 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Review route/middleware map: a global authentication filter or per-route guard covers all non-allowlisted endpoints; the public allowlist is explicit and small. Insecure: auth applied per-handler ad hoc with gaps.",
+        "expected_output": "Review route/middleware map: a global authentication filter or per-route guard covers all non-allowlisted endpoints; the public allowlist is explicit and small. Insecure: auth applied per-handler ad hoc with gaps. Nobody can show the map: leave the question open, unless a fresh record in the next step already means insecure.",
         "source": "OWASP Top 10 A01:2021 Broken Access Control"
       },
       {
         "type": "network_test",
-        "instruction": "Attempt to reach a privileged route unauthenticated.",
-        "command": "curl -i https://<service>/<privileged-path>",
+        "instruction": "Ask the owner of the application for the dated record, newer than the last change of the application, of their own attempt with this command to reach a privileged route unauthenticated. The command prints the status only. Don't send the request yourself. The map in the step before comes first wherever it can decide, but protected content that came without a sign-in in a fresh record counts, whatever it shows, unless the owner shows that the record came from another version, other settings or another address.",
+        "command": "curl -sS -o /dev/null -w '%{http_code}\\n' https://<service>/<privileged-path>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "401/403 without a valid session/token (secure); 200 with protected content returned unauthenticated (insecure — forced browsing).",
+        "expected_output": "In the record, 401 or 403, or a redirect (302) to the sign-in page: this path is protected; the first step decides for all the others. 200 alone answers nothing: the owner opens the address in a private browser window and says what it shows, not the content. Protected content without sign-in is insecure (forced browsing), unless the owner shows that the record came from another version, other settings or another address; then the first step decides. A sign-in page or an app shell without data is not protected content: the owner repeats with the address of the data behind it. No record, only an older one, or one that gives no answer: the first step decides.",
         "source": "OWASP ASVS V13 — API and Web Service (5.0)"
       }
     ],
@@ -92,7 +92,7 @@
   {
     "option_name": "access_control_failures_logged_and_alerted",
     "option_description": "Attests that repeated access-control / authorization failures (403/authz-denied) are emitted to the log/SIEM and trigger alerting on anomalous volume.",
-    "security_impact": "One of the OR-triggers of \"Broken access control (IDOR / BOLA / missing function-level authz)\" — fires when access_control_failures_logged_and_alerted is_false, opening the detectability gap where forced-browsing and IDOR/BOLA scanning go unobserved.",
+    "security_impact": "The exposure \"Broken access control (IDOR / BOLA / missing function-level authz)\" fires when this is false. This opens the detectability gap where forced-browsing and IDOR/BOLA scanning go unobserved.",
     "how_to_obtain": [
       {
         "type": "log_analysis",
@@ -105,11 +105,11 @@
       },
       {
         "type": "log_analysis",
-        "instruction": "Confirm logged security events carry timeline metadata and no leaked secrets.",
+        "instruction": "Look for the authz-denied events in the log itself, over a time in which requests were refused.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Logs contain authn/authz/validation-failure events with who/what/when; they contain no plaintext passwords, session tokens, full PAN, or PII (CWE-532). Absent security events or leaked secrets = insecure.",
+        "expected_output": "The authz-denied events are there, best with who, what and when: the first step decides, because the alerting counts too. No such events, although requests were refused in that time: insecure. Secrets or personal data in the logs are a problem of their own and don't change this answer.",
         "source": "OWASP ASVS V7 — Error Handling and Logging"
       }
     ],
@@ -122,7 +122,7 @@
   {
     "option_name": "bindable_field_allowlist_enforced",
     "option_description": "Attests that HTTP request parameters are bound onto domain objects through an explicit bindable-field allow-list / strong-parameters / DTO layer, so privileged fields (isAdmin/role) cannot be over-posted.",
-    "security_impact": "One of the OR-triggers of \"Privilege escalation via metadata/parameter tampering & mass assignment\" — fires when bindable_field_allowlist_enforced is_false (whole request body bound wholesale to a privilege-bearing entity), enabling mass-assignment privilege escalation (T1068).",
+    "security_impact": "The exposure \"Privilege escalation via metadata/parameter tampering & mass assignment\" fires when this is false (whole request body bound wholesale to a privilege-bearing entity). This enables mass-assignment privilege escalation.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -134,13 +134,13 @@
         "source": "OWASP Mass Assignment Cheat Sheet"
       },
       {
-        "type": "network_test",
-        "instruction": "Attempt to over-post a privileged field and confirm it is ignored/rejected.",
-        "command": "curl -i -X PATCH -H 'Authorization: Bearer <user-token>' -d '{\"isAdmin\":true}' https://<service>/api/users/me",
+        "type": "process_audit",
+        "instruction": "The step before decides, unless this record shows a bad result. Ask the service's owner for the dated record of a test in which an account updated its own profile with one extra privileged field that the system really has, such as isAdmin or role. If there is none, the owner can make the test with a test account, on a test system with the same version and the same settings, never on the live one, and takes back any right that the account got; do not make it yourself. The record has to name the system and the field, and it shows the account's rights before and after the test, as the database or the administration page shows them. It must be newer than the last change of the code that binds requests.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Privileged field ignored/rejected (secure); response reflects elevated role = mass-assignment/over-posting (insecure).",
-        "source": "OWASP Top 10 A01:2021 Broken Access Control"
+        "expected_output": "The field was refused, or the account's rights are the same as before: supports a secure answer; the step before decides for the other requests. The account got the raised right: over-posting (insecure), whatever the step before says, unless the owner shows that the record came from another version or other settings. A profile that doesn't show the field is not proof: the rights in the database or the administration page count. A missing record or an old one is no answer by itself: the step before decides. Nobody can show what the step before asks for: leave the question open, unless this record already means insecure.",
+        "source": "OWASP API Security Top 10, API3:2023 Broken Object Property Level Authorization"
       }
     ],
     "value_type": "boolean",
@@ -152,15 +152,15 @@
   {
     "option_name": "jwt_signature_verified",
     "option_description": "Attests that the service cryptographically verifies the JWT signature against a server-pinned expected algorithm and key (not the token-declared header alg) and validates exp/iss/aud.",
-    "security_impact": "One of the OR-triggers of both \"Broken authentication / session hijacking & weak JWT validation\" and \"Privilege escalation via metadata/parameter tampering & mass assignment\" — fires when jwt_signature_verified is_false, allowing forged/tampered tokens (including role claims) to be trusted (T1550.004/T1068).",
+    "security_impact": "The exposures \"Privilege escalation via metadata/parameter tampering & mass assignment\" and \"Broken authentication / session hijacking & weak JWT validation\" fire when this is false. This allows forged/tampered tokens (including role claims) to be trusted (T1550.004).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Inspect the token verifier for pinned-algorithm signature verification and claim checks.",
+        "instruction": "First ask the owner whether the service trusts any token, cookie, header or form field that itself says who the caller is or what they may do, also at the sign-in. If it trusts none, let them show that, without showing any value. Otherwise inspect the token verifier: does the server itself fix the algorithm and the key, and does it check the signature and the claims exp, iss and aud?",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Verifier pins algorithm and validates exp/iss/aud; library is configured to reject alg=none and key-confusion. Insecure: trusts token-declared alg or skips claim checks.",
+        "expected_output": "If the owner shows that the service trusts no token, cookie, header or form field that itself says who the caller is or what they may do, whether signed or not, and none at the sign-in either, answer true. A user name that is checked together with its password is fine, and so is a random session ID that says nothing by itself. Note what the service does without and who showed it, and answer again if that changes. It isn't enough that nobody sends such a token: the service must not accept it. If only a part of the service trusts none, check the rest as usual. If the owner says so but can't show it, this case doesn't count: the verifier decides as usual, and if it can't be checked, leave the question open. For the verifier: the server fixes the algorithm and the key, the library is configured to reject alg=none and key-confusion, and exp, iss and aud are checked (secure, true). Insecure (false): it takes the algorithm from the token, takes the key from the token (jwk, jku or x5u), skips one of the claim checks, or trusts such a token, cookie, header or form field without checking any signature. If nobody can show how the verifier works, leave the question open, unless something else already means false.",
         "source": "RFC 8725 — JSON Web Token Best Current Practices"
       }
     ],
@@ -173,15 +173,15 @@
   {
     "option_name": "accepts_alg_none",
     "option_description": "Whether the token verifier accepts the unsecured 'alg':'none' JWT (no signature) as valid; true means unsigned tokens are honored.",
-    "security_impact": "One of the OR-triggers of \"Broken authentication / session hijacking & weak JWT validation\" — fires when accepts_alg_none is_true, enabling trivial token forgery (T1550.004).",
+    "security_impact": "The exposure \"Broken authentication / session hijacking & weak JWT validation\" fires when this is true. This enables trivial token forgery (T1550.004).",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Submit an alg=none token to the verifier and confirm it is rejected.",
+        "instruction": "Ask the service's owner for the dated record, newer than the last change of the verifier, of their own test: a request with a token whose header says {\"alg\":\"none\"} and whose signature is empty. Don't forge a token and don't send the request yourself. The record holds no token. It shows also that the unchanged token was accepted: without that, a refusal proves nothing. The owner uses a test account and a test client, only on a test system with the same version and settings as production. The next step comes first wherever it can decide, but an unsigned token that was accepted in a fresh record counts, whatever that step shows, unless the owner shows that the record came from another version, other settings or another address.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "An alg=none (unsigned) token is rejected (secure, accepts_alg_none=false); if it is accepted as authenticated, accepts_alg_none=true (insecure).",
+        "expected_output": "In the record, the unsigned token was accepted as authenticated: true (insecure), unless the owner shows that the record came from another version, other settings or another address; then the next step decides. The unchanged token was accepted and the unsigned one refused: supports false (secure), and decides if no list is fixed or nobody can show it. A refusal without the check of the unchanged token is no answer. No record, or only an older one: the next step decides.",
         "source": "RFC 8725 — JSON Web Token Best Current Practices"
       },
       {
@@ -190,7 +190,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Verifier pins algorithm and validates exp/iss/aud; library is configured to reject alg=none and key-confusion. Insecure: trusts token-declared alg or skips claim checks.",
+        "expected_output": "If the developers show that the service accepts no JWT at all, also not at the sign-in, answer false and note why and who showed it. The first step isn't needed then. Otherwise: The list of allowed algorithms is fixed on the server and doesn't contain \"none\": false (secure), unless a fresh record in the first step means true. \"none\" is allowed, or the signature isn't checked when the token says \"none\": true (insecure). If no list is fixed, or nobody can show it, the record in the first step decides. If it gives no answer either, or doesn't count because it came from another version, other settings or another address, leave the question open. Missing checks of exp, iss or aud don't count here; they belong to \"JWT Signature Verified\".",
         "source": "RFC 8725 — JSON Web Token Best Current Practices"
       }
     ],
@@ -203,15 +203,15 @@
   {
     "option_name": "rs256_to_hs256_confusion_possible",
     "option_description": "Whether the verifier trusts the token-declared algorithm and would accept an HS256-signed token verified against the RSA public key (RS256->HS256 key-confusion); true means tokens can be forged using the public key as an HMAC secret.",
-    "security_impact": "One of the OR-triggers of \"Broken authentication / session hijacking & weak JWT validation\" — fires when rs256_to_hs256_confusion_possible is_true, enabling token forgery via algorithm confusion (T1550.004).",
+    "security_impact": "The exposure \"Broken authentication / session hijacking & weak JWT validation\" fires when this is true. This enables token forgery via algorithm confusion (T1550.004).",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Submit an HS256 token signed with the RSA public key and confirm it is rejected.",
+        "instruction": "Ask the service's owner for the dated record, newer than the last change of the verifier, of their own test: a token signed with HS256, with the issuer's public RSA key as the HMAC secret. Don't forge a token and don't send one yourself. The record holds no token. The owner tries the key as PEM text, with and without the last line break. The record shows also that the unchanged token was accepted: without that, a refusal proves nothing. The owner uses a test account and a test client, only on a test system with the same version and settings as production. A refusal alone does not prove it: the next step decides. But a forged token that was accepted in a fresh record counts, whatever that step shows, unless the owner shows that the record came from another version, other settings or another address.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "An HS256 token signed with the RSA public key is rejected because the verifier pins the expected algorithm (secure, confusion not possible); acceptance = insecure.",
+        "expected_output": "In the record, the HS256 token signed with the RSA public key was accepted: true (insecure), unless the owner shows that the record came from another version, other settings or another address; then the next step decides. It was refused: this fits a verifier that pins the expected algorithm, but the next step decides. No record, or only an older one: the next step decides.",
         "source": "RFC 8725 — JSON Web Token Best Current Practices"
       },
       {
@@ -220,7 +220,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Verifier pins algorithm and validates exp/iss/aud; library is configured to reject alg=none and key-confusion. Insecure: trusts token-declared alg or skips claim checks.",
+        "expected_output": "If the developers show that the service accepts no JWT at all, also not at the sign-in, or that it checks no token with a public key (RSA or elliptic curve), answer false and note why and who showed it. The first step isn't needed then. Otherwise: The verifier accepts only the expected algorithm, set on the server: false (secure), unless a fresh record in the first step means true. It takes the algorithm from the token's header and would use the RSA public key as an HMAC secret: true (insecure). Nobody can show the code or the settings: leave the question open, also after a refusal in the first step, unless the record there already means true. Missing checks of exp, iss or aud don't count here; they belong to \"JWT Signature Verified\".",
         "source": "RFC 8725 — JSON Web Token Best Current Practices"
       }
     ],
@@ -233,15 +233,15 @@
   {
     "option_name": "cookie_secure_flag",
     "option_description": "Whether session cookies are issued with the Secure attribute so they are only transmitted over TLS.",
-    "security_impact": "One of the OR-triggers of \"Broken authentication / session hijacking & weak JWT validation\" — fires when cookie_secure_flag is_false, allowing the session cookie to leak over cleartext and be hijacked (T1539).",
+    "security_impact": "The exposure \"Broken authentication / session hijacking & weak JWT validation\" fires when this is false. This allows the session cookie to leak over cleartext and be hijacked (T1539).",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Inspect the Set-Cookie header for the session cookie's attributes.",
-        "command": "curl -i https://<service>/login -d 'user=...&pass=...' | grep -i set-cookie",
+        "instruction": "First ask the developers whether any cookie signs people in or keeps them signed in. If none does, let them show that, without showing any value. Otherwise let them show, in the code or in the settings that production uses, but without showing a password or a key, that every cookie that signs people in or keeps them signed in, also a \"remember me\" cookie, gets the Secure attribute. Then ask the service's owner for the dated record, newer than the last change of the sign-in, of these cookies' names and attributes after a sign-in, never of a value. Don't send the request and don't sign in yourself. The owner can use this command on the sign-in page; it prints each cookie's name and attributes, never its value. Where such a cookie is set only after sign-in, the owner signs in with a test account, with \"remember me\" switched on if the sign-in offers it, and reads the same columns in the browser's developer tools (Application or Storage, Cookies). The code or the settings come first wherever they can decide, but a missing attribute in a fresh record counts, whatever they show, unless the owner shows that the record came from another version, other settings or another address.",
+        "command": "curl -sS -o /dev/null -D - https://<service>/login | grep -oiE '^set-cookie: [^=;]+=|; *(secure|httponly|samesite=[a-z]+)'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Set-Cookie carries Secure; HttpOnly; SameSite=Strict|Lax (secure). Missing Secure/HttpOnly or SameSite=None-without-Secure = insecure.",
+        "expected_output": "If the developers show that no cookie signs anybody in or keeps anybody signed in, whatever it holds (a session ID, the user's own data, an access, refresh or ID token, or a \"remember me\" token), answer true. Note that there is no such cookie and who showed it, and answer again if that changes. It isn't enough that such a cookie is unused: it has to be switched off or refused. If only a part of the system has none, check the rest as usual. If the developers say so but can't show it, this case doesn't count, and the attributes decide as usual. By the code or the settings, every cookie that signs people in or keeps them signed in gets the Secure attribute: true (secure), unless a fresh record means false. One of them doesn't get it, so it also travels over plain HTTP: false (insecure). In the record, one of them has no \"; Secure\" after its name: false, unless the owner shows that the record came from another version, other settings or another address; then the code or the settings decide. Every one of them has it: supports true, and decides if nobody can show the code or the settings. No output means that this page sets no cookie: the owner reads the attributes in the browser after sign-in. No sign-in cookie there either, or a curl error: the record gives no answer. No record, only an older one, or one without an answer: the code or the settings decide. If nobody can show them either, leave the question open.",
         "source": "OWASP Session Management Cheat Sheet"
       }
     ],
@@ -254,15 +254,15 @@
   {
     "option_name": "cookie_httponly_flag",
     "option_description": "Whether session cookies are issued with the HttpOnly attribute so they are inaccessible to client-side script.",
-    "security_impact": "One of the OR-triggers of \"Broken authentication / session hijacking & weak JWT validation\" — fires when cookie_httponly_flag is_false, letting XSS exfiltrate the session cookie (T1539).",
+    "security_impact": "The exposure \"Broken authentication / session hijacking & weak JWT validation\" fires when this is false. This lets XSS exfiltrate the session cookie (T1539).",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Inspect the Set-Cookie header for the session cookie's HttpOnly attribute.",
-        "command": "curl -i https://<service>/login -d 'user=...&pass=...' | grep -i set-cookie",
+        "instruction": "First ask the developers whether any cookie signs people in or keeps them signed in, and whether anything that does this is kept in the browser's storage. If there is neither, let them show both, without showing any value. Otherwise let them show, in the code or in the settings that production uses, but without showing a password or a key, that every cookie that signs people in or keeps them signed in, also a \"remember me\" cookie, gets the HttpOnly attribute. Then ask the service's owner for the dated record, newer than the last change of the sign-in, of these cookies' names and attributes after a sign-in, never of a value. Don't send the request and don't sign in yourself. The owner can use this command on the sign-in page; it prints each cookie's name and attributes, never its value. Where such a cookie is set only after sign-in, the owner signs in with a test account, with \"remember me\" switched on if the sign-in offers it, and reads the same columns in the browser's developer tools (Application or Storage, Cookies). The code or the settings come first wherever they can decide, but a missing attribute in a fresh record counts, whatever they show, unless the owner shows that the record came from another version, other settings or another address.",
+        "command": "curl -sS -o /dev/null -D - https://<service>/login | grep -oiE '^set-cookie: [^=;]+=|; *(secure|httponly|samesite=[a-z]+)'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Set-Cookie carries Secure; HttpOnly; SameSite=Strict|Lax (secure). Missing Secure/HttpOnly or SameSite=None-without-Secure = insecure.",
+        "expected_output": "If the developers show that no cookie signs anybody in or keeps anybody signed in, whatever it holds (a session ID, the user's own data, an access, refresh or ID token, or a \"remember me\" token), and that nothing that does this is kept in the browser's storage (localStorage, sessionStorage or IndexedDB), where script can read it too, answer true. Note that there is neither and who showed it, and answer again if that changes. It isn't enough that such a cookie is unused: it has to be switched off or refused. If only a part of the system has neither, check the rest as usual. If the developers say so but can't show it, this case doesn't count, and the attributes decide as usual. By the code or the settings, every cookie that signs people in or keeps them signed in gets the HttpOnly attribute: true (secure), unless a fresh record means false. One of them doesn't get it, so scripts can read it: false (insecure). In the record, one of them has no \"; HttpOnly\" after its name: false, unless the owner shows that the record came from another version, other settings or another address; then the code or the settings decide. Every one of them has it: supports true, and decides if nobody can show the code or the settings. No output means that this page sets no cookie: the owner reads the attributes in the browser after sign-in. No sign-in cookie there either, or a curl error: the record gives no answer. No record, only an older one, or one without an answer: the code or the settings decide. If nobody can show them either, leave the question open. If there is no such cookie, but something that signs people in or keeps them signed in is kept in the browser's storage, leave the question open too.",
         "source": "OWASP Session Management Cheat Sheet"
       }
     ],
@@ -275,15 +275,15 @@
   {
     "option_name": "samesite_attribute_set",
     "option_description": "Whether session cookies set a SameSite attribute (Strict/Lax, and Secure when None) to constrain cross-site transmission.",
-    "security_impact": "One of the OR-triggers of \"Broken authentication / session hijacking & weak JWT validation\" — fires when samesite_attribute_set is_false, exposing the cookie to cross-site request contexts.",
+    "security_impact": "The exposure \"Broken authentication / session hijacking & weak JWT validation\" fires when this is false. This exposes the cookie to cross-site request contexts.",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Inspect the Set-Cookie header for the session cookie's SameSite attribute.",
-        "command": "curl -i https://<service>/login -d 'user=...&pass=...' | grep -i set-cookie",
+        "instruction": "First ask the developers whether any cookie signs people in or keeps them signed in, and whether the browser signs in by itself in another way. If there is neither, let them show both, without showing any value. Otherwise let them show, in the code or in the settings that production uses, but without showing a password or a key, that every cookie that signs people in or keeps them signed in, also a \"remember me\" cookie, gets SameSite=Strict or Lax, or None together with Secure. Then ask the service's owner for the dated record, newer than the last change of the sign-in, of these cookies' names and attributes after a sign-in, never of a value. Don't send the request and don't sign in yourself. The owner can use this command on the sign-in page; it prints each cookie's name and attributes, never its value. Where such a cookie is set only after sign-in, the owner signs in with a test account, with \"remember me\" switched on if the sign-in offers it, and reads the same columns in the browser's developer tools (Application or Storage, Cookies). The code or the settings come first wherever they can decide, but a missing attribute, or None without Secure, in a fresh record counts, whatever they show, unless the owner shows that the record came from another version, other settings or another address.",
+        "command": "curl -sS -o /dev/null -D - https://<service>/login | grep -oiE '^set-cookie: [^=;]+=|; *(secure|httponly|samesite=[a-z]+)'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Set-Cookie carries Secure; HttpOnly; SameSite=Strict|Lax (secure). Missing Secure/HttpOnly or SameSite=None-without-Secure = insecure.",
+        "expected_output": "If the developers show that no cookie signs anybody in or keeps anybody signed in, whatever it holds (a session ID, the user's own data, an access, refresh or ID token, or a \"remember me\" token), and that the browser doesn't sign in by itself in another way (Basic sign-in, automatic Windows sign-in or a client certificate), answer true. Note that there is neither and who showed it, and answer again if that changes. If there is no such cookie, but the browser does sign in by itself, leave the question open, because SameSite doesn't protect that. It isn't enough that such a cookie or sign-in is unused: it has to be switched off or refused. If only a part of the system has neither, check the rest as usual. If the developers say so but can't show it, this case doesn't count, and the attributes decide as usual. By the code or the settings, every cookie that signs people in or keeps them signed in gets SameSite=Strict or Lax, or None together with Secure: true (secure), unless a fresh record means false. One of them gets no SameSite, or None without Secure: false (insecure). In the record, one of them has no \"; SameSite=Strict\" or \"; SameSite=Lax\" after its name, and no None together with Secure: false, unless the owner shows that the record came from another version, other settings or another address; then the code or the settings decide. Every one of them has it: supports true, and decides if nobody can show the code or the settings. No output means that this page sets no cookie: the owner reads the attributes in the browser after sign-in. No sign-in cookie there either, or a curl error: the record gives no answer. No record, only an older one, or one without an answer: the code or the settings decide. If nobody can show them either, leave the question open.",
         "source": "OWASP Session Management Cheat Sheet"
       }
     ],
@@ -296,15 +296,15 @@
   {
     "option_name": "session_id_regenerated_on_auth",
     "option_description": "Whether the session identifier is regenerated on authentication and on privilege change.",
-    "security_impact": "One of the OR-triggers of \"Broken authentication / session hijacking & weak JWT validation\" — fires when session_id_regenerated_on_auth is_false, where a pre-authentication session id persists and enables session fixation (T1539).",
+    "security_impact": "The exposure \"Broken authentication / session hijacking & weak JWT validation\" fires when this is false, where a pre-authentication session id persists and enables session fixation (T1539).",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Compare the session id before and after login and confirm it changes.",
-        "command": "curl -i https://<service>/login -d 'user=...&pass=...' | grep -i set-cookie",
+        "instruction": "First ask the developers whether there is a session ID at all, in a cookie or in a URL. If there is none, let them show that, without showing any value. Otherwise ask the owner for the dated record, newer than the last change of the code and the session settings, of their own comparison: with a test account, they compared the session cookie before and after sign-in in the browser's developer tools (Application or Storage, Cookies), and before and after a step that raises the account's rights. The record notes only whether the value changed, not the value. Don't capture a session ID yourself: whoever has it can use the session. The code and the settings (next step) come first wherever they can decide, but an ID that stayed the same in a fresh record counts, whatever they show, unless the owner shows that the record came from another version, other settings or another address.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "A fresh session id is issued post-login (Set-Cookie differs from the pre-auth id), and again on privilege elevation (secure); an unchanged id = session fixation (insecure).",
+        "expected_output": "If the developers show that there is no session ID at all, neither in a cookie nor in a URL, because every request carries a token that is made at the sign-in, an API key, a certificate or a password, answer true. Note that there is no session ID and who showed it, and answer again if that changes. It isn't enough that session IDs are unused: they have to be switched off or refused. If only a part of the system has none, check the rest as usual. If the developers say so but can't show it, this case doesn't count, and the two steps decide as usual. In the record, the value changes at sign-in and again when the rights are raised: this supports true, and decides if nobody can show the code or the settings. If the developers show that nothing raises the rights within a session, the change at sign-in alone decides. An unchanged value is session fixation (insecure), unless the owner shows that the record came from another version, other settings or another address; then the next step decides. If there is no session cookie before sign-in and one after it, there is nothing to compare: let the developers show that the server makes a new id at every sign-in and never keeps one that the browser brought along. If they show it, this counts like a changed value. If the server keeps such an id, answer false. If they can't show it, go on with the next step. If there is no session cookie after it either, answer true only in the case above; otherwise go on with the next step, because a session ID can also stand in a URL. No record, or only an older one: the next step decides.",
         "source": "OWASP Session Management Cheat Sheet"
       },
       {
@@ -313,7 +313,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Session id is regenerated post-authentication and on role change; logout invalidates server-side session / short-lived-or-revoked JWT.",
+        "expected_output": "This step isn't needed if the first step showed that there is no session ID. Otherwise: Session id is regenerated post-authentication and on role change (secure, unless a fresh record in the step before means insecure). If it stays the same at one of the two, this is insecure. If neither step shows whether the session ID changes, leave the question open.",
         "source": "OWASP Top 10 A01:2021 Broken Access Control"
       }
     ],
@@ -326,15 +326,15 @@
   {
     "option_name": "server_side_revocation_supported",
     "option_description": "Whether sessions / JWTs can be invalidated server-side on logout or compromise (server-side session store or short-lived-plus-revocable tokens).",
-    "security_impact": "One of the OR-triggers of \"Broken authentication / session hijacking & weak JWT validation\" — fires when server_side_revocation_supported is_false, where issued tokens/sessions remain valid until expiry and cannot be killed on logout.",
+    "security_impact": "The exposure \"Broken authentication / session hijacking & weak JWT validation\" fires when this is false, where issued tokens/sessions remain valid until expiry and cannot be killed on logout.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Confirm logout/compromise can invalidate active sessions/tokens server-side.",
+        "instruction": "First ask the owner whether the service has sessions or tokens at all. If it has neither, let them show that, and also that a blocked account, key or certificate is refused at the next request, with a dated record or on a test system. Otherwise confirm logout/compromise can invalidate active sessions/tokens server-side.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Session id is regenerated post-authentication and on role change; logout invalidates server-side session / short-lived-or-revoked JWT.",
+        "expected_output": "If the owner shows that the service has neither sessions nor tokens, because every request has to prove again who sends it, for example with an API key or a certificate, and that a blocked account, key or certificate is refused at the next request, answer true. Note that there are neither sessions nor tokens and who showed it, and answer again if that changes. It isn't enough that sessions or tokens are unused: they have to be switched off or refused. If only a part of the service has neither, check the rest as usual. If the owner says so but can't show it, this case doesn't count: check the sessions and tokens as usual, and if that can't be done, leave the question open. For sessions and tokens: logout or a block after a compromise ends the session on the server, and tokens are short-lived and can be revoked (secure). A session or token that stays valid until it expires is insecure, also if its lifetime is short.",
         "source": "OWASP Top 10 A01:2021 Broken Access Control"
       }
     ],
@@ -347,15 +347,15 @@
   {
     "option_name": "parameterized_queries_used",
     "option_description": "Attests that all data-store access uses parameterized/prepared statements or safe ORM bindings.",
-    "security_impact": "One of the OR-triggers of \"Injection (SQLi / NoSQLi / OS command / LDAP)\" — fires when parameterized_queries_used is_false, the primary A03:2021 SQLi/NoSQLi defect (T1190/T1505.001).",
+    "security_impact": "The exposure \"Injection (SQLi / NoSQLi / OS command / LDAP)\" fires when this is false — the primary A03:2021 SQLi/NoSQLi defect (T1190).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Grep data-access code for concatenated request data and confirm prepared-statement/bind usage.",
-        "command": "grep -rEn \"(\\\"|')\\s*\\+\\s*(req|request|params|input|user)\" <src> ; grep -rni 'PreparedStatement\\|parameteriz\\|bind' <src>",
+        "instruction": "Grep data-access code for concatenated request data and confirm prepared-statement/bind usage. The first command lists files that join request data into a string, the second those that use prepared statements. Open them in an editor.",
+        "command": "grep -rlE \"(\\\"|')\\s*\\+\\s*(req|request|params|input|user)\" <src> ; grep -rliE 'PreparedStatement|parameteriz|bindParam|bindValue' <src>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Query construction uses placeholders/bind variables throughout; any string-concatenated SQL with request data is an injection finding.",
+        "expected_output": "Query construction uses placeholders, bind variables or a safe ORM throughout: true (secure). Any query built from request data by concatenation or interpolation is an injection finding: false (insecure). No output from the first command proves nothing: it doesn't find interpolation (f-strings, ${...}, String.format) or other variable names. Read the data-access code before you answer true. An error means that nothing was read.",
         "source": "OWASP SQL Injection Prevention Cheat Sheet"
       }
     ],
@@ -368,15 +368,15 @@
   {
     "option_name": "dynamic_query_string_concatenation",
     "option_description": "Attests that user-controlled input is concatenated/interpolated into query strings (raw SQL/NoSQL/LDAP filter construction with request data).",
-    "security_impact": "One of the OR-triggers of \"Injection (SQLi / NoSQLi / OS command / LDAP)\" — fires when dynamic_query_string_concatenation is_true, the direct SQLi/NoSQLi/LDAP-injection sink that parameterization eliminates (T1190).",
+    "security_impact": "The exposure \"Injection (SQLi / NoSQLi / OS command / LDAP)\" fires when this is true — the direct SQLi/NoSQLi/LDAP-injection sink that parameterization eliminates (T1190).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Grep data-access code for string concatenation/interpolation of request data into queries.",
-        "command": "grep -rEn \"(\\\"|')\\s*\\+\\s*(req|request|params|input|user)\" <src> ; grep -rni 'PreparedStatement\\|parameteriz\\|bind' <src>",
+        "instruction": "Grep data-access code for string concatenation/interpolation of request data into queries. The first command lists files that join request data into a string, the second those that use prepared statements. Open them in an editor.",
+        "command": "grep -rlE \"(\\\"|')\\s*\\+\\s*(req|request|params|input|user)\" <src> ; grep -rliE 'PreparedStatement|parameteriz|bindParam|bindValue' <src>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Query construction uses placeholders/bind variables throughout; any string-concatenated SQL with request data is an injection finding (sets this true).",
+        "expected_output": "Any SQL, NoSQL or LDAP query built from request data by concatenation or interpolation sets this true. If request data reaches queries only through placeholders or bind variables, this is false. No output from the first command proves nothing: it doesn't find interpolation (f-strings, ${...}, String.format) or other variable names. Read the data-access code before you answer false. An error means that nothing was read.",
         "source": "OWASP SQL Injection Prevention Cheat Sheet"
       }
     ],
@@ -389,15 +389,15 @@
   {
     "option_name": "user_input_in_shell_command_string",
     "option_description": "Attests that user data is embedded into an OS shell command string (Runtime.exec(string), subprocess shell=True, child_process.exec).",
-    "security_impact": "One of the OR-triggers of \"Injection (SQLi / NoSQLi / OS command / LDAP)\" — fires when user_input_in_shell_command_string is_true, the OS-command-injection sink (T1190).",
+    "security_impact": "The exposure \"Injection (SQLi / NoSQLi / OS command / LDAP)\" fires when this is true. A shell command string that contains user data is the sink for OS command injection (T1190).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Grep for shell-command execution built from request data.",
-        "command": "grep -rniE 'Runtime.exec|ProcessBuilder|os\\.system|subprocess.*shell=True|child_process\\.exec\\b|`.*\\$' <src>",
+        "instruction": "Grep for shell-command execution built from request data. The command prints file names, not the lines: open each file in an editor.",
+        "command": "grep -rliE 'getRuntime\\(\\)|ProcessBuilder|os\\.(system|popen)|shell *= *True|child_process|shell_exec' <src>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No shell-string command built from user input; calls use argument arrays (e.g. ProcessBuilder(args[]), subprocess with shell=False). shell=True / exec(string) with user data sets this true.",
+        "expected_output": "No shell-string command built from user input; calls use argument arrays (e.g. ProcessBuilder(args[]), subprocess with shell=False). shell=True / exec(string) with user data sets this true. No output and no error: none of these calls was found; other languages have their own. An error message means nothing was read, so it answers nothing.",
         "source": "OWASP OS Command Injection Defense Cheat Sheet"
       }
     ],
@@ -410,15 +410,15 @@
   {
     "option_name": "os_commands_avoided_or_arg_array_used",
     "option_description": "Attests that OS command execution is avoided in favour of native libraries, or where unavoidable the argument-array form is used so user data never becomes part of a shell string.",
-    "security_impact": "One of the OR-triggers of \"Injection (SQLi / NoSQLi / OS command / LDAP)\" — fires when os_commands_avoided_or_arg_array_used is_false (commands built as shell strings), the OS-command-injection defect (T1190).",
+    "security_impact": "The exposure \"Injection (SQLi / NoSQLi / OS command / LDAP)\" fires when this is false (commands built as shell strings), the OS-command-injection defect (T1190).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Confirm OS commands are avoided or invoked via argument-array APIs, not a shell string.",
-        "command": "grep -rniE 'Runtime.exec|ProcessBuilder|os\\.system|subprocess.*shell=True|child_process\\.exec\\b|`.*\\$' <src>",
+        "instruction": "Confirm OS commands are avoided or invoked via argument-array APIs, not a shell string. The command prints file names, not the lines: open each file in an editor.",
+        "command": "grep -rliE 'getRuntime\\(\\)|ProcessBuilder|os\\.(system|popen)|shell *= *True|child_process|shell_exec' <src>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No shell-string command built from user input; calls use argument arrays (e.g. ProcessBuilder(args[]), subprocess with shell=False). shell=True / exec(string) with user data = injection risk.",
+        "expected_output": "No shell-string command built from user input; calls use argument arrays (e.g. ProcessBuilder(args[]), subprocess with shell=False). shell=True / exec(string) with user data = injection risk. No output and no error: none of these calls was found; other languages have their own. An error message means nothing was read, so it answers nothing.",
         "source": "OWASP OS Command Injection Defense Cheat Sheet"
       }
     ],
@@ -431,7 +431,7 @@
   {
     "option_name": "server_side_allowlist_validation",
     "option_description": "Attests that untrusted input is validated server-side at the trust boundary with allow-lists (type, length, charset, range).",
-    "security_impact": "One of the OR-triggers of \"Injection (SQLi / NoSQLi / OS command / LDAP)\" — fires when server_side_allowlist_validation is_false (no server-side allow-list gates input feeding queries/commands).",
+    "security_impact": "The exposure \"Injection (SQLi / NoSQLi / OS command / LDAP)\" fires when this is false (no server-side allow-list gates input feeding queries/commands).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -452,7 +452,7 @@
   {
     "option_name": "validation_is_client_side_only",
     "option_description": "Attests that input validation is performed only client-side (UI) and not re-enforced server-side, so an attacker bypassing the UI submits unvalidated input.",
-    "security_impact": "One of the OR-triggers of \"Injection (SQLi / NoSQLi / OS command / LDAP)\" — fires when validation_is_client_side_only is_true; client-only validation provides no real boundary protection.",
+    "security_impact": "The exposure \"Injection (SQLi / NoSQLi / OS command / LDAP)\" fires when this is true. Client-only validation provides no real boundary protection.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -473,7 +473,7 @@
   {
     "option_name": "denylist_filtering_used",
     "option_description": "Attests that input is filtered with deny-lists / blacklist-of-bad-characters rather than allow-lists.",
-    "security_impact": "One of the OR-triggers of \"Injection (SQLi / NoSQLi / OS command / LDAP)\" — fires when denylist_filtering_used is_true; deny-list filtering is bypassable (encoding, alternate syntax), the insecure A03:2021 input-handling pattern.",
+    "security_impact": "The exposure \"Injection (SQLi / NoSQLi / OS command / LDAP)\" fires when this is true. Deny-list filtering is bypassable (encoding, alternate syntax), the insecure A03:2021 input-handling pattern.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -494,7 +494,7 @@
   {
     "option_name": "outbound_fetch_destination_allowlisted",
     "option_description": "Attests that the service validates user-influenced outbound fetch destinations against an allow-list of hosts/schemes/ports (post-DNS-resolution) before issuing the request.",
-    "security_impact": "One of the OR-triggers of \"Server-side request forgery (SSRF)\" — fires when outbound_fetch_destination_allowlisted is_false (user-supplied URL passed straight to the HTTP client), allowing SSRF to internal services (T1190).",
+    "security_impact": "The exposure \"Server-side request forgery (SSRF)\" fires when this is false (user-supplied URL passed straight to the HTTP client). This allows SSRF to internal services (T1190).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -502,7 +502,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Outbound-fetch code resolves and validates the destination against an allow-list and blocks RFC1918/loopback/link-local + 169.254.169.254 after DNS resolution. Insecure: passes user URL straight to the HTTP client.",
+        "expected_output": "Only fetches whose destination a user can influence count. If the developers show that there are none, answer true and note why and who showed it. Answer again if that changes. Otherwise, for these fetches: the code resolves and validates the destination against an allow-list and blocks RFC1918/loopback/link-local + 169.254.169.254 after DNS resolution: true. It passes the user's URL straight to the HTTP client: false.",
         "source": "OWASP Server Side Request Forgery Prevention Cheat Sheet"
       }
     ],
@@ -515,7 +515,7 @@
   {
     "option_name": "private_and_metadata_targets_blocked",
     "option_description": "Attests that the service rejects outbound fetches resolving to RFC1918 private ranges, loopback (127.0.0.0/8), and link-local (169.254.0.0/16) after DNS resolution.",
-    "security_impact": "One of the OR-triggers of \"Server-side request forgery (SSRF)\" — fires when private_and_metadata_targets_blocked is_false, permitting SSRF pivots into the internal network and link-local services (T1190).",
+    "security_impact": "The exposure \"Server-side request forgery (SSRF)\" fires when this is false. This permits SSRF pivots into the internal network and link-local services (T1190).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -523,7 +523,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Outbound-fetch code resolves and validates the destination against an allow-list and blocks RFC1918/loopback/link-local + 169.254.169.254 after DNS resolution. Insecure: passes user URL straight to the HTTP client.",
+        "expected_output": "Only fetches whose destination a user can influence count. If the developers show that there are none, answer true and note why and who showed it. Otherwise, for these fetches: The code rejects RFC1918, loopback and link-local addresses (169.254.0.0/16) after DNS resolution, connects to the address it checked, and checks every redirect again or follows none: true. An allow-list isn't needed for this answer; it belongs to \"Outbound-Fetch Destination Allowlisted\". One of these ranges is let through, only the name is checked, or redirects are followed unchecked: false.",
         "source": "OWASP Server Side Request Forgery Prevention Cheat Sheet"
       }
     ],
@@ -536,15 +536,15 @@
   {
     "option_name": "cloud_metadata_endpoint_blocked",
     "option_description": "Attests that outbound fetches to the cloud instance metadata endpoint (169.254.169.254, and equivalents such as fd00:ec2::254) are explicitly blocked.",
-    "security_impact": "One of the OR-triggers of \"Server-side request forgery (SSRF)\" — fires when cloud_metadata_endpoint_blocked is_false, allowing workload IAM credential theft via the metadata API (T1552.005).",
+    "security_impact": "The exposure \"Server-side request forgery (SSRF)\" fires when this is false. This allows workload IAM credential theft via the metadata API (T1552.005).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Confirm outbound fetches to the cloud instance metadata endpoint are explicitly blocked in the egress controls.",
+        "instruction": "Confirm outbound fetches to the cloud instance metadata endpoint are explicitly blocked, in the egress controls or in the fetch code.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Outbound-fetch code resolves and validates the destination against an allow-list and blocks RFC1918/loopback/link-local + 169.254.169.254 after DNS resolution. Insecure: passes user URL straight to the HTTP client.",
+        "expected_output": "If the owner shows that the service runs where there is no metadata endpoint, for example in the company's own data centre, or that no user can influence the destination of a fetch, answer true and note why and who showed it. Otherwise: An egress control (network policy, firewall, proxy), or the fetch code after DNS resolution, blocks 169.254.169.254 and the other metadata addresses of the cloud, such as fd00:ec2::254 where IPv6 is on: true. Of the cloud's own network rules, only an Azure rule that denies the service tag AzurePlatformIMDS counts as such a control: AWS security groups and network ACLs, Google Cloud's VPC firewall rules and ordinary rules of an Azure network security group don't filter these addresses. If only such rules are shown, ask the owner what else blocks them. One of these addresses is let through, or the owner confirms that nothing blocks it: false. Nobody can say: leave the question open.",
         "source": "OWASP Server Side Request Forgery Prevention Cheat Sheet"
       }
     ],
@@ -557,15 +557,15 @@
   {
     "option_name": "native_deserialization_of_untrusted_data",
     "option_description": "Attests that the service natively deserializes attacker-controlled bytes (Java ObjectInputStream.readObject, Python pickle.load, PyYAML yaml.load without SafeLoader, Ruby Marshal.load, PHP unserialize) on untrusted input.",
-    "security_impact": "One of the OR-triggers of \"Insecure deserialization & RCE\" — fires when native_deserialization_of_untrusted_data is_true, triggering gadget chains leading to RCE (T1190/T1059).",
+    "security_impact": "The exposure \"Insecure deserialization & RCE\" fires when this is true. Native deserialization of untrusted data triggers gadget chains that lead to RCE (T1190).",
     "how_to_obtain": [
       {
         "type": "process_audit",
         "instruction": "Grep for native deserialization sinks and confirm none operate on attacker-controlled bytes.",
-        "command": "grep -rniE 'ObjectInputStream|readObject|pickle.load|yaml.load\\(|Marshal.load|unserialize\\(' <src>",
+        "command": "grep -rnoiE 'ObjectInputStream|readObject|pickle\\.load|yaml\\.load\\(|Marshal\\.load|unserialize\\(' <src>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No native deserialization of attacker-controlled bytes (Java readObject, Python pickle.load, yaml.load without SafeLoader, PHP unserialize). Insecure if any operate on untrusted input (sets this true).",
+        "expected_output": "No native deserialization of attacker-controlled bytes (Java readObject, Python pickle.load, yaml.load without SafeLoader, PHP unserialize). Insecure if any operate on untrusted input (sets this true). The command prints only the place and the match: open the file there to judge it. A commented-out line does not count. No line doesn't prove that there are none, because the command knows only these names. Ask the developers for other native deserializers (such as .NET BinaryFormatter, Java XMLDecoder or Python dill) before you answer false. An error means that nothing was read.",
         "source": "OWASP Deserialization Cheat Sheet"
       }
     ],
@@ -577,16 +577,16 @@
   },
   {
     "option_name": "deserialization_class_allowlist_or_signed_payloads",
-    "option_description": "Attests that where serialized objects are unavoidable, payloads are integrity-protected (HMAC/signature verified before deserializing) AND deserialization is type-constrained to a strict class allow-list (look-ahead/resolveClass filter, ObjectInputFilter, SafeConstructor).",
-    "security_impact": "One of the OR-triggers of \"Insecure deserialization & RCE\" — fires when deserialization_class_allowlist_or_signed_payloads is_false (deserialization unauthenticated and unconstrained) (T1190/T1059).",
+    "option_description": "This is about native serialized objects that somebody else could have written or changed, for example in a cache or queue that other internal services can write to. True when every such object is protected before it is deserialized, in at least one way: payloads are integrity-protected (HMAC/signature verified before deserializing) or deserialization is type-constrained to a strict class allow-list (look-ahead/resolveClass filter, ObjectInputFilter, SafeConstructor). Also true when the service deserializes no such objects.",
+    "security_impact": "The exposure \"Insecure deserialization & RCE\" fires when this is false. The deserialization is then unauthenticated and unconstrained (T1190).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Confirm a class allow-list / object-input filter and an HMAC-or-signature check guard every deserialization entry point.",
-        "command": "grep -rniE 'ObjectInputStream|readObject|pickle.load|yaml.load\\(|Marshal.load|unserialize\\(' <src>",
+        "instruction": "Confirm that a class allow-list / object-input filter or an HMAC-or-signature check guards every deserialization entry point.",
+        "command": "grep -rnoiE 'ObjectInputStream|readObject|pickle\\.load|yaml\\.load\\(|Marshal\\.load|unserialize\\(' <src>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No native deserialization of attacker-controlled bytes; where serialization is required, payloads are integrity-protected (HMAC) and type-constrained (class allow-list / ObjectInputFilter / SafeConstructor) before deserializing. Unauthenticated/unconstrained deserialization sets this false.",
+        "expected_output": "True (secure): every native object that somebody else could have written or changed is either checked first (HMAC or signature) or limited to a class allow-list (ObjectInputFilter / SafeConstructor). One of the two is enough; both together are better. Also true if the service deserializes no such objects. JSON, and YAML read with a safe loader, don't count, unless the data can name the class to create. False (insecure): at least one such object is deserialized without either protection. The command prints only the place and the match: open the file there to judge it. A commented-out line does not count. No line doesn't prove that there are none, because the command knows only these names. An error means that nothing was read.",
         "source": "OWASP Deserialization Cheat Sheet"
       }
     ],
@@ -599,15 +599,15 @@
   {
     "option_name": "contextual_output_encoding_applied",
     "option_description": "Whether untrusted data is contextually output-encoded via framework auto-escaping (HTML/attribute/JS/URL context) before rendering.",
-    "security_impact": "One of the OR-triggers of \"Cross-site scripting (XSS) / missing output encoding\" — fires when contextual_output_encoding_applied is_false, where reflected/stored/DOM XSS executes attacker script in victim browsers (T1059.007/T1539).",
+    "security_impact": "The exposure \"Cross-site scripting (XSS) / missing output encoding\" fires when this is false, where reflected/stored/DOM XSS executes attacker script in victim browsers (T1059.007/T1539).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Confirm output goes through framework auto-escaping and grep for raw-HTML escape-hatches.",
-        "command": "grep -rniE 'dangerouslySetInnerHTML|innerHTML\\s*=|v-html|bypassSecurityTrust|\\| *safe\\b|render_template_string' <src>",
+        "instruction": "Ask the developers first whether the service delivers any HTML, SVG or other XML, or JavaScript, error pages and API documentation included, and whether every answer with a body names its real type in the Content-Type. Unless it delivers none of these and every answer names its real type, confirm output goes through framework auto-escaping and grep for raw-HTML escape-hatches.",
+        "command": "grep -rnoiE 'dangerouslySetInnerHTML|innerHTML[[:space:]]*=|v-html|bypassSecurityTrust[a-z]*|[|] *safe\\b|render_template_string' <src>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Output goes through framework auto-escaping; raw-HTML escape-hatches are absent or justified+sanitized. Each hit is an XSS sink to review.",
+        "expected_output": "If the developers show that the service delivers none of these, and that every answer with a body names its real type, such as application/json and not text/html, in the Content-Type: true, with a note that says so and who showed it. None of these is delivered, but an answer leaves out its type or names a wrong one: false, if such an answer holds untrusted data, otherwise true. Otherwise the code decides. Output goes through framework auto-escaping; raw-HTML escape-hatches are absent or justified+sanitized. Each hit is an XSS sink to review. The command prints only the place and the match: open the file there to judge it. A commented-out line does not count. No line doesn't prove secure output: the command knows only these names and doesn't show whether auto-escaping is on. Check the setting of the template engine and its own raw output (such as {{{ }}}, <%-, th:utext or Html.Raw) before you answer true. An error means that nothing was read.",
         "source": "OWASP Cross-Site Scripting Prevention Cheat Sheet"
       }
     ],
@@ -620,15 +620,15 @@
   {
     "option_name": "unsafe_html_sinks_used",
     "option_description": "Whether raw-HTML escape-hatches that bypass auto-escaping are present and fed untrusted data (e.g. dangerouslySetInnerHTML, innerHTML=, v-html, bypassSecurityTrust, Jinja |safe, render_template_string).",
-    "security_impact": "One of the OR-triggers of \"Cross-site scripting (XSS) / missing output encoding\" — fires when unsafe_html_sinks_used is_true, an XSS injection sink (T1059.007).",
+    "security_impact": "The exposure \"Cross-site scripting (XSS) / missing output encoding\" fires when this is true. An unsafe HTML sink is a place where XSS can be injected (T1059.007).",
     "how_to_obtain": [
       {
         "type": "process_audit",
         "instruction": "Grep for raw-HTML sinks fed untrusted data.",
-        "command": "grep -rniE 'dangerouslySetInnerHTML|innerHTML\\s*=|v-html|bypassSecurityTrust|\\| *safe\\b|render_template_string' <src>",
+        "command": "grep -rnoiE 'dangerouslySetInnerHTML|innerHTML[[:space:]]*=|v-html|bypassSecurityTrust[a-z]*|[|] *safe\\b|render_template_string' <src>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Output goes through framework auto-escaping; raw-HTML escape-hatches are absent or justified+sanitized. Each hit is an XSS sink to review (sets this true).",
+        "expected_output": "Review each hit: a sink that gets untrusted data without sanitizing sets this true. A sink with only fixed or sanitized content doesn't. The command prints only the place and the match: open the file there to judge it. A commented-out line does not count. No line doesn't prove that there are none, because the command knows only these names. Look also for outerHTML, insertAdjacentHTML, document.write and the raw output of your template engine (such as {{{ }}}, <%-, th:utext or Html.Raw) before you answer false. An error means that nothing was read.",
         "source": "OWASP Cross-Site Scripting Prevention Cheat Sheet"
       }
     ],
@@ -640,16 +640,16 @@
   },
   {
     "option_name": "content_security_policy_enforced",
-    "option_description": "Whether the service emits an enforcing Content-Security-Policy response header (e.g. default-src 'self') as defense-in-depth against script injection.",
-    "security_impact": "One of the OR-triggers of \"Cross-site scripting (XSS) / missing output encoding\" — fires when content_security_policy_enforced is_false, removing the CSP backstop limiting injected-script execution (T1059.007).",
+    "option_description": "Whether the service emits an enforcing Content-Security-Policy response header (e.g. default-src 'self') as defense-in-depth against script injection. A service that delivers no HTML, SVG or other XML, or JavaScript, and names the real type of every answer, doesn't need one.",
+    "security_impact": "The exposure \"Cross-site scripting (XSS) / missing output encoding\" fires when this is false. This removes the CSP backstop limiting injected-script execution (T1059.007).",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Inspect response headers for an enforcing Content-Security-Policy (not report-only).",
-        "command": "curl -sI https://<service>/ | grep -i 'content-security-policy'",
+        "instruction": "Ask the developers first whether the service delivers any HTML, SVG or other XML, or JavaScript, error pages and API documentation included, and whether every answer with a body names its real type in the Content-Type. Unless it delivers none of these and every answer names its real type, let them show where an enforcing Content-Security-Policy (not report-only) is set, in the code, the settings or a proxy in front. Then ask the service's owner for the dated record, newer than the last change of these, of their own test with this command: the status line and this header for an address that delivers one of these, such as the API documentation, or that leaves out its type or names a wrong one. Don't request the page yourself. The setting comes first wherever it can decide, but a bad result in a fresh record counts, whatever the setting shows, unless the owner shows that the record came from another version, other settings or another address.",
+        "command": "curl -sS -o /dev/null -D - https://<service>/ | grep -iE '^(HTTP/|content-security-policy)'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "An enforcing Content-Security-Policy header, such as default-src 'self'. A missing header, or only Content-Security-Policy-Report-Only, is insecure.",
+        "expected_output": "If the developers show that the service delivers none of these, and that every answer with a body names its real type, such as application/json and not text/html, in the Content-Type: true, with a note that says so and who showed it, also without the header. Otherwise the header decides. Judge the one in the setting and the one in the owner's record by the same rules. In the record, the last HTTP/ line is the status. An enforcing Content-Security-Policy header is secure if its script-src, or its default-src when there is no script-src, limits where scripts come from, such as default-src 'self'. A status without the header, only Content-Security-Policy-Report-Only, or a policy that doesn't limit scripts (for example only frame-ancestors) is insecure, unless the owner shows that the record came from another version, other settings or another address; then the setting decides. A setting that sets no such header is insecure too. A redirect or an error status is not the page: the owner repeats the test with an address that answers 200. Only if error pages are the only HTML, SVG, other XML or JavaScript that it delivers, judge the header of such an error page, and also that of each answer that leaves out its type or names a wrong one. No output or a curl error answers nothing. A good record beside a setting that can be shown, no record, only an older one, or one without an answer: the setting decides. Nobody can show the setting: a good record means true; without one, leave the question open, unless a bad record already means false.",
         "source": "OWASP Secure Headers Project"
       }
     ],
@@ -661,16 +661,16 @@
   },
   {
     "option_name": "csp_allows_unsafe_inline_or_eval",
-    "option_description": "Whether the deployed CSP weakens script protection by permitting 'unsafe-inline' and/or 'unsafe-eval' script sources.",
-    "security_impact": "One of the OR-triggers of \"Cross-site scripting (XSS) / missing output encoding\" — fires when csp_allows_unsafe_inline_or_eval is_true, nullifying CSP's XSS mitigation (T1059.007).",
+    "option_description": "Whether the deployed CSP weakens script protection by permitting 'unsafe-inline' and/or 'unsafe-eval' script sources. 'unsafe-inline' beside a nonce or a hash doesn't count, because browsers ignore it there. 'unsafe-eval' counts wherever it applies to scripts.",
+    "security_impact": "The exposure \"Cross-site scripting (XSS) / missing output encoding\" fires when this is true. This nullifies CSP's XSS mitigation (T1059.007).",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Review the CSP script-src directives for 'unsafe-inline' and/or 'unsafe-eval'.",
-        "command": "curl -sI https://<service>/ | grep -iE 'content-security-policy'",
+        "instruction": "Review the CSP's script-src, or its default-src when there is no script-src, for 'unsafe-inline' and/or 'unsafe-eval'. Ask the owner first for the setting that sets the Content-Security-Policy header, in the configuration of the server, the proxy or the application, and whether anything between there and the browser changes it. Ask also for the dated record of a test with this command, which reads the header of the page. Don't make the test yourself. If there is no record that is newer than the last change of the page or of these settings, the owner can make the test now. The setting comes first wherever it can decide, but a bad result in a fresh record counts, whatever the setting shows. The command shows only the header. A policy can also stand in the page itself, in a meta tag with http-equiv=\"Content-Security-Policy\": look for it in the page's code, or have the owner show it.",
+        "command": "curl -sS -o /dev/null -D - https://<service>/ | grep -iE '^(HTTP/|content-security-policy)'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "CSP uses default-src/script-src 'self' (with nonces/hashes) and no 'unsafe-inline'/'unsafe-eval' (secure); presence of 'unsafe-inline' or 'unsafe-eval' in script-src sets this true.",
+        "expected_output": "Judge the policy in the setting and the one in the owner's record by the same rules. In the record, the last HTTP/ line is the status. 'unsafe-inline' or 'unsafe-eval' in script-src, or in default-src when there is no script-src, sets this true. 'unsafe-inline' beside a nonce ('nonce-...') or a hash (such as 'sha256-...') in the same directive doesn't count, because browsers ignore it there. A nonce or a hash in another directive, such as style-src, changes nothing. 'unsafe-eval' counts wherever it applies to scripts, also beside a nonce or a hash. A policy with neither of them there, such as script-src 'self' (with nonces/hashes), or with only 'unsafe-inline' beside a nonce or a hash in the same directive: false, unless script-src-elem or script-src-attr sets this true. Read script-src-elem and script-src-attr too, if they are there: 'unsafe-inline' in one of them, without a nonce or a hash in that same directive, sets this true as well. In style-src alone, 'unsafe-inline' doesn't count. Whether the policy limits scripts at all is answered in \"Content-Security-Policy Enforced\". Judge only an enforcing policy, in the header or in a meta tag. If the header's policy has neither script-src nor default-src, judge the policy in a meta tag by the same rules, because browsers apply both. If that one has neither directive either, or there is no such tag, nothing sets this true: false. Content-Security-Policy-Report-Only doesn't count. A 200 without an enforcing policy in the header, or the owner shows that nothing sets one, and none in a meta tag either: answer false and note that there is no policy. \"Content-Security-Policy Enforced\" raises the finding for that case. A redirect or an error status is not the page: the test has to be repeated with an address that answers 200. No output or a curl error answers nothing. Nobody can show the setting: a fresh record decides alone. No record, or only an older one: the setting decides alone. Neither of the two: leave the question open.",
         "source": "OWASP Secure Headers Project"
       }
     ],
@@ -683,15 +683,15 @@
   {
     "option_name": "secrets_hardcoded_in_config_or_iac",
     "option_description": "Whether credentials/keys are baked into source/config files or IaC templates (Terraform/Helm/Compose) rather than pulled from a secret manager and injected at runtime.",
-    "security_impact": "One of the OR-triggers of \"Hardcoded / leaked secrets & over-privileged service identity\" — fires when secrets_hardcoded_in_config_or_iac is_true; hardcoded secrets are harvested from the repo/artifact and reused against downstream stores (T1552.001).",
+    "security_impact": "The exposure \"Hardcoded / leaked secrets & over-privileged service identity\" fires when this is true. Hardcoded secrets are harvested from the repo/artifact and reused against downstream stores (T1552.001).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Scan source/config/IaC for literal credential values.",
-        "command": "grep -rniE '(password|passwd|secret|api[_-]?key|token|aws_secret|private[_-]?key)\\s*[:=]\\s*[\"'\"'\"'][^\"'\"'\"' ]{6,}' <src> <config>",
+        "instruction": "List the source, config and IaC files that hold what looks like a literal credential. The command prints file names, not the values.",
+        "command": "grep -rlIiE \"(password|passwd|secret|api[_-]?key|token|(private|access)[_-]?key)[\\\"']?[[:space:]]*[:=][[:space:]]*[\\\"']?[^\\\"' \\${<][^\\\"' ]{5,}|://[^/:@ ]+:[^/@ \\${<]+@\" <src> <config>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No literal secret values in repo; references resolve to a secret manager (Vault/AWS Secrets Manager/etc.) at runtime. Any literal credential sets this true.",
+        "expected_output": "The owner of each listed file looks and says only whether it holds a real credential. One real credential sets this true; a placeholder, a reference or a call in the code does not. If no listed file holds a real one, judge it like no output. The owner can't say: leave the question open, unless another file already means true. No output and no error: false only if the owner knows of no other secret there, because the command doesn't find PEM key blocks, short values or unusual names. An error message means nothing was read, so it answers nothing.",
         "source": "OWASP Secrets Management Cheat Sheet"
       }
     ],
@@ -703,16 +703,16 @@
   },
   {
     "option_name": "least_privilege_service_identity",
-    "option_description": "Whether the workload identity and downstream credentials are least-privilege and scoped per workload (scoped_per_workload) versus a shared superuser/root/standing-admin credential reused across services (shared_admin_or_root).",
-    "security_impact": "One of the OR-triggers of \"Hardcoded / leaked secrets & over-privileged service identity\" — fires when least_privilege_service_identity eq \"shared_admin_or_root\", turning any foothold into broad downstream compromise (T1078).",
+    "option_description": "Whether the workload identity and downstream credentials are least-privilege and scoped per workload (scoped_per_workload) or not (shared_admin_or_root). shared_admin_or_root: a superuser, root or standing administrator credential, or one credential that several services use. One of the two is enough. Parts of one application that need the same rights count as one service. Rights that go clearly beyond the service's task, such as all actions on all resources of a cloud service, count here too. A service whose task is administration, such as a backup tool or a database operator, may have the rights that this task needs, with an identity of its own.",
+    "security_impact": "The exposure \"Hardcoded / leaked secrets & over-privileged service identity\" fires when the answer is \"shared_admin_or_root\". This turns any foothold into broad downstream compromise (T1078).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Review the workload's downstream credentials for per-workload least-privilege scoping.",
+        "instruction": "Review the workload's own identity and its downstream credentials for per-workload least-privilege scoping. Ask whoever runs the service, and the owner of each system that the service signs in to, for the name of the identity, its rights, and which services use it. Never ask for the password, the token or the key itself.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Workload identity (e.g. per-service ServiceAccount/SPIFFE/IAM role) maps to narrowly-scoped downstream grants; DB role lacks SUPERUSER/CREATEROLE. Insecure: one broad credential reused across services.",
+        "expected_output": "scoped_per_workload if every identity and credential of the service belongs to this service alone, is no superuser, root or standing administrator, and has no rights that go clearly beyond the service's task. For example: the workload identity (e.g. per-service ServiceAccount/SPIFFE/IAM role) maps to narrowly-scoped downstream grants; DB role lacks SUPERUSER/CREATEROLE. shared_admin_or_root (insecure) if one of them fails: it is a superuser, root or standing administrator, also if only this service uses it, apart from a service whose task is administration; or several services use it, or people use it too, also if it has few rights; or its rights go clearly beyond the service's task, such as all actions on all resources of a cloud service. Parts of one application that need the same rights count as one service, so they may share a credential. Parts that need different rights count as several services. A service whose task is administration, such as a backup tool or a database operator, may have the rights that this task needs, also those of an administrator, if the identity belongs to this service alone. Nobody can say who uses an identity or which rights it has: leave the question open, unless something else already means shared_admin_or_root.",
         "source": "HashiCorp Vault — Database secrets engine"
       }
     ],
@@ -725,15 +725,15 @@
   {
     "option_name": "debug_and_verbose_errors_disabled_in_prod",
     "option_description": "Attests that production returns generic error responses with debug mode off — stack traces, framework debug pages, and detailed internal messages are not exposed to clients.",
-    "security_impact": "One of the OR-triggers of \"Security misconfiguration — verbose errors, debug, defaults & unpatched components\" — fires when debug_and_verbose_errors_disabled_in_prod is_false, leaking internals that aid further attack (A05:2021, T1190).",
+    "security_impact": "The exposure \"Security misconfiguration — verbose errors, debug, defaults & unpatched components\" fires when this is false. This leaks internals that aid further attack (A05:2021, T1190).",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Request a route with malformed input and confirm a generic error body with no stack trace/debug page.",
-        "command": "curl -i 'https://<service>/<route>?<malformed-input>'",
+        "instruction": "Let the developers show, in the settings that production uses, but without showing a password or a key, that debug mode is off and that errors give a generic answer. Then ask the service's owner for the dated record, newer than the last change of these, of their own test: a request with a parameter of the wrong type, and what the error page shows. Don't send the request yourself. The owner makes the test only on a test system with the same version and settings as production. The settings come first wherever they can decide, but a bad result in a fresh record counts, whatever they show, unless the owner shows that the record came from another version, other settings or another address.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Generic error body + correct status, no stack trace/framework debug page/internal path or query text. Leaked stack trace or debug console = insecure.",
+        "expected_output": "By the settings, debug mode is off and errors give a generic answer: true (secure), unless a fresh record means false. Debug mode is on, or errors show internal details: false (insecure). In the record, a generic error body with a status that comes from the service itself for this input, such as 400, 422 or 500, and with no stack trace, framework debug page, internal path or query text: supports true, and decides if nobody can show the settings. A stack trace, a debug page or console, or internal details: false, unless the owner shows that the record came from another version, other settings or another address; then the settings decide. No record, only an older one, or one that gives no answer: the settings decide. If nobody can show them either, leave the question open.",
         "source": "OWASP Top 10 A05:2021 Security Misconfiguration"
       }
     ],
@@ -746,7 +746,7 @@
   {
     "option_name": "default_accounts_removed_or_changed",
     "option_description": "Attests that all default/sample accounts and default passwords shipped with the platform, framework, or appliance have been removed or had their credentials changed.",
-    "security_impact": "One of the OR-triggers of \"Security misconfiguration — verbose errors, debug, defaults & unpatched components\" — fires when default_accounts_removed_or_changed is_false, leaving a trivial compromise path (A05:2021, T1190).",
+    "security_impact": "The exposure \"Security misconfiguration — verbose errors, debug, defaults & unpatched components\" fires when this is false. This leaves a trivial compromise path (A05:2021, T1190).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -754,7 +754,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Default credentials removed/changed; sample apps, admin consoles, and unused features disabled; config baseline reviewed and version-controlled (CM-2/CM-6). Defaults left in place = insecure.",
+        "expected_output": "Every default and sample account is removed or has a changed credential: true. Any default account with its shipped password remains: false. Sample apps, consoles and the baseline don't count here; they belong to \"Unnecessary Services Disabled\" and \"Hardened Baseline Documented\".",
         "source": "OWASP Top 10 A05:2021 Security Misconfiguration"
       }
     ],
@@ -767,7 +767,7 @@
   {
     "option_name": "unnecessary_services_disabled",
     "option_description": "Attests that unnecessary features, sample applications, admin consoles, debug endpoints, unused ports, and superfluous services are disabled or removed.",
-    "security_impact": "One of the OR-triggers of \"Security misconfiguration — verbose errors, debug, defaults & unpatched components\" — fires when unnecessary_services_disabled is_false, where sample apps / unused features / exposed admin consoles remain enabled (A05:2021, T1190).",
+    "security_impact": "The exposure \"Security misconfiguration — verbose errors, debug, defaults & unpatched components\" fires when this is false, where sample apps / unused features / exposed admin consoles remain enabled (A05:2021, T1190).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -775,7 +775,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Default credentials removed/changed; sample apps, admin consoles, and unused features disabled; config baseline reviewed and version-controlled (CM-2/CM-6). Sample apps / unused features / exposed admin consoles remaining = insecure.",
+        "expected_output": "Sample apps, unneeded admin consoles, debug endpoints, unused features, ports and services are disabled or removed: true. One of them remains: false. Default passwords and the baseline don't count here; they belong to \"Default Accounts Removed Or Changed\" and \"Hardened Baseline Documented\".",
         "source": "OWASP Top 10 A05:2021 Security Misconfiguration"
       }
     ],
@@ -788,15 +788,15 @@
   {
     "option_name": "hardened_baseline_documented",
     "option_description": "Attests that the service configuration follows a documented, reviewed, version-controlled secure baseline (NIST CM-2/CM-6), so hardening is repeatable and drift is detectable.",
-    "security_impact": "One of the OR-triggers of \"Security misconfiguration — verbose errors, debug, defaults & unpatched components\" — fires when hardened_baseline_documented is_false, allowing silent misconfiguration drift (A05:2021, T1190).",
+    "security_impact": "The exposure \"Security misconfiguration — verbose errors, debug, defaults & unpatched components\" fires when this is false. This allows silent misconfiguration drift (A05:2021, T1190).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Confirm a reviewed, version-controlled secure-baseline document exists and is current, with CM linkage.",
+        "instruction": "Confirm a reviewed, version-controlled secure-baseline document exists and is current, with CM linkage, and that the service's configuration follows it.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Default credentials removed/changed; sample apps, admin consoles, and unused features disabled; config baseline reviewed and version-controlled (CM-2/CM-6). Ad hoc / undocumented config = insecure.",
+        "expected_output": "A secure baseline (CM-2/CM-6) is documented, reviewed, current and version-controlled, and the service's configuration follows it: true. Ad hoc or undocumented configuration, or a baseline that isn't reviewed, current or under version control: false. Default passwords and enabled consoles don't count here; they belong to \"Default Accounts Removed Or Changed\" and \"Unnecessary Services Disabled\".",
         "source": "OWASP Top 10 A05:2021 Security Misconfiguration"
       }
     ],
@@ -809,7 +809,7 @@
   {
     "option_name": "dependency_vulnerability_scanning_enabled",
     "option_description": "Attests that Software Composition Analysis (SCA) runs continuously in CI against all direct and nested dependencies, producing a current component inventory checked against CVE/NVD.",
-    "security_impact": "One of the OR-triggers of \"Security misconfiguration — verbose errors, debug, defaults & unpatched components\" — fires when dependency_vulnerability_scanning_enabled is_false, where dependency versions are un-inventoried (A06:2021, T1195.001).",
+    "security_impact": "The exposure \"Security misconfiguration — verbose errors, debug, defaults & unpatched components\" fires when this is false, where dependency versions are un-inventoried (A06:2021).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -817,7 +817,7 @@
         "command": "<sca-tool> e.g. `osv-scanner -r .` / `npm audit` / OWASP Dependency-Check / retire.js / `pip-audit`",
         "file_path": null,
         "navigation": null,
-        "expected_output": "SCA runs in CI and produces a current component inventory with no unremediated known-vulnerable/unsupported components; patch cadence documented. Unknown versions or stale CVEs = insecure.",
+        "expected_output": "The build pipeline's definition and a recent run show an SCA step over all direct and nested dependencies, with a current component inventory: true. A service that scans the repository by itself on every change, such as Dependabot alerts or Snyk, counts like a step in the build, if its settings and a recent result show the same. Neither of the two, a scan run only by hand, or an inventory that is missing or out of date: false. The command only shows what such a step can look like; running it by hand answers nothing here. Open CVEs in the report don't count here; they belong to \"Known-Vulnerable Dependencies Present\".",
         "source": "OWASP Top 10 A06:2021 Vulnerable and Outdated Components"
       }
     ],
@@ -830,7 +830,7 @@
   {
     "option_name": "known_vulnerable_dependencies_present",
     "option_description": "Whether one or more direct or nested dependencies (OS packages, runtimes, libraries, app/web server, DBMS, APIs) are known-vulnerable, unsupported, or out-of-date with unremediated CVEs, or are unmaintained.",
-    "security_impact": "One of the OR-triggers of \"Security misconfiguration — verbose errors, debug, defaults & unpatched components\" — fires when known_vulnerable_dependencies_present is_true; each is a ready exploit path (A06:2021, CWE-1035/CWE-1104, T1195.001).",
+    "security_impact": "The exposure \"Security misconfiguration — verbose errors, debug, defaults & unpatched components\" fires when this is true. Each is a ready exploit path (A06:2021, CWE-1035/CWE-1104).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -838,7 +838,7 @@
         "command": "<sca-tool> e.g. `osv-scanner -r .` / `npm audit` / OWASP Dependency-Check / retire.js / `pip-audit`",
         "file_path": null,
         "navigation": null,
-        "expected_output": "SCA runs in CI and produces a current component inventory with no unremediated known-vulnerable/unsupported components; patch cadence documented. Unknown versions or stale CVEs set this true.",
+        "expected_output": "SCA runs in CI and produces a current component inventory with no unremediated known-vulnerable/unsupported components; patch cadence documented. Unknown versions or stale CVEs set this true. A clean report covers only what the tool read, often just the application's libraries. Answer false only if a scan of the deployed image or host, or the owner's record, also shows no known-vulnerable, unsupported or unmaintained OS package, runtime, web or app server, database or API.",
         "source": "OWASP Top 10 A06:2021 Vulnerable and Outdated Components"
       }
     ],
@@ -851,7 +851,7 @@
   {
     "option_name": "artifact_supply_chain_signed_provenance_verified",
     "option_description": "Attests that deployed artifacts/images are obtained from official sources over secure (TLS) links and their signatures/provenance (SLSA in-toto / cosign / signed packages) are verified against a pinned identity before deployment.",
-    "security_impact": "One of the OR-triggers of \"Security misconfiguration — verbose errors, debug, defaults & unpatched components\" — fires when artifact_supply_chain_signed_provenance_verified is_false (artifacts pulled unsigned/unverified), permitting malicious substitution (A06:2021, SLSA v1.0, T1195.001).",
+    "security_impact": "The exposure \"Security misconfiguration — verbose errors, debug, defaults & unpatched components\" fires when this is false (artifacts pulled unsigned/unverified). This permits malicious substitution (A06:2021, SLSA v1.0).",
     "how_to_obtain": [
       {
         "type": "process_audit",

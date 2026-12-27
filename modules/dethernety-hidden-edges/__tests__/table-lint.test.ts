@@ -340,7 +340,7 @@ describe('the edge-kind table against the repository', () => {
     'PKCE downgrade attack': { strengths: ['removes', 'lowers'], why: 'a peer in the segment has to alter the request, which the connection now protects' },
     'Phishing-driven MFA bypass via AiTM reverse proxy': { strengths: ['removes', 'lowers'], why: 'the proxy is reached by phishing, not from beside the connection' },
     'Issued private key exposed in transit': { strengths: ['removes', 'lowers'], why: 'the key crosses the connection, which now protects it' },
-    'Rogue broker / unauthenticated cluster join': { strengths: ['removes', 'lowers'], why: 'a broker that joins reads what it is sent, it does not capture the connection' },
+    'Untrusted / spoofed federation or geo-replication peer': { strengths: ['removes', 'lowers'], why: 'the connection checks the certificate and its name, so a machine beside it cannot pose as the peer; a cluster the settings let in reads what it is sent' },
     'MITM modification of events in transit': { strengths: ['removes', 'lowers'], why: 'events are altered on the way, which the connection now protects' },
   };
 

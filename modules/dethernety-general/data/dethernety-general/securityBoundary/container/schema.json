@@ -5,66 +5,66 @@
       "container_privileged_mode_disabled": {
         "type": "boolean",
         "title": "Container not running in privileged mode",
-        "description": "Attests the container is NOT privileged (HostConfig.Privileged=false). Privileged dissolves seccomp+MAC+all caps+host devices — the largest escape-to-host-root primitive. true=secure; fires on is_false.",
+        "description": "Attests the container is NOT privileged (HostConfig.Privileged=false). Privileged dissolves seccomp+MAC+all caps+host devices — the largest escape-to-host-root primitive. The secure answer is true.",
         "default": false
       },
       "container_capabilities_dropped_to_minimal": {
         "type": "boolean",
         "title": "Linux capabilities dropped to minimal set",
-        "description": "Attests CapDrop=[ALL] with minimal non-dangerous CapAdd — none of CAP_SYS_ADMIN/CAP_SYS_PTRACE/CAP_SYS_MODULE/CAP_DAC_READ_SEARCH/CAP_NET_RAW. true=secure; fires on is_false.",
+        "description": "Attests CapDrop=[ALL] with minimal non-dangerous CapAdd — none of CAP_SYS_ADMIN/CAP_SYS_PTRACE/CAP_SYS_MODULE/CAP_DAC_READ_SEARCH/CAP_NET_RAW. The secure answer is true.",
         "default": false
       },
       "container_host_namespaces_not_shared": {
         "type": "boolean",
         "title": "Host PID/IPC/network namespaces not shared",
-        "description": "Attests PidMode/IpcMode/NetworkMode are NOT 'host' — none collapses namespace isolation. true=secure; fires on is_false.",
+        "description": "Attests PidMode/IpcMode/NetworkMode are NOT 'host' — none collapses namespace isolation. The secure answer is true.",
         "default": false
       },
       "container_no_sensitive_host_mounts": {
         "type": "boolean",
         "title": "No Docker socket or sensitive host bind-mounts",
-        "description": "Attests no bind-mount of /var/run/docker.sock or host /, /proc, /sys, /var/lib/docker. docker.sock = full daemon control / host takeover. true=secure; fires on is_false.",
+        "description": "Attests no bind-mount of /var/run/docker.sock or host /, /proc, /sys, /var/lib/docker. docker.sock = full daemon control / host takeover. The secure answer is true.",
         "default": false
       },
       "container_seccomp_and_mac_profile_enforced": {
         "type": "boolean",
         "title": "Seccomp and MAC confinement enforced on the container",
-        "description": "Attests seccomp is default/custom allowlist (NOT unconfined, NOT forced-off by privileged) AND an AppArmor/SELinux MAC profile is active. Both jointly block the CVE-2022-0492 cgroup release_agent escape. true=secure; fires on is_false. Scoped to THIS workload, not host-wide MAC.",
+        "description": "Attests seccomp is default/custom allowlist (NOT unconfined, NOT forced-off by privileged) AND an AppArmor/SELinux MAC profile confines it and doesn't only report. Both jointly block the CVE-2022-0492 cgroup release_agent escape. The secure answer is true. Scoped to THIS workload, not host-wide MAC.",
         "default": false
       },
       "container_no_new_privileges_and_nonroot": {
         "type": "boolean",
         "title": "No-new-privileges set and container-root is not host-root",
-        "description": "Attests no_new_privs is set AND the workload is not host-root (non-zero UID, or userns-remap maps container UID0 to an unprivileged host UID). true=secure; fires on is_false.",
+        "description": "Attests no_new_privs is set AND the workload is not host-root (its main process runs with a non-zero UID, also if the image starts as root and switches to its own user first, or userns-remap, or an engine that itself runs as an ordinary user, maps container UID0 to an unprivileged host UID). The secure answer is true.",
         "default": false
       },
       "container_runtime_patch_current": {
         "type": "boolean",
-        "title": "Container runtime patched at or above fixed builds",
-        "description": "Attests runc/containerd/engine at-or-above escape-fix builds: runc >= 1.1.12 (CVE-2024-21626) and past 1.0-rc6 (CVE-2019-5736). true=secure; fires on is_false. Scoped to the container runtime, not host OS packages.",
+        "title": "Container Runtime Has No Known Escape Flaw",
+        "description": "True when no security advisory of runc, containerd or the container engine, or of the distribution that packages them, names an installed version as affected by a flaw with which a container can break out or reach files of the host. The advisory doesn't have to use the word escape. A flaw doesn't count if its advisory says that it needs a function that isn't used here. Example: CVE-2026-151720 needs tmpcopyup, which Docker and containerd don't use. Examples for runc: CVE-2019-5736, CVE-2024-21626 and the three of November 2025 (CVE-2025-31133, CVE-2025-52565, CVE-2025-52881), which runc 1.1.12 doesn't fix. A distribution can fix a flaw under an older version number, so for its package its own advisory decides. If it says nothing about a flaw, the project's advisory decides. As of 26 December 2026, the projects' own builds need at least runc 1.6.1, 1.5.4 or 1.4.5 and containerd 2.4.4, 2.3.9 or 2.0.15, each for its own line; where only Docker, containerd, nerdctl or BuildKit use runc, 1.6.0, 1.5.3 and 1.4.4 are enough too. For a line of containerd that isn't named here, its advisories decide. The project no longer fixes runc 1.3 and older, so its own builds of them are affected. A flaw published later counts too. A flaw without a fixed release doesn't count; name it in a note beside the answer. The version that runs counts. One that the running program itself reports, such as Docker's server version, counts as it is. For one read from the installed file: if containerd or another engine wasn't restarted since the update, its version from before counts; if nobody knows, both count, and one that means false is enough. With several hosts, judge each one by itself: the good answer needs all of them, the bad one only one. The secure answer is true. Scoped to the container runtime, not the other packages of the host OS.",
         "default": false
       },
       "container_readonly_root_filesystem": {
         "type": "boolean",
         "title": "Container root filesystem is read-only",
-        "description": "Attests ReadonlyRootfs=true so an attacker with code-exec cannot persist tooling, overwrite in-container binaries, or stage the runc-overwrite escape step. true=secure; fires on is_false.",
+        "description": "Attests ReadonlyRootfs=true so an attacker with code-exec cannot persist tooling, overwrite in-container binaries, or stage the runc-overwrite escape step. The secure answer is true.",
         "default": false
       },
       "container_resource_limits_enforced": {
         "type": "boolean",
         "title": "Container cgroup resource limits enforced (memory + CPU + PIDs)",
-        "description": "Attests bounded cgroup limits across memory (Memory>0), CPU (NanoCpus/CpuQuota/CpuShares set), and PIDs (PidsLimit>0). true=secure; fires on is_false. Unbounded → host RAM exhaustion / CPU starvation / PID fork-bomb (noisy-neighbour DoS)."
+        "description": "Attests bounded cgroup limits across memory (Memory>0), CPU (NanoCpus/CpuQuota/CpuShares set), and PIDs (PidsLimit>0). The secure answer is true. Unbounded → host RAM exhaustion / CPU starvation / PID fork-bomb (noisy-neighbour DoS)."
       },
       "container_image_pinned_and_signature_verified": {
         "type": "boolean",
-        "title": "Image pinned to immutable digest and signature/content-trust verified",
-        "description": "Attests the image is referenced by an immutable @sha256 digest (not a mutable :latest) AND its signature/content-trust is verified (Cosign/Sigstore or DOCKER_CONTENT_TRUST=1). true=secure; fires on is_false.",
+        "title": "Image Pinned to Immutable Digest and Signature Verified",
+        "description": "Attests the image is referenced by an immutable @sha256 digest (not a mutable :latest) AND its signature is verified (for example with Cosign or Notation, or by an admission policy). The secure answer is true.",
         "default": false
       },
       "container_image_free_of_embedded_secrets": {
         "type": "boolean",
         "title": "No secrets/credentials embedded in image layers",
-        "description": "Attests no plaintext credentials/keys/tokens baked into layers/ENV/build-args; secrets injected at runtime only. true=secure; fires on is_false.",
+        "description": "Attests no plaintext credentials/keys/tokens baked into layers/ENV/build-args; secrets injected at runtime only. The secure answer is true.",
         "default": false
       }
     },

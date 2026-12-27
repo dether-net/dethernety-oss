@@ -31,6 +31,7 @@
       "DDoS / connection-exhaustion of the chokepoint",
       "Host-header routing confusion / misrouting",
       "X-Forwarded-For spoofing / client-IP forgery",
+      "Software name or version visible",
       "Silent chokepoint — disabled access logging / WAF fail-open"
     ]
   },

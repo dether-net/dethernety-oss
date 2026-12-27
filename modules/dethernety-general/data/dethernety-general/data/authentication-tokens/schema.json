@@ -11,7 +11,7 @@
       "access_token_ttl_minutes": {
         "type": "integer",
         "title": "Access Token TTL (Minutes)",
-        "description": "Lifetime of an issued access token in minutes. Multi-hour or multi-day TTLs widen the window in which a stolen or otherwise compromised bearer remains valid; over 60 minutes is excessive for a bearer token without a working revocation channel."
+        "description": "Lifetime of an issued access token in minutes. Multi-hour or multi-day TTLs widen the window in which a stolen or otherwise compromised bearer remains valid; over 60 minutes raises the exposure, also where tokens can be revoked."
       },
       "audience_claim_validated": {
         "type": "boolean",
@@ -131,13 +131,13 @@
       "stored_in_js_accessible_storage": {
         "type": "boolean",
         "title": "Token Stored in JS-Accessible Storage",
-        "description": "True when authentication tokens are placed in JavaScript-accessible storage (localStorage or sessionStorage) on the browser, making them reachable by any injected script via DOM APIs. Insecure default is true (localStorage is the common bad pattern); secure value is false (tokens held in HttpOnly cookies or non-persistent in-memory only).",
+        "description": "True when authentication tokens are placed in JavaScript-accessible storage (localStorage, sessionStorage, IndexedDB or a cookie without HttpOnly) on the browser, making them reachable by any injected script via DOM APIs. Insecure default is true (localStorage is the common bad pattern); secure value is false (tokens held in HttpOnly cookies or non-persistent in-memory only).",
         "default": false
       },
       "transmitted_in_url_or_query": {
         "type": "boolean",
         "title": "Token Transmitted in URL or Query",
-        "description": "Attestation that the authentication token is conveyed in a URL component (query string, path, or fragment) rather than only in headers or request bodies. Tokens in URLs are captured by browser history, Referer headers sent to third parties, CDN/edge access logs, proxy logs, and analytics pipelines — making them harvestable by anyone with read access to those sinks even when the underlying TLS transport is clean.",
+        "description": "Attestation that the authentication token is conveyed in a URL component (query string, path, or fragment) rather than only in headers or request bodies. Tokens in URLs are captured by browser history, Referer headers sent to third parties, CDN/edge access logs, proxy logs, and analytics pipelines — making them harvestable by anyone with read access to those sinks even when the underlying TLS transport is clean. An ID token that the application sends in the address at the sign-out doesn't count, if no service accepts an ID token as a sign-in.",
         "default": false
       }
     },

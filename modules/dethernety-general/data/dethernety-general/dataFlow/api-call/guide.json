@@ -4,20 +4,20 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Connect without TLS to the service's port and see whether it answers in plaintext.",
-        "command": "curl -sv http://<host>:<port>/ -o /dev/null",
+        "instruction": "Ask the owner on which ports the service listens, and whether its settings let a client connect without TLS on one of them, for example on port 80 beside 443, or because TLS is offered but not required. One port that serves plaintext is enough for Optional. A port that serves only something else than this flow, such as health checks or metrics, doesn't count. Ask also for the dated record of a test with this command against each of the ports that count. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but plaintext in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "curl -sS -o /dev/null -w '%{http_code}\\n' http://<host>:<port>/",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A refused connection, a TLS error or a redirect to https:// means plaintext is not served. A normal response in plaintext means Optional (or None, if TLS is not offered at all).",
+        "expected_output": "The settings let nobody connect without TLS, or a plain HTTP port only redirects to https://: Required, unless a fresh record shows plaintext. A client can connect with or without TLS: Optional. TLS is not offered at all: None, unless a tunnel or service mesh encrypts the whole path. Then it is Required if nobody can reach the service around it, otherwise Optional. A test made through that tunnel, from inside the mesh or on the server itself shows only the inner connection, so it doesn't count there. In the record, the command prints the status code only. The service's own answer means that plaintext is served: Optional, or None if TLS is not offered at all. A 3xx does not say where it leads: check in the server's settings that it goes to https://, which counts as Required. A 403 can be the refusal of plain HTTP itself: if the owner shows that the settings refuse every request over plain HTTP, plaintext is refused. A 400 can come from a TLS port that refuses plain HTTP, and a 426 asks for an upgrade: neither shows that plaintext is served. The owner then repeats the test with https:// and -k: if that answers, or if the server refuses it with an alert, such as certificate required or handshake failure, this port speaks TLS and refuses plaintext. If the error is \"wrong version number\", this port speaks only plain HTTP: ask the owner whether the service answers calls there (plaintext is served) or refuses every one of them (plaintext is refused). Any other error answers nothing. 000 means no HTTP answer. For an HTTP service it counts as refused plaintext when the TLS step on the same host and port succeeds. For any other protocol it shows nothing: the listener settings decide, or a record of the owner's test with the service's own client with TLS turned off. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "NIST SP 800-52 Rev. 2"
       },
       {
         "type": "network_test",
-        "instruction": "Check that the same port completes a TLS handshake.",
-        "command": "openssl s_client -connect <host>:<port> -servername <host> </dev/null",
+        "instruction": "Ask the owner whether the same port offers TLS, by its settings, and for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> -brief </dev/null",
         "file_path": null,
         "navigation": null,
-        "expected_output": "CONNECTED, a certificate chain and a negotiated protocol mean TLS is offered.",
+        "expected_output": "In the record, \"CONNECTION ESTABLISHED\" with a protocol version means that TLS is offered. So does an alert from the server, such as handshake failure: it refused this client, over TLS. \"wrong version number\" means that the port does not start with TLS: for a service that starts in plaintext and then switches to TLS, the owner adds -starttls smtp, imap, ldap, mysql or postgres. PostgreSQL and LDAP give \"unexpected eof\" or an errno line instead: that answers nothing until the option is added. A timeout or a refused connection answers nothing. The test needs OpenSSL: the openssl that macOS ships (LibreSSL) has no -brief option. No record, or only an older one: the settings decide.",
         "source": "NIST SP 800-52 Rev. 2"
       },
       {
@@ -41,10 +41,10 @@
       {
         "type": "api",
         "instruction": "Kong Gateway as the caller: read each Service's protocol through the Admin API, for the Service that sends this flow to its upstream.",
-        "command": "curl -s http://127.0.0.1:8001/services | jq '.data[] | {name, protocol, tls_verify}'",
+        "command": "curl -fsS http://127.0.0.1:8001/services | jq '{next, services: [.data[] | {id, name, host, protocol, tls_verify}]}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "protocol 'https' means the gateway encrypts this hop; check with the plaintext test whether the upstream still answers plain HTTP (then Optional (plaintext still accepted)), otherwise Required. protocol 'http' means the hop is sent in plaintext: None.",
+        "expected_output": "protocol 'https' means the gateway encrypts this hop. The plaintext test shows that the upstream refuses plain HTTP, or only redirects it to https://: Required. It shows that the upstream serves plaintext, as the first step describes it: Optional (plaintext still accepted). The test gives no clear answer: read the upstream's listener settings. protocol 'http' means the hop is sent in plaintext: None, or Optional (plaintext still accepted) if the upstream also serves HTTPS to other callers. If the upstream only redirects plain HTTP to https://, that counts as Required. Another protocol: ask the owner whether that connection is encrypted. A service can stand there without a name: find it by its host. With workspaces, repeat the command for each one: /WORKSPACE/services. A 'next' that is not null means that the list goes on: run the command again with that path after http://127.0.0.1:8001, in single quotes. An error, or no line for this service, answers nothing.",
         "source": "nginx ngx_http_proxy_module — upstream TLS verification"
       },
       {
@@ -53,34 +53,34 @@
         "command": "grep -E '^proxy_listen' /etc/kong/kong.conf",
         "file_path": "/etc/kong/kong.conf",
         "navigation": null,
-        "expected_output": "Only addresses with the 'ssl' flag (e.g. 0.0.0.0:8443 http2 ssl) means Required. An address without it (e.g. 0.0.0.0:8000) beside one with it means Optional (plaintext still accepted), unless plain HTTP is redirected for this route. No address with the 'ssl' flag means None. No such line: answer from the plaintext test.",
+        "expected_output": "Only addresses with the 'ssl' flag (e.g. 0.0.0.0:8443 http2 ssl) means Required. An address without it (e.g. 0.0.0.0:8000) beside one with it means Optional (plaintext still accepted), unless Kong redirects plain HTTP to https:// for this route, or refuses it there: then Required. Ask the owner to show the route's protocols and what Kong answers on plain HTTP for this route: the plaintext test calls only /, so its answer doesn't count for this route. No address with the 'ssl' flag means None. Ask the owner whether the Kong process gets this setting from another place, for example from an environment variable. If it does, that value counts. No such line and no other value: Kong's default addresses apply, so ask the owner which ones they are, and judge them in the same way. Nobody can say which addresses apply, or whether another place sets them: leave the question open, unless the owner shows that Kong serves this route in plaintext.",
         "source": "Kong Gateway configuration reference"
       },
       {
         "type": "process_audit",
-        "instruction": "Search the caller's code and configuration for the address it calls this API on.",
-        "command": "grep -rniE 'http://' <src>",
+        "instruction": "Search the caller's code and configuration for the address it calls this API on. The command prints file names, not the lines: open each file in an editor.",
+        "command": "grep -rliE 'http://' <src>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "An http:// address for this API means this caller sends in plaintext: None, or Optional (plaintext still accepted) if the server also serves HTTPS to other callers. Only https:// addresses: answer from the server's side.",
+        "expected_output": "An http:// address for this API in one of them means this caller sends in plaintext: None, or Optional (plaintext still accepted) if the server also serves HTTPS to other callers. If the server only redirects this address to https://, that counts as Required. Only https:// addresses, or no file: this shows nothing about the server, so answer from the server's side. An error answers nothing.",
         "source": "OWASP ASVS V9 — Communications"
       },
       {
         "type": "command",
-        "instruction": "Redis or MinIO as the server: check that TLS is required. Redis: read tls-port and port. MinIO: check that its certificates directory (--certs-dir) is populated.",
+        "instruction": "Redis or MinIO as the server: check that TLS is required. Redis: read tls-port and port. MinIO: check that its certificates directory (--certs-dir) is populated. The command asks the Redis on this machine, without TLS. For a server on another machine, or one that takes only TLS, ask its owner to show the two values.",
         "command": "redis-cli CONFIG GET tls-port ; redis-cli CONFIG GET port",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Redis: tls-port set and port 0 means Required; tls-port set with a non-zero port means Optional (plaintext still accepted); no tls-port means None. MinIO: a populated certificates directory means it serves TLS (confirm with the plaintext test); none means None.",
+        "expected_output": "Redis: a tls-port other than 0 and port 0 means Required; a tls-port other than 0 with a non-zero port means Optional (plaintext still accepted); tls-port 0, or a server that doesn't show tls-port, means None. An error, such as a refused connection or a missing sign-in, answers nothing. MinIO: a populated certificates directory means it serves TLS (confirm with the plaintext test); none means None.",
         "source": "OWASP Cryptographic Storage Cheat Sheet"
       },
       {
         "type": "command",
-        "instruction": "Azure Container Apps as the server: read the ingress allowInsecure flag. Empty output means the property is unset, which defaults to false.",
+        "instruction": "Azure Container Apps as the server: read the ingress allowInsecure flag. Empty output means that the property is unset, which defaults to false, or that the app has no ingress: ask the owner which it is.",
         "command": "az containerapp show --name <APPNAME> --resource-group <RESOURCEGROUP> --query properties.configuration.ingress.allowInsecure",
         "file_path": null,
         "navigation": null,
-        "expected_output": "false or empty: HTTP requests to port 80 are redirected to HTTPS, which counts as Required. true: HTTP requests reach the app in plaintext beside HTTPS (the portal Ingress blade shows 'Insecure connections' selected): Optional (plaintext still accepted).",
+        "expected_output": "An app without an ingress, or an error, answers nothing. false, or empty for an app with an ingress: HTTP requests to port 80 are redirected to HTTPS, which counts as Required. true: HTTP requests reach the app in plaintext beside HTTPS (the portal Ingress blade shows 'Insecure connections' selected): Optional (plaintext still accepted), unless the plaintext test shows that the app itself only redirects them to https://, which counts as Required.",
         "source": "Azure Container Apps - Configure ingress"
       },
       {
@@ -89,7 +89,7 @@
         "command": "az webapp show --resource-group <RESOURCEGROUP> --name <APPNAME> --query httpsOnly",
         "file_path": null,
         "navigation": null,
-        "expected_output": "true (portal Configuration > General settings > HTTPS Only = On): all HTTP traffic is redirected to HTTPS, which counts as Required. false: the app answers plain HTTP on http://<app>.azurewebsites.net and on custom domains: Optional (plaintext still accepted).",
+        "expected_output": "true (portal Configuration > General settings > HTTPS Only = On): all HTTP traffic is redirected to HTTPS, which counts as Required. false: plain HTTP reaches the app on http://<app>.azurewebsites.net and on custom domains: Optional (plaintext still accepted), unless the plaintext test shows that the app itself only redirects it to https://, which counts as Required. An error or an empty output answers nothing.",
         "source": "Azure App Service - Configure an App Service App"
       },
       {
@@ -103,11 +103,11 @@
       },
       {
         "type": "command",
-        "instruction": "AWS Lambda function URL as the server: first test only whether port 80 accepts a TCP connection, which sends no request to the function. A timeout proves nothing: retry from an unfiltered network before recording a value. If the connection is accepted and the URL's auth type is AWS_IAM, send one unsigned HEAD request over plain HTTP (curl -sS -o /dev/null -I --max-time 10 -w '%{http_code} %{redirect_url}' http://<url-id>.lambda-url.<region>.on.aws/), and only then: the URL's IAM authentication rejects it before the function runs. If the auth type is NONE, send no request (it would run the function). Never send credentials over plain HTTP. Lambda Web Function endpoints are documented HTTPS-only.",
+        "instruction": "AWS Lambda function URL as the server: first test only whether port 80 accepts a TCP connection, which sends no request to the function. If nc doesn't say why a connection failed, repeat it with -v. A timeout proves nothing: retry from an unfiltered network before recording a value. If the connection is accepted and the URL's auth type is AWS_IAM, send one unsigned HEAD request over plain HTTP (curl -sS -o /dev/null -I --max-time 10 -w '%{http_code} %{redirect_url}' http://<url-id>.lambda-url.<region>.on.aws/), and only then: the URL's IAM authentication rejects it before the function runs. If the auth type is NONE, send no request (it would run the function). Never send credentials over plain HTTP. Lambda Web Function endpoints are documented HTTPS-only.",
         "command": "nc -z -w 5 <url-id>.lambda-url.<region>.on.aws 80; aws lambda get-function-url-config --function-name <FUNCTION> --query AuthType",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Port 80 refuses the connection, an AWS_IAM function URL answers the unsigned plain-HTTP request with a 301 or 308 redirect to https, or the workload is a Lambda Web Function endpoint: Required. Port 80 open on an auth-type NONE function URL, or an AWS_IAM function URL answering over plain HTTP (for example 403) instead of redirecting: Optional (plaintext still accepted).",
+        "expected_output": "Port 80 refuses the connection, an AWS_IAM function URL answers the unsigned plain-HTTP request with a 301 or 308 redirect to https, or the workload is a Lambda Web Function endpoint: Required. Port 80 open on an auth-type NONE function URL shows only that the port is open, not whether it redirects: leave the question open. An AWS_IAM function URL answering over plain HTTP (for example 403) instead of redirecting: Optional (plaintext still accepted). A timeout, an unknown host name or another error answers nothing.",
         "source": "AWS Lambda - Select a method to invoke your Lambda Event Function using an HTTP request; AWS Lambda - Control access to Lambda function URLs; AWS Lambda - Lambda Web Function runtimes"
       },
       {
@@ -121,11 +121,11 @@
       },
       {
         "type": "command",
-        "instruction": "AWS S3 as the server: read the bucket policy and look for a Deny on requests without TLS (Condition Bool aws:SecureTransport=false). AWS Config rule s3-bucket-ssl-requests-only checks the same.",
-        "command": "aws s3api get-bucket-policy --bucket <bucket> --query Policy --output text",
+        "instruction": "AWS S3 as the server: read the bucket policy and look for a Deny on requests without TLS (Condition Bool aws:SecureTransport=false). AWS Config rule s3-bucket-ssl-requests-only checks the same. The command shows the values of the TLS, network and account conditions and hides the others, because a policy can compare a header with a shared secret. NoSuchBucketPolicy means that there is no policy.",
+        "command": "aws s3api get-bucket-policy --bucket <bucket> --query Policy --output text | jq '([.Statement] | flatten)[] | {Effect, Principal, NotPrincipal, Action, NotAction, Resource, conditions: ((.Condition // {}) | map_values(with_entries(if (.key | test(\"^(s3:TlsVersion|aws:(SecureTransport|Source(Vpce|Vpc|Ip|Arn|Account)|Principal(OrgID|Arn|Account)))$\"; \"i\")) then . else .value = \"(hidden)\" end)))}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A Deny on aws:SecureTransport=false: requests over plain HTTP are refused, which counts as Required. No such Deny: HTTP requests to the bucket endpoint are accepted in plaintext, so Optional (plaintext still accepted).",
+        "expected_output": "A Deny with the Bool condition aws:SecureTransport \"false\" (it can only compare with false there): requests over plain HTTP are refused, which counts as Required. The Deny counts only if it holds for everybody (Principal *), for all S3 actions (s3:* or *), and for the bucket and all its objects, and if no other condition limits it. No such Deny, one that covers less, or the error NoSuchBucketPolicy: HTTP requests to the bucket endpoint are accepted in plaintext, so Optional (plaintext still accepted). Any other error means that nothing was read, so it answers nothing. A condition that matches everybody (0.0.0.0/0 or *) limits nothing, and Principal {\"AWS\": \"*\"} is the same as \"*\".",
         "source": "AWS S3 User Guide - Security best practices for Amazon S3"
       },
       {
@@ -134,16 +134,16 @@
         "command": "az storage account show -n <acct> -g <rg> --query '{https:enableHttpsTrafficOnly,tls:minimumTlsVersion}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "https true (secure transfer required): Required. https false: HTTP is accepted, so Optional (plaintext still accepted).",
+        "expected_output": "https true (secure transfer required): Required. https false: HTTP is accepted, so Optional (plaintext still accepted). An error answers nothing. If https is null, read \"Secure transfer required\" in the portal.",
         "source": "Microsoft Learn - Require secure transfer for Azure Storage"
       },
       {
         "type": "config_file",
-        "instruction": "For an Android app, read cleartextTrafficPermitted in the Network Security Config, in <base-config> and in any <domain-config> for the backend host.",
-        "command": "grep -i cleartextTrafficPermitted res/xml/network_security_config.xml",
+        "instruction": "For an Android app, read cleartextTrafficPermitted in the Network Security Config, in <base-config> and in any <domain-config> for the backend host. The command shows the lines with the setting, and also where each block begins and ends and which hosts it names in its <domain> lines.",
+        "command": "grep -niE '</?(base-config|domain-config)|<domain[ >]|cleartextTrafficPermitted' res/xml/network_security_config.xml",
         "file_path": "res/xml/network_security_config.xml",
         "navigation": null,
-        "expected_output": "cleartextTrafficPermitted=\"false\" (also the default from Android 9, API 28) means the app connects with TLS only: Required, unless another client can still use plaintext. \"true\" in <base-config> or in a <domain-config> for the backend host means Optional (plaintext still accepted). The file counts only when android:networkSecurityConfig on the <application> element in AndroidManifest.xml points to it.",
+        "expected_output": "The setting in the <domain-config> for the backend host counts. A <domain> line with includeSubdomains=\"true\" counts for the hosts below it too. If there is no such block, or the setting doesn't stand in it, the one in the block around it or in <base-config> counts. cleartextTrafficPermitted=\"false\" there means the app connects with TLS only: Required, unless another client can still use plaintext. \"true\" there means that the app may send plaintext: Optional (plaintext still accepted), or None if the server offers no TLS at all, unless the plaintext test shows that the server refuses plain HTTP or only redirects it to https://. The setting stands nowhere: from Android 9 (API 28) on, the default is \"false\". If AndroidManifest.xml points to no such file, ask the developers whether android:usesCleartextTraffic is set on the <application> element: then that value counts. Ask the developers which version the app targets; for an older one, let them show whether the app may send plaintext. An error answers nothing. The file counts only when android:networkSecurityConfig on the <application> element in AndroidManifest.xml points to it.",
         "source": "Android Network Security Configuration (Android Developers)"
       },
       {
@@ -152,7 +152,7 @@
         "command": null,
         "file_path": "Info.plist",
         "navigation": null,
-        "expected_output": "No NSAllowsArbitraryLoads=true and no NSExceptionAllowsInsecureHTTPLoads for the backend host (ATS is on by default since the iOS 9 SDK and requires HTTPS with TLS 1.2 or later) means Required, unless another client can still use plaintext. NSAllowsArbitraryLoads=true, or NSExceptionAllowsInsecureHTTPLoads for the backend host, means Optional (plaintext still accepted).",
+        "expected_output": "No NSAllowsArbitraryLoads=true and no NSExceptionAllowsInsecureHTTPLoads for the backend host (ATS is on by default since the iOS 9 SDK and requires HTTPS with TLS 1.2 or later) means Required, unless another client can still use plaintext. NSAllowsArbitraryLoads=true, or NSExceptionAllowsInsecureHTTPLoads for the backend host, means Optional (plaintext still accepted), or None if the server offers no TLS at all, unless the plaintext test shows that the server refuses plain HTTP or only redirects it to https://. If NSAllowsArbitraryLoads is true and NSExceptionDomains has an entry for the backend host, let the developers show whether the app may use plain HTTP for this host.",
         "source": "Apple — NSAllowsArbitraryLoads / NSAppTransportSecurity"
       }
     ],
@@ -171,21 +171,12 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Try a handshake that offers only TLS 1.1.",
-        "command": "openssl s_client -connect <host>:<port> -servername <host> -tls1_1 </dev/null",
+        "instruction": "Ask the owner which protocol versions the server's TLS settings allow, for example ssl_protocols in nginx, or the TLS policy of a load balancer. If a setting is missing, the default of the installed version counts. The settings of the TLS library on that system count too: if the owner shows that it refuses a version, the server doesn't accept it. Ask also for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but an older version in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "nmap --script +ssl-enum-ciphers -p <port> <host>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A handshake failure means TLS 1.1 is refused. A completed handshake means Below TLS 1.2. Repeat with -tls1_2 to tell TLS 1.2 from TLS 1.3.",
+        "expected_output": "Where SSH 2, IKEv2, WireGuard or SMB 3 does the encrypting instead of TLS: Other, current. For TLS, the oldest version that the settings allow, or that the record lists, is the answer: SSLv3, TLSv1.0 or TLSv1.1 means Below TLS 1.2. TLSv1.2 means TLS 1.2, and TLSv1.3 alone means TLS 1.3. The test needs a current nmap: older releases do not list TLS 1.3. No version listed answers nothing. A failed openssl s_client -tls1_1 handshake proves nothing by itself: OpenSSL's default security level refuses TLS 1.0 and 1.1 on the client, unless the owner adds -cipher 'DEFAULT:@SECLEVEL=0', which lets the client offer them. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "NIST SP 800-52 Rev. 2"
-      },
-      {
-        "type": "network_test",
-        "instruction": "Also try a handshake that offers only TLS 1.0.",
-        "command": "openssl s_client -connect <host>:<port> -servername <host> -tls1 </dev/null",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "A completed handshake means Below TLS 1.2, even where TLS 1.1 is refused.",
-        "source": "general-knowledge"
       },
       {
         "type": "command",
@@ -193,16 +184,16 @@
         "command": "az storage account show -n <acct> -g <rg> --query '{https:enableHttpsTrafficOnly,tls:minimumTlsVersion}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "TLS1_2: TLS 1.2; a higher value: confirm TLS 1.3 with the handshake test. TLS1_0 or TLS1_1: Below TLS 1.2.",
+        "expected_output": "TLS1_2: TLS 1.2; a higher value: confirm TLS 1.3 with the version list from nmap. TLS1_0, TLS1_1 or null: the setting refuses no old versions, but the service itself can refuse them, so answer from the version list from nmap. An error answers nothing.",
         "source": "Microsoft Learn - Require secure transfer for Azure Storage"
       },
       {
         "type": "config_file",
-        "instruction": "AWS S3 as the server: look in the bucket policy for a Deny on requests with NumericLessThan s3:TlsVersion 1.2.",
-        "command": "aws s3api get-bucket-policy --bucket <bucket> --query Policy --output text",
+        "instruction": "AWS S3 as the server: look in the bucket policy for a Deny on requests with NumericLessThan s3:TlsVersion 1.2. NoSuchBucketPolicy means that there is no policy.",
+        "command": "aws s3api get-bucket-policy --bucket <bucket> --query Policy --output text | jq '([.Statement] | flatten)[] | {Effect, tls: .Condition.NumericLessThan}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Such a Deny refuses requests below TLS 1.2: TLS 1.2, or TLS 1.3 if the handshake test shows TLS 1.2 refused. No such Deny: answer from the handshake tests.",
+        "expected_output": "Such a Deny refuses requests below TLS 1.2: TLS 1.2, or TLS 1.3 if the version list from nmap does not name TLS 1.2. No such Deny: answer from the version list.",
         "source": "AWS S3 User Guide - Security best practices for Amazon S3"
       },
       {
@@ -211,12 +202,12 @@
         "command": "redis-cli CONFIG GET tls-protocols",
         "file_path": null,
         "navigation": null,
-        "expected_output": "\"TLSv1.3\" alone means TLS 1.3; \"TLSv1.2 TLSv1.3\" means TLS 1.2; TLSv1.0 or TLSv1.1 in the list means Below TLS 1.2. An empty result means the setting is not set: answer from the handshake tests.",
+        "expected_output": "\"TLSv1.3\" alone means TLS 1.3; \"TLSv1.2 TLSv1.3\" means TLS 1.2; TLSv1.0 or TLSv1.1 in the list means Below TLS 1.2. An empty result means the setting is not set: answer from the version list from nmap.",
         "source": "Redis configuration file reference"
       },
       {
         "type": "what_counts",
-        "instruction": "Stripe as the server: the provider requires TLS 1.2 or above. Record TLS 1.2 unless a handshake test shows that TLS 1.2 is refused too.",
+        "instruction": "Stripe as the server: the provider requires TLS 1.2 or above. Record TLS 1.2 unless the version list from nmap names TLS 1.3 only.",
         "command": null,
         "file_path": null,
         "navigation": null,
@@ -226,10 +217,10 @@
       {
         "type": "config_file",
         "instruction": "Kong Gateway as the server: read the TLS versions its listeners accept in kong.conf.",
-        "command": "grep -E '^(ssl_protocols|nginx_http_ssl_protocols)' /etc/kong/kong.conf",
+        "command": "grep -E '^(ssl_cipher_suite|ssl_protocols|nginx_http_ssl_protocols)' /etc/kong/kong.conf",
         "file_path": "/etc/kong/kong.conf",
         "navigation": null,
-        "expected_output": "TLSv1.3 alone means TLS 1.3. TLSv1.2 as the oldest one means TLS 1.2. TLSv1.1, TLSv1 or SSLv3 in the list means Below TLS 1.2. No such line: answer from the handshake tests.",
+        "expected_output": "The versions in this file count only if ssl_cipher_suite is custom, because Kong can ignore them with a named profile. If it is custom: TLSv1.3 alone means TLS 1.3. TLSv1.2 as the oldest one means TLS 1.2. TLSv1.1, TLSv1 or SSLv3 in the list means Below TLS 1.2. Another value or no line for ssl_cipher_suite, or no line with versions: answer from the version list from nmap.",
         "source": "Kong Gateway configuration reference"
       }
     ],
@@ -250,11 +241,11 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Look at the key exchange group the server negotiates.",
+        "instruction": "Ask the owner which key exchange groups and cipher suites the server's TLS settings allow, and whether every client of this flow offers an ML-KEM group. If a setting is missing, the default of the installed version counts. Ask also for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but a weaker result in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
         "command": "openssl s_client -connect <host>:<port> -servername <host> -brief </dev/null",
         "file_path": null,
         "navigation": null,
-        "expected_output": "\"Negotiated TLS1.3 group: X25519MLKEM768\" or another ML-KEM group means post-quantum or hybrid; ECDHE or X25519 alone means ephemeral; an RSA key exchange suite (TLS_RSA_WITH_…) means static RSA.",
+        "expected_output": "By the settings: they allow only ML-KEM groups, and nothing older than TLS 1.3: Post-quantum or hybrid. If they allow other groups too, the answer is the same if all clients of this flow are known to offer ML-KEM and the server prefers it. Otherwise, the suite that the clients of this flow get decides. Any TLS 1.3 suite, or an older one with ECDHE or DHE in the name: Ephemeral. A suite for TLS 1.2 or older without them, such as AES256-GCM-SHA384 or TLS_RSA_WITH_AES_256_GCM_SHA384: Static RSA. A suite for TLS 1.2 or older whose name starts with PSK or TLS_PSK: Pre-shared key. In the record, \"Negotiated TLS1.3 group: X25519MLKEM768\" or another ML-KEM group means post-quantum or hybrid only if every client of this flow gets one. To check, the owner repeats the command with -groups X25519:P-256:P-384:P-521 added, which offers no ML-KEM. If the server refuses it with an alert, such as handshake failure, the owner repeats it once more with -tls1_2 in place of -groups and its list, because ML-KEM exists only in TLS 1.3. If the server refuses that too: post-quantum or hybrid. A refusal because the client shows no certificate answers nothing here: the owner repeats the test with a client certificate, or the settings decide. If one of the two connects, the server still serves clients without ML-KEM: judge that output instead, unless all clients of this flow are known to offer ML-KEM, which is post-quantum or hybrid too. TLS 1.3 with another group, such as X25519, or a cipher suite whose name starts with ECDHE- or DHE-: ephemeral. TLS 1.2 or below with a cipher suite whose name starts with neither, for example AES256-GCM-SHA384: static RSA, or Pre-shared key if the name starts with PSK. OpenSSL before 3.5 offers no ML-KEM: if it shows a classical result or the server refuses it, the test has to be repeated with OpenSSL 3.5 or later. For a service that starts in plaintext and then switches to TLS, the owner adds -starttls smtp, imap, ldap, mysql or postgres. A timeout, a refused connection or another error, such as \"unexpected eof\" or \"wrong version number\", answers nothing. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "IETF draft-ietf-tls-ecdhe-mlkem"
       },
       {
@@ -283,11 +274,11 @@
     "how_to_obtain": [
       {
         "type": "config_review",
-        "instruction": "Find the caller's TLS settings and look for verification turned off (verify=False, insecure_skip_verify, -k, rejectUnauthorized: false, sslmode=require without verify-full).",
+        "instruction": "The owner of the caller looks at its TLS settings and tells you only those on the certificate check. Don't open the file: a password can stand beside them. Among these settings, look for verification turned off (verify=False, insecure_skip_verify, -k, rejectUnauthorized: false, sslmode=require without verify-full). Look also for a name check that is turned off (check_hostname=False, sslmode=verify-ca, a hostname verifier that accepts everything). If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "No such setting and a trusted CA bundle means Trusted CA; a fixed fingerprint means Pinned; verification off means Self-signed or not validated.",
+        "expected_output": "A fixed fingerprint means Pinned. Otherwise, verification off means Self-signed or not validated. So does the name check off, unless the caller checks another identity in the certificate instead, such as the SPIFFE ID. No such setting means Trusted CA only if the caller has a trusted CA bundle and checks the chain and the name by default: its owner shows that, because some clients check nothing by default, for example nginx as a proxy. For PostgreSQL, a missing sslmode setting does not show that the certificate is checked, because the usual default, prefer, checks nothing. There, Trusted CA needs sslmode=verify-full or another client setting that checks the chain and the name. Where a service mesh makes the TLS connection, let its owner show whether its proxies check the certificate against the CA of the mesh: Trusted CA (public or your own) if they do, Self-signed or not validated if they don't. Nobody can show the caller's settings: Unknown.",
         "source": "OWASP Transport Layer Security Cheat Sheet"
       },
       {
@@ -302,46 +293,46 @@
       {
         "type": "api",
         "instruction": "Kong Gateway as the caller: read tls_verify on the Service that sends this flow to its upstream, through the Admin API.",
-        "command": "curl -s http://127.0.0.1:8001/services | jq '.data[] | {name, protocol, tls_verify, ca_certificates}'",
+        "command": "curl -fsS http://127.0.0.1:8001/services | jq '{next, services: [.data[] | {id, name, host, protocol, tls_verify, ca_certificates}]}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "tls_verify true with ca_certificates set to the CA that signs the upstream means Trusted CA (public or your own). tls_verify false with protocol 'https' means Self-signed or not validated. tls_verify null follows Kong's global upstream setting (nginx_proxy_proxy_ssl_verify in kong.conf, off by default): off means Self-signed or not validated.",
+        "expected_output": "tls_verify true with ca_certificates set to the CA that signs the upstream means Trusted CA (public or your own). tls_verify false with protocol 'https' means Self-signed or not validated. tls_verify null follows Kong's global upstream setting (nginx_proxy_proxy_ssl_verify in kong.conf, off by default): off means Self-signed or not validated, and on counts like tls_verify true. tls_verify true without ca_certificates: ask the owner which CA file Kong uses. If it holds the CA that signs the service's certificate, that counts like ca_certificates. If nobody can say, leave the question open. A service can stand there without a name: find it by its host. With workspaces, repeat the command for each one: /WORKSPACE/services. A 'next' that is not null means that the list goes on: run the command again with that path after http://127.0.0.1:8001, in single quotes. An error, or no line for this service, answers nothing.",
         "source": "Kong Gateway Admin API"
       },
       {
         "type": "process_audit",
         "instruction": "Search the caller's code and configuration for switched-off certificate checks.",
-        "command": "grep -rniE 'InsecureSkipVerify|verify=False|rejectUnauthorized:\\s*false|trustAllCerts|CURLOPT_SSL_VERIFYPEER.*0' <src>",
+        "command": "grep -rnoiE '(InsecureSkipVerify|trustAllCerts)[^A-Za-z0-9]{0,5}(true|false)?|verify=False|rejectUnauthorized:\\s*false|CURLOPT_SSL_VERIFYPEER[^A-Za-z0-9]{0,10}(0|false)' <src>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A hit on the client that makes this call means Self-signed or not validated. No hit, and a CA bundle the caller trusts, means Trusted CA (public or your own).",
+        "expected_output": "A hit on the client that makes this call means Self-signed or not validated, unless the client compares a fixed fingerprint instead (Pinned), or itself checks the chain and an identity in the certificate, such as the SPIFFE ID (Trusted CA). No hit shows only that none of these spellings is there, so look also for the other settings of the first step. If none of them is there either, and the caller trusts a CA bundle: Trusted CA (public or your own), or Pinned certificate or key if it also checks a fixed fingerprint or key. An error answers nothing. InsecureSkipVerify or trustAllCerts followed by false is not a hit; with nothing after it, open the line.",
         "source": "OWASP ASVS V9 — Communications"
       },
       {
         "type": "config_file",
         "instruction": "For an Android app, look for a <pin-set> on the backend domain in the Network Security Config.",
-        "command": "grep -i pin-set res/xml/network_security_config.xml",
+        "command": "grep -niE '<(domain-config|domain|pin-set|pin)[ >]' res/xml/network_security_config.xml",
         "file_path": "res/xml/network_security_config.xml",
         "navigation": null,
-        "expected_output": "A <domain-config> for the backend host with a <pin-set> of at least two <pin digest=\"SHA-256\"> SPKI hashes (current and backup) means Pinned certificate or key. No pin-set means Trusted CA (public or your own), unless validation is turned off.",
+        "expected_output": "A <domain-config> for the backend host with a <pin-set> of at least two <pin digest=\"SHA-256\"> SPKI hashes (current and backup) means Pinned certificate or key. With only one <pin>, it is Pinned certificate or key too, but tell the owner that the backup is missing. If the <pin-set> has an expiration date that has passed, ask the developers whether the pins still count; if they don't, answer as without a pin-set. No pin-set for this host: ask the developers whether the app pins in its code. If it does: Pinned certificate or key. If it doesn't: the next steps decide between Trusted CA (public or your own) and Self-signed or not validated. A <domain> line with includeSubdomains=\"true\" counts for the hosts below it too. An error answers nothing.",
         "source": "Android Network Security Configuration (Android Developers)"
       },
       {
         "type": "config_file",
         "instruction": "For an Android app, read the trust anchors for the backend domain in the Network Security Config.",
-        "command": "grep -iE 'certificates src=|overridePins' res/xml/network_security_config.xml",
+        "command": "grep -niE '</?(base-config|domain-config|debug-overrides)|<domain[ >]|certificates src=|overridePins' res/xml/network_security_config.xml",
         "file_path": "res/xml/network_security_config.xml",
         "navigation": null,
-        "expected_output": "<certificates src=\"system\"/> only means the chain is checked against the system CAs: Trusted CA (public or your own). <certificates src=\"user\"/> lets any CA installed on the device be trusted, so anyone who can install one can answer as the server: Self-signed or not validated. overridePins=\"true\" on a trust anchor: record Trusted CA rather than Pinned.",
+        "expected_output": "The lines show which block a setting stands in. The block for the backend host counts. If there is no such block, or it has no <certificates> line, the block around it or <base-config> counts. Leave out what stands between <debug-overrides> and </debug-overrides>, because it holds only for debug builds. An error answers nothing. <certificates src=\"system\"/> only means the chain is checked against the system CAs: Trusted CA (public or your own), or Pinned certificate or key if the step before found a pin that counts. A src that starts with @raw/ names a CA that comes with the app: this counts like the system CAs. No <certificates> line in any of them: the default of the Android version holds, so let the developers show which CAs the app trusts. <certificates src=\"user\"/> lets any CA installed on the device be trusted, so anyone who can install one can answer as the server: Self-signed or not validated, unless the step before found a pin that counts and the developers confirm that it is checked for these CAs too (Pinned certificate or key). overridePins=\"true\" on one of the other trust anchors: record Trusted CA rather than Pinned.",
         "source": "Android Network Security Configuration (Android Developers)"
       },
       {
         "type": "process_audit",
-        "instruction": "For an iOS app, check whether backend connections pin the server certificate or public key in the URLSession delegate or a pinning library.",
+        "instruction": "For an iOS app, check whether backend connections pin the server certificate or public key in Info.plist, in the URLSession delegate or in a pinning library.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Validation in URLSession:didReceiveChallenge: or a pinning library that pins the certificate or public key, with a backup pin, means Pinned certificate or key. System trust only means Trusted CA (public or your own).",
+        "expected_output": "A setting in Info.plist, validation in URLSession:didReceiveChallenge: or a pinning library that pins the certificate or public key means Pinned certificate or key. Without a backup pin the answer is the same, but tell the owner that it is missing. System trust only means Trusted CA (public or your own).",
         "source": "general-knowledge"
       },
       {
@@ -350,16 +341,16 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "A custom TrustManager that returns without validation, a HostnameVerifier that always returns true, or a URLSession delegate calling completionHandler with .useCredential unconditionally means Self-signed or not validated. None of these: Trusted CA (public or your own).",
+        "expected_output": "A custom TrustManager that returns without validation, a HostnameVerifier that always returns true, or a URLSession delegate calling completionHandler with .useCredential unconditionally means Self-signed or not validated. None of these: the answer of the steps before stands. If they gave none: Trusted CA (public or your own), but only if the developers show that the app uses the system's normal check of certificates. If they can't show it, leave the question open.",
         "source": "general-knowledge"
       },
       {
         "type": "command",
-        "instruction": "Read the certificate the provider presents: its subject (the host name) and its validity dates.",
-        "command": "openssl s_client -connect <host>:443 -servername <host> </dev/null 2>/dev/null | openssl x509 -noout -dates -subject",
+        "instruction": "Ask the caller's owner for the dated record, newer than the last change of the provider's certificate as far as they know, of their own test with this command. It reads the certificate the provider presents: the host names in it (subjectAltName), its subject, its issuer and its validity dates. Don't connect yourself. Callers compare the host name with subjectAltName. If the caller uses another port than 443, the owner puts that one in place of 443.",
+        "command": "openssl s_client -connect <host>:443 -servername <host> </dev/null 2>/dev/null | openssl x509 -noout -dates -subject -issuer -ext subjectAltName",
         "file_path": null,
         "navigation": null,
-        "expected_output": "An in-date certificate for the provider's host name is what a checking caller accepts; whether the caller checks it is read in its TLS settings. Expired, or issued for another name, and the calls still succeed: Self-signed or not validated.",
+        "expected_output": "In the record, no output, or an error, answers nothing. If openssl doesn't know -ext, the owner uses a newer OpenSSL. No record, or only an older one: the caller's settings in the steps before decide. An in-date certificate with the provider's host name in subjectAltName is what a checking caller accepts; whether the caller checks it is read in its TLS settings. The issuer is the CA that signed it: ask the caller's owner whether the caller trusts this CA. It does, and its TLS settings check the certificate: Trusted CA (public or your own). It doesn't, and the calls still succeed: Self-signed or not validated, unless the caller checks a certificate or key that it knows in advance (Pinned certificate or key). Nobody can say it: the answer of the steps before stands. If they gave none, leave the question open. A name such as *.example.com covers api.example.com. No host name in subjectAltName: ask the caller's owner whether and how the caller checks the name. If it checks another identity in the certificate instead, such as the SPIFFE ID, that counts like the name. If it checks none: Self-signed or not validated, with the same exception. If the issuer is the same as the subject, the certificate is self-signed. If the caller knows this very certificate in advance: Pinned certificate or key. If the caller accepts it without knowing it: Self-signed or not validated. Expired, or issued for another name, and the calls still succeed: Self-signed or not validated, unless the caller checks a certificate or key that it knows in advance (Pinned certificate or key).",
         "source": "wiki-mozilla-org-security-server-side-tls"
       }
     ],
@@ -378,16 +369,16 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "List the cipher suites the server accepts.",
-        "command": "nmap --script ssl-enum-ciphers -p <port> <host>",
+        "instruction": "Ask the owner which cipher suites the server's TLS settings allow, for example ssl_ciphers in nginx, or the TLS policy of a load balancer. If a setting is missing, the default of the installed version counts. Ask also for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but a weak suite in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "nmap --script +ssl-enum-ciphers -p <port> <host>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Only grade-A AEAD suites means Strong only; CBC, RC4, 3DES or export suites means Weak accepted; NULL or anonymous suites means Null or anonymous accepted.",
+        "expected_output": "In the settings and in the record: only AEAD suites (GCM, CCM or CHACHA20 in the name; in the record, all with grade A) means Strong only; CBC, RC4, 3DES or export suites means Weak accepted; NULL or anonymous suites means Null or anonymous accepted. No suite listed answers nothing. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "NIST SP 800-52 Rev. 2"
       },
       {
         "type": "what_counts",
-        "instruction": "Also Weak accepted: a Diffie-Hellman group below 2048 bits (IKEv1, IKEv2), a server certificate with an RSA key below 2048 bits or a SHA-1 signature, and insecure renegotiation on TLS 1.2.",
+        "instruction": "Also Weak accepted: a Diffie-Hellman group below 2048 bits (IKEv1, IKEv2, and the DHE suites of TLS), a server certificate with an RSA key below 2048 bits or a SHA-1 signature, and insecure renegotiation on TLS 1.2.",
         "command": null,
         "file_path": null,
         "navigation": null,
@@ -400,16 +391,16 @@
         "command": "redis-cli CONFIG GET tls-ciphers; redis-cli CONFIG GET tls-ciphersuites",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Only strong suites in both lists means Strong only; RC4, MD5 or export suites allowed means Weak accepted; aNULL or eNULL allowed means Null or anonymous accepted. An empty result means the setting is not set: answer from the handshake tests.",
+        "expected_output": "Only AEAD suites (GCM, CCM or CHACHA20 in the name) in both lists means Strong only; CBC, RC4, 3DES, MD5 or export suites allowed means Weak accepted; aNULL or eNULL allowed, or a suite with NULL in its name or one that starts with ADH- or AECDH-, means Null or anonymous accepted. A suite for TLS 1.2 and below that names no mode, such as ECDHE-RSA-AES256-SHA384, is a CBC suite. A keyword such as DEFAULT or HIGH doesn't name the suites: answer from the suite list from nmap. An empty result means the setting is not set: answer from the suite list from nmap.",
         "source": "Redis configuration file reference"
       },
       {
         "type": "config_file",
-        "instruction": "Kong Gateway as the server: read ssl_cipher_suite in kong.conf, a named profile or a custom list.",
-        "command": "grep -E '^ssl_cipher_suite' /etc/kong/kong.conf",
+        "instruction": "Kong Gateway as the server: read ssl_cipher_suite in kong.conf, a named profile or custom, and ssl_ciphers, which holds the custom list.",
+        "command": "grep -E '^(ssl_cipher_suite|ssl_ciphers)' /etc/kong/kong.conf",
         "file_path": "/etc/kong/kong.conf",
         "navigation": null,
-        "expected_output": "modern, intermediate or fips means Strong only. old, or a custom list with CBC, RC4, 3DES or export suites, means Weak accepted. A custom list with suites that don't encrypt or don't authenticate (NULL, aNULL) means Null or anonymous accepted. No such line: answer from the scan.",
+        "expected_output": "modern or intermediate means Strong only. old means Weak accepted. fips: answer from the scan, because this profile can allow CBC suites. custom: judge the list in ssl_ciphers; with a named profile, that list doesn't count. Only AEAD suites (GCM, CCM or CHACHA20 in the name) means Strong only. A list with CBC, RC4, 3DES or export suites means Weak accepted. A list with suites that don't encrypt or don't authenticate (NULL, aNULL, or names that start with ADH- or AECDH-) means Null or anonymous accepted. A keyword such as DEFAULT or HIGH doesn't name the suites: answer from the scan. No line for ssl_cipher_suite, or custom without a list: answer from the scan.",
         "source": "Kong Gateway configuration reference"
       }
     ],
@@ -428,11 +419,11 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Connect without a client certificate.",
-        "command": "openssl s_client -connect <host>:<port> -servername <host> </dev/null",
+        "instruction": "Ask the owner whether the server's settings require a certificate from the caller, only ask for one, or do neither, for example ssl_verify_client in nginx, and whether this holds for every path that this flow uses. Ask also for the dated record of a test with this command, which connects without a client certificate. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but if the service answers the request of a caller without a certificate in a fresh record, that counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> -tls1_2 </dev/null 2>&1 | grep -oE 'Acceptable client certificate CA names|Client Certificate Types|Cipher is [A-Z0-9_()-]+|alert [a-z ]+|wrong version number|(connect|read|write):errno|unexpected eof'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "\"Acceptable client certificate CA names\" followed by a handshake failure means Required; the names with a completed handshake means Optional; neither means No.",
+        "expected_output": "By the settings: every caller needs a certificate that the server checks: Required. The server asks for one, but serves callers without it too: Optional. It doesn't ask, or it accepts any certificate without checking who issued it: No. In the record, \"Client Certificate Types\" or \"Acceptable client certificate CA names\" means that the server asks for a client certificate. Asked, with an alert such as handshake failure or bad certificate: Required, whatever cipher is named, unless the settings show that the server accepts any certificate. Asked, with a cipher, no alert and no errno or unexpected eof line: Optional, unless the service refuses the caller afterwards: nginx, for example, completes the handshake and then answers 400, which is Required. A cipher and neither line: No, unless the settings require a certificate for every path that this flow uses, which is Required: some servers ask for it only when the request arrives, and this command sends none. Asked, and then \"read:errno\", \"write:errno\" or \"unexpected eof\": the server dropped the connection, which can mean Required: read its settings. \"Cipher is (NONE)\" without an alert, \"connect:errno\" or no output answers nothing. So does \"wrong version number\", or an errno or unexpected eof line when no certificate was asked for: for a service that starts in plaintext, the owner adds -starttls smtp, imap, ldap, mysql or postgres. The command uses TLS 1.2, because TLS 1.3 refuses a missing certificate only after the handshake looks complete. A server that accepts only TLS 1.3 gives a protocol version alert: read its settings instead. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "IETF RFC 8446"
       }
     ],
@@ -449,24 +440,24 @@
   {
     "option_name": "sender_constrained",
     "option_description": "Attestation that access tokens carried on this flow are sender-constrained (proof-of-possession bound to the caller's key) — either DPoP (RFC 9449) or mTLS-bound (RFC 8705). False when the flow accepts plain 'Authorization: Bearer <token>' with no possession proof — such tokens are replayable from any host that obtains them until expiry.",
-    "security_impact": "References \"Stolen-bearer-token replay\" — present in both OR-conditions (alone, and combined with access_token_ttl_minutes > 60) — firing when sender_constrained is false. Plain bearer tokens lifted from a log/proxy/compromised client are replayable from any host (ATT&CK T1550.001 Application Access Token, T1134.001).",
+    "security_impact": "The exposure \"Stolen-bearer-token replay\" fires when this is false. Plain bearer tokens lifted from a log/proxy/compromised client are replayable from any host (ATT&CK T1550.001 Application Access Token).",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Capture a representative authenticated request and inspect headers for DPoP proof or an mTLS-bound token cnf claim.",
-        "command": "Proxy capture (Burp/mitmproxy) of a representative authenticated request; inspect headers for 'DPoP: <jwt>' alongside 'Authorization: DPoP <token>' OR confirm client cert presented with token containing 'cnf':{'x5t#S256':…}.",
+        "instruction": "Ask the caller's owner for the dated record, newer than the last change of the caller, the receiver or the authorization server, of their own look at one authenticated request: with a test account, in an intercepting proxy (Burp, mitmproxy), they read which headers it has: a DPoP header next to 'Authorization: DPoP', or a client certificate on the connection. The record names only the headers and the scheme, and says whether the receiver accepted the request. It never holds a token. Don't capture a request yourself. A captured token works until it expires, so the owner does not save or share the capture. The next step comes first wherever it can decide, but a plain bearer token that was accepted in a fresh record counts, whatever that step shows.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Either DPoP proof JWT accompanies the access token (with matching jkt thumbprint in token's cnf claim) or token is mTLS-bound. A plain 'Authorization: Bearer …' on a high-value flow is a finding.",
+        "expected_output": "In the record, either a DPoP proof accompanies the access token (with the matching jkt thumbprint in the token's cnf claim) or the token is mTLS-bound: this shows only what the caller sends, and the next step decides. A plain 'Authorization: Bearer' that the receiver accepted, without a client certificate that the token is bound to: false. The receiver refused the plain token, or the record doesn't show whether it was accepted or whether the token is bound to the client certificate on the connection: the next step decides. No record, or only an older one: the next step decides.",
         "source": "RFC 9449 - OAuth 2.0 Demonstrating Proof of Possession (DPoP)"
       },
       {
         "type": "process_audit",
-        "instruction": "Review the authorization-server configuration / client registration for sender-constrained-token flags.",
+        "instruction": "Review the authorization-server configuration / client registration for sender-constrained-token flags. Then read in the receiver's code or settings whether it requires the proof.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Authorization-server config and client registration show 'dpop_bound_access_tokens': true OR 'tls_client_certificate_bound_access_tokens': true for clients on this flow.",
+        "expected_output": "Authorization-server config and client registration show 'dpop_bound_access_tokens': true OR 'tls_client_certificate_bound_access_tokens': true for clients on this flow. This shows only that the tokens are bound. For true, the receiver's code or settings must also show that it refuses a token without the matching DPoP proof or client certificate. If it accepts one without it: false, even if the callers send a proof. If the owner shows that the receiver accepts neither an access token nor another bearer credential, such as an API key, on this flow: true. Note it and who showed it, and answer again if that changes. If nobody can show it, leave the question open, unless the step before already means false.",
         "source": "RFC 8705 — OAuth 2.0 Mutual-TLS Client Authentication"
       }
     ],
@@ -479,24 +470,24 @@
   {
     "option_name": "access_token_ttl_minutes",
     "option_description": "Lifetime in minutes of the access token presented on this flow, from issuance to expiry. Long TTLs widen the replay window when a token is exfiltrated: a 60-minute token caps the abuse window at one hour, a multi-hour or multi-day token turns a single compromise into long-lived access. RFC 9700 recommends short-lived access tokens paired with refresh tokens.",
-    "security_impact": "References \"Stolen-bearer-token replay\" — combines with sender_constrained as an OR-trigger — firing when sender_constrained is false AND access_token_ttl_minutes > 60. A long-lived plain bearer enables long-window replay (ATT&CK T1550.001).",
+    "security_impact": "The exposure \"Stolen-bearer-token replay\" fires when the answer is above 60 and \"Access Tokens Sender-Constrained (DPoP / mTLS)\" is false. But the exposure fires at any token lifetime when \"Access Tokens Sender-Constrained (DPoP / mTLS)\" is false, so the answer here doesn't change the result. A plain bearer token with a long lifetime can be replayed over a long window (ATT&CK T1550.001).",
     "how_to_obtain": [
       {
-        "type": "command",
-        "instruction": "Decode a captured JWT access token and compute exp - iat in minutes to read the configured TTL directly.",
-        "command": "echo '<jwt>' | cut -d. -f2 | base64 -d 2>/dev/null | jq '(.exp - .iat) / 60'",
+        "type": "process_audit",
+        "instruction": "With a test account, read expires_in in the token endpoint's response, or decode the access token in a local decoder and take exp - iat. Do not paste a token into a website.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "An integer number of minutes (e.g. 15, 30, 60). Anything above 60 widens the replay window in combination with a plain bearer.",
+        "expected_output": "The value in minutes (both fields are in seconds) (e.g. 15, 30, 60). Anything above 60 widens the replay window in combination with a plain bearer.",
         "source": "general-knowledge"
       },
       {
         "type": "api",
-        "instruction": "Alternatively, query the IdP's OAuth2 token introspection endpoint for the same value.",
-        "command": "curl -u <client>:<secret> -d 'token=<token>' https://<idp>/oauth2/introspect",
+        "instruction": "Alternatively, ask the IdP's token introspection endpoint. Keep the client's secret and the token in a curl configuration file (a line user = \"client:secret\" and a line data = \"token=...\"), so they stay out of the shell history, and delete it afterwards.",
+        "command": "curl -sSf -K <curl-config-file> https://<idp>/oauth2/introspect | jq '(.exp - .iat) / 60'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "JSON containing 'iat' and 'exp' epoch timestamps; (exp - iat) / 60 is the TTL in minutes.",
+        "expected_output": "The lifetime in minutes. A jq or curl error means nothing was read; so does an expired token, for which the answer holds only active: false.",
         "source": "RFC 9700 — Best Current Practice for OAuth 2.0 Security"
       }
     ],
@@ -512,24 +503,24 @@
   {
     "option_name": "jwt_signature_verified",
     "option_description": "Attestation that on every JWT received on this flow, the receiver cryptographically verifies the signature against the issuer's published key BEFORE trusting any claim. Secure = true. False fires the exposure — an unverified or skipped-signature token path lets an attacker submit any forged token and be trusted.",
-    "security_impact": "References \"JWT signature bypass (alg=none / alg-confusion)\" — one of its OR-conditions — firing when jwt_signature_verified is false. Forged tokens grant arbitrary impersonation (ATT&CK T1550.001, T1606.001 Forge Web Credentials, T1134.003).",
+    "security_impact": "The exposure \"JWT signature bypass (alg=none / alg-confusion)\" fires when this is false. Forged tokens grant arbitrary impersonation (ATT&CK T1606).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Code-review the token verification path to confirm jwt.verify (or equivalent) is called, not jwt.decode, on every inbound JWT before any claim is read.",
+        "instruction": "First ask the owner of the receiver whether it accepts a JWT or another token with claims on this flow. If they say no, let them show it. Then code-review the token verification path to confirm jwt.verify (or equivalent) is called, not jwt.decode, on every inbound JWT before any claim is read.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Code review of token verification: library call passes an explicit algorithm (e.g. RS256/ES256) — not a wildcard, not derived from the incoming token header. 'iss', 'aud', 'exp', 'nbf' validated.",
+        "expected_output": "The owner shows that the receiver accepts no JWT or other token with claims on this flow, whether signed or not, for example because it accepts only an API key or a certificate: true, and the next step isn't needed. Note that there is no such token and who showed it, and answer again if that changes. It isn't enough that nobody sends one: the receiver has to refuse it. If this holds only for a part of the flow, check the rest as usual. If the owner can't show it, this case doesn't count, and the steps decide as usual; if they can't, leave the question open. In the code review: jwt.verify (or equivalent) runs on every inbound JWT, with the issuer's published key, before any claim is read: true. One path that only decodes a token and trusts its claims is enough for false. Which algorithms are allowed is asked in \"Signing Algorithm Pinned Server-Side\", and the audience in \"Audience (aud) Claim Validated by Receiver\".",
         "source": "RFC 8725 - JSON Web Token Best Current Practices"
       },
       {
         "type": "network_test",
-        "instruction": "Negative test — submit a token with a flipped signature byte; the receiver must reject it.",
-        "command": "Take a captured valid JWT, flip one byte in the signature segment, replay it.",
+        "instruction": "Change one character in the middle of the signature of a test account's token, and send it. First check that the unchanged token is accepted: without that, a refusal proves nothing. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "401/invalid_token. A 200 response means the signature was not actually verified.",
+        "expected_output": "401/invalid_token: the signature is checked on this path. If the step before found another path without the check, the answer stays false. A 200 response means the signature was not actually verified: false, whatever the code review showed.",
         "source": "general-knowledge"
       }
     ],
@@ -541,16 +532,16 @@
   },
   {
     "option_name": "accepts_alg_none",
-    "option_description": "Attestation: the JWT verifier accepts tokens whose header declares alg='none' (an unsigned token treated as authentic). Secure = false (the 'none' algorithm is explicitly rejected by the verifier's allowlist). True fires the exposure — CVE-2015-9235 class bug, attacker forges arbitrary claims with no signing key.",
-    "security_impact": "References \"JWT signature bypass (alg=none / alg-confusion)\" — one of its OR-conditions — firing when accepts_alg_none is true. Enables arbitrary token forgery without any key material (ATT&CK T1606.001 Forge Web Credentials, T1550.001).",
+    "option_description": "Attestation: the JWT verifier accepts tokens whose header declares alg='none' (an unsigned token treated as authentic). Secure = false (the 'none' algorithm is explicitly rejected by the verifier's allowlist). True fires the exposure — CVE-2018-1000531 class bug, attacker forges arbitrary claims with no signing key.",
+    "security_impact": "The exposure \"JWT signature bypass (alg=none / alg-confusion)\" fires when this is true. This enables arbitrary token forgery without any key material (ATT&CK T1606).",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Submit a forged JWT with header {\"alg\":\"none\"} and an empty signature — the receiver must reject it.",
-        "command": "Send a forged token with header {\"alg\":\"none\"} and an unsigned tail; send same token modified to alg=HS256 signed with the public key.",
+        "instruction": "Send a token with the header {\"alg\":\"none\"} and an empty signature. First check that the unchanged token is accepted: without that, a refusal proves nothing. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Both requests rejected (401/invalid token). Acceptance of either is a critical finding.",
+        "expected_output": "If the owner shows that the receiver accepts no JWT on this flow, signed or not, the answer is false, and neither the test nor the next step is needed. It isn't enough that nobody sends one: the receiver has to refuse it. Note that there is none and who showed it, and answer again if that changes. In the test: 401 or an invalid-token error (secure). Accepted is a critical finding.",
         "source": "RFC 8725 - JSON Web Token Best Current Practices"
       },
       {
@@ -572,24 +563,24 @@
   {
     "option_name": "signature_algorithm_pinned_server_side",
     "option_description": "Attestation: the verifier passes an explicit, server-side allowlist of acceptable signing algorithms (e.g. RS256/ES256 only) to the JWT library, instead of trusting the algorithm declared in the incoming token's own 'alg' header. Secure = true. False fires the exposure — algorithm-from-header trust is the precondition for both alg=none and alg-confusion attacks.",
-    "security_impact": "References \"JWT signature bypass (alg=none / alg-confusion)\" — one of its OR-conditions — firing when signature_algorithm_pinned_server_side is false. Untrusted algorithm selection is the structural precondition for alg=none and key-confusion forgery (ATT&CK T1606.001).",
+    "security_impact": "The exposure \"JWT signature bypass (alg=none / alg-confusion)\" fires when this is false. Untrusted algorithm selection is the structural precondition for alg=none and key-confusion forgery (ATT&CK T1606).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Inspect the JWT verify call in source: confirm an explicit algorithms allowlist is passed and the algorithm is not derived from the token's own header.",
+        "instruction": "First ask the owner of the receiver whether it accepts a JWT or another token with claims on this flow. If they say no, let them show it. Then inspect the JWT verify call in source: confirm an explicit algorithms allowlist is passed and the algorithm is not derived from the token's own header.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Code review of token verification: library call passes an explicit algorithm (e.g. RS256/ES256) — not a wildcard, not derived from the incoming token header. 'iss', 'aud', 'exp', 'nbf' validated.",
+        "expected_output": "The owner shows that the receiver accepts no JWT or other token with claims on this flow, whether signed or not, for example because it accepts only an API key or a certificate: true, and the next step isn't needed. Note that there is no such token and who showed it, and answer again if that changes. It isn't enough that nobody sends one: the receiver has to refuse it. If this holds only for a part of the flow, check the rest as usual. If the owner can't show it, this case doesn't count, and the steps decide as usual; if they can't, leave the question open. Code review of token verification: library call passes an explicit algorithm (e.g. RS256/ES256) — not a wildcard, not derived from the incoming token header. If the library may take the algorithm from the token's header: false.",
         "source": "RFC 8725 - JSON Web Token Best Current Practices"
       },
       {
         "type": "network_test",
-        "instruction": "Negative test — submit a token whose header declares a different algorithm than the one the verifier should accept and confirm rejection.",
-        "command": "Take a valid token, rewrite its header to {\"alg\":\"HS512\"}, resign with garbage, replay.",
+        "instruction": "Send a token whose header names an algorithm the receiver should not accept, such as HS512, with a made-up signature. First check that the unchanged token is accepted: without that, a refusal proves nothing. Do this only on a test system that has the production settings, with its owner's agreement. A refusal alone does not show the reason: read the verifier's algorithm list in the code as well.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Rejected with invalid algorithm / signature error. Acceptance means the verifier honoured the header-declared algorithm.",
+        "expected_output": "Rejected because of the algorithm: supports true. Rejected with a signature error or without a reason: this shows nothing, and the code review in the step before decides; without it, leave the question open. Accepted: false, whatever the code review showed.",
         "source": "general-knowledge"
       }
     ],
@@ -601,16 +592,16 @@
   },
   {
     "option_name": "rs256_to_hs256_confusion_possible",
-    "option_description": "Attestation: the verifier can be tricked into treating an asymmetric (RS256/ES256) key as an HMAC (HS256) shared secret — the same key material is reachable for both code paths and algorithm selection is driven by the token header. Secure = false. True fires the exposure — CVE-2018-1000531 class bug, attacker signs a forged token with the public key.",
-    "security_impact": "References \"JWT signature bypass (alg=none / alg-confusion)\" — one of its OR-conditions — firing when rs256_to_hs256_confusion_possible is true. Attacker forges tokens using the issuer's public key as an HMAC secret (ATT&CK T1606.001, T1134.003).",
+    "option_description": "Attestation: the verifier can be tricked into treating an asymmetric (RS256/ES256) key as an HMAC (HS256) shared secret — the same key material is reachable for both code paths and algorithm selection is driven by the token header. Secure = false. True fires the exposure — CVE-2015-9235 class bug, attacker signs a forged token with the public key.",
+    "security_impact": "The exposure \"JWT signature bypass (alg=none / alg-confusion)\" fires when this is true. Attacker forges tokens using the issuer's public key as an HMAC secret (ATT&CK T1606).",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Confusion test — sign a token with header {\"alg\":\"HS256\"} using the issuer's RSA public PEM bytes as the HMAC secret and submit it.",
-        "command": "Send a forged token with header {\"alg\":\"none\"} and an unsigned tail; send same token modified to alg=HS256 signed with the public key.",
+        "instruction": "Send a token with the header {\"alg\":\"HS256\"}, signed with the issuer's public RSA key as the HMAC secret. First check that the unchanged token is accepted: without that, a refusal proves nothing. Try the key as PEM text, with and without the last line break. Do this only on a test system that has the production settings, with its owner's agreement. A refusal alone does not prove it: read the verifier's algorithm list in the code as well.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Both requests rejected (401/invalid token). Acceptance of either is a critical finding.",
+        "expected_output": "If the owner shows that the receiver accepts no JWT on this flow, signed or not, the answer is false, and neither the test nor the next step is needed. It isn't enough that nobody sends one: the receiver has to refuse it. Note that there is none and who showed it, and answer again if that changes. If the developers show that the issuer signs only with a shared secret (such as HS256) and the verifier holds no public key, there is no key that could be confused: the answer is false, and neither the test nor the next step is needed. Note it and who showed it, and answer again if that changes. In the test: 401 or an invalid-token error (secure). Accepted is a critical finding.",
         "source": "RFC 8725 - JSON Web Token Best Current Practices"
       },
       {
@@ -632,24 +623,24 @@
   {
     "option_name": "transmitted_in_url_or_query",
     "option_description": "Attestation: bearer tokens, API keys, session ids, or sensitive PII are carried in the URL path or query string of this flow's requests (instead of in the Authorization header or request body). When true, those values end up in web-server access logs, proxy logs, CDN logs, Referer headers, and browser history. Secure baseline: false.",
-    "security_impact": "References \"Bearer token / sensitive data leakage via URL\" — one of its OR-conditions — firing when transmitted_in_url_or_query is true. Tokens in URLs are credential exfiltration via logs (ATT&CK T1552.001 Credentials in Files).",
+    "security_impact": "The exposure \"Bearer token / sensitive data leakage via URL\" fires when this is true. Tokens in URLs are credential exfiltration via logs (ATT&CK T1552.001 Credentials in Files).",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Capture representative flow requests via proxy and review URL components for sensitive material.",
-        "command": "Proxy capture (Burp/mitmproxy) of representative flow requests; review URL components.",
+        "instruction": "With a test account, capture representative requests in an intercepting proxy (Burp, mitmproxy) and read the names of the URL parameters and what kind of value each part of the path is. Do not save or share the capture.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Query strings contain only non-sensitive routing/filtering parameters. Presence of password, ssn, credit card, session id, or bearer token in URL is a finding.",
+        "expected_output": "Query strings and path parts contain only non-sensitive routing/filtering values. A password, government id, card number, session id, API key, bearer token or other sensitive personal data in the URL, also as a part of the path (/reset/<token>, /users/<email>), is a finding: true.",
         "source": "OWASP Session Management Cheat Sheet"
       },
       {
         "type": "network_test",
-        "instruction": "Capture a representative request and confirm tokens travel in the Authorization header (or DPoP/mTLS-bound), never in the URL.",
-        "command": "mitmproxy / Burp / tcpdump capture of the flow during exercise; inspect requests for Authorization header vs query string 'access_token=' or 'api_key='.",
+        "instruction": "In the same capture, confirm that the token travels in the Authorization header (or DPoP/mTLS-bound), never in the URL.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Token present in 'Authorization: Bearer …' (or 'DPoP' / mTLS-bound) header; NO 'access_token=' / 'apikey=' / similar in URL path or query string. Tokens in URLs are a finding (logged by every proxy/web server in the path).",
+        "expected_output": "The request has an 'Authorization' header, and no 'access_token=', 'apikey=' or similar in the URL path or query string. Tokens in URLs are a finding (logged by every proxy/web server in the path).",
         "source": "OWASP OAuth2 Cheat Sheet"
       }
     ],
@@ -662,24 +653,24 @@
   {
     "option_name": "secrets_masked_in_logs",
     "option_description": "Attestation: any access/audit log written for this flow masks or omits secrets (Authorization header values, tokens, API keys, PII). When false, secrets recorded by the gateway/proxy/web-server logging pipeline are recoverable by anyone with log read access — including secrets that leak via URL query strings. Secure baseline: true.",
-    "security_impact": "References \"Bearer token / sensitive data leakage via URL\" — one of its OR-conditions — firing when secrets_masked_in_logs is false. Unredacted log content is an exfiltration channel for the same credentials (ATT&CK T1552.001 Credentials in Files / CWE-532 Insertion of Sensitive Information into Log File).",
+    "security_impact": "The exposure \"Bearer token / sensitive data leakage via URL\" fires when this is false. Unredacted log content is an exfiltration channel for the same credentials (ATT&CK T1552.001 Credentials in Files / CWE-532 Insertion of Sensitive Information into Log File).",
     "how_to_obtain": [
       {
         "type": "log_analysis",
-        "instruction": "Grep a representative gateway/proxy/app access log for token/secret patterns.",
-        "command": "grep -E 'access_token=|api_key=|token=' <webserver-or-proxy-access-log>",
+        "instruction": "Count the lines of a representative gateway/proxy/app access log with a token parameter. Do not print them.",
+        "command": "grep -cE '(access_token|api_key|token)=' <webserver-or-proxy-access-log>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No matches. Any match means tokens leaked into access logs via URL parameters.",
+        "expected_output": "0: no token parameter in the log. Above 0: tokens reach the access log through URL parameters, unless the log format masks the value. An error message means nothing was read, so it answers nothing.",
         "source": "RFC 9700 — Best Current Practice for OAuth 2.0 Security"
       },
       {
         "type": "log_analysis",
-        "instruction": "Tail the API gateway / service-mesh access log during a test request and verify fields are recorded with the Authorization header redacted.",
-        "command": "Tail the API gateway / service-mesh access log during a test request; verify fields present.",
+        "instruction": "Send one request with a test account, and look up its record in the API gateway's or service mesh's access log by its trace id. Look only at your own request.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Log entry contains timestamp, source identity, destination, method, path, status, latency, trace-id. The Authorization header value is masked/absent. Missing audit log or unredacted tokens in logs are findings.",
+        "expected_output": "The Authorization header value, tokens, API keys, passwords and personal data, such as the test account's email address, are all masked or absent, and the step before found no secret: true. One of them in plain text: false. No record of your request: look in the other logs of this flow. A missing record alone shows nothing. If the owner shows that no log is written for this flow: true, and note who showed it.",
         "source": "OWASP API Security Top 10 2023 — API8 Security Misconfiguration"
       }
     ],
@@ -692,7 +683,7 @@
   {
     "option_name": "outbound_fetch_destination_allowlisted",
     "option_description": "Attested: the outbound API call's destination URL is constrained to an explicit allowlist (forward proxy, NAT egress rules, or service-mesh egress policy enumerates permitted destinations). When user-influenced input can drive the fetch destination and no allowlist is enforced, the flow is an SSRF primitive. Secure value: true.",
-    "security_impact": "References \"Server-Side Request Forgery via outbound flow\" — one of its OR-conditions — firing when outbound_fetch_destination_allowlisted is false. SSRF primitive (ATT&CK T1190 Exploit Public-Facing Application, T1537 Transfer Data to Cloud Account).",
+    "security_impact": "The exposure \"Server-Side Request Forgery via outbound flow\" fires when this is false. If user-influenced input can drive the destination, the flow is then an SSRF primitive: attackers can pivot to internal services or to arbitrary external hosts.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -705,12 +696,12 @@
       },
       {
         "type": "network_test",
-        "instruction": "From the calling service's network namespace, attempt connections to an arbitrary unallowlisted public host and confirm it is blocked at the egress layer.",
-        "command": "From the calling service's network namespace: curl --max-time 5 http://<unallowlisted-public-host>/",
+        "instruction": "Ask the owner of the calling service for the dated record, newer than the last change of the egress rules, of their own test with these commands: from the calling service's network namespace, they try to connect to an unallowlisted public host of their choice over HTTPS and HTTP, and both should be blocked at the egress layer. Don't make the test yourself. The step before comes first wherever it can decide, but a host that answered in a fresh record counts, whatever that step shows.",
+        "command": "curl -sS -o /dev/null -w '%{http_code}\\n' --max-time 5 https://<unallowlisted-public-host>/ ; curl -sS -o /dev/null -w '%{http_code}\\n' --max-time 5 http://<unallowlisted-public-host>/",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Connection times out or 403 from forward proxy. A successful response to an arbitrary public host means egress is unrestricted.",
-        "source": "OWASP SSRF Prevention Cheat Sheet"
+        "expected_output": "The record also shows that the host answers from another network, with a status other than 403, and that an allowlisted host answers from here: without that, a timeout proves nothing. Both calls time out, are refused, or get a 403 from the forward proxy: this supports true, and the rules in the step before decide. 000 means that the host gave no answer; the error message says why. The host itself answers one of the two calls: false, whatever the rules say. No record, or only an older one: the rules decide. Nobody can show the rules: leave the question open, unless a fresh record already means false.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -721,25 +712,34 @@
   },
   {
     "option_name": "private_and_metadata_targets_blocked",
-    "option_description": "Attested: the egress path explicitly blocks resolution/connection to private address space (RFC1918: 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16), loopback (127.0.0.0/8), link-local (169.254.0.0/16), and other internal ranges — including after DNS rebinding / redirect follow. Without this, an SSRF primitive reaches the internal network even when public allowlisting exists. Secure value: true.",
-    "security_impact": "References \"Server-Side Request Forgery via outbound flow\" — one of its OR-conditions — firing when private_and_metadata_targets_blocked is false. Internal pivot via SSRF (ATT&CK T1190 / T1552.005 Cloud Instance Metadata API).",
+    "option_description": "Attested: the egress path, or a check in the application, explicitly blocks resolution/connection to private address space (RFC1918: 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16), loopback (127.0.0.0/8, which only the application itself or a forward proxy for every request of this call can refuse, after it has resolved the name and after each redirect), link-local (169.254.0.0/16), and other internal ranges — including after DNS rebinding / redirect follow. Without this, an SSRF primitive reaches the internal network even when public allowlisting exists. Single internal addresses or services that the workload needs, such as its database, may stay open, but never loopback, the metadata address or another address from which the workload takes its credentials. True also when nothing from outside can influence the address, because it is fixed in the code or the operator's settings, and the application follows no redirect to another host. Secure value: true.",
+    "security_impact": "The exposure \"Server-Side Request Forgery via outbound flow\" fires when this is false. This allows an internal pivot via SSRF (ATT&CK T1552.005 Cloud Instance Metadata API).",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "From the calling service's network namespace, try to reach RFC1918, loopback, and link-local addresses — all should be blocked.",
-        "command": "From the calling service's network namespace: curl --max-time 5 http://10.0.0.1/ ; curl --max-time 5 http://127.0.0.1/ ; curl --max-time 5 http://169.254.0.1/",
+        "instruction": "Have the owner of the network show the egress rules for this workload. Note which of these ranges they block on every port: 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 and 169.254.0.0/16, and the other internal ranges of your network. Ask whether the workload can use IPv6. If it can, note also fc00::/7 and fe80::/10. Read all rules together: a rule that lets port 443 out to everywhere leaves these ranges open. A forward proxy counts only if the workload can't go round it. Ask also which single internal addresses or services the workload needs, such as its database. Don't try out internal addresses yourself. The command is for the owner of the workload: they can test a network rule with it from the workload, on an address and a port that answer from another place. It prints only the status. They give you the dated record with both results, from the workload and from the other place. Leave loopback (127.0.0.0/8, ::1) out here: no network rule sees it, and the last step asks about it.",
+        "command": "curl -s -o /dev/null -w '%{http_code}' --max-time 5 http://<internal-address>:<port>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "All time out or are blocked at the egress proxy/firewall (connection refused / 403 from forward proxy). A successful response to an internal address is a finding.",
-        "source": "OWASP SSRF Prevention Cheat Sheet"
+        "expected_output": "This step alone never means true, because no network rule sees loopback. Note for each range whether the rules block it on every port, leave it open, or nobody can show it. A range counts as blocked also if only single internal addresses or services that the workload needs are open in it. Two kinds of address are never among these: the metadata address, 169.254.169.254 and on AWS also fd00:ec2::254, and any other address from which the workload takes its credentials, such as 169.254.170.2 on Amazon ECS, and 169.254.170.23 or fd00:ec2::23 with EKS Pod Identity. A rule counts for such an address only if the owner shows that it covers it; security groups and network ACLs on AWS, VPC firewall rules on Google Cloud and ordinary rules of an Azure network security group don't. For the metadata address, an Azure rule that denies the service tag AzurePlatformIMDS does. A range, a port or such an address that the rules leave open isn't false yet: the application can still refuse it, and the last step decides. In the owner's test, 000 means blocked, and so does a 403 if the owner shows that the forward proxy sent it and not the target, but only if the same command gets another status from another place; otherwise the test proves nothing. It shows only the one address and port, so it doesn't replace the rules. If the internal address itself answers with a status although a rule should block it, the rule doesn't work, and its range counts as open. For any other answer from a forward proxy, its owner shows whether it refused the address.",
+        "source": "general-knowledge"
       },
       {
         "type": "network_test",
-        "instruction": "Verify DNS-rebinding protection — resolve a hostname that returns an RFC1918 A record and confirm the egress layer still blocks the resulting connection post-resolve.",
-        "command": "curl --max-time 5 http://rebind.example.com/  # where rebind.example.com resolves to 10.x.x.x",
+        "instruction": "Find out whether the block also holds for a name that leads to an internal address, and after a redirect. If a forward proxy blocks the ranges, have its owner show the code, the settings or the dated record of their own test on a test system: does it check the address after the name is resolved, and again after each redirect? Don't try it out yourself. The command is for the owner of the workload: they can call a test name of their own whose A record is an RFC1918 address, on a port that answers there from another place. It prints the status and, if there is one, the error message. They give you the dated record with both results, from the workload and from the other place.",
+        "command": "curl -sS -o /dev/null -w '%{http_code}\\n' --max-time 5 http://<test-name>:<port>/",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Connection refused / 403 even though name resolution succeeded. A response from the internal target means DNS-rebinding protection is missing.",
+        "expected_output": "This step alone means neither true nor false: the last step adds everything up. A network rule for a whole address range looks at the address and not at the name, so what it blocks stays blocked for names and after a redirect. The same holds for a forward proxy that checks the address after the name is resolved, and again after each redirect. A forward proxy or a firewall that judges only by the name, or a forward proxy that doesn't check again after a redirect: the ranges that only it blocks count as open. In the owner's test, 000 means blocked, and so does a 403 if the owner shows that the forward proxy sent it and not the target, but only if the same command gets another status from another place. An error that the name can't be resolved answers nothing. An answer from the internal target: the block doesn't hold for names, so this range counts as open. If nobody can show how the forward proxy checks, the ranges that only it blocks count as not shown.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "Ask the owner of the application first whether anything from outside can influence the address of this call, or whether it is fixed in the code or the operator's settings, and whether the application follows redirects to another host. Then have the owner show which addresses the application itself refuses as a target of this call. They show the code, the settings or the dated record of their own test on a test system, also for redirects and for names that lead to an internal address. The application must always refuse loopback (127.0.0.0/8, ::1), because no network rule sees it. Or it sends every request of this call, one to 127.0.0.1 included, through a forward proxy that refuses it; then its owner and the owner of the proxy show both. The application must also refuse, on every port, each range that the steps before found open or that nobody could show there, except single internal addresses or services that the workload needs. It must refuse the metadata address too, 169.254.169.254 and on AWS also fd00:ec2::254, unless a rule blocks it. Ask from which address the workload takes its own credentials, for example the metadata address, 169.254.170.2 on Amazon ECS, or 169.254.170.23 and fd00:ec2::23 with EKS Pod Identity. No network rule can block that address then, so the application must refuse it as a target, or a forward proxy that gets every request of this call must. Ask also at what moment the check runs: it counts only if it looks at the address after the name is resolved, uses this same address for the connection, and runs again after each redirect. A test record is enough for this only if the test name led to a public address first and to an internal one at the next lookup: no other test shows that the check and the connection use the same address. Otherwise ask for the code or the settings. Don't try out internal addresses yourself.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "The owner shows that the address is fixed in the code or the operator's settings, that nothing from outside can influence it, and that the application follows no redirect to another host: true, whatever the other steps show. Otherwise, add up the three steps. True: the application, or a forward proxy for every request of this call, refuses loopback, and each of the other ranges, the metadata address and the address from which the workload takes its credentials is blocked by a network rule or a forward proxy, or refused by the application. Single internal addresses or services that the workload needs, such as its database, may stay open, but never loopback, the metadata address or another address from which the workload takes its credentials. False: neither the application nor such a forward proxy refuses loopback, even if the network rules block everything else. False too: the metadata address, or the address from which the workload takes its credentials, is open in the network, and neither the application nor a forward proxy that gets every request of this call refuses it. False too: a range or a port in it is open in the network, and the application doesn't refuse it. A check that looks only at the name, that lets the name be resolved once more for the connection, or that doesn't run again after a redirect, doesn't count. If the application follows no redirects, it needs no check after them. A test record in any of the three steps counts only if it is newer than the last change of what it tested: the application, the forward proxy or the network rules. In a test record of the application's own check, a refusal counts only if the record shows that the application's check refused the address, because an address where nothing listens doesn't answer either. Nobody can show the check for loopback, or for something that the network doesn't block: leave the question open, unless something else already means false. The same holds if nobody can show whether the network blocks something, and the application doesn't refuse it.",
         "source": "general-knowledge"
       }
     ],
@@ -752,15 +752,15 @@
   {
     "option_name": "cloud_metadata_endpoint_blocked",
     "option_description": "Attested: the cloud instance metadata service endpoint (AWS/GCP/Azure 169.254.169.254, plus IMDSv2 enforcement on AWS) is unreachable from this flow's egress path — either blocked at the egress proxy/NAT or via IMDSv2 hop-limit and token requirement. Reachability of the metadata endpoint from an SSRF primitive yields IAM credential exfiltration. Secure value: true.",
-    "security_impact": "References \"Server-Side Request Forgery via outbound flow\" — one of its OR-conditions — firing when cloud_metadata_endpoint_blocked is false. Direct path to IAM-credential theft (ATT&CK T1552.005 Cloud Instance Metadata API).",
+    "security_impact": "The exposure \"Server-Side Request Forgery via outbound flow\" fires when this is false. This opens a direct path to IAM-credential theft (ATT&CK T1552.005 Cloud Instance Metadata API).",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "From the calling service's network namespace, attempt to fetch the cloud metadata document — it must time out or be refused.",
-        "command": "From the calling service's network namespace: curl --max-time 5 http://169.254.169.254/latest/meta-data/",
+        "instruction": "One of two ways is enough: the address is blocked, or, on AWS, IMDSv2 is required and the hop limit is 1, or the service is off (next step). Ask the owner first whether the workload runs in a cloud at all, and whether a metadata service answers at this address there. Unless the owner shows that there is no such service, ask for the rule that blocks the cloud metadata address on this flow's egress path, and for the place where it stands. Ask also for the dated record of a test with this command, made from the calling service's network namespace. Don't make the test yourself. If there is no record that is newer than the last change of the egress rules or of the instance's metadata settings, the owner can make the test now. The test calls the cloud metadata address and reads the status only. The rule and the next step come first wherever they can decide, but a bad result in a fresh record counts, whatever they show.",
+        "command": "curl -sS -o /dev/null -w '%{http_code}\\n' --max-time 5 http://169.254.169.254/",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Connection times out or is blocked at the egress proxy/firewall (connection refused / 403 from forward proxy). A successful response listing metadata categories is a critical finding.",
+        "expected_output": "The owner shows, by more than a request without an answer, that no metadata service answers at this address for the workload, for example because it runs in no cloud: true, and neither the test nor the next step is needed. In the record: a timeout, a refused connection, or a 403 from the forward proxy (secure). 200: the endpoint answers without a token, a critical finding. 401 on AWS: the endpoint is reachable but asks for an IMDSv2 token, which a forged request normally cannot get. That is secure only if the next step shows HttpTokens required and HttpPutResponseHopLimit 1. A 403 from the endpoint itself on AWS can mean that the metadata service is turned off: the instance's HttpEndpoint setting is then disabled (secure); otherwise the next step decides as after a 401. Any other answer from the endpoint itself, and on another cloud than AWS any answer of it at all, means that it is reachable: a critical finding. Status 000 counts as blocked only if the error text says timeout or refused. Any other error, and any other status from the forward proxy, answers nothing. A good result counts only for the instance or pod that the test came from; for the others, a rule or the next step decides. The owner shows a rule that blocks the address for this flow: secure, unless the endpoint itself answered in a fresh record; then this answer decides, as described above. A NetworkPolicy counts as such a rule only if the network plugin enforces it and the pod isn't on its host's network. Of the cloud's own network rules, only an Azure rule that denies the service tag AzurePlatformIMDS counts as such a rule: AWS security groups and network ACLs, Google Cloud's VPC firewall rules and ordinary rules of an Azure network security group don't filter this address. No record, or only an older one: no answer from the test, and the rule or the next step decides.",
         "source": "OWASP SSRF Prevention Cheat Sheet"
       },
       {
@@ -769,7 +769,7 @@
         "command": "aws ec2 describe-instances --instance-ids <id> --query 'Reservations[].Instances[].MetadataOptions'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "HttpTokens=required, HttpPutResponseHopLimit=1. HttpTokens=optional means IMDSv1 is still accepted (SSRF-reachable).",
+        "expected_output": "HttpTokens=required, HttpPutResponseHopLimit=1. Repeat the command for each instance that the calling service runs on: every one has to be good. HttpEndpoint=disabled: the metadata service is turned off, and the answer stays true, whatever the other two values are. If it is enabled, HttpTokens=optional means IMDSv1 is still accepted (SSRF-reachable): false. A higher hop limit means false too. An instance or pod of the calling service is good, whatever these values are, if the step before shows that the egress path blocks the address for it, and the endpoint itself didn't answer it in a fresh record. For every other one, these values decide, but a bad result in a fresh record from the step before counts, whatever they show. An error answers nothing. The owner shows that the calling service runs where there is no metadata service at all, for example outside a cloud: true. A timeout alone doesn't show this. On another cloud than AWS, only a block counts, for each instance or pod: the owner shows that nothing blocks the address for one of them, and no fresh record from this one shows a block: false. Nobody can say whether something blocks it for one of them, and no fresh record from this one answers it: leave the question open, unless another one already means false. On AWS, nobody can show these values for an instance or pod that isn't good because of a block: leave the question open, unless a fresh record already means false.",
         "source": "general-knowledge"
       }
     ],
@@ -782,24 +782,24 @@
   {
     "option_name": "scopes_least_privilege",
     "option_description": "Attestation: the access token presented on this flow carries the narrowest scopes needed for the called operation — no wildcard scopes (e.g. admin/*, *.write), no scopes unrelated to the target. Assessor decodes a representative token (or queries introspection) per RFC 9700 §2.3 and confirms scope claims are bounded to the called operation. Fires when scopes are over-broad.",
-    "security_impact": "References \"Over-scoped / wrong-audience token abuse\" — one of its OR-conditions — firing when scopes_least_privilege is false. Wildcard scopes amplify blast radius of a single token compromise (ATT&CK T1550.001, T1078 Valid Accounts).",
+    "security_impact": "The exposure \"Over-scoped / wrong-audience token abuse\" fires when this is false. Wildcard scopes amplify blast radius of a single token compromise (ATT&CK T1550.001).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Decode a representative token and compare its scope claims against the operation this flow calls.",
+        "instruction": "First ask the owner of the receiver whether it accepts an access token on this flow. If they say no, let them show it, and also what the caller may do. Decode a representative token and compare its scope claims against the operation this flow calls. Use a local decoder and a test account's token: do not paste a token into a website.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Token introspection (or decoded JWT) shows 'scope' / 'aud' limited to operations needed on this flow's target. Tokens with admin/* or audiences unrelated to the target are findings.",
+        "expected_output": "The owner shows that the receiver accepts no access token on this flow, and that the caller may do no more than this flow needs, whether it signs in with an API key, a certificate or a password, or needs no sign-in at a public address: true, and the next step isn't needed. Note that there is no access token and who showed it, and answer again if that changes. It isn't enough that nobody sends one: the receiver has to refuse it. If this holds only for a part of the flow, check the rest as usual. If one of these points is missing, or the owner can't show it, this case doesn't count, and the steps decide as usual; if they can't, leave the question open. The secure state is: Token introspection (or decoded JWT) shows 'scope' limited to operations needed on this flow's target. Wildcards such as admin/* or *.write, and scopes that are wider than the operation needs or unrelated to the target, mean false. The audience is asked in \"Audience (aud) Claim Validated by Receiver\".",
         "source": "RFC 9700 — Best Current Practice for OAuth 2.0 Security"
       },
       {
         "type": "api",
-        "instruction": "Query the IdP token introspection endpoint for a live decode of scope/aud claims.",
-        "command": "curl -u <client>:<secret> -d 'token=<token>' https://<idp>/oauth2/introspect | jq .scope",
+        "instruction": "Query the IdP token introspection endpoint for the scope and aud of the test account's token. Keep the client's secret and the token in a curl configuration file (a line user = \"client:secret\" and a line data = \"token=...\"), so they stay out of the shell history, and delete it afterwards.",
+        "command": "curl -sSf -K <curl-config-file> https://<idp>/oauth2/introspect | jq '{active, scope, aud}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "JSON 'scope' field lists only the narrow operation(s) this flow performs; wildcard or unrelated scopes are findings.",
+        "expected_output": "JSON 'scope' field lists only the narrow operation(s) this flow performs; wildcard or unrelated scopes mean false. active false means that the token is no longer valid, and scope null means that the endpoint names no scope: neither answers anything, and the step before decides.",
         "source": "general-knowledge"
       }
     ],
@@ -812,15 +812,15 @@
   {
     "option_name": "audience_claim_validated",
     "option_description": "The receiving service verifies the token's 'aud' (audience) claim matches its own identifier and rejects tokens minted for a different audience. Without aud validation, a token issued for service A is silently accepted by service B (RFC 8725 §3.11, RFC 9700).",
-    "security_impact": "References \"Over-scoped / wrong-audience token abuse\" — one of its OR-conditions — firing when audience_claim_validated is false. Cross-service token reuse (ATT&CK T1550.001 Application Access Token).",
+    "security_impact": "The exposure \"Over-scoped / wrong-audience token abuse\" fires when this is false. A token issued for one service can then be reused at another (ATT&CK T1550.001 Application Access Token).",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Negative test — craft (or capture) a token with aud=other-service and present it to this flow's receiver; it must be rejected.",
-        "command": "curl -H 'Authorization: Bearer <token-with-wrong-aud>' https://<this-flow-receiver>/<path>",
+        "instruction": "Before the test, ask the owner of the receiver which tokens it accepts on this flow, and let them show it. Get a token for a test client whose audience is another service, and send it to this flow's receiver. Keep the token in a header file or a test tool, not on the command line. First check that a token with the right audience is accepted. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "401/invalid_audience. A 200 response means aud is not being checked.",
+        "expected_output": "The owner shows that the receiver accepts no JWT or OAuth token on this flow, whoever issued it, for example because it accepts only an API key or a certificate: true, and neither the test nor the next step is needed. The same holds if the only tokens it accepts are random ones that are looked up, and it refuses those made for another service. Note what is missing and who showed it, and answer again if that changes. It isn't enough that nobody sends a JWT or an OAuth token: the receiver has to refuse it. If this holds only for a part of the flow, check the rest as usual. If the owner can't show it, this case doesn't count, and the steps decide as usual; if they can't, leave the question open. The secure result of the test is: 401/invalid_audience. A 200 response means aud is not being checked.",
         "source": "RFC 8725 - JSON Web Token Best Current Practices"
       },
       {
@@ -829,7 +829,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Verify call passes the expected audience (e.g. options: { audience: 'this-service' }) and the library is documented to reject mismatches. Absence is a finding.",
+        "expected_output": "Verify call passes the expected audience (e.g. options: { audience: 'this-service' }) and the library is documented to reject mismatches. Absence is a finding, unless the owner showed in the first step that the receiver accepts no such token, or only random ones made for this service.",
         "source": "general-knowledge"
       }
     ],
@@ -842,7 +842,7 @@
   {
     "option_name": "least_privilege_authorization_at_crossing",
     "option_description": "Authorization decisions at the boundary crossing this flow traverses grant only the minimum privileges required for the operation (no implicit admin, no shared-superuser identity). A present least-privilege posture is what neutralises an over-scoped/wrong-aud token at the receiver.",
-    "security_impact": "References \"Over-scoped / wrong-audience token abuse\" — one of its OR-conditions — firing when least_privilege_authorization_at_crossing is false. Shared-superuser receivers amplify any token compromise (ATT&CK T1078 Valid Accounts / T1550.001).",
+    "security_impact": "The exposure \"Over-scoped / wrong-audience token abuse\" fires when this is false. Shared-superuser receivers amplify any token compromise (ATT&CK T1550.001).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -855,8 +855,8 @@
       },
       {
         "type": "network_test",
-        "instruction": "Positive/negative role test — present a token bearing a low-privilege role and attempt a privileged operation; it must be rejected.",
-        "command": "curl -H 'Authorization: Bearer <low-priv-token>' -X DELETE https://<this-flow-receiver>/<privileged-path>",
+        "instruction": "With a test token that has a low-privilege role, try a privileged operation on a record made for the test. Keep the token in a header file or a test tool, not on the command line. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
         "file_path": null,
         "navigation": null,
         "expected_output": "403/forbidden. A 200 response means the receiver's authorization layer does not enforce per-operation least privilege.",

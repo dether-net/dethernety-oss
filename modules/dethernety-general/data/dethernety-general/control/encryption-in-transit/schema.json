@@ -4,8 +4,8 @@
     "properties": {
       "tls_only_transport": {
         "type": "boolean",
-        "title": "TLS-Only Transport Enforced",
-        "description": "All sensitive flows traverse TLS with no cleartext path. Secure value: true.",
+        "title": "Encrypted Transport Only",
+        "description": "All sensitive flows are encrypted on the way, by TLS or by another protocol that encrypts and checks the other side, such as SSH, an IPsec tunnel or SNMPv3 with authentication and encryption. No cleartext path is left. Secure value: true.",
         "default": false
       },
       "insecure_transport_denied": {
@@ -78,13 +78,13 @@
       "certificate_lifecycle_managed": {
         "type": "boolean",
         "title": "Certificate Lifecycle Managed",
-        "description": "Certificates are managed and rotated before expiry (e.g. ACME/cert-manager). Secure value: true.",
+        "description": "Certificates are managed and rotated before expiry (e.g. ACME/cert-manager), and their keys are long enough: at least 2048 bit for RSA and 256 bit for EC. Secure value: true.",
         "default": false
       },
       "certificate_max_validity_days": {
         "type": "integer",
         "title": "Maximum Certificate Validity (Days)",
-        "description": "Maximum certificate validity in days; <=398 is the secure short-cadence threshold."
+        "description": "Maximum certificate validity in days; <=398 is the secure short-cadence threshold. This answer doesn't count as protection by itself."
       }
     },
     "required": [

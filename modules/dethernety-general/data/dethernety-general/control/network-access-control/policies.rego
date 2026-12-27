@@ -288,6 +288,16 @@ _centralized_aaa_backing_admission_events_audit_logged_def := {
             }
         }
     ],
+    "mitigates": [
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1200",
+            "attributes": {
+                "justification": "Central RADIUS admission can keep an unauthorized device that an adversary plugs in off the network, and admission events in the SIEM help show the attempt."
+            }
+        }
+    ],
     "attack_vector": "NETWORK"
 }
 
@@ -302,7 +312,7 @@ countermeasures contains _centralized_aaa_backing_admission_events_audit_logged_
 
 _non_bypassable_admission_no_alternate_path_def := {
     "name": "Non-bypassable admission \u2014 no alternate path",
-    "description": "Admission is non-bypassable: no fail-open on RADIUS timeout, no standing MAC-auth-bypass exceptions, and no unmanaged downstream switch extending an authenticated port provides an unauthenticated route into production. Per zero-trust, enforcement happens at the policy-enforcement point for every request with no implicit network-location trust.",
+    "description": "Admission is non-bypassable: no fail-open on RADIUS timeout, no MAC-auth-bypass exceptions other than single devices, each written down and reviewed, in a segment that reaches only the services they need and never production, no unknown address let in anywhere but quarantine or a guest network that reaches only the internet, and no unmanaged downstream switch extending an authenticated port provides an unauthenticated route into production. Per zero-trust, enforcement happens at the policy-enforcement point for every request with no implicit network-location trust.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
@@ -325,14 +335,6 @@ _non_bypassable_admission_no_alternate_path_def := {
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
-            "value": "T1046",
-            "attributes": {
-                "justification": "A non-bypassable admission gate (no fail-open, no MAB exception, no unmanaged downstream switch) denies unauthenticated/non-compliant hosts any production-VLAN foothold, so an attacker cannot reach internal hosts/services to enumerate them \u2014 directly limiting Network Service Discovery."
-            }
-        },
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
             "value": "T1200",
             "attributes": {
                 "justification": "Closing every alternate admission path means a physically-introduced rogue device (drop box, malicious USB-Ethernet, unmanaged switch behind an authenticated port) cannot obtain production access without passing the zero-trust PEP, mitigating Hardware Additions."
@@ -344,13 +346,7 @@ _non_bypassable_admission_no_alternate_path_def := {
 
 non_bypassable_admission_no_alternate_path[_non_bypassable_admission_no_alternate_path_def] if {
     input.non_bypassable_admission_no_alternate_path == true
-}
-
-non_bypassable_admission_no_alternate_path[_non_bypassable_admission_no_alternate_path_def] if {
     input.mac_auth_bypass_exceptions_eliminated == true
-}
-
-non_bypassable_admission_no_alternate_path[_non_bypassable_admission_no_alternate_path_def] if {
     input.radius_unreachable_fails_closed == true
 }
 

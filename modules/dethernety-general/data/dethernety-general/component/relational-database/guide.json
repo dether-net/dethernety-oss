@@ -2,7 +2,7 @@
   {
     "option_name": "parameterized_queries_used",
     "option_description": "Whether all data-access queries use bound parameters / prepared statements ($1, ?, named params) rather than string-concatenated SQL built from untrusted request input.",
-    "security_impact": "One of the OR-triggers for the \"SQL injection\" exposure — fires when parameterized_queries_used is false, where string concatenation of user input into SQL is the primary SQL-injection enabler (OWASP A03, MITRE T1190).",
+    "security_impact": "The exposure \"SQL injection\" fires when this is false, where string concatenation of user input into SQL is the primary SQL-injection enabler (OWASP A03).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -23,7 +23,7 @@
   {
     "option_name": "dynamic_sql_avoided",
     "option_description": "Whether the application and stored procedures avoid dynamic SQL execution on untrusted strings (no EXECUTE / EXECUTE IMMEDIATE on request-derived text) — the residual SQLi surface that survives even where most queries are parameterized.",
-    "security_impact": "One of the OR-triggers for the \"SQL injection\" exposure — fires when dynamic_sql_avoided is false, i.e. dynamic string-built SQL on untrusted input is present (OWASP A03, MITRE T1190).",
+    "security_impact": "The exposure \"SQL injection\" fires when this is false: dynamic string-built SQL on untrusted input is present (OWASP A03).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -44,7 +44,7 @@
   {
     "option_name": "app_role_not_superuser_or_ddl",
     "option_description": "Whether the application's DB login holds only table-scoped DML (SELECT/INSERT/UPDATE/DELETE) on its own schema and is NOT a superuser/SUPER and holds no DDL/DROP/GRANT/ALL.",
-    "security_impact": "One of the OR-triggers for the \"SQL injection\" exposure — fires when app_role_not_superuser_or_ddl is false; an over-privileged app role lets a successful injection escalate to schema tampering, COPY-to/from-program RCE (cf. CVE-2025-1094), and full takeover.",
+    "security_impact": "The exposure \"SQL injection\" fires when this is false. An over-privileged app role lets a successful injection escalate to schema tampering, COPY-to/from-program RCE, and full takeover.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -52,25 +52,25 @@
         "command": "psql -c \"SELECT rolname, rolsuper, rolcreatedb, rolcreaterole FROM pg_roles WHERE rolname = '<app_user>';\"",
         "file_path": null,
         "navigation": null,
-        "expected_output": "rolsuper=f, rolcreatedb=f, rolcreaterole=f for the app role (secure); rolsuper=t means the app runs as superuser (insecure).",
+        "expected_output": "All three are f: supports true; the next step decides. One t is insecure; rolsuper=t means the app runs as superuser. No row means a wrong name, so it answers nothing.",
         "source": "PostgreSQL REVOKE / role documentation"
       },
       {
         "type": "command",
-        "instruction": "List effective object grants for the app role on its schema.",
-        "command": "psql -c \"\\dp <schema>.*\"",
+        "instruction": "On PostgreSQL, check whether the app role owns its tables or holds more than DML rights on them. Run it for each schema that the app uses.",
+        "command": "psql -d <app_db> -c \"SELECT c.relname, pg_has_role('<app_user>', c.relowner, 'MEMBER') AS owner_rights, has_schema_privilege('<app_user>', n.oid, 'CREATE') AS can_create, has_table_privilege('<app_user>', c.oid, 'TRUNCATE, REFERENCES, TRIGGER, SELECT WITH GRANT OPTION, INSERT WITH GRANT OPTION, UPDATE WITH GRANT OPTION, DELETE WITH GRANT OPTION') AS more_than_dml FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = '<schema>' AND c.relkind IN ('r','p');\"",
         "file_path": null,
         "navigation": null,
-        "expected_output": "App role shows only arwd (DML) grants, no D (DROP)/X/full ALL (secure).",
-        "source": "PostgreSQL REVOKE / role documentation"
+        "expected_output": "f in all three columns for every table (secure, if the flags in the step before are f too). One t is insecure: owner_rights means that the role can alter and drop the table, can_create that it can make new objects in the schema, and more_than_dml that it can do more than SELECT, INSERT, UPDATE and DELETE, or pass its rights on. An error or no rows means a wrong name, database or schema, so it answers nothing.",
+        "source": "general-knowledge"
       },
       {
         "type": "command",
-        "instruction": "On MySQL/MariaDB, list the grants held by the app login.",
-        "command": "mysql -e \"SHOW GRANTS FOR '<app_user>'@'<host>';\"",
+        "instruction": "On MySQL/MariaDB, list the rights held by the app login. Do not use SHOW GRANTS for this: on MariaDB it also prints the account's password hash.",
+        "command": "mysql -e \"SELECT '*.*' AS object, PRIVILEGE_TYPE, IS_GRANTABLE FROM information_schema.USER_PRIVILEGES WHERE GRANTEE LIKE '_<app_user>_@%' UNION SELECT TABLE_SCHEMA, PRIVILEGE_TYPE, IS_GRANTABLE FROM information_schema.SCHEMA_PRIVILEGES WHERE GRANTEE LIKE '_<app_user>_@%' UNION SELECT CONCAT(TABLE_SCHEMA, '.', TABLE_NAME), PRIVILEGE_TYPE, IS_GRANTABLE FROM information_schema.TABLE_PRIVILEGES WHERE GRANTEE LIKE '_<app_user>_@%';\"",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Lists SELECT,INSERT,UPDATE,DELETE ON `app_db`.* (secure); 'GRANT ALL PRIVILEGES ON *.* ... WITH GRANT OPTION' or SUPER is insecure.",
+        "expected_output": "SELECT, INSERT, UPDATE and DELETE on app_db, and only USAGE on *.* (secure). Any other right on *.*, such as SUPER, any right on app_db or its tables beyond these four, such as CREATE, ALTER or DROP, any right on another database, or IS_GRANTABLE = YES, is insecure. Every account has at least one row on *.* (USAGE means no server-wide right): no rows means a wrong name, or that you may not read other accounts' rights. Rights that come through a role are not in this list. Find the account's roles (MySQL 8: SELECT FROM_USER FROM mysql.role_edges WHERE TO_USER = '<app_user>'; MariaDB: SELECT Role FROM mysql.roles_mapping WHERE User = '<app_user>'), then, on MySQL, run the query again for each role, with LIKE '%<role>%'. On MariaDB, use SHOW GRANTS FOR <role>; instead: a role has no password, so no hash is printed, and the query does not show a role's server-wide rights.",
         "source": "OWASP SQL Injection Prevention Cheat Sheet"
       }
     ],
@@ -82,16 +82,16 @@
   },
   {
     "option_name": "strong_db_auth_method_enforced",
-    "option_description": "Whether client authentication uses a strong challenge-response method everywhere — PostgreSQL pg_hba.conf rows use scram-sha-256 (never trust/md5/password for remote hosts) with password_encryption=scram-sha-256, and MySQL/MariaDB accounts use caching_sha2_password (not the deprecated mysql_native_password).",
-    "security_impact": "One of the OR-triggers for the \"Weak or trust authentication\" exposure — fires when trust/md5/password or mysql_native_password authentication is in use, enabling credential bypass or offline cracking of weak verifiers (MITRE T1078).",
+    "option_description": "Whether client authentication uses a strong method everywhere — PostgreSQL pg_hba.conf rows use scram-sha-256, cert or gss (never trust/md5/password for remote hosts) with password_encryption=scram-sha-256, and MySQL/MariaDB accounts use caching_sha2_password, ed25519 or parsec, or a sign-in only through the server's local socket as a user of the operating system (auth_socket, unix_socket). mysql_native_password doesn't count. A sign-in that sends the password to the server so that a directory can check it (ldap in PostgreSQL, the plugins for LDAP or PAM in MySQL and MariaDB) counts only if clients have to use TLS and the way to the directory is protected too.",
+    "security_impact": "The exposure \"Weak or trust authentication\" fires when this is false: trust/md5/password or mysql_native_password authentication is in use, enabling credential bypass or offline cracking of weak verifiers (MITRE T1078).",
     "how_to_obtain": [
       {
-        "type": "config_file",
-        "instruction": "Read the active (uncommented) pg_hba.conf rows and check the METHOD column.",
-        "command": "grep -vE '^\\s*#|^\\s*$' $PGDATA/pg_hba.conf",
+        "type": "command",
+        "instruction": "Read the active pg_hba.conf rows and check auth_method. PostgreSQL reads the file and lists its lines; a change since the last reload is listed but not in force yet. The options are left out, because an ldap or radius line can hold a password there.",
+        "command": "psql -c \"SELECT line_number, type, database, user_name, address, netmask, auth_method, error FROM pg_hba_file_rules;\"",
         "file_path": "pg_hba.conf",
         "navigation": null,
-        "expected_output": "host/hostssl rows use METHOD scram-sha-256 (secure); any 'trust' for non-local, or 'md5'/'password', is insecure.",
+        "expected_output": "host/hostssl rows use scram-sha-256, cert or gss (secure). A line with reject lets nobody in and doesn't count; any 'trust' for non-local, or 'md5'/'password', is insecure. password stays insecure also over TLS, because scram-sha-256 does the same without sending the password. ldap is secure only if the line is hostssl and the server's way to the directory is protected too, with ldaptls=1 or ldaps: the database administrator tells you only that, because the line can hold a password. On a host line, or without this protection, ldap is insecure. Nobody can show it, or a host or hostssl line has another method, which the question doesn't name: note it and leave the question open, unless another line already means insecure. The view needs a superuser, or a role that was given it: \"permission denied\" means nothing was read. A line with an error set is not in force.",
         "source": "PostgreSQL 18 — Secure TCP/IP Connections with SSL (pg_hba)"
       },
       {
@@ -109,8 +109,17 @@
         "command": "mysql -e \"SELECT user, host, plugin, IF(authentication_string='','BLANK','set') AS pw FROM mysql.user;\"",
         "file_path": null,
         "navigation": null,
-        "expected_output": "plugin=caching_sha2_password and pw='set' for real accounts (secure); plugin=mysql_native_password is insecure.",
+        "expected_output": "Roles and locked accounts don't count: ask the database administrator which rows are such. For all other accounts (the real ones), plugin=caching_sha2_password, ed25519 or parsec and pw='set', or a sign-in only through the server's local socket (plugin=auth_socket or unix_socket), where pw can be 'BLANK' (secure). plugin=caching_sha2_password, ed25519 or parsec with pw='BLANK' is insecure. plugin=mysql_native_password is insecure too, unless the next step shows for MariaDB that it is no usable password. In MySQL, authentication_kerberos is secure too, and so is authentication_ldap_sasl if the way to the directory is protected. authentication_ldap_simple, authentication_pam and MariaDB's pam send the password to the server in cleartext: they are secure only if clients have to use TLS, by require_secure_transport=ON or REQUIRE SSL for the account, and if the way to the directory is protected, where there is one. Let the database administrator show this. For these plugins, pw can be 'BLANK'. One of these protections is missing: insecure. Nobody can show it, or it is another plugin, which the question doesn't name: note it and leave the question open, unless another account already means insecure. On MariaDB, go on with the next step in every case. An error answers nothing.",
         "source": "MySQL 8.0 Reference Manual — Caching SHA-2 Pluggable Authentication"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "On MariaDB, an account can have more than one way to sign in, and the list in the step before may not show them all. Ask the database administrator to look up each account of that list in mysql.global_priv and to tell you only two things: the names of its sign-in methods, and whether the value of mysql_native_password is the word invalid. The password hashes are in that table too: nobody should print, copy or send them.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "This step isn't needed on MySQL. mysql_native_password with the value invalid is no usable password and doesn't count: how else the account can sign in decides. Every way that a real account can use is one that the step before names as secure: secure. mysql_native_password with any other value, also beside a secure way: insecure. A way through pam is judged as in the step before. A further way that the step before doesn't name: note it and leave the question open, unless another way or another account already means insecure. If nobody can say, leave the question open, unless another account or a step before already means false.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -121,25 +130,34 @@
   },
   {
     "option_name": "no_blank_or_default_db_passwords",
-    "option_description": "Whether no account holds a blank/empty verifier or a default/well-known password — PostgreSQL superuser (postgres) and MySQL root set to strong non-default secrets, and no MySQL account with empty authentication_string.",
-    "security_impact": "One of the OR-triggers for the \"Weak or trust authentication\" exposure — fires when any account has a blank or default/well-known password enabling default-credential login (MITRE T1078).",
+    "option_description": "Whether no account holds a blank/empty verifier or a default/well-known password — PostgreSQL superuser (postgres) and MySQL root set to strong non-default secrets, and no MySQL account with empty authentication_string. Roles, locked accounts and accounts that sign in only through the local socket, a directory, Kerberos or a client certificate don't count, although their password field can be empty.",
+    "security_impact": "The exposure \"Weak or trust authentication\" fires when this is false (at least one account has a blank or default/well-known password). This enables default-credential login (MITRE T1078).",
     "how_to_obtain": [
       {
         "type": "command",
         "instruction": "On MySQL/MariaDB, find accounts with empty verifiers or anonymous user.",
-        "command": "mysql -e \"SELECT user,host FROM mysql.user WHERE authentication_string='' OR user='';\"",
+        "command": "mysql -e \"SELECT user,host,plugin FROM mysql.user WHERE authentication_string='' OR user='';\"",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Empty result is secure; any returned row is a blank/anonymous account (insecure).",
+        "expected_output": "Empty result: secure so far, the next steps decide too; any returned row is a blank/anonymous account (insecure), unless it is a role, a locked account or an account that signs in only through the local socket (plugin auth_socket or unix_socket), a directory (such as authentication_ldap_sasl, authentication_ldap_simple, authentication_pam or MariaDB's pam), Kerberos (authentication_kerberos) or a client certificate. These don't count: let the database administrator show which rows are roles or locked accounts, which accounts can sign in only with a client certificate, and how an account signs in whose plugin isn't named here. If nobody can say, leave the question open, unless another row already means false. An error means that nothing was read.",
         "source": "MySQL 8.0 Reference Manual — Caching SHA-2 Pluggable Authentication"
       },
       {
         "type": "process_audit",
-        "instruction": "Confirm the PostgreSQL superuser (postgres) and MySQL root accounts have been set to strong non-default secrets (default/well-known passwords removed).",
+        "instruction": "Confirm the PostgreSQL superuser (postgres) and MySQL root accounts have been set to strong non-default secrets (default/well-known passwords removed). Ask the database administrator to confirm the same for every other account that can sign in with a password.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "postgres/root authenticate only with strong non-default credentials; no default or empty password accepted.",
+        "expected_output": "postgres/root authenticate only with strong non-default credentials; no default or empty password accepted. An account that is locked, or that signs in only through the local socket as a user of the operating system, a directory, Kerberos or a client certificate, doesn't count. This goes for PostgreSQL too: there, the line of pg_hba.conf that applies shows how an account signs in. More than one line can apply, for example for different addresses: if one of them has another method than these, such as scram-sha-256, md5, password or trust, the account counts. A PostgreSQL role without a password can't sign in with one at all. One of the accounts that count still has a default, well-known or empty password: false (insecure). Nobody should tell or show a password for this. If nobody can say, leave the question open, unless another step already means false.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "On MariaDB, an account can have more than one way to sign in, and the first step may not show them all. Ask the database administrator to look up the accounts in mysql.global_priv and to tell you only three things: the names of each account's sign-in methods, whether one of them has an empty password, and whether the value of mysql_native_password is the word invalid. The password hashes are in that table too: nobody should print, copy or send them.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "This step isn't needed on MySQL. mysql_native_password with the value invalid is no usable password, so it is no blank one either: how else the account can sign in decides. No account has a way with an empty password, apart from roles, locked accounts and accounts that sign in only through the local socket, a directory, Kerberos or a client certificate: secure, if the steps before are secure too. Any other account that can sign in with an empty password: insecure. If nobody can say, leave the question open, unless a step before already means false.",
         "source": "general-knowledge"
       }
     ],
@@ -152,7 +170,7 @@
   {
     "option_name": "anonymous_db_accounts_removed",
     "option_description": "Whether no anonymous account exists — MySQL/MariaDB has no '' (empty user) account and PostgreSQL has no equivalently unauthenticated catch-all login.",
-    "security_impact": "One of the OR-triggers for the \"Weak or trust authentication\" exposure — fires when an anonymous '' user is present, allowing unauthenticated connection to the database (MITRE T1078).",
+    "security_impact": "The exposure \"Weak or trust authentication\" fires when this is false: an anonymous '' user is present, allowing unauthenticated connection to the database (MITRE T1078).",
     "how_to_obtain": [
       {
         "type": "command",
@@ -164,12 +182,12 @@
         "source": "MySQL 8.0 Reference Manual — Caching SHA-2 Pluggable Authentication"
       },
       {
-        "type": "config_file",
-        "instruction": "On PostgreSQL, confirm no pg_hba.conf row provides an unauthenticated catch-all login (e.g. 'trust' for a broad host range).",
-        "command": "grep -vE '^\\s*#|^\\s*$' $PGDATA/pg_hba.conf",
+        "type": "command",
+        "instruction": "On PostgreSQL, confirm no pg_hba.conf row provides an unauthenticated catch-all login (e.g. 'trust' for a broad host range). PostgreSQL reads the file and lists its lines; a change since the last reload is listed but not in force yet. The options are left out, because an ldap or radius line can hold a password there.",
+        "command": "psql -c \"SELECT line_number, type, database, user_name, address, netmask, auth_method, error FROM pg_hba_file_rules;\"",
         "file_path": "pg_hba.conf",
         "navigation": null,
-        "expected_output": "No broad 'trust' rows; remote rows require scram-sha-256 (secure).",
+        "expected_output": "No broad 'trust' rows; remote rows require scram-sha-256 (secure). The view needs a superuser, or a role that was given it: \"permission denied\" means nothing was read. A line with an error set is not in force.",
         "source": "PostgreSQL 18 — Secure TCP/IP Connections with SSL (pg_hba)"
       }
     ],
@@ -182,7 +200,7 @@
   {
     "option_name": "default_accounts_removed_or_changed",
     "option_description": "Whether shipped/default administrative accounts have been removed or had their credentials changed from vendor defaults, with remote login to default admin roles (postgres, root) restricted.",
-    "security_impact": "One of the OR-triggers for the \"Weak or trust authentication\" exposure — fires when a default account retains its shipped credential or is reachable for default-credential login (MITRE T1078).",
+    "security_impact": "The exposure \"Weak or trust authentication\" fires when this is false: a default account retains its shipped credential or is reachable for default-credential login (MITRE T1078).",
     "how_to_obtain": [
       {
         "type": "command",
@@ -212,7 +230,7 @@
   {
     "option_name": "least_privilege_access_enforced",
     "option_description": "Whether the application's database principal operates under least privilege — it is NOT a superuser/owner (PostgreSQL rolsuper/rolcreatedb/rolcreaterole all false; MySQL no SUPER/ALL/WITH GRANT OPTION) and holds only the minimum privileges needed.",
-    "security_impact": "One of the OR-triggers for the \"Over-privileged application role / no least-privilege\" exposure — fires when false; a compromised app session or SQL injection then escalates to schema tampering, COPY-to/from-program RCE, and full exfiltration (MITRE T1078).",
+    "security_impact": "The exposure \"Over-privileged application role / no least-privilege\" fires when this is false. A compromised app session or SQL injection then escalates to schema tampering, COPY-to/from-program RCE, and full exfiltration (MITRE T1078).",
     "how_to_obtain": [
       {
         "type": "command",
@@ -220,16 +238,25 @@
         "command": "psql -c \"SELECT rolname, rolsuper, rolcreatedb, rolcreaterole FROM pg_roles WHERE rolname = '<app_user>';\"",
         "file_path": null,
         "navigation": null,
-        "expected_output": "rolsuper=f, rolcreatedb=f, rolcreaterole=f for the app role (secure); rolsuper=t is insecure.",
+        "expected_output": "All three are f: supports true; the next step decides. One t is insecure. No row means a wrong name, so it answers nothing.",
         "source": "PostgreSQL REVOKE / role documentation"
       },
       {
         "type": "command",
-        "instruction": "On MySQL/MariaDB, confirm the app principal holds no SUPER/ALL/WITH GRANT OPTION.",
-        "command": "mysql -e \"SHOW GRANTS FOR '<app_user>'@'<host>';\"",
+        "instruction": "On PostgreSQL, check whether the app principal owns its tables or holds more rights on them than it needs. Run it for each schema that the app uses.",
+        "command": "psql -d <app_db> -c \"SELECT c.relname, pg_has_role('<app_user>', c.relowner, 'MEMBER') AS owner_rights, has_schema_privilege('<app_user>', n.oid, 'CREATE') AS can_create, has_table_privilege('<app_user>', c.oid, 'TRUNCATE, REFERENCES, TRIGGER, SELECT WITH GRANT OPTION, INSERT WITH GRANT OPTION, UPDATE WITH GRANT OPTION, DELETE WITH GRANT OPTION') AS more_than_dml, has_table_privilege('<app_user>', c.oid, 'INSERT, UPDATE, DELETE') AS can_write FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = '<schema>' AND c.relkind IN ('r','p');\"",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No SUPER, no ALL PRIVILEGES ON *.*, no WITH GRANT OPTION (secure).",
+        "expected_output": "f in the first three columns for every table, and t in can_write only for tables that the app has to write (secure, if the flags in the step before are f too). One t in the first three columns is insecure, and so is a t in can_write for a table that the app only reads. An error or no rows means a wrong name, database or schema, so it answers nothing.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "command",
+        "instruction": "On MySQL/MariaDB, confirm the app principal holds no server-wide right, cannot pass rights on and has only the rights it needs. Do not use SHOW GRANTS for this: on MariaDB it also prints the account's password hash.",
+        "command": "mysql -e \"SELECT '*.*' AS object, PRIVILEGE_TYPE, IS_GRANTABLE FROM information_schema.USER_PRIVILEGES WHERE GRANTEE LIKE '_<app_user>_@%' UNION SELECT TABLE_SCHEMA, PRIVILEGE_TYPE, IS_GRANTABLE FROM information_schema.SCHEMA_PRIVILEGES WHERE GRANTEE LIKE '_<app_user>_@%' UNION SELECT CONCAT(TABLE_SCHEMA, '.', TABLE_NAME), PRIVILEGE_TYPE, IS_GRANTABLE FROM information_schema.TABLE_PRIVILEGES WHERE GRANTEE LIKE '_<app_user>_@%';\"",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Only USAGE on *.*, IS_GRANTABLE = NO everywhere, and on the app's own database or its tables only the rights that the app needs, usually SELECT, INSERT, UPDATE and DELETE (secure). SUPER or any other right on *.*, IS_GRANTABLE = YES, CREATE, ALTER or DROP on a database or table, or rights on other databases that the app doesn't need are insecure. ALL PRIVILEGES shows as a long list of rights. Every account has at least one row on *.* (USAGE means no server-wide right): no rows means a wrong name, or that you may not read other accounts' rights. Rights that come through a role are not in this list. Find the account's roles (MySQL 8: SELECT FROM_USER FROM mysql.role_edges WHERE TO_USER = '<app_user>'; MariaDB: SELECT Role FROM mysql.roles_mapping WHERE User = '<app_user>'), then, on MySQL, run the query again for each role, with LIKE '%<role>%'. On MariaDB, use SHOW GRANTS FOR <role>; instead: a role has no password, so no hash is printed, and the query does not show a role's server-wide rights.",
         "source": "OWASP SQL Injection Prevention Cheat Sheet"
       }
     ],
@@ -242,24 +269,24 @@
   {
     "option_name": "role_grants_least_privilege",
     "option_description": "Whether the application DB role holds only table-scoped DML grants (SELECT/INSERT/UPDATE/DELETE) on its own schema and NOT DDL/DROP/GRANT/ALL or broad cross-database privileges — per-role GRANT least-privilege rather than connecting as superuser/owner.",
-    "security_impact": "One of the OR-triggers for the \"Over-privileged application role / no least-privilege\" exposure — fires when false (MITRE T1078).",
+    "security_impact": "The exposure \"Over-privileged application role / no least-privilege\" fires when this is false (T1078).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "List PostgreSQL object grants for the app role on its schema.",
-        "command": "psql -c \"\\dp <schema>.*\"",
+        "instruction": "On PostgreSQL, check whether the app role owns its tables or holds more than DML rights on them. Run it for each schema that the app uses.",
+        "command": "psql -d <app_db> -c \"SELECT c.relname, pg_has_role('<app_user>', c.relowner, 'MEMBER') AS owner_rights, has_schema_privilege('<app_user>', n.oid, 'CREATE') AS can_create, has_table_privilege('<app_user>', c.oid, 'TRUNCATE, REFERENCES, TRIGGER, SELECT WITH GRANT OPTION, INSERT WITH GRANT OPTION, UPDATE WITH GRANT OPTION, DELETE WITH GRANT OPTION') AS more_than_dml FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = '<schema>' AND c.relkind IN ('r','p');\"",
         "file_path": null,
         "navigation": null,
-        "expected_output": "App role shows only arwd (DML) grants, no D (DROP)/X/full ALL (secure).",
-        "source": "PostgreSQL REVOKE / role documentation"
+        "expected_output": "f in all three columns for every table (secure). One t is insecure: owner_rights means that the role can alter and drop the table, can_create that it can make new objects in the schema, and more_than_dml that it can do more than SELECT, INSERT, UPDATE and DELETE, or pass its rights on. A superuser shows t everywhere. An error or no rows means a wrong name, database or schema, so it answers nothing.",
+        "source": "general-knowledge"
       },
       {
         "type": "command",
-        "instruction": "On MySQL/MariaDB, confirm grants are table-scoped DML only.",
-        "command": "mysql -e \"SHOW GRANTS FOR '<app_user>'@'<host>';\"",
+        "instruction": "On MySQL/MariaDB, confirm the rights are table-scoped DML only. Do not use SHOW GRANTS for this: on MariaDB it also prints the account's password hash.",
+        "command": "mysql -e \"SELECT '*.*' AS object, PRIVILEGE_TYPE, IS_GRANTABLE FROM information_schema.USER_PRIVILEGES WHERE GRANTEE LIKE '_<app_user>_@%' UNION SELECT TABLE_SCHEMA, PRIVILEGE_TYPE, IS_GRANTABLE FROM information_schema.SCHEMA_PRIVILEGES WHERE GRANTEE LIKE '_<app_user>_@%' UNION SELECT CONCAT(TABLE_SCHEMA, '.', TABLE_NAME), PRIVILEGE_TYPE, IS_GRANTABLE FROM information_schema.TABLE_PRIVILEGES WHERE GRANTEE LIKE '_<app_user>_@%';\"",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Lists SELECT,INSERT,UPDATE,DELETE ON `app_db`.* only (secure); DDL/ALL/cross-database grants are insecure.",
+        "expected_output": "SELECT, INSERT, UPDATE and DELETE on app_db or its tables, and only USAGE on *.* (secure). Any other right on *.*, such as SUPER, any right on app_db or its tables beyond these four, such as CREATE, ALTER or DROP, any right on another database, or IS_GRANTABLE = YES, is insecure. Every account has at least one row on *.* (USAGE means no server-wide right): no rows means a wrong name, or that you may not read other accounts' rights. Rights that come through a role are not in this list. Find the account's roles (MySQL 8: SELECT FROM_USER FROM mysql.role_edges WHERE TO_USER = '<app_user>'; MariaDB: SELECT Role FROM mysql.roles_mapping WHERE User = '<app_user>'), then, on MySQL, run the query again for each role, with LIKE '%<role>%'. On MariaDB, use SHOW GRANTS FOR <role>; instead: a role has no password, so no hash is printed, and the query does not show a role's server-wide rights.",
         "source": "OWASP SQL Injection Prevention Cheat Sheet"
       }
     ],
@@ -272,15 +299,15 @@
   {
     "option_name": "public_schema_create_revoked",
     "option_description": "Whether the implicit PUBLIC role no longer holds CREATE on the public schema (REVOKE CREATE ON SCHEMA public FROM PUBLIC), so untrusted/low-privilege accounts cannot plant objects in the shared schema. PG15+ revokes by default but must be verified; pre-15 requires explicit REVOKE.",
-    "security_impact": "One of the OR-triggers for the \"Over-privileged application role / no least-privilege\" exposure — fires when false (PUBLIC retains CREATE on public schema).",
+    "security_impact": "The exposure \"Over-privileged application role / no least-privilege\" fires when this is false (PUBLIC retains CREATE on public schema).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Check whether PUBLIC retains CREATE on the public schema.",
-        "command": "psql -c \"SELECT has_schema_privilege('public','public','CREATE');\"",
+        "instruction": "On PostgreSQL, check whether PUBLIC retains CREATE on the public schema. Each database has its own public schema, so run it for each database of the application.",
+        "command": "psql -d <app_db> -c \"SELECT current_database(), has_schema_privilege('public','public','CREATE');\"",
         "file_path": null,
         "navigation": null,
-        "expected_output": "f (CREATE for PUBLIC revoked, secure); t is insecure — run REVOKE CREATE ON SCHEMA public FROM PUBLIC;.",
+        "expected_output": "f for each database of the application (CREATE for PUBLIC revoked, secure); t for one of them is insecure — run REVOKE CREATE ON SCHEMA public FROM PUBLIC; there. The error 'schema \"public\" does not exist': nobody can create objects in it, so this database counts like f. Note it. Any other error answers nothing. MySQL and MariaDB have no shared public schema: true. Note the engine, and who showed it.",
         "source": "PostgreSQL REVOKE / role documentation"
       }
     ],
@@ -292,17 +319,44 @@
   },
   {
     "option_name": "row_level_security_enforced_where_multitenant",
-    "option_description": "Whether, where the store holds multi-tenant or per-record-sensitive data, Row-Level Security is enabled (and FORCEd to bind table owners) with policies constraining which rows a role can see/modify. Vacuously true when the store is not multi-tenant.",
-    "security_impact": "One of the OR-triggers for the \"Over-privileged application role / no least-privilege\" exposure — fires when false (no RLS where tenancy/record-scoping is required), letting a compromised app session read other tenants' data.",
+    "option_description": "Whether, where the store holds multi-tenant or per-record-sensitive data, Row-Level Security is enabled (and FORCEd to bind table owners) with policies constraining which rows a role can see/modify. Vacuously true when the store is not multi-tenant. Also true when each tenant has a database or schema of its own and the login that the application uses for one tenant can't read those of the others. One login that reaches all of them isn't enough.",
+    "security_impact": "The exposure \"Over-privileged application role / no least-privilege\" fires when this is false (where tenancy/record-scoping is required, there is no RLS, and no database or schema for each tenant with a login that can't read the others). This lets a compromised app session read other tenants' data.",
     "how_to_obtain": [
       {
         "type": "command",
         "instruction": "Inspect RLS state on sensitive multi-tenant tables.",
-        "command": "psql -c \"SELECT relname, relrowsecurity, relforcerowsecurity FROM pg_class WHERE relname IN (<sensitive_tables>);\"",
+        "command": "psql -d <app_db> -c \"SELECT relname, relrowsecurity, relforcerowsecurity FROM pg_class WHERE relname IN (<sensitive_tables>);\"",
         "file_path": null,
         "navigation": null,
-        "expected_output": "relrowsecurity=t (and relforcerowsecurity=t to bind table owners) where tenancy applies (secure); f is a gap for multi-tenant data. Treat as satisfied when the store is not multi-tenant.",
+        "expected_output": "relrowsecurity=t (and relforcerowsecurity=t to bind table owners) where tenancy applies: supports true; the next step decides. f is a gap for multi-tenant data, unless each tenant has a database or schema of its own: then the last step decides. Treat as satisfied when the store is not multi-tenant. An error or no rows means a wrong table name or database, so it answers nothing.",
         "source": "PostgreSQL REVOKE / role documentation"
+      },
+      {
+        "type": "command",
+        "instruction": "Read the policies on these tables and judge whether they limit the rows to one tenant or user. Then check that the role that the application signs in with does not bypass them.",
+        "command": "psql -d <app_db> -c \"SELECT schemaname, tablename, policyname, permissive, roles, cmd, qual, with_check FROM pg_policies WHERE tablename IN (<sensitive_tables>);\" -c \"SELECT rolname, rolsuper, rolbypassrls FROM pg_roles WHERE rolname = '<app_user>';\"",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "The conditions in qual and with_check limit the rows to the current tenant or user, and the role shows f in rolsuper and in rolbypassrls (secure, if the flags in the step before are t). t in either column is insecure: PostgreSQL then ignores the policies for this role. Depending on cmd, one of qual and with_check can be empty. A permissive policy for the app's role or for public with the condition true, or without a tenant or user condition, is insecure. An error, or no rows in either list, answers nothing: check the database, the table names and the name of the role.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "MySQL and MariaDB have no row-level security: with several tenants in the same tables, answer false. With a database for each tenant, the next step decides. If the store is not multi-tenant, answer true there too.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      },
+      {
+        "type": "command",
+        "instruction": "Only if each tenant has a database or schema of its own: ask the owner which login the application uses for which tenant. On PostgreSQL, run the command for each of these logins, with the database and the schema of each other tenant. On MySQL/MariaDB, read the rights of each login with the query for these engines in \"Least-Privilege Access Enforced\", rights through a role included.",
+        "command": "psql -d <database_of_another_tenant> -c \"SELECT c.relname, has_table_privilege('<app_user>', c.oid, 'SELECT') AS can_read FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = '<schema_of_another_tenant>' AND c.relkind IN ('r','p');\"",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "PostgreSQL: one t means false (insecure), unless the owner shows that something else keeps this login away from the other tenant's data; then it counts like f. If every table of every other tenant shows f for each of these logins, ask the owner also whether the login has rights on single columns or on views there. If it can read the other tenant's data through them: false. If it can't: true (secure), also without row-level security. Nobody can say: leave the question open. MySQL/MariaDB: no login has a right to read, such as SELECT, on *.*, on the database of another tenant, on one of its tables, or on a name with % or _ that fits such a database: true. One that has: false. The application uses one login that reaches the databases or schemas of all tenants: false, also if the application itself keeps the tenants apart. If some tables still hold the data of several tenants, the steps before decide for these tables. If nobody can say which logins the application uses, or which databases and schemas belong to which tenant, leave the question open, unless something already means false. An error or no rows means a wrong name, database or schema, so it answers nothing.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -314,7 +368,7 @@
   {
     "option_name": "db_not_publicly_accessible",
     "option_description": "Whether the database instance has NO public endpoint — RDS/Aurora/Cloud SQL/Azure SQL PubliclyAccessible=false and the instance sits in a private subnet with no internet-resolvable IP.",
-    "security_impact": "One of the OR-triggers for the \"Public network exposure of the DB port\" exposure — fires when the managed instance is publicly accessible from the internet, enabling brute force, direct exploitation, and bulk exfiltration (MITRE T1190).",
+    "security_impact": "The exposure \"Public network exposure of the DB port\" fires when this is false: the managed instance is publicly accessible from the internet (MITRE T1133), enabling brute force (T1110), direct exploitation, and bulk exfiltration (T1213.006).",
     "how_to_obtain": [
       {
         "type": "command",
@@ -324,6 +378,33 @@
         "navigation": null,
         "expected_output": "false (secure); true means the endpoint resolves to a public IP — one SG misconfig from internet exposure.",
         "source": "AWS RDS — describe-db-instances CLI reference"
+      },
+      {
+        "type": "command",
+        "instruction": "On Cloud SQL, read whether the instance has a public IP address.",
+        "command": "gcloud sql instances describe <instance> --format='value(settings.ipConfiguration.ipv4Enabled)'",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "False: true (secure). True means that the instance has a public address: false (insecure). An error or an empty output answers nothing.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "command",
+        "instruction": "On Azure SQL, read whether the server accepts connections on its public endpoint.",
+        "command": "az sql server show --name <server> --resource-group <group> --query publicNetworkAccess",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Disabled: true (secure). Enabled: false (insecure). An error or an empty output answers nothing.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "For a self-managed database, ask the owner whether its host has a public address, or whether a public address leads to it, for example through a load balancer or port forwarding.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Neither: true (secure). One of them: false (insecure). If nobody can say, leave the question open.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -334,8 +415,8 @@
   },
   {
     "option_name": "listen_addresses_restricted",
-    "option_description": "Whether the engine binds only to loopback or a specific private/VPC interface — PostgreSQL listen_addresses is localhost/a private IP (not '*') and MySQL/MariaDB bind_address is 127.0.0.1/a private IP (not 0.0.0.0 or ::).",
-    "security_impact": "One of the OR-triggers for the \"Public network exposure of the DB port\" exposure — fires when the DB listens on all interfaces on an internet-reachable host (MITRE T1190).",
+    "option_description": "Whether the engine binds only to loopback or a specific private/VPC interface — PostgreSQL listen_addresses is localhost/a private IP (not '*') and MySQL/MariaDB bind_address is 127.0.0.1/a private IP (not 0.0.0.0 or ::). Where the listen address can't be chosen, as in a managed service, or where the database runs in a container with a network of its own, all interfaces are fine if \"Network Firewall Restricts DB Port\" is true. In every other case, all interfaces mean false.",
+    "security_impact": "The exposure \"Public network exposure of the DB port\" fires when this is false, for example when the DB listens on all interfaces on an internet-reachable host (MITRE T1133).",
     "how_to_obtain": [
       {
         "type": "command",
@@ -343,7 +424,7 @@
         "command": "psql -c \"SHOW listen_addresses;\"",
         "file_path": "postgresql.conf",
         "navigation": null,
-        "expected_output": "localhost or specific private IP (secure); '*' on an internet-exposed host is insecure.",
+        "expected_output": "localhost or a specific private IP: true (secure). A public address, alone or in a list: false (insecure), also on a host that the internet can't reach. '*', 0.0.0.0 or ::, alone or in a list, means all interfaces. That is true (secure) only if the owner shows that the listen address can't be chosen, as in a managed service, or that the database runs in a container with a network of its own, and if \"Network Firewall Restricts DB Port\" is true. If neither of the two cases applies, or if that question is answered with false: false (insecure), also on a host that the internet can't reach. If nobody can say whether one of the two cases applies, or if that question is open, leave this question open, unless something else already means false. An error answers nothing. An empty value in PostgreSQL means that the server opens no network port at all, only the local socket: true (secure), if it already held at the last start of the server. For MySQL and MariaDB, an empty value means something else, as the next step says.",
         "source": "CIS PostgreSQL Benchmark"
       },
       {
@@ -352,7 +433,7 @@
         "command": "mysql -e \"SHOW VARIABLES LIKE 'bind_address';\"",
         "file_path": "my.cnf",
         "navigation": null,
-        "expected_output": "127.0.0.1 or a private IP (secure); 0.0.0.0 with public exposure is insecure.",
+        "expected_output": "127.0.0.1 or a private IP: true (secure). A public address, alone or in a list: false (insecure), also on a host that the internet can't reach. '*' (the default of MySQL), 0.0.0.0, :: or an empty value, alone or in a list, means all interfaces. That is true (secure) only if the owner shows that the listen address can't be chosen, as in a managed service, or that the database runs in a container with a network of its own, and if \"Network Firewall Restricts DB Port\" is true. If neither of the two cases applies, or if that question is answered with false: false (insecure), also on a host that the internet can't reach. If nobody can say whether one of the two cases applies, or if that question is open, leave this question open, unless something else already means false. An error answers nothing.",
         "source": "MySQL 8.0 Reference Manual — Encrypted Connections"
       }
     ],
@@ -364,16 +445,16 @@
   },
   {
     "option_name": "host_access_rules_scoped",
-    "option_description": "Whether client host-based access rules are scoped to known private CIDRs and never permit the world — PostgreSQL pg_hba.conf host/hostssl rows do NOT use 0.0.0.0/0 or ::/0, and MySQL account host specifiers are not '%' for remote logins.",
-    "security_impact": "One of the OR-triggers for the \"Public network exposure of the DB port\" exposure — fires when host rules allow 0.0.0.0/0 (MITRE T1190).",
+    "option_description": "Whether client host-based access rules are scoped to known private CIDRs and never permit the world, except for a line for all addresses that a managed service or the image of a container sets, or an account for all addresses in such a service or container, if \"Network Firewall Restricts DB Port\" is true — PostgreSQL pg_hba.conf host/hostssl rows do NOT use 0.0.0.0/0 or ::/0, and MySQL account host specifiers are not '%' for remote logins. A pg_hba.conf line with the method reject lets nobody in and doesn't count.",
+    "security_impact": "The exposure \"Public network exposure of the DB port\" fires when this is false, for example when host rules allow 0.0.0.0/0 (MITRE T1133).",
     "how_to_obtain": [
       {
-        "type": "config_file",
-        "instruction": "Inspect pg_hba.conf source ranges on host/hostssl rows.",
-        "command": "grep -vE '^\\s*#|^\\s*$' $PGDATA/pg_hba.conf",
+        "type": "command",
+        "instruction": "On PostgreSQL, inspect pg_hba.conf source ranges on host/hostssl rows. On MySQL/MariaDB, go to the next step. PostgreSQL reads the file and lists its lines; a change since the last reload is listed but not in force yet, so ask the owner whether the file has been reloaded since its last change. The options are left out, because an ldap or radius line can hold a password there.",
+        "command": "psql -c \"SELECT line_number, type, database, user_name, address, netmask, auth_method, error FROM pg_hba_file_rules;\"",
         "file_path": "pg_hba.conf",
         "navigation": null,
-        "expected_output": "Source CIDRs are known private ranges (secure); any 0.0.0.0/0 or ::/0 is insecure.",
+        "expected_output": "Source addresses and netmasks are only known private ranges or the server itself (127.0.0.1, ::1 or samehost), and a line of type local, which has no address, is fine too: true (secure). A line for all addresses that lets somebody in is fine too if the owner shows that the managed service or the image of the container set it, and if \"Network Firewall Restricts DB Port\" is true. If somebody else set such a line, or if that question is answered with false, the line means false (insecure). If nobody can say who set it, or if that question is open, leave this question open, unless something else already means false. Any other source, such as 0.0.0.0 with netmask 0.0.0.0, ::, 'all' or a public range: false (insecure). Judge samenet on its own: it stands for any address in every subnet that the server is connected to, so ask the network's owner who else is there. Only private subnets, and only machines that have business with the database: fine too. A public subnet, or other machines in one of them: false (insecure). Nobody can say: leave the question open, unless another line already means false. A line with reject in auth_method lets nobody in and doesn't count, whatever its source is. The view needs a superuser, or a role that was given it: \"permission denied\" or any other error means that nothing was read: leave the question open. Leave it open too if the file has not been reloaded since its last change, or if nobody can say whether the listed rules are in force. A line with an error set is not in force.",
         "source": "PostgreSQL 18 — Secure TCP/IP Connections with SSL (pg_hba)"
       },
       {
@@ -382,7 +463,7 @@
         "command": "mysql -e \"SELECT user, host FROM mysql.user;\"",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Host specifiers scoped to private addresses (secure); '%' for remote logins is insecure.",
+        "expected_output": "Host specifiers scoped to known private addresses: true (secure). The server itself, such as localhost, is fine too. An account for all addresses ('%') that somebody can sign in with is fine too if the owner shows that the database is a managed service or runs in a container, and if \"Network Firewall Restricts DB Port\" is true. It doesn't matter who created the account. If the database is neither of the two, or if that question is answered with false, the account means false (insecure). If nobody can say whether it is one of the two, or if that question is open, leave this question open, unless something else already means false. An account that is fine by this rule is left out in what follows. A role or a locked account lets nobody in and doesn't count: ask the database administrator which rows are such. For any other account, '%', or a host that is neither the server itself nor a known private address: false (insecure). If nobody can say whether a row with '%' or such a host is a role or a locked account, leave the question open, unless another row already means false. An error means that nothing was read: leave the question open.",
         "source": "MySQL 8.0 Reference Manual — Caching SHA-2 Pluggable Authentication"
       }
     ],
@@ -394,25 +475,25 @@
   },
   {
     "option_name": "network_firewall_restricts_db_port",
-    "option_description": "Whether a network firewall / security group / NACL restricts ingress to the DB port (5432/3306) to the application tier or known private ranges only, with no 0.0.0.0/0 allow on the DB port.",
-    "security_impact": "One of the OR-triggers for the \"Public network exposure of the DB port\" exposure — fires when the DB sits on a public subnet with no firewall scoping the port (MITRE T1190).",
+    "option_description": "Whether a network firewall / security group / NACL restricts ingress to the DB port (5432/3306) to the application tier or to private ranges in which every host is trusted, with no 0.0.0.0/0 or ::/0 allow on the DB port. For a managed database, the service's own rule on which networks may connect counts as such a firewall. Also true without a firewall if nothing untrusted has a way to the database's host and no rule allows 0.0.0.0/0 or ::/0, or if the database itself listens only on 127.0.0.1 or [::1] of the host or only on a Unix socket. A load balancer, proxy or port forwarding that passes untrusted hosts on to the port makes the answer false.",
+    "security_impact": "The exposure \"Public network exposure of the DB port\" fires when this is false, for example when the DB sits on a public subnet with no firewall scoping the port (MITRE T1133).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Review security groups / NACLs / host firewall rules on the DB port (5432/3306); confirm ingress limited to the app tier or known private ranges, no 0.0.0.0/0 allow.",
+        "instruction": "Review security groups / NACLs / host firewall rules on the DB port (5432/3306); confirm ingress limited to the app tier or to private ranges in which every host is trusted, no 0.0.0.0/0 or ::/0 allow. For a managed database, the service's own rule on which networks may connect counts as such a firewall, so ask the owner to show it, and ask which addresses of the database it covers, also whether it covers a private one, and whom the service lets in if the list is empty. The app tier and these private ranges are \"the allowed ranges\" in what follows; a single trusted host counts as such a range. Ask the owner for each private range that a rule lets in whether every host in it is trusted. A whole company network is no allowed range if one untrusted host stands in it. Ask the owner about the port. Ask whether a host outside the allowed ranges can reach the host at all, also one in the same network segment, and in a cluster whether a pod outside the allowed ranges can reach the port. Ask on which address of the host the port is open or published, or whether the database listens only on a Unix socket. If the service runs in a container, ask whether it uses the host's network, stands in a macvlan or ipvlan network, or runs in a cluster such as Kubernetes, and if so, on which address it listens there and which network rules limit the port. In a cluster, ask also whether its network plugin enforces these rules, whether the pod uses the host's network, and whether an Ingress, a Gateway or an address in externalIPs leads to the port, and whom it lets in. If Docker or Podman runs the container, ask which of the two it is and its version, whether it runs as root, whether Docker works in its experimental nftables mode or is set to \"iptables\": false, whether a host outside the allowed ranges stands in the same network segment, and whether a firewall in front of the host also filters the traffic inside that segment. For Podman, ask also whether Docker runs on the same host, and whether Podman uses netavark's driver for firewalld. The traffic to a port that Docker or Podman, run as root, publishes on more than 127.0.0.1 gets past an ordinary rule on the host, such as one in ufw or INPUT. Ask the two things about the network segment also for a service without a container. Ask which rules limit the port and where they stand, and also what happens to everybody else: whether the rule itself refuses them, the policy of the chain, or of the chain that calls it, or a later DROP or REJECT, and whether a rule before that lets others in. If others can reach the host over IPv6, ask about the rules for IPv6 too, whether the port is open or published on an IPv6 address, whether the container has an IPv6 address of its own, and whether Docker is set to \"userland-proxy\": false. If StrictForwardPorts=yes limits the port, ask whether firewalld itself opens it, and to whom. Ask in every case whether a load balancer, a proxy or a port forwarding leads to the database, or in a cluster a Service, an Ingress, a Gateway, an address in externalIPs or a hostPort, and which hosts it lets in. If the database runs in a container, ask also which other containers share a network with it, and whether all of them are trusted.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Ingress to 5432/3306 limited to app tier / known private ranges; no 0.0.0.0/0 allow (secure).",
+        "expected_output": "Ingress to 5432/3306 limited to the allowed ranges by a rule that counts, as described below; no 0.0.0.0/0 or ::/0 allow (secure): true, unless something below means false or leaves the question open, or the test in the next step shows the port open. Two points go before every \"true\" in this step and in the next one. (a) A load balancer, a proxy or a port forwarding, or in a cluster a Service, an Ingress, a Gateway, an address in externalIPs or a hostPort, passes a host or pod outside the allowed ranges on to the database: false, also if the port is open only on 127.0.0.1 or a rule protects it. Another pod of the same cluster that comes through a Service isn't meant here: the sentences on other pods below decide about it. A Service, an address in externalIPs or a hostPort doesn't do this if no host or pod outside the allowed ranges can reach it, or if a NetworkPolicy that counts, as described below, also refuses those who come this way. (b) Outside a cluster, an untrusted container shares a network with the database's container: false, also if the port isn't published, because this container reaches it without that. Point (b) doesn't matter if the database listens only on a Unix socket, because then it has no port to reach. Point (a) still does. If nobody can say whether one of these two is so, leave the question open, unless something else already means false. A private range with an untrusted host in it is no allowed range, so a rule that lets it in is judged like one for any other source, as described below. If the answer depends on whether every host in a range is trusted, and nobody can say, leave the question open, unless something else already means false. If the owner shows that no host outside the allowed ranges can reach the host at all, also none in the same network segment, and in a cluster no pod outside the allowed ranges can reach the port, or that no host or pod outside the allowed ranges has a route to the port, also none in the same network segment: true, also without a rule, unless a rule allows 0.0.0.0/0 or ::/0 and no other rule limits the port, or a test that counts shows the port open. Note why, and answer again if that changes. For a managed database, the service's own rule on which networks may connect counts as such a firewall. If it lets only the allowed ranges in, the port counts as closed to everybody else on the addresses that this rule covers. With some services it covers only the public address. Then the private address needs another rule that counts, or the owner shows that no host outside the allowed ranges has a way to it. If it lets others in, or if the service lets everybody in without such a rule, and nothing else keeps them out: false. If the owner shows that the service refuses everybody as long as the list is empty, an empty list counts like a rule that lets nobody in. If nobody can show the rule, which addresses it covers, or what an empty list means, leave the question open, unless something else already decides. The database listens only on a Unix socket, or, without a container or in one on the host's network, only on 127.0.0.1 of the host: true, unless a test that counts shows the port open. A rule that counts lets only the allowed ranges reach the port: true, under the same condition, but not for a pod on the host's network where only an ordinary rule on the host keeps other pods out: see below. [::1] counts like 127.0.0.1 here, in every place. A private address alone shows nothing, because on a cloud host a public address can lead to it. Hosts outside the allowed ranges can reach the port, and either no rule limits it, or a rule allows other sources and no other rule limits the port: false, also if a test finds the port closed. A rule that allows 0.0.0.0/0 or ::/0 means false, unless another rule limits the port. A leftover rule, for one of these two or for other sources, doesn't matter if the database listens only on a Unix socket or only on 127.0.0.1, or if its container's port isn't published, or only on 127.0.0.1, and counts as closed to other hosts by what follows. In AWS, the rules of all security groups of a host add up, so another security group is never such a rule; a network ACL or a firewall in front can be one. For another provider, the owner shows whether its rules add up. In this whole step, a firewall in front of the host doesn't count for a host outside the allowed ranges in the same network segment, unless it also filters the traffic inside that segment, as a security group in AWS does; for such a host, another rule that counts or a test that counts, as described below, has to show the port closed. If the answer depends on this and nobody can say, leave the question open, unless something else already means false, or such a test decides. If such a host can reach the port past the firewall, and neither another rule that counts nor one of the unproven rules named below, nor StrictForwardPorts=yes while Docker publishes the port and firewalld opens it only to allowed hosts, limits the port for it: false, unless such a test shows the port closed to that host. A rule on the host that lets the allowed ranges in limits nothing by itself: the chain, or the chain that calls it, also needs the policy DROP, or a later DROP or REJECT for everybody else, and no rule before that may let others in. One rule that itself refuses everybody else, such as a DROP for every other address, is enough too, if no rule before it lets others in. In DOCKER-USER, the DROP or REJECT has to stand in that chain itself. Without that, the rules on the host don't limit the port. If others can reach the port over IPv6, the rules for IPv6 have to do the same. If the port isn't open or published on any IPv6 address, IPv6 doesn't matter, neither for the rules nor for the test. If a container without an IPv6 address publishes the port on an IPv6 address of the host, Docker's own proxy takes that traffic, and neither a rule in DOCKER-USER nor StrictForwardPorts=yes stops it. There, only a firewall in front of the host or a test that counts shows the port closed. With only an ordinary rule for IPv6 on the host, leave the question open, unless something else decides, such as a test that counts. If Docker is set to \"userland-proxy\": false, such a port isn't open over IPv6. If a container uses the host's network, or runs in a cluster such as Kubernetes, publishing doesn't decide, but the address that the port listens on there, and the network rules. In a cluster, a Service of the usual type, ClusterIP, can be reached only from inside the cluster, unless an Ingress, a Gateway or an address in externalIPs leads to it. If one does, the port counts as published to everybody whom it lets in. If somebody who should not reach the port gets through to it this way: false, also if a NetworkPolicy lets in only the Ingress or the Gateway itself. Other pods can still reach the port, unless a network rule inside the cluster keeps them out. A firewall in front of the host doesn't keep out other pods of the cluster; for them, only a network rule inside the cluster counts. A NetworkPolicy counts only if it lets in nobody but the allowed hosts and pods, the cluster's network plugin enforces it, and the pod isn't on the host's network. If it doesn't count, judge the port as if there were no such policy. A pod on the host's network is judged like a container on the host's network: an ordinary rule on the host counts there. If only such a rule keeps other pods of the cluster out, leave the question open, unless something else already means false, or the owner's dated record of a test from another pod decides. It has to be a test that counts, as described below. If it shows the port closed, the rule on the host is enough for the other pods too; if it shows the port open: false. If nobody can say whether a NetworkPolicy counts, leave the question open, unless something else decides, such as a test that counts. Only on 127.0.0.1, or a rule lets only the allowed ranges in: true, except for a pod on the host's network where only an ordinary rule on the host keeps the other pods out: there, the sentences above hold. In a cluster, if the port listens on more than 127.0.0.1 and neither a network rule inside the cluster nor, for a pod on the host's network, an ordinary rule on the host keeps out a pod outside the allowed ranges: false, unless the owner shows that no pod outside the allowed ranges can reach the port, or a test that counts shows the port closed to that pod while another rule that counts limits the port for the hosts outside the cluster. With no rule at all, the test doesn't help. If nobody can say whether the cluster has such a network rule, leave the question open, unless something else already means false, or such a test decides. A test from outside the cluster doesn't show the port closed to other pods. On more than 127.0.0.1, and no rule limits it: false, unless the owner shows that no host or pod outside the allowed ranges has a route to the port, also none in the same network segment. If nobody can say this, or whether the container is of this kind, leave the question open, unless something else already means false. A service without a container is judged like one in a container on the host's network: an ordinary rule on the host counts there, but one in DOCKER-USER or StrictForwardPorts=yes doesn't. A container in a macvlan or ipvlan network stands in the network like a machine of its own. For such a container, judge in this whole step who can reach the container at its own address, not who can reach the host that it runs on. Publishing doesn't decide there either, but the address that the service listens on and the network rules, and rules on the container's host don't count for it. If the database listens only on 127.0.0.1 inside such a container: true. In any other container, a port that isn't published, or only on 127.0.0.1, is closed to other hosts if Docker is version 28.0.0 or newer and \"iptables\" isn't set to false: true. With an older version of Docker, with \"iptables\": false or with Podman, a port that isn't published, or only on 127.0.0.1, counts as true only if no host outside the allowed ranges stands in the same network segment. If one does, false; if nobody knows, leave the question open, unless something else already means false. A firewall in front of the host replaces this condition only if it also filters the traffic inside that segment and lets only the allowed ranges reach the port: then true. If the answer depends on the version of Docker, on \"iptables\": false, on whether Docker or Podman runs the container, or on what the firewall filters, and nobody can say, leave the question open, unless something else already means false. For a port that a container publishes on more than 127.0.0.1, one of these is enough, if it lets only the allowed ranges reach the published port and blocks everybody else: (1) a firewall in front of the host; (2) if Docker publishes the port as root in its normal setup: in the chain DOCKER-USER, a DROP or REJECT for everybody else, for the container's port, or for the host's port with --ctorigdstport, because the traffic otherwise goes on to Docker's own rules; (3) firewalld with StrictForwardPorts=yes, if Docker publishes the port as root in its normal setup, or Podman as root without netavark's driver for firewalld, but only as long as firewalld doesn't open the port itself. If firewalld opens it to anybody who isn't allowed, StrictForwardPorts=yes doesn't limit the port, in any setup. If firewalld opens it only to allowed hosts and Docker publishes it too, leave the question open, unless something else decides, such as another rule that counts or a test that counts. Nobody has shown whether these work: a rule in DOCKER-USER for a port of Podman if Docker runs on the same host too; StrictForwardPorts=yes for a port of Docker in its experimental nftables mode or with \"iptables\": false; any rule on the host for a port of rootless Docker or rootless Podman. If none of (1) to (3) protects the port, but one of the unproven rules just named does, leave the question open, unless something else already means false, or a test that counts shows the port open, or closed to each network that should not reach it and each host outside the allowed ranges in the same network segment that no rule that counts already keeps out. Do the same if nobody can show the rules, if no rule limits the port and nobody can say whether a host outside the allowed ranges has a route to it, also one in the same network segment, or if the answer depends on whether, by whom or how a container publishes the port, or on what else runs on the host, and nobody can say. Any other rule on the host doesn't count for such a port. If only such rules protect it, judge the port as if no rule limits it, unless a test that counts shows the port closed to each network that should not reach it and each host outside the allowed ranges in the same network segment. A test counts only if it is newer than the last change of the rules and of the way the port is published, if it used the number that the host publishes, and if the database answered on that same port at the same time, to an allowed host or to a request on the host itself. A closed port counts only for the network, or for the host in the segment, that the test came from. If the port was open to a host that should not reach it, no rule counts: false. If others can reach the host over IPv6 and the test doesn't cover its IPv6 address, a closed port in this test proves nothing, unless the rules show the port closed over IPv6 or the port isn't open or published on any IPv6 address. Unless the container uses the host's network, stands in a macvlan or ipvlan network, or runs in a cluster such as Kubernetes, a closed port in this test proves nothing for a container's port that isn't published, or only on 127.0.0.1: the version of Docker and the network segment decide there, as above. The next step is such a test.",
         "source": "general-knowledge"
       },
       {
         "type": "network_test",
-        "instruction": "From outside the trusted network, probe the DB port to confirm it is not reachable.",
+        "instruction": "Ask the owner of the database for the dated record of a test with this command, made from a host that should not reach the port, also from one outside the allowed ranges in the same network segment, and in a cluster also from a pod outside the allowed ranges. If others can reach the host over IPv6, the test has to cover its IPv6 address too, with the option -6. If there is none, the owner can make the test; do not make it yourself. If the database listens on another port, the test has to use that port. If Docker or Podman publishes it under another number, such as 13306 for 3306, the test uses the number that the host publishes. For a container in a macvlan or ipvlan network, the test has to use the container's own address, not the address of the host that it runs on. In a cluster, ask also for such a test from a pod that should not reach the port. The test must be newer than the last change of the rules and of the way the port is published. At the same time, the database must have answered an allowed host or a request on the host itself, on that same port, because the port of a stopped database looks closed too.",
         "command": "nmap -Pn -p 5432,3306 <db_host_or_endpoint>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Port filtered/closed from untrusted networks (secure); open from the public internet is insecure.",
+        "expected_output": "Port open from a host that should not reach it, in a test that is new enough: false (insecure), whatever the rules say. Port filtered/closed, while the database answered as described: the port counts as closed to the network that the test came from (secure), also if only an ordinary rule on the host protects it. A rule that allows 0.0.0.0/0 or ::/0 still means false, unless another rule limits the port or the step before says that a leftover rule doesn't matter. No rule at all, or a rule that allows other sources while no other rule limits the port, still means false too, if a host outside the allowed ranges can reach the port, unless the step before says that a leftover rule doesn't matter. True needs such a test, or a rule that counts, for every network that should not reach the port and for every host outside the allowed ranges in the same network segment, unless no such host can reach the port at all (see the step before). In a cluster, the same holds for every pod outside the allowed ranges, and a test from outside the cluster says nothing about them. If only an ordinary rule on the host keeps other pods out, only a test from another pod decides about them; without it, leave the question open, unless something else already means false. If the step before gave false or left the question open because of one of its points (a) and (b), a closed port in this test changes nothing about that. If others can reach the host over IPv6 and the test doesn't cover its IPv6 address, a closed port in this test proves nothing, unless the rules show the port closed over IPv6 or the port isn't open or published on any IPv6 address. A closed port in a test that is too old, or without a sign that the database was running, proves nothing. If the step before gave false or left the question open because a container on a network of its own publishes the port only on 127.0.0.1 or not at all, it stays so, because this test doesn't reach such a port. No test for one of these networks, or one that proves nothing: the step before decides for it. If it can't decide, leave the question open.",
         "source": "general-knowledge"
       }
     ],
@@ -433,7 +514,7 @@
         "command": "aws rds describe-db-instances --db-instance-identifier <id> --query 'DBInstances[0].KmsKeyId'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A key ARN: look the key up in the key service. A customer-managed key means Customer-managed (your own key, named by its full ID or held by you); the AWS-managed default key (alias/aws/rds) means Provider-managed (default key). null means Not encrypted by this service.",
+        "expected_output": "A key ARN: look the key up in the key service. A customer-managed key means Customer-managed (your own key, named by its full ID or held by you); the AWS-managed default key (alias/aws/rds) means Provider-managed (default key). null means that no key is named: Not encrypted by this service, unless the RDS console or AWS's own record shows that AWS encrypts the storage with a key of its own; then Provider-managed (default key).",
         "source": "AWS RDS — Encrypting Amazon RDS resources"
       },
       {
@@ -451,7 +532,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Encrypted with a key the customer holds or keeps in its own key service, named by its full ID: Customer-managed (your own key, named by its full ID or held by you). Named in the configuration only by an alias: Customer-managed, named by an alias. Neither the engine nor its volume encrypted: Not encrypted by this service.",
+        "expected_output": "Encrypted with a key the customer holds or keeps in its own key service, named by its full ID: Customer-managed (your own key, named by its full ID or held by you). Named in the configuration only by an alias: Customer-managed, named by an alias. A cloud volume that the provider encrypts with its own default key, also where no key is named: Provider-managed (default key). Neither the engine nor its volume encrypted: Not encrypted by this service.",
         "source": "general-knowledge"
       }
     ],
@@ -467,15 +548,15 @@
   {
     "option_name": "db_credentials_in_secret_manager",
     "option_description": "Whether the database connection credentials are sourced at runtime from a secret manager / Vault rather than embedded in app config, environment files, or source.",
-    "security_impact": "One of the OR-triggers for the \"Exposed / static database credentials\" exposure — fires when false, where the DB password lives in plaintext config/env and can be harvested from images, repos, or process memory and replayed for direct DB access (MITRE T1552).",
+    "security_impact": "The exposure \"Exposed / static database credentials\" fires when this is false, where the DB password lives in plaintext config/env and can be harvested from images, repos, or process memory and replayed for direct DB access (MITRE T1552).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Confirm the app resolves DB credentials from a managed secret backend at runtime (no plaintext password in config/source).",
-        "command": "git grep -nEi 'password|pwd|pgpassword|mysql_pwd' -- ':!*.md'",
+        "instruction": "List the files that name a database password, and open each in an editor: it should name a reference to a secret manager, not a value. The command prints file names, not the lines.",
+        "command": "git grep -lEi 'password|pwd|pgpassword|mysql_pwd|://[^/@: ]+:[^/@ ]+@' -- ':!*.md'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No DB credentials in repo/config (secure); the app fetches creds from a secret manager / Vault at runtime. Plaintext creds in source/config are insecure.",
+        "expected_output": "Every listed file holds only references, or nothing is listed, and the app fetches its credentials from a secret manager / Vault at runtime (secure). A plaintext password in one of them is insecure. An error message means nothing was read, so it answers nothing.",
         "source": "HashiCorp Vault — Database secrets engine"
       }
     ],
@@ -488,16 +569,25 @@
   {
     "option_name": "dynamic_short_lived_db_credentials_used",
     "option_description": "Whether the application uses short-lived, automatically-issued dynamic DB credentials (e.g. HashiCorp Vault's database secrets engine issuing TTL'd creds) rather than a single long-lived shared static password.",
-    "security_impact": "One of the OR-triggers for the \"Exposed / static database credentials\" exposure — fires when false, where a single long-lived credential leak grants persistent direct DB access until manually rotated (MITRE T1552).",
+    "security_impact": "The exposure \"Exposed / static database credentials\" fires when this is false. A long-lived static password is then used, so a single credential leak grants persistent direct DB access until manually rotated (MITRE T1552).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Verify a Vault DB role / dynamic-secret backend issues per-session TTL credentials.",
-        "command": "vault read database/creds/<role>",
+        "instruction": "Read the Vault role that issues the credentials, not a credential: reading database/creds/<role> would create a live account and print its password.",
+        "command": "vault read database/roles/<role>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Returns a freshly-issued username/password with a lease TTL (secure — dynamic short-lived creds); absence means a static long-lived password is in use (insecure).",
+        "expected_output": "The role exists with a bounded default_ttl and max_ttl, and the application's configuration or its owner shows that the application gets its login from this role (secure, dynamic short-lived credentials). The role exists, but the application logs in with a static password: insecure. \"No value found\" means there is no such role: the next step decides, and so it does where Vault isn't used. \"permission denied\" means nothing was read. A default_ttl or max_ttl of 0s sets no bound here: the mount's, or the server's, applies, so read that one.",
         "source": "HashiCorp Vault — Database secrets engine"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "If the application doesn't get its login from Vault, ask the owner to show how it signs in: with a short-lived token of the cloud provider (IAM database authentication or a managed identity), or with a password.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Secure: the application signs in with such a token, or with another credential that is issued automatically and is valid only for a short time, and has no static password beside it. Insecure: a long-lived static password is in use.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -509,15 +599,15 @@
   {
     "option_name": "db_credentials_not_in_code_or_repo",
     "option_description": "Whether no database connection string or password is hard-coded in application source code, committed config files, container images, or version-control history.",
-    "security_impact": "One of the OR-triggers for the \"Exposed / static database credentials\" exposure — fires when false, where connection strings or DB passwords are committed to the repo or baked into images and harvested directly (MITRE T1552.001).",
+    "security_impact": "The exposure \"Exposed / static database credentials\" fires when this is false, where connection strings or DB passwords are committed to the repo or baked into images and harvested directly (MITRE T1552.001).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Run repo/image secret scanning across source, committed config and history.",
-        "command": "git grep -nEi 'password|pwd|pgpassword|mysql_pwd' -- ':!*.md'",
+        "instruction": "Scan the repository and its history for committed credentials, with the values hidden. Its rules know the common key formats, not every password, so the second command lists the files with a user and password in a connection URL. Scan the images as well.",
+        "command": "gitleaks detect --no-banner --redact --report-path <file-outside-the-repo>.json\ngit grep -lE '://[^/@: ]+:[^/@ ]+@'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No live DB credentials returned (secure); any committed connection string or password is insecure.",
+        "expected_output": "\"no leaks found\" is the secure result. \"leaks found\" with a number means credentials are committed: the report names the file, line and commit of each, with the value hidden. \"partial scan\", an error line, or neither message means that the scan stopped, so it answers nothing. For a file the second command lists, look in an editor: a real password in the URL is insecure, a placeholder or a reference is not. No output with no error: no such URL. The report also names the committers, so do not share it.",
         "source": "HashiCorp Vault — Database secrets engine"
       }
     ],
@@ -530,7 +620,7 @@
   {
     "option_name": "db_credentials_rotated_regularly",
     "option_description": "Whether, where static credentials cannot be fully eliminated, the DB password is rotated on a regular, enforced schedule (automated rotation policy) rather than left long-lived/unchanged.",
-    "security_impact": "One of the OR-triggers for the \"Exposed / static database credentials\" exposure — fires when false, where a never-rotated static password remains valid indefinitely, maximizing the reuse window for a leaked credential (MITRE T1552).",
+    "security_impact": "The exposure \"Exposed / static database credentials\" fires when this is false, where a never-rotated static password remains valid indefinitely, maximizing the reuse window for a leaked credential (MITRE T1552).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -551,7 +641,7 @@
   {
     "option_name": "point_in_time_recovery_enabled",
     "option_description": "Whether point-in-time recovery / automated backups are enabled so the store can be restored after destruction or ransomware — RDS BackupRetentionPeriod > 0, or equivalent WAL/binlog archiving with retention for self-managed engines.",
-    "security_impact": "One of the OR-triggers for the \"Backup tampering / recovery destruction\" exposure — fires when false (BackupRetentionPeriod=0 or no PITR/retention), so a compromised credential can destroy data with no recovery path (MITRE T1485).",
+    "security_impact": "The exposure \"Backup tampering / recovery destruction\" fires when this is false (BackupRetentionPeriod=0 or no PITR/retention), so a compromised credential can destroy data with no recovery path.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -581,7 +671,7 @@
   {
     "option_name": "backup_access_restricted",
     "option_description": "Whether access to the backup store (snapshot share permissions, backup bucket IAM/ACLs, snapshot copy/delete rights) is least-privilege and not world-readable/writable.",
-    "security_impact": "One of the OR-triggers for the \"Backup tampering / recovery destruction\" exposure — fires when false (world-readable bucket, or runtime credential holds delete/share rights over snapshots), so a compromised credential can read, copy, or delete recovery data (MITRE T1485).",
+    "security_impact": "The exposure \"Backup tampering / recovery destruction\" fires when this is false (world-readable bucket, or runtime credential holds delete/share rights over snapshots), so a compromised credential can read, copy, or delete recovery data.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -602,7 +692,7 @@
   {
     "option_name": "backup_immutability_enabled",
     "option_description": "Whether backups are immutable / integrity-protected (object-lock / WORM / append-only store, or vaulted snapshots that cannot be altered or deleted within retention).",
-    "security_impact": "One of the OR-triggers for the \"Backup tampering / recovery destruction\" exposure — fires when false (backups are mutable and deletable by the operating credential), so an attacker who reaches the backup store can tamper with or delete recovery data (anti-forensics, ransomware; MITRE T1485).",
+    "security_impact": "The exposure \"Backup tampering / recovery destruction\" fires when this is false (backups are mutable and deletable by the operating credential), so an attacker who reaches the backup store can tamper with or delete recovery data (anti-forensics, ransomware).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -623,16 +713,25 @@
   {
     "option_name": "database_audit_logging_enabled",
     "option_description": "Whether database access/DML/DDL auditing is active (pgAudit loaded with object/role logging, MySQL audit log plugin, or RDS audit-log export).",
-    "security_impact": "One of the OR-triggers for the \"Audit-logging gaps, unpatched engine & residency drift\" exposure — fires when false, where privileged and bulk-read activity goes unrecorded (defeats PCI DSS Req 10 / NIST AU family; MITRE T1070).",
+    "security_impact": "The exposure \"Audit-logging gaps, unpatched engine & residency drift\" fires when this is false, where privileged and bulk-read activity goes unrecorded (defeats PCI DSS Req 10 / NIST AU family).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Check pgAudit and connection-logging state on PostgreSQL.",
-        "command": "psql -c \"SHOW shared_preload_libraries;\" -c \"SHOW pgaudit.log;\" -c \"SHOW log_connections;\"",
+        "instruction": "Check the pgAudit state on PostgreSQL.",
+        "command": "psql -c \"SHOW shared_preload_libraries;\" -c \"SHOW pgaudit.log;\"",
         "file_path": "postgresql.conf",
         "navigation": null,
-        "expected_output": "shared_preload_libraries includes pgaudit, pgaudit.log set (e.g. 'ddl, role, write'), log_connections=on (secure); pgaudit absent is insecure.",
+        "expected_output": "shared_preload_libraries includes pgaudit, and pgaudit.log is set (e.g. 'ddl, role, write') (secure); pgaudit absent is insecure. pgaudit.log = none, the default, records nothing: insecure, unless pgaudit.role names a role for object logging (SHOW pgaudit.role;).",
         "source": "pgAudit — Open Source PostgreSQL Audit Logging"
+      },
+      {
+        "type": "command",
+        "instruction": "On MySQL/MariaDB, check whether an audit plugin is active and what it records.",
+        "command": "mysql -e \"SELECT PLUGIN_NAME, PLUGIN_STATUS FROM information_schema.PLUGINS WHERE PLUGIN_NAME LIKE '%audit%'; SHOW GLOBAL VARIABLES WHERE Variable_name IN ('audit_log_policy','server_audit_logging','server_audit_events');\"",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "An audit plugin is ACTIVE and records queries: audit_log_policy is ALL or QUERIES, or server_audit_logging is ON and server_audit_events is empty (all events) or names queries (secure). audit_log_policy NONE or LOGINS, server_audit_logging OFF, or server_audit_events with only CONNECT is insecure. If the plugin works with filter rules, the policy doesn't show what is recorded: ask the owner which filter is in force. No audit plugin is insecure, unless the owner shows that another audit tool records the queries. Aurora MySQL has its audit log built in, so a missing plugin proves nothing there: server_audit_logging ON with server_audit_events that names queries is secure. If server_audit_events is empty there, the owner has to show that queries are recorded. An error answers nothing.",
+        "source": "general-knowledge"
       },
       {
         "type": "command",
@@ -640,7 +739,7 @@
         "command": "aws rds describe-db-instances --db-instance-identifier <id> --query 'DBInstances[0].EnabledCloudwatchLogsExports'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Includes 'audit' (and engine log) types (secure); empty/null means audit logging is not exported.",
+        "expected_output": "MySQL/MariaDB: includes 'audit', and the step before shows that the audit plugin records queries (secure). PostgreSQL: RDS has no type 'audit', because pgAudit writes to the postgresql log: the pgAudit step decides. Empty/null means that no log is exported; the step for the engine decides then too.",
         "source": "AWS RDS — describe-db-instances CLI reference"
       }
     ],
@@ -653,7 +752,7 @@
   {
     "option_name": "log_connections_enabled",
     "option_description": "Whether connection logging is on (PostgreSQL log_connections=on / log_disconnections=on, or the MySQL equivalent) so login and session events are captured.",
-    "security_impact": "One of the OR-triggers for the \"Audit-logging gaps, unpatched engine & residency drift\" exposure — fires when false, leaving authentication events unlogged and masking unauthorized access (MITRE T1070).",
+    "security_impact": "The exposure \"Audit-logging gaps, unpatched engine & residency drift\" fires when this is false. This leaves authentication events unlogged and masks unauthorized access.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -661,8 +760,17 @@
         "command": "psql -c \"SHOW log_connections;\" -c \"SHOW log_disconnections;\"",
         "file_path": "postgresql.conf",
         "navigation": null,
-        "expected_output": "log_connections=on (and log_disconnections=on) is secure; off leaves authentication events unlogged.",
+        "expected_output": "log_connections is on, all, or a list that contains authentication or authorization (PostgreSQL 18 and later can show a list), and log_disconnections is on: true (secure). log_connections is off, empty or a list without these two, or log_disconnections is off: false (insecure). An error answers nothing.",
         "source": "pgAudit — Open Source PostgreSQL Audit Logging"
+      },
+      {
+        "type": "command",
+        "instruction": "On MySQL/MariaDB, check whether the general log or an audit plugin records connections.",
+        "command": "mysql -e \"SHOW GLOBAL VARIABLES WHERE Variable_name IN ('general_log','audit_log_policy','server_audit_logging','server_audit_events');\"",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "general_log = ON, audit_log_policy = ALL or LOGINS, or server_audit_logging = ON with server_audit_events empty (all events) or naming CONNECT (secure). If an audit plugin works with filter rules, audit_log_policy doesn't show what is recorded: ask the owner which filter is in force. None of these is insecure, unless the owner shows that another tool records the connections. An error answers nothing.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -674,7 +782,7 @@
   {
     "option_name": "logs_stored_on_separate_system",
     "option_description": "Whether audit/database logs are shipped off-host to a centralized, append-only/immutable store with restricted access (CloudWatch export, SIEM forwarding) so a DB-account compromise cannot erase the local trail.",
-    "security_impact": "One of the OR-triggers for the \"Audit-logging gaps, unpatched engine & residency drift\" exposure — fires when false, where logs live only on the DB host and are deletable by the DB account (PCI DSS Req 10, NIST AU-9; MITRE T1070).",
+    "security_impact": "The exposure \"Audit-logging gaps, unpatched engine & residency drift\" fires when this is false, where logs live only on the DB host and are deletable by the DB account (PCI DSS Req 10, NIST AU-9).",
     "how_to_obtain": [
       {
         "type": "log_analysis",
@@ -704,16 +812,16 @@
   {
     "option_name": "log_retention_days",
     "option_description": "Number of days audit/access logs are retained in the off-host store. The required window is 365 days per PCI DSS Req 10.",
-    "security_impact": "One of the OR-triggers for the \"Audit-logging gaps, unpatched engine & residency drift\" exposure — fires when retention is shorter than the required window (≈1 year per PCI DSS Req 10), leaving insufficient forensic history to reconstruct a breach.",
+    "security_impact": "The exposure \"Audit-logging gaps, unpatched engine & residency drift\" fires when the answer is below 365. The required window is ≈1 year per PCI DSS Req 10. A shorter retention leaves insufficient forensic history to reconstruct a breach.",
     "how_to_obtain": [
       {
         "type": "process_audit",
         "instruction": "Read the off-host log store retention setting (e.g. CloudWatch Logs retentionInDays / SIEM retention policy); confirm >= 365 days.",
-        "command": "aws logs describe-log-groups --log-group-name-prefix /aws/rds --query 'logGroups[].retentionInDays'",
+        "command": "aws logs describe-log-groups --log-group-name-prefix /aws/rds --query 'logGroups[].[logGroupName,retentionInDays]'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Retention >= 365 days (secure per PCI DSS Req 10); a smaller value (or null = never expire is acceptable) below the window is insecure.",
-        "source": "PCI DSS v4.0 Requirement 10 — Log and Monitor All Access"
+        "expected_output": "Enter the smallest number among the groups that hold this database's audit and access logs: 365 or more is secure per PCI DSS Req 10, a smaller one is insecure. null next to a name means that the group never expires: count it as 3650, and note why. An error, or a list without a group of this database, answers nothing: check the account and the Region, or read the setting of the store that keeps the logs.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "integer",
@@ -725,17 +833,17 @@
   },
   {
     "option_name": "unpatched_known_rce_cve",
-    "option_description": "Interpreted boolean: whether the database engine runs an EoL major version or a minor behind a known-exploited CVE/CISA-KEV entry (e.g. CVE-2025-1094, the PostgreSQL libpq/psql invalid-UTF-8 SQLi chaining to shell command execution; fixed in PG 17.3/16.7/15.11/14.16/13.19).",
-    "security_impact": "One of the OR-triggers for the \"Audit-logging gaps, unpatched engine & residency drift\" exposure — fires when true (EoL or behind a known-exploited CVE), leaving a documented, weaponized exploitation path open with mandated KEV remediation timelines (CISA BOD 22-01; MITRE T1190).",
+    "option_description": "Whether the database engine runs an EoL major version or a version without the fix for a published flaw that lets an attacker run code, or for one that is known to be exploited, by CISA's list or otherwise. An example of a flaw that lets an attacker run code is CVE-2025-1094, the PostgreSQL libpq/psql invalid-UTF-8 SQL injection chaining to shell command execution (fixed in PG 17.3/16.7/15.11/14.16/13.19).",
+    "security_impact": "The exposure \"Audit-logging gaps, unpatched engine & residency drift\" fires when this is true. An engine that is out of support, or that lacks the fix for a flaw that lets an attacker run code or is known to be exploited, leaves a documented way in open (MITRE T1210).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Read the running engine version and compare against the fixed minor for all applicable advisories.",
+        "instruction": "Read the running engine version. Compare it with the fixed releases in the vendor's security advisories, and with CISA's list of exploited flaws (KEV).",
         "command": "psql -c \"SHOW server_version;\"   # or: mysql -e \"SELECT VERSION();\"",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Version at or above the fixed minor for all applicable advisories — e.g. PG >= 17.3/16.7/15.11/14.16/13.19 (secure); a version below CVE-2025-1094 fixes or an EoL major is insecure.",
-        "source": "CVE-2025-1094 — PostgreSQL libpq/psql SQL injection (CISA KEV)"
+        "expected_output": "A supported major version that has the fix for every published flaw that lets an attacker run code, and for every one that is known to be exploited, by CISA's list or otherwise: false (secure). For CVE-2025-1094, for example, the fix is in PG 17.3, 16.7 and 15.11, in later releases of these lines, and in every later major. A version below such a fix, or an EoL major, such as PG 13 (since November 2025) or PG 14 (since November 2026), also with its last minor: true (insecure). As of 26 December 2026, PostgreSQL 19.0, 18.7, 17.12, 16.16 and 15.20 have every published fix, each for its own line; for an older release of these lines, the vendor's list decides. An error: nothing was read. If you can't read the version, or the list where it decides, leave the question open.",
+        "source": "CVE-2025-1094 — PostgreSQL libpq/psql SQL injection"
       }
     ],
     "value_type": "boolean",
@@ -747,16 +855,34 @@
   {
     "option_name": "data_residency_region_pinned",
     "option_description": "Whether the instance plus its read replicas, automated backups, and snapshot copies are confined to the approved residency region(s) and cannot drift cross-region.",
-    "security_impact": "One of the OR-triggers for the \"Audit-logging gaps, unpatched engine & residency drift\" exposure — fires when false, where regulated PII may be stored or replicated outside the required jurisdiction (residency violation; NIST SP 800-122).",
+    "security_impact": "The exposure \"Audit-logging gaps, unpatched engine & residency drift\" fires when this is false, where regulated PII may be stored or replicated outside the required jurisdiction (residency violation; NIST SP 800-122).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Confirm the RDS instance AZ/region is within the approved residency boundary, with no cross-region replicas/snapshot copies for regulated data.",
-        "command": "aws rds describe-db-instances --db-instance-identifier <id> --query 'DBInstances[0].AvailabilityZone'",
+        "instruction": "Confirm that the RDS instance, its read replicas, its replicated backups and its snapshot copies are within the approved residency boundary. The command doesn't show snapshot copies: ask the owner which Regions they are copied to, or run aws rds describe-db-snapshots --region <region> for each other Region in use. For Aurora, run the next step too: this one shows neither cluster snapshots nor the other Regions of a global database.",
+        "command": "aws rds describe-db-instances --db-instance-identifier <id> --query 'DBInstances[0].[AvailabilityZone,ReadReplicaDBInstanceIdentifiers,DBInstanceAutomatedBackupsReplications]'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "AZ/region within the approved residency boundary, and no cross-region read replicas/snapshot copies for regulated data (secure); out-of-region placement is a residency gap.",
-        "source": "NIST SP 800-122 Guide to Protecting the Confidentiality of PII"
+        "expected_output": "The zone comes first, then the read replicas, then the replicated backups. The zone, and the Region of each replica, each replicated backup and each snapshot copy, are within the approved residency boundary (secure). One of them outside is a residency gap (insecure). An error answers nothing, and so does a list of replicas or copies whose Regions nobody has looked up.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "command",
+        "instruction": "For Aurora, read the members of the global database, then the cluster snapshots. Run the second command in every Region that is in use. Ask the owner for replica clusters in other Regions too.",
+        "command": "aws rds describe-global-clusters --region <region> --query 'GlobalClusters[].{Id:GlobalClusterIdentifier,Members:GlobalClusterMembers[].DBClusterArn}'; aws rds describe-db-cluster-snapshots --region <region> --query 'DBClusterSnapshots[].{Snapshot:DBClusterSnapshotIdentifier,Cluster:DBClusterIdentifier,Source:SourceDBClusterSnapshotArn}'",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "The ARN of a member names its Region. Secure: each member of this cluster's global database, each replica cluster and each snapshot or snapshot copy of this cluster is in an approved Region, and the step before is secure too. Insecure: one of them is outside. An empty list means that there is none, if the account and the Region are right. An error answers nothing.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "On other platforms, such as Cloud SQL, Azure or a self-managed database, ask the owner to show where the server, its replicas and its backups are.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Each of them is in an approved region: true (secure). One outside: false (insecure). If nobody can show it, leave the question open.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -774,12 +900,12 @@
         "command": "aws rds describe-db-instances --db-instance-identifier <id> --query 'DBInstances[0].[StorageEncrypted,KmsKeyId]'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "[true, <kms-key-arn>]: Storage level (disk, TDE, SSE) for each copy in the instance that the application does not encrypt itself. [false, null]: None for those copies. RDS encryption is set when the instance is created; an unencrypted instance is encrypted only through an encrypted snapshot copy.",
+        "expected_output": "[true, <kms-key-arn>]: Storage level (disk, TDE, SSE) for each copy in the instance that the application does not encrypt itself. [false, null]: None for those copies, unless the RDS console or AWS's own record shows that AWS encrypts the storage with a key of its own; then Storage level (disk, TDE, SSE). RDS encryption is set when the instance is created; an unencrypted instance is encrypted only through an encrypted snapshot copy.",
         "source": "AWS RDS — Encrypting Amazon RDS resources"
       },
       {
         "type": "what_counts",
-        "instruction": "Self-managed engine: TDE (Oracle, SQL Server) or an encrypted volume (LUKS) under the data files is Storage level (disk, TDE, SSE). Neither, and no encryption by the application: None.",
+        "instruction": "Self-managed engine: encryption by the engine (TDE in Oracle or SQL Server, encrypted InnoDB tablespaces in MySQL or MariaDB, for the tables that have it) or an encrypted volume (such as LUKS or an encrypted cloud disk) under the data files is Storage level (disk, TDE, SSE). None of these, and no encryption by the application: None.",
         "command": null,
         "file_path": null,
         "navigation": null,
@@ -870,7 +996,7 @@
         "command": "aws rds describe-db-instances --db-instance-identifier <id> --query 'DBInstances[0].[BackupRetentionPeriod,StorageEncrypted]'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "StorageEncrypted true: Encrypted. false: Not encrypted. BackupRetentionPeriod 0 means no automated backups: record No backups only if no snapshots or dumps are taken another way.",
+        "expected_output": "StorageEncrypted true: Encrypted. false: Not encrypted, unless the RDS console or AWS's own record shows that AWS encrypts the storage with a key of its own; then Encrypted. BackupRetentionPeriod 0 means no automated backups: record No backups only if no snapshots or dumps are taken another way.",
         "source": "AWS RDS — Encrypting Amazon RDS resources"
       },
       {

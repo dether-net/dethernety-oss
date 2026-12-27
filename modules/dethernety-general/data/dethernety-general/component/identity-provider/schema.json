@@ -147,7 +147,7 @@
       "phishing_resistant_authenticator_required": {
         "type": "boolean",
         "title": "Phishing-Resistant Authenticator Required",
-        "description": "Whether the IdP requires end users to sign in with a phishing-resistant authenticator (FIDO2/WebAuthn or PKI) rather than accepting phishable factors (SMS OTP / push). Administrators are answered separately, on admin_phishing_resistant_mfa_enforced. Only phishing-resistant MFA defeats AiTM proxy phishing (NIST SP 800-63B AAL2/AAL3; CISA). TRUE when a phishing-resistant authenticator is mandatory for end users. FALSE when end users can complete sign-in with a phishable factor, so an AiTM proxy can harvest the password plus OTP or push approval and mint an IdP session.",
+        "description": "Whether the IdP requires end users to sign in with a phishing-resistant authenticator (FIDO2/WebAuthn or PKI) rather than accepting phishable factors (SMS OTP / push). Administrators are answered separately, in \"Phishing-Resistant MFA for Admins\". Only phishing-resistant MFA defeats AiTM proxy phishing (NIST SP 800-63B AAL2/AAL3; CISA). TRUE when a phishing-resistant authenticator is mandatory for end users. FALSE when end users can complete sign-in with a phishable factor, so an AiTM proxy can harvest the password plus OTP or push approval and mint an IdP session.",
         "default": false
       },
       "admin_mfa_enforced": {

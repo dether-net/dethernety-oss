@@ -68,7 +68,7 @@
           }
         ],
         "title": "Minimum version",
-        "description": "The oldest protocol version the server accepts on this connection. Below TLS 1.2 means TLS 1.1, TLS 1.0 or SSL is still accepted. Other, current covers SSH 2, IKEv2, WireGuard and SMB 3; Other, legacy covers older protocols such as SSH 1, PPTP and SMB 1 or 2 without encryption. IKEv1 in main mode: choose Other, current, and answer Ciphers, which judges the proposals and groups. It is deprecated: plan the move to IKEv2. Aggressive mode is asked on the gateway."
+        "description": "The oldest protocol version the server accepts on this connection. Below TLS 1.2 means TLS 1.1, TLS 1.0 or SSL is still accepted. Other, current covers SSH 2, IKEv2, WireGuard and SMB 3; Other, legacy covers older protocols such as SSH 1 and PPTP. IKEv1 in main mode: choose Other, current, and answer Ciphers, which judges the proposals and groups. It is deprecated: plan the move to IKEv2. Aggressive mode is asked on the gateway."
       },
       "key_exchange": {
         "type": "string",
@@ -160,7 +160,7 @@
           }
         ],
         "title": "Ciphers",
-        "description": "Which cipher suites the server still accepts. Weak means CBC with SHA-1, RC4, 3DES or export suites; null or anonymous means suites without encryption or without authentication. Asked once the minimum version is answered and is not TLS 1.3, which allows strong suites only. SSH and IKEv2 can still accept weak ciphers with a post-quantum key exchange, so the question stays."
+        "description": "Which cipher suites the server still accepts. Weak means CBC, RC4, 3DES or export suites; in IPsec, AES-CBC with SHA-256 or stronger is not weak; null or anonymous means suites without encryption or without authentication. Asked once the minimum version is answered and is not TLS 1.3, which allows strong suites only. SSH and IKEv2 can still accept weak ciphers with a post-quantum key exchange, so the question stays."
       },
       "mutual_tls": {
         "type": "string",
@@ -238,13 +238,13 @@
       "management_plane_isolated_from_data_plane": {
         "type": "boolean",
         "title": "Management Plane Isolated from Data Plane",
-        "description": "Attestation: app-namespace pods cannot directly reach the Kubernetes control plane — kube-apiserver privileged endpoints, etcd, and the kubelet read/write port (10250) — from the data plane. Enforced via egress NetworkPolicy ipBlock.except carve-outs (or equivalent CNI policy) that exclude the control-plane CIDR / apiserver service / kubelet port from app-namespace egress allows. Secure value is true (isolated); false (reachable) turns a single app-pod RCE into a cluster-admin pivot.",
+        "description": "Attestation: app-namespace pods cannot directly reach the Kubernetes control plane — kube-apiserver privileged endpoints, etcd, and the kubelet read/write port (10250) — from the data plane. Enforced via egress NetworkPolicy (or equivalent CNI policy) that keeps app-namespace pods from reaching the control-plane CIDR / apiserver service / kubelet port. Any egress policy that doesn't allow these addresses counts, if it covers every application pod. An 'except' entry or a rule that denies them is needed only where a rule allows an address range that contains them. A policy alone doesn't show that a pod can't reach the kubelet on its own node, because that depends on the network plugin: the owner's test from a pod to its own node decides. If only this test is missing, leave the question open. Secure value is true (isolated); false (reachable) turns a single app-pod RCE into a cluster-admin pivot.",
         "default": false
       },
       "cloud_metadata_endpoint_blocked": {
         "type": "boolean",
         "title": "Cloud Metadata Endpoint Blocked",
-        "description": "Attestation: the cloud-provider instance metadata endpoint (169.254.169.254 — IMDS) is unreachable from app-namespace pods, blocked via egress NetworkPolicy ipBlock.except or equivalent host-level filter. Secure value is true (blocked); false (reachable) lets a compromised pod harvest the node's IAM credentials and pivot to cloud-credential theft (MITRE T1552.005).",
+        "description": "Attestation: the cloud-provider instance metadata endpoint (169.254.169.254 — IMDS) is unreachable from app-namespace pods, blocked via egress NetworkPolicy or equivalent host-level filter. Any egress policy that doesn't allow this address counts, if it covers every application pod. An 'except' entry, a rule that denies it or a filter on the host is needed only where a rule allows an address range that contains it. Secure value is true (blocked); false (reachable) lets a compromised pod harvest the node's IAM credentials and pivot to cloud-credential theft (MITRE T1552.005).",
         "default": false
       }
     },

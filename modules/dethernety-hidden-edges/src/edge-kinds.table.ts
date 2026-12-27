@@ -628,10 +628,9 @@ export const EDGE_KIND_TABLE: unknown = {
       "provenance": "ATT&CK v19 T1210 Exploitation of Remote Services: a vulnerable internal service is exploited from another host (mitigations M1030, M1051).",
       "emitters": [
         "dethernety-general/component/cache-in-memory-store/policies.rego:70",
-        "dethernety-general/component/email-server/policies.rego:267",
+        "dethernety-general/component/email-server/policies.rego:195",
         "dethernety-general/component/file-storage-shared-volume/policies.rego:5",
-        "dethernety-general/component/monitoring-agent/policies.rego:170",
-        "dethernety-general/component/user-workstation-endpoint/policies.rego:280"
+        "dethernety-general/component/monitoring-agent/policies.rego:170"
       ]
     },
     {
@@ -836,7 +835,7 @@ export const EDGE_KIND_TABLE: unknown = {
       "tier_cap": "medium",
       "provenance": "ATT&CK v19 T1210 Exploitation of Remote Services: a vulnerable internal service is exploited from another host (mitigations M1030, M1051).",
       "emitters": [
-        "dethernety-general/securityBoundary/application-layer/policies.rego:83"
+        "dethernety-general/securityBoundary/application-layer/policies.rego:92"
       ]
     },
     {
@@ -925,7 +924,7 @@ export const EDGE_KIND_TABLE: unknown = {
       "tier_cap": "medium",
       "provenance": "ATT&CK v19 T1021: an admitted VPN session reaches the internal network it lands in.",
       "emitters": [
-        "dethernety-general/component/vpn-gateway/policies.rego:170"
+        "dethernety-general/component/vpn-gateway/policies.rego:184"
       ]
     },
     {
@@ -1485,7 +1484,12 @@ export const EDGE_KIND_TABLE: unknown = {
           ],
           "polarity": "true_breaks",
           "high_when": "ignored",
-          "own_condition": [],
+          "own_condition": [
+            {
+              "class": "Data Layer",
+              "exposure": "Anonymous/shared-credential crossing of the boundary"
+            }
+          ],
           "clears": [],
           "techniques": [],
           "strength": "lowers"
@@ -1651,7 +1655,7 @@ export const EDGE_KIND_TABLE: unknown = {
       "tier_cap": "medium",
       "provenance": "A credential exposure on a zone boundary anchors on the credential items its components carry; coarser than one component, so capped at medium.",
       "emitters": [
-        "dethernety-general/securityBoundary/application-layer/policies.rego:111",
+        "dethernety-general/securityBoundary/application-layer/policies.rego:120",
         "dethernety-general/securityBoundary/saas-tenant/policies.rego:5"
       ]
     },
@@ -1792,8 +1796,8 @@ export const EDGE_KIND_TABLE: unknown = {
       "tier_cap": "medium",
       "provenance": "ATT&CK v19 T1552 Unsecured Credentials, T1555 Credentials from Password Stores and T1003 OS Credential Dumping obtain a credential; T1078 Valid Accounts and T1550 Use Alternate Authentication Material use it where it is accepted.",
       "emitters": [
-        "dethernety-general/component/user-workstation-endpoint/policies.rego:141",
-        "dethernety-general/data/user-credentials/policies.rego:445"
+        "dethernety-general/component/user-workstation-endpoint/policies.rego:133",
+        "dethernety-general/data/user-credentials/policies.rego:449"
       ]
     },
     {
@@ -1959,7 +1963,7 @@ export const EDGE_KIND_TABLE: unknown = {
       "tier_cap": "medium",
       "provenance": "ATT&CK v19 T1003 OS Credential Dumping: material harvested by an administrative user or SYSTEM on the holder is used where it is accepted.",
       "emitters": [
-        "dethernety-general/component/user-workstation-endpoint/policies.rego:141"
+        "dethernety-general/component/user-workstation-endpoint/policies.rego:133"
       ]
     },
     {
@@ -2391,7 +2395,7 @@ export const EDGE_KIND_TABLE: unknown = {
       "emitters": [
         "dethernety-general/dataFlow/database-query/policies.rego:317",
         "dethernety-general/dataFlow/authentication-exchange/policies.rego:285",
-        "dethernety-general/dataFlow/secret-retrieval/policies.rego:401"
+        "dethernety-general/dataFlow/secret-retrieval/policies.rego:405"
       ]
     },
     {
@@ -2505,8 +2509,8 @@ export const EDGE_KIND_TABLE: unknown = {
       "provenance": "ATT&CK v19 T1078.001 Default Accounts: a default or unchanged account is public knowledge, so any peer in the segment can use it.",
       "emitters": [
         "dethernety-general/component/message-queue/policies.rego:5",
-        "dethernety-general/component/firewall/policies.rego:79",
-        "dethernety-general/component/vpn-gateway/policies.rego:202"
+        "dethernety-general/component/firewall/policies.rego:87",
+        "dethernety-general/component/vpn-gateway/policies.rego:216"
       ]
     },
     {
@@ -3029,11 +3033,14 @@ export const EDGE_KIND_TABLE: unknown = {
             "Certificate Enrollment",
             "Database Query",
             "Deployment & Update Flow",
+            "File Share Access",
             "HTTP/S Request",
             "Inter-Broker Replication",
             "Internal Service Communication",
             "LDAP / Directory Access",
             "Log & Telemetry Collection",
+            "Mail Relay",
+            "Mail Submission",
             "Message Publish/Consume",
             "Metrics Scrape",
             "Secret Retrieval",
@@ -3083,6 +3090,14 @@ export const EDGE_KIND_TABLE: unknown = {
               "exposure": "Encryption can be avoided"
             },
             {
+              "class": "File Share Access",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "File Share Access",
+              "exposure": "Encryption can be avoided"
+            },
+            {
               "class": "HTTP/S Request",
               "exposure": "Cleartext connection"
             },
@@ -3120,6 +3135,22 @@ export const EDGE_KIND_TABLE: unknown = {
             },
             {
               "class": "Log & Telemetry Collection",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Mail Relay",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Mail Relay",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Mail Submission",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Mail Submission",
               "exposure": "Encryption can be avoided"
             },
             {
@@ -3197,6 +3228,14 @@ export const EDGE_KIND_TABLE: unknown = {
               "exposure": "Encryption can be avoided"
             },
             {
+              "class": "File Share Access",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "File Share Access",
+              "exposure": "Encryption can be avoided"
+            },
+            {
               "class": "HTTP/S Request",
               "exposure": "Cleartext connection"
             },
@@ -3234,6 +3273,22 @@ export const EDGE_KIND_TABLE: unknown = {
             },
             {
               "class": "Log & Telemetry Collection",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Mail Relay",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Mail Relay",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Mail Submission",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Mail Submission",
               "exposure": "Encryption can be avoided"
             },
             {
@@ -3405,11 +3460,14 @@ export const EDGE_KIND_TABLE: unknown = {
             "Certificate Enrollment",
             "Database Query",
             "Deployment & Update Flow",
+            "File Share Access",
             "HTTP/S Request",
             "Inter-Broker Replication",
             "Internal Service Communication",
             "LDAP / Directory Access",
             "Log & Telemetry Collection",
+            "Mail Relay",
+            "Mail Submission",
             "Message Publish/Consume",
             "Metrics Scrape",
             "Secret Retrieval",
@@ -3459,6 +3517,14 @@ export const EDGE_KIND_TABLE: unknown = {
               "exposure": "Encryption can be avoided"
             },
             {
+              "class": "File Share Access",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "File Share Access",
+              "exposure": "Encryption can be avoided"
+            },
+            {
               "class": "HTTP/S Request",
               "exposure": "Cleartext connection"
             },
@@ -3496,6 +3562,22 @@ export const EDGE_KIND_TABLE: unknown = {
             },
             {
               "class": "Log & Telemetry Collection",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Mail Relay",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Mail Relay",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Mail Submission",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Mail Submission",
               "exposure": "Encryption can be avoided"
             },
             {
@@ -3573,6 +3655,14 @@ export const EDGE_KIND_TABLE: unknown = {
               "exposure": "Encryption can be avoided"
             },
             {
+              "class": "File Share Access",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "File Share Access",
+              "exposure": "Encryption can be avoided"
+            },
+            {
               "class": "HTTP/S Request",
               "exposure": "Cleartext connection"
             },
@@ -3610,6 +3700,22 @@ export const EDGE_KIND_TABLE: unknown = {
             },
             {
               "class": "Log & Telemetry Collection",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Mail Relay",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Mail Relay",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Mail Submission",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Mail Submission",
               "exposure": "Encryption can be avoided"
             },
             {
@@ -3719,11 +3825,14 @@ export const EDGE_KIND_TABLE: unknown = {
             "Certificate Enrollment",
             "Database Query",
             "Deployment & Update Flow",
+            "File Share Access",
             "HTTP/S Request",
             "Inter-Broker Replication",
             "Internal Service Communication",
             "LDAP / Directory Access",
             "Log & Telemetry Collection",
+            "Mail Relay",
+            "Mail Submission",
             "Message Publish/Consume",
             "Metrics Scrape",
             "Secret Retrieval",
@@ -3793,6 +3902,18 @@ export const EDGE_KIND_TABLE: unknown = {
               "exposure": "Server not authenticated"
             },
             {
+              "class": "File Share Access",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "File Share Access",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "File Share Access",
+              "exposure": "Server not authenticated"
+            },
+            {
               "class": "HTTP/S Request",
               "exposure": "Cleartext connection"
             },
@@ -3850,6 +3971,30 @@ export const EDGE_KIND_TABLE: unknown = {
             },
             {
               "class": "Log & Telemetry Collection",
+              "exposure": "Server not authenticated"
+            },
+            {
+              "class": "Mail Relay",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Mail Relay",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Mail Relay",
+              "exposure": "Server not authenticated"
+            },
+            {
+              "class": "Mail Submission",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Mail Submission",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Mail Submission",
               "exposure": "Server not authenticated"
             },
             {
@@ -3963,6 +4108,18 @@ export const EDGE_KIND_TABLE: unknown = {
               "exposure": "Server not authenticated"
             },
             {
+              "class": "File Share Access",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "File Share Access",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "File Share Access",
+              "exposure": "Server not authenticated"
+            },
+            {
               "class": "HTTP/S Request",
               "exposure": "Cleartext connection"
             },
@@ -4020,6 +4177,30 @@ export const EDGE_KIND_TABLE: unknown = {
             },
             {
               "class": "Log & Telemetry Collection",
+              "exposure": "Server not authenticated"
+            },
+            {
+              "class": "Mail Relay",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Mail Relay",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Mail Relay",
+              "exposure": "Server not authenticated"
+            },
+            {
+              "class": "Mail Submission",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Mail Submission",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Mail Submission",
               "exposure": "Server not authenticated"
             },
             {
@@ -4144,11 +4325,14 @@ export const EDGE_KIND_TABLE: unknown = {
             "Certificate Enrollment",
             "Database Query",
             "Deployment & Update Flow",
+            "File Share Access",
             "HTTP/S Request",
             "Inter-Broker Replication",
             "Internal Service Communication",
             "LDAP / Directory Access",
             "Log & Telemetry Collection",
+            "Mail Relay",
+            "Mail Submission",
             "Message Publish/Consume",
             "Metrics Scrape",
             "Secret Retrieval",
@@ -4198,6 +4382,14 @@ export const EDGE_KIND_TABLE: unknown = {
               "exposure": "Encryption can be avoided"
             },
             {
+              "class": "File Share Access",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "File Share Access",
+              "exposure": "Encryption can be avoided"
+            },
+            {
               "class": "HTTP/S Request",
               "exposure": "Cleartext connection"
             },
@@ -4235,6 +4427,22 @@ export const EDGE_KIND_TABLE: unknown = {
             },
             {
               "class": "Log & Telemetry Collection",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Mail Relay",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Mail Relay",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Mail Submission",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Mail Submission",
               "exposure": "Encryption can be avoided"
             },
             {
@@ -4312,6 +4520,14 @@ export const EDGE_KIND_TABLE: unknown = {
               "exposure": "Encryption can be avoided"
             },
             {
+              "class": "File Share Access",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "File Share Access",
+              "exposure": "Encryption can be avoided"
+            },
+            {
               "class": "HTTP/S Request",
               "exposure": "Cleartext connection"
             },
@@ -4349,6 +4565,22 @@ export const EDGE_KIND_TABLE: unknown = {
             },
             {
               "class": "Log & Telemetry Collection",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Mail Relay",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Mail Relay",
+              "exposure": "Encryption can be avoided"
+            },
+            {
+              "class": "Mail Submission",
+              "exposure": "Cleartext connection"
+            },
+            {
+              "class": "Mail Submission",
               "exposure": "Encryption can be avoided"
             },
             {
@@ -4531,11 +4763,14 @@ export const EDGE_KIND_TABLE: unknown = {
             "Certificate Enrollment",
             "Database Query",
             "Deployment & Update Flow",
+            "File Share Access",
             "HTTP/S Request",
             "Inter-Broker Replication",
             "Internal Service Communication",
             "LDAP / Directory Access",
             "Log & Telemetry Collection",
+            "Mail Relay",
+            "Mail Submission",
             "Message Publish/Consume",
             "Metrics Scrape",
             "Secret Retrieval",
@@ -4626,7 +4861,7 @@ export const EDGE_KIND_TABLE: unknown = {
       "tier_cap": "medium",
       "provenance": "ATT&CK v19 T1040 Network Sniffing and T1557 Adversary-in-the-Middle: a credential crossing the flow is read or intercepted next to it and used where it is accepted.",
       "emitters": [
-        "dethernety-general/component/email-server/policies.rego:123"
+        "dethernety-general/component/firewall/policies.rego:141"
       ]
     },
     {
@@ -4680,11 +4915,14 @@ export const EDGE_KIND_TABLE: unknown = {
             "Certificate Enrollment",
             "Database Query",
             "Deployment & Update Flow",
+            "File Share Access",
             "HTTP/S Request",
             "Inter-Broker Replication",
             "Internal Service Communication",
             "LDAP / Directory Access",
             "Log & Telemetry Collection",
+            "Mail Relay",
+            "Mail Submission",
             "Message Publish/Consume",
             "Metrics Scrape",
             "Secret Retrieval",
@@ -4768,11 +5006,14 @@ export const EDGE_KIND_TABLE: unknown = {
             "Certificate Enrollment",
             "Database Query",
             "Deployment & Update Flow",
+            "File Share Access",
             "HTTP/S Request",
             "Inter-Broker Replication",
             "Internal Service Communication",
             "LDAP / Directory Access",
             "Log & Telemetry Collection",
+            "Mail Relay",
+            "Mail Submission",
             "Message Publish/Consume",
             "Metrics Scrape",
             "Secret Retrieval",
@@ -4855,11 +5096,14 @@ export const EDGE_KIND_TABLE: unknown = {
             "Certificate Enrollment",
             "Database Query",
             "Deployment & Update Flow",
+            "File Share Access",
             "HTTP/S Request",
             "Inter-Broker Replication",
             "Internal Service Communication",
             "LDAP / Directory Access",
             "Log & Telemetry Collection",
+            "Mail Relay",
+            "Mail Submission",
             "Message Publish/Consume",
             "Metrics Scrape",
             "Secret Retrieval",
@@ -4961,7 +5205,7 @@ export const EDGE_KIND_TABLE: unknown = {
       "tier_cap": "medium",
       "provenance": "ATT&CK v19 T1040 Network Sniffing and T1557 Adversary-in-the-Middle: a credential crossing the flow is read or intercepted next to it and used where it is accepted.",
       "emitters": [
-        "dethernety-general/component/file-storage-shared-volume/policies.rego:121"
+        "dethernety-general/component/file-storage-shared-volume/policies.rego:125"
       ]
     },
     {

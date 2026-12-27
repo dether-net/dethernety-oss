@@ -5,13 +5,13 @@
       "wildcard_iam_policy_used": {
         "type": "boolean",
         "title": "Wildcard / Admin IAM Policy Used",
-        "description": "Interpreted attestation: at least one consuming identity/role holds a wildcard or full-admin IAM policy (Action:'*' on Resource:'*', or an admin-equivalent managed policy) granting broad access to the cloud service, rather than per-action/per-resource scoping. True is the insecure state: once any such credential is leaked or assumed, an attacker inherits broad valid-account access to the service.",
+        "description": "True when at least one consuming identity/role holds a wildcard or full-admin IAM policy (Action:'*', or all actions of this service, on Resource:'*', or an admin-equivalent managed policy) granting broad access to the cloud service, rather than per-action/per-resource scoping. True is the insecure state: once any such credential is leaked or assumed, an attacker inherits broad valid-account access to the service.",
         "default": false
       },
       "least_privilege_access_enforced": {
         "type": "boolean",
         "title": "Least-Privilege Access Enforced",
-        "description": "Shared-vocabulary attestation: the consuming identities/roles are scoped to the minimum actions and resources required to use the cloud service — each policy enumerates specific actions and specific resource ARNs, with no wildcard '*:*' / admin-equivalent grant (CIS IAM.1; AWS Well-Architected Shared Responsibility). True is the secure state; false (least privilege NOT enforced) is the exposure this vector detects.",
+        "description": "Attestation: the consuming identities/roles are scoped to the minimum actions and resources required to use the cloud service — each policy enumerates specific actions and specific resource ARNs, with no wildcard '*:*' / admin-equivalent grant (CIS IAM.1; AWS Well-Architected Shared Responsibility). True is the secure state; false (least privilege NOT enforced) raises the exposure.",
         "default": false
       },
       "federated_short_lived_credentials_used": {
@@ -129,17 +129,17 @@
       "perimeter_crossings_logged_and_centralized": {
         "type": "boolean",
         "title": "Perimeter Crossings Logged and Centralized",
-        "description": "Attestation (shared workspace vocabulary): traffic crossing the trust perimeter to/from the external cloud service is logged and the records are forwarded to a central collection point. When false, egress over the trusted service is neither captured at the crossing nor visible to centralized correlation, so cross-boundary exfiltration goes unnoticed."
+        "description": "Attestation: traffic crossing the trust perimeter to/from the external cloud service is logged and the records are forwarded to a central collection point. When false, egress over the trusted service is neither captured at the crossing nor visible to centralized correlation, so cross-boundary exfiltration goes unnoticed."
       },
       "bulk_export_monitored_and_alerted": {
         "type": "boolean",
         "title": "Bulk Export Monitored and Alerted",
-        "description": "Attestation (shared workspace vocabulary): bulk or anomalous data export over the service is monitored and raises alerts. When false, large-volume or abnormal access used to exfiltrate stolen data through the trusted service triggers no detection, even where raw logs exist."
+        "description": "Attestation: bulk or anomalous data export over the service is monitored and raises alerts. When false, large-volume or abnormal access used to exfiltrate stolen data through the trusted service triggers no detection, even where raw logs exist."
       },
       "logs_stored_on_separate_system": {
         "type": "boolean",
         "title": "Logs Stored on Separate System",
-        "description": "Attestation (shared workspace vocabulary): the access/audit logs are stored on a separate system from the monitored service so an adversary with access to the service cannot disable, tamper with, or delete the evidence of their access. When false, logs are co-located and can be cleared along with the intrusion (T1562.008)."
+        "description": "Attestation: the access/audit logs are stored on a separate system from the monitored service so an adversary with access to the service cannot disable, tamper with, or delete the evidence of their access. When false, logs are co-located and can be cleared along with the intrusion (T1685.002)."
       },
       "residency_confined_to_approved_regions": {
         "type": "boolean",
@@ -189,19 +189,19 @@
       "vendor_security_attestations_reviewed": {
         "type": "boolean",
         "title": "Vendor Security Attestations Reviewed",
-        "description": "Attested true when the provider's independent security/compliance attestations (SOC 2, ISO 27001/27017, CSA STAR) have been obtained, reviewed, and kept current before and during reliance on the managed cloud service, with any gaps tracked. False when no vendor attestation has been reviewed and the provider's posture is simply assumed adequate. Fires on the insecure (false) value.",
+        "description": "Attested true when the provider's independent security/compliance attestations (SOC 2, ISO 27001/27017, CSA STAR) have been obtained, reviewed, and kept current before and during reliance on the managed cloud service, with any gaps tracked. False when no vendor attestation has been reviewed and the provider's posture is simply assumed adequate. The exposure fires when this is false, \"Shared-Responsibility Boundary Documented\" is false and \"Customer-Side Duties Owned\" is false.",
         "default": false
       },
       "shared_responsibility_boundary_documented": {
         "type": "boolean",
         "title": "Shared-Responsibility Boundary Documented",
-        "description": "Attested true when the split of who secures/patches what is documented for this specific service tier (IaaS vs managed/abstracted) as an explicit responsibility matrix, so the security-OF-the-cloud (provider) vs security-IN-the-cloud (customer) boundary is unambiguous. False when responsibility is assumed to be 'all the provider' and no boundary is recorded. Fires on the insecure (false) value.",
+        "description": "Attested true when the split of who secures/patches what is documented for this specific service tier (IaaS vs managed/abstracted) as an explicit responsibility matrix, so the security-OF-the-cloud (provider) vs security-IN-the-cloud (customer) boundary is unambiguous. False when responsibility is assumed to be 'all the provider' and no boundary is recorded. The exposure fires when this is false, \"Vendor Security Attestations Reviewed\" is false and \"Customer-Side Duties Owned\" is false.",
         "default": false
       },
       "customer_side_duties_owned": {
         "type": "boolean",
         "title": "Customer-Side Duties Owned",
-        "description": "Attested true when the customer-side duties implied by the shared-responsibility boundary are actually assigned and exercised: IAM permission assignment, data encryption choices, security-group/firewall configuration, and — for single-tenant managed services — reviewing/applying provider updates within SLA maintenance windows (CIS RDS.13). False when those duties are unowned because the provider is assumed to secure everything. Fires on the insecure (false) value.",
+        "description": "Attested true when the customer-side duties implied by the shared-responsibility boundary are actually assigned and exercised: IAM permission assignment, data encryption choices, security-group/firewall configuration, and — for single-tenant managed services — reviewing/applying provider updates within SLA maintenance windows (CIS RDS.13). False when those duties are unowned because the provider is assumed to secure everything. The exposure fires when this is false, \"Vendor Security Attestations Reviewed\" is false and \"Shared-Responsibility Boundary Documented\" is false.",
         "default": false
       }
     },

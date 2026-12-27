@@ -20,7 +20,7 @@
       "admin_credential_hygiene": {
         "type": "boolean",
         "title": "Admin Credential Hygiene Enforced",
-        "description": "Attestation: the residual password factor for admin accounts is strong, unique, and screened against breached-password datasets, with lockout/throttling bound to the account (CIS 5.2, OWASP Credential Stuffing). Secure = true. As a secondary trigger the exposure fires when hygiene is NOT attested (false): reused/short/breached admin passwords make the password leg stuffable even where MFA exists."
+        "description": "Attestation: the residual password factor for admin accounts is strong, unique, and screened against breached-password datasets, with lockout/throttling bound to the account (CIS 5.2, OWASP Credential Stuffing). Secure = true. When this is false, reused/short/breached admin passwords make the password leg stuffable even where MFA exists."
       },
       "no_shared_privileged_credentials": {
         "type": "boolean",
@@ -37,7 +37,7 @@
       "no_standing_admin_privileges_jit_required": {
         "type": "boolean",
         "title": "No Standing Privilege — JIT Elevation Required",
-        "description": "Attestation: privileged access is just-in-time (requested, justified, approved, time-bounded, auto-revoked) toward Zero Standing Privileges, rather than standing/always-on admin role assignments. Secure = true (JIT/ZSP brokered, no persistent active privileged role). The exposure fires when false — always-on standing admin rights an attacker can ride for lateral movement after a single foothold (BeyondTrust ZSP; Entra PIM eligible-vs-active).",
+        "description": "Attestation: privileged access is just-in-time (requested, justified, approved, time-bounded, auto-revoked) toward Zero Standing Privileges, rather than standing/always-on admin role assignments. Documented emergency accounts, and built-in accounts that can't be removed, such as the root user of a cloud account, may keep a permanent right, if nobody uses them for daily work and every use raises an alert. The root or built-in administrator account of a host, or its default account with sudo rights, such as ec2-user, may also be used for daily work and without an alert, if people get the right to use it only for a limited time. A permanent sudo right of a person, or of an account that a person can use at any time, still counts as a permanent right. Secure = true (JIT/ZSP brokered, no other persistent active privileged role). The exposure fires when false — always-on standing admin rights an attacker can ride for lateral movement after a single foothold (BeyondTrust ZSP; Entra PIM eligible-vs-active).",
         "default": false
       },
       "least_privilege_admin_scoping": {
@@ -67,13 +67,13 @@
       "shared_admin_accounts": {
         "type": "boolean",
         "title": "Shared Admin Accounts in Use",
-        "description": "Attestation (insecure-firing): a generic/role 'admin' login is shared by multiple operators in routine human use, so privileged actions are non-attributable to one named person. Secure posture is one named privileged identity per operator (CIS 5.1, NIST AC-2(7)). This attribute is TRUE when such a shared admin credential exists, and the exposure fires on TRUE.",
+        "description": "Attestation: a generic/role 'admin' login is shared by multiple operators in routine human use, so privileged actions are non-attributable to one named person. Secure posture is one named privileged identity per operator (CIS 5.1, NIST AC-2(7)). True (insecure) when such a shared admin credential exists.",
         "default": false
       },
       "operators_hold_raw_longlived_admin_secrets": {
         "type": "boolean",
         "title": "Operators Hold Raw Long-Lived Admin Secrets",
-        "description": "Attestation (insecure-firing): operators hold raw, long-lived privileged secrets (static passwords, persistent SSH keys, API tokens) outside a vault rather than checking out short-lived brokered credentials. TRUE multiplies the credential-theft surface and is the un-vaulted half of this vector; secure posture vaults and short-lives privileged secrets. The exposure fires on TRUE."
+        "description": "Attestation: operators hold raw, long-lived privileged secrets (static passwords, persistent SSH keys, API tokens) outside a vault rather than checking out short-lived brokered credentials. TRUE multiplies the credential-theft surface; secure posture vaults and short-lives privileged secrets. The exposure fires when this is true."
       },
       "control_plane_api_not_publicly_exposed": {
         "type": "boolean",

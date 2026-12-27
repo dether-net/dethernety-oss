@@ -16,10 +16,10 @@
       "container_image_free_of_embedded_secrets": false
     },
     "expectedExposures": [
-      "Privileged mode / excessive capabilities",
-      "Host namespace sharing & sensitive host bind-mounts",
-      "Weak kernel-sharing confinement",
       "Unpatched container runtime",
+      "Host namespace sharing & sensitive host bind-mounts",
+      "Privileged mode / excessive capabilities",
+      "Weak kernel-sharing confinement",
       "Writable root filesystem / weak post-compromise hardening",
       "Missing cgroup resource limits (noisy-neighbour DoS)",
       "Untrusted / unverified image at the supply-chain boundary"
@@ -45,7 +45,7 @@
   },
   {
     "name": "Mixed Typical",
-    "description": "Typical hardened container — all attestations secure; no exposures fire",
+    "description": "Typical deployment: secure booleans, weak enum choices",
     "input": {
       "container_privileged_mode_disabled": true,
       "container_capabilities_dropped_to_minimal": true,
@@ -63,13 +63,13 @@
   },
   {
     "name": "Minimal Input",
-    "description": "Empty input — every attestation absent (untouched=insecure), all exposures fire",
+    "description": "Empty input — tests default value handling",
     "input": {},
     "expectedExposures": [
-      "Privileged mode / excessive capabilities",
-      "Host namespace sharing & sensitive host bind-mounts",
-      "Weak kernel-sharing confinement",
       "Unpatched container runtime",
+      "Host namespace sharing & sensitive host bind-mounts",
+      "Privileged mode / excessive capabilities",
+      "Weak kernel-sharing confinement",
       "Writable root filesystem / weak post-compromise hardening",
       "Missing cgroup resource limits (noisy-neighbour DoS)",
       "Untrusted / unverified image at the supply-chain boundary"

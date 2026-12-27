@@ -38,10 +38,10 @@
     "expectedExposures": [
       "CA signing-key theft (no HSM custody)",
       "Disabled or non-attributable issuance auditing",
-      "Weak issuance authorization (enrollee-supplied identity)",
-      "Weak / default CA admin access and role separation",
       "CA-wide SAN injection / issuance-control bypass",
+      "Weak issuance authorization (enrollee-supplied identity)",
       "NTLM relay to HTTP enrollment endpoint",
+      "Weak / default CA admin access and role separation",
       "Unconstrained / over-trusted issuing CA",
       "Missing or stale revocation lifecycle",
       "Weak signing algorithm"
@@ -112,7 +112,7 @@
       "crl_or_ocsp_configured": true,
       "crl_distribution_point_reachable": true,
       "crl_response_fresh": true,
-      "max_leaf_validity_days": 0,
+      "max_leaf_validity_days": 1,
       "requester_validity_override_disabled": true,
       "signing_hash_algorithm": "md5",
       "ca_key_algorithm_strength": "rsa_1024",
@@ -132,8 +132,8 @@
     "input": {},
     "expectedExposures": [
       "Disabled or non-attributable issuance auditing",
-      "Weak / default CA admin access and role separation",
       "CA-wide SAN injection / issuance-control bypass",
+      "Weak / default CA admin access and role separation",
       "Unconstrained / over-trusted issuing CA",
       "Missing or stale revocation lifecycle"
     ]

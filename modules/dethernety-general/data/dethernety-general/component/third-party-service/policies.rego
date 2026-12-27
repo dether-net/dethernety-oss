@@ -233,7 +233,16 @@ _unmonitored_third_party_interactions_def := {
     "category": "",
     "criticality": "medium",
     "score": 5.3,
-    "exploited_by": [],
+    "exploited_by": [
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1552",
+            "attributes": {
+                "justification": "Where secrets are logged in clear with the calls to the third party, whoever reads the logs can use them (Unsecured Credentials, T1552)."
+            }
+        }
+    ],
     "attack_vector": "NETWORK"
 }
 

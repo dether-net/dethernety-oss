@@ -15,65 +15,65 @@
       "named_below_cve_fix_line": {
         "type": "boolean",
         "title": "named Build Below CVE Fix Line",
-        "description": "Interpreted boolean: true when the running BIND 9 (named) build is BELOW the relevant ISC fix line for a known remotely-exploitable advisory — cache poisoning CVE-2025-40778 (fixed 9.18.41 / 9.20.15 / 9.21.14, or -S1 preview equivalents) plus resource-exhaustion DoS CVEs (CVE-2024-12705 / CVE-2025-8677 / CVE-2024-11187). Such builds are overly lenient in accepting answer records, letting a remote off-path attacker inject forged domain->IP mappings into the cache, and are exposed to remotely-triggerable DoS. Modeled as an interpreted boolean because the security state is a semantic version comparison, not a substring match.",
+        "description": "True when the running BIND 9 (named) lacks a published security fix. ISC's list decides (https://kb.isc.org/docs/aa-00913). As of 26 December 2026, BIND needs at least 9.20.30 or 9.21.29, each for its own branch; for the preview edition (-S), ISC's list has the numbers. A version that lacks the fix for a flaw published later counts as too old as well. So does a branch that gets no more fixes, if a published flaw affects it or its support has ended. ISC no longer fixes 9.18, so ISC's own 9.18 is true; with a distribution's package, its advisories decide, and if nobody can say, leave the question open. A flaw without a fixed release doesn't count; name it in a note beside the answer. Such flaws let somebody put forged answers into the cache (CVE-2025-40778), stop the server, or run code on it (CVE-2026-94300, needs a signed message to replay). Compare the version numbers; do not match them as text. A package in which the distribution has fixed the flaw under an older version number counts as fixed; the distribution's advisory decides then, not the number.",
         "default": false
       },
       "named_patched_within_sla": {
         "type": "boolean",
         "title": "named Patched Within SLA",
-        "description": "Shared cross-component patch-cadence facet: the named process is running a release on or after the relevant ISC security-advisory fix line within the organisation's patch SLA. Secure value is true (a patched build); the exposure fires when false (an out-of-SLA build is exposed to the modeled poisoning/DoS CVEs). Mirrors edge_appliance_patched_within_sla / cache_patched_within_sla used elsewhere in the workspace.",
+        "description": "The named process is running a release with all published security fixes (as of 26 December 2026 at least 9.20.30 or 9.21.29, each for its own branch; ISC no longer fixes 9.18; a flaw published later counts too), installed within the organisation's patch SLA. ISC's list decides (https://kb.isc.org/docs/aa-00913). A flaw without a fixed release doesn't count; name it in a note beside the answer. A package in which the distribution has fixed the flaw under an older version number counts as fixed; the distribution's advisory decides then, not the number. Secure value is true (a patched build); the exposure fires when this is false (an out-of-SLA build is exposed to poisoning/DoS CVEs).",
         "default": false
       },
       "open_recursion_enabled": {
         "type": "boolean",
         "title": "Open Recursion Enabled",
-        "description": "Interpreted from BIND 'recursion' in named.conf.options: true when the server performs recursive resolution (recursion yes;) — the precondition for open-resolver reflection abuse. An authoritative-only server should have recursion no; (false). True alone is not the exposure; combined with an unrestricted allow-recursion ACL or absent DDoS mitigation it makes the server an open recursive resolver abusable as a DNS amplification reflector.",
+        "description": "Read from BIND 'recursion' in named.conf.options: true when the server does recursion for clients outside its own networks — the precondition for open-resolver reflection abuse. False when recursion is off, or when only its own clients may use it; \"Recursion ACL Unrestricted\" says which list applies. An authoritative-only server should have recursion no; (false). True alone is not the exposure; combined with an unrestricted allow-recursion ACL or absent DDoS mitigation it makes the server an open recursive resolver abusable as a DNS amplification reflector.",
         "default": false
       },
       "recursion_acl_unrestricted": {
         "type": "boolean",
         "title": "Recursion ACL Unrestricted",
-        "description": "Interpreted from BIND 'allow-recursion' in named.conf.options: true when recursion is offered to untrusted clients — allow-recursion { any; } or no allow-recursion clause while recursion yes; is set. The assessor reads the address-match list rather than substring-matching the raw directive (a trusted ACL like { 10.0.0.0/8; localnets; } is secure → false). True means any spoofed-source client can drive recursive queries, turning the resolver into a reflector for amplification/reflection DDoS.",
+        "description": "Read from BIND 'allow-recursion' in named.conf.options: true when recursion is offered to untrusted clients: allow-recursion { any; }, or no allow-recursion line and a list that BIND uses in its place that lets everyone in. Without an allow-recursion line BIND uses allow-query-cache, then allow-query; if neither is set, only this host and its own networks may recurse, which is secure (false). Judge the whole address-match list: a trusted ACL like { 10.0.0.0/8; localnets; } is secure (false). True means any spoofed-source client can drive recursive queries, turning the resolver into a reflector for amplification/reflection DDoS.",
         "default": false
       },
       "ddos_protection_in_place": {
         "type": "boolean",
         "title": "DDoS Protection In Place",
-        "description": "Shared-vocabulary attestation: true when effective volumetric/reflection DDoS mitigation is in place for this DNS service (e.g. BIND Response Rate Limiting via a rate-limit{} block, upstream anti-spoofing/BCP38 ingress filtering, or a scrubbing/anycast tier). False means an open recursive resolver has no rate or volume control, so spoofed-source small queries yield large responses flooding a third-party victim unchecked.",
+        "description": "True when effective volumetric/reflection DDoS mitigation is in place for this DNS service (e.g. BIND Response Rate Limiting via a rate-limit{} block, upstream anti-spoofing/BCP38 ingress filtering, or a scrubbing/anycast tier). False means an open recursive resolver has no rate or volume control, so spoofed-source small queries yield large responses flooding a third-party victim unchecked.",
         "default": false
       },
       "response_rate_limiting_enabled": {
         "type": "boolean",
         "title": "Response Rate Limiting Enabled",
-        "description": "Interpreted from the BIND 'rate-limit { responses-per-second N; ... }' block in named.conf.options (ISC RRL): true when a rate-limit block caps identical responses per client-prefix per second. False (no rate-limit block) leaves response volume unbounded, so the server is an unmitigated reflector for DNS amplification. An internet-facing server should have this configured.",
+        "description": "Read from the BIND 'rate-limit { responses-per-second N; ... }' block in named.conf.options (ISC RRL): true when a rate-limit block caps identical responses per client-prefix per second. False (no rate-limit block) leaves response volume unbounded, so the server is an unmitigated reflector for DNS amplification. An internet-facing server should have this configured.",
         "default": false
       },
       "minimal_responses_enabled": {
         "type": "boolean",
         "title": "Minimal Responses Enabled",
-        "description": "Interpreted from BIND 'minimal-responses' in named.conf.options: true when minimal-responses yes; (or no-auth-recursive) trims unnecessary Additional/Authority records, shrinking response size and thus the amplification factor. False (minimal-responses no;) on a public server yields larger responses, increasing amplification gain when abused as a reflector. Secondary amplification-surface facet that compounds the absence of rate limiting."
+        "description": "Read from BIND 'minimal-responses' in named.conf.options: true when minimal-responses yes; (or no-auth-recursive) trims unnecessary Additional/Authority records, shrinking response size and thus the amplification factor. False (minimal-responses no;) on a public server yields larger responses, increasing amplification gain when abused as a reflector. This compounds the absence of rate limiting: the exposure fires when the answer is false and \"Response Rate Limiting Enabled\" is false."
       },
       "zone_transfer_unrestricted": {
         "type": "boolean",
         "title": "Zone Transfer Unrestricted",
-        "description": "Interpreted from the allow-transfer directive in named.conf.local / named.conf.options. True when zone transfers (AXFR/IXFR) are open to any client (allow-transfer { any; }) or the directive is absent on an authoritative zone, so anyone can pull the full zone and enumerate the internal namespace (hostnames, internal IPs). False (secure) when allow-transfer is { none; } or scoped to an explicit secondary-IP/key ACL. Interpreted boolean because the raw allow-transfer value is a composite address-match/key directive that cannot be safely substring-matched.",
+        "description": "Read from the allow-transfer directive in named.conf.local / named.conf.options. True when zone transfers (AXFR/IXFR) are open to any client (allow-transfer { any; }) or the directive is absent for an authoritative zone (in the zone, the view and the options) on BIND 9.18 or earlier, where the default is any, so anyone can pull the full zone and enumerate the internal namespace (hostnames, internal IPs). False (secure) when allow-transfer is { none; } or scoped to an explicit secondary-IP/key ACL, and when it is absent on BIND 9.20 or later, where the default is none. The allow-transfer value is a composite address-match/key directive: judge the whole value, not a single word in it.",
         "default": false
       },
       "tsig_authenticated_transfers": {
         "type": "boolean",
         "title": "TSIG-Authenticated Zone Transfers",
-        "description": "Interpreted: whether AXFR/IXFR zone transfers are authenticated with a TSIG HMAC shared secret (a key clause referenced from allow-transfer or the matching server stanza, e.g. allow-transfer { key transfer-key; }; with key \"...\" { algorithm hmac-sha256; secret ...; };). True (secure) when a TSIG key gates transfers; false when transfers are gated only by raw, spoofable source-IP ACLs or not authenticated at all — an attacker can impersonate a secondary's source IP to pull the zone. Interpreted boolean to avoid substring-matching the composite key/transfer directives.",
+        "description": "Whether AXFR/IXFR zone transfers are authenticated with a TSIG HMAC shared secret (a key clause referenced from allow-transfer or the matching server stanza, e.g. allow-transfer { key transfer-key; }; with key \"...\" { algorithm hmac-sha256; secret ...; };). True (secure) when a TSIG key gates transfers, or when no transfers are allowed at all (allow-transfer { none; }, or absent on BIND 9.20 or later); false when transfers are gated only by raw, spoofable source-IP ACLs or not authenticated at all — an attacker can impersonate a secondary's source IP to pull the zone.",
         "default": false
       },
       "transfers_gated_by_ip_only": {
         "type": "boolean",
         "title": "Transfers Gated By IP Only",
-        "description": "Interpreted: whether primary->secondary zone transfers are permitted solely on the basis of a raw source-IP address-match list (allow-transfer { <secondary-ip>; };) with no TSIG key requirement, so an attacker who can spoof a known secondary's source address can pull the zone. True when trust rests on IP alone; combined with tsig_authenticated_transfers=false this is the spoofable-trust exposure."
+        "description": "Whether primary->secondary zone transfers are permitted solely on the basis of a raw source-IP address-match list (allow-transfer { <secondary-ip>; };) with no TSIG key requirement, so an attacker who can spoof a known secondary's source address can pull the zone. True when trust rests on IP alone. The exposure fires when this is true and \"TSIG-Authenticated Zone Transfers\" is false."
       },
       "tsig_authenticated_notify": {
         "type": "boolean",
         "title": "TSIG-Authenticated NOTIFY",
-        "description": "Interpreted: whether NOTIFY/also-notify messaging between primary and secondaries is authenticated with a TSIG HMAC key (a key referenced from the server stanza covering the also-notify targets), so a spoofed NOTIFY cannot inject a forged zone-change/serial-bump signal. True when NOTIFY transactions carry TSIG; false when NOTIFY is gated only by source IP or unauthenticated.",
+        "description": "Whether NOTIFY/also-notify messaging between primary and secondaries is authenticated with a TSIG HMAC key (a key referenced from the server stanza covering the also-notify targets), so a spoofed NOTIFY cannot inject a forged zone-change/serial-bump signal. True when NOTIFY transactions carry TSIG; false when NOTIFY is gated only by source IP or unauthenticated.",
         "default": false
       },
       "dns_query_logging_enabled": {
@@ -85,42 +85,42 @@
       "access_audit_trail_enabled": {
         "type": "boolean",
         "title": "Access Audit Trail Enabled",
-        "description": "Shared workspace attestation: an audit trail of access/resolution events is captured for this component. When false there is no record from which DNS tunneling or exfiltration patterns could be reconstructed, so encoded-data lookups go undetected.",
+        "description": "Attestation: an audit trail of access/resolution events is captured for this component. When false there is no record from which DNS tunneling or exfiltration patterns could be reconstructed, so encoded-data lookups go undetected.",
         "default": false
       },
       "logs_stored_on_separate_system": {
         "type": "boolean",
         "title": "Logs Stored On Separate System",
-        "description": "Shared workspace attestation: query/audit logs are shipped off-box to a separate system. The vector turns on logs being shipped off-box for anomaly analysis; when false, logs live only on the resolver (tamper-prone, not centrally analyzed) so high-volume/high-entropy DNS tunneling is never correlated and detected.",
+        "description": "Attestation: query/audit logs are shipped off-box to a separate system. Anomaly analysis needs the logs off the host; when false, logs live only on the resolver (tamper-prone, not centrally analyzed) so high-volume/high-entropy DNS tunneling is never correlated and detected.",
         "default": false
       },
       "security_events_fully_logged": {
         "type": "boolean",
         "title": "Security Events Fully Logged",
-        "description": "Shared workspace attestation: security-relevant events are fully captured (not sampled/truncated). When false, the partial record leaves gaps an adversary can exfiltrate through, leaving DNS C2/tunneling activity unobserved."
+        "description": "Attestation: security-relevant events are fully captured (not sampled/truncated). When false, the partial record leaves gaps an adversary can exfiltrate through, leaving DNS C2/tunneling activity unobserved."
       },
       "rndc_bound_to_loopback_only": {
         "type": "boolean",
         "title": "rndc Bound To Loopback Only",
-        "description": "Interpreted boolean: true only when the BIND controls{} block binds the rndc administrative channel to a loopback/trusted address (e.g. inet 127.0.0.1 allow { localhost; }). False when the control channel is bound to a non-loopback / routable address. A false value fires this exposure — an internet-reachable rndc channel permits remote nameserver takeover (reconfigure recursion, dump/flush cache, stop the service).",
+        "description": "True when the BIND controls{} block binds the rndc administrative channel only to loopback addresses (e.g. inet 127.0.0.1 allow { localhost; }). Also true without a controls{} block, because named (9.18 and later) then listens only on 127.0.0.1 and ::1, and with an empty one, controls { };, which switches the channel off. False when the control channel is bound to a non-loopback / routable address. A false value fires this exposure — an internet-reachable rndc channel permits remote nameserver takeover (reconfigure recursion, dump/flush cache, stop the service).",
         "default": false
       },
       "rndc_key_configured": {
         "type": "boolean",
         "title": "rndc Key Configured",
-        "description": "Interpreted boolean: true only when the rndc control channel requires an HMAC shared-secret key — the controls{} inet stanza carries a keys{ \"rndc-key\"; } clause backed by a key { algorithm hmac-sha256; secret ...; } definition. False when no keys clause gates the channel (unauthenticated control). A false value fires this exposure — an unauthenticated rndc channel lets any client that can reach it issue administrative commands.",
+        "description": "True when only people and systems that are meant to control the server know the key of the rndc control channel. BIND 9.18 and later always demands a key: without a keys{} clause, or without a controls{} block, named takes it from the file rndc.key. So a missing clause alone doesn't mean false. The file that holds the key may be readable only by named's own user, its group, root and the people who are meant to control the server. An empty block, controls { };, switches the channel off, which is true as well. False when others can read the key, when it was copied from an example, made up by hand or comes with an image that others can pull, or when servers with different administrators share it. A false value fires this exposure — whoever knows the key and can reach the channel can issue administrative commands.",
         "default": false
       },
       "version_string_disclosed": {
         "type": "boolean",
         "title": "Version String Disclosed",
-        "description": "Interpreted from the BIND 'version' directive in named.conf.options. True when no 'version none;' (or non-informative string) is set, so the version.bind CHAOS TXT query returns the precise named build (e.g. \"9.18.x\"), letting an attacker match the server against known CVEs. Secure when 'version none;'/'version \"\";' is present (dig @<server> version.bind CHAOS TXT +short returns empty/refused/generic).",
+        "description": "Read from the BIND 'version' directive in named.conf.options. True when no 'version none;' (or non-informative string) is set, so the version.bind CHAOS TXT query returns the precise named build (e.g. \"9.18.x\"), letting an attacker match the server against known CVEs. Secure when 'version none;'/'version \"\";' is present (dig @<server> version.bind CHAOS TXT +short returns empty/refused/generic).",
         "default": false
       },
       "listener_bound_to_any": {
         "type": "boolean",
         "title": "Listener Bound To Any Interface",
-        "description": "Interpreted from the BIND 'listen-on'/'listen-on-v6' directives in named.conf.options. True when named binds to all interfaces ('listen-on { any; }') on a server meant to be internal-only, widening the reachable attack surface beyond its intended networks. Secure when the listen-on list is an explicit interface set scoped to intended networks (e.g. listen-on { 127.0.0.1; 10.0.0.5; }).",
+        "description": "Read from the BIND 'listen-on'/'listen-on-v6' directives in named.conf.options. True when named binds to all interfaces ('listen-on { any; }') on a server meant to be internal-only, widening the reachable attack surface beyond its intended networks. Secure when the listen-on list is an explicit interface set scoped to intended networks (e.g. listen-on { 127.0.0.1; 10.0.0.5; }).",
         "default": false
       }
     },

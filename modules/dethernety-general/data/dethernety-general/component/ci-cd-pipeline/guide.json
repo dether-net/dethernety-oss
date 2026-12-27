@@ -2,7 +2,7 @@
   {
     "option_name": "pull_request_target_with_untrusted_checkout",
     "option_description": "Whether a workflow uses the on: pull_request_target trigger AND checks out the untrusted PR head (github.event.pull_request.head.ref/.sha) while base-repo secrets and a writable GITHUB_TOKEN are in scope for the job.",
-    "security_impact": "One of the OR-triggers for the policy exposure \"Poisoned pipeline execution / script injection\" — fires when pull_request_target_with_untrusted_checkout is true: fork-contributor code runs on the runner with the base repo's privileges (canonical PPE path, OWASP CICD-SEC-4, T1677).",
+    "security_impact": "The exposure \"Poisoned pipeline execution / script injection\" fires when this is true: fork-contributor code runs on the runner with the base repo's privileges (canonical PPE path, OWASP CICD-SEC-4, T1677).",
     "how_to_obtain": [
       {
         "type": "config_file",
@@ -14,10 +14,10 @@
       },
       {
         "type": "config_file",
-        "instruction": "For any pull_request_target match, confirm whether the job checks out the untrusted head by grepping for a ref bound to github.event.pull_request.head.",
-        "command": "grep -rnE 'ref:\\s*\\$\\{\\{\\s*github\\.event\\.pull_request\\.head' .github/workflows/",
+        "instruction": "For any pull_request_target match, look whether the job checks out the untrusted head: a ref or repository taken from the pull request, or gh pr checkout.",
+        "command": "grep -rnoE '(ref|repository):[^#]*(github\\.event\\.(pull_request\\.(head|number|merge_commit_sha)|number)|github\\.head_ref|refs/pull/)[^#]*|gh pr checkout' .github/workflows/",
         "file_path": ".github/workflows/*.yml",
-        "expected_output": "No matches when pull_request_target jobs never check out the PR head (secure); a ref bound to github.event.pull_request.head.ref/.sha inside a pull_request_target job (insecure — untrusted checkout)",
+        "expected_output": "No match in a workflow that runs on pull_request_target (secure), once you have looked for two forms that the command does not print: a git fetch or git checkout of the pull request in a script, and a ref: that takes its value from an output, an env variable or an input. A checkout of the pull request's head, its merge ref or its repository inside such a workflow is insecure: untrusted checkout. The command prints only the place and the match: open the file there to judge it. A commented-out line does not count. An error means that nothing was read.",
         "source": "general-knowledge"
       }
     ],
@@ -30,22 +30,22 @@
   {
     "option_name": "untrusted_input_in_run_step",
     "option_description": "Whether attacker-controllable context (github.event.* — PR title, branch/head ref name, issue/comment body) is interpolated directly into a run: shell step, allowing shell command injection on the runner.",
-    "security_impact": "One of the OR-triggers for the policy exposure \"Poisoned pipeline execution / script injection\" — fires when untrusted_input_in_run_step is true: untrusted github.event.* inlined into a run: block executes attacker commands on the runner (T1059 Command and Scripting Interpreter).",
+    "security_impact": "The exposure \"Poisoned pipeline execution / script injection\" fires when this is true: untrusted github.event.* inlined into a run: block executes attacker commands on the runner (T1059 Command and Scripting Interpreter).",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Grep run: blocks for direct ${{ github.event.* }} interpolation into shell commands. The secure form binds the value to an env: variable and references it as \"$VAR\".",
-        "command": "grep -rnE 'run:.*\\$\\{\\{\\s*github\\.event' .github/workflows/",
+        "instruction": "List every place where a workflow inlines a value of the triggering event with ${{ … }}, then look whether it stands inside a script. The secure form binds the value to an env: variable and references it as \"$VAR\".",
+        "command": "grep -rnoE '[$][{][{][^}]*github(\\.(event[^_]|head_ref|ref_name)|[[:space:]]*\\))[^}]*[}][}]' .github/workflows/",
         "file_path": ".github/workflows/*.yml",
-        "expected_output": "No matches (untrusted context never inlined into run: = secure); any run: line interpolating github.event.* directly = injectable",
+        "expected_output": "No matches: no workflow inlines an event value (secure). Two spellings are not printed, so search for them too: github['event'], and a value inside format('{0}', ...). Otherwise open each place at its line. Inside a run: script, on the same line or below it, or in the script of actions/github-script, a title, body, comment or branch name can carry a command (insecure). Under if: it cannot. Under env: it cannot either, if the script reads it as \"$VAR\" and not as ${{ env.VAR }}. An error means that nothing was read.",
         "source": "GitHub Actions — Secure use reference (script injection / env-var mitigation)"
       },
       {
         "type": "config_file",
         "instruction": "Where github.event.* is used, confirm it is bound under an env: key and dereferenced as \"$VAR\" inside the script rather than inlined.",
-        "command": "grep -rnB2 'env:' .github/workflows/ | grep -E 'github\\.event'",
+        "command": "grep -rnoE '[A-Za-z_][A-Za-z0-9_-]*:[[:space:]]*[\"'\"'\"']?[$][{][{][^}]*github(\\.(event[^_]|head_ref|ref_name)|[[:space:]]*\\))[^}]*[}][}]' .github/workflows/",
         "file_path": ".github/workflows/*.yml",
-        "expected_output": "Untrusted context assigned to an env: var (secure binding); absence of env: binding while github.event.* appears in run: (insecure)",
+        "expected_output": "A variable name before each value, under an env: key, and the script reads it as \"$VAR\" (secure). A value from the first step that stands in a run: script instead is insecure. The name can also be an input under with, or plain text in a script, such as echo \"Title: ...\": open the file at the line. An error means that nothing was read.",
         "source": "general-knowledge"
       }
     ],
@@ -63,19 +63,19 @@
       {
         "type": "config_file",
         "instruction": "List the top-level uses: lines that are not pinned to a 40-character commit SHA.",
-        "command": "grep -rnE 'uses:\\s+[^@]+@' .github/workflows/ | grep -vE '@[0-9a-f]{40}'",
+        "command": "grep -rnoE 'uses:[[:space:]]+[^@[:space:]]+@[^[:space:]#]+' .github/workflows/ | grep -vE '@([0-9a-f]{40}|sha256:)'",
         "file_path": ".github/workflows/*.yml",
         "navigation": null,
-        "expected_output": "No matches (top level pinned; nested references still need the checks below) vs any line with @v4, @main or @latest (answer false)",
+        "expected_output": "No matches (top level pinned; nested references still need the checks below) vs any line with @v4, @main or @latest (answer false). A commented-out line does not count. An error means that nothing was read.",
         "source": "GitHub Docs — Secure use reference"
       },
       {
         "type": "config_file",
         "instruction": "List Docker images used directly as actions that are not pinned to a digest.",
-        "command": "grep -rnE 'uses:\\s+docker://' .github/workflows/ | grep -v '@sha256:'",
+        "command": "grep -rnoE 'uses:[^#[:alnum:]]*docker://[^[:space:]#]+' .github/workflows/ | grep -v '@sha256:'",
         "file_path": ".github/workflows/*.yml",
         "navigation": null,
-        "expected_output": "No matches (secure) vs any docker:// image on a tag (answer false)",
+        "expected_output": "No matches (secure) vs any docker:// image on a tag (answer false). A commented-out line does not count. An error means that nothing was read.",
         "source": "GitHub Docs — Workflow syntax for GitHub Actions"
       },
       {
@@ -89,7 +89,7 @@
       },
       {
         "type": "process_audit",
-        "instruction": "For each action pinned in the uses: lines, open its action.yml at the pinned commit. For a composite action (runs.using: composite), check every uses: under runs.steps; for a Docker container action (runs.using: docker), check runs.image. Repeat for the actions those call.",
+        "instruction": "For each action in the uses: lines, open its action.yml: a third-party action at the pinned commit, a local one (uses: ./...) in this repository. For a composite action (runs.using: composite), check every uses: under runs.steps; for a Docker container action (runs.using: docker), check runs.image. Repeat for the actions those call.",
         "command": null,
         "file_path": "action.yml of each action used",
         "navigation": null,
@@ -119,12 +119,12 @@
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Find downloads in workflow steps, then repeat the search in the scripts those steps call.",
-        "command": "grep -rnE 'curl |wget |Invoke-WebRequest' .github/workflows/",
+        "instruction": "Find downloads in workflow steps, then repeat the search in the scripts those steps call. The command prints the file and line, not the address, which can hold a token: open the lines in an editor.",
+        "command": "grep -rnoiE '\\b(curl|wget|iwr|irm|Invoke-WebRequest|Invoke-RestMethod|Start-BitsTransfer|DownloadFile|DownloadString|gh release download|git clone)\\b' .github/workflows/",
         "file_path": ".github/workflows/*.yml",
         "navigation": null,
-        "expected_output": "Each download is checked before it runs against a checksum stored in the repository or workflow, for example with sha256sum -c (secure) vs a download piped into a shell or run without a check (answer false). Example: a step that fetches https://codecov.io/bash and pipes it to bash answers false.",
-        "source": "OWASP Top 10 CI/CD Security Risks — CICD-SEC-9 Improper Artifact Integrity Validation"
+        "expected_output": "Each download is checked before it runs against a checksum stored in the repository or workflow, for example with sha256sum -c (secure) vs a download piped into a shell or run without a check (answer false). Example: a step that fetches https://codecov.io/bash and pipes it to bash answers false. No output means only that these names don't occur: read the steps for other ways to download. An error means that nothing was read.",
+        "source": "general-knowledge"
       },
       {
         "type": "process_audit",
@@ -144,23 +144,23 @@
   },
   {
     "option_name": "artifact_references_immutable_digest_pinned",
-    "option_description": "Whether artifacts and external references the pipeline consumes/deploys (container base images, deploy manifests, dependencies) are referenced by an immutable content digest (image@sha256:...) rather than a mutable tag.",
-    "security_impact": "One of the OR-triggers for both \"Mutable third-party action / dependency substitution\" and \"Missing artifact integrity / no signed provenance\" — fires when artifact_references_immutable_digest_pinned is false: a tampered/substituted artifact transparently reaches production under the same mutable reference (OWASP CICD-SEC-9 / T1195.002).",
+    "option_description": "Whether artifacts and external references the pipeline consumes/deploys (container base images, deploy manifests, actions, dependencies) are referenced by an immutable content digest (image@sha256:...) rather than a mutable tag. Answer true only if all of them are: the images in the steps below by digest, the actions by full commit SHA and the dependencies by the hashes in a lockfile. The steps of \"Third-Party Actions Pinned to Commit SHA\" and \"Frozen Lockfile With Integrity Hashes\" show the last two.",
+    "security_impact": "The exposures \"Mutable third-party action / dependency substitution\" and \"Missing artifact integrity / no signed provenance\" fire when this is false: a tampered/substituted artifact transparently reaches production under the same mutable reference (OWASP CICD-SEC-9 / T1195.002).",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Inspect deploy manifests and image/dependency references for @sha256: digest pinning versus mutable tags.",
-        "command": "grep -rnE 'image:\\s*\\S+:(latest|v?[0-9])' . --include=*.yml --include=*.yaml --include=Dockerfile",
+        "instruction": "List the image references in the deploy manifests that carry no @sha256: digest.",
+        "command": "grep -rnoE '^[[:space:]-]*image:[[:space:]]*[^[:space:]#]+' . --include='*.yml' --include='*.yaml' | grep -v '@sha256:'",
         "file_path": "deploy manifests / Dockerfile / k8s manifests",
-        "expected_output": "All image/artifact references carry @sha256:<digest> (secure); any reference resolving via a movable tag like :latest or :v1 (insecure — mutable-artifact substitution)",
+        "expected_output": "Each line printed is an image without a digest: a movable tag such as :latest or :v1, or none (insecure: mutable-artifact substitution). For a template variable, read the value it gets. No output: every image carries @sha256:<digest> (secure), if this folder holds the deploy manifests. A chart that writes the repository and the tag as separate values is not found: read its values. An error means that nothing was read.",
         "source": "general-knowledge"
       },
       {
         "type": "config_file",
         "instruction": "Confirm container base images in Dockerfiles are digest-pinned (FROM image@sha256:...).",
-        "command": "grep -rnE '^FROM\\s+\\S+' . --include=Dockerfile | grep -vE '@sha256:'",
+        "command": "grep -rniE '^[[:space:]]*FROM[[:space:]]+[^[:space:]]+' . --include='*Dockerfile*' --include='*Containerfile*' | grep -v '@sha256:'",
         "file_path": "Dockerfile",
-        "expected_output": "No matches (every FROM digest-pinned = secure); any FROM on a mutable tag (insecure)",
+        "expected_output": "No matches (every FROM digest-pinned = secure), if this folder holds the Dockerfiles or the pipeline builds no image; any FROM on a mutable tag (insecure). FROM scratch, or FROM with the name of an earlier build stage, isn't an image reference. For a variable, read the value it gets. An error means that nothing was read.",
         "source": "general-knowledge"
       }
     ],
@@ -173,7 +173,7 @@
   {
     "option_name": "third_party_action_policy",
     "option_description": "The org/repo Actions permissions policy governing which external actions may execute (allow_all, verified_only, selected_allowlist, or verified_and_sha_pinned).",
-    "security_impact": "One of the OR-triggers for the policy exposure \"Mutable third-party action / dependency substitution\" — fires when third_party_action_policy == \"allow_all\": any marketplace, typosquatted, or repointed action may run in the pipeline with no SHA-pin requirement (OWASP CICD-SEC-3).",
+    "security_impact": "The exposure \"Mutable third-party action / dependency substitution\" fires when the answer is \"allow_all\": any marketplace, typosquatted, or repointed action may run in the pipeline with no SHA-pin requirement (OWASP CICD-SEC-3).",
     "how_to_obtain": [
       {
         "type": "api",
@@ -188,7 +188,7 @@
         "instruction": "Check the top-level Actions permissions object to confirm the allowed_actions mode (all vs selected) and whether full-SHA pinning is required.",
         "command": "gh api repos/{owner}/{repo}/actions/permissions",
         "file_path": null,
-        "expected_output": "allowed_actions: selected with SHA-pin requirement (maps to verified_and_sha_pinned / selected_allowlist); allowed_actions: all (maps to allow_all — fires)",
+        "expected_output": "allowed_actions all, without sha_pinning_required true: allow_all (fires). selected with sha_pinning_required true: verified_and_sha_pinned. selected without it: verified_only if the first step shows verified_allowed true and an empty patterns_allowed, otherwise selected_allowlist. local_only: selected_allowlist. all with sha_pinning_required true fits none of the values: leave the question open and note it. An error in the first step is normal when allowed_actions isn't selected. An error in this step means that nothing was read.",
         "source": "general-knowledge"
       }
     ],
@@ -202,22 +202,22 @@
   {
     "option_name": "frozen_lockfile_with_integrity_hashes",
     "option_description": "Whether build-time dependencies resolve from a committed lockfile carrying per-package integrity= digests AND CI installs with --frozen-lockfile / npm ci (no unpinned semver ranges resolved at build time).",
-    "security_impact": "One of the OR-triggers for both \"Mutable third-party action / dependency substitution\" and \"Dependency confusion / unpinned dependencies\" — fires when frozen_lockfile_with_integrity_hashes is false: a higher-version public typosquat or substituted mutable dependency is silently pulled into the build (OWASP CICD-SEC-3).",
+    "security_impact": "The exposures \"Mutable third-party action / dependency substitution\" and \"Dependency confusion / unpinned dependencies\" fire when this is false: a higher-version public typosquat or substituted mutable dependency is silently pulled into the build (OWASP CICD-SEC-3).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "List committed lockfiles and confirm they carry integrity hashes.",
-        "command": "ls pnpm-lock.yaml package-lock.json yarn.lock 2>/dev/null && grep -n 'integrity' package-lock.json | head",
+        "instruction": "In the top folder of the repository, list the committed lockfiles and confirm they carry integrity hashes.",
+        "command": "git ls-files | grep -E '(^|/)(pnpm-lock\\.yaml|package-lock\\.json|yarn\\.lock)$' | while read -r f; do echo \"$f: $(grep -cE 'integrity|checksum' \"$f\")\"; done",
         "file_path": null,
-        "expected_output": "A committed lockfile present with integrity= hashes, and CI installs with --frozen-lockfile/ci (secure); no lockfile or unpinned semver ranges (insecure — dependency confusion exposure)",
-        "source": "OWASP CICD-SEC-3 Dependency Chain Abuse; OWASP Infrastructure as Code Security Cheat Sheet; OWASP Secrets Management Cheat Sheet"
+        "expected_output": "Each committed lockfile with its number of hash lines. 0: no hashes (insecure). Above 0: go on with the next step, which reads the install commands. No output: no committed lockfile of these three kinds. For another package manager, look for its own lockfile; if there is none, the answer is false (insecure — dependency confusion exposure). An error means that nothing was read.",
+        "source": "general-knowledge"
       },
       {
         "type": "config_file",
-        "instruction": "Confirm the CI install step uses a frozen/locked install (--frozen-lockfile or npm ci) rather than a mutating install.",
-        "command": "grep -rnE 'pnpm install --frozen-lockfile|npm ci|yarn install --frozen-lockfile|--immutable' .github/workflows/",
+        "instruction": "List the install commands in CI, and confirm that they use a frozen/locked install (--frozen-lockfile, --immutable or npm ci) rather than a mutating install.",
+        "command": "grep -rnoE '(npm|pnpm|yarn) (install|ci|i|add|--?[a-z-]+)\\b(=(true|false))?( --?[a-z-]+(=(true|false))?)*|yarn[[:space:]]*$' .github/workflows/",
         "file_path": ".github/workflows/*.yml",
-        "expected_output": "A frozen/locked install command in CI (secure); plain 'npm install' / 'pnpm install' that can mutate the lockfile (insecure)",
+        "expected_output": "A frozen/locked install command in CI (secure); plain 'npm install' / 'pnpm install' that can mutate the lockfile (insecure). A flag with a value cuts the match short. The command prints only the place and the match: open the file there to judge it. A commented-out line does not count. An error means that nothing was read. --frozen-lockfile=false turns the protection off. No output: no such install command here, so ask how the dependencies are installed.",
         "source": "general-knowledge"
       }
     ],
@@ -229,7 +229,7 @@
   },
   {
     "option_name": "internal_scope_registry_namespace_claimed",
-    "option_description": "Whether each internal package scope (for example the npm scope @org) is claimed or reserved by the organisation on the public registry, so no one else can publish under it. How to answer this pair: internal_scope_registry_namespace_claimed covers only whether the internal scope is claimed on the public registry; internal_names_public_resolution_permitted covers whether a public source can still serve an internal name to the build. Answer each on its own evidence. They no longer overlap, so any combination is possible and none is a contradiction.",
+    "option_description": "Whether each internal package scope (for example the npm scope @org) is claimed or reserved by the organisation on the public registry, so no one else can publish under it. How to answer this pair: this question covers only whether the internal scope is claimed on the public registry; \"Internal Names Public Resolution Permitted\" covers whether a public source can still serve an internal name to the build. Answer each on its own evidence. They no longer overlap, so any combination is possible and none is a contradiction.",
     "security_impact": "Raises \"Dependency confusion / unpinned dependencies\" when false: an attacker can publish a higher-version package under an unscoped internal name or an unclaimed internal scope on the public registry (ATT&CK T1195.001, T1204.005).",
     "how_to_obtain": [
       {
@@ -250,16 +250,16 @@
   },
   {
     "option_name": "internal_names_public_resolution_permitted",
-    "option_description": "Whether a public registry can supply an internal package name to the build: fallback to a public registry on a miss, a merged, virtual or group repository or several pip indexes serving the highest version across private and public sources, or a public upstream with no exclude or routing rule for internal names. When the registry is drawn, copy its answer unless the pipeline configures resolution itself. How to answer this pair: internal_scope_registry_namespace_claimed covers only whether the internal scope is claimed on the public registry; internal_names_public_resolution_permitted covers whether a public source can still serve an internal name to the build. Answer each on its own evidence. They no longer overlap, so any combination is possible and none is a contradiction.",
+    "option_description": "Whether a public registry can supply an internal package name to the build: fallback to a public registry on a miss, a merged, virtual or group repository or several pip indexes serving the highest version across private and public sources, or a public upstream with no exclude or routing rule for internal names. When the registry is drawn, copy its answer unless the pipeline configures resolution itself. How to answer this pair: \"Internal Scope Claimed on Public Registry\" covers only whether the internal scope is claimed on the public registry; this question covers whether a public source can still serve an internal name to the build. Answer each on its own evidence. They no longer overlap, so any combination is possible and none is a contradiction.",
     "security_impact": "Raises \"Dependency confusion / unpinned dependencies\" when true: an attacker publishes a higher-version package under an internal name on a public registry and the build installs it (ATT&CK T1195.001, T1204.005).",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Find the package resolution the pipeline configures itself: registry lines in a CI-written .npmrc, pip index options and pip environment variables in workflow steps.",
-        "command": "grep -rnE 'registry=|index-url|PIP_INDEX_URL|PIP_EXTRA_INDEX_URL' .github/workflows/ .npmrc pip.conf",
+        "instruction": "Find the package resolution the pipeline configures itself: registry lines in a CI-written .npmrc, pip index options and pip environment variables in workflow steps. The command names the option and the line, not the address, because an address can hold a password. Open the named lines in an editor to read the host.",
+        "command": "grep -rnoE 'registry(-url)?[[:space:]]*[=:]|registry[[:space:]]+[\"$h]|(extra-)?index-url|PIP_(EXTRA_)?INDEX_URL' .github/workflows/ .npmrc pip.conf",
         "file_path": ".github/workflows/*.yml, .npmrc, pip.conf",
         "navigation": null,
-        "expected_output": "Resolution only through the drawn private registry: copy the registry's answer. A private index added with --extra-index-url (or PIP_EXTRA_INDEX_URL) next to PyPI: answer true, because pip picks the best version across all indexes. Example: pip install --extra-index-url https://pypi.internal.example/simple internal-lib answers true.",
+        "expected_output": "Resolution only through the drawn private registry: copy the registry's answer. A private index added with --extra-index-url (or PIP_EXTRA_INDEX_URL) next to PyPI: answer true, because pip picks the best version across all indexes. Example: pip install --extra-index-url https://pypi.internal.example/simple internal-lib answers true. No output means the pipeline sets none of these: copy the registry's answer. An error for a file that does not exist is expected.",
         "source": "pip documentation — pip install (Finding packages; --extra-index-url warning)"
       },
       {
@@ -281,22 +281,14 @@
   {
     "option_name": "dependency_vulnerability_scanning_enabled",
     "option_description": "Whether CI runs software-composition-analysis / SBOM + dependency-vulnerability scanning on resolved dependencies, with a gate that fails the build on known-malicious or vulnerable packages.",
-    "security_impact": "One of the OR-triggers for the policy exposure \"Dependency confusion / unpinned dependencies\" — fires when dependency_vulnerability_scanning_enabled is false: absent pinning/namespace controls, this removes the last detection layer for dependency-chain abuse (OWASP CICD-SEC-3).",
+    "security_impact": "The exposure \"Dependency confusion / unpinned dependencies\" fires when this is false. Where pinning and namespace controls are also missing, the lack of scanning removes the last detection layer for dependency-chain abuse (OWASP CICD-SEC-3).",
     "how_to_obtain": [
-      {
-        "type": "command",
-        "instruction": "Confirm a committed lockfile and SCA tooling exist.",
-        "command": "ls pnpm-lock.yaml package-lock.json yarn.lock 2>/dev/null && grep -n 'integrity' package-lock.json | head",
-        "file_path": null,
-        "expected_output": "A committed lockfile present with integrity= hashes, and CI installs with --frozen-lockfile/ci (secure); no lockfile or unpinned semver ranges (insecure — dependency confusion exposure)",
-        "source": "OWASP CICD-SEC-3 Dependency Chain Abuse; OWASP Infrastructure as Code Security Cheat Sheet; OWASP Secrets Management Cheat Sheet"
-      },
       {
         "type": "config_file",
         "instruction": "Grep workflows for an SCA / dependency-vulnerability scan step that gates on findings (e.g. dependency-review, snyk, trivy fs, grype, osv-scanner).",
-        "command": "grep -rniE 'dependency-review|snyk|trivy|grype|osv-scanner|npm audit' .github/workflows/",
+        "command": "grep -rnoiE 'dependency-review|dependency-check|snyk|trivy|grype|osv-scanner|(npm|yarn|cargo|composer) (npm )?audit|pip-audit|audit-ci|govulncheck' .github/workflows/",
         "file_path": ".github/workflows/*.yml",
-        "expected_output": "An SCA/dependency-scan job present that fails the build on vulnerable/malicious packages (secure); no enforcing scan gate (insecure)",
+        "expected_output": "An SCA/dependency-scan job present that fails the build on vulnerable/malicious packages (secure); no enforcing scan gate (insecure). The command prints only the place and the match: open the file there to judge it. A commented-out line does not count. An error means that nothing was read. No output means only that none of these names occurs: ask whether another tool scans the dependencies before you answer false.",
         "source": "general-knowledge"
       }
     ],
@@ -314,9 +306,9 @@
       {
         "type": "config_file",
         "instruction": "Read the 'permissions:' blocks across all workflows; the secure baseline is a top-level contents: read with per-job elevation only where needed.",
-        "command": "grep -rn 'permissions:' .github/workflows/",
+        "command": "grep -rnoE '^[[:space:]]*(permissions:[a-z{}:, -]*|[a-z-]+:[[:space:]]+(read|write|none)\\b)' .github/workflows/\ngrep -rLE '^[[:space:]]*permissions:' .github/workflows/",
         "file_path": ".github/workflows/*.yml",
-        "expected_output": "A top-level 'permissions: { contents: read }' block (secure); absence of any permissions block or 'contents: write' / 'write-all' (insecure — token gets broad default scope)",
+        "expected_output": "A top-level 'permissions: { contents: read }' block (secure); 'contents: write' or 'write-all' where it is not needed (insecure). No block is insecure when the repository's default is read and write. The second command names the workflows with no permissions block at all. Commented-out lines do not count in either. An error means that nothing was read. A workflow without a block gets the repository's default: read it under Settings, Actions, General, Workflow permissions. A block inside one job covers only that job.",
         "source": "GitHub Actions — Secure use reference"
       }
     ],
@@ -329,15 +321,15 @@
   {
     "option_name": "cicd_pipeline_identity_per_environment_no_long_lived_keys",
     "option_description": "Whether the pipeline authenticates to cloud providers via short-lived per-environment OIDC-federated identity (id-token: write + role-to-assume, trust policy pinning repository/ref/environment claims) and stores NO long-lived cloud access keys as CI secrets.",
-    "security_impact": "One of the OR-triggers for the policy exposure \"Over-privileged pipeline identity / long-lived cloud keys\" — fires when cicd_pipeline_identity_per_environment_no_long_lived_keys is false: standing cloud keys stored in secrets persist and leak (Codecov-style exfiltration; OWASP CICD-SEC-6; T1078.004).",
+    "security_impact": "The exposure \"Over-privileged pipeline identity / long-lived cloud keys\" fires when this is false: standing cloud keys stored in secrets persist and leak (Codecov-style exfiltration; OWASP CICD-SEC-6; T1078.004).",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Grep workflows for OIDC federation (id-token: write) versus long-lived cloud key fields passed from secrets.",
-        "command": "grep -rnE 'id-token:\\s*write|aws-access-key-id|aws-secret-access-key' .github/workflows/",
+        "instruction": "Grep workflows for OIDC federation (id-token: write) versus long-lived cloud key fields passed from secrets. The second command lists the names of the secrets that the workflows use, and the places where a workflow hands on all of them (secrets: inherit).",
+        "command": "grep -rnoiE 'id-token:[[:space:]]*write|aws[-_]access[-_]key[-_]id|aws[-_]secret[-_]access[-_]key|credentials_json' .github/workflows/\ngrep -rhoE 'secrets\\.[A-Za-z0-9_]+|secrets\\[[^]]*\\]|secrets:[[:space:]]*inherit' .github/workflows/ | sort -u",
         "file_path": ".github/workflows/*.yml",
-        "expected_output": "'id-token: write' present and no long-lived key fields (secure OIDC federation); presence of aws-access-key-id/secret-access-key from secrets (insecure long-lived credential)",
-        "source": "GitHub Actions — Secure use reference; GCP Workload Identity Federation with deployment pipelines"
+        "expected_output": "The commands print names, not values. An AWS access key setting, or credentials_json (Google Cloud), present: a long-lived credential (insecure), and one written there as a literal is worse still. Ask what each secret from the second command is: a cloud key, a service account key or a client secret for a cloud, for example in AZURE_CREDENTIALS, is a long-lived credential too (insecure). secrets: inherit hands all secrets to the called workflow: read that workflow in the same way. None of these, and 'id-token: write' for the sign-in to the cloud: OIDC federation (secure), if the next step agrees. id-token: write alone proves nothing, because signing uses it too. No output from the first command with no error: these workflows use neither, so check how they sign in. If the pipeline's owner shows that it signs in to no cloud and that no cloud key is stored for it, answer true, note it, and leave out the next step. An error means the folder was not read.",
+        "source": "general-knowledge"
       },
       {
         "type": "process_audit",
@@ -357,7 +349,7 @@
   {
     "option_name": "least_privilege_access_enforced",
     "option_description": "Whether the pipeline identity and its cloud role are scoped to the minimum privileges required for the deploy, with no over-broad role bindings or wildcard cloud permissions attached to the federated/CI identity.",
-    "security_impact": "One of the OR-triggers for the policy exposure \"Over-privileged pipeline identity / long-lived cloud keys\" — fires when least_privilege_access_enforced is false: standing privilege beyond deploy needs enables additional-role abuse from a compromised step (OWASP CICD-SEC-2).",
+    "security_impact": "The exposure \"Over-privileged pipeline identity / long-lived cloud keys\" fires when this is false: standing privilege beyond deploy needs enables additional-role abuse from a compromised step (OWASP CICD-SEC-2).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -369,10 +361,10 @@
       },
       {
         "type": "command",
-        "instruction": "If on AWS, dump the policies attached to the pipeline role and inspect them for wildcards.",
-        "command": "aws iam list-attached-role-policies --role-name <pipeline-role> && aws iam get-role-policy --role-name <pipeline-role> --policy-name <inline-policy>",
+        "instruction": "If on AWS, dump the policies attached to the pipeline role and inspect them for wildcards. The first command lists the attached policies, the second the inline ones. For each attached policy, the third prints its current version and the fourth the statements of that version. The fifth prints the statements of an inline policy: run it for each one.",
+        "command": "aws iam list-attached-role-policies --role-name <pipeline-role>\naws iam list-role-policies --role-name <pipeline-role>\naws iam get-policy --policy-arn <policy-arn> --query Policy.DefaultVersionId --output text\naws iam get-policy-version --policy-arn <policy-arn> --version-id <version-id>\naws iam get-role-policy --role-name <pipeline-role> --policy-name <inline-policy>",
         "file_path": null,
-        "expected_output": "Tightly scoped action/resource statements (secure); Action: \"*\" or Resource: \"*\" in the role policies (insecure — over-broad)",
+        "expected_output": "Tightly scoped action/resource statements in every policy (secure); Action: \"*\" or Resource: \"*\" in the role policies (insecure — over-broad). An error means that this policy was not read.",
         "source": "general-knowledge"
       }
     ],
@@ -385,22 +377,22 @@
   {
     "option_name": "secrets_masked_in_logs",
     "option_description": "Whether all sensitive values that are not auto-registered GitHub secrets (decoded tokens, JWTs, derived credentials) are registered with ::add-mask:: and never echoed to build logs/artifacts.",
-    "security_impact": "One of the OR-triggers for the policy exposure \"Credential hygiene — secrets leaked in logs / artifacts\" — fires when secrets_masked_in_logs is false: derived/decoded secret values are harvested from build logs/artifacts (OWASP CICD-SEC-6, Codecov breach class; T1552.001).",
+    "security_impact": "The exposure \"Credential hygiene — secrets leaked in logs / artifacts\" fires when this is false: derived/decoded secret values are harvested from build logs/artifacts (OWASP CICD-SEC-6, Codecov breach class; T1552.001).",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Grep run: steps for echoing of secret values to STDOUT; confirm derived secrets are registered with ::add-mask::.",
-        "command": "grep -rnE 'run:.*echo.*secrets\\.' .github/workflows/",
+        "instruction": "Name the workflows with a line that echoes a secret; confirm that derived secrets are registered with ::add-mask::.",
+        "command": "grep -rlE '(echo|printf).*secrets\\.' .github/workflows/",
         "file_path": ".github/workflows/*.yml",
-        "expected_output": "No matches (secrets never echoed = secure); any echo of a secret to STDOUT, or derived secrets lacking '::add-mask::' (insecure — log/artifact leak)",
+        "expected_output": "No file: no line echoes a secret by its name (secure for this check). A file named here has such a line: open it, and see whether the value reaches the log (insecure: log leak) or goes into a file or another command. A secret echoed through a variable is not found. An error means that nothing was read.",
         "source": "GitHub Actions — Secure use reference (secret masking / log protection)"
       },
       {
         "type": "config_file",
         "instruction": "Confirm any derived/decoded sensitive value is masked via the ::add-mask:: workflow command before use.",
-        "command": "grep -rn 'add-mask' .github/workflows/",
+        "command": "grep -rno '::add-mask::' .github/workflows/",
         "file_path": ".github/workflows/*.yml",
-        "expected_output": "::add-mask:: registered for each derived secret value (secure); derived secrets used without masking (insecure)",
+        "expected_output": "::add-mask:: registered for each derived secret value (secure); derived secrets used without masking (insecure). The command prints only the place and the match: open the file there to judge it. A commented-out line does not count. An error means that nothing was read.",
         "source": "general-knowledge"
       }
     ],
@@ -413,22 +405,22 @@
   {
     "option_name": "secrets_stored_in_dedicated_secret_manager",
     "option_description": "Whether pipeline credentials are sourced from a dedicated secret manager / short-lived OIDC federation rather than persisted as long-lived CI variables.",
-    "security_impact": "One of the OR-triggers for the policy exposure \"Credential hygiene — secrets leaked in logs / artifacts\" — fires when secrets_stored_in_dedicated_secret_manager is false: long-lived keys stored as CI secrets are the standing credentials a poisoned step exfiltrates and reuses (Codecov class; OWASP CICD-SEC-6).",
+    "security_impact": "The exposure \"Credential hygiene — secrets leaked in logs / artifacts\" fires when this is false: long-lived keys stored as CI secrets are the standing credentials a poisoned step exfiltrates and reuses (Codecov class; OWASP CICD-SEC-6).",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Grep workflows for long-lived cloud key fields passed from secrets versus short-lived OIDC federation, indicating whether credentials are persisted as CI variables.",
-        "command": "grep -rnE 'id-token:\\s*write|aws-access-key-id|aws-secret-access-key' .github/workflows/",
+        "instruction": "Grep workflows for long-lived cloud key fields passed from secrets versus short-lived OIDC federation, indicating whether credentials are persisted as CI variables. The second command lists the names of the secrets that the workflows use, and the places where a workflow hands on all of them (secrets: inherit).",
+        "command": "grep -rnoiE 'id-token:[[:space:]]*write|aws[-_]access[-_]key[-_]id|aws[-_]secret[-_]access[-_]key|credentials_json' .github/workflows/\ngrep -rhoE 'secrets\\.[A-Za-z0-9_]+|secrets\\[[^]]*\\]|secrets:[[:space:]]*inherit' .github/workflows/ | sort -u",
         "file_path": ".github/workflows/*.yml",
-        "expected_output": "'id-token: write' present and no long-lived key fields (secure OIDC federation); presence of aws-access-key-id/secret-access-key from secrets (insecure long-lived credential)",
-        "source": "GitHub Actions — Secure use reference; GCP Workload Identity Federation with deployment pipelines"
+        "expected_output": "The commands print names, not values. An AWS access key setting, or credentials_json (Google Cloud), present: a long-lived credential (insecure), and one written there as a literal is worse still. Apart from GITHUB_TOKEN, ask what each secret from the second command is: a long-lived key, token or password stored there means false (insecure), for example a registry password or a package registry token. secrets: inherit hands all secrets to the called workflow: read that workflow in the same way. No such secret, and the credentials come from OIDC federation or from a secret manager (next step): true (secure). No output from the first command with no error: these workflows use neither, so check how they sign in. If the pipeline's owner shows that it uses no credential other than GITHUB_TOKEN and that none is stored for it, answer true, note it, and leave out the next step. An error means the folder was not read.",
+        "source": "general-knowledge"
       },
       {
         "type": "config_file",
         "instruction": "Confirm credentials are retrieved at run time from a dedicated secret manager (e.g. a vault/secret-fetch action) rather than stored as static CI variables.",
-        "command": "grep -rniE 'hashicorp/vault-action|aws-secretsmanager|google-github-actions/get-secretmanager-secrets|azure/key-vault' .github/workflows/",
+        "command": "grep -rnoiE 'hashicorp/vault-action|vault (kv get|read)|aws[- ]secretsmanager[a-z-]*|google-github-actions/get-secretmanager-secrets|gcloud secrets|az keyvault|azure/[a-z-]*key-?vault[a-z-]*' .github/workflows/",
         "file_path": ".github/workflows/*.yml",
-        "expected_output": "A secret-manager fetch step present and no standing long-lived credentials stored as CI secrets (secure); long-lived keys persisted as repo/org secrets (insecure)",
+        "expected_output": "A secret-manager fetch step present and no standing long-lived credentials stored as CI secrets (secure); long-lived keys persisted as repo/org secrets (insecure). The command prints only the place and the match: open the file there to judge it. A commented-out line does not count. An error means that nothing was read.",
         "source": "general-knowledge"
       }
     ],
@@ -441,15 +433,15 @@
   {
     "option_name": "secret_scanning_enabled",
     "option_description": "Whether committed source/IaC/workflow files are scanned for embedded secrets (truffleHog/gitleaks/GitGuardian) in CI and pre-commit, gating on findings.",
-    "security_impact": "One of the OR-triggers for the policy exposure \"Credential hygiene — secrets leaked in logs / artifacts\" — fires when secret_scanning_enabled is false: hardcoded credentials persist in the repo and are consumed by the pipeline as standing access (Insufficient Credential Hygiene, OWASP CICD-SEC-6).",
+    "security_impact": "The exposure \"Credential hygiene — secrets leaked in logs / artifacts\" fires when this is false: hardcoded credentials persist in the repo and are consumed by the pipeline as standing access (Insufficient Credential Hygiene, OWASP CICD-SEC-6).",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Grep CI workflows and the pre-commit config for an enforced secret scanner.",
-        "command": "grep -rniE 'gitleaks|trufflehog|gitguardian|secret-scan' .github/workflows/ .pre-commit-config.yaml 2>/dev/null",
+        "instruction": "Grep CI workflows and the pre-commit config for an enforced secret scanner. The second command shows GitHub's own scanner and its push protection.",
+        "command": "grep -rnoiE 'gitleaks|trufflehog|gitguardian|ggshield|detect-secrets|git-secrets|secret-scan[a-z]*' .github/workflows/ .pre-commit-config.yaml\ngh api repos/{owner}/{repo} --jq '.security_and_analysis | {secret_scanning, secret_scanning_push_protection}'",
         "file_path": ".github/workflows/*.yml",
-        "expected_output": "A secret-scanning job/hook present (secure); none, and grep of repo finds inline tokens (insecure)",
-        "source": "OWASP Secrets Management Cheat Sheet; OWASP CICD-SEC-6 Insufficient Credential Hygiene; OWASP Infrastructure as Code Security Cheat Sheet"
+        "expected_output": "A secret-scanning job/hook that blocks, or secret_scanning_push_protection enabled: true (secure). None of these: false (insecure), whether or not the repository holds a secret; ask first whether a scanner with another name runs. The first command prints only the place and the match: open the file there to see that the job runs and blocks. A commented-out line does not count. An error for the pre-commit file means that the repository has none; an error for the workflows means that they were not read. null or an error from the second command: you may not have the right to see it, so ask an administrator of the repository.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -461,22 +453,22 @@
   {
     "option_name": "per_secret_access_scoping",
     "option_description": "Whether secrets are scoped per environment/job (production secrets gated behind environment protection rules and unavailable to arbitrary branches/workflows) rather than broadly exposed to every workflow.",
-    "security_impact": "One of the OR-triggers for the policy exposure \"Credential hygiene — secrets leaked in logs / artifacts\" — fires when per_secret_access_scoping is false: prod secrets available to any branch/workflow widen the set a poisoned step can exfiltrate in one compromise.",
+    "security_impact": "The exposure \"Credential hygiene — secrets leaked in logs / artifacts\" fires when this is false: prod secrets available to any branch/workflow widen the set a poisoned step can exfiltrate in one compromise.",
     "how_to_obtain": [
       {
         "type": "api",
-        "instruction": "Inspect the production environment to confirm secrets are bound to a protected environment with a deployment_branch_policy, not exposed to arbitrary branches/workflows.",
-        "command": "gh api repos/{owner}/{repo}/environments/production",
+        "instruction": "Inspect the production environment to confirm secrets are bound to a protected environment with a deployment_branch_policy, not exposed to arbitrary branches/workflows. The first command lists the environments. If the one for production has another name, write that name in the second.",
+        "command": "gh api --paginate repos/{owner}/{repo}/environments --jq '.environments[].name'\ngh api repos/{owner}/{repo}/environments/production",
         "file_path": null,
-        "expected_output": "protection_rules including 'required_reviewers' and deployment_branch_policy.protected_branches true (secure); empty protection_rules (insecure)",
+        "expected_output": "If the pipeline's owner shows that no production secret is stored for it at all, neither in the environment nor in the repository or the organisation, answer true, note it, and leave out the next step. Otherwise: The first command runs without an error and names no environment for production: false (insecure), because the production secrets then stand where every workflow can read them. Arbitrary branches can't reach the environment's secrets in these cases, so go on with the next step: deployment_branch_policy has protected_branches true and the deploy branch has classic branch protection; or it has a custom policy that permits only the deploy branch (gh api repos/{owner}/{repo}/environments/production/deployment-branch-policies --jq '.branch_policies[].name'); or protection_rules has required_reviewers, who must approve each use. If protected_branches is true but only a ruleset protects the deploy branch, judge it as in the second step of \"Deploy Ref Reachable Only Via Protected Branch\". deployment_branch_policy null, or a custom policy that permits other branches, and no required_reviewers: false (insecure), also with other rules such as a wait timer. An error from the first command, or from the second for an environment that is in the list, means that nothing was read: check the environment's name and your rights.",
         "source": "GitHub Actions — Deployments and environments"
       },
       {
         "type": "api",
         "instruction": "List environment-scoped secrets versus repo-level secrets to confirm production credentials live on the protected environment.",
-        "command": "gh api repos/{owner}/{repo}/environments/production/secrets",
+        "command": "gh api --paginate repos/{owner}/{repo}/environments/production/secrets --jq '.secrets[].name'\ngh api --paginate repos/{owner}/{repo}/actions/secrets --jq '.secrets[].name'\ngh api --paginate repos/{owner}/{repo}/actions/organization-secrets --jq '.secrets[].name'",
         "file_path": null,
-        "expected_output": "Production secrets present on the protected environment, not as repo-wide secrets reachable by any workflow (secure); prod secrets at repo scope (insecure)",
+        "expected_output": "The first command prints the names of the environment's secrets. The second and third print the names of the repository's and the organisation's secrets, which every workflow of the repository can read. Production secrets present on the protected environment, not as repo-wide secrets reachable by any workflow (secure, if the step before agrees); a production secret in the second or third list (insecure). An error means that this list was not read.",
         "source": "general-knowledge"
       }
     ],
@@ -489,22 +481,22 @@
   {
     "option_name": "artifact_supply_chain_signed_provenance_verified",
     "option_description": "Whether the pipeline generates signed SLSA in-toto build provenance for every artifact AND deploy admission verifies that provenance + signature against a pinned identity/issuer before promotion (e.g. actions/attest-build-provenance + cosign verify / Sigstore policy-controller).",
-    "security_impact": "Part of the AND-group with required_signatures_enforced_on_deploy_ref that OR-triggers the policy exposure \"Missing artifact integrity / no signed provenance\" — fires when artifact_supply_chain_signed_provenance_verified is false (and signatures are not enforced on the deploy ref): artifacts are unsigned blobs or admission accepts them unverified — the SolarWinds build-tampering class (OWASP CICD-SEC-9; T1195.002).",
+    "security_impact": "The exposure \"Missing artifact integrity / no signed provenance\" fires when this is false and \"Required Signatures Enforced on Deploy Ref\" is false. Artifacts are then unsigned blobs, or admission accepts them unverified. This is the SolarWinds class of build tampering (OWASP CICD-SEC-9; T1195.002).",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Grep workflows for a provenance/attestation generation step at build time.",
-        "command": "grep -rnE 'attest|slsa|provenance|generate_attestation' .github/workflows/",
+        "command": "grep -rnoiE '[a-z0-9_./-]*(attest|slsa|provenance)[a-z0-9_./@-]*' .github/workflows/",
         "file_path": ".github/workflows/*.yml",
-        "expected_output": "A provenance/attestation step present (e.g. actions/attest-build-provenance or slsa-github-generator) = secure; none = no provenance (insecure)",
+        "expected_output": "A provenance/attestation step present (e.g. actions/attest-build-provenance or slsa-github-generator): the first half is met, so go on with the next step; this alone isn't true. The provenance setting of docker/build-push-action doesn't sign the provenance by itself: it counts only together with a step that signs it. None: no provenance, so the answer is false (insecure). The command prints only the place and the match: open the file there to judge it. A commented-out line does not count. An error means that nothing was read.",
         "source": "SLSA v1.0 Build Track Levels; in-toto attestation framework"
       },
       {
         "type": "config_file",
         "instruction": "Confirm a cosign verify / policy-controller admission gate verifies the signature+attestation at the deploy step before promotion.",
-        "command": "grep -rnE 'cosign (sign|verify)|attest-' .github/workflows/",
+        "command": "grep -rnoE 'cosign (sign|verify)[a-z-]*|gh attestation verify|slsa-verifier|[a-z0-9_./-]*attest[-@][a-z0-9_./@-]*' .github/workflows/",
         "file_path": ".github/workflows/*.yml",
-        "expected_output": "cosign sign at publish and a cosign verify / policy-controller gate at deploy (secure); absence (insecure)",
+        "expected_output": "cosign sign at publish and a cosign verify / policy-controller gate at deploy (secure, if the step before shows provenance too). No such gate, neither here nor in the cluster: false (insecure). The command prints only the place and the match: open the file there to judge it. A commented-out line does not count. An error means that nothing was read. gh attestation verify or slsa-verifier before the deploy counts as well. A gate in the cluster, such as policy-controller, is not found here, so ask the cluster's owner before you answer false. It counts if the owner shows that it refuses images without a valid signature and provenance. Nobody can say whether there is one: leave the question open, unless the step before already means false.",
         "source": "SLSA v1.0 Verifying artifacts; Sigstore policy-controller; Kubernetes — Verify signed artifacts"
       }
     ],
@@ -516,23 +508,23 @@
   },
   {
     "option_name": "required_signatures_enforced_on_deploy_ref",
-    "option_description": "Whether only cryptographically signed commits/artifacts may reach the protected deploy ref — branch-protection required_signatures.enabled AND/OR a deploy-admission signature gate (cosign verify) blocking unsigned artifacts.",
-    "security_impact": "Raises \"Insufficient flow control / weak change control\" when false, and, together with artifact_supply_chain_signed_provenance_verified false, \"Missing artifact integrity / no signed provenance\": unsigned or forged commits or artifacts are accepted into the build and can reach production.",
+    "option_description": "Whether only cryptographically signed commits/artifacts may reach the protected deploy ref — through a rule on the deploy ref that requires signed commits (classic branch protection or a ruleset), a deploy-admission signature gate (cosign verify) blocking unsigned artifacts, or both.",
+    "security_impact": "The exposure \"Insufficient flow control / weak change control\" fires when this is false. The exposure \"Missing artifact integrity / no signed provenance\" fires when this is false and \"Signed Build Provenance Produced and Verified at Deploy\" is false. Unsigned or forged commits or artifacts are then accepted into the build and can reach production.",
     "how_to_obtain": [
       {
         "type": "api",
-        "instruction": "Query branch protection for the required_signatures flag on the protected deploy branch.",
-        "command": "gh api repos/{owner}/{repo}/branches/{branch}/protection --jq '.required_signatures.enabled'",
+        "instruction": "Query branch protection for the required_signatures flag on the protected deploy branch. The first command shows classic branch protection only. The second looks for the same rule in the rulesets that apply to the branch. Write the branch's name yourself: gh would fill in {branch} with the branch you are on.",
+        "command": "gh api repos/{owner}/{repo}/branches/{branch}/protection --jq '.required_signatures.enabled'; gh api repos/{owner}/{repo}/rules/branches/{branch} --jq '[.[] | select(.type == \"required_signatures\") | .type]'",
         "file_path": null,
-        "expected_output": "true (secure); false or field absent (insecure)",
+        "expected_output": "true from the first command, or [\"required_signatures\"] from the second: signed commits are required, so the answer is true (secure). One of the two is enough. false, no value or \"Branch not protected\" (404) from the first, and [] from the second: no rule requires signed commits, so go on with the next step. Any other error answers nothing: if the other command doesn't show the rule and the next step shows no gate, leave the question open.",
         "source": "GitHub — Commit signature verification; GitHub REST API — Branch protection"
       },
       {
         "type": "config_file",
         "instruction": "Confirm any deploy-admission signature verification (cosign verify) backs the signing requirement at deploy.",
-        "command": "grep -rnE 'cosign (sign|verify)|attest-' .github/workflows/",
+        "command": "grep -rnoE 'cosign (sign|verify)[a-z-]*|gh attestation verify|slsa-verifier|[a-z0-9_./-]*attest[-@][a-z0-9_./@-]*' .github/workflows/",
         "file_path": ".github/workflows/*.yml",
-        "expected_output": "cosign sign at publish and a cosign verify / policy-controller gate at deploy (secure); absence (insecure)",
+        "expected_output": "cosign sign at publish and a cosign verify / policy-controller gate at deploy that blocks unsigned artifacts: true (secure), also if the step before shows no rule. No such gate, neither here nor in the cluster: false (insecure), if the step before could be read and shows no rule either. The command prints only the place and the match: open the file there to judge it. A commented-out line does not count. An error means that nothing was read. gh attestation verify or slsa-verifier before the deploy counts as well. A gate in the cluster, such as policy-controller, is not found here, so ask the cluster's owner. Nobody can say whether there is one: leave the question open, unless the step before shows the rule or a gate stands in the workflows.",
         "source": "SLSA v1.0 Verifying artifacts; Sigstore policy-controller; Kubernetes — Verify signed artifacts"
       }
     ],
@@ -544,23 +536,23 @@
   },
   {
     "option_name": "deploy_ref_protected_branch_only",
-    "option_description": "Whether the deploy branch is reachable only via the protected-branch flow (PR + protection), so unreviewed code cannot land directly via push or another branch.",
-    "security_impact": "One of the OR-triggers for the policy exposure \"Insufficient flow control / weak change control\" — fires when deploy_ref_protected_branch_only is false: direct pushes to the deploy ref (or an unrestricted deployment_branch_policy) let unreviewed code reach the build (OWASP CICD-SEC-1).",
+    "option_description": "Whether the deploy branch is reachable only via the protected-branch flow (PR + protection, through classic branch protection or a ruleset), so unreviewed code cannot land directly via push or another branch.",
+    "security_impact": "The exposure \"Insufficient flow control / weak change control\" fires when this is false: direct pushes to the deploy ref (or an unrestricted deployment_branch_policy) let unreviewed code reach the build (OWASP CICD-SEC-1).",
     "how_to_obtain": [
       {
         "type": "api",
-        "instruction": "Confirm the deploy branch is protected and that the environment deployment_branch_policy restricts deploys to it.",
-        "command": "gh api repos/{owner}/{repo}/branches/{branch}/protection",
+        "instruction": "Confirm the deploy branch is protected and that the environment deployment_branch_policy restricts deploys to it. The first command shows classic branch protection only. The second looks for a rule in the rulesets that lets changes in only by pull request. Write the branch's name yourself: gh would fill in {branch} with the branch you are on. Ask the repository's owner also who can push directly to the branch in spite of the rule, for example because they stand on its exception list. The next step reads the environment.",
+        "command": "gh api repos/{owner}/{repo}/branches/{branch}/protection; gh api repos/{owner}/{repo}/rules/branches/{branch} --jq '[.[] | select(.type == \"pull_request\") | .type]'",
         "file_path": null,
-        "expected_output": "A protection object present with restrictions limiting who/what can push (secure); HTTP 404 'Branch not protected' (insecure)",
+        "expected_output": "From the first command, a protection object present with required_pull_request_reviews, or [\"pull_request\"] from the second: the branch is protected. One of the two is enough. The answer is true (secure) if nobody except administrators can push directly in spite of the rule, and the next step agrees. If somebody else can, for example through an exception list, the answer is false (insecure). If nobody can say who can, leave the question open, unless the next step already means false. Administrators have a question of their own, \"Branch Protection Enforced for Admins\". Restrictions that only limit who/what can push aren't enough, because those on the list can still push directly. HTTP 404 'Branch not protected' or an object without required_pull_request_reviews from the first, and [] from the second: direct pushes are possible, so the answer is false (insecure). Any other error answers nothing: if the other command doesn't show the protection, leave the question open, unless the next step already means false.",
         "source": "GitHub REST API — Branch protection (GET /repos/{owner}/{repo}/branches/{branch}/protection)"
       },
       {
         "type": "api",
-        "instruction": "Inspect the production environment's deployment_branch_policy to confirm it restricts to the protected branch.",
+        "instruction": "Inspect the production environment's deployment_branch_policy to confirm it restricts to the protected branch. If protected_branches is true and only a ruleset protects the deploy branch, ask the repository's owner to show which branches can deploy to the environment.",
         "command": "gh api repos/{owner}/{repo}/environments/production",
         "file_path": null,
-        "expected_output": "deployment_branch_policy.protected_branches true (secure — only the protected branch deploys); no/custom policy permitting any branch (insecure)",
+        "expected_output": "deployment_branch_policy.protected_branches true, and the first command of the step before shows a protection object for the deploy branch: only protected branches deploy, so the answer is true (secure), if the step before agrees. protected_branches true, but only a ruleset protects the deploy branch: this setting alone proves nothing. GitHub's documentation speaks only of classic branch protection here and doesn't say whether rulesets count. If no branch has classic branch protection, probably every branch can deploy, but this isn't proven. So the owner has to show that no other branch can deploy to the environment: then the answer is true, if the step before agrees. Another branch can deploy: false (insecure). Nobody can show it: leave the question open, unless the step before already means false. For a custom policy, the repository's owner says which branches it permits: only the deploy branch means the same. No policy, or a custom policy that permits another branch: false (insecure). An error means that nothing was read. In this case, or if nobody can say which branches a custom policy permits, leave the question open, unless the step before already means false.",
         "source": "GitHub Actions — Deployments and environments"
       }
     ],
@@ -573,14 +565,14 @@
   {
     "option_name": "deploy_required_reviewers_configured",
     "option_description": "Whether the production deployment environment has required_reviewers (environment-scoped approval) configured so privileged deploys are gated.",
-    "security_impact": "One of the OR-triggers for the policy exposure \"Insufficient flow control / weak change control\" — fires when deploy_required_reviewers_configured is false: the environment has empty protection_rules and prod secrets/deploys are ungated (OWASP CICD-SEC-1).",
+    "security_impact": "The exposure \"Insufficient flow control / weak change control\" fires when this is false. The environment then has no required_reviewers rule, and nobody has to approve deploys or the use of production secrets (OWASP CICD-SEC-1).",
     "how_to_obtain": [
       {
         "type": "api",
-        "instruction": "Inspect the production environment's protection_rules for a required_reviewers rule.",
-        "command": "gh api repos/{owner}/{repo}/environments/production",
+        "instruction": "Inspect the production environment's protection_rules for a required_reviewers rule. The first command lists the environments. If the one for production has another name, write that name in the second.",
+        "command": "gh api --paginate repos/{owner}/{repo}/environments --jq '.environments[].name'\ngh api repos/{owner}/{repo}/environments/production",
         "file_path": null,
-        "expected_output": "protection_rules including 'required_reviewers' and deployment_branch_policy.protected_branches true (secure); empty protection_rules (insecure)",
+        "expected_output": "The first command runs without an error and names no environment for production: nobody has to approve there, so false (insecure). Otherwise: protection_rules has an entry of type required_reviewers: true (secure), whatever the branch policy is. No such entry, also if there are others such as wait_timer or branch_policy: false (insecure). An error from the first command, or from the second for an environment that is in the list, means that nothing was read: check the environment's name and your rights.",
         "source": "GitHub Actions — Deployments and environments"
       }
     ],
@@ -592,15 +584,15 @@
   },
   {
     "option_name": "required_approving_review_count",
-    "option_description": "The branch-protection required_pull_request_reviews.required_approving_review_count on the protected deploy branch.",
-    "security_impact": "One of the OR-triggers for the policy exposure \"Insufficient flow control / weak change control\" — fires when required_approving_review_count < 1: a single compromised identity can land unreviewed code the pipeline builds and ships (OWASP CICD-SEC-1). Secure baseline >= 1, ideally 2 with code-owner reviews.",
+    "option_description": "How many approving reviews the deploy branch requires, through classic branch protection or a ruleset; 0 if neither requires any.",
+    "security_impact": "The exposure \"Insufficient flow control / weak change control\" fires when the answer is below 1: a single compromised identity can land unreviewed code the pipeline builds and ships (OWASP CICD-SEC-1). Secure baseline >= 1, ideally 2 with code-owner reviews.",
     "how_to_obtain": [
       {
         "type": "api",
-        "instruction": "Read the branch-protection PR-review settings and report the required approving review count.",
-        "command": "gh api repos/{owner}/{repo}/branches/{branch}/protection",
+        "instruction": "Read the branch-protection PR-review settings and report the required approving review count. The first command shows classic branch protection only. The second shows the number in each ruleset that applies to the branch. Write the branch's name yourself: gh would fill in {branch} with the branch you are on.",
+        "command": "gh api repos/{owner}/{repo}/branches/{branch}/protection --jq '.required_pull_request_reviews.required_approving_review_count'; gh api repos/{owner}/{repo}/rules/branches/{branch} --jq '[.[] | select(.type == \"pull_request\") | .parameters.required_approving_review_count]'",
         "file_path": null,
-        "expected_output": "required_pull_request_reviews.required_approving_review_count >= 1 with require_code_owner_reviews true (secure); HTTP 404 'Branch not protected' or count 0 (insecure)",
+        "expected_output": "The first command prints a number, the second a list of numbers, for example [2]. Enter the highest number of the two. 1 or more is secure, ideally 2. Enter 0 (insecure) if the first prints 0, null, an empty line or \"Branch not protected\" (404), and the second prints [] or only zeros. Any other error answers nothing. If only one command fails, the number from the other still counts when it is 1 or more; otherwise leave the question open.",
         "source": "GitHub REST API — Branch protection (GET /repos/{owner}/{repo}/branches/{branch}/protection)"
       }
     ],
@@ -613,15 +605,15 @@
   },
   {
     "option_name": "required_status_checks_strict",
-    "option_description": "Branch-protection required_status_checks.strict on the deploy branch — whether merges require passing, up-to-date CI gates.",
-    "security_impact": "One of the OR-triggers for the policy exposure \"Insufficient flow control / weak change control\" — fires when required_status_checks_strict is false: status checks are absent/advisory, so untested or failing code can bypass the pipeline into the deploy branch (OWASP CICD-SEC-1).",
+    "option_description": "Whether classic branch protection or a ruleset on the deploy branch requires strict status checks, so that merges need passing, up-to-date CI gates.",
+    "security_impact": "The exposure \"Insufficient flow control / weak change control\" fires when this is false: status checks are absent/advisory, so untested or failing code can bypass the pipeline into the deploy branch (OWASP CICD-SEC-1).",
     "how_to_obtain": [
       {
         "type": "api",
-        "instruction": "Query branch protection for the required_status_checks object on the deploy branch.",
-        "command": "gh api repos/{owner}/{repo}/branches/{branch}/protection --jq '.required_status_checks'",
+        "instruction": "Query branch protection for the required_status_checks object on the deploy branch. The first command shows classic branch protection only. The second shows for each ruleset that applies to the branch whether its checks are strict, and how many checks it requires. Write the branch's name yourself: gh would fill in {branch} with the branch you are on.",
+        "command": "gh api repos/{owner}/{repo}/branches/{branch}/protection --jq '.required_status_checks'; gh api repos/{owner}/{repo}/rules/branches/{branch} --jq '[.[] | select(.type == \"required_status_checks\") | {strict: .parameters.strict_required_status_checks_policy, checks: (.parameters.required_status_checks | length)}]'",
         "file_path": null,
-        "expected_output": "{ strict: true, checks: [...] } (secure); null / absent (insecure — failing builds can be merged)",
+        "expected_output": "{ strict: true, checks: [...] } with at least one check from the first command, or an entry with strict true and checks 1 or more from the second: true (secure). One of the two is enough. Neither of them shows this, for example because strict is false, the first prints null, nothing or \"Branch not protected\" (404), and the second prints []: false (insecure — failing or outdated builds can be merged). Any other error answers nothing: if the other command doesn't show strict checks, leave the question open.",
         "source": "GitHub REST API — Branch protection"
       }
     ],
@@ -634,14 +626,14 @@
   {
     "option_name": "force_pushes_allowed_on_deploy_ref",
     "option_description": "Branch-protection allow_force_pushes.enabled on the deploy branch — whether history can be rewritten on the protected ref.",
-    "security_impact": "One of the OR-triggers for the policy exposure \"Insufficient flow control / weak change control\" — fires when force_pushes_allowed_on_deploy_ref is true: history rewrite on the protected ref defeats change control and lets unreviewed history reach the build (OWASP CICD-SEC-1). Secure baseline false.",
+    "security_impact": "The exposure \"Insufficient flow control / weak change control\" fires when this is true: history rewrite on the protected ref defeats change control and lets unreviewed history reach the build (OWASP CICD-SEC-1). Secure baseline false.",
     "how_to_obtain": [
       {
         "type": "api",
-        "instruction": "Read the allow_force_pushes and enforce_admins flags on the deploy branch protection.",
-        "command": "gh api repos/{owner}/{repo}/branches/{branch}/protection --jq '{force:.allow_force_pushes.enabled, admins:.enforce_admins.enabled}'",
+        "instruction": "Read the allow_force_pushes flag of the deploy branch's protection, then the types of the rulesets' rules that apply to the branch. Write the branch's name in place of <deploy-branch>. Don't write {branch} there, because gh would fill in the branch you are on.",
+        "command": "gh api repos/{owner}/{repo}/branches/<deploy-branch>/protection --jq '{force: .allow_force_pushes.enabled}'\ngh api repos/{owner}/{repo}/rules/branches/<deploy-branch> --jq '[.[].type]'",
         "file_path": null,
-        "expected_output": "{ force: false, admins: true } (secure); force true or admins false (insecure)",
+        "expected_output": "force false, or non_fast_forward among the rule types: force pushes are blocked (secure, answer false). Insecure, answer true: force true, or the error 'Branch not protected' (404), and no non_fast_forward. Any other error, such as 'Not Found' or a 403, answers nothing: you may not have the right to read it. If one of the two commands gives such an error, leave the question open, unless the other one shows that force pushes are blocked.",
         "source": "GitHub REST API — Branch protection"
       }
     ],
@@ -653,16 +645,24 @@
   },
   {
     "option_name": "branch_protection_enforced_for_admins",
-    "option_description": "Branch-protection enforce_admins.enabled on the deploy branch — whether protection rules apply to admins too.",
-    "security_impact": "One of the OR-triggers for the policy exposure \"Insufficient flow control / weak change control\" — fires when branch_protection_enforced_for_admins is false: admins bypass review/checks and push directly to the deploy ref (OWASP CICD-SEC-1). Modelled positive-secure (true = protection applies).",
+    "option_description": "Whether the rules on reviews and checks for the deploy branch bind administrators too. Classic branch protection binds them when enforce_admins is on. A ruleset binds them unless its bypass list names administrators, owners, or a team, role or person that includes them, in any mode.",
+    "security_impact": "The exposure \"Insufficient flow control / weak change control\" fires when this is false. Admins can then get past at least one of the rules on reviews and checks, or there are no such rules, so that changes can reach the deploy ref without them (OWASP CICD-SEC-1).",
     "how_to_obtain": [
       {
         "type": "api",
-        "instruction": "Read the enforce_admins flag (alongside allow_force_pushes) on the deploy branch protection.",
-        "command": "gh api repos/{owner}/{repo}/branches/{branch}/protection --jq '{force:.allow_force_pushes.enabled, admins:.enforce_admins.enabled}'",
+        "instruction": "Read the enforce_admins flag (alongside allow_force_pushes) on the deploy branch protection. The first command shows classic branch protection only: whether it binds administrators, and whether it has rules on reviews and on checks. The second names the rules on reviews (pull_request) and on checks (required_status_checks) that come from rulesets. Write the branch's name yourself: gh would fill in {branch} with the branch you are on.",
+        "command": "gh api repos/{owner}/{repo}/branches/{branch}/protection --jq '{force:.allow_force_pushes.enabled, admins:.enforce_admins.enabled, reviews:(.required_pull_request_reviews != null), checks:(.required_status_checks != null)}'; gh api repos/{owner}/{repo}/rules/branches/{branch} --jq '[.[] | select(.type == \"pull_request\" or .type == \"required_status_checks\") | .type]'",
         "file_path": null,
-        "expected_output": "{ force: false, admins: true } (secure); force true or admins false (insecure)",
+        "expected_output": "admins: true, at least one of reviews and checks is true, and the second command prints []: true (secure). The second command prints [], and the first shows admins: false, neither reviews nor checks, or \"Branch not protected\" (404): false (insecure). admins: false, and the first command shows a rule on reviews or checks that the second doesn't name: false. Any other error answers nothing: leave the question open. In all other cases, for example if the second command names a rule while admins is true, go on with the next step: a ruleset can ask for more than classic branch protection does. force only says whether force pushes are allowed; it doesn't change this answer, so note it.",
         "source": "GitHub REST API — Branch protection"
+      },
+      {
+        "type": "api",
+        "instruction": "Read who is exempt from the rulesets. The first command lists the rulesets. Then run the second one for each ruleset with enforcement active, with its id in place of {ruleset_id}. It shows the rules of the ruleset, the branches that it covers (conditions) and its bypass list (exempt). Only the rulesets with pull_request or required_status_checks for the deploy branch count here. Only somebody who may change a ruleset sees its bypass list; for a ruleset of the organization, that is an owner of the organization. If the step before shows reviews or checks in classic branch protection, ask the owner also to compare each of these rulesets with it: the number of reviews that each asks for, and the names of the checks.",
+        "command": "gh api repos/{owner}/{repo}/rulesets --jq '.[] | {id, name, enforcement}'; gh api repos/{owner}/{repo}/rulesets/{ruleset_id} --jq '{name, enforcement, conditions, rules: [.rules[].type], exempt: (if .bypass_actors == null then \"not shown\" else [.bypass_actors[] | {actor_type, actor_id, bypass_mode}] end)}'",
+        "file_path": null,
+        "expected_output": "exempt is []: nobody is exempt, so the ruleset binds administrators to its rules. exempt names administrators, owners, or a team, role or person that includes them, in any mode: administrators can get past the rules of this ruleset. The owner of the repository says who belongs to a team or role. An app (Integration), such as a release bot, isn't an administrator: note it. \"not shown\" is no answer: ask somebody who may change the ruleset. True (secure): each rule on reviews and checks for this branch binds administrators, through a ruleset or through classic branch protection with admins: true. False (insecure): administrators can get past one of these rules, and nothing else binds them to it. With admins: false, this is also so if classic branch protection asks for more reviews than the rulesets that bind administrators, or names a check that none of them names. If nobody can compare them, leave the question open, unless another rule already means false. If nobody can read a bypass list or say who belongs to a team or role, leave the question open, unless classic branch protection with admins: true has the same rules, or another rule already means false. It has the same rules only if it asks for at least as many reviews and names every check that the ruleset names. That administrators can change a ruleset doesn't make this false. An error means that nothing was read, so it answers nothing.",
+        "source": "GitHub REST API documentation, rules: https://docs.github.com/en/rest/repos/rules"
       }
     ],
     "value_type": "boolean",
@@ -674,14 +674,14 @@
   {
     "option_name": "deployment_environment_protection_configured",
     "option_description": "Whether the production deployment environment has protection rules (deployment_branch_policy restricting to the protected branch, with environment-scoped secrets).",
-    "security_impact": "One of the OR-triggers for the policy exposure \"Insufficient flow control / weak change control\" — fires when deployment_environment_protection_configured is false: prod can be deployed from any branch/workflow with no environment gate (OWASP CICD-SEC-1).",
+    "security_impact": "The exposure \"Insufficient flow control / weak change control\" fires when this is false: prod can be deployed from any branch/workflow with no environment gate (OWASP CICD-SEC-1).",
     "how_to_obtain": [
       {
         "type": "api",
-        "instruction": "Inspect the production environment for protection rules and a deployment_branch_policy restricting to the protected branch.",
-        "command": "gh api repos/{owner}/{repo}/environments/production",
+        "instruction": "Inspect the production environment for a deployment_branch_policy restricting to the protected branch. The first command lists the environments. If the one for production has another name, write that name in the other two. The third command names the secrets that are stored in the environment.",
+        "command": "gh api --paginate repos/{owner}/{repo}/environments --jq '.environments[].name'\ngh api repos/{owner}/{repo}/environments/production\ngh api --paginate repos/{owner}/{repo}/environments/production/secrets --jq '.secrets[].name'",
         "file_path": null,
-        "expected_output": "protection_rules including 'required_reviewers' and deployment_branch_policy.protected_branches true (secure); empty protection_rules (insecure)",
+        "expected_output": "True (secure): only the protected deploy branch can deploy, and the production secrets are stored in this environment. Only the deploy branch can deploy if deployment_branch_policy has protected_branches true and the deploy branch has classic branch protection, or if a custom policy permits only this branch (gh api repos/{owner}/{repo}/environments/production/deployment-branch-policies --jq '.branch_policies[].name'). If protected_branches is true but only a ruleset protects the deploy branch, judge it as in the second step of \"Deploy Ref Reachable Only Via Protected Branch\". If the pipeline's owner shows that it uses no production secrets, the branch policy alone decides: note it. False (insecure): deployment_branch_policy null, other branches permitted, or production secrets that aren't stored in this environment. It is false too if the first command runs without an error and names no environment for production. Reviewers have their own question, \"Deployment Environment Required Reviewers Configured\". An error from the first command, or from another one for an environment that is in the list, means that nothing was read: check the environment's name and your rights.",
         "source": "GitHub Actions — Deployments and environments"
       }
     ],
@@ -698,10 +698,10 @@
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Grep all workflows for a self-hosted runs-on target; any match means self-hosted runners are in use.",
-        "command": "grep -rn 'runs-on:.*self-hosted' .github/workflows/",
+        "instruction": "Read the runs-on of every job in every workflow. The labels can stand on the same line or as a list below it, and a runner can be chosen by its group.",
+        "command": "grep -rnoE 'runs-on:[^#]*|self-hosted|^[[:space:]]+(group|labels):[^#]*' .github/workflows/",
         "file_path": ".github/workflows/*.yml",
-        "expected_output": "No matches: every job runs on GitHub-hosted runners (answer false) vs any match (answer true, then answer the runner's other settings)",
+        "expected_output": "Only GitHub's own labels, such as ubuntu-latest, windows-latest or macos-latest: every job runs on GitHub-hosted runners (answer false). 'self-hosted' on a runs-on line or in the list below it: answer true, then answer the runner's other settings. A runs-on with nothing after it has its labels on the lines below. Open the file at the line number before you answer: a commented-out line is printed without its #, and a group under concurrency or the labels of an action's input are not runner settings. 'self-hosted' in a matrix that runs-on uses counts as well. For a runner group, a label of your own or an expression, ask which runners it means. A job that calls a reusable workflow has no runs-on here: read the called workflow. No output or an error answers nothing.",
         "source": "GitHub Actions — Secure use reference (self-hosted runner hardening)"
       }
     ],
@@ -714,7 +714,7 @@
   {
     "option_name": "runner_ephemeral_jit",
     "option_description": "Whether the self-hosted runner is ephemeral / just-in-time (registered per-job via run.sh --jitconfig and torn down after one job) rather than a persistent, reused host.",
-    "security_impact": "Together with self_hosted_runner_used true, raises \"Self-hosted runner compromise / open egress\" when false: untrusted pull request code that compromises one job persists on the runner as a privileged foothold for later builds (OWASP CICD-SEC-4; ATT&CK T1677).",
+    "security_impact": "The exposure \"Self-hosted runner compromise / open egress\" fires when this is false and \"Self-Hosted Runner In Use\" is true. Untrusted pull request code that compromises one job then persists on the runner as a privileged foothold for later builds (OWASP CICD-SEC-4; ATT&CK T1677).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -727,10 +727,10 @@
       },
       {
         "type": "command",
-        "instruction": "On the runner host, check the runner service config for the --ephemeral flag / JIT registration.",
-        "command": "grep -rn 'ephemeral' /home/*/actions-runner/.runner 2>/dev/null; ps aux | grep -- '--ephemeral'",
-        "file_path": null,
-        "expected_output": "Runner registered with --ephemeral / --jitconfig (secure); a long-lived persistent runner service with no ephemeral flag (insecure)",
+        "instruction": "On the runner host, read the ephemeral setting in the runner's own registration file. Do not list the runner's process arguments: a registration token or a just-in-time configuration can be among them.",
+        "command": "grep -rnoiE '\"ephemeral\": *\"?(true|false)' /home/*/actions-runner/.runner",
+        "file_path": "/home/*/actions-runner/.runner",
+        "expected_output": "\"ephemeral\" with true means the runner takes one job (secure). false, or no output for a runner that stays registered between jobs, means a persistent runner (insecure). An error means the file is elsewhere and nothing was read.",
         "source": "general-knowledge"
       }
     ],
@@ -743,7 +743,7 @@
   {
     "option_name": "repository_visibility",
     "option_description": "Visibility of the repositories whose workflows this pipeline runs: public, internal or private. Public includes a host where anyone can register an account and then read; if any of the repositories is public, answer public.",
-    "security_impact": "Together with self_hosted_runner_used true, raises \"Self-hosted runner compromise / open egress\" when public: anyone can open a pull request, and code from it can run on the self-hosted runner (OWASP CICD-SEC-4; ATT&CK T1677).",
+    "security_impact": "The exposure \"Self-hosted runner compromise / open egress\" fires when the answer is \"public\" and \"Self-Hosted Runner In Use\" is true. Anyone can then open a pull request, and code from it can run on the self-hosted runner (OWASP CICD-SEC-4; ATT&CK T1677).",
     "how_to_obtain": [
       {
         "type": "api",
@@ -774,14 +774,14 @@
   {
     "option_name": "egress_default_deny_enforced",
     "option_description": "Whether the runner's outbound network is default-deny (e.g. step-security/harden-runner with egress-policy: block, or a host/network policy on the self-hosted runner) so only explicitly allowed destinations are reachable.",
-    "security_impact": "Together with self_hosted_runner_used true, raises \"Self-hosted runner compromise / open egress\" when false: a poisoned build step has an open path to exfiltrate secrets or reach attacker command and control (OWASP CICD-SEC-4; ATT&CK T1071).",
+    "security_impact": "The exposure \"Self-hosted runner compromise / open egress\" fires when this is false and \"Self-Hosted Runner In Use\" is true. A poisoned build step then has an open path to exfiltrate secrets or reach attacker command and control (OWASP CICD-SEC-4; ATT&CK T1071).",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Grep workflows for an egress-control step (harden-runner with egress-policy: block) or confirm a host/network policy on the self-hosted runner.",
-        "command": "grep -rniE 'harden-runner|egress-policy|egress' .github/workflows/",
+        "command": "grep -rnoiE 'harden-runner|egress-policy:[[:space:]]*[a-z]+|allowed-endpoints|egress' .github/workflows/",
         "file_path": ".github/workflows/*.yml",
-        "expected_output": "An egress-control step (e.g. step-security/harden-runner with egress-policy: block) or runner network policy present (secure); none (insecure — open exfiltration path)",
+        "expected_output": "Secure: every job on the runner starts with an egress-control step (e.g. step-security/harden-runner with egress-policy: block), or a host or network policy denies outbound traffic by default. Insecure: a job without such a step, and no such policy (open exfiltration path); egress-policy: audit only records. The policy isn't in these files: ask who runs the runner. The command prints only the place and the match: open the file there to judge it. A commented-out line does not count. An error means that nothing was read.",
         "source": "OWASP CICD-SEC-4 Poisoned Pipeline Execution; MITRE ATT&CK T1567 Exfiltration Over Web Service"
       }
     ],
@@ -794,14 +794,14 @@
   {
     "option_name": "app_tier_egress_destination_allowlisted",
     "option_description": "Whether the runner's permitted outbound destinations are constrained to a known FQDN/registry allowlist (package mirrors, container registries, the GitHub API) rather than arbitrary internet hosts.",
-    "security_impact": "Together with self_hosted_runner_used true, raises \"Self-hosted runner compromise / open egress\" when false: even with deny-by-default, an over-broad allowlist re-opens the exfiltration path (OWASP CICD-SEC-4).",
+    "security_impact": "The exposure \"Self-hosted runner compromise / open egress\" fires when this is false and \"Self-Hosted Runner In Use\" is true. Even with deny-by-default, an over-broad allowlist re-opens the exfiltration path (OWASP CICD-SEC-4).",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Inspect the egress-control step's allowed-endpoints/allowlist to confirm permitted egress is constrained to known FQDNs/registries rather than arbitrary hosts.",
-        "command": "grep -rniE 'harden-runner|egress-policy|allowed-endpoints|egress' .github/workflows/",
+        "command": "grep -rnoiE 'harden-runner|egress-policy:[[:space:]]*[a-z]+|allowed-endpoints|egress' .github/workflows/",
         "file_path": ".github/workflows/*.yml",
-        "expected_output": "An egress-control step (e.g. step-security/harden-runner with egress-policy: block) or runner network policy present (secure); none (insecure — open exfiltration path)",
+        "expected_output": "Every job on the runner starts with an egress-control step (e.g. step-security/harden-runner with egress-policy: block and its list in allowed-endpoints), or a network policy or proxy with an allowlist covers the runner: go on with the next step, which judges the list. A job without such a step, and no such policy or proxy: false (insecure — open exfiltration path). The policy isn't in these files: ask who runs the runner. The command prints only the place and the match: open the file there to judge it. A commented-out line does not count. An error means that nothing was read.",
         "source": "OWASP CICD-SEC-4 Poisoned Pipeline Execution; MITRE ATT&CK T1567 Exfiltration Over Web Service"
       },
       {
@@ -826,11 +826,11 @@
     "how_to_obtain": [
       {
         "type": "api",
-        "instruction": "Query the org audit-log API and confirm recent workflow/deploy/secret events are captured.",
-        "command": "gh api /orgs/{org}/audit-log --jq '.[0:3]'",
+        "instruction": "Query the org audit-log API and confirm recent workflow/deploy/secret/runner events are captured. The command names each kind of event since the date that you write in it, for example some weeks back. The filter leaves out who did it and from where.",
+        "command": "gh api --paginate \"/orgs/{org}/audit-log?per_page=100&phrase=created:%3E%3D<YYYY-MM-DD>\" --jq '.[].action' | sort -u",
         "file_path": null,
-        "expected_output": "Recent workflow/deploy/secret events returned and (in org settings) audit-log streaming to SIEM configured (secure); empty or no streaming endpoint (insecure)",
-        "source": "OWASP CICD-SEC-10 Insufficient Logging and Visibility; NIST SP 800-92 Guide to Computer Security Log Management"
+        "expected_output": "Events for workflow runs, deployment approvals, secret access and runner registration are among the actions: true (secure). Approvals are named workflows.approve_workflow_job, jobs that receive secrets workflows.prepared_workflow_job, and the names of runner registrations end in register_self_hosted_runner. A kind that is missing may only not have happened in this time: look further back before you answer false. A kind that surely happened in this time and is missing: false (insecure). A kind that can't happen here, such as runner registration without self-hosted runners, doesn't count: note it. Streaming has its own question, \"Logs Stored Off-Box on Separate System\". An error answers nothing: the API needs GitHub Enterprise Cloud and an owner's rights, so ask an owner to run the command. The audit log's web page doesn't show every kind, for example not workflows.prepared_workflow_job: a kind that is missing only there answers nothing.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -842,12 +842,12 @@
   {
     "option_name": "logs_stored_on_separate_system",
     "option_description": "Whether the pipeline audit log is streamed off-box to an external system (SIEM / log-archive) the build infrastructure cannot tamper with.",
-    "security_impact": "One of the OR-triggers for the policy exposure \"Insufficient pipeline logging and visibility\" — fires when logs_stored_on_separate_system is false: on-box-only logs are wiped or altered by the same compromise that produced them, defeating post-incident reconstruction (OWASP CICD-SEC-10).",
+    "security_impact": "The exposure \"Insufficient pipeline logging and visibility\" fires when this is false. Logs that exist only on-box are wiped or altered by the same compromise that produced them. This defeats the reconstruction after an incident (OWASP CICD-SEC-10).",
     "how_to_obtain": [
       {
         "type": "api",
-        "instruction": "Confirm audit-log streaming off-box: the org audit-log API surfaces events, and org settings should show a configured streaming endpoint to an external SIEM/archive.",
-        "command": "gh api /orgs/{org}/audit-log --jq '.[0:3]'",
+        "instruction": "Confirm audit-log streaming off-box: the org audit-log API surfaces events, and org settings should show a configured streaming endpoint to an external SIEM/archive. The filter leaves out who did it and from where.",
+        "command": "gh api /orgs/{org}/audit-log --jq '.[0:20] | map({action, \"@timestamp\"})'",
         "file_path": null,
         "expected_output": "Recent workflow/deploy/secret events returned and (in org settings) audit-log streaming to SIEM configured (secure); empty or no streaming endpoint (insecure)",
         "source": "OWASP CICD-SEC-10 Insufficient Logging and Visibility; NIST SP 800-92 Guide to Computer Security Log Management"
@@ -871,12 +871,12 @@
   {
     "option_name": "centralized_log_aggregation",
     "option_description": "Whether pipeline logs are streamed into a centralized SIEM/aggregation platform for correlation and alerting rather than living only in per-repo run logs.",
-    "security_impact": "One of the OR-triggers for the policy exposure \"Insufficient pipeline logging and visibility\" — fires when centralized_log_aggregation is false: scattered, uncorrelated logs mean a cross-repo build-system compromise is not surfaced (OWASP CICD-SEC-10).",
+    "security_impact": "The exposure \"Insufficient pipeline logging and visibility\" fires when this is false: scattered, uncorrelated logs mean a cross-repo build-system compromise is not surfaced (OWASP CICD-SEC-10).",
     "how_to_obtain": [
       {
         "type": "api",
-        "instruction": "Confirm org audit events are available and being forwarded into a central aggregation platform via the audit-log streaming configuration.",
-        "command": "gh api /orgs/{org}/audit-log --jq '.[0:3]'",
+        "instruction": "Confirm org audit events are available and being forwarded into a central aggregation platform via the audit-log streaming configuration. The filter leaves out who did it and from where.",
+        "command": "gh api /orgs/{org}/audit-log --jq '.[0:20] | map({action, \"@timestamp\"})'",
         "file_path": null,
         "expected_output": "Recent workflow/deploy/secret events returned and (in org settings) audit-log streaming to SIEM configured (secure); empty or no streaming endpoint (insecure)",
         "source": "OWASP CICD-SEC-10 Insufficient Logging and Visibility; NIST SP 800-92 Guide to Computer Security Log Management"
@@ -899,15 +899,15 @@
   {
     "option_name": "security_events_fully_logged",
     "option_description": "Whether security-relevant pipeline events — deployment approvals, secret access, runner registration/de-registration, permission changes — are fully captured, not just job pass/fail.",
-    "security_impact": "One of the OR-triggers for the policy exposure \"Insufficient pipeline logging and visibility\" — fires when security_events_fully_logged is false: the high-value events an attacker abuses are invisible (OWASP CICD-SEC-10).",
+    "security_impact": "The exposure \"Insufficient pipeline logging and visibility\" fires when this is false: the high-value events an attacker abuses are invisible (OWASP CICD-SEC-10).",
     "how_to_obtain": [
       {
         "type": "api",
-        "instruction": "Inspect the org audit log for security-relevant event types (deployment approvals, secret access, runner registration, permission changes) — not just workflow outcomes.",
-        "command": "gh api /orgs/{org}/audit-log --jq '[.[].action] | unique'",
+        "instruction": "Inspect the org audit log for security-relevant event types (deployment approvals, secret access, runner registration, permission changes) — not just workflow outcomes. The command names each kind of event since the date that you write in it: take one some weeks back.",
+        "command": "gh api --paginate \"/orgs/{org}/audit-log?per_page=100&phrase=created:%3E%3D<YYYY-MM-DD>\" --jq '.[].action' | sort -u",
         "file_path": null,
-        "expected_output": "Event actions covering deploy approvals / secret access / runner registration / permission changes (secure); only job-outcome events (insecure)",
-        "source": "OWASP CICD-SEC-10 Insufficient Logging and Visibility; NIST SP 800-92 Guide to Computer Security Log Management"
+        "expected_output": "Event actions covering deploy approvals / secret access / runner registration / permission changes (secure); only job-outcome events (insecure). Approvals are named workflows.approve_workflow_job, jobs that receive secrets workflows.prepared_workflow_job, and the names of runner registrations end in register_self_hosted_runner. A kind that is missing may only not have happened in this time: look further back before you answer false. A kind that surely happened in this time and is missing: false (insecure). A kind that can't happen here, such as runner registration without self-hosted runners, doesn't count: note it. An error answers nothing: the API needs GitHub Enterprise Cloud and an owner's rights, so ask an owner to run the command. The audit log's web page doesn't show every kind, for example not workflows.prepared_workflow_job: a kind that is missing only there answers nothing.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -919,15 +919,15 @@
   {
     "option_name": "access_audit_trail_enabled",
     "option_description": "Whether who triggered, approved, or accessed each workflow run / secret is recorded with actor identity in a retained audit trail.",
-    "security_impact": "One of the OR-triggers for the policy exposure \"Insufficient pipeline logging and visibility\" — fires when access_audit_trail_enabled is false: there is no record of who drove a deploy, so a compromised identity cannot be traced (OWASP CICD-SEC-10).",
+    "security_impact": "The exposure \"Insufficient pipeline logging and visibility\" fires when this is false: there is no record of who drove a deploy, so a compromised identity cannot be traced (OWASP CICD-SEC-10).",
     "how_to_obtain": [
       {
         "type": "api",
-        "instruction": "Confirm audit-log entries attribute each run/approval/secret access to an actor identity.",
-        "command": "gh api /orgs/{org}/audit-log --jq '.[0:3] | map({action, actor})'",
+        "instruction": "Confirm audit-log entries attribute each run/approval/secret access to an actor identity. The command names each kind of workflow event since the date that you write in it, with true if the entry names an actor and false if not. It doesn't print the actor.",
+        "command": "gh api --paginate \"/orgs/{org}/audit-log?per_page=100&phrase=action:workflows+created:%3E%3D<YYYY-MM-DD>\" --jq '.[] | [.action, (.actor != null)] | @tsv' | sort -u",
         "file_path": null,
-        "expected_output": "Each event carries an actor identity (secure — actor-attributed trail); events lacking actor attribution or no retained trail (insecure)",
-        "source": "OWASP CICD-SEC-10 Insufficient Logging and Visibility; NIST SP 800-92 Guide to Computer Security Log Management"
+        "expected_output": "Workflow runs, approvals (workflows.approve_workflow_job) and jobs that receive secrets (workflows.prepared_workflow_job) appear only with true, in a log that is retained: true (secure — actor-attributed trail). One of them appears with false, or there is no retained trail: false (insecure). A kind that is missing may only not have happened in this time: look further back. An error answers nothing: the API needs GitHub Enterprise Cloud and an owner's rights, so ask an owner to look in the organisation's audit log.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -939,7 +939,7 @@
   {
     "option_name": "log_retention_days",
     "option_description": "Number of days the pipeline audit log is retained off-box.",
-    "security_impact": "One of the OR-triggers for the policy exposure \"Insufficient pipeline logging and visibility\" — fires when log_retention_days < 90: a build-system compromise that dwells (SolarWinds-style) is unreconstructable because the relevant events have aged out (OWASP CICD-SEC-10; NIST SP 800-92).",
+    "security_impact": "The exposure \"Insufficient pipeline logging and visibility\" fires when the answer is below 90: a build-system compromise that dwells (SolarWinds-style) is unreconstructable because the relevant events have aged out (OWASP CICD-SEC-10; NIST SP 800-92).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -955,7 +955,7 @@
         "command": null,
         "file_path": null,
         "navigation": "org Settings -> Audit log",
-        "expected_output": "Documented retention period (e.g. 180/365 days) meeting or exceeding the 90-day floor (secure); shorter than 90 days (insecure)",
+        "expected_output": "GitHub's own 180 days don't count, because they aren't off-box. Enter the retention of the off-box store from the first step. No off-box copy of the audit log: enter 0 (insecure).",
         "source": "general-knowledge"
       }
     ],

@@ -31,14 +31,6 @@ _automated_patch_deployment_on_cadence_def := {
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
-            "value": "T1190",
-            "attributes": {
-                "justification": "Deploying OS/application patches on a <=30-day cadence closes the known-vulnerability window that Exploit Public-Facing Application (T1190) targets (per M1051 mapping)."
-            }
-        },
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
             "value": "T1210",
             "attributes": {
                 "justification": "Automated patching removes the standing vulnerable surface in remote/network services that Exploitation of Remote Services (T1210) \u2014 including wormable RCEs \u2014 relies on (per M1051 mapping)."
@@ -50,6 +42,14 @@ _automated_patch_deployment_on_cadence_def := {
             "value": "T1068",
             "attributes": {
                 "justification": "Keeping OS, applications, and drivers current eliminates the vulnerable components that Exploitation for Privilege Escalation (T1068) abuses (per M1051 mapping)."
+            }
+        },
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1190",
+            "attributes": {
+                "justification": "Regular automated patching removes the known flaws an attacker would exploit on internet-facing systems."
             }
         }
     ],
@@ -91,14 +91,6 @@ _risk_based_critical_sla_and_emergency_out_of_band_patch_path_def := {
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
-            "value": "T1190",
-            "attributes": {
-                "justification": "A short critical-patch SLA plus an emergency out-of-band path shrinks the window during which a public-facing application stays on a known-vulnerable version, removing the unpatched surface attackers exploit for initial access (M1051; KEV CVEs e.g. CVE-2024-3400, CVE-2024-21762)."
-            }
-        },
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
             "value": "T1210",
             "attributes": {
                 "justification": "Fast-tracking patches for actively-exploited CVEs closes the known-vulnerability window in remote services before adversaries can exploit them for lateral movement / remote-service exploitation."
@@ -110,6 +102,14 @@ _risk_based_critical_sla_and_emergency_out_of_band_patch_path_def := {
             "value": "T1068",
             "attributes": {
                 "justification": "Deploying critical fixes within a short risk-based SLA removes the vulnerable code paths adversaries leverage for exploitation-for-privilege-escalation (M1051 applies vendor patches across OS, applications, drivers, and firmware)."
+            }
+        },
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1190",
+            "attributes": {
+                "justification": "Short deadlines and an emergency path for critical patches cut the time in which a flaw under active attack stays open on internet-facing systems."
             }
         }
     ],
@@ -176,6 +176,14 @@ _complete_patch_coverage_across_the_asset_and_software_inventory_def := {
             "attributes": {
                 "justification": "Tracking and patching firmware/appliance currency reduces exposure to firmware corruption (M1051 maps to T1495 \u2014 update firmware to protect against corruption of vulnerable versions)."
             }
+        },
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1190",
+            "attributes": {
+                "justification": "Checking patch coverage against the asset inventory brings network and edge devices and third-party software under patching, so none stays open to exploitation from the internet unnoticed."
+            }
         }
     ],
     "attack_vector": "NETWORK"
@@ -216,21 +224,21 @@ _vulnerability_scanning_feeds_risk_based_prioritization_def := {
             }
         }
     ],
-    "mitigates": [
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1190",
-            "attributes": {
-                "justification": "Scanning-driven prioritization shrinks the known-vulnerability exposure window on public-facing applications by ensuring exploitable, internet-reachable findings are remediated first (CIS 7.5/7.6/7.7)."
-            }
-        },
+    "detects": [
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
             "value": "T1210",
             "attributes": {
-                "justification": "Authenticated internal scanning on cadence surfaces exploitable remote-service vulnerabilities on internal hosts so they are prioritized for patching before they can be exploited for lateral movement."
+                "justification": "Authenticated internal scanning finds exploitable flaws in the services that hosts offer to each other, so they can be patched before someone uses them to move on."
+            }
+        },
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1190",
+            "attributes": {
+                "justification": "External and internal vulnerability scans report the exploitable weaknesses on internet-facing systems, so that they are fixed first."
             }
         }
     ],
@@ -239,9 +247,6 @@ _vulnerability_scanning_feeds_risk_based_prioritization_def := {
 
 vulnerability_scanning_feeds_risk_based_prioritization[_vulnerability_scanning_feeds_risk_based_prioritization_def] if {
     input.vulnerability_scanning_feeds_prioritization == true
-}
-
-vulnerability_scanning_feeds_risk_based_prioritization[_vulnerability_scanning_feeds_risk_based_prioritization_def] if {
     input.internal_scan_interval_days <= 90
     input.external_scan_interval_days <= 30
 }
@@ -310,16 +315,6 @@ _change_controlled_deployment_from_a_verified_update_source_def := {
             }
         }
     ],
-    "protects_against": [
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1554",
-            "attributes": {
-                "justification": "Code-signing verification of the update source rejects tampered/backdoored binaries, hardening hosts against deployment of a compromised host software binary via the patch channel (D3FEND harden facet)."
-            }
-        }
-    ],
     "attack_vector": "NETWORK"
 }
 
@@ -334,20 +329,12 @@ countermeasures contains _change_controlled_deployment_from_a_verified_update_so
 
 _patch_compliance_reporting_and_metrics_def := {
     "name": "Patch compliance reporting and metrics",
-    "description": "The control enforces a documented vulnerability-management process (reviewed >=annually, CIS 7.1) and risk-based remediation process (reviewed monthly-or-more, 7.2) that produce regular patch-compliance metrics \u2014 percent patched, mean-time-to-patch, and remediation rate between consecutive scans (7.7, M1051). Presence of these metrics makes the exposure window measurable and gaps visible rather than the patch state being unknown.",
+    "description": "The control enforces a documented vulnerability-management process (reviewed >=annually, CIS 7.1) and risk-based remediation process (reviewed monthly-or-more, 7.2) that produce regular patch-compliance metrics \u2014 percent patched, mean-time-to-patch, and remediation rate between consecutive scans (7.7). Presence of these metrics makes the exposure window measurable and gaps visible rather than the patch state being unknown.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "medium",
     "score": 5,
     "responds_with": [
-        {
-            "label": "MitreAttackMitigation",
-            "property": "attack_id",
-            "value": "M1051",
-            "attributes": {
-                "justification": "ATT&CK M1051 (Update Software) recommends a centralized patch-management system that produces compliance reports; the documented vulnerability-management/remediation process and its patch-compliance metrics are the reporting facet of that mitigation."
-            }
-        },
         {
             "label": "MitreDefendTechnique",
             "property": "d3fendId",

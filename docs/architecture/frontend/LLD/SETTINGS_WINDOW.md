@@ -31,7 +31,7 @@ The platform side of the values is in [Link Values](../../backend/LLD/LINK_VALUE
 | The window | `components/DataFlow/SettingsWindow.vue` |
 | The tabs | `components/DataFlow/SettingsTabs/`: `SettingsDataTab.vue`, `SettingsControlsTab.vue`, `SettingsExposuresTab.vue`, `SettingsTablePager.vue`, `DescriptionCell.vue`, `settingsTable.css`, `LinkValueCell.vue`, `LinkGapCount.vue`, `FlowAnswersOffer.vue` |
 | Connection answers | `stores/flowAnswersStore.ts`, `utils/connectionAnswers.ts`, `components/DataFlow/ItemFlows.vue` |
-| The attributes form | `components/DataFlow/AttributesForm.vue`, `CustomCategorizationRenderer.vue` |
+| The attributes form | `components/DataFlow/AttributesForm.vue`, `CustomCategorizationRenderer.vue`; its expanded view, `AttributesDialog.vue`, with `GuideStepText.vue` (one how-to step of a guide) |
 | Exposures | `components/DataFlow/ExposuresPanel.vue`, `components/Dialogs/DataFlow/ExposuresDialog.vue`, `utils/notAssessed.ts` |
 | Fact guides | `components/DataFlow/FactGuide.vue`, `FactGuideMenu.vue`, `utils/guide.ts` |
 | A data item | `components/Dialogs/DataFlow/DataItemEditor.vue`, `DataDialog.vue`, `DataItemHolders.vue`, `ConfirmUnlinkDataDialog.vue` |
@@ -266,6 +266,16 @@ A data flow's class can ask how the connection is protected. The answers are ord
 - **A form that opens no question** (it has no categories, or the category shows none) leaves focus on the tab, where the window puts it first.
 - **The request ends** when the form emits `question:opened`, or when another element or another tab is selected.
 
+### Help from the flow's ends
+
+The expanded view of a flow's Attributes tab (`AttributesDialog.vue`) has a Guide column, with the flow class's guide entries for the questions of the open category. Under each, it can also show what the classes of the elements at the flow's ends say about the question: the entry `flow.in.<question>` of the target's class, and `flow.out.<question>` of the source's (`flowEndGuideEntry` in `utils/guide.ts`). The entries are described in [DTModule Interface → getClassGuide](../../modules/DT_MODULE_INTERFACE.md#getclassguideid-token).
+
+- **When it is read.** `SettingsWindow.vue` calls `readHolderGuide` for both ends when the expanded view opens, not when the flow is selected. The guides are cached as in [Guides and their class layers](#guides-and-their-class-layers).
+- **The order.** The target comes first, as most of the questions are about the server (`flowEndIds`).
+- **What it shows.** Under the question's own text, the band **For this flow's ends** has one row per end, `To <element>` or `From <element>`, with the class's name under it. The flow class's own steps follow under **General steps**. The rows start closed. An open row shows the entry's description, its security impact and its steps (`GuideStepText.vue`), all as plain text.
+- **What is left out.** An end with no class, one whose class is still being read, and one whose class has no entry with text for the question in the flow's direction. When no end has a row for a question, neither band shows.
+- **A failed read** (`holderGuideFailed`) shows `The help of <element> could not be read.` above the questions, once per element, also when the element is both ends (`unreadEnds`). The rest of the guide stays. Opening the view again reads it again.
+
 ### The answers in the store
 
 `flowAnswersStore.ts` reads a flow's class and answers on demand, as the model's load carries neither.
@@ -316,6 +326,7 @@ Both views edit holding details when a loaded module records them. They share th
 | `undoLinked()` | action | Takes back the last `linkHints`. It reads the values first (the model's, or each holder's again), then unlinks only the pairs still linked with no value stored from any module, whether or not it [counts](#values-that-count). When that read fails, it unlinks nothing |
 | `counting(values)` | function | The values given, without the answers that do not count (see [Values that count](#values-that-count)) |
 | `readHolderGuide(holderId)`, `holderGuideOf(holderId)`, `readDataClassGuide(dataClassId)`, `dataClassGuideOf(dataClassId)` | actions, getters | A holder's own class, or a data class, with its guide, for the layers of a field's guide (see [Guides and their class layers](#guides-and-their-class-layers)) |
+| `holderGuideFailed(holderId)` | getter | Whether the last read of a holder's own class failed (see [Help from the flow's ends](#help-from-the-flows-ends)) |
 | `reconcile(modelId)` | action | Asks the platform to bring the model's findings about held data up to date (see [Held-data findings](#held-data-findings)) |
 
 `holdersOfItem`, `holderListOf`, `flowsOfLink`, `hintRows` and `flowsWithoutItems` return nothing until `holdingsReady`.
@@ -500,3 +511,5 @@ The Data dialog's secrecy fields and its About view are covered by `DataDialog.s
 All of a holder's items at once is covered by `apps/dt-ui/src/utils/__tests__/holderAnswers.test.ts` (the summaries, the fill, the replace and what it clears) and by `LinkValuesDialog.allItems.test.ts` under `apps/dt-ui/src/components/Dialogs/DataFlow/__tests__/` (the row, the pane, **Undo**, and the review before a save of more than one item, from **Save** and from the close prompt).
 
 A flow's connection answers are covered by `connectionAnswers.test.ts` under `apps/dt-ui/src/utils/__tests__/`, `flowAnswersStore.test.ts` under `apps/dt-ui/src/stores/__tests__/`, `FlowAnswersOffer.test.ts` under `apps/dt-ui/src/components/DataFlow/SettingsTabs/__tests__/`, and `ItemFlows.test.ts` beside the other DataFlow specs. They share `connectionBlock.ts`, beside the last, a class template with the block. A question opened from a finding is covered, also there, by `AttributesForm.connectionBlock.test.ts` (the form) and `SettingsWindow.flowAnswers.test.ts` (the window).
+
+The help from a flow's ends is covered by `AttributesDialog.flowEnds.test.ts` (the bands, the rows, the line on a failed read, and text shown as text) and `SettingsWindow.flowAnswers.test.ts` (when the classes are read, their order, what is left out, and the retry), both beside the other DataFlow specs. The entry's name is covered by `guide.test.ts`, and `holderGuideFailed` by `linkValuesStore.heldFindings.test.ts`.

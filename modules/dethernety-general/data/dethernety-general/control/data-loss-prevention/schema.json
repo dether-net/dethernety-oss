@@ -32,7 +32,7 @@
           "off"
         ],
         "title": "DLP Enforcement Mode",
-        "description": "Enforcement mode of high-severity DLP policies. Secure value: block (actively stops exfiltration, versus monitor-only or off which only log or do nothing)."
+        "description": "Enforcement mode of high-severity DLP policies. If the high-severity policies for outbound network traffic differ, choose the weakest: off before monitor, monitor before block. A weaker policy doesn't count where a stricter one covers the same data and the same traffic, and the product applies the stricter one. Where a product stops at the first match, the first of these two in its list counts. An old policy for data that the organization no longer has doesn't count. Policies of lower severity don't count. Policies on devices, in the mail gateway and in the web proxy have questions of their own. Secure value: block (actively stops exfiltration, versus monitor-only or off which only log or do nothing)."
       },
       "tls_inspection_enabled": {
         "type": "boolean",

@@ -627,7 +627,7 @@ Directory Structure: [Controlled | Open]
 User Access: [Service account only | Multiple users | Public]
 ```
 
-The **File Storage / Shared Volume** class asks about the encryption of its own file-sharing protocols, for example **SMB3 Encryption Required**. How the stored files are encrypted is asked on the holding of each data item, as for [databases](#databases).
+The **File Storage / Shared Volume** class asks how its file-sharing protocols are protected, for example **SMB Signing Required**. How the traffic to a share is encrypted is asked on the data flow, for example a **File Share Access** flow. How the stored files are encrypted is asked on the holding of each data item, as for [databases](#databases).
 
 **File Upload Security:**
 

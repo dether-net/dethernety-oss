@@ -584,10 +584,13 @@ export const useFlowStore = defineStore('flow', () => {
         throw new Error('Node not found')
       }
 
-      return await dtClass.changeElementBinding({
+      const result = await dtClass.changeElementBinding({
         elementId: nodeId,
         target: { kind: 'REPRESENTED_MODEL', modelId },
       })
+      // The platform removes the element's class with this binding.
+      if (result.success) writeLocalClassId(nodeId, null)
+      return result
     } catch (error) {
       const errorMessage = handleApiError(error as Error, 'update represented model')
       setError(operationKey, errorMessage)

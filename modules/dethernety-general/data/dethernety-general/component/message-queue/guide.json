@@ -2,7 +2,7 @@
   {
     "option_name": "default_accounts_removed_or_changed",
     "option_description": "Attestation that the broker's shipped default accounts (e.g. RabbitMQ guest:guest, vendor-default Kafka/ActiveMQ principals) have been deleted or re-credentialed rather than left usable.",
-    "security_impact": "One of the OR-conditions of the policy exposure \"Default / anonymous / weak broker authentication\" — fires when default_accounts_removed_or_changed is false, the default-credential foothold this rule covers (mapped to ATT&CK T1078.001).",
+    "security_impact": "The exposure \"Default / anonymous / weak broker authentication\" fires when this is false. A default account that remains usable gives an attacker a foothold with default credentials (ATT&CK T1078.001).",
     "how_to_obtain": [
       {
         "type": "command",
@@ -10,15 +10,16 @@
         "command": "rabbitmqctl list_users",
         "file_path": null,
         "navigation": null,
-        "expected_output": "should NOT list 'guest' (deleted) — if present, verify it is loopback-restricted",
+        "expected_output": "Users are listed, but not guest: true (secure). guest is listed: the next step decides, because the list doesn't show whether its password is the default one. An empty list or an error is not an answer.",
         "source": "RabbitMQ Access Control documentation"
       },
       {
-        "type": "config_file",
-        "instruction": "Confirm any surviving guest user is loopback-only so the default account cannot authenticate remotely.",
-        "command": "grep -E 'loopback_users' rabbitmq.conf",
-        "file_path": "rabbitmq.conf",
-        "expected_output": "loopback_users = guest (secure: guest is loopback-only) — 'loopback_users = none' is INSECURE (guest can connect remotely)",
+        "type": "process_audit",
+        "instruction": "Only if the user guest exists: ask the owner whether the default password of guest was changed. Don't try the password.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Changed: true (secure). Not changed: false (insecure), also if guest can sign in only from the machine itself, because the default account is still usable there. If nobody can say, leave the question open.",
         "source": "RabbitMQ Access Control documentation"
       },
       {
@@ -27,7 +28,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "no shipped default/sample principals usable; all accounts are deployment-provisioned",
+        "expected_output": "No shipped default or sample principal is usable, and all accounts are deployment-provisioned: true (secure). One default password or sample credential is left: false (insecure). Nobody can say: leave the question open.",
         "source": "general-knowledge"
       }
     ],
@@ -39,24 +40,33 @@
   },
   {
     "option_name": "default_guest_remotely_reachable",
-    "option_description": "Whether the RabbitMQ built-in 'guest' user is present with its default password AND not restricted to loopback (loopback_users = none), so guest:guest can connect from remote networks.",
-    "security_impact": "One of the OR-conditions of the policy exposure \"Default / anonymous / weak broker authentication\" — fires when default_guest_remotely_reachable is true, the remote default-credential path this rule covers (ATT&CK T1078.001).",
+    "option_description": "Whether the RabbitMQ built-in 'guest' user is present with its default password AND not restricted to loopback (loopback_users = none), so guest:guest can connect from remote networks. The restriction to loopback doesn't help if a proxy, a port forwarder or a tunnel on the broker's own host passes connections from other machines on over 127.0.0.1, because every client behind it looks local to the broker, unless the PROXY protocol is on for these connections in a version with the fix that the first step names.",
+    "security_impact": "The exposure \"Default / anonymous / weak broker authentication\" fires when this is true. The guest account is then a remote way in with default credentials (ATT&CK T1078.001).",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Read loopback_users to determine whether guest is confined to loopback or remotely reachable.",
-        "command": "grep -E 'loopback_users' rabbitmq.conf",
-        "file_path": "rabbitmq.conf",
-        "expected_output": "loopback_users = guest (secure: guest is loopback-only) — 'loopback_users = none' is INSECURE (guest can connect remotely)",
+        "instruction": "See whether the user guest may sign in from other machines. Read the setting loopback_users in rabbitmq.conf and in the files of the conf.d folder beside it. The command has the paths of Debian, RPM and the official image; on Windows, the folder is %APPDATA%\\RabbitMQ\\conf.d. Ask the owner whether advanced.config sets it too; the owner tells you only this setting, because the file can hold passwords. If the broker runs in a container, read the files and, in the next step, the users of that container, not those of the host: the official Docker image, for example, sets loopback_users.guest = false in a file of its own under conf.d. Ask also whether a proxy, a port forwarder or a tunnel on the broker's own host passes connections from other machines on, so that they reach the broker from 127.0.0.1. If there is one, ask whether the PROXY protocol is on for these connections (proxy_protocol, off by default), and which version of RabbitMQ runs.",
+        "command": "grep -RhE --include='*.conf' '^[[:space:]]*loopback_users' /etc/rabbitmq/rabbitmq.conf /etc/rabbitmq/conf.d",
+        "file_path": "/etc/rabbitmq/rabbitmq.conf",
+        "expected_output": "loopback_users = none, or loopback_users.guest = false: guest may sign in from other machines, so the next steps decide. loopback_users.guest = true, and the owner says that advanced.config doesn't differ, or no such line in any of these files, and the owner says that advanced.config doesn't set it either: guest can sign in only from the machine itself. That means false (secure), if nothing on the broker's own host passes connections from other machines on, so that they reach the broker from 127.0.0.1. If a proxy, a port forwarder or a tunnel there does, every client behind it looks local to the broker: guest may then sign in from other machines, so the next steps decide, unless the PROXY protocol is on for these connections and the version is 4.0.23, 4.1.14, 4.2.9 or 4.3.3, or later in the same branch: then false (secure). For another branch, the owner has to show that it has the same fix. If nobody can say whether something there passes connections on, whether the PROXY protocol is on for them, or whether the version has this fix, the question stays open, unless the next steps answer it. If the lines contradict each other, or name only other users, ask the owner which setting the running server uses for guest. If nobody can say, the question stays open, unless the next steps answer it. A message that rabbitmq.conf or the folder conf.d doesn't exist is normal. If neither exists, ask the owner where this installation keeps its settings. Any other error is not an answer.",
         "source": "RabbitMQ Access Control documentation"
       },
       {
         "type": "command",
-        "instruction": "Confirm whether the guest user still exists at all (deletion makes remote reachability moot).",
+        "instruction": "List the broker's users to see whether the guest user still exists.",
         "command": "rabbitmqctl list_users",
         "file_path": null,
         "navigation": null,
-        "expected_output": "should NOT list 'guest' (deleted) — if present, verify it is loopback-restricted",
+        "expected_output": "Users are listed, but not guest: false (secure). guest is listed and may sign in from other machines by the step before: the next step decides. guest is listed, but by the step before nobody can sign in as guest from another machine, also not through a proxy, a port forwarder or a tunnel: false (secure). guest is listed, and the step before stays open: go on with the next step. An empty list or an error is not an answer.",
+        "source": "RabbitMQ Access Control documentation"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "Only if the user guest exists and the first step doesn't already mean false: ask the owner whether the default password of guest was changed. Don't try the password.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Changed: false (secure). Not changed, and guest may sign in from other machines: true (insecure). If nobody can say, leave the question open.",
         "source": "RabbitMQ Access Control documentation"
       }
     ],
@@ -68,24 +78,41 @@
   },
   {
     "option_name": "anonymous_access_allowed",
-    "option_description": "Whether clients can connect without credentials — RabbitMQ advertising ANONYMOUS in auth_mechanisms, or a Kafka listener accepting unauthenticated connections.",
-    "security_impact": "One of the OR-conditions of the policy exposure \"Default / anonymous / weak broker authentication\" — fires when anonymous_access_allowed is true, the no-credential connect path this rule covers (ATT&CK T1078.001 / T1071.005).",
+    "option_description": "Whether clients can connect without credentials — RabbitMQ advertising ANONYMOUS in auth_mechanisms, or a Kafka listener accepting unauthenticated connections. In RabbitMQ, ANONYMOUS counts only if somebody can use it from another machine: not with anonymous_login_user = none, and not if the user that it signs in as (guest by default) doesn't exist, has another password than anonymous_login_pass, or may sign in only from the host itself. The official Docker image lifts this limit for guest (loopback_users.guest = false). The limit doesn't help either if a proxy, a port forwarder or a tunnel on the broker's own host passes connections from other machines on over 127.0.0.1, because every client behind it looks local to the broker, unless the PROXY protocol is on for these connections in a version with the fix that the last step names.",
+    "security_impact": "The exposure \"Default / anonymous / weak broker authentication\" fires when this is true. Clients can then connect without any credentials (ATT&CK T1078.001).",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Check the RabbitMQ auth_mechanisms list for the ANONYMOUS SASL mechanism.",
-        "command": "grep -E 'auth_mechanisms|anonymous_login' rabbitmq.conf",
-        "file_path": "rabbitmq.conf",
-        "expected_output": "auth_mechanisms.1 = PLAIN / .2 = AMQPLAIN (no ANONYMOUS) is secure; presence of ANONYMOUS is insecure",
-        "source": "RabbitMQ Access Control documentation"
+        "instruction": "Check the RabbitMQ auth_mechanisms list for the ANONYMOUS SASL mechanism, in rabbitmq.conf and in the files of the conf.d folder beside it. Ask the owner whether advanced.config sets auth_mechanisms or anonymous_login_user too; the owner tells you only these settings, because the file can hold passwords.",
+        "command": "grep -RhE --include='*.conf' '^[[:space:]]*(auth_mechanisms|anonymous_login_user)' /etc/rabbitmq/rabbitmq.conf /etc/rabbitmq/conf.d",
+        "file_path": "/etc/rabbitmq/rabbitmq.conf",
+        "expected_output": "auth_mechanisms.1 = PLAIN / .2 = AMQPLAIN (no ANONYMOUS) is secure; with ANONYMOUS, in these files or by the version's default, the last step decides, unless anonymous_login_user = none. No auth_mechanisms line in any of these files, and the owner says that advanced.config doesn't set it either: the version's default applies. Read it in the documentation, because newer versions include ANONYMOUS. anonymous_login_user = none turns anonymous sign-in off, whatever the mechanisms (secure). If the files or advanced.config contradict each other, ask the owner which setting the running server uses. A message that one of the two paths doesn't exist is normal. If neither exists, ask the owner where this installation keeps its settings. Any other error is no answer.",
+        "source": "general-knowledge"
       },
       {
         "type": "config_file",
-        "instruction": "For Kafka, confirm no listener accepts unauthenticated connections (a reachable PLAINTEXT listener is unauthenticated).",
-        "command": "grep -E '^listeners=|^advertised.listeners=' server.properties",
+        "instruction": "For Kafka, confirm no listener accepts unauthenticated connections (a reachable PLAINTEXT listener is unauthenticated, and so is a reachable SSL listener that doesn't demand a client certificate). For a listener with its own name, such as INTERNAL, read its protocol in listener.security.protocol.map.",
+        "command": "grep -E '^[[:space:]]*(listeners|advertised\\.listeners|listener\\.security\\.protocol\\.map|(listener\\.name\\..+\\.)?ssl\\.client\\.auth)[[:space:]]*=' server.properties",
         "file_path": "server.properties",
-        "expected_output": "SSL/SASL_SSL listeners (secure); a reachable PLAINTEXT://:9092 is insecure",
-        "source": "Confluent Kafka security tutorial"
+        "expected_output": "Every reachable listener is SASL_SSL or SASL_PLAINTEXT, or SSL with ssl.client.auth=required: clients must sign in, so false (secure). A reachable PLAINTEXT listener: true (insecure). A reachable SSL listener with ssl.client.auth none or requested, or without this line: clients connect without credentials, so true. A line that starts with listener.name. and the listener's name counts for this listener before the general ssl.client.auth line. No listeners line: the default is PLAINTEXT on port 9092 (true, if reachable). An error is no answer.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "For ActiveMQ, ask the owner to show how clients sign in: for ActiveMQ Classic the authentication plugin in activemq.xml, for Artemis the login modules in login.config and the setting security-enabled in broker.xml. The owner shows only these settings, because the files can hold passwords.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "ActiveMQ Classic: an authentication plugin is set, such as simpleAuthenticationPlugin without anonymousAccessAllowed=\"true\", or jaasAuthenticationPlugin without a guest login module: false (secure). No authentication plugin, or one that lets guests in: clients connect without credentials, so true (insecure). Artemis: a guest login module in login.config, or security-enabled false: true (insecure). Neither: false (secure). Nobody can show it: leave the question open.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "command",
+        "instruction": "Only for RabbitMQ, if the first step shows ANONYMOUS and anonymous_login_user isn't none: find out whether somebody can use it from another machine. Take the user that ANONYMOUS signs in as from the first step: from the line anonymous_login_user, or from what the owner said about advanced.config. Only if neither sets it, the version's default applies: guest in RabbitMQ 4; for another version, read it in the documentation. Then see whether this user exists. If it does, ask the owner whether its password is another one than the one in anonymous_login_pass (guest by default). The owner says only yes or no. The setting loopback_users of the running broker decides whether it may sign in only from the host itself, not the default: the official Docker image, for example, sets loopback_users.guest = false in a file of its own under conf.d. If the broker runs in a container, read the users and files of that container, not those of the host. Ask the owner which value of loopback_users the running broker uses, also from advanced.config. The owner names only this one setting: don't print the broker's whole environment, because it can show passwords. Ask also whether a proxy, a port forwarder or a tunnel on the broker's own host passes connections from other machines on, so that they reach the broker from 127.0.0.1. If there is one, ask whether the PROXY protocol is on for these connections (proxy_protocol, off by default), and which version of RabbitMQ runs.",
+        "command": "rabbitmqctl list_users\ngrep -RhE --include='*.conf' '^[[:space:]]*loopback_users' /etc/rabbitmq/rabbitmq.conf /etc/rabbitmq/conf.d",
+        "file_path": "/etc/rabbitmq/rabbitmq.conf",
+        "expected_output": "Users are listed, but not this one: false (secure). This user exists, but has another password than the one in anonymous_login_pass: ANONYMOUS can't sign in, so false (secure). This user exists and has the password in anonymous_login_pass: loopback_users decides, as follows. If nobody can say whether it has this password: false (secure) if what follows shows that the user can't be used from another machine, otherwise leave the question open. This user exists, and loopback_users of the running broker is none, sets this user to false or doesn't name it: the user may sign in from other machines, so true (insecure). This user exists, and loopback_users of the running broker names it and doesn't set it to false: the user may sign in only from the host itself. If nothing sets loopback_users, it names only guest. A user that may sign in only from the host itself means false (secure), if nothing on the broker's own host passes connections from other machines on, so that they reach the broker from 127.0.0.1. If a proxy, a port forwarder or a tunnel there does, every client behind it looks local to the broker: true (insecure), unless the PROXY protocol is on for these connections and the version is 4.0.23, 4.1.14, 4.2.9 or 4.3.3, or later in the same branch: then false (secure). For another branch, the owner has to show that it has the same fix. If nobody can say which user ANONYMOUS signs in as, whether that user has another password than the one in anonymous_login_pass, which value of loopback_users the running broker uses, whether something on its host passes connections on, whether the PROXY protocol is on for them, or whether the version has this fix, and the answer depends on it, leave the question open, unless something else already means true. A message that rabbitmq.conf or the folder conf.d doesn't exist is normal. If neither exists, ask the owner where this installation keeps its settings. An empty list of users or any other error is no answer.",
+        "source": "RabbitMQ Access Control documentation"
       }
     ],
     "value_type": "boolean",
@@ -97,23 +124,23 @@
   {
     "option_name": "kafka_authorizer_enabled",
     "option_description": "Whether a Kafka authorizer is configured (authorizer.class.name set, e.g. StandardAuthorizer) so topic/group ACLs are actually enforced; false means no authorization at all.",
-    "security_impact": "One of the OR-conditions of the policy exposure \"Default / anonymous / weak broker authentication\" — fires when kafka_authorizer_enabled is false (no authorization enforced). Not applicable to RabbitMQ/ActiveMQ (assess as true there).",
+    "security_impact": "The exposure \"Default / anonymous / weak broker authentication\" fires when this is false (no authorization is enforced). This question does not apply to RabbitMQ and ActiveMQ: answer true there.",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Check server.properties for an authorizer class and the default-ACL flag.",
+        "instruction": "Check server.properties for an authorizer class.",
         "command": "grep -E 'authorizer.class.name|allow.everyone.if.no.acl.found|super.users' server.properties",
         "file_path": "server.properties",
-        "expected_output": "StandardAuthorizer set + allow.everyone.if.no.acl.found = false (secure); true or missing authorizer is insecure (Confluent: production use of allow.everyone.if.no.acl.found strongly discouraged)",
+        "expected_output": "authorizer.class.name is set, such as to StandardAuthorizer: true (secure). No such line, or only a commented-out one: false (insecure). The line allow.everyone.if.no.acl.found doesn't count here: it is judged in \"Kafka allow.everyone.if.no.acl.found\". An error is no answer.",
         "source": "Confluent Kafka authorization documentation"
       },
       {
         "type": "command",
-        "instruction": "Enumerate ACLs to confirm the authorizer is live and enforcing per-principal rules.",
+        "instruction": "Enumerate ACLs to confirm the authorizer is live. admin.conf is the file with the sign-in settings of an administrator's Kafka client. If the broker asks for no sign-in and no TLS, leave out --command-config admin.conf. Don't print the file, because it can hold a password.",
         "command": "kafka-acls --bootstrap-server localhost:9093 --command-config admin.conf --list",
         "file_path": null,
         "navigation": null,
-        "expected_output": "explicit per-principal/per-topic ACLs present; an empty ACL set combined with allow.everyone.if.no.acl.found=true means open access",
+        "expected_output": "The broker answers with its ACLs, or without an error that there are none: the authorizer is live (true). An error that says that no authorizer is configured: false. Any other error is no answer: then the step before decides. What the ACLs allow is judged in other questions.",
         "source": "Confluent Kafka authorization documentation"
       }
     ],
@@ -126,23 +153,23 @@
   {
     "option_name": "kafka_allow_everyone_if_no_acl_found",
     "option_description": "The Kafka allow.everyone.if.no.acl.found flag — when true, any resource without an explicit ACL is world-accessible (default-allow), which Confluent discourages in production.",
-    "security_impact": "An OR-trigger of TWO policy exposures: \"Default / anonymous / weak broker authentication\" and \"Over-broad authorization / no per-topic least privilege\" — both fire when kafka_allow_everyone_if_no_acl_found is true (default-allow on un-ACL'd resources).",
+    "security_impact": "The exposure \"Default / anonymous / weak broker authentication\" fires when this is true (default-allow on resources without an ACL).",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Read the default-ACL flag in server.properties.",
         "command": "grep -E 'authorizer.class.name|allow.everyone.if.no.acl.found|super.users' server.properties",
         "file_path": "server.properties",
-        "expected_output": "StandardAuthorizer set + allow.everyone.if.no.acl.found = false (secure); true or missing authorizer is insecure (Confluent: production use of allow.everyone.if.no.acl.found strongly discouraged)",
+        "expected_output": "allow.everyone.if.no.acl.found = true: true (insecure; Confluent strongly discourages it in production). false, no such line or only a commented-out one: false (secure), because the default is false. A missing authorizer doesn't count here: it is judged in \"Kafka Authorizer Enabled\". The broker isn't Kafka: false, with a note that says so. For Kafka, an error is no answer.",
         "source": "Confluent Kafka authorization documentation"
       },
       {
         "type": "command",
-        "instruction": "Confirm explicit ACLs exist so that a true default-allow flag is not silently granting access to un-ACL'd resources.",
+        "instruction": "If the flag is true, list the ACLs to see which resources have none and so are open to everyone. admin.conf is the file with the sign-in settings of an administrator's Kafka client. If the broker asks for no sign-in and no TLS, leave out --command-config admin.conf. Don't print the file, because it can hold a password.",
         "command": "kafka-acls --bootstrap-server localhost:9093 --command-config admin.conf --list",
         "file_path": null,
         "navigation": null,
-        "expected_output": "explicit per-principal/per-topic ACLs present; an empty ACL set combined with allow.everyone.if.no.acl.found=true means open access",
+        "expected_output": "Every resource without an ACL in this list is open to everyone while the flag is true. The list shows how far the problem goes, but it doesn't change the answer: the step before decides.",
         "source": "Confluent Kafka authorization documentation"
       }
     ],
@@ -155,7 +182,7 @@
   {
     "option_name": "least_privilege_access_enforced",
     "option_description": "Whether broker principals are scoped to least-privilege rights — RabbitMQ per-vhost configure/write/read regexes scoped per role, Kafka explicit per-principal/per-topic ACLs rather than super-user or default-allow.",
-    "security_impact": "One of the OR-conditions of the policy exposure \"Over-broad authorization / no per-topic least privilege\" — fires when least_privilege_access_enforced is false (broad/wildcard rights, confused-deputy risk; ATT&CK T1071.005).",
+    "security_impact": "The exposure \"Over-broad authorization / no per-topic least privilege\" fires when this is false (broad/wildcard rights, confused-deputy risk).",
     "how_to_obtain": [
       {
         "type": "command",
@@ -168,12 +195,12 @@
       },
       {
         "type": "command",
-        "instruction": "For Kafka, list ACLs and confirm principals hold scoped per-topic rights rather than super-user grants.",
-        "command": "kafka-acls --bootstrap-server localhost:9093 --command-config admin.conf --list",
+        "instruction": "For Kafka, list ACLs and confirm principals hold scoped per-topic rights rather than super-user grants. Read the authorizer, super.users and the default-allow flag in server.properties too, because the list doesn't show them. admin.conf is the file with the sign-in settings of an administrator's Kafka client. If the broker asks for no sign-in and no TLS, leave out --command-config admin.conf. Don't print the file, because it can hold a password.",
+        "command": "kafka-acls --bootstrap-server localhost:9093 --command-config admin.conf --list\ngrep -E '^[[:space:]]*(authorizer\\.class\\.name|allow\\.everyone\\.if\\.no\\.acl\\.found|super\\.users)[[:space:]]*=' server.properties",
         "file_path": null,
         "navigation": null,
-        "expected_output": "explicit per-principal/per-topic ACLs present; an empty ACL set combined with allow.everyone.if.no.acl.found=true means open access",
-        "source": "Confluent Kafka authorization documentation"
+        "expected_output": "An authorizer is set, each application has ACLs only for its own topics and operations, none stands in super.users, and allow.everyone.if.no.acl.found isn't true (no line means false): true (secure). An application stands in super.users or has rights on the topic *, allow.everyone.if.no.acl.found is true, or no authorizer is set: false (insecure). If server.properties shows an authorizer, an error of the first command is no answer. An error when reading server.properties is no answer either.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -185,25 +212,25 @@
   {
     "option_name": "wildcard_acls_used",
     "option_description": "Whether any application principal is granted wildcard authorization — RabbitMQ configure/write/read all '.*', or Kafka resource/operation wildcards / super-user-equivalent grants. An interpreted boolean read from the raw permission regexes / ACL list.",
-    "security_impact": "One of the OR-conditions of the policy exposure \"Over-broad authorization / no per-topic least privilege\" — fires when wildcard_acls_used is true (a non-admin principal effectively holds all-resource rights; ATT&CK T1071.005).",
+    "security_impact": "The exposure \"Over-broad authorization / no per-topic least privilege\" fires when this is true (a non-admin principal effectively holds all-resource rights).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Read the raw per-vhost permission regexes across users; '.*  .*  .*' for an application user is wildcard full access.",
-        "command": "rabbitmqctl list_permissions --vhost /",
+        "instruction": "Read the raw per-vhost permission regexes across users; '.*  .*  .*' for an application user is wildcard full access. Run the second command for each vhost that the first one lists.",
+        "command": "rabbitmqctl list_vhosts\nrabbitmqctl list_permissions --vhost <vhost>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "per-user configure/write/read regexes — '.*  .*  .*' for an application user indicates wildcard full access (insecure)",
+        "expected_output": "per-user configure/write/read regexes — '.*  .*  .*', or patterns that match just as much, for an application user in any vhost: true (insecure). No application user has this in any vhost: false (secure). An error is no answer.",
         "source": "RabbitMQ Access Control documentation"
       },
       {
         "type": "command",
-        "instruction": "List Kafka ACLs and interpret whether any non-admin principal holds wildcard/all-resource rights.",
-        "command": "kafka-acls --bootstrap-server localhost:9093 --command-config admin.conf --list",
+        "instruction": "List Kafka ACLs and interpret whether any non-admin principal holds wildcard/all-resource rights. Read the authorizer, super.users and the default-allow flag in server.properties too, because the list doesn't show them. admin.conf is the file with the sign-in settings of an administrator's Kafka client. If the broker asks for no sign-in and no TLS, leave out --command-config admin.conf. Don't print the file, because it can hold a password.",
+        "command": "kafka-acls --bootstrap-server localhost:9093 --command-config admin.conf --list\ngrep -E '^[[:space:]]*(authorizer\\.class\\.name|allow\\.everyone\\.if\\.no\\.acl\\.found|super\\.users)[[:space:]]*=' server.properties",
         "file_path": null,
         "navigation": null,
-        "expected_output": "explicit per-principal/per-topic ACLs present; an empty ACL set combined with allow.everyone.if.no.acl.found=true means open access",
-        "source": "Confluent Kafka authorization documentation"
+        "expected_output": "An application principal has an ALLOW entry on the topic name * with the operation ALL, READ or WRITE, or it stands in super.users: true (insecure). No authorizer is set, or the list is empty while allow.everyone.if.no.acl.found is true: everyone has all rights, so true. Only entries for named topics, groups or prefixes, and no application in super.users: false (secure). READ on the group * alone doesn't count, if the topics are named. host=* only means that the principal may come from any host and doesn't count. If server.properties shows an authorizer, an error of the first command is no answer. An error when reading server.properties is no answer either.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -215,15 +242,15 @@
   {
     "option_name": "per_topic_acls_enforced",
     "option_description": "Whether per-topic/per-queue authorization is actually enforced — Kafka authorizer set with allow.everyone.if.no.acl.found=false AND explicit ACLs; RabbitMQ scoped per-vhost permissions rather than a flat broad grant.",
-    "security_impact": "One of the OR-conditions of the policy exposure \"Over-broad authorization / no per-topic least privilege\" — fires when per_topic_acls_enforced is false (no per-topic least-privilege boundary; ATT&CK T1071.005).",
+    "security_impact": "The exposure \"Over-broad authorization / no per-topic least privilege\" fires when this is false (no per-topic least-privilege boundary).",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Confirm an authorizer is active with deny-by-default in server.properties.",
-        "command": "grep -E 'authorizer.class.name|allow.everyone.if.no.acl.found|super.users' server.properties",
+        "instruction": "For Kafka, confirm an authorizer is active with deny-by-default in server.properties, and list the ACLs. admin.conf is the file with the sign-in settings of an administrator's Kafka client. If the broker asks for no sign-in and no TLS, leave out --command-config admin.conf. Don't print the file, because it can hold a password.",
+        "command": "grep -E '^[[:space:]]*(authorizer\\.class\\.name|allow\\.everyone\\.if\\.no\\.acl\\.found|super\\.users)[[:space:]]*=' server.properties\nkafka-acls --bootstrap-server localhost:9093 --command-config admin.conf --list",
         "file_path": "server.properties",
-        "expected_output": "StandardAuthorizer set + allow.everyone.if.no.acl.found = false (secure); true or missing authorizer is insecure (Confluent: production use of allow.everyone.if.no.acl.found strongly discouraged)",
-        "source": "Confluent Kafka authorization documentation"
+        "expected_output": "No authorizer, or allow.everyone.if.no.acl.found = true: false (insecure). An authorizer is set and the flag is false or has no line, because the default is false: the ACLs decide. Explicit ACLs per principal and topic, and no application in super.users: true (secure). No ACLs, only ones on all topics, or an application in super.users: false. An error when reading server.properties is no answer, and neither is an error of the second command if an authorizer is set.",
+        "source": "general-knowledge"
       },
       {
         "type": "command",
@@ -243,25 +270,25 @@
   },
   {
     "option_name": "data_store_publicly_routable",
-    "option_description": "Whether the broker's data/messaging listeners (AMQP 5672/5671, Kafka 9092/9093, ActiveMQ OpenWire 61616) are bound to a publicly routable interface (0.0.0.0) and reachable from the internet rather than confined to a private/management network.",
-    "security_impact": "One of the OR-conditions of the policy exposure \"Internet-exposed broker / management plane\" — fires when data_store_publicly_routable is true (direct surface for credential abuse and known-CVE exploitation; ATT&CK T1190).",
+    "option_description": "Whether the broker's data/messaging listeners (AMQP 5672/5671, Kafka 9092/9093, ActiveMQ OpenWire 61616) are bound to a publicly routable interface (0.0.0.0) and reachable from the internet rather than confined to a private/management network. A load balancer, proxy or port forwarding with a public address makes the port behind it reachable from the internet too, if it passes connections from there on to it. One that lets in only allowed hosts doesn't count.",
+    "security_impact": "The exposure \"Internet-exposed broker / management plane\" fires when this is true (direct surface for credential abuse and known-CVE exploitation; ATT&CK T1190).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Enumerate listening sockets and confirm messaging ports are bound to a private/loopback address, not 0.0.0.0.",
+        "instruction": "Enumerate listening sockets and confirm messaging ports are bound to a private/loopback address, not 0.0.0.0. Run the command on the host, not inside a container. For Kafka or ActiveMQ, put the ports 9092, 9093 or 61616 into the command. It shows the address on which a port listens, also for a port that a container publishes, but not which rule limits it. So ask the owner which rule keeps the internet away from the messaging ports, and whether it stands in front of the host or on the host itself. If Docker or Podman publishes the port, ask which of the two it is, whether it runs as root, and whether Docker works in its experimental nftables mode or is set to \"iptables\": false. For Podman, ask also whether Docker runs on the same host, and whether Podman uses netavark's driver for firewalld. The traffic to a port that Docker or Podman, run as root, publishes on more than 127.0.0.1 gets past an ordinary rule on the host, such as one in ufw or INPUT. Ask which rules limit the port and where they stand, and also what happens to everybody else: whether the rule itself refuses them, the policy of the chain, or of the chain that calls it, or a later DROP or REJECT, and whether a rule before that lets others in. If others can reach the host over IPv6, ask about the rules for IPv6 too, whether the port is open or published on an IPv6 address, whether the container has an IPv6 address of its own, and whether Docker is set to \"userland-proxy\": false. If StrictForwardPorts=yes limits the port, ask whether firewalld itself opens it, and to whom. If the container stands in a macvlan or ipvlan network, ask on which address the service listens there. In a cluster, ask whether a Service, an Ingress, a Gateway, an address in externalIPs or a hostPort leads to the port, and on which address, whether the cluster's network plugin enforces the network rules that limit the port, and whether the pod uses the host's network. Ask in every case whether something else leads the internet to a messaging port, such as a proxy, a load balancer or a port forwarding. If so, ask whether it lets in only allowed hosts, and whether the rules of the broker let its connections in. Ask also whether the internet can reach the host or the address at all: a cloud host often listens on a private address, and a public one leads to it.",
         "command": "ss -tlnp | grep -E ':(5672|5671|15672|15671|25672)'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "ports bound to 127.0.0.1 or a private address, not 0.0.0.0; verify management.tcp.port is not publicly routable",
+        "expected_output": "ss shows a listener on all addresses as 0.0.0.0, * or [::]. Look at the local address, not at the peer's column. All messaging ports are bound to 127.0.0.1 or to a private address that the internet can't reach: false (secure), if the owner confirms that nothing else leads the internet to one of them, such as a proxy or a load balancer, and unless the test in the next step shows one open. If a load balancer, a proxy or a port forwarding passes connections from the internet on to one: true (insecure), also if a rule keeps everybody else away from the port. One that lets in only allowed hosts doesn't count, and neither does one whose own connections to the broker are refused by a rule that counts: neither of them leads the internet to the port. Nobody can say whether one passes such connections on: go on with the next step. The test of the broker's own addresses can then show only that a port is open (true). If it shows the ports closed, leave the question open. [::1] counts like 127.0.0.1 here, in every place. A private address alone is no good answer, because a public one can lead to it. One is bound to all addresses or to a public one, or a public address leads to its private one, the internet can reach the host, and no rule limits the port: true (insecure), unless the test in the next step shows the port closed. With a rule that counts, as described below, and lets only trusted networks reach the port, or if the internet can't reach the host: false, under the same condition on a proxy or a load balancer. If neither Docker nor Podman publishes the port because the service runs without a container or its container uses the host's network, an ordinary rule on the host counts, but a rule in DOCKER-USER or StrictForwardPorts=yes doesn't. A rule on the host that lets allowed hosts in limits nothing by itself: the chain, or the chain that calls it, also needs the policy DROP, or a later DROP or REJECT for everybody else on the internet, and no rule before that may let others from the internet in. One rule that itself refuses everybody else on the internet, such as a DROP for every other address, is enough too, if no rule before it lets others from the internet in. In DOCKER-USER, the DROP or REJECT has to stand in that chain itself. Without that, the rules on the host don't limit the port. If the internet can reach the port over IPv6, the rules for IPv6 have to do the same. If the port isn't open or published on any IPv6 address, IPv6 doesn't matter, neither for the rules nor for the test. If a container without an IPv6 address publishes the port on an IPv6 address of the host that the internet can reach, Docker's own proxy takes that traffic, and neither a rule in DOCKER-USER nor StrictForwardPorts=yes stops it. There, only a firewall in front of the host or a test that counts shows the port closed. With only an ordinary rule for IPv6 on the host, leave the question open, unless something else decides, such as a test that counts. If Docker is set to \"userland-proxy\": false, such a port isn't open over IPv6. On Kubernetes, a Service that opens the port on an address outside the cluster, such as a NodePort or LoadBalancer Service, counts as published, and so does a hostPort. A Service that only the cluster itself can reach, as with the usual type, ClusterIP, doesn't count alone, but an Ingress, a Gateway or an address in its externalIPs can lead to it: then the port counts as published too. If none of these and nothing else leads the internet to the port or to the pod's own address, the internet can't reach the port: false, unless a test that counts shows it open. This doesn't hold for a pod on the host's network: its own address is the node's, so judge it like a service without a container. In a cluster, a NetworkPolicy counts only if it keeps the internet out, the cluster's network plugin enforces it, and the pod isn't on the host's network. If nobody can say whether it counts, leave the question open, unless something else decides. For a container in a macvlan or ipvlan network, publishing says nothing: judge who can reach the container at its own address, not who can reach the host that it runs on, and judge the address on which the service listens there like one of a host, but rules on the container's host don't count for it. For a port that a container publishes on more than 127.0.0.1, one of these is enough, if it keeps the internet away from the published port: (1) a firewall in front of the host; (2) if Docker publishes the port as root in its normal setup: in the chain DOCKER-USER, a DROP or REJECT for everybody else on the internet, for the container's port, or for the host's port with --ctorigdstport, because the traffic otherwise goes on to Docker's own rules; (3) firewalld with StrictForwardPorts=yes, if Docker publishes the port as root in its normal setup, or Podman as root without netavark's driver for firewalld, but only as long as firewalld doesn't open the port itself. If firewalld opens it to anybody on the internet who isn't allowed, StrictForwardPorts=yes doesn't limit the port, in any setup. If firewalld opens it, but lets in only allowed hosts from the internet or nobody from there, and Docker publishes it too, leave the question open, unless something else decides, such as another rule that counts or a test that counts. Nobody has shown whether these work: a rule in DOCKER-USER for a port of Podman if Docker runs on the same host too; StrictForwardPorts=yes for a port of Docker in its experimental nftables mode or with \"iptables\": false; any rule on the host for a port of rootless Docker or rootless Podman. If none of (1) to (3) protects the port, but one of the unproven rules just named does, go on with the next step. Do the same if nobody can show the rules, if no rule limits the port and nobody can say whether the internet can reach it, or if the answer depends on whether, by whom or how a container publishes the port, or on what else runs on the host, and nobody can say. Any other rule on the host doesn't count for such a port. If only such rules protect it, judge the port as if no rule limits it, unless the test in the next step shows it closed. The ports 15672 and 15671 belong to \"Management UI Internet-Exposed\" and don't count here. Port 25672 isn't a messaging port and doesn't count here either. No line for any messaging port, or an error, is no answer by itself: the broker can be stopped or can use another port, so ask its owner. If the broker runs in a container that uses neither the network of the host nor a macvlan or ipvlan network, and its owner confirms that no messaging port is published and that nothing else leads the internet to one, such as a proxy or a load balancer, the answer is false, unless the test in the next step shows one open.",
         "source": "RabbitMQ Networking documentation"
       },
       {
         "type": "network_test",
-        "instruction": "From an untrusted network, probe the broker's data ports to confirm they are not internet-reachable.",
+        "instruction": "Ask the owner of the broker for the dated record of a test with this command, made from an untrusted network on the internet, to confirm that the broker's data ports are not internet-reachable. If there is none, the owner can make the test; do not make it yourself. If the broker uses other ports for messages, the test has to cover them too. If Docker or Podman publishes a port under another number, the test uses the number that the host publishes. If the host has more than one public address, IPv4 or IPv6, the test has to cover each of them. For an IPv6 address, add the option -6 to nmap. The test must be newer than the last change of the rules and of the way the ports are published. At the same time, the broker must have answered an allowed host or a request on the host itself, on the same ports, because the ports of a stopped broker look closed too. A port on which the broker doesn't listen, as the owner confirms, needs no such answer.",
         "command": "nmap -Pn -p 5671,5672,9092,9093,61616 <broker-public-ip>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "ports filtered/closed from the internet; only reachable from the private/management network",
+        "expected_output": "One port open from the internet, in a test that is new enough: true (insecure), whatever the rules say. All ports filtered/closed from the internet, on each public address, while the broker answered as described: false (secure), also if only an ordinary rule on the host protects them, but only if the owner confirms that nothing else leads the internet to a messaging port, such as a proxy or a load balancer. If something does, such as a load balancer, a proxy or a port forwarding, judge it as in the step before. A test that tried only the host's own address says nothing on such a path. If nobody can say, leave the question open, unless something else already means true. Closed ports in a test that is too old, that left out one of the public addresses, or that has no sign that the broker was running, prove nothing. No test, or one that proves nothing: the step before decides. If it can't decide, leave the question open.",
         "source": "general-knowledge"
       }
     ],
@@ -274,24 +301,24 @@
   {
     "option_name": "management_ui_internet_exposed",
     "option_description": "Whether the broker's administrative management plane — RabbitMQ management plugin HTTP API/UI on 15672 (15671 TLS) or an equivalent admin console — is listening on 0.0.0.0 and reachable from the internet.",
-    "security_impact": "One of the OR-conditions of the policy exposure \"Internet-exposed broker / management plane\" — fires when management_ui_internet_exposed is true (a high-value admin-takeover surface; ATT&CK T1190).",
+    "security_impact": "The exposure \"Internet-exposed broker / management plane\" fires when this is true (a high-value admin-takeover surface; ATT&CK T1190).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Confirm the management port binding (15672/15671) is on a private interface, not publicly routable.",
+        "instruction": "Confirm the management port binding (15672/15671) is on a private interface, not publicly routable. Run the command on the host, not inside a container. For ActiveMQ, put the port 8161 of its console into the command. It shows the address on which a port listens, also for a port that a container publishes, but not which rule limits it. So ask the owner which rule keeps the internet away from the port, and whether it stands in front of the host or on the host itself. If Docker or Podman publishes the port, ask which of the two it is, whether it runs as root, and whether Docker works in its experimental nftables mode or is set to \"iptables\": false. For Podman, ask also whether Docker runs on the same host, and whether Podman uses netavark's driver for firewalld. The traffic to a port that Docker or Podman, run as root, publishes on more than 127.0.0.1 gets past an ordinary rule on the host, such as one in ufw or INPUT. Ask which rules limit the port and where they stand, and also what happens to everybody else: whether the rule itself refuses them, the policy of the chain, or of the chain that calls it, or a later DROP or REJECT, and whether a rule before that lets others in. If others can reach the host over IPv6, ask about the rules for IPv6 too, whether the port is open or published on an IPv6 address, whether the container has an IPv6 address of its own, and whether Docker is set to \"userland-proxy\": false. If StrictForwardPorts=yes limits the port, ask whether firewalld itself opens it, and to whom. If the container stands in a macvlan or ipvlan network, ask on which address the service listens there. In a cluster, ask whether a Service, an Ingress, a Gateway, an address in externalIPs or a hostPort leads to the port, and on which address, whether the cluster's network plugin enforces the network rules that limit the port, and whether the pod uses the host's network. Ask in every case whether something else leads the internet to the UI, such as a proxy, a load balancer or a port forwarding. If so, ask whether it lets in only allowed hosts, and whether the rules of the broker let its connections in. Ask also whether the internet can reach the host or the address at all: a cloud host often listens on a private address, and a public one leads to it.",
         "command": "ss -tlnp | grep -E ':(5672|5671|15672|15671|25672)'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "ports bound to 127.0.0.1 or a private address, not 0.0.0.0; verify management.tcp.port is not publicly routable",
+        "expected_output": "ss shows a listener on all addresses as 0.0.0.0, * or [::]. Look at the local address, not at the peer's column. The management port is bound to 127.0.0.1 or to a private address that the internet can't reach: false (secure), if the owner confirms that nothing else leads the internet to the UI, such as a proxy or a load balancer, and unless the test in the next step shows it open. If a load balancer, a proxy or a port forwarding passes connections from the internet on to the UI: true (insecure), also if a rule keeps everybody else away from the port. One that lets in only allowed hosts doesn't count, and neither does one whose own connections to the UI are refused by a rule that counts: neither of them leads the internet to the UI. Nobody can say whether one passes such connections on: go on with the next step. The test of the broker's own addresses can then show only that the UI is open (true). If it shows the ports closed, leave the question open. [::1] counts like 127.0.0.1 here, in every place. A private address alone is no good answer, because a public one can lead to it. It is bound to all addresses or to a public one, or a public address leads to its private one, the internet can reach the host, and no rule limits the port: true (insecure), unless the test in the next step shows the port closed. With a rule that counts, as described below, and lets only trusted networks reach the port, or if the internet can't reach the host: false, under the same condition on a proxy or a load balancer. If the service runs without a container, or its container uses the host's network, an ordinary rule on the host counts, but one in DOCKER-USER or StrictForwardPorts=yes doesn't. A rule on the host that lets allowed hosts in limits nothing by itself: the chain, or the chain that calls it, also needs the policy DROP, or a later DROP or REJECT for everybody else on the internet, and no rule before that may let others from the internet in. One rule that itself refuses everybody else on the internet, such as a DROP for every other address, is enough too, if no rule before it lets others from the internet in. In DOCKER-USER, the DROP or REJECT has to stand in that chain itself. Without that, the rules on the host don't limit the port. If the internet can reach the port over IPv6, the rules for IPv6 have to do the same. If the port isn't open or published on any IPv6 address, IPv6 doesn't matter, neither for the rules nor for the test. If a container without an IPv6 address publishes the port on an IPv6 address of the host that the internet can reach, Docker's own proxy takes that traffic, and neither a rule in DOCKER-USER nor StrictForwardPorts=yes stops it. There, only a firewall in front of the host or a test that counts shows the port closed. With only an ordinary rule for IPv6 on the host, leave the question open, unless something else decides, such as a test that counts. If Docker is set to \"userland-proxy\": false, such a port isn't open over IPv6. On Kubernetes, a Service that opens the port on an address outside the cluster, such as a NodePort or LoadBalancer Service, counts as published, and so does a hostPort. A Service that only the cluster itself can reach, as with the usual type, ClusterIP, doesn't count alone, but an Ingress, a Gateway or an address in its externalIPs can lead to it: then the port counts as published too. If none of these and nothing else leads the internet to the port or to the pod's own address, the internet can't reach the port: false, unless a test that counts shows it open. This doesn't hold for a pod on the host's network: its own address is the node's, so judge it like a service without a container. In a cluster, a NetworkPolicy counts only if it keeps the internet out, the cluster's network plugin enforces it, and the pod isn't on the host's network. If nobody can say whether it counts, leave the question open, unless something else decides. For a container in a macvlan or ipvlan network, publishing says nothing: judge who can reach the container at its own address, not who can reach the host that it runs on, and judge the address on which the service listens there like one of a host, but rules on the container's host don't count for it. For a port that a container publishes on more than 127.0.0.1, one of these is enough, if it keeps the internet away from the published port: (1) a firewall in front of the host; (2) if Docker publishes the port as root in its normal setup: in the chain DOCKER-USER, a DROP or REJECT for everybody else on the internet, for the container's port, or for the host's port with --ctorigdstport, because the traffic otherwise goes on to Docker's own rules; (3) firewalld with StrictForwardPorts=yes, if Docker publishes the port as root in its normal setup, or Podman as root without netavark's driver for firewalld, but only as long as firewalld doesn't open the port itself. If firewalld opens it to anybody on the internet who isn't allowed, StrictForwardPorts=yes doesn't limit the port, in any setup. If firewalld opens it, but lets in only allowed hosts from the internet or nobody from there, and Docker publishes it too, leave the question open, unless something else decides, such as another rule that counts or a test that counts. Nobody has shown whether these work: a rule in DOCKER-USER for a port of Podman if Docker runs on the same host too; StrictForwardPorts=yes for a port of Docker in its experimental nftables mode or with \"iptables\": false; any rule on the host for a port of rootless Docker or rootless Podman. If none of (1) to (3) protects the port, but one of the unproven rules just named does, go on with the next step. Do the same if nobody can show the rules, if no rule limits the port and nobody can say whether the internet can reach it, or if the answer depends on whether, by whom or how a container publishes the port, or on what else runs on the host, and nobody can say. Any other rule on the host doesn't count for such a port. If only such rules protect it, judge the port as if no rule limits it, unless the test in the next step shows it closed. No line for the management port, or an error, is no answer by itself: the broker can be stopped, or its management.tcp.port can be another one. Ask the broker's owner. If the broker runs and its management UI is switched off, the answer is false. The same goes if the broker runs in a container that uses neither the network of the host nor a macvlan or ipvlan network, and its owner confirms that the management port isn't published and that nothing else leads the internet to it, such as a proxy or a load balancer, unless the test in the next step shows it open.",
         "source": "RabbitMQ Networking documentation"
       },
       {
         "type": "network_test",
-        "instruction": "From an untrusted network, attempt to reach the management UI/API to confirm it is firewalled off the internet.",
-        "command": "curl -sk -o /dev/null -w '%{http_code}' https://<broker-public-ip>:15672/",
+        "instruction": "Ask the owner of the broker for the dated record of a test with this command, made from an untrusted network on the internet, to confirm that the management UI/API is firewalled off the internet. If there is none, the owner can make the test; do not make it yourself. The test has to cover port 15672 and the TLS port 15671, each with http:// and with https://, because the wrong protocol can also give 000. If the management UI uses another port, the test has to cover that port too. If Docker or Podman publishes a port under another number, the test uses the number that the host publishes. The test must be newer than the last change of the rules and of the way the port is published. At the same time, the management UI must have answered an allowed host or a request on the host itself, on each port that it uses, because the port of a stopped broker looks closed too. A port on which the UI doesn't listen, as the owner confirms, needs no such answer. If the host has more than one public address, IPv4 or IPv6, the test has to cover each of them. An IPv6 address stands in square brackets in the URL, and the whole URL then in single quotes.",
+        "command": "curl -skS --noproxy '*' --connect-timeout 10 --max-time 20 -o /dev/null -w '%{http_code}' https://<broker-public-ip>:15672/",
         "file_path": null,
         "navigation": null,
-        "expected_output": "connection refused/timed out from the internet; the management UI is reachable only from trusted CIDRs",
+        "expected_output": "Any HTTP status from the internet in a test that is new enough, 401 and 403 included: true (insecure), whatever the rules say. 000 because the connection was refused/timed out from the internet, while the management UI answered as described: false (secure), also if only an ordinary rule on the host protects the port, but only if the owner confirms that nothing else leads the internet to the UI, such as a proxy or a load balancer. If something does, such as a load balancer, a proxy or a port forwarding, judge it as in the step before. A test that tried only the host's own address says nothing on such a path. If nobody can say, leave the question open, unless something else already means true. False needs all the ports closed, on each public address of the host. A 000 in a test that is too old, that used only one protocol, that left out one of the ports or one of the public addresses, or that has no sign that the broker was running, proves nothing. 000 with an SSL error, an empty reply, a reset connection or a timeout after the connection was made is no closed port: look at the result with the other protocol, and if that gives no status either, ask the owner what answers on this port. If it is the management UI: true (insecure). If it is something else, this port doesn't count here. If nobody can say, leave the question open, unless another port or the step before already means true. A 000 with any other error proves nothing. The command goes around web proxies. A status that one on the way sent anyway proves nothing, and neither does a timeout or a refused connection if the test's network reaches the internet only through one. No test, or one that proves nothing: the step before decides. If it can't decide, leave the question open.",
         "source": "general-knowledge"
       }
     ],
@@ -303,25 +330,25 @@
   },
   {
     "option_name": "segment_boundary_enforced",
-    "option_description": "Whether network segmentation confines the broker so it accepts connections only from a management/trusted network, enforced in both broker config and network policy / firewall / security group.",
-    "security_impact": "One of the OR-conditions of the policy exposure \"Internet-exposed broker / management plane\" — fires when segment_boundary_enforced is false (no segmentation isolates exposed listeners from untrusted networks; ATT&CK T1190).",
+    "option_description": "Whether network segmentation confines the broker so it accepts connections only from a management/trusted network, enforced by a network policy, a firewall or a security group. Limits in the broker's own settings are good practice, but don't decide. Also true when the broker itself listens only on 127.0.0.1 or [::1] of the host or only on a Unix socket. A load balancer, proxy or port forwarding that passes untrusted hosts on to the port makes the answer false.",
+    "security_impact": "The exposure \"Internet-exposed broker / management plane\" fires when this is false (no segmentation isolates exposed listeners from untrusted networks; ATT&CK T1190).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Confirm broker listeners are bound to private interfaces as the broker-config half of the boundary.",
+        "instruction": "See on which addresses the broker's ports listen. This step gives no final answer: the next one decides. Run the command on the host, not inside a container. For Kafka, put the ports 9092 and 9093 into the command, and for ActiveMQ the ports 61616 and 8161 (its console). If a port listens on all addresses or on a public one, ask the owner whether Docker or Podman publishes it. For a managed broker, there is no host to run it on: go on with the next step.",
         "command": "ss -tlnp | grep -E ':(5672|5671|15672|15671|25672)'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "ports bound to 127.0.0.1 or a private address, not 0.0.0.0; verify management.tcp.port is not publicly routable",
+        "expected_output": "ss shows a listener on all addresses as 0.0.0.0, * or [::]. Look at the local address, not at the peer's column. All broker ports, the management port included, are bound only to 127.0.0.1: this speaks for true, but the next step decides, because a proxy, a load balancer or, with some container setups, a host in the same network segment can still reach them. [::1] counts like 127.0.0.1 here, in every place. A private address alone is no good answer, because a public one can lead to it. A port is bound to a private address, to all addresses or to a public one: this address alone decides nothing, neither for true nor for false. The rules in the next step decide, and there it matters whether Docker or Podman publishes the port. The broker runs in a container that uses neither the host's network nor a macvlan or ipvlan network, and its owner confirms that no broker port is published: go on with the next step, which decides. In a cluster such as Kubernetes, neither this command nor the address inside the pod decides: the next step decides who can reach the port, also through a Service, an Ingress, a Gateway, an address in externalIPs or a hostPort. Only for a pod on the host's network, the address that the command shows counts, as for a broker without a container. In a macvlan or ipvlan network, this command doesn't show the port: ask the owner on which address the broker listens there, and go on with the next step. With an older version of Docker, with \"iptables\": false or with Podman, an untrusted host in the same network segment can reach a container's port that isn't published; the next step decides about that. The owner confirms that the broker listens only on a Unix socket: then no line is normal, and this speaks for true like 127.0.0.1. Otherwise, no line for any broker port, or an error, is no answer: the broker can be stopped or can use another port, so ask its owner. If nobody can say on which addresses it listens, the next step can still decide by its rules. If its answer depends on the address, leave the question open.",
         "source": "RabbitMQ Networking documentation"
       },
       {
         "type": "process_audit",
-        "instruction": "Review the firewall / security-group / network-policy rules confining the broker to the management/trusted network (the network-policy half of the boundary).",
+        "instruction": "Review the firewall / security-group / network-policy rules confining the broker to the management/trusted network. Limits in the broker's own settings are good practice, but don't decide. For a managed broker, the service's own rule on which networks may connect counts as such a firewall, so ask the owner to show it. For each rule, note whether it stands in front of the host or on the host itself. Then ask the owner about each broker port. Ask whether anything untrusted can reach the host at all, also an untrusted host in the same network segment, and in a cluster whether an untrusted pod can reach the port. Ask on which address of the host the port is open or published, or whether the broker listens only on a Unix socket. If the service runs in a container, ask whether it uses the host's network, stands in a macvlan or ipvlan network, or runs in a cluster such as Kubernetes, and if so, on which address it listens there and which network rules limit the port. In a cluster, ask also whether its network plugin enforces these rules, and whether the pod uses the host's network. If Docker or Podman runs the container, ask which of the two it is and its version, whether it runs as root, whether Docker works in its experimental nftables mode or is set to \"iptables\": false, whether an untrusted host stands in the same network segment, and whether a firewall in front of the host also filters the traffic inside that segment. For Podman, ask also whether Docker runs on the same host, and whether Podman uses netavark's driver for firewalld. The traffic to a port that Docker or Podman, run as root, publishes on more than 127.0.0.1 gets past an ordinary rule on the host, such as one in ufw or INPUT. Ask the two things about the network segment also for a service without a container. Ask which rules limit the port and where they stand, and also what happens to everybody else: whether the rule itself refuses them, the policy of the chain, or of the chain that calls it, or a later DROP or REJECT, and whether a rule before that lets others in. If others can reach the host over IPv6, ask about the rules for IPv6 too, whether the port is open or published on an IPv6 address, whether the container has an IPv6 address of its own, and whether Docker is set to \"userland-proxy\": false. If StrictForwardPorts=yes limits the port, ask whether firewalld itself opens it, and to whom. Ask also whether something else leads other hosts to a broker port, such as a proxy, a load balancer or a port forwarding, or in a cluster a Service, an Ingress, a Gateway, an address in externalIPs or a hostPort, and which hosts it lets in. If the broker runs in a container, ask also which other containers share a network with it, and whether all of them are trusted. Ask also for the owner's dated record of a test from each network that should not reach the port, from an untrusted host in the same network segment, and in a cluster from an untrusted pod. If others can reach the host over IPv6, the test has to cover its IPv6 address too. Do not make the test yourself.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "ingress to broker ports restricted to trusted CIDRs/SGs; no allow-all rule reaches messaging or management ports",
+        "expected_output": "Ingress to broker ports restricted to trusted CIDRs/SGs by rules that count, as described below; no allow-all rule reaches messaging or management ports: true, unless something below means false or leaves the question open. Limits in the broker's own settings, such as a list of allowed networks, don't decide, neither for true nor for false; only the address on which it listens matters, as described below. For a managed broker, the service's own rule on which networks may connect counts as such a firewall. If it lets only the management or trusted network in, the ports count as closed to everybody else. If it lets others in or there is no such rule, and nothing else keeps untrusted networks out: false. If nobody can show it, leave the question open, unless something else already decides. Judge each broker port by what follows. If all of them count as closed to everybody but the management or trusted network, the answer is true; one false is enough for false. If the question stays open for one port and none gives false, leave it open. If the owner shows that nothing untrusted can reach the host at all, also no untrusted host in the same network segment, and in a cluster no untrusted pod can reach the port, or that nothing untrusted has a route to the port, also no untrusted host in the same network segment and no untrusted pod: closed, whatever the rules say, unless a test that counts shows the port open. The broker listens only on a Unix socket, or, without a container or in one on the host's network, only on 127.0.0.1 of the host: closed, also if a leftover rule lets others in, unless a test that counts shows the port open. A rule that counts lets only allowed hosts reach the port: closed, unless a test that counts shows the port open. This doesn't hold for a pod on the host's network where only an ordinary rule on the host keeps untrusted pods out: see below. Two points go before every \"true\" and every \"closed\" in this step. (a) A proxy, a load balancer or a port forwarding, or in a cluster a Service, an Ingress, a Gateway, an address in externalIPs or a hostPort, passes others than the management or trusted network on to the broker: false, also if the port is open only on 127.0.0.1 or a rule protects it. Another pod of the same cluster that comes through a Service isn't meant here: the sentences on other pods below decide about it. A Service, an address in externalIPs or a hostPort doesn't do this if nobody outside the management or trusted network can reach it, for example because a firewall in front of the nodes lets only that network reach it and every pod in the cluster is trusted, or if a NetworkPolicy that counts, as described below, also refuses those who come this way. (b) Outside a cluster, an untrusted container shares a network with the broker's container: false, also if the port isn't published, because this container reaches it without that. Point (b) doesn't matter if the broker listens only on a Unix socket, because then it has no port to reach. Point (a) still does. If nobody can say whether one of these two is so, leave the question open, unless something else already means false. [::1] counts like 127.0.0.1 here, in every place. A private address alone shows nothing, because on a cloud host a public address can lead to it. Other hosts can reach the port, and either no rule limits it, or a rule allows other sources and no other rule limits the port: false, unless a test that counts shows the port closed to each network that should not reach it and each untrusted host in the same network segment. In AWS, the rules of all security groups of a host add up, so another security group is never such a rule; a network ACL or a firewall in front can be one. For another provider, the owner shows whether its rules add up. In this whole step, a firewall in front of the host doesn't count for an untrusted host in the same network segment, unless it also filters the traffic inside that segment, as a security group in AWS does; for such a host, another rule that counts or a test that counts, as described below, has to show the port closed. If the answer depends on this and nobody can say, leave the question open, unless something else already means false, or such a test decides. If such a host can reach the port past the firewall, and neither another rule that counts nor one of the unproven rules named below, nor StrictForwardPorts=yes while Docker publishes the port and firewalld opens it only to allowed hosts, limits the port for it: false, unless such a test shows the port closed to that host. A rule on the host that lets allowed hosts in limits nothing by itself: the chain, or the chain that calls it, also needs the policy DROP, or a later DROP or REJECT for everybody else, and no rule before that may let others in. One rule that itself refuses everybody else, such as a DROP for every other address, is enough too, if no rule before it lets others in. In DOCKER-USER, the DROP or REJECT has to stand in that chain itself. Without that, the rules on the host don't limit the port. If others can reach the port over IPv6, the rules for IPv6 have to do the same. If the port isn't open or published on any IPv6 address, IPv6 doesn't matter, neither for the rules nor for the test. If a container without an IPv6 address publishes the port on an IPv6 address of the host, Docker's own proxy takes that traffic, and neither a rule in DOCKER-USER nor StrictForwardPorts=yes stops it. There, only a firewall in front of the host or a test that counts shows the port closed. With only an ordinary rule for IPv6 on the host, leave the question open, unless something else decides, such as a test that counts. If Docker is set to \"userland-proxy\": false, such a port isn't open over IPv6. If a container uses the host's network, or runs in a cluster such as Kubernetes, publishing doesn't decide, but the address that the port listens on there, and the network rules. In a cluster, a Service of the usual type, ClusterIP, can be reached only from inside the cluster, unless an Ingress, a Gateway or an address in externalIPs leads to it. If one does, the port counts as published to everybody whom it lets in. If somebody who should not reach the port gets through to it this way: false, also if a NetworkPolicy lets in only the Ingress or the Gateway itself. Other pods can still reach the port, unless a network rule inside the cluster keeps them out. A firewall in front of the host doesn't keep out other pods of the cluster; for them, only a network rule inside the cluster counts. A NetworkPolicy counts only if it lets in nobody but the allowed hosts and pods, the cluster's network plugin enforces it, and the pod isn't on the host's network. If it doesn't count, judge the port as if there were no such policy. A pod on the host's network is judged like a container on the host's network: an ordinary rule on the host counts there. If only such a rule keeps untrusted pods of the cluster out, leave the question open, unless something else already means false, or the owner's dated record of a test from such a pod decides. It has to be a test that counts, as described below. If it shows the port closed, the rule on the host is enough for the other pods too; if it shows the port open: false. If the owner shows that every pod in the cluster is trusted, the rule on the host is enough without such a test. If nobody can say whether a NetworkPolicy counts, leave the question open, unless something else decides, such as a test that counts. Only on 127.0.0.1, or a rule lets only allowed hosts in: closed, except for a pod on the host's network where only an ordinary rule on the host keeps untrusted pods out: there, the sentences above hold. In a cluster, if the port listens on more than 127.0.0.1 and neither a network rule inside the cluster nor, for a pod on the host's network, an ordinary rule on the host keeps an untrusted pod out: false, unless the owner shows that no untrusted pod can reach the port, or a test that counts shows the port closed to that pod. If nobody can say whether the cluster has such a network rule, leave the question open, unless something else already means false, or a test that counts decides. A test from outside the cluster doesn't show the port closed to other pods. On more than 127.0.0.1, and no rule limits it: false, unless the owner shows that nothing untrusted has a route to the port, also no untrusted host in the same network segment and no untrusted pod, or a test that counts shows the port closed to each network that should not reach it and each untrusted host in the same network segment. If nobody can say this, or whether the container is of this kind, leave the question open, unless something else already means false. A service without a container is judged like one in a container on the host's network: an ordinary rule on the host counts there, but one in DOCKER-USER or StrictForwardPorts=yes doesn't. A container in a macvlan or ipvlan network stands in the network like a machine of its own. For such a container, judge in this whole step who can reach the container at its own address, not who can reach the host that it runs on. Publishing doesn't decide there either, but the address that the service listens on and the network rules, and rules on the container's host don't count for it. If the broker listens only on 127.0.0.1 inside such a container: closed. In any other container, a port that isn't published, or only on 127.0.0.1, is closed to other hosts if Docker is version 28.0.0 or newer and \"iptables\" isn't set to false: closed. With an older version of Docker, with \"iptables\": false or with Podman, a port that isn't published, or only on 127.0.0.1, counts as closed only if no untrusted host stands in the same network segment. If one does, false; if nobody knows, leave the question open, unless something else already means false. A firewall in front of the host replaces this condition only if it also filters the traffic inside that segment and lets only allowed hosts reach the port: then closed. If the answer depends on the version of Docker, on \"iptables\": false, on whether Docker or Podman runs the container, or on what the firewall filters, and nobody can say, leave the question open, unless something else already means false. For a port that a container publishes on more than 127.0.0.1, one of these is enough, if it lets only allowed hosts reach the published port and blocks everybody else: (1) a firewall in front of the host; (2) if Docker publishes the port as root in its normal setup: in the chain DOCKER-USER, a DROP or REJECT for everybody else, for the container's port, or for the host's port with --ctorigdstport, because the traffic otherwise goes on to Docker's own rules; (3) firewalld with StrictForwardPorts=yes, if Docker publishes the port as root in its normal setup, or Podman as root without netavark's driver for firewalld, but only as long as firewalld doesn't open the port itself. If firewalld opens it to anybody who isn't allowed, StrictForwardPorts=yes doesn't limit the port, in any setup. If firewalld opens it only to allowed hosts and Docker publishes it too, leave the question open, unless something else decides, such as another rule that counts or a test that counts. Nobody has shown whether these work: a rule in DOCKER-USER for a port of Podman if Docker runs on the same host too; StrictForwardPorts=yes for a port of Docker in its experimental nftables mode or with \"iptables\": false; any rule on the host for a port of rootless Docker or rootless Podman. If none of (1) to (3) protects the port, but one of the unproven rules just named does, leave the question open, unless something else already means false, or a test that counts shows the port open, or closed to each network that should not reach it and each untrusted host in the same network segment that no rule that counts already keeps out. Do the same if nobody can show the rules, if no rule limits the port and nobody can say whether anything untrusted has a route to it, also an untrusted host in the same network segment, or if the answer depends on whether, by whom or how a container publishes the port, or on what else runs on the host, and nobody can say. Any other rule on the host doesn't count for such a port. If only such rules protect it, judge the port as if no rule limits it, unless a test that counts shows the port closed to each network that should not reach it and each untrusted host in the same network segment. A test counts only if it is newer than the last change of the rules and of the way the port is published, if it used the number that the host publishes, and if the broker answered on that same port at the same time, to an allowed host or to a request on the host itself. A closed port counts only for the network, or for the host in the segment, that the test came from. If the port was open to a host that should not reach it, no rule counts: false. If others can reach the host over IPv6 and the test doesn't cover its IPv6 address, a closed port in this test proves nothing, unless the rules show the port closed over IPv6 or the port isn't open or published on any IPv6 address. Unless the container uses the host's network, stands in a macvlan or ipvlan network, or runs in a cluster such as Kubernetes, a closed port in this test proves nothing for a container's port that isn't published, or only on 127.0.0.1: the version of Docker and the network segment decide there, as above.",
         "source": "general-knowledge"
       }
     ],
@@ -333,25 +360,25 @@
   },
   {
     "option_name": "control_plane_api_not_publicly_exposed",
-    "option_description": "Whether the broker's control-plane / admin API surface (RabbitMQ HTTP management API, Kafka admin/inter-node control on 25672, ActiveMQ console) is confined to a private/management network rather than publicly exposed.",
-    "security_impact": "One of the OR-conditions of the policy exposure \"Internet-exposed broker / management plane\" — fires when control_plane_api_not_publicly_exposed is false (public control-plane API is a direct administrative surface; ATT&CK T1190).",
+    "option_description": "Whether the broker's control-plane / admin API surface (RabbitMQ HTTP management API, inter-node port 25672, Kafka admin/inter-node control, ActiveMQ console) is confined to a private/management network rather than publicly exposed.",
+    "security_impact": "The exposure \"Internet-exposed broker / management plane\" fires when this is false. A publicly exposed control-plane API gives attackers a direct administrative surface (ATT&CK T1190).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Confirm the HTTP management API and inter-node port (25672) are bound to private interfaces.",
+        "instruction": "Confirm the HTTP management API and inter-node port (25672) are bound to private interfaces. Run the command on the host, not inside a container. For ActiveMQ, put the port 8161 into the command. For Kafka, ask the owner for the ports of the controller listener and of the listener between the brokers, and put these into the command. Ask the broker's owner which rule keeps the internet away from these ports, whether it stands in front of the host or on the host itself, and whether Docker or Podman publishes the ports. For a private address, ask the broker's owner whether the internet can reach it: a cloud host often listens on a private address, and a public one leads to it.",
         "command": "ss -tlnp | grep -E ':(5672|5671|15672|15671|25672)'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "ports bound to 127.0.0.1 or a private address, not 0.0.0.0; verify management.tcp.port is not publicly routable",
+        "expected_output": "ss shows a listener on all addresses as 0.0.0.0, * or [::]. Look at the local address, not at the peer's column. All control-plane ports are bound to 127.0.0.1 or to a private address that the internet can't reach: true (secure), unless the test in the next step shows one open. A private address alone is no good answer, because a public one can lead to it. One is bound to all addresses or to a public one, or a public address leads to its private one, the internet can reach the host, and no rule limits the port: false (insecure), unless the test in the next step shows the port closed. With a rule that lets only the private or management network reach the port, or if the internet can't reach the host: true. If Docker or Podman publishes the port, a rule on the host itself counts here only if it also counts in the question \"Management UI Internet-Exposed\". Nobody can show the rules or say whether the internet can reach a port, or the answer depends on a rule on the host and nobody can say whether it counts or whether Docker or Podman publishes the port: go on with the next step. The ports 5672 and 5671 are messaging ports and don't count here. No line for a control-plane port, or an error, is no answer: the broker can be stopped or can use another port, so ask its owner.",
         "source": "RabbitMQ Networking documentation"
       },
       {
         "type": "network_test",
-        "instruction": "From an untrusted network, probe the control-plane endpoints (management API, inter-node 25672, ActiveMQ console) to confirm they are unreachable.",
+        "instruction": "Ask the owner of the broker for the dated record of a test with this command, made from an untrusted network on the internet, to confirm that the control-plane endpoints (management API, inter-node 25672, ActiveMQ console) are unreachable. If there is none, the owner can make the test; do not make it yourself. If the broker uses other ports for them, the test has to cover them too. For Kafka, these are the ports of the controller listener and of the listener between the brokers. The test must be newer than the last change of the rules and of the way the ports are published. At the same time, the broker must have answered an allowed host or a request on the host itself, because the ports of a stopped broker look closed too.",
         "command": "nmap -Pn -p 15672,15671,25672,8161 <broker-public-ip>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "control-plane ports filtered/closed from the internet; reachable only from the private/management network",
+        "expected_output": "One control-plane port open from the internet, in a test that is new enough: false (insecure), whatever the rules say. All of them filtered/closed from the internet, while the broker answered as described: true (secure). Closed ports in a test that is too old, or without a sign that the broker was running, prove nothing. No test, or one that proves nothing: the step before decides. If it can't decide, leave the question open.",
         "source": "general-knowledge"
       }
     ],
@@ -364,7 +391,7 @@
   {
     "option_name": "message_integrity_protected",
     "option_description": "Whether messages carry per-message integrity protection (application-layer digital signature or MAC over the body). Brokers do not sign bodies natively, so producers must sign and consumers verify before acting.",
-    "security_impact": "One of the OR-conditions of the policy exposure \"Message tampering / malicious injection\" — fires when message_integrity_protected is false (forged/altered messages indistinguishable from legitimate traffic; ATT&CK T1659 / T1565.002).",
+    "security_impact": "The exposure \"Message tampering / malicious injection\" fires when this is false (forged/altered messages indistinguishable from legitimate traffic / ATT&CK T1565.002).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -393,33 +420,51 @@
   },
   {
     "option_name": "producer_authentication_required",
-    "option_description": "Whether the broker requires authenticated producers before accepting a publish — no anonymous/guest write path (RabbitMQ guest deleted/loopback-only and ANONYMOUS removed; Kafka no reachable PLAINTEXT listener and an authorizer configured).",
-    "security_impact": "One of the OR-conditions of the policy exposure \"Message tampering / malicious injection\" — fires when producer_authentication_required is false (unauthenticated injection into a queue/topic; ATT&CK T1659 / T1565.002).",
+    "option_description": "Whether the broker requires authenticated producers before accepting a publish — no anonymous/guest write path (RabbitMQ: nobody can use ANONYMOUS, or guest with its default password, from another machine; Kafka no reachable PLAINTEXT listener and an authorizer configured). In RabbitMQ, ANONYMOUS counts only if somebody can use it from another machine: not with anonymous_login_user = none, and not if the user that it signs in as (guest by default) doesn't exist, has another password than anonymous_login_pass, or may sign in only from the host itself. The official Docker image lifts this limit for guest (loopback_users.guest = false). The limit doesn't help either if a proxy, a port forwarder or a tunnel on the broker's own host passes connections from other machines on over 127.0.0.1, because every client behind it looks local to the broker, unless the PROXY protocol is on for these connections in a version with the fix that the last step names.",
+    "security_impact": "The exposure \"Message tampering / malicious injection\" fires when this is false (unauthenticated injection into a queue/topic / ATT&CK T1565.002).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Confirm there is no anonymous RabbitMQ write path: guest deleted or loopback-only.",
+        "instruction": "For RabbitMQ, see whether the user guest exists. If it does, the last step shows whether somebody can use it from another machine.",
         "command": "rabbitmqctl list_users",
         "file_path": null,
         "navigation": null,
-        "expected_output": "should NOT list 'guest' (deleted) — if present, verify it is loopback-restricted",
+        "expected_output": "Users are listed, but not guest: nobody can sign in as guest, and the next step shows whether ANONYMOUS is left to judge. guest is listed: the last step decides about it. An empty list or an error is no answer.",
         "source": "RabbitMQ Access Control documentation"
       },
       {
         "type": "config_file",
-        "instruction": "Confirm ANONYMOUS is not advertised in RabbitMQ auth_mechanisms.",
-        "command": "grep -E 'auth_mechanisms|anonymous_login' rabbitmq.conf",
-        "file_path": "rabbitmq.conf",
-        "expected_output": "auth_mechanisms.1 = PLAIN / .2 = AMQPLAIN (no ANONYMOUS) is secure; presence of ANONYMOUS is insecure",
-        "source": "RabbitMQ Access Control documentation"
+        "instruction": "See whether RabbitMQ advertises ANONYMOUS in auth_mechanisms, in rabbitmq.conf and in the files of the conf.d folder beside it. Ask the owner whether advanced.config sets auth_mechanisms or anonymous_login_user too; the owner tells you only these settings, because the file can hold passwords.",
+        "command": "grep -RhE --include='*.conf' '^[[:space:]]*(auth_mechanisms|anonymous_login_user)' /etc/rabbitmq/rabbitmq.conf /etc/rabbitmq/conf.d",
+        "file_path": "/etc/rabbitmq/rabbitmq.conf",
+        "expected_output": "auth_mechanisms.1 = PLAIN / .2 = AMQPLAIN (no ANONYMOUS) is secure, if the first step lists users, but not guest; if it lists guest, the last step decides. If the first step gave no answer, leave the question open. With ANONYMOUS, in these files or by the version's default, the last step decides, unless anonymous_login_user = none. No auth_mechanisms line in any of these files, and the owner says that advanced.config doesn't set it either: the version's default applies. Read it in the documentation, because newer versions include ANONYMOUS. anonymous_login_user = none turns anonymous sign-in off, whatever the mechanisms (secure, if the first step lists users, but not guest; if it lists guest, the last step decides). If the files or advanced.config contradict each other, ask the owner which setting the running server uses. A message that one of the two paths doesn't exist is normal. If neither exists, ask the owner where this installation keeps its settings. Any other error is no answer.",
+        "source": "general-knowledge"
       },
       {
         "type": "config_file",
-        "instruction": "For Kafka, confirm no reachable PLAINTEXT listener offers an unauthenticated publish route.",
-        "command": "grep -E '^listeners=|^advertised.listeners=' server.properties",
+        "instruction": "For Kafka, confirm no reachable listener offers an unauthenticated publish route, and that an authorizer is configured. For a listener with its own name, such as INTERNAL, read its protocol in listener.security.protocol.map.",
+        "command": "grep -E '^[[:space:]]*(listeners|advertised\\.listeners|listener\\.security\\.protocol\\.map|(listener\\.name\\..+\\.)?ssl\\.client\\.auth|authorizer\\.class\\.name)[[:space:]]*=' server.properties",
         "file_path": "server.properties",
-        "expected_output": "SSL/SASL_SSL listeners (secure); a reachable PLAINTEXT://:9092 is insecure",
-        "source": "Confluent Kafka security tutorial"
+        "expected_output": "Every reachable listener is SASL_SSL or SASL_PLAINTEXT, or SSL with ssl.client.auth=required, and authorizer.class.name is set: true (secure). A reachable PLAINTEXT listener, a reachable SSL listener with ssl.client.auth none or requested or without this line, or no authorizer.class.name line: false (insecure). A line that starts with listener.name. and the listener's name counts for this listener before the general ssl.client.auth line. No listeners line: the default is PLAINTEXT on port 9092 (false, if reachable). An error is no answer.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "For ActiveMQ, ask the owner to show how producers sign in: for ActiveMQ Classic the authentication plugin in activemq.xml, for Artemis the login modules in login.config and the setting security-enabled in broker.xml. The owner shows only these settings, because the files can hold passwords.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "ActiveMQ Classic: an authentication plugin is set, such as simpleAuthenticationPlugin without anonymousAccessAllowed=\"true\", or jaasAuthenticationPlugin without a guest login module: true (secure). No authentication plugin, or one that lets guests in: producers need no credentials, so false (insecure). Artemis: a guest login module in login.config, or security-enabled false: false (insecure). Neither: true (secure). Nobody can show it: leave the question open.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "command",
+        "instruction": "Only for RabbitMQ, if the first step lists guest, or if the second step shows ANONYMOUS and anonymous_login_user isn't none: find out whether somebody can use guest with its default password, or ANONYMOUS, from another machine. If guest exists, ask the owner whether its default password was changed. Don't try the password. Take the user that ANONYMOUS signs in as from the second step: from the line anonymous_login_user, or from what the owner said about advanced.config. Only if neither sets it, the version's default applies: guest in RabbitMQ 4; for another version, read it in the documentation. Then see whether this user exists. If it does, ask the owner whether its password is another one than the one in anonymous_login_pass (guest by default). The owner says only yes or no. The setting loopback_users of the running broker decides whether a user may sign in only from the host itself, not the default: the official Docker image, for example, sets loopback_users.guest = false in a file of its own under conf.d. If the broker runs in a container, read the users and files of that container, not those of the host. Ask the owner which value of loopback_users the running broker uses, also from advanced.config. The owner names only this one setting: don't print the broker's whole environment, because it can show passwords. Ask also whether a proxy, a port forwarder or a tunnel on the broker's own host passes connections from other machines on, so that they reach the broker from 127.0.0.1. If there is one, ask whether the PROXY protocol is on for these connections (proxy_protocol, off by default), and which version of RabbitMQ runs.",
+        "command": "rabbitmqctl list_users\ngrep -RhE --include='*.conf' '^[[:space:]]*loopback_users' /etc/rabbitmq/rabbitmq.conf /etc/rabbitmq/conf.d",
+        "file_path": "/etc/rabbitmq/rabbitmq.conf",
+        "navigation": null,
+        "expected_output": "Judge the user that ANONYMOUS signs in as, if the second step leaves ANONYMOUS to judge, and judge guest, if it still has its default password. One of them that somebody can use from another machine is enough for false (insecure). If nobody can use either from another machine, or if there is none to judge: true (secure). A user that isn't in the list lets nobody in. ANONYMOUS lets nobody in either if its user has another password than the one in anonymous_login_pass. Leave out such a user in what follows. If a user that is left to judge exists, and loopback_users of the running broker is none, sets this user to false or doesn't name it: the user may sign in from other machines, so false (insecure). If the user exists, and loopback_users of the running broker names it and doesn't set it to false: the user may sign in only from the host itself. If nothing sets loopback_users, it names only guest. A user that may sign in only from the host itself can't be used from another machine, if nothing on the broker's own host passes connections from other machines on, so that they reach the broker from 127.0.0.1. If a proxy, a port forwarder or a tunnel there does, every client behind it looks local to the broker: false (insecure), unless the PROXY protocol is on for these connections and the version is 4.0.23, 4.1.14, 4.2.9 or 4.3.3, or later in the same branch: then nobody can use this user from another machine. For another branch, the owner has to show that it has the same fix. If nobody can say whether the default password of guest was changed, which user ANONYMOUS signs in as, whether that user has another password than the one in anonymous_login_pass, which value of loopback_users the running broker uses, whether something on its host passes connections on, whether the PROXY protocol is on for them, or whether the version has this fix, and the answer depends on it, leave the question open, unless something else already means false. A message that rabbitmq.conf or the folder conf.d doesn't exist is normal. If neither exists, ask the owner where this installation keeps its settings. An empty list of users or any other error is no answer.",
+        "source": "RabbitMQ Access Control documentation"
       }
     ],
     "value_type": "boolean",
@@ -431,7 +476,7 @@
   {
     "option_name": "wildcard_publish_authorization",
     "option_description": "Whether application principals hold wildcard/full publish authorization rather than scoped least-privilege write access — RabbitMQ write regex '.*', or Kafka allow.everyone.if.no.acl.found=true / no authorizer. An interpreted boolean over the real authorization config.",
-    "security_impact": "One of the OR-conditions of the policy exposure \"Message tampering / malicious injection\" — fires when wildcard_publish_authorization is true (any authenticated principal can write to any queue/topic, enabling forged-message injection; ATT&CK T1659 / T1565.002).",
+    "security_impact": "The exposure \"Message tampering / malicious injection\" fires when this is true (any authenticated principal can write to any queue/topic, enabling forged-message injection / ATT&CK T1565.002).",
     "how_to_obtain": [
       {
         "type": "command",
@@ -444,11 +489,11 @@
       },
       {
         "type": "config_file",
-        "instruction": "For Kafka, confirm an authorizer is set with deny-by-default so write access is not implicitly wildcard.",
-        "command": "grep -E 'authorizer.class.name|allow.everyone.if.no.acl.found|super.users' server.properties",
+        "instruction": "For Kafka, confirm an authorizer is set with deny-by-default so write access is not implicitly wildcard, and list the ACLs to see who may write. admin.conf is the file with the sign-in settings of an administrator's Kafka client. If the broker asks for no sign-in and no TLS, leave out --command-config admin.conf. Don't print the file, because it can hold a password.",
+        "command": "grep -E '^[[:space:]]*(authorizer\\.class\\.name|allow\\.everyone\\.if\\.no\\.acl\\.found|super\\.users)[[:space:]]*=' server.properties\nkafka-acls --bootstrap-server localhost:9093 --command-config admin.conf --list",
         "file_path": "server.properties",
-        "expected_output": "StandardAuthorizer set + allow.everyone.if.no.acl.found = false (secure); true or missing authorizer is insecure (Confluent: production use of allow.everyone.if.no.acl.found strongly discouraged)",
-        "source": "Confluent Kafka authorization documentation"
+        "expected_output": "No authorizer, or allow.everyone.if.no.acl.found = true: true (insecure). An authorizer is set and the flag is false or has no line, because the default is false: the ACLs decide. An application has the operation WRITE or ALL on the topic name *, or stands in super.users: true (insecure). Applications may write only to named topics or prefixes: false (secure). An error when reading server.properties is no answer, and neither is an error of the second command if an authorizer is set.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -459,25 +504,16 @@
   },
   {
     "option_name": "consumer_idempotency_or_dedup_enforced",
-    "option_description": "Whether message consumers enforce idempotency or deduplication (dedup on a unique key, Kafka enable.idempotence/transactional producers, or an application-side processed-id store) so re-delivering a previously processed message produces no duplicate side-effect.",
-    "security_impact": "One of the OR-conditions of the policy exposure \"Message replay\" — fires when consumer_idempotency_or_dedup_enforced is false (a captured message can be replayed for duplicate side-effects such as repeated payments).",
+    "option_description": "Whether message consumers enforce idempotency or deduplication (dedup on a unique key, broker-level dedup, or an application-side processed-id store, each of which also has to stop a message sent again much later, unless such an old message is refused anyway) so re-delivering a previously processed message produces no duplicate side-effect. Kafka's enable.idempotence and transactional producers don't count by themselves.",
+    "security_impact": "The exposure \"Message replay\" fires when this is false. A captured message can then be replayed for duplicate side-effects such as repeated payments.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Review the consumer application: confirm it deduplicates on a unique message/business key or maintains a processed-id store so reprocessing is a no-op. The broker does not provide this natively.",
+        "instruction": "Review the consumer application: confirm it deduplicates on a unique message/business key or maintains a processed-id store so reprocessing is a no-op. If the broker or a store of processed ids does this, ask the owner for how long it recognises a message that comes again, and whether an older one is refused.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "documented dedup/idempotency on a unique key, or Kafka enable.idempotence / transactional producers, with re-delivery producing no duplicate side-effect",
-        "source": "general-knowledge"
-      },
-      {
-        "type": "config_file",
-        "instruction": "Where Kafka producers are used, check for idempotent/transactional producer settings.",
-        "command": "grep -E 'enable.idempotence|transactional.id' <producer-config>.properties",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "enable.idempotence=true and/or a transactional.id set on producers",
+        "expected_output": "Documented dedup/idempotency on a unique key, or work that has the same result when it is repeated, in every consumer, so that re-delivery produces no duplicate side-effect: true. Deduplication, by the broker or by a store of processed ids, counts only if it also stops a message that is sent again much later, or if such an old message is refused anyway. Otherwise it doesn't count, and the consumer means false if nothing else protects it. A consumer whose work has an effect a second time when a message comes again: false. Kafka's enable.idempotence and transactional producers don't count by themselves, because they remove only the duplicates of a producer's own retries. Nobody can say: leave the question open, unless another consumer already means false.",
         "source": "general-knowledge"
       }
     ],
@@ -490,7 +526,7 @@
   {
     "option_name": "message_freshness_nonce_bound",
     "option_description": "Whether messages carry an anti-replay binding the consumer validates — a per-message nonce, monotonic sequence number, or signed timestamp enforced against a freshness/acceptance window — so a stale captured message is rejected on resubmission.",
-    "security_impact": "One of the OR-conditions of the policy exposure \"Message replay\" — fires when message_freshness_nonce_bound is false (previously captured messages remain indefinitely re-playable).",
+    "security_impact": "The exposure \"Message replay\" fires when this is false (previously captured messages remain indefinitely re-playable).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -503,7 +539,7 @@
       },
       {
         "type": "process_audit",
-        "instruction": "Inspect a sample message envelope and confirm the freshness field is present and that resubmission of a stale message is rejected.",
+        "instruction": "Inspect a sample message envelope and confirm the freshness field is present and that resubmission of a stale message is rejected. Resubmit only a message made for the test. Do this only on a test system that has the production settings, with its owner's agreement.",
         "command": null,
         "file_path": null,
         "navigation": null,
@@ -520,24 +556,24 @@
   {
     "option_name": "retention_schedule_enforced",
     "option_description": "Whether messages carry a bounded TTL/retention so sensitive payloads are not retained indefinitely (Kafka retention.ms/retention.bytes finite, not -1; RabbitMQ x-message-ttl / message-ttl policy).",
-    "security_impact": "One of the OR-conditions of the policy exposure \"Sensitive payloads retained without bound or logged unmasked\" — fires when retention_schedule_enforced is false (unbounded retention lets PII/secrets in message bodies accumulate and spread into backups).",
+    "security_impact": "The exposure \"Sensitive payloads retained without bound or logged unmasked\" fires when this is false (unbounded retention lets PII/secrets in message bodies accumulate and spread into backups).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Inspect the per-topic retention settings on Kafka (or the message-ttl policy on RabbitMQ).",
-        "command": "kafka-configs --bootstrap-server localhost:9093 --describe --entity-type topics --entity-name <topic>  # check retention.ms / retention.bytes",
+        "instruction": "For Kafka, inspect the retention settings of each topic with sensitive messages. admin.conf is the file with the sign-in settings of an administrator's Kafka client. If the broker asks for no sign-in and no TLS, leave out --command-config admin.conf. Don't print the file, because it can hold a password. For RabbitMQ, go on with the next step.",
+        "command": "kafka-configs --bootstrap-server localhost:9093 --command-config admin.conf --describe --all --entity-type topics --entity-name <topic> | grep -E '^[[:space:]]*(retention\\.(ms|bytes)|cleanup\\.policy)='",
         "file_path": null,
         "navigation": null,
-        "expected_output": "a finite retention.ms (not -1/unbounded); for RabbitMQ check message-ttl policy via 'rabbitmqctl list_policies'",
-        "source": "OWASP Cryptographic Storage Cheat Sheet"
+        "expected_output": "For each of these topics, retention.ms or retention.bytes is finite (not -1) and cleanup.policy contains delete: true. For one of them, both are -1, or cleanup.policy doesn't contain delete, such as only compact, which keeps the last message of each key without limit: false. An error or no output is no answer.",
+        "source": "general-knowledge"
       },
       {
         "type": "command",
-        "instruction": "For RabbitMQ, confirm a message-ttl policy exists bounding queue message lifetime.",
-        "command": "rabbitmqctl list_policies",
+        "instruction": "For RabbitMQ, confirm that a policy or a queue argument bounds the message lifetime of each queue with sensitive messages. Run the other commands for each vhost that the first one lists.",
+        "command": "rabbitmqctl list_vhosts\nrabbitmqctl list_policies -p <vhost>\nrabbitmqctl list_operator_policies -p <vhost>\nrabbitmqctl list_queues -p <vhost> name policy arguments",
         "file_path": null,
         "navigation": null,
-        "expected_output": "a message-ttl (or max-length) policy is present, bounding retention; absence means unbounded",
+        "expected_output": "Each of these queues has a policy or an operator policy with message-ttl, or the argument x-message-ttl: true. For a stream, max-age in the policy or the argument x-max-age counts instead. One has none of them: false. The column policy names the policy that a queue uses; an operator policy applies to the queues that its pattern matches. max-length alone doesn't count, because it limits the number of messages, not their age. An error is no answer.",
         "source": "general-knowledge"
       }
     ],
@@ -550,7 +586,7 @@
   {
     "option_name": "secrets_masked_in_logs",
     "option_description": "Whether sensitive message payload fields (PII, credentials, tokens) are masked/redacted before message bodies are written to broker logs or persisted diagnostics.",
-    "security_impact": "One of the OR-conditions of the policy exposure \"Sensitive payloads retained without bound or logged unmasked\" — fires when secrets_masked_in_logs is false (payloads leak verbatim into local logs, readable by anyone with log access).",
+    "security_impact": "The exposure \"Sensitive payloads retained without bound or logged unmasked\" fires when this is false (payloads leak verbatim into local logs, readable by anyone with log access).",
     "how_to_obtain": [
       {
         "type": "log_analysis",
@@ -580,25 +616,25 @@
   {
     "option_name": "queue_length_limit_enforced",
     "option_description": "Whether a per-queue maximum length / overflow bound is enforced (RabbitMQ max-length / x-max-length-bytes / overflow policy with a dead-letter exchange, or Kafka per-topic retention.bytes) so an unbounded queue cannot exhaust memory/disk.",
-    "security_impact": "One of the OR-conditions of the policy exposure \"Queue flooding / resource-exhaustion DoS\" — fires when queue_length_limit_enforced is false (a flood grows the queue until resources are exhausted; ATT&CK T1499.001 / T1499.003).",
+    "security_impact": "The exposure \"Queue flooding / resource-exhaustion DoS\" fires when this is false (a flood grows the queue until resources are exhausted; ATT&CK T1499.002).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Check RabbitMQ policies for a max-length / overflow bound.",
-        "command": "rabbitmqctl list_policies",
+        "instruction": "Check RabbitMQ policies and queue arguments for a length limit on each queue. Run the other commands for each vhost that the first one lists.",
+        "command": "rabbitmqctl list_vhosts\nrabbitmqctl list_policies -p <vhost>\nrabbitmqctl list_operator_policies -p <vhost>\nrabbitmqctl list_queues -p <vhost> name policy arguments",
         "file_path": null,
         "navigation": null,
-        "expected_output": "a max-length / x-max-length-bytes policy with overflow + dead-letter present; absence means unbounded (firing)",
+        "expected_output": "Each queue has a policy or an operator policy with max-length or max-length-bytes, or the argument x-max-length or x-max-length-bytes: true. One has none of them: false. The column policy names the policy that a queue uses; an operator policy applies to the queues that its pattern matches. An error is no answer.",
         "source": "general-knowledge"
       },
       {
         "type": "command",
-        "instruction": "For Kafka, confirm a finite per-topic retention.bytes caps the on-disk backlog.",
-        "command": "kafka-configs --bootstrap-server localhost:9093 --describe --entity-type topics --entity-name <topic>  # check retention.ms / retention.bytes",
+        "instruction": "For Kafka, confirm a finite per-topic retention.bytes caps the on-disk backlog. Run the command for each topic. admin.conf is the file with the sign-in settings of an administrator's Kafka client. If the broker asks for no sign-in and no TLS, leave out --command-config admin.conf. Don't print the file, because it can hold a password.",
+        "command": "kafka-configs --bootstrap-server localhost:9093 --command-config admin.conf --describe --all --entity-type topics --entity-name <topic> | grep -E '^[[:space:]]*(retention\\.bytes|cleanup\\.policy)='",
         "file_path": null,
         "navigation": null,
-        "expected_output": "a finite retention.ms (not -1/unbounded); for RabbitMQ check message-ttl policy via 'rabbitmqctl list_policies'",
-        "source": "OWASP Cryptographic Storage Cheat Sheet"
+        "expected_output": "Leave out Kafka's internal topics, whose names start with two underscores. Every other topic has a finite retention.bytes and a cleanup.policy that contains delete: true. One of them has retention.bytes = -1, the default, or a cleanup.policy without delete, such as only compact, with which retention.bytes limits nothing: false, whatever retention.ms says. An error or no output is no answer.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -610,15 +646,24 @@
   {
     "option_name": "memory_disk_watermark_configured",
     "option_description": "Whether broker memory/disk safety watermarks are configured to back-pressure or block publishers before resources are exhausted (RabbitMQ vm_memory_high_watermark and disk_free_limit; Kafka retention/quota equivalents).",
-    "security_impact": "One of the OR-conditions of the policy exposure \"Queue flooding / resource-exhaustion DoS\" — fires when memory_disk_watermark_configured is false (a flood drives OOM / disk-full; ATT&CK T1499.001 / T1499.003).",
+    "security_impact": "The exposure \"Queue flooding / resource-exhaustion DoS\" fires when this is false (a flood drives OOM / disk-full; ATT&CK T1499.002).",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Check the RabbitMQ memory/disk watermark knobs.",
-        "command": "grep -E 'vm_memory_high_watermark|disk_free_limit' rabbitmq.conf  # plus 'rabbitmqctl list_policies' for max-length",
-        "file_path": "rabbitmq.conf",
-        "expected_output": "vm_memory_high_watermark and disk_free_limit set; queues have max-length / overflow policy and a dead-letter exchange",
-        "source": "RabbitMQ Networking documentation"
+        "instruction": "Check the RabbitMQ memory/disk watermark knobs in rabbitmq.conf and in the files of the conf.d folder beside it. Ask the owner whether advanced.config sets them or total_memory_available_override_value; the owner tells you only these settings, because the file can hold passwords. Ask also whether the broker runs in a container with a memory limit, and how high that limit is.",
+        "command": "grep -RhE --include='*.conf' '^[[:space:]]*(vm_memory_high_watermark|disk_free_limit|total_memory_available_override_value)(\\.[a-z]+)?[[:space:]]*=' /etc/rabbitmq/rabbitmq.conf /etc/rabbitmq/conf.d",
+        "file_path": "/etc/rabbitmq/rabbitmq.conf",
+        "expected_output": "Both limits are good: true. One of them is bad: false. disk_free_limit is good if it is set, in these files or in advanced.config, to more than RabbitMQ's default of 50 MB. Set nowhere, or to 50 MB or less: bad. If the value isn't an amount, such as a relative one, the owner says what it comes to. vm_memory_high_watermark: the default is good, and so is a value that is set and lies below the memory of the host, except in a container with a memory limit. There RabbitMQ takes its share from the memory of the host, so it is good only if vm_memory_high_watermark is an absolute value below the container's limit, or if it is a share, as the default is, and total_memory_available_override_value is set and isn't above that limit. Otherwise: bad. Nobody can say whether a limit is set, what a value comes to, whether the broker runs in such a container, or how high its limit is: leave the question open, unless the other limit is bad. The length of the queues is judged in \"Queue Length Limit Enforced\". A message that one of the two paths doesn't exist is normal. If neither exists, ask the owner where this installation keeps its settings. Any other error is no answer.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "command",
+        "instruction": "For Kafka, read the size limit of each topic and the quotas of the producers. admin.conf is the file with the sign-in settings of an administrator's Kafka client. If the broker asks for no sign-in and no TLS, leave out --command-config admin.conf. Don't print the file, because it can hold a password.",
+        "command": "kafka-configs --bootstrap-server localhost:9093 --command-config admin.conf --describe --all --entity-type topics --entity-name <topic> | grep -E '^[[:space:]]*(retention\\.bytes|cleanup\\.policy)='\nkafka-configs --bootstrap-server localhost:9093 --command-config admin.conf --describe --entity-type users\nkafka-configs --bootstrap-server localhost:9093 --command-config admin.conf --describe --entity-type clients\nkafka-configs --bootstrap-server localhost:9093 --command-config admin.conf --describe --entity-type users --entity-type clients",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Leave out Kafka's internal topics, whose names start with two underscores. Every other topic has a finite retention.bytes and a cleanup.policy that contains delete, and all partitions together fit on the disk with it, or a producer_byte_rate quota covers every producer: true. Neither: false. retention.bytes = -1, or a cleanup.policy without delete, such as only compact, means no limit. Nobody can say whether the partitions fit on the disk, or whether a quota covers every producer: leave the question open, unless the other of the two holds. An error is no answer.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -630,23 +675,24 @@
   {
     "option_name": "rate_limiting_or_lockout_enabled",
     "option_description": "Whether per-client connection/publish rate limiting or producer quotas are enforced (RabbitMQ per-connection/channel limits and credit flow, Kafka client producer quotas) so a single principal cannot saturate the broker.",
-    "security_impact": "One of the OR-conditions of the policy exposure \"Queue flooding / resource-exhaustion DoS\" — fires when rate_limiting_or_lockout_enabled is false (an abusive/compromised producer issues unbounded connections/messages; ATT&CK T1499.001 / T1499.003).",
+    "security_impact": "The exposure \"Queue flooding / resource-exhaustion DoS\" fires when this is false (an abusive/compromised producer issues unbounded connections/messages; ATT&CK T1499.002).",
     "how_to_obtain": [
       {
-        "type": "config_file",
-        "instruction": "Check RabbitMQ for per-connection/channel limits bounding a single client's resource use.",
-        "command": "grep -E 'vm_memory_high_watermark|disk_free_limit' rabbitmq.conf  # plus 'rabbitmqctl list_policies' for max-length",
-        "file_path": "rabbitmq.conf",
-        "expected_output": "vm_memory_high_watermark and disk_free_limit set; queues have max-length / overflow policy and a dead-letter exchange",
-        "source": "RabbitMQ Networking documentation"
+        "type": "command",
+        "instruction": "Check RabbitMQ for connection/channel limits bounding a single client's resource use. If a user has none, ask the owner whether something in front of the broker, such as a load balancer, limits the connections of each client.",
+        "command": "rabbitmqctl list_users\nrabbitmqctl list_user_limits --global\nrabbitmqctl list_vhost_limits --global",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "The first command lists all users, the second the limits of those that have any, and the third the limits of the vhosts. max-connections on a vhost counts for an application that has this vhost for itself; ask the owner who uses it. max-connections is set for each application user or counts for it through its vhost, or something in front of the broker limits the connections of each client: true. An application user has no max-connections in either way, and nothing in front of the broker limits its connections either: false. max-channels alone doesn't limit the connections. An error is no answer.",
+        "source": "general-knowledge"
       },
       {
         "type": "command",
-        "instruction": "For Kafka, list configured client/producer quotas.",
-        "command": "kafka-configs --bootstrap-server localhost:9093 --describe --entity-type clients",
+        "instruction": "For Kafka, list the quotas configured for users, for client IDs and for both together. admin.conf is the file with the sign-in settings of an administrator's Kafka client. If the broker asks for no sign-in and no TLS, leave out --command-config admin.conf. Don't print the file, because it can hold a password.",
+        "command": "kafka-configs --bootstrap-server localhost:9093 --command-config admin.conf --describe --entity-type users\nkafka-configs --bootstrap-server localhost:9093 --command-config admin.conf --describe --entity-type clients\nkafka-configs --bootstrap-server localhost:9093 --command-config admin.conf --describe --entity-type users --entity-type clients",
         "file_path": null,
         "navigation": null,
-        "expected_output": "per-client producer/consumer byte-rate quotas configured; no quotas means a single principal can saturate the broker",
+        "expected_output": "A producer_byte_rate or request_percentage quota covers every producer, by its user, by its client ID or by a default: true. No such quota in any of the three, or a producer that none covers: a single principal can saturate the broker, so false. An error is no answer.",
         "source": "general-knowledge"
       }
     ],
@@ -659,7 +705,7 @@
   {
     "option_name": "ddos_protection_in_place",
     "option_description": "Whether network/connection-level flood protection guards the broker's reachable listeners (connection limits, SYN/connection rate caps, upstream load-balancer or WAF/scrubbing, IP-based throttling).",
-    "security_impact": "One of the OR-conditions of the policy exposure \"Queue flooding / resource-exhaustion DoS\" — fires when ddos_protection_in_place is false (listeners directly exposed to flooding with no protective layer; ATT&CK T1499.001 / T1499.003).",
+    "security_impact": "The exposure \"Queue flooding / resource-exhaustion DoS\" fires when this is false (listeners directly exposed to flooding with no protective layer; ATT&CK T1499.002).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -688,16 +734,16 @@
   },
   {
     "option_name": "unpatched_known_rce_cve",
-    "option_description": "Whether the broker software is running a release affected by a known, publicly-exploited RCE CVE (e.g. ActiveMQ OpenWire deserialization RCE CVE-2023-46604, fixed in ActiveMQ Classic >= 5.15.16/5.16.7/5.17.6/5.18.3 or Artemis >= 2.31.2).",
-    "security_impact": "One of the OR-conditions of the policy exposure \"Unpatched broker RCE (ActiveMQ OpenWire)\" — fires when unpatched_known_rce_cve is true (the running build is below the advisory fixed release; ATT&CK T1190).",
+    "option_description": "Whether the broker software is running a release affected by a known, publicly-exploited RCE CVE (e.g. ActiveMQ OpenWire deserialization RCE CVE-2023-46604, fixed in ActiveMQ Classic >= 5.15.16/5.16.7/5.17.6/5.18.3 or Artemis >= 2.31.2). As of 26 December 2026, ActiveMQ Classic needs at least 5.19.4 or 6.2.3. Later flaws of this kind count too.",
+    "security_impact": "The exposure \"Unpatched broker RCE (ActiveMQ OpenWire)\" fires when this is true (the running release lacks the fix for a flaw that lets somebody run code and is known to be exploited).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Read the deployed broker version and compare against the advisory fixed releases.",
+        "instruction": "Read the deployed broker version and compare it with the vendor's list of flaws, for ActiveMQ at https://activemq.apache.org/components/classic/security, and with CISA's list of exploited flaws (KEV).",
         "command": "activemq --version   # or check the deployed broker package/image tag",
         "file_path": null,
         "navigation": null,
-        "expected_output": "a patched version per the advisory; older builds are exploitable and likely internet-exposed if 61616/OpenWire is reachable",
+        "expected_output": "No flaw with a fix that lets somebody run code and is known to be exploited is open in the running version: false (secure). One is open, such as CVE-2026-34197 in ActiveMQ Classic older than 5.19.4 and in 6.x older than 6.2.3, or a later one: true (insecure). Such a broker is likely exposed to the internet if port 61616 (OpenWire) can be reached from there. The command shows the installed version: ask the owner whether the broker was restarted since the last update. If not, the version from before counts; if nobody knows, both count, and one that means true is enough. With several brokers, judge each one by itself: the good answer needs all of them, the bad one only one. If the version from before counts and nobody can say which one it was, leave the question open, unless a version that counts already means true. The start of the process (ps -eo lstart,comm), beside the date of the installation, shows it; otherwise the owner says it. In a container, read the version inside it: a newly pulled image counts only once the container was created anew. An error or no version is no answer. If you can't read the lists where they decide, leave the question open, unless a version that counts already means true.",
         "source": "NVD CVE-2023-46604 detail"
       }
     ],
@@ -710,7 +756,7 @@
   {
     "option_name": "edge_appliance_patched_within_sla",
     "option_description": "Whether the network-reachable broker software is kept current with security patches within the organisation's remediation SLA.",
-    "security_impact": "One of the OR-conditions of the policy exposure \"Unpatched broker RCE (ActiveMQ OpenWire)\" — fires when edge_appliance_patched_within_sla is false (the broker is behind on security updates and exposed to known-CVE exploitation; ATT&CK T1190).",
+    "security_impact": "The exposure \"Unpatched broker RCE (ActiveMQ OpenWire)\" fires when this is false (the broker is behind on security updates and exposed to known-CVE exploitation).",
     "how_to_obtain": [
       {
         "type": "command",
@@ -718,7 +764,7 @@
         "command": "activemq --version   # or check the deployed broker package/image tag",
         "file_path": null,
         "navigation": null,
-        "expected_output": "a patched version per the advisory; older builds are exploitable and likely internet-exposed if 61616/OpenWire is reachable",
+        "expected_output": "a patched version per the advisory; older builds are exploitable and likely internet-exposed if 61616/OpenWire is reachable. The version that runs counts. If the broker wasn't restarted since the last update, the version from before counts; if nobody knows, both count, and one that means false is enough. If the version from before counts and nobody can say which one it was, leave the question open, unless a version that counts, or the next step, already means false.",
         "source": "NVD CVE-2023-46604 detail"
       },
       {
@@ -739,8 +785,8 @@
   },
   {
     "option_name": "native_deserialization_of_untrusted_data",
-    "option_description": "Whether the broker transport (e.g. ActiveMQ's OpenWire marshaller) deserializes attacker-influenced serialized class types from untrusted/unauthenticated network clients without a class allow-list.",
-    "security_impact": "One of the OR-conditions of the policy exposure \"Unpatched broker RCE (ActiveMQ OpenWire)\" — fires when native_deserialization_of_untrusted_data is true (an unrestricted deserialization sink is reachable, enabling arbitrary-class instantiation / shell execution; ATT&CK T1190).",
+    "option_description": "Whether the broker transport (e.g. ActiveMQ's OpenWire marshaller) deserializes attacker-influenced serialized class types from untrusted/unauthenticated network clients without a class allow-list. A release with the fix for CVE-2023-46604 restricts OpenWire's own deserialization and counts as restricted. Objects inside messages, which the receiving application unpacks, don't count here.",
+    "security_impact": "The exposure \"Unpatched broker RCE (ActiveMQ OpenWire)\" fires when this is true (an unrestricted deserialization sink is reachable, enabling arbitrary-class instantiation / shell execution).",
     "how_to_obtain": [
       {
         "type": "command",
@@ -748,16 +794,16 @@
         "command": "activemq --version   # or check the deployed broker package/image tag",
         "file_path": null,
         "navigation": null,
-        "expected_output": "a patched version per the advisory; older builds are exploitable and likely internet-exposed if 61616/OpenWire is reachable",
+        "expected_output": "A release with the fix for CVE-2023-46604 (ActiveMQ Classic: compare within the same branch, so 5.15.16 or later in 5.15, 5.16.7 or later in 5.16, 5.17.6 or later in 5.17, 5.18.3 or later in 5.18, or a branch newer than 5.18; 5.17.2 doesn't have the fix. Artemis: 2.31.2 or later) restricts OpenWire's own deserialization and counts as restricted: false (secure), unless the next step shows another transport that is open and unrestricted. A package with a lower number can have the fix too: the advisory of the distribution or vendor for CVE-2023-46604 decides then, not the number. A build without the fix is exploitable if untrusted clients can reach OpenWire (port 61616): the next step decides. The next step also decides for a broker that isn't ActiveMQ. An error means that nothing was read: ask the owner for the version. The version that runs counts. If the broker wasn't restarted since the last update, the version from before counts; if nobody knows, both count, and one without the fix is enough to judge the next step as for a release without the fix. If the version from before counts and nobody can say which one it was, leave the question open if the answer depends on it, unless something else already means true.",
         "source": "NVD CVE-2023-46604 detail"
       },
       {
         "type": "process_audit",
-        "instruction": "Review the transport config for a deserialization class allow-list and whether OpenWire is exposed to untrusted/unauthenticated peers.",
+        "instruction": "Review the transport config for a deserialization class allow-list and whether OpenWire is exposed to untrusted/unauthenticated peers. Objects inside messages, which the receiving application unpacks, don't count here, and neither does an allow-list that is only for them.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "a restrictive serialization allow-list is set, or the transport is not reachable by untrusted peers; an unrestricted sink open to untrusted clients is the firing state",
+        "expected_output": "OpenWire in a release with the fix from the first step counts as restricted, also without an allow-list that somebody has set. OpenWire in a release without the fix, and any other transport that deserializes class types, is fine only if a restrictive allow-list is set for what the transport itself deserializes, or if untrusted peers can't reach the transport. Every transport of the broker is restricted or fine in this way, or none deserializes class types: false (secure). One unrestricted sink open to untrusted clients: true (insecure). If nobody can show whether a transport deserializes class types, the version, the allow-list or who can reach the transport, and the answer depends on it, leave the question open, unless something else already means true. If nobody can say whether the allow-list is for the transport or only for objects inside messages, it doesn't show that the transport is restricted: leave the question open if the answer depends on it.",
         "source": "general-knowledge"
       }
     ],
@@ -770,14 +816,14 @@
   {
     "option_name": "access_audit_trail_enabled",
     "option_description": "Whether the broker records an access/authentication audit trail (connection and auth attempts on AMQP/Kafka listeners) — RabbitMQ auth/connection event logging; Kafka authorizer.logger.",
-    "security_impact": "One of the OR-conditions of the policy exposure \"No audit logging of connections / publish-consume / admin events\" — fires when access_audit_trail_enabled is false (anonymous access and credential abuse become undetectable; ATT&CK T1562.008).",
+    "security_impact": "The exposure \"No audit logging of connections / publish-consume / admin events\" fires when this is false (anonymous access and credential abuse become undetectable).",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Check the broker logging config for auth/connection (RabbitMQ) or authorizer (Kafka) logging.",
-        "command": "grep -E 'log.level|log.file|authorizer.logger' server.properties  # Kafka; RabbitMQ: grep 'log.' rabbitmq.conf",
+        "instruction": "Check the broker logging config for auth/connection (RabbitMQ) or authorizer (Kafka) logging. Kafka keeps this in its logging file (log4j.properties, or log4j2.yaml from version 4), and its authorizer in server.properties. Read the server.properties with which the broker was started. For Kafka 3.x in KRaft mode this is often config/kraft/server.properties: put its path into the command. RabbitMQ keeps it in rabbitmq.conf and in the files of the conf.d folder beside it.",
+        "command": "grep -h 'authorizer.logger' config/log4j.properties\ngrep -A1 'kafka.authorizer.logger' config/log4j2.yaml | grep -oE '^[[:space:]-]*(name|level):[[:space:]]*\"?[A-Za-z.]+'\ngrep -hE '^[[:space:]]*authorizer\\.class\\.name[[:space:]]*=' config/server.properties\ngrep -RhoE --include='*.conf' '^[[:space:]]*log\\.[a-z_.]+([[:space:]]*=[[:space:]]*(debug|info|notice|warning|error|critical|none|true|false))?' /etc/rabbitmq/rabbitmq.conf /etc/rabbitmq/conf.d",
         "file_path": "server.properties",
-        "expected_output": "authorizer logging enabled and logs forwarded off-box; verify a SIEM/forwarder consumes broker logs",
+        "expected_output": "Kafka: a line for the authorizer logger, at INFO for refused requests or DEBUG for allowed ones too. This line counts only if authorizer.class.name is set in server.properties, because without an authorizer nothing is ever written there. RabbitMQ: log.connection.level at info or debug, and a level of none means that kind is not logged. No log.connection.level line in rabbitmq.conf or in conf.d: the default applies, which is info. A log.file.level, log.console.level or log.default.level stricter than info still drops these events: then they are not logged there. An error for the files of the broker or version you don't run is expected. A message that the folder conf.d doesn't exist is normal. Any other error is no answer.",
         "source": "CIS Controls v8 Control 8 - Audit Log Management"
       }
     ],
@@ -790,14 +836,14 @@
   {
     "option_name": "security_events_fully_logged",
     "option_description": "Whether all security-relevant broker events are captured — including publish/consume operations and authorization (ACL) decisions, not just startup/error logs (Kafka authorizer logger; RabbitMQ auth/connection events).",
-    "security_impact": "One of the OR-conditions of the policy exposure \"No audit logging of connections / publish-consume / admin events\" — fires when security_events_fully_logged is false (tampering and publish/consume abuse leave no forensic trail; ATT&CK T1562.008).",
+    "security_impact": "The exposure \"No audit logging of connections / publish-consume / admin events\" fires when this is false (tampering and publish/consume abuse leave no forensic trail).",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Confirm the authorizer/ACL-decision logger and connection logging are enabled (not just error/startup logs).",
-        "command": "grep -E 'log.level|log.file|authorizer.logger' server.properties  # Kafka; RabbitMQ: grep 'log.' rabbitmq.conf",
+        "instruction": "Confirm the authorizer/ACL-decision logger and connection logging are enabled (not just error/startup logs). Kafka keeps this in its logging file (log4j.properties, or log4j2.yaml from version 4), and its authorizer in server.properties. Read the server.properties with which the broker was started. For Kafka 3.x in KRaft mode this is often config/kraft/server.properties: put its path into the command. RabbitMQ keeps it in rabbitmq.conf and in the files of the conf.d folder beside it.",
+        "command": "grep -h 'authorizer.logger' config/log4j.properties\ngrep -A1 'kafka.authorizer.logger' config/log4j2.yaml | grep -oE '^[[:space:]-]*(name|level):[[:space:]]*\"?[A-Za-z.]+'\ngrep -hE '^[[:space:]]*authorizer\\.class\\.name[[:space:]]*=' config/server.properties\ngrep -RhoE --include='*.conf' '^[[:space:]]*log\\.[a-z_.]+([[:space:]]*=[[:space:]]*(debug|info|notice|warning|error|critical|none|true|false))?' /etc/rabbitmq/rabbitmq.conf /etc/rabbitmq/conf.d",
         "file_path": "server.properties",
-        "expected_output": "authorizer logging enabled and logs forwarded off-box; verify a SIEM/forwarder consumes broker logs",
+        "expected_output": "Kafka: a line for the authorizer logger, at INFO for refused requests or DEBUG for allowed ones too. This line counts only if authorizer.class.name is set in server.properties, because without an authorizer nothing is ever written there. RabbitMQ: log.connection.level at info or debug, and a level of none means that kind is not logged. No log.connection.level line in rabbitmq.conf or in conf.d: the default applies, which is info. A log.file.level, log.console.level or log.default.level stricter than info still drops these events: then they are not logged there. An error for the files of the broker or version you don't run is expected. A message that the folder conf.d doesn't exist is normal. Any other error is no answer. At INFO, Kafka leaves out what it allowed.",
         "source": "CIS Controls v8 Control 8 - Audit Log Management"
       },
       {
@@ -819,14 +865,14 @@
   {
     "option_name": "logs_stored_on_separate_system",
     "option_description": "Whether broker logs are shipped off-box to a separate system / SIEM rather than retained only on the broker host.",
-    "security_impact": "One of the OR-conditions of the policy exposure \"No audit logging of connections / publish-consume / admin events\" — fires when logs_stored_on_separate_system is false (an attacker who compromises the broker can erase the trail; ATT&CK T1562.008).",
+    "security_impact": "The exposure \"No audit logging of connections / publish-consume / admin events\" fires when this is false (an attacker who compromises the broker can erase the trail).",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Confirm a forwarder/SIEM pipeline ships broker logs off-box rather than local-only retention.",
-        "command": "grep -E 'log.level|log.file|authorizer.logger' server.properties  # Kafka; RabbitMQ: grep 'log.' rabbitmq.conf",
+        "instruction": "Confirm a forwarder/SIEM pipeline ships broker logs off-box rather than local-only retention. Kafka keeps this in its logging file (log4j.properties, or log4j2.yaml from version 4), RabbitMQ in rabbitmq.conf and in the files of the conf.d folder beside it.",
+        "command": "grep -h 'authorizer.logger' config/log4j.properties\ngrep -A1 'kafka.authorizer.logger' config/log4j2.yaml | grep -oE '^[[:space:]-]*(name|level):[[:space:]]*\"?[A-Za-z.]+'\ngrep -RhoE --include='*.conf' '^[[:space:]]*log\\.[a-z_.]+([[:space:]]*=[[:space:]]*(debug|info|notice|warning|error|critical|none|true|false))?' /etc/rabbitmq/rabbitmq.conf /etc/rabbitmq/conf.d",
         "file_path": "server.properties",
-        "expected_output": "authorizer logging enabled and logs forwarded off-box; verify a SIEM/forwarder consumes broker logs",
+        "expected_output": "Kafka: a line for the authorizer logger, at INFO for refused requests or DEBUG for allowed ones too. RabbitMQ: log.connection.level at info or debug, and a level of none means that kind is not logged. log.syslog = true, in rabbitmq.conf or in conf.d, means that RabbitMQ sends its log to a syslog server: ask the owner on which host this server runs. An error for the files of the broker or version you don't run is expected. A message that the folder conf.d doesn't exist is normal. Any other error is no answer. These lines show what is logged, but not whether it arrives on a separate system: confirm in the SIEM or log forwarder that the broker's logs arrive there.",
         "source": "CIS Controls v8 Control 8 - Audit Log Management"
       },
       {
@@ -848,14 +894,14 @@
   {
     "option_name": "broker_admin_events_audited",
     "option_description": "Whether broker administrative changes are audited — RabbitMQ vhost/user/permission (ACL) changes via rabbitmqctl, Kafka ACL/super.users/topic-config changes.",
-    "security_impact": "One of the OR-conditions of the policy exposure \"No audit logging of connections / publish-consume / admin events\" — fires when broker_admin_events_audited is false (privilege escalation and silent ACL loosening go unrecorded; ATT&CK T1562.008).",
+    "security_impact": "The exposure \"No audit logging of connections / publish-consume / admin events\" fires when this is false. Privilege escalation and silent ACL loosening then go unrecorded.",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Confirm admin/ACL-change events are captured by the broker logging configuration.",
-        "command": "grep -E 'log.level|log.file|authorizer.logger' server.properties  # Kafka; RabbitMQ: grep 'log.' rabbitmq.conf",
+        "instruction": "Confirm admin/ACL-change events are captured by the broker logging configuration. Kafka keeps this in its logging file (log4j.properties, or log4j2.yaml from version 4), RabbitMQ in rabbitmq.conf and in the files of the conf.d folder beside it.",
+        "command": "grep -h 'authorizer.logger' config/log4j.properties\ngrep -A1 'kafka.authorizer.logger' config/log4j2.yaml | grep -oE '^[[:space:]-]*(name|level):[[:space:]]*\"?[A-Za-z.]+'\ngrep -RhoE --include='*.conf' '^[[:space:]]*log\\.[a-z_.]+([[:space:]]*=[[:space:]]*(debug|info|notice|warning|error|critical|none|true|false))?' /etc/rabbitmq/rabbitmq.conf /etc/rabbitmq/conf.d",
         "file_path": "server.properties",
-        "expected_output": "authorizer logging enabled and logs forwarded off-box; verify a SIEM/forwarder consumes broker logs",
+        "expected_output": "Kafka: a line for the authorizer logger, at INFO for refused requests or DEBUG for allowed ones too. RabbitMQ: log.connection.level at info or debug, and a level of none means that kind is not logged. An error for the files of the broker or version you don't run is expected. A message that the folder conf.d doesn't exist is normal. Any other error is no answer. These settings alone do not prove that administrative changes are recorded: look for a known change, such as a new user, in the log.",
         "source": "CIS Controls v8 Control 8 - Audit Log Management"
       },
       {
@@ -889,11 +935,11 @@
       {
         "type": "command",
         "instruction": "Check whether the volume backing the broker data directory (Kafka log.dirs, RabbitMQ mnesia/quorum data) is encrypted, on the host or in the cloud.",
-        "command": "lsblk -o NAME,FSTYPE,MOUNTPOINT | grep -iE 'crypt|luks'  # or cloud: aws ec2 describe-volumes --query 'Volumes[].Encrypted'",
+        "command": "df <broker-data-directory>\nlsblk -o NAME,TYPE,FSTYPE,MOUNTPOINT\naws ec2 describe-volumes --filters Name=attachment.instance-id,Values=<instance-id> --query 'Volumes[].[VolumeId,Attachments[0].Device,Encrypted]'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "The volume backing log.dirs / RABBITMQ_MNESIA_BASE is crypt/LUKS or cloud Encrypted=true: Storage level (disk, TDE, SSE). Neither: None.",
-        "source": "OWASP Cryptographic Storage Cheat Sheet"
+        "expected_output": "df shows the device that holds log.dirs / RABBITMQ_MNESIA_BASE. In the tree of lsblk, this device is a row of the type crypt or stands below one, or its cloud volume shows Encrypted true: Storage level (disk, TDE, SSE). Neither: for a VM or a disk of a storage system, ask its owner first whether the storage below the host encrypts. It does: Storage level (disk, TDE, SSE). It doesn't, or there is no such storage: None. Nobody can say: leave the question open. The cloud can show another device name than the host: then ask the owner which volume it is. The last command is only for a host in AWS; in another cloud, read the same setting of the volume there. An error is no answer.",
+        "source": "general-knowledge"
       },
       {
         "type": "what_counts",
@@ -942,7 +988,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "A key held in a cloud key service or KMS, a symmetric key (such as AES) or a key derived from a passphrase: Symmetric. An RSA or elliptic-curve key or certificate: RSA or elliptic curve. A post-quantum key encapsulation (such as ML-KEM): Post-quantum. A deprecated algorithm (DES or 3DES) or an RSA key below 2048 bits: Weak algorithm or short key. Nothing that says which: Unknown.",
+        "expected_output": "A symmetric key (such as AES), a key derived from a passphrase, or a key held in a cloud key service or KMS that isn't one of the kinds named next: Symmetric. An RSA or elliptic-curve key or certificate, also one held in a KMS: RSA or elliptic curve. A post-quantum key encapsulation (such as ML-KEM): Post-quantum. A deprecated algorithm (DES or 3DES) or an RSA key below 2048 bits: Weak algorithm or short key. Nothing that says which: Unknown.",
         "source": "general-knowledge"
       }
     ]

@@ -4,7 +4,7 @@
     "description": "All attributes set to insecure values — maximum exposures should fire",
     "input": {
       "software_version_patched": false,
-      "days_since_last_security_patch": 31,
+      "days_since_last_security_patch": 0,
       "experimental_http3_quic_enabled": true,
       "server_version_tokens_disabled": false,
       "worker_process_runs_unprivileged": false,
@@ -46,7 +46,7 @@
     "description": "All attributes set to secure values — no exposures should fire",
     "input": {
       "software_version_patched": true,
-      "days_since_last_security_patch": 0,
+      "days_since_last_security_patch": 1,
       "experimental_http3_quic_enabled": false,
       "server_version_tokens_disabled": true,
       "worker_process_runs_unprivileged": true,

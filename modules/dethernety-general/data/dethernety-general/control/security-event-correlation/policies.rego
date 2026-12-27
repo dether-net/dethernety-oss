@@ -31,14 +31,6 @@ _centralized_multi_source_log_aggregation_def := {
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
-            "value": "T1078",
-            "attributes": {
-                "justification": "Cross-source aggregation of identity/IdP, host and cloud logs into one substrate makes valid-account abuse visible across sources that single-source views miss."
-            }
-        },
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
             "value": "T1070",
             "attributes": {
                 "justification": "Forwarding every source's logs into a central store so no single source is the only copy surfaces indicator-removal / log-tampering attempts that local deletion would otherwise hide."
@@ -59,10 +51,10 @@ countermeasures contains _centralized_multi_source_log_aggregation_def if {
 
 _cross_source_multi_stage_correlation_into_a_single_incident_def := {
     "name": "Cross-source multi-stage correlation into a single incident",
-    "description": "Correlation rules stitch events ACROSS repositories and over time into one incident object (IdP brute-force, then host EDR alert, then remote-service lateral movement), surfacing multi-step attack chains invisible to any single-source rule. Protection is present when at least one enabled multi-datamodel rule exists per major attack chain (lateral movement T1021/T1078, C2 T1071, credential access T1110/T1003); only single-source rules means the chain is never linked.",
+    "description": "Correlation rules stitch events ACROSS repositories and over time into one incident object (IdP brute-force, then host EDR alert, then remote-service lateral movement), surfacing multi-step attack chains invisible to any single-source rule. Protection is present when at least one enabled multi-datamodel rule exists per major attack chain (lateral movement T1021/T1078, C2 T1071, credential access); only single-source rules means the chain is never linked.",
     "type": "misconfiguration",
     "category": "",
-    "criticality": "critical",
+    "criticality": "high",
     "score": 8.6,
     "responds_with": [
         {
@@ -130,7 +122,7 @@ countermeasures contains _cross_source_multi_stage_correlation_into_a_single_inc
 
 _att_ck_mapped_detection_coverage_with_gap_measurement_def := {
     "name": "ATT&CK-mapped detection coverage with gap measurement",
-    "description": "Every detection rule is tagged with MITRE ATT&CK technique IDs and an ATT&CK Navigator-style coverage heatmap is maintained and trended (e.g. % of in-scope techniques with at least one tested detection), turning detection from assumed to quantified with zero-coverage techniques tracked to closure. Without measurement, coverage is unknown and enterprise SIEMs are documented to miss ~79% of known techniques \u2014 the attacker simply uses an undetected TTP.",
+    "description": "Every detection rule for which a technique fits is tagged with MITRE ATT&CK technique IDs and an ATT&CK Navigator-style coverage heatmap is maintained and trended (e.g. % of in-scope techniques with at least one tested detection), turning detection from assumed to quantified with zero-coverage techniques tracked to closure. Without measurement, coverage is unknown and enterprise SIEMs are documented to miss ~79% of known techniques \u2014 the attacker simply uses an undetected TTP.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
@@ -147,24 +139,6 @@ _att_ck_mapped_detection_coverage_with_gap_measurement_def := {
             "property": "d3fendId",
             "value": "D3-UBA",
             "attributes": {}
-        }
-    ],
-    "detects": [
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1078",
-            "attributes": {
-                "justification": "ATT&CK-mapped detection coverage with tracked gap closure ensures a tested detection exists for valid-account abuse rather than leaving it an unmeasured blind spot."
-            }
-        },
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1021",
-            "attributes": {
-                "justification": "Quantified per-technique coverage with zero-coverage techniques tracked to closure ensures remote-services lateral movement is a measured, tested-detection technique rather than an undetected TTP."
-            }
         }
     ],
     "attack_vector": "NETWORK"
@@ -235,14 +209,6 @@ _behavioral_and_ueba_anomaly_analytics_def := {
             "attributes": {
                 "justification": "Authentication-event thresholding and login-failure anomaly analysis detect brute-force and password-spray patterns (D3-JFAPA Detect facet)."
             }
-        },
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1098",
-            "attributes": {
-                "justification": "Behavioral baselining of entity activity flags anomalous account-manipulation actions deviating from learned normal profiles (D3-UBA Detect facet)."
-            }
         }
     ],
     "attack_vector": "NETWORK"
@@ -283,16 +249,6 @@ _detection_as_code_rule_lifecycle_and_content_currency_def := {
             }
         }
     ],
-    "detects": [
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1070",
-            "attributes": {
-                "justification": "Current, tested, version-controlled correlation content (vs frozen hand-edited console rules) preserves the detections that surface Indicator Removal / log-tampering activity (T1070) instead of silently losing coverage as attacker TTPs evolve."
-            }
-        }
-    ],
     "attack_vector": "NETWORK"
 }
 
@@ -309,7 +265,7 @@ countermeasures contains _detection_as_code_rule_lifecycle_and_content_currency_
 
 _synchronized_time_for_reliable_event_sequencing_def := {
     "name": "Synchronized time for reliable event sequencing",
-    "description": "All log sources synchronize to at least two approved NTP sources with timestamps normalized to UTC at ingest, so multi-stage correlation can order events across sources reliably. Satisfies CIS 8.4 and AU-8; clock drift or mixed timezones mis-orders the events of a chain and makes cross-source correlation unreliable or impossible, breaking the core protection silently.",
+    "description": "All log sources get their time, directly or through an internal time server, from the cloud provider's time service or from at least two trusted sources, with timestamps normalized to UTC at ingest, so multi-stage correlation can order events across sources reliably. Satisfies CIS 8.4 and AU-8; clock drift or mixed timezones mis-orders the events of a chain and makes cross-source correlation unreliable or impossible, breaking the core protection silently.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "medium",
@@ -320,16 +276,6 @@ _synchronized_time_for_reliable_event_sequencing_def := {
             "property": "attack_id",
             "value": "M1047",
             "attributes": {}
-        }
-    ],
-    "detects": [
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1070",
-            "attributes": {
-                "justification": "Synchronized clocks and UTC-normalized timestamps preserve a reliable, orderable cross-source event timeline, so timestamp manipulation or selective log deletion (Indicator Removal) leaves detectable gaps and mis-orderings in the correlated chain rather than silently breaking sequencing."
-            }
         }
     ],
     "attack_vector": "ADJACENT"
@@ -372,14 +318,6 @@ _risk_based_alerting_with_threat_intel_enrichment_def := {
             "value": "T1071",
             "attributes": {
                 "justification": "Threat-intel enrichment of network observables against known-bad C2 IPs/domains plus accumulated-risk scoring surfaces application-layer command-and-control channels that per-rule alerting would miss."
-            }
-        },
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1003",
-            "attributes": {
-                "justification": "Risk-based correlation enriched with asset/identity context accumulates the signals of OS credential-dumping activity into a prioritized notable rather than isolated low-confidence per-rule alerts."
             }
         }
     ],
@@ -428,16 +366,6 @@ _alerting_sla_soar_handoff_and_protected_evidence_retention_def := {
             "value": "T1070",
             "attributes": {
                 "justification": "Write-once/cryptographic tamper-evidence and access-restricted, off-system retention harden the substrate so an attacker cannot erase the multi-step trail (Indicator Removal)."
-            }
-        }
-    ],
-    "detects": [
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1078",
-            "attributes": {
-                "justification": "SLA-bound auto-routing and SOAR handoff of correlated notables ensures valid-account abuse surfaced by correlation is actioned promptly rather than lost."
             }
         }
     ],

@@ -2,15 +2,15 @@
   {
     "option_name": "listening_endpoint_authenticated",
     "option_description": "Whether the agent's HTTP scrape/forward listening endpoint requires authentication. node_exporter serves /metrics with NO auth unless --web.config.file sets basic_auth_users/client cert; Fluentd in_forward without <security> is open.",
-    "security_impact": "References \"Unauthenticated agent listening endpoint exposure\" — one of its OR-conditions, firing when this is false. An unauthenticated scrape/forward listener leaks host inventory, mount points, and process/network stats to any reaching peer.",
+    "security_impact": "The exposure \"Unauthenticated agent listening endpoint exposure\" fires when this is false and either \"Listening Endpoint Bound to Loopback / Internal\" is false or \"Scrape/Metrics Endpoint Internet-Reachable\" is true. An unauthenticated scrape/forward listener leaks host inventory, mount points, and process/network stats to any reaching peer.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Check whether node_exporter was started with a web.config.file and whether /metrics answers without auth",
+        "instruction": "Ask the owner of the host for the dated output of these commands, newer than the last change of the agent's settings: whether node_exporter was started with a web.config.file, and whether /metrics answers without auth. If the exporter uses another port than 9100, the owner puts that one in its place. Don't send the request yourself. The settings come first wherever they can decide, but a 200 in a fresh output counts, whatever they show.",
         "command": "ps -ef | grep node_exporter | grep -oE 'web.config(.file)?=[^ ]+'; curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:9100/metrics",
         "file_path": null,
         "navigation": null,
-        "expected_output": "web.config.file flag present pointing at a YAML with basic_auth_users/tls_server_config (secure); flag absent and curl returns 200 with no auth (insecure).",
+        "expected_output": "The flag points at a YAML file, and curl doesn't return 200: the next step decides, because a tls_server_config with only a server certificate asks no client for anything. curl returns 200: no auth (insecure), with the flag or without it. 401: auth is required (secure). 000 or any other status proves nothing. No output, or only an older one: the owner shows the start flag, and the next step decides. No flag: no auth (insecure). For another agent, the settings in the last step decide. Nobody can show the settings: leave the question open, unless a fresh output already answers it.",
         "source": "Prometheus exporter-toolkit web configuration (TLS, basic auth, client_auth_type)"
       },
       {
@@ -19,8 +19,17 @@
         "command": "grep -nE 'basic_auth_users|client_auth_type|client_ca_file' /etc/node_exporter/web-config.yml",
         "file_path": "exporter web-config.yml",
         "navigation": null,
-        "expected_output": "basic_auth_users populated and/or client_auth_type: RequireAndVerifyClientCert with client_ca_file (secure mTLS). Other client_auth_type values are documented as insecure.",
+        "expected_output": "basic_auth_users populated and/or client_auth_type: RequireAndVerifyClientCert with client_ca_file (secure mTLS). Other client_auth_type values are documented as insecure. Neither of the two: no client has to prove anything (insecure). An error means that nothing was read: use the path that the flag in the step before names.",
         "source": "Prometheus exporter-toolkit web configuration (TLS, basic auth, client_auth_type)"
+      },
+      {
+        "type": "config_file",
+        "instruction": "If the agent is Fluentd, check whether its forward receiver asks for a shared key. The command prints the names of the blocks and settings in their order, not the key. If the agent is snmpd, ask its owner which SNMP versions and security levels it accepts.",
+        "command": "grep -rnoiE '^[[:space:]]*(</?(source|match)|@type[[:space:]]+forward|<security>|shared_key)' /etc/fluent/ /etc/td-agent/",
+        "file_path": "/etc/fluent/fluentd.conf",
+        "navigation": null,
+        "expected_output": "Each <source> with @type forward has a <security> block with shared_key: true (secure). A <source> without it that demands a client certificate (client_cert_auth true in its <transport tls> block; ask the owner) counts as secure too. One of them has neither: false (insecure). A <security> block in a <match> block doesn't count. No <source> with @type forward: ask the owner on which other port the agent listens, and whether that one requires authentication. snmpd: v1 or v2c community strings, or SNMPv3 without authentication, mean false; only SNMPv3 with authentication means true. The owner shows that the agent listens on no port at all: true, with a note that says so and who showed it. An error for the folder of a product you do not run is expected; an error for the one you do run means nothing was read.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -32,16 +41,16 @@
   {
     "option_name": "agent_endpoint_bound_loopback_or_internal",
     "option_description": "Whether the agent's listening endpoint is bound to loopback (127.0.0.1) or a restricted internal interface behind a TLS proxy/firewall, rather than 0.0.0.0 / :: (all interfaces).",
-    "security_impact": "References \"Unauthenticated agent listening endpoint exposure\" — one of its OR-conditions, firing when this is false (world/network-reachable bind). A non-loopback bind on an unauthenticated endpoint exposes the scrape/forward surface to the network.",
+    "security_impact": "The exposure \"Unauthenticated agent listening endpoint exposure\" fires when this is false (world/network-reachable bind) and \"Listening Scrape/Forward Endpoint Authenticated\" is false. A non-loopback bind on an unauthenticated endpoint exposes the scrape/forward surface to the network.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Read the listen address from the running agent and confirm the bound interface with ss",
-        "command": "ps -ef | grep -E 'node_exporter|fluent|vector|promtail' | grep -oE 'web.listen-address[=[:space:]][^ ]+'; ss -ltnp | grep -E ':9100|:24224|:24220'",
+        "instruction": "Read the listen address from the running agent and confirm the bound interface with ss. If the agent uses another port, put that port in.",
+        "command": "ps -ef | grep -E 'node_exporter|fluent|vector|promtail' | grep -oE 'web.listen-address[=[:space:]][^ ]+'; ss -lntup | grep -E ':(9100|24224|24220|161)[[:space:]]'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Listen address 127.0.0.1 (secure) vs 0.0.0.0 / :: (insecure). ss shows whether the metrics/forward port is bound to a public interface.",
-        "source": "Prometheus exporter-toolkit web configuration (TLS, basic auth, client_auth_type)"
+        "expected_output": "127.0.0.1 or [::1], or the address of a restricted internal interface: true (secure). 0.0.0.0, :: or * (all interfaces), a listen address without a host such as :9100, or a public address: false (insecure). If the agent runs in a container with its own network, judge the address on which the host publishes the port. If Docker or Podman doesn't publish it, only the host and containers on the same network can reach it: true (secure). In Kubernetes, a port on the pod's address can be reached from the whole cluster: false (insecure), unless a network policy limits it. No line from ss proves nothing: the agent may be stopped, use another port or run in a container with its own network. The owner shows that the agent listens on no port at all: true, with a note that says so and who showed it.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -53,24 +62,24 @@
   {
     "option_name": "metrics_endpoint_internet_reachable",
     "option_description": "Whether the agent's scrape/metrics/forward endpoint is reachable from the public internet (public IP bind with no firewall/security-group restriction), not merely on all local interfaces.",
-    "security_impact": "References \"Unauthenticated agent listening endpoint exposure\" — one of its OR-conditions, firing when this is true. A world-reachable unauthenticated /metrics leaks host inventory and presents attack surface such as an exposed embedded HTTP server.",
+    "security_impact": "The exposure \"Unauthenticated agent listening endpoint exposure\" fires when this is true and \"Listening Scrape/Forward Endpoint Authenticated\" is false. A world-reachable unauthenticated /metrics leaks host inventory and presents attack surface such as an exposed embedded HTTP server.",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "From an external network position, attempt to reach the metrics/forward port to determine public reachability",
-        "command": "curl -s -o /dev/null -w '%{http_code}' http://<public-ip>:9100/metrics --max-time 5",
+        "instruction": "Ask the owner of the monitoring agent for the dated record of a test with this command, made from an external network position that the rules don't allow to reach the port, to determine public reachability of the metrics/forward port. If there is none, do the next step first. Only if the rules and the addresses don't decide there, the owner can make the test; do not make it yourself. An open port in a fresh record counts, whatever the rules say. If the endpoint uses another port, the test has to use that port. If Docker or Podman publishes it under another number, the test uses the number that the host publishes. If the endpoint has more than one public address, IPv4 or IPv6, the test has to cover each of them. An IPv6 address stands in square brackets in the URL, and the whole URL then in single quotes. The test must be newer than the last change of the rules and of the way the port is published. At the same time, the endpoint must have answered an allowed host or a request on the host itself, on the same port and with the same protocol (http or https), because the port of a stopped agent looks closed too.",
+        "command": "curl -sS --noproxy '*' -o /dev/null -w '%{http_code}' http://<public-ip>:9100/metrics --max-time 5",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Connection refused/timeout from the internet (secure, not internet-reachable); HTTP 200 metrics body returned from outside (insecure, internet-reachable).",
+        "expected_output": "Any HTTP status from outside in a test that is new enough, 401 and 403 included: true (insecure, internet-reachable), whatever the rules say. 000 because of a connection refused/timeout from the internet, on each public address, while the endpoint answered as described: false (secure, not internet-reachable), also if only an ordinary rule on the host protects the port, but only if the owner confirms that nothing else leads the internet to the endpoint, such as a proxy or a load balancer. If something does, judge it as in the next step. If nobody can say, leave the question open, unless something else already means true. A 000 because of an error about the certificate or about SSL/TLS shows that the endpoint can be reached: true. An empty reply, a reset connection, or a timeout after the connection was made, shows it too. If the message doesn't say when the timeout came, the test has to be repeated with a longer time limit. A refused connection, or a timeout before the connection was made, proves nothing in a test that is too old, that used the wrong address, port or protocol, that left out one of the public addresses, or that has no sign that the endpoint was running. Any other error proves nothing either. The command goes around web proxies. A status that one on the way sent anyway proves nothing, and neither does a timeout or a refused connection if the test's network reaches the internet only through one. No test, or one that proves nothing: go on with the next step.",
         "source": "general-knowledge"
       },
       {
         "type": "process_audit",
-        "instruction": "Review the host's firewall / cloud security-group rules for the metrics/forward port against the public IP bind",
+        "instruction": "Review the host's firewall / cloud security-group rules for the metrics/forward port against the public IP bind. For each rule, note whether it stands in front of the host or on the host itself. If Docker or Podman publishes the port, ask which of the two it is, whether it runs as root, and whether Docker works in its experimental nftables mode or is set to \"iptables\": false. For Podman, ask also whether Docker runs on the same host, and whether Podman uses netavark's driver for firewalld. The traffic to a port that Docker or Podman, run as root, publishes on more than 127.0.0.1 gets past an ordinary rule on the host, such as one in ufw or INPUT. Ask which rules limit the port and where they stand, and also what happens to everybody else: whether the rule itself refuses them, the policy of the chain, or of the chain that calls it, or a later DROP or REJECT, and whether a rule before that lets others in. If others can reach the host over IPv6, ask about the rules for IPv6 too, whether the port is open or published on an IPv6 address, whether the container has an IPv6 address of its own, and whether Docker is set to \"userland-proxy\": false. If StrictForwardPorts=yes limits the port, ask whether firewalld itself opens it, and to whom. If the container stands in a macvlan or ipvlan network, ask on which address the service listens there. In a cluster, ask whether a Service, an Ingress, a Gateway, an address in externalIPs or a hostPort leads to the port, and on which address, whether the cluster's network plugin enforces the network rules that limit the port, and whether the pod uses the host's network. Ask the owner on which address the port listens. If the agent runs in a container, ask whether the container uses the host's network, and whether and on which address its port is published. Ask in every case whether something else leads the internet to the endpoint, such as a proxy, a load balancer or a port forwarding. If so, ask whether it lets in only allowed hosts, and whether the rules of the agent let its connections in. Ask also whether the internet can reach the host or the address at all: a cloud host often listens on a private address, and a public one leads to it.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Port restricted to a private CIDR / management subnet (secure); open 0.0.0.0/0 ingress on a public IP (internet-reachable).",
+        "expected_output": "The port is bound only to 127.0.0.1 or to a private address that the internet can't reach, or the internet can't reach the host, or a rule that counts, as described below, lets only a private CIDR, the management subnet or other allowed hosts reach the port (secure): false, if nothing else leads the internet to the endpoint, such as a proxy or a load balancer, and unless the test in the step before shows the port open. If a load balancer, a proxy or a port forwarding passes connections from the internet on to the endpoint: true, also if a rule keeps everybody else away from the port. One that lets in only allowed hosts doesn't count, and neither does one whose own connections to the endpoint are refused by a rule that counts: neither of them leads the internet to the endpoint. The agent runs in a container that uses neither the host's network nor a macvlan or ipvlan network, and its port isn't published: false too, with the same condition and the same exception. The owner shows that the agent listens on no port at all, because it only sends its data out: false too. [::1] counts like 127.0.0.1 here, in every place. A private address alone is no good answer, because a public one can lead to it. The internet can reach the port on a public IP, also on one that leads to a private address of the host, and no rule limits it, for example because the only rule allows 0.0.0.0/0 (internet-reachable): true, unless the test in the step before shows the port closed. If the internet can reach the address on which the port is open or published, a rule that allows 0.0.0.0/0 means true, unless another rule limits the port or that test shows it closed. If another sentence here means false because the internet can't reach the host, because the port is open or published only on 127.0.0.1, because a container that uses neither the host's network nor a macvlan or ipvlan network doesn't publish it, or because it belongs to a pod that nothing leads the internet to, such a rule doesn't change that. In AWS, the rules of all security groups of a host add up, so another security group is never such a rule; a network ACL or a firewall in front can be one. For another provider, the owner shows whether its rules add up. If neither Docker nor Podman publishes the port because the service runs without a container or its container uses the host's network, an ordinary rule on the host counts, but a rule in DOCKER-USER or StrictForwardPorts=yes doesn't. A rule on the host that lets allowed hosts in limits nothing by itself: the chain, or the chain that calls it, also needs the policy DROP, or a later DROP or REJECT for everybody else on the internet, and no rule before that may let others from the internet in. One rule that itself refuses everybody else on the internet, such as a DROP for every other address, is enough too, if no rule before it lets others from the internet in. In DOCKER-USER, the DROP or REJECT has to stand in that chain itself. Without that, the rules on the host don't limit the port. If the internet can reach the port over IPv6, the rules for IPv6 have to do the same. If the port isn't open or published on any IPv6 address, IPv6 doesn't matter, neither for the rules nor for the test. If a container without an IPv6 address publishes the port on an IPv6 address of the host that the internet can reach, Docker's own proxy takes that traffic, and neither a rule in DOCKER-USER nor StrictForwardPorts=yes stops it. There, only a firewall in front of the host or a test that counts shows the port closed. With only an ordinary rule for IPv6 on the host, leave the question open, unless something else decides, such as a test that counts. If Docker is set to \"userland-proxy\": false, such a port isn't open over IPv6. On Kubernetes, a Service that opens the port on an address outside the cluster, such as a NodePort or LoadBalancer Service, counts as published, and so does a hostPort. A Service that only the cluster itself can reach, as with the usual type, ClusterIP, doesn't count alone, but an Ingress, a Gateway or an address in its externalIPs can lead to it: then the port counts as published too. If none of these and nothing else leads the internet to the port or to the pod's own address, the internet can't reach the port: false, unless a test that counts shows it open. This doesn't hold for a pod on the host's network: its own address is the node's, so judge it like a service without a container. In a cluster, a NetworkPolicy counts only if it keeps the internet out, the cluster's network plugin enforces it, and the pod isn't on the host's network. If nobody can say whether it counts, leave the question open, unless something else decides. For a container in a macvlan or ipvlan network, publishing says nothing: judge who can reach the container at its own address, not who can reach the host that it runs on, and judge the address on which the service listens there like one of a host, but rules on the container's host don't count for it. For a port that a container publishes on more than 127.0.0.1, one of these is enough, if it keeps the internet away from the published port: (1) a firewall in front of the host; (2) if Docker publishes the port as root in its normal setup: in the chain DOCKER-USER, a DROP or REJECT for everybody else on the internet, for the container's port, or for the host's port with --ctorigdstport, because the traffic otherwise goes on to Docker's own rules; (3) firewalld with StrictForwardPorts=yes, if Docker publishes the port as root in its normal setup, or Podman as root without netavark's driver for firewalld, but only as long as firewalld doesn't open the port itself. If firewalld opens it to anybody on the internet who isn't allowed, StrictForwardPorts=yes doesn't limit the port, in any setup. If firewalld opens it, but lets in only allowed hosts from the internet or nobody from there, and Docker publishes it too, leave the question open, unless something else decides, such as another rule that counts or a test that counts. Nobody has shown whether these work: a rule in DOCKER-USER for a port of Podman if Docker runs on the same host too; StrictForwardPorts=yes for a port of Docker in its experimental nftables mode or with \"iptables\": false; any rule on the host for a port of rootless Docker or rootless Podman. If none of (1) to (3) protects the port, but one of the unproven rules just named does, leave the question open, unless the test in the step before decides, something else already means true, or the internet can't reach the port anyway, as described above: then false. Do the same if the answer depends on the rules and nobody can show them, if no rule limits the port and nobody can say whether the internet can reach it, or if the answer depends on whether, by whom or how a container publishes the port, or on what else runs on the host, and nobody can say. Any other rule on the host doesn't count for such a port. If only such rules protect it, judge the port as if no rule limits it, unless the test in the step before shows it closed. Without such a test, leave the question open if the answer depends on the rules and nobody can show them, if nobody can say whether the internet can reach the port, directly or through a proxy or a load balancer, or if only an ordinary rule on the host protects the port and nobody can say whether Docker or Podman publishes it.",
         "source": "general-knowledge"
       }
     ],
@@ -83,25 +92,25 @@
   {
     "option_name": "agent_to_backend_authentication_enabled",
     "option_description": "Whether the agent proves its own identity to the SIEM/log backend on egress (Fluentd <security> shared_key + user_auth; Filebeat api_key, username/password, or PKI client cert).",
-    "security_impact": "References \"Weak / missing agent-to-backend authentication\" — one of its OR-conditions, firing when this is false. Server-only TLS authenticates the backend but not the agent, so a rogue forwarder can inject telemetry and a stolen channel can be replayed.",
+    "security_impact": "The exposure \"Weak / missing agent-to-backend authentication\" fires when this is false. Server-only TLS authenticates the backend but not the agent, so a rogue forwarder can inject telemetry and a stolen channel can be replayed.",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Inspect the Fluentd forward config for a <security> block with shared_key/user_auth",
-        "command": "grep -niE 'security|shared_key|user_auth' /etc/fluent*/ /etc/td-agent/ -r",
+        "instruction": "Look for a <security> block with shared_key or user_auth in the Fluentd forward config. The command prints the setting's name, not its value.",
+        "command": "grep -rnoiE '^[[:space:]]*(<security>|shared_key|user_auth|allow_anonymous_source +(true|false))' /etc/fluent/ /etc/td-agent/",
         "file_path": "/etc/fluent/fluentd.conf",
         "navigation": null,
-        "expected_output": "<security> block with self_hostname and shared_key (secure). Absence of <security>, or allow_anonymous_source true, means unauthenticated forwarding (insecure).",
+        "expected_output": "<security> with shared_key inside the <match> block that sends to the backend: true (secure). The owner says in which block a listed line stands: one in a <source> block doesn't count, and neither does allow_anonymous_source. Nothing in the <match> block: ask the owner whether the output uses another credential, such as a user and password or a client certificate. It does: true (secure). None: false (insecure). Nobody can say: leave the question open. The owner shows that the agent sends nothing itself, because the backend fetches the data, as with node_exporter: true, with a note that says so and who showed it. An error for the folder of a product you do not run is expected; an error for the one you do run means nothing was read.",
         "source": "Fluentd forward input plugin (security & transport tls)"
       },
       {
         "type": "config_file",
-        "instruction": "Check the Filebeat output for a backend credential",
-        "command": "grep -nE 'api_key|username|password|ssl.certificate:' /etc/filebeat/filebeat.yml",
+        "instruction": "Check the Filebeat output for a backend credential. The command prints the setting's name, not its value.",
+        "command": "grep -noE '^[[:space:]]*([a-z_.]*(api_key|username|password|ssl\\.certificate)|cloud\\.auth):' /etc/filebeat/filebeat.yml",
         "file_path": "/etc/filebeat/filebeat.yml",
         "navigation": null,
-        "expected_output": "An api_key, username/password, or ssl.certificate (PKI) under output.* (secure); none present (insecure).",
-        "source": "Filebeat Configure SSL / Elasticsearch output"
+        "expected_output": "api_key, username and password, or ssl.certificate (PKI) under output.*, or cloud.auth, which sets the user and password of the output (secure). The owner says in which block a listed line stands: one outside the output that sends to the backend, such as under setup.kibana, doesn't count. No output with no error, or only lines that don't count: ask the owner whether the output has a client certificate in a nested ssl block, or whether cloud.auth is set in another form or place. If one of them is there, that is secure; if not, none is set (insecure). Nobody can say: leave the question open. An error message means nothing was read, so it answers nothing. An agent that sends nothing itself is judged in the step before.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -113,16 +122,16 @@
   {
     "option_name": "anonymous_forwarder_source_allowed",
     "option_description": "Whether the agent's forward receiver accepts telemetry from unauthenticated/anonymous sources (Fluentd allow_anonymous_source, which DEFAULTS true when no <security> block is present).",
-    "security_impact": "References \"Weak / missing agent-to-backend authentication\" — one of its OR-conditions, firing when this is true. Any network peer can then push records into the pipeline with no client identity.",
+    "security_impact": "The exposure \"Weak / missing agent-to-backend authentication\" fires when this is true. Any network peer can then push records into the pipeline with no client identity.",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Inspect the Fluentd in_forward receiver for allow_anonymous_source and a <security> block",
-        "command": "grep -niE 'allow_anonymous_source|security|shared_key' /etc/fluent*/ /etc/td-agent/ -r",
+        "instruction": "Look for a <security> block with shared_key in the Fluentd in_forward receiver. The command prints the names of the blocks and settings in their order, not the shared key.",
+        "command": "grep -rnoiE '^[[:space:]]*(</?(source|match)|@type[[:space:]]+forward|<security>|shared_key)' /etc/fluent/ /etc/td-agent/",
         "file_path": "/etc/fluent/fluentd.conf",
         "navigation": null,
-        "expected_output": "<security> block present with shared_key and allow_anonymous_source false (secure); no <security> block / allow_anonymous_source true (default — anonymous sources accepted, insecure).",
-        "source": "Fluentd forward input plugin (security & transport tls)"
+        "expected_output": "Only a <source> with @type forward counts; a <security> block in a <match> block doesn't. Each such <source> has a <security> block with shared_key: false (secure), because every sender must know the key, whatever allow_anonymous_source says. A <source> without it that demands a client certificate (client_cert_auth true in its <transport tls> block; ask the owner) counts as secure too. One of them has neither: true (insecure). Fluent Bit: ask the owner whether it has an input named forward, and whether Shared_Key is set there, without its value. Shared_Key set for each such input: false (secure). One without it: true (insecure). No such <source> and no such input, and the owner shows that no other file adds one: the agent has no forward receiver, so the answer is false (secure), with a note that says so and who showed it. Nobody can say: leave the question open. An error for the folder of a product you do not run is expected; an error for the one you do run means nothing was read.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -138,11 +147,11 @@
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Check config permissions/ownership and whether the backend credential is a literal or a ${VAR}/keystore reference",
-        "command": "stat -c '%a %U:%G' /etc/filebeat/filebeat.yml /etc/fluent/fluentd.conf 2>/dev/null; grep -nE 'api_key|password|shared_key' /etc/filebeat/filebeat.yml /etc/fluent/fluentd.conf 2>/dev/null",
-        "file_path": null,
+        "instruction": "Read the config file's mode and owner, and count the credential settings that hold no ${VAR}, keystore or ENV reference. The command does not show the values.",
+        "command": "stat -c '%a %U:%G' <agent-config>; grep -hiE '^[^#]*(api_key|passw|shared_key|bearer_token|credentials|cloud\\.auth)' <agent-config> | grep -vciE '\\$\\{|#\\{|_file|google_service_credentials'",
+        "file_path": "/etc/filebeat/filebeat.yml, /etc/fluent/fluentd.conf",
         "navigation": null,
-        "expected_output": "Mode 600/640 owned by root (secure); 644+ or other-readable with inline cleartext secret (insecure). Values referencing ${ENV} or keystore rather than literals are secure.",
+        "expected_output": "Mode 600 owned by root, and a count of 0: every counted credential is a reference (secure, true, if the owner's answers below agree). Another owner or a wider mode is insecure (false). Above 0: that many are written in the file as they are (insecure, false), and worse with mode 644 or wider. A plain token setting isn't counted, so ask the owner whether there is one and whether it holds a literal; a literal is insecure. Ask also whether the config includes other files, and read those in the same way. If the count is 0 and the owner can't say, leave the question open. The count is 0 also when the file sets no credential at all: then there is nothing to judge, so leave the question open. An error message means nothing was read, so it answers nothing, even with a 0 after it.",
         "source": "general-knowledge"
       }
     ],
@@ -155,24 +164,15 @@
   {
     "option_name": "snmp_version_and_security_level",
     "option_description": "Effective SNMP version and SNMPv3 security level the agent's snmpd exposes (net-snmp /etc/snmp/snmpd.conf): v1/v2c cleartext community vs SNMPv3 noauth/authnopriv/authpriv.",
-    "security_impact": "References \"SNMP cleartext community-string read/write (v1/v2c)\" — one of its OR-conditions, firing when this is in {v1, v2c, v3_noauth, v3_authnopriv}. v1/v2c authenticate with a cleartext community string trivially sniffed on an adjacent segment; v3 below authPriv leaves the polled MIB payload unencrypted in transit. Only v3_authpriv or disabled is secure.",
+    "security_impact": "The exposure \"SNMP cleartext community-string read/write (v1/v2c)\" fires when the answer is anything except \"v3_authpriv\" or \"disabled\". v1/v2c authenticate with a cleartext community string trivially sniffed on an adjacent segment; v3 below authPriv leaves the polled MIB payload unencrypted in transit. Only v3_authpriv or disabled is secure.",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Read the community and v3 user lines from snmpd.conf to derive version/security level",
-        "command": "grep -nE '^(ro|rw)community|^createUser|^(ro|rw)user' /etc/snmp/snmpd.conf",
+        "instruction": "Read which community and v3 user lines snmpd.conf has. The first command prints v3 users with their level, the second only the names of the settings that hold a secret.",
+        "command": "grep -inE '^[[:space:]]*(ro|rw)user' /etc/snmp/snmpd.conf; grep -inoE '^[[:space:]]*((ro|rw)community6?|com2sec6?|createUser)' /etc/snmp/snmpd.conf",
         "file_path": "/etc/snmp/snmpd.conf",
         "navigation": null,
-        "expected_output": "Only createUser + rouser/rwuser ... priv lines (secure SNMPv3 authPriv); any rocommunity/rwcommunity line = cleartext v1/v2c community (insecure). Default-named 'public'/'private' communities are an immediate finding.",
-        "source": "net-snmp snmpd.conf man page (rocommunity/rwcommunity, createUser, rouser/rwuser)"
-      },
-      {
-        "type": "config_file",
-        "instruction": "For SNMPv3, confirm the per-user security level is priv (authPriv)",
-        "command": "grep -nE '^(ro|rw)user' /etc/snmp/snmpd.conf",
-        "file_path": "/etc/snmp/snmpd.conf",
-        "navigation": null,
-        "expected_output": "rouser <user> priv (secure); rouser <user> noauth / auth (insecure). net-snmp requires OpenSSL support for SHA auth and AES privacy.",
+        "expected_output": "Any rocommunity, rwcommunity or com2sec line: a cleartext v1/v2c community (insecure). Without one, the level on the rouser/rwuser lines decides: priv or authpriv means v3_authpriv (secure), auth or no level v3_authnopriv, noauth v3_noauth. If there are access lines for v3 users, their owner reads out the level that they ask for, and it counts too. With several levels, the weakest counts. No such lines at all: ask the owner whether SNMP is disabled. An error message means nothing was read, so it answers nothing. Read the files in /etc/snmp/snmpd.conf.d the same way, if that folder is there: Debian and Ubuntu include it.",
         "source": "net-snmp snmpd.conf man page (rocommunity/rwcommunity, createUser, rouser/rwuser)"
       }
     ],
@@ -185,16 +185,16 @@
   },
   {
     "option_name": "snmp_default_community_string_in_use",
-    "option_description": "Whether any rocommunity/rwcommunity line uses a well-known default community string (public/private) — an immediate guess-without-sniffing finding.",
-    "security_impact": "References \"SNMP cleartext community-string read/write (v1/v2c)\" — one of its OR-conditions, firing when this is true. A default community is guessable without even sniffing, granting MIB read (rocommunity) or device write (rwcommunity).",
+    "option_description": "Whether any rocommunity/rwcommunity or com2sec line uses a well-known default community string (public/private) — an immediate guess-without-sniffing finding.",
+    "security_impact": "The exposure \"SNMP cleartext community-string read/write (v1/v2c)\" fires when this is true. A default community is guessable without even sniffing, granting MIB read (rocommunity) or device write (rwcommunity).",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Read the rocommunity/rwcommunity tokens and check for default values",
-        "command": "grep -nE '^(ro|rw)community' /etc/snmp/snmpd.conf",
+        "instruction": "Count the community lines that use a well-known default. The command does not show the other community strings.",
+        "command": "grep -ciE '^[[:space:]]*((ro|rw)community6?[[:space:]]+|com2sec6?[[:space:]].*[[:space:]])\"?(public|private)\"?([[:space:]]|$)' /etc/snmp/snmpd.conf",
         "file_path": "/etc/snmp/snmpd.conf",
         "navigation": null,
-        "expected_output": "No community lines / non-default token (secure); 'public' or 'private' token present (default community in use — insecure, immediate finding).",
+        "expected_output": "0: no line uses 'public' or 'private' (secure). Above 0: a default community is in use (insecure, immediate finding). An error message means nothing was read, so it answers nothing. Read the files in /etc/snmp/snmpd.conf.d the same way, if that folder is there: Debian and Ubuntu include it.",
         "source": "net-snmp snmpd.conf man page (rocommunity/rwcommunity, createUser, rouser/rwuser)"
       }
     ],
@@ -207,15 +207,15 @@
   {
     "option_name": "backend_credentials_stored_inline_plaintext",
     "option_description": "Whether backend authentication secrets (Fluentd shared_key, Filebeat api_key/password, Promtail/Loki bearer tokens) are written as inline plaintext literals in the agent config rather than referenced via keystore or ${ENV}.",
-    "security_impact": "References \"Plaintext backend credentials in agent config\" — one of its OR-conditions, firing when this is true. Any local reader of the config obtains credentials to write to or impersonate the SIEM/log backend.",
+    "security_impact": "The exposure \"Plaintext backend credentials in agent config\" fires when this is true. Any local reader of the config obtains credentials to write to or impersonate the SIEM/log backend.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Grep the agent config for secret keys and inspect whether values are literals or ${VAR}/keystore references; also read perms",
-        "command": "stat -c '%a %U:%G' /etc/filebeat/filebeat.yml /etc/fluent/fluentd.conf 2>/dev/null; grep -nE 'api_key|password|shared_key' /etc/filebeat/filebeat.yml /etc/fluent/fluentd.conf 2>/dev/null",
-        "file_path": null,
+        "instruction": "Read the config file's mode and owner, and count the credential settings that hold no ${VAR}, keystore or ENV reference. The command does not show the values.",
+        "command": "stat -c '%a %U:%G' <agent-config>; grep -hiE '^[^#]*(api_key|passw|shared_key|bearer_token|credentials|cloud\\.auth)' <agent-config> | grep -vciE '\\$\\{|#\\{|_file|google_service_credentials'",
+        "file_path": "/etc/filebeat/filebeat.yml, /etc/fluent/fluentd.conf",
         "navigation": null,
-        "expected_output": "Mode 600/640 owned by root (secure); 644+ or other-readable with inline cleartext secret (insecure). Values referencing ${ENV} or keystore rather than literals are secure.",
+        "expected_output": "A count of 0: every counted credential is a reference, or the file sets no credential at all (secure, false, if the owner's answers below agree). Above 0: that many are written in the file as they are (insecure, true), and worse with mode 644 or wider. A plain token setting isn't counted, so ask the owner whether there is one and whether it holds a literal; a literal is insecure. Ask also whether the config includes other files, and read those in the same way. If the count is 0 and the owner can't say, leave the question open. An error message means nothing was read, so it answers nothing, even with a 0 after it.",
         "source": "general-knowledge"
       }
     ],
@@ -228,15 +228,15 @@
   {
     "option_name": "secrets_stored_in_secret_manager",
     "option_description": "Whether the agent resolves backend secrets through an external secret store (Filebeat keystore, ${VAR} env indirection, or an injected-at-runtime mechanism) rather than embedding them in config.",
-    "security_impact": "References \"Plaintext backend credentials in agent config\" — one of its OR-conditions, firing when this is false. When secrets are not externalized (combined with unhardened config permissions), inline secrets are exposed to any local reader.",
+    "security_impact": "The exposure \"Plaintext backend credentials in agent config\" fires when this is false and \"Agent Config File Permissions Hardened\" is false. When secrets are not externalized (combined with unhardened config permissions), inline secrets are exposed to any local reader.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Confirm secrets resolve via keystore/env rather than appearing as literals in config",
-        "command": "filebeat keystore list 2>/dev/null; grep -nE 'api_key|password|shared_key' /etc/filebeat/filebeat.yml /etc/fluent/fluentd.conf 2>/dev/null",
-        "file_path": null,
+        "instruction": "List the names in the Filebeat keystore, and count the credential settings that hold no ${VAR}, keystore or ENV reference. Neither shows a value.",
+        "command": "filebeat keystore list; grep -hiE '^[^#]*(api_key|passw|shared_key|bearer_token|credentials|cloud\\.auth)' <agent-config> | grep -vciE '\\$\\{|#\\{|_file|google_service_credentials'",
+        "file_path": "/etc/filebeat/filebeat.yml, /etc/fluent/fluentd.conf",
         "navigation": null,
-        "expected_output": "Secret keys appear as ${VAR}/keystore references and keystore list shows the keys (externalized — secure); raw literal token/password values inline (not externalized — insecure).",
+        "expected_output": "The count is 0 and the file holds credential settings: each one is a reference, such as a keystore name, ${VAR} or ENV, so the answer is true (secure). A Filebeat keystore isn't needed for that. Above 0: that many are written in the file as they are (insecure). A plain token setting isn't counted: ask the owner whether there is one and whether it holds a literal; a literal is insecure. No credential setting at all: ask the owner how the agent gets its credential. From a secret store or injected at runtime: true. The owner shows that the agent uses no credential: true, with a note that says so and who showed it. Nobody can say: leave the question open. An error means that part was not read, even with a 0 after it; an error from filebeat is expected if you don't run it.",
         "source": "general-knowledge"
       }
     ],
@@ -249,7 +249,7 @@
   {
     "option_name": "config_file_permissions_hardened",
     "option_description": "Whether the agent config file (and any readable spooled buffer/registry that may carry secrets) is root-owned with restrictive mode (0600/0640) and not world/group-readable.",
-    "security_impact": "References \"Plaintext backend credentials in agent config\" — one of its OR-conditions, firing when this is false. A world-readable config (0644/0666) exposes any inline credentials to local readers.",
+    "security_impact": "The exposure \"Plaintext backend credentials in agent config\" fires when this is false and \"Backend Secrets Resolved via Secret Store\" is false. A world-readable config (0644/0666) exposes any inline credentials to local readers.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -270,15 +270,15 @@
   {
     "option_name": "agent_runs_as_non_root_least_privilege",
     "option_description": "Whether the agent process runs as a dedicated unprivileged user with need-based scoping (adm group, file ACLs, or Linux capabilities for log read) rather than root (uid 0).",
-    "security_impact": "References \"Agent-root host privilege escalation\" — one of its OR-conditions, firing when this is false (agent runs as root). A root-context agent turns any agent RCE/parser bug or host local-privesc into full host compromise; least privilege shrinks blast radius.",
+    "security_impact": "The exposure \"Agent-root host privilege escalation\" fires when this is false (agent runs as root). A root-context agent turns any agent RCE/parser bug or host local-privesc into full host compromise; least privilege shrinks blast radius.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Inspect the effective process user for the running agent",
-        "command": "ps -o user= -C node_exporter,fluentd,filebeat,vector,promtail 2>/dev/null; systemctl show fluentd filebeat -p User 2>/dev/null",
+        "instruction": "Inspect the effective process user for the running agent. <svc> is the name of the agent's service.",
+        "command": "ps -e -o user:32= -o comm= | grep -iE 'node_exporter|fluent|td-agent|filebeat|vector|promtail|snmpd'; systemctl show <svc> -p LoadState -p User",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A dedicated non-root user (secure); 'root' / empty (defaults to root) for the agent process (insecure — broadens blast radius of any agent CVE).",
+        "expected_output": "The user of the running process decides: a dedicated non-root user is secure, root is insecure (broadens blast radius of any agent CVE). If the process isn't listed, User= decides, but only with LoadState=loaded: an empty User= then means root for a system service. This doesn't hold for snmpd, which can start as root and then change its user itself: there only the running process decides. No process and LoadState=not-found prove nothing: ask the owner for the name of the process and of the service.",
         "source": "general-knowledge"
       }
     ],
@@ -291,7 +291,7 @@
   {
     "option_name": "host_security_patches_current",
     "option_description": "Whether the host and agent are current on security patches for known local-privesc and agent CVEs — notably sudo > 1.9.5p1 (CVE-2021-3156 Baron Samedit) and a patched agent build (e.g. Fluent Bit >= 3.0.4 / 2.2.3 for CVE-2024-4323).",
-    "security_impact": "References \"Agent-root host privilege escalation\" — one of its OR-conditions, firing when this is false. An unpatched local-root primitive (e.g. sudo Baron Samedit) is amplified by a root-context agent into full host compromise.",
+    "security_impact": "The exposure \"Agent-root host privilege escalation\" fires when this is false. An unpatched local-root primitive (e.g. sudo Baron Samedit) is amplified by a root-context agent into full host compromise.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -299,7 +299,7 @@
         "command": "fluent-bit --version 2>/dev/null; td-agent --version 2>/dev/null; fluentd --version 2>/dev/null; sudo --version | head -1",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Fluent Bit >= 3.0.4 / 2.2.3 (patched for CVE-2024-4323); sudo > 1.9.5p1 (patched for CVE-2021-3156). Lower versions = exposed.",
+        "expected_output": "Fluent Bit has the fix for CVE-2024-4323 from 3.0.4 on, and in the branch 2.2 from 2.2.3 on; 3.0.2 doesn't have it. sudo > 1.9.5p1 has the fix for CVE-2021-3156. A lower sudo version can have it too, because distributions put fixes into older versions: compare the package version (dpkg -l sudo or rpm -q sudo) with the distribution's advisory for CVE-2021-3156. The same goes for Fluent Bit and CVE-2024-4323. A package in which the distribution has fixed the flaw under an older version number counts as fixed; the distribution's advisory decides then, not the number. One of the two programs is installed without its fix: false (insecure), unless the advisory says that this version isn't affected. A program that isn't installed needs no fix. The command hides errors, so a missing line doesn't by itself show that an agent isn't installed: ask the host's owner which agent runs and in which version. These two alone aren't enough for true. Ask the host's owner for the list of open security updates and for the way advisories are tracked. An open update for a local-privilege-escalation or agent CVE: false (insecure). None open, and advisories are tracked: true (secure). Nobody can say: leave the question open, unless something else already means false. The version of the agent that runs counts, and an update of the kernel counts only after a reboot of the host. If the agent wasn't restarted since the last update, the version from before counts; if nobody knows, both count, and one that means false is enough. If the version from before counts and nobody can say which one it was, leave the question open, unless a version that counts, or something else, already means false.",
         "source": "Fluent Bit CVE-2024-4323 advisory / NVD CVE-2021-3156"
       }
     ],
@@ -312,15 +312,15 @@
   {
     "option_name": "agent_process_user",
     "option_description": "Raw effective OS user the agent process runs under (e.g. 'root', 'fluent', 'filebeat'); context for deriving the least-privilege boolean.",
-    "security_impact": "Derivation input for \"Agent-root host privilege escalation\" — feeds agent_runs_as_non_root_least_privilege rather than triggering directly. 'root' or empty (systemd default) indicates uid 0.",
+    "security_impact": "This answer raises no finding by itself. It helps to answer \"Agent Runs as Non-Root Least Privilege\": 'root' or empty (systemd default) indicates uid 0.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Read the effective process user for the agent",
-        "command": "ps -o user= -C node_exporter,fluentd,filebeat,vector,promtail 2>/dev/null; systemctl show fluentd filebeat -p User 2>/dev/null",
+        "instruction": "Read the effective process user for the agent. <svc> is the name of the agent's service.",
+        "command": "ps -e -o user:32= -o comm= | grep -iE 'node_exporter|fluent|td-agent|filebeat|vector|promtail|snmpd'; systemctl show <svc> -p LoadState -p User",
         "file_path": null,
         "navigation": null,
-        "expected_output": "The username string under which the agent runs (e.g. 'fluent', 'filebeat', or 'root'/empty indicating uid 0).",
+        "expected_output": "Enter the user of the running process (e.g. 'fluent', 'filebeat' or 'root'). If the process isn't listed, User= decides, but only with LoadState=loaded: an empty User= then means root for a system service. This doesn't hold for snmpd, which can start as root and then change its user itself: there only the running process decides. No process and LoadState=not-found prove nothing: ask the owner for the name of the process and of the service.",
         "source": "general-knowledge"
       }
     ],
@@ -333,17 +333,17 @@
   },
   {
     "option_name": "known_vulnerabilities_patched",
-    "option_description": "Whether the agent build is patched against publicly-known critical CVEs in its parsers / embedded HTTP server — the triggering case is CVE-2024-4323 (Fluent Bit 2.0.7-3.0.3, CVSS 9.8) in the /api/v1/traces parser.",
-    "security_impact": "References \"Agent parser / embedded-HTTP RCE (patch currency)\" — one of its OR-conditions, firing when this is false (unpatched exploitable build). The memory-corruption enables DoS, info disclosure, and potentially RCE; fixed in Fluent Bit 3.0.4 / 2.2.3.",
+    "option_description": "Whether the agent build is patched against publicly-known critical CVEs in its parsers / embedded HTTP server — the triggering case is CVE-2024-4323 (Fluent Bit 2.0.7-3.0.3, CVSS 9.8) in the /api/v1/traces parser. As of 26 December 2026, Fluent Bit needs at least 4.2.0, 4.1.2 or 4.0.13, each for its own line. Later flaws of this kind count too.",
+    "security_impact": "The exposure \"Agent parser / embedded-HTTP RCE (patch currency)\" fires when this is false (unpatched exploitable build). The memory-corruption enables DoS, info disclosure, and potentially RCE; this one was fixed in Fluent Bit 3.0.4 / 2.2.3, later ones in 4.0.13, 4.1.2 and 4.2.0.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Compare the agent version against the vendor CVE fix floor",
-        "command": "fluent-bit --version 2>/dev/null; td-agent --version 2>/dev/null; fluentd --version 2>/dev/null",
+        "instruction": "Compare the agent version with the vendor's list of advisories, for Fluent Bit at https://github.com/fluent/fluent-bit/security/advisories.",
+        "command": "fluent-bit --version 2>/dev/null; td-agent --version 2>/dev/null; fluentd --version 2>/dev/null; filebeat version 2>/dev/null; node_exporter --version 2>/dev/null; vector --version 2>/dev/null; promtail --version 2>/dev/null",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Fluent Bit >= 3.0.4 (or backported 2.2.3) = patched for CVE-2024-4323 (secure); 2.0.7-3.0.3 = unpatched exploitable build (insecure).",
-        "source": "Fluent Bit CVE-2024-4323 advisory / NVD CVE-2021-3156"
+        "expected_output": "Compare the version with the vendor's current advisories. Fluent Bit older than the number of its own line (4.2.0, 4.1.2 or 4.0.13, as of 26 December 2026), or 3.2 and older: false (insecure). Any agent that lacks an available fix for a critical CVE in a parser, an input or the HTTP server: false (insecure). No such fix is missing, and the owner shows that advisories are tracked and applied: true (secure). The commands show the installed version: ask the owner whether the agent was restarted since the last update. If not, the version from before counts; if nobody knows, both count, and one that means false is enough. With several agents, judge each one by itself: the good answer needs all of them, the bad one only one. The start of the process (ps -eo lstart,comm), beside the date of the installation, shows it; otherwise the owner says it. In a container, read the version inside it: a newly pulled image counts only once the container was created anew. If a version that counts isn't known, or if nobody can say whether it has the fixes or whether advisories are tracked, leave the question open, unless a version that counts, or missing tracking, already means false. No output means that no version was read: read it from the package manager or, for a container, from the tag of its image, or ask the owner.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -355,15 +355,15 @@
   {
     "option_name": "software_version_supported",
     "option_description": "Whether the running agent version is a vendor-supported (non-EOL) release that still receives security backports.",
-    "security_impact": "Supporting context for \"Agent parser / embedded-HTTP RCE (patch currency)\" — not itself a trigger. An EOL build cannot receive the CVE-2024-4323 fix and compounds patch-currency exposure.",
+    "security_impact": "This answer raises no finding by itself. It helps to answer \"Agent Patched Against Known Parser/HTTP CVEs\": an EOL build receives no fix for a new flaw and adds to the risk from missing patches.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Read the running agent version, then compare against the vendor supported-release/EOL matrix",
+        "instruction": "Read the running agent version, then compare it with the vendor's table of supported releases, for Fluent Bit at https://github.com/fluent/fluent-bit/blob/master/SECURITY.md.",
         "command": "fluent-bit --version 2>/dev/null; td-agent --version 2>/dev/null; filebeat version 2>/dev/null",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Version string maps to a vendor-supported (non-EOL) release receiving security backports (secure); a release past EOL on the vendor matrix (insecure).",
+        "expected_output": "Version string maps to a vendor-supported (non-EOL) release receiving security backports (secure); a release past EOL on the vendor matrix (insecure). For Fluent Bit, only 5.1 and 5.2 still get fixes as of 26 December 2026. The commands show the installed version: ask the owner whether the agent was restarted since the last update. If not, the version from before counts; if nobody knows, both count, and one that means false is enough. With several agents, judge each one by itself: the good answer needs all of them, the bad one only one. If the version from before counts and nobody can say which one it was, leave the question open, unless a version that counts already means false. The start of the process (ps -eo lstart,comm), beside the date of the installation, shows it; otherwise the owner says it. In a container, read the version inside it: a newly pulled image counts only once the container was created anew. No version, or a table that you can't read where it decides, is no answer.",
         "source": "Fluent Bit CVE-2024-4323 advisory / NVD CVE-2021-3156"
       }
     ],
@@ -376,24 +376,24 @@
   {
     "option_name": "embedded_http_server_disabled_or_loopback",
     "option_description": "Whether the agent's embedded HTTP / monitoring server (the attack surface for CVE-2024-4323's /api/v1/traces parser) is disabled or bound only to loopback rather than network-reachable.",
-    "security_impact": "References \"Agent parser / embedded-HTTP RCE (patch currency)\" — one of its OR-conditions, firing when this is false (HTTP server enabled and bound to a non-loopback/world-reachable address). Disabling it or loopback-binding keeps the vulnerable parser unreachable by a network peer.",
+    "security_impact": "The exposure \"Agent parser / embedded-HTTP RCE (patch currency)\" fires when this is false (the HTTP server is enabled and bound to a non-loopback/world-reachable address) and \"Embedded HTTP Endpoint Authenticated\" is false. Disabling the HTTP server or binding it to loopback keeps the vulnerable parser unreachable by a network peer.",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Inspect the Fluent Bit embedded HTTP server config and confirm the listen interface",
-        "command": "grep -niE 'HTTP_Server|Listen' /etc/fluent-bit/fluent-bit.conf",
+        "command": "grep -noiE '^[[:space:]]*(HTTP_Server|HTTP_Listen|HTTP_Port)[[:space:]]+[^[:space:]#]+' /etc/fluent-bit/fluent-bit.conf",
         "file_path": "/etc/fluent-bit/fluent-bit.conf",
         "navigation": null,
-        "expected_output": "HTTP_Server Off or bound to loopback (reduces CVE-2024-4323 exposure); HTTP_Server On listening on 0.0.0.0 with a vulnerable version = exploitable.",
+        "expected_output": "HTTP_Server Off or bound to loopback (reduces CVE-2024-4323 exposure); HTTP_Server On listening on 0.0.0.0 with a vulnerable version = exploitable. Commented-out lines are left out. An error means that nothing was read. HTTP_Server On without an HTTP_Listen line listens on 0.0.0.0. No HTTP_Server line: it is off.",
         "source": "Fluent Bit CVE-2024-4323 advisory"
       },
       {
         "type": "command",
-        "instruction": "Confirm the embedded HTTP port's bound interface on the wire",
+        "instruction": "Confirm the embedded HTTP port's bound interface on the wire. Use the HTTP_Port from the step before if it is another one. For another agent, ask the owner for the port of its HTTP server and use that. If the agent runs in a container with its own network, ss on the host doesn't show the port: read the agent's configuration in the container or in the ConfigMap.",
         "command": "ss -ltnp | grep -E ':2020|:24220'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No listener, or listener bound to 127.0.0.1 (secure); bound to 0.0.0.0/:: (network-reachable, insecure).",
+        "expected_output": "The agent runs without its own network, and this port has no listener, or one on 127.0.0.1 or on the address of a restricted interface: true (secure). Bound to 0.0.0.0, :: or *, or to another address that the network can reach: false (insecure). The agent runs in a container with its own network: the server is off or listens only on 127.0.0.1 there: true (secure). In Kubernetes, 0.0.0.0 in the pod can be reached from the whole cluster: false (insecure), unless a network policy limits it. With Docker or Podman, judge the address on which the host publishes the port; if it isn't published, true (secure). No listener while the agent is stopped proves nothing: the step before decides.",
         "source": "general-knowledge"
       }
     ],
@@ -406,15 +406,15 @@
   {
     "option_name": "embedded_http_endpoint_authenticated",
     "option_description": "Whether the agent's reachable embedded HTTP / monitoring endpoint requires authentication (or sits behind an authenticating reverse proxy / network ACL) before the parser processes a request.",
-    "security_impact": "References \"Agent parser / embedded-HTTP RCE (patch currency)\" — one of its conditions (AND-combined with embedded_http_server_disabled_or_loopback being insecure), firing when this is false. An unauthenticated reachable endpoint makes the CVE-2024-4323 parser directly exploitable by any network peer.",
+    "security_impact": "The exposure \"Agent parser / embedded-HTTP RCE (patch currency)\" fires when this is false and \"Embedded HTTP Server Disabled or Loopback-Bound\" is false. An unauthenticated reachable endpoint makes the CVE-2024-4323 parser directly exploitable by any network peer.",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Probe the embedded HTTP endpoint to see whether it answers without credentials",
+        "instruction": "Ask the owner of the agent whether its embedded HTTP endpoint asks for credentials, and for the dated record, newer than the last change of the agent's settings, of their own test with this command, which shows whether it answers without them. Don't send the request yourself. The settings come first wherever they can decide, but a 200 in a fresh record counts, whatever they show.",
         "command": "curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:2020/ ",
         "file_path": null,
         "navigation": null,
-        "expected_output": "401/403 or no response (authenticated / behind ACL — secure); 200 returned with no credential challenge (unauthenticated — insecure).",
+        "expected_output": "The settings demand a sign-in for the endpoint, and no fresh record shows a 200: authenticated (secure). 401 or 403 in the record: authenticated (secure) too. 200 in the record: the endpoint itself asks for no credential, whatever the settings show. The next step decides whether a proxy or an ACL protects it. 000 or no response proves nothing: the owner checks that the agent runs and which port it uses (HTTP_Port, or 24220 for Fluentd). The owner shows that the agent has no HTTP endpoint at all: true, with a note that says so and who showed it. Any other status, no record or only an older one: the next step decides.",
         "source": "general-knowledge"
       },
       {
@@ -423,7 +423,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "An auth proxy / restrictive firewall ACL is documented in front of the endpoint (secure); the endpoint is reachable directly with no auth layer (insecure).",
+        "expected_output": "An auth proxy / restrictive firewall ACL is documented in front of the endpoint (secure); the endpoint is reachable directly with no auth layer (insecure). Nobody can show it: leave the question open, unless the step before already means secure.",
         "source": "general-knowledge"
       }
     ],
@@ -436,15 +436,15 @@
   {
     "option_name": "sensitive_data_masking_enabled",
     "option_description": "Whether the agent masks/scrubs sensitive data (credentials, tokens, PII/PHI) before forwarding telemetry (Fluentd record_modifier/grep/scrub/gsub, Vector remap/redact, Filebeat processors drop_fields).",
-    "security_impact": "References \"Sensitive-data / PII over-collection (no masking)\" — one of its OR-conditions, firing when this is false. Forwarding raw telemetry verbatim over-collects secrets and personal data into the monitoring tier (NIST SP 800-122 data minimization).",
+    "security_impact": "The exposure \"Sensitive-data / PII over-collection (no masking)\" fires when this is false. Forwarding raw telemetry verbatim over-collects secrets and personal data into the monitoring tier (NIST SP 800-122 data minimization).",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Inspect the agent pipeline for masking/scrub/drop stages",
-        "command": "grep -niE 'scrub|mask|redact|drop_fields|@type grep|record_modifier|gsub' /etc/fluent*/ /etc/filebeat/filebeat.yml /etc/vector/ -r",
+        "command": "grep -rnoiE 'scrub|mask|redact|drop_fields|@type grep|record_modifier|record_transformer|remove_keys?|content_modifier|name:?[[:space:]]+(modify|grep|lua)|gsub' /etc/fluent /etc/fluentd /etc/fluent-bit /etc/td-agent /etc/filebeat/filebeat.yml /etc/vector",
         "file_path": "agent pipeline config",
         "navigation": null,
-        "expected_output": "Presence of a masking/redaction/drop filter in the pipeline (secure data minimization); none = raw forwarding of potentially sensitive payloads (insecure).",
+        "expected_output": "Presence of a masking/redaction/drop filter in the pipeline (secure data minimization); none = raw forwarding of potentially sensitive payloads (insecure). The command prints only the place and the match: open the file there to see which fields the filter covers. A commented-out line does not count. Errors for the agents you do not run are expected; errors for all of them mean that nothing was read.",
         "source": "NIST SP 800-122 Protecting PII Confidentiality"
       }
     ],
@@ -457,15 +457,15 @@
   {
     "option_name": "pii_redaction_filters_configured",
     "option_description": "Whether explicit scrub/redact/drop_fields filters are configured in the agent pipeline to remove PII/PHI and secret patterns prior to egress.",
-    "security_impact": "References \"Sensitive-data / PII over-collection (no masking)\" — one of its OR-conditions, firing when this is false. With no redaction filter, credentials and personal data reach the backend in full, creating data-residency/retention liabilities for anyone with SIEM access.",
+    "security_impact": "The exposure \"Sensitive-data / PII over-collection (no masking)\" fires when this is false. With no redaction filter, credentials and personal data reach the backend in full, creating data-residency/retention liabilities for anyone with SIEM access.",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Confirm explicit scrub/redact/drop_fields filters targeting sensitive patterns exist in the pipeline",
-        "command": "grep -niE 'scrub|mask|redact|drop_fields|@type grep|record_modifier|gsub' /etc/fluent*/ /etc/filebeat/filebeat.yml /etc/vector/ -r",
+        "command": "grep -rnoiE 'scrub|mask|redact|drop_fields|@type grep|record_modifier|record_transformer|remove_keys?|content_modifier|name:?[[:space:]]+(modify|grep|lua)|gsub' /etc/fluent /etc/fluentd /etc/fluent-bit /etc/td-agent /etc/filebeat/filebeat.yml /etc/vector",
         "file_path": "agent pipeline config",
         "navigation": null,
-        "expected_output": "One or more redaction/drop filters targeting PII/secret fields present (secure); no such filter (insecure).",
+        "expected_output": "One or more redaction/drop filters targeting PII/secret fields present (secure); no such filter (insecure). The command prints only the place and the match: open the file there to see which fields the filter covers. A commented-out line does not count. Errors for the agents you do not run are expected; errors for all of them mean that nothing was read.",
         "source": "NIST SP 800-122 Protecting PII Confidentiality"
       }
     ],
@@ -478,7 +478,7 @@
   {
     "option_name": "data_minimization_enforced",
     "option_description": "Contextual evidence: whether a data-minimization posture (collect/forward only what is operationally required) is enforced for the agent's telemetry per NIST SP 800-122.",
-    "security_impact": "Supporting context for \"Sensitive-data / PII over-collection (no masking)\" — supports interpretation of the masking/redaction triggers but is not itself a firing condition.",
+    "security_impact": "This answer raises no finding by itself. It helps to judge the answers on masking and redaction, which are about the over-collection of sensitive data / PII.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -499,15 +499,15 @@
   {
     "option_name": "agent_config_write_restricted_to_admin",
     "option_description": "Whether the agent config files AND their containing directories are writable only by root/admin (owned root, not group/other-writable; files <=0644, dirs 0755 root).",
-    "security_impact": "References \"Agent config tamper / SIEM blinding\" — one of its OR-conditions, firing when this is false (config writable by non-admin). A non-admin attacker could disable forwarding (blind the SIEM), redirect telemetry to an attacker sink, or inject an exec/parser stage that runs as the agent's (often root) user.",
+    "security_impact": "The exposure \"Agent config tamper / SIEM blinding\" fires when this is false (config writable by non-admin). A non-admin attacker could disable forwarding (blind the SIEM), redirect telemetry to an attacker sink, or inject an exec/parser stage that runs as the agent's (often root) user.",
     "how_to_obtain": [
       {
         "type": "command",
         "instruction": "stat the agent config files and parent dirs, and find any non-admin-writable agent config",
-        "command": "stat -c '%a %U:%G' /etc/fluent/fluentd.conf /etc/filebeat/filebeat.yml /etc/snmp/snmpd.conf 2>/dev/null; find /etc/fluent /etc/filebeat -perm -o+w -o -perm -g+w 2>/dev/null",
+        "command": "stat -c '%a %U:%G %n' /etc/fluent /etc/filebeat /etc/snmp /etc/fluent/fluentd.conf /etc/filebeat/filebeat.yml /etc/snmp/snmpd.conf; find /etc/fluent /etc/filebeat /etc/snmp ! -type l \\( -perm -o+w -o -perm -g+w -o ! -user root \\)",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Config owned root:root and NOT other/group-writable (secure); any agent config writable by non-admin = tamper risk (insecure).",
+        "expected_output": "stat shows the agent's folder and config file, both owned by root, and find prints no line for them: true (secure). A line from find: a file or folder that a non-admin can write, or that root doesn't own (insecure). If the agent's config is in another folder, use that one. Errors for the agents you do not run are expected; an error for the one you do run means that nothing was read.",
         "source": "general-knowledge"
       }
     ],
@@ -520,24 +520,24 @@
   {
     "option_name": "config_reload_endpoint_authenticated",
     "option_description": "Whether any remote/local config-reload or admin/monitoring HTTP endpoint exposed by the agent requires authentication.",
-    "security_impact": "References \"Agent config tamper / SIEM blinding\" — one of its OR-conditions, firing when this is false. An unauthenticated reload/admin endpoint lets an attacker hot-swap pipeline config or trigger a reload of attacker-planted config without credentials — the same SIEM-blinding/telemetry-redirect tamper without filesystem write.",
+    "security_impact": "The exposure \"Agent config tamper / SIEM blinding\" fires when this is false. An unauthenticated reload/admin endpoint lets an attacker hot-swap pipeline config or trigger a reload of attacker-planted config without credentials — the same SIEM-blinding/telemetry-redirect tamper without filesystem write.",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Inspect the agent for an embedded HTTP/admin/reload endpoint and whether it is auth-gated",
-        "command": "grep -niE 'HTTP_Server|Listen|reload' /etc/fluent-bit/fluent-bit.conf /etc/fluent*/ -r 2>/dev/null",
+        "command": "grep -rnoiE '^[[:space:]]*(HTTP_Server|HTTP_Listen|HTTP_Port|Hot_Reload|rpc_endpoint|@type[[:space:]]+monitor_agent)([[:space:]]+[^[:space:]#]+)?' /etc/fluent /etc/fluentd /etc/fluent-bit /etc/td-agent",
         "file_path": "/etc/fluent-bit/fluent-bit.conf (or agent pipeline config)",
         "navigation": null,
-        "expected_output": "No reload/admin endpoint exposed, or one fronted by auth/ACL (secure); an enabled HTTP admin/reload endpoint with no auth (insecure).",
-        "source": "Fluent Bit CVE-2024-4323 advisory"
+        "expected_output": "No reload/admin endpoint exposed, or one fronted by auth/ACL (secure); an enabled HTTP admin/reload endpoint with no auth (insecure). Commented-out lines are left out. Errors for the agent you do not run are expected; errors for all paths mean that nothing was read. For another agent, such as Filebeat, node_exporter or snmpd, the owner shows whether it has a reload or admin endpoint. None: true, with a note that says so and who showed it. It has one: the owner shows whether it asks for a sign-in or a proxy or an ACL protects it. Yes: true (secure). No: false (insecure). Nobody can show it: leave the question open, unless a fresh record in the next step answers it.",
+        "source": "general-knowledge"
       },
       {
         "type": "network_test",
-        "instruction": "Probe the reload/admin endpoint for an unauthenticated response",
+        "instruction": "Ask the owner of the agent for the dated record, newer than the last change of its settings, of their own test with this command, which shows whether the reload/admin endpoint gives an unauthenticated response. The command only reads the start page and starts no reload. Don't send the request yourself. The settings in the step before come first wherever they can decide, but a 200 in a fresh record counts, whatever they show.",
         "command": "curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:2020/ ",
         "file_path": null,
         "navigation": null,
-        "expected_output": "401/403/connection refused (authenticated or absent — secure); 200 without a credential challenge (unauthenticated reload/admin surface — insecure).",
+        "expected_output": "The owner uses the port from the step before. In the record, 401/403: authenticated (secure). 200 without a credential challenge: insecure, unless a proxy or an ACL protects the endpoint. A refused connection proves nothing if the step before shows an endpoint: the owner checks that the agent runs and that the port is right. If the step before shows no endpoint, that step decides. So it does without a record, or with only an older one.",
         "source": "general-knowledge"
       }
     ],
@@ -550,24 +550,24 @@
   {
     "option_name": "forwarding_tamper_monitored",
     "option_description": "Whether changes to the agent config or a stop/disable of telemetry forwarding are detected (FIM/config-integrity monitoring on the agent config, heartbeat or dead-man's-switch alerting on forwarding cessation at the SIEM).",
-    "security_impact": "References \"Agent config tamper / SIEM blinding\" — one of its OR-conditions (secondary), firing when this is false. With no tamper/cessation monitoring, an attacker who edits the config or kills forwarding blinds the SIEM silently during the intrusion window.",
+    "security_impact": "The exposure \"Agent config tamper / SIEM blinding\" fires when this is false. With no tamper/cessation monitoring, an attacker who edits the config or kills forwarding blinds the SIEM silently during the intrusion window.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Confirm FIM/config-integrity monitoring on the agent config and SIEM-side heartbeat/dead-man's-switch alerting on forwarding cessation",
+        "instruction": "Confirm FIM/config-integrity monitoring on the agent config, or SIEM-side heartbeat/dead-man's-switch alerting on forwarding cessation. One of the two is enough",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "A FIM rule covers the agent config path and the SIEM alerts on missing heartbeats from the agent (secure); neither tamper nor cessation is detected (insecure).",
+        "expected_output": "A FIM rule or another integrity check covers the agent config path, or the SIEM alerts on missing heartbeats from the agent: one of the two is enough (secure); neither tamper nor cessation is detected (insecure).",
         "source": "general-knowledge"
       },
       {
         "type": "log_analysis",
-        "instruction": "Verify the SIEM raised an alert during a controlled forwarding-stop test (stop the agent and confirm a cessation alert fires)",
+        "instruction": "Verify the SIEM raised an alert during a controlled forwarding-stop test (stop the agent and confirm a cessation alert fires). A record of the last such test answers it as well. Do this only on a test system that has the production settings, with its owner's agreement.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "A dead-man's-switch / missing-heartbeat alert is recorded when forwarding stops (monitored — secure); no alert generated (unmonitored — insecure).",
+        "expected_output": "A dead-man's-switch / missing-heartbeat alert is recorded when forwarding stops (monitored — secure); no alert generated: nobody notices when the forwarding stops, which is insecure unless the first step shows that a change of the agent's config is detected.",
         "source": "general-knowledge"
       }
     ],

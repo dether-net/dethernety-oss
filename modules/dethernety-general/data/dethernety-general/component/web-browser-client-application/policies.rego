@@ -205,7 +205,7 @@ exposures contains _clickjacking_ui_redress_def if {
 
 _overly_permissive_cors_unvalidated_postmessage_origin_def := {
     "name": "Overly-permissive CORS / unvalidated postMessage origin",
-    "description": "A wildcard or reflected Access-Control-Allow-Origin (especially with Allow-Credentials: true), or a window.postMessage handler with no event.origin check / a '*' targetOrigin, lets a malicious origin read authenticated responses or inject/steal cross-frame data. Mitigated by explicit origin allow-lists, Vary: Origin, and strict event.origin validation.",
+    "description": "A reflected Access-Control-Allow-Origin with Allow-Credentials: true lets a malicious origin read authenticated responses, a wildcard one only responses to requests without credentials. A window.postMessage handler with no event.origin check / a '*' targetOrigin lets it inject/steal cross-frame data. Mitigated by explicit origin allow-lists, Vary: Origin, and strict event.origin validation.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",

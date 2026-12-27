@@ -32,7 +32,7 @@
       "phishing_resistant_mfa_enabled": {
         "type": "boolean",
         "title": "Phishing-Resistant MFA Available",
-        "description": "Phishing-resistant MFA is available/enabled in the environment. Supporting context for the authenticator-strength facet."
+        "description": "Phishing-resistant MFA is available/enabled in the environment. This answer is supporting context for the strength of the authenticators. It doesn't count as protection by itself."
       },
       "weak_sms_voice_mfa_disabled": {
         "type": "boolean",
@@ -55,7 +55,7 @@
       "conditional_access_exclusions_minimized": {
         "type": "boolean",
         "title": "Conditional-Access Exclusions Minimized",
-        "description": "CA exclusions restricted to one documented break-glass account. Secure value is true.",
+        "description": "CA exclusions: only a few documented emergency accounts may be left out (Microsoft recommends at least two), each with a phishing-resistant sign-in of its own and an alert on every use. The directory sync's own account may be left out too, if it can sign in only from a named location that holds the sync server. A group or a role counts by its members. Devices that the directory itself knows as compliant or hybrid joined may be left out too, because Microsoft's own template accepts such a device in place of MFA. Where Azure Virtual Desktop is used, its application \"Azure Virtual Desktop ARM Provider\" may be left out too, because Microsoft demands that. Any other person, group, role, guest, application, device or kind of device, network or location that is left out means false, unless another policy that is switched on asks for MFA there. Secure value is true.",
         "default": false
       },
       "push_number_matching_enabled": {
@@ -85,7 +85,7 @@
       "session_idle_timeout_minutes": {
         "type": "integer",
         "title": "Session Idle Timeout (Minutes)",
-        "description": "Idle session timeout in minutes; <=30 is secure.",
+        "description": "Idle session timeout in minutes; <=30 is secure. This answer doesn't count as protection by itself.",
         "minimum": 0,
         "maximum": 86400
       },

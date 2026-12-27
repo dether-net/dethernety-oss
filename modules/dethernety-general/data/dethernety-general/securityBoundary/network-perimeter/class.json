@@ -5,5 +5,5 @@
   "type": "securityBoundary",
   "description": "The network perimeter — the network edge or internet-facing trust boundary, the north-south divide between the public Internet and organization-controlled infrastructure. The outermost zone every inbound connection crosses and where untrusted traffic is first screened. The place to look for the perimeter, network edge, internet boundary, public/private trust line, or the outer boundary separating external networks from internal systems.",
   "category": "Network Architecture",
-  "status": "draft"
+  "status": "reviewed"
 }

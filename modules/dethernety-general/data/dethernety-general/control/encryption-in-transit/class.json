@@ -5,5 +5,5 @@
   "type": "Encryption in Transit",
   "description": "Encryption in transit — also called TLS/SSL, HTTPS, mTLS, transport encryption, or in-flight protection — a control that protects data flows so intercepted traffic cannot be read or altered. The place to look for in-transit encryption, TLS/HTTPS, mutual TLS, wire/transport security, or protecting data as it moves between components.",
   "category": "Data Security",
-  "status": "draft"
+  "status": "reviewed"
 }

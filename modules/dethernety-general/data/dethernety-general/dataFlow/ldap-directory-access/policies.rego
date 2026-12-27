@@ -329,9 +329,17 @@ _ldap_injection_via_unescaped_search_filters_dns_def := {
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
-            "value": "T1190",
+            "value": "T1210",
             "attributes": {
-                "justification": "Unescaped user input concatenated into an LDAP search filter or DN lets an attacker inject filter metacharacters to bypass authentication or broaden a query into full-tree disclosure on a network-facing application \u2014 Exploit Public-Facing Application."
+                "justification": "An adversary can inject filter characters into unescaped input on the directory lookup to bypass authentication and get unauthorized access."
+            }
+        },
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1087.002",
+            "attributes": {
+                "justification": "An adversary can inject a wildcard such as uid=* into an unescaped LDAP filter and get the directory to list its users and other entries."
             }
         }
     ],

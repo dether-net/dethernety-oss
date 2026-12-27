@@ -45,8 +45,8 @@
       "unpatched_known_rce_cve": false,
       "firmware_end_of_support": false,
       "days_since_last_firmware_update": 0,
-      "session_idle_timeout_minutes": 0,
-      "max_session_lifetime_hours": 0,
+      "session_idle_timeout_minutes": 1,
+      "max_session_lifetime_hours": 1,
       "session_monitoring_enabled": true,
       "concurrent_session_limit_enforced": true,
       "mfa_enforced_for_vpn_login": true,
@@ -97,6 +97,7 @@
       "managed_certificate_required_for_admission": true
     },
     "expectedExposures": [
+      "Session token theft bypassing MFA",
       "Valid-account abuse / missing MFA"
     ]
   },

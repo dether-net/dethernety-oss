@@ -5,155 +5,155 @@
       "secrets_hardcoded_in_config_or_iac": {
         "type": "boolean",
         "title": "Secrets Hardcoded in Config or IaC",
-        "description": "Plaintext secrets present in tracked source/config/IaC (incl. git history); fires is_true.",
+        "description": "Plaintext secrets present in tracked source/config/IaC (incl. git history); the exposure fires when this is true.",
         "default": false
       },
       "secret_scanning_enabled": {
         "type": "boolean",
         "title": "Secret Scanning Enabled",
-        "description": "Pre-commit and/or CI secret-scanning guard enforced before secrets land in VCS; fires is_false."
+        "description": "A guard searches for secrets before they get into version control: a hook that everybody has to use, a scan in CI that blocks the merge, or the platform's own check that refuses the push. One of them for every repository with configuration is enough. The exposure fires when this is false and \"Secrets Stored in Dedicated Secret Manager\" is false."
       },
       "secrets_in_env_or_image_layers": {
         "type": "boolean",
         "title": "Secrets in Env Vars or Image Layers",
-        "description": "Secret values in .env/plaintext env vars/docker ENV-ARG/build-args/baked image layers; fires is_true.",
+        "description": "Secret values in .env/plaintext env vars/docker ENV-ARG/build-args/baked image layers; the exposure fires when this is true.",
         "default": false
       },
       "secrets_injected_at_runtime_not_baked_in": {
         "type": "boolean",
         "title": "Secrets Injected at Runtime (Not Baked In)",
-        "description": "Secrets injected at runtime by the orchestrator (sidecar/in-memory mount/secretKeyRef), absent from the artifact; fires is_false.",
+        "description": "Secrets injected at runtime by the orchestrator (sidecar/in-memory mount/secretKeyRef), absent from the artifact; the exposure fires when this is false.",
         "default": false
       },
       "secrets_stored_in_dedicated_secret_manager": {
         "type": "boolean",
         "title": "Secrets Stored in Dedicated Secret Manager",
-        "description": "Secrets live in a centralized managed vault/secret manager referenced at runtime, not flat config or inline literals; fires is_false. (Merged secrets_stored_in_vault into this canonical attribute.)"
+        "description": "Secrets live in a centralized managed vault/secret manager referenced at runtime, not flat config or inline literals; the exposure for secrets in environment variables, .env files or image layers fires when this is false. The exposure for hardcoded secrets in config or IaC committed to version control fires when \"Secret Scanning Enabled\" is false as well."
       },
       "iac_version_controlled_with_required_review": {
         "type": "boolean",
         "title": "IaC Version-Controlled with Required Review",
-        "description": "All IaC/config in VCS with branch protection requiring approving peer-reviewed PR before merge; fires is_false. NIST CM-3/CM-5.",
+        "description": "All IaC/config in VCS with branch protection requiring approving peer-reviewed PR before merge; the exposure fires when this is false. NIST CM-3/CM-5.",
         "default": false
       },
       "commits_signed": {
         "type": "boolean",
         "title": "Commits Signed",
-        "description": "Config/IaC changes carry verified provenance via required signed commits + signature-verified artifacts; fires is_false. NIST CM-14.",
+        "description": "Config/IaC changes carry verified provenance via required signed commits + signature-verified artifacts; the exposure fires when this is false. NIST CM-14.",
         "default": false
       },
       "config_change_detection_enabled": {
         "type": "boolean",
         "title": "Config Change Detection Enabled",
-        "description": "Running config continuously compared to baseline; out-of-band modification/drift detected+alerted; fires is_false. NIST CM-6.",
+        "description": "Running config continuously compared to baseline; out-of-band modification/drift detected+alerted; the exposure fires when this is false. NIST CM-6.",
         "default": false
       },
       "least_privilege_access_enforced": {
         "type": "boolean",
         "title": "Least-Privilege Access Enforced",
-        "description": "Read/management access to secret+config stores restricted to need-to-know least-privilege, not wildcard; fires is_false. NIST CM-5.",
+        "description": "Read/management access to secret+config stores restricted to need-to-know least-privilege, not wildcard; the exposure fires when this is false. NIST CM-5.",
         "default": false
       },
       "per_secret_access_scoping": {
         "type": "boolean",
         "title": "Per-Secret Access Scoping",
-        "description": "Policies scope to individual secrets/paths rather than an entire store/prefix; fires is_false (blanket/wildcard)."
+        "description": "Policies scope to individual secrets, or to a path that holds only the secrets of this one application in this one environment, rather than to an entire store or to a prefix with secrets of others; the exposure fires when this is false."
       },
       "secret_access_audited": {
         "type": "boolean",
         "title": "Secret Access Audited",
-        "description": "Access to secrets + config changes recorded in an audit trail (who/what/when); fires is_false."
+        "description": "Access to secrets + config changes recorded in an audit trail (who/what/when); the exposure fires when this is false."
       },
       "hardened_baseline_documented": {
         "type": "boolean",
         "title": "Hardened Baseline Documented",
-        "description": "Approved version-controlled hardened baseline (most-restrictive mode) exists to compare against and ship from; fires is_false. NIST CM-2/CM-6. (Merged documented_baseline_exists into this canonical attribute.)",
+        "description": "Approved version-controlled hardened baseline (most-restrictive mode) exists to compare against and ship from; the exposure fires when this is false. NIST CM-2/CM-6.",
         "default": false
       },
       "default_accounts_removed_or_changed": {
         "type": "boolean",
         "title": "Default Accounts Removed or Changed",
-        "description": "Vendor/default accounts + default passwords removed or rotated before prod; fires is_false. OWASP A05; CIS 4.",
+        "description": "Vendor/default accounts + default passwords removed or rotated before prod; the exposure fires when this is false. OWASP A05; CIS 4.",
         "default": false
       },
       "unnecessary_services_disabled": {
         "type": "boolean",
         "title": "Unnecessary Services Disabled",
-        "description": "Least-functionality: only essential ports/protocols/services/software enabled; fires is_false. NIST CM-7; CIS 4.",
+        "description": "Least-functionality: only essential ports/protocols/services/software enabled; the exposure fires when this is false. NIST CM-7; CIS 4.",
         "default": false
       },
       "debug_and_verbose_errors_disabled_in_prod": {
         "type": "boolean",
         "title": "Debug and Verbose Errors Disabled in Prod",
-        "description": "Debug endpoints + verbose/stack-trace errors disabled in prod; fires is_false. OWASP A05."
+        "description": "Debug endpoints + verbose/stack-trace errors disabled in prod; the exposure fires when this is false. OWASP A05."
       },
       "sample_apps_and_default_content_removed": {
         "type": "boolean",
         "title": "Sample Apps and Default Content Removed",
-        "description": "Sample apps/demo content/default install artifacts removed from prod; fires is_false. OWASP A05."
+        "description": "Sample apps/demo content/default install artifacts removed from prod; the exposure fires when this is false. OWASP A05."
       },
       "drift_detection_enabled": {
         "type": "boolean",
         "title": "Drift Detection Enabled",
-        "description": "Running config continuously compared to baseline with drift detection + alerting; fires is_false. NIST CM-6.",
+        "description": "Running config continuously compared to baseline with drift detection + alerting; the exposure fires when this is false. NIST CM-6.",
         "default": false
       },
       "running_config_matches_baseline": {
         "type": "boolean",
         "title": "Running Config Matches Baseline",
-        "description": "Live config agrees with the reviewed baseline (no silent divergence); fires is_false.",
+        "description": "Live config agrees with the reviewed baseline (no silent divergence); the exposure fires when this is false.",
         "default": false
       },
       "out_of_band_changes_controlled": {
         "type": "boolean",
         "title": "Out-of-Band Changes Controlled",
-        "description": "Changes forced through VCS-reviewed change management, not manual hotfixes; fires is_false."
+        "description": "Changes forced through VCS-reviewed change management, not manual hotfixes; the exposure fires when this is false."
       },
       "config_repo_private": {
         "type": "boolean",
         "title": "Config Repo Private",
-        "description": "VCS repo holding config/IaC is private (not publicly clonable); fires is_false.",
+        "description": "VCS repo holding config/IaC is private (not publicly clonable); the exposure fires when this is false.",
         "default": false
       },
       "config_files_not_world_readable": {
         "type": "boolean",
         "title": "Config Files Not World-Readable",
-        "description": "Config/secret files not world-readable and not web-served; fires is_false.",
+        "description": "Config/secret files not world-readable and not web-served; the exposure fires when this is false.",
         "default": false
       },
       "config_object_storage_not_publicly_accessible": {
         "type": "boolean",
         "title": "Config Object Storage Not Publicly Accessible",
-        "description": "Object-storage buckets holding config/IaC/secrets not publicly accessible; fires is_false.",
+        "description": "Object-storage buckets holding config/IaC/secrets not publicly accessible; the exposure fires when this is false.",
         "default": false
       },
       "metadata_endpoint_access_restricted": {
         "type": "boolean",
         "title": "Metadata Endpoint Access Restricted",
-        "description": "Cloud instance metadata endpoints access-restricted (IMDSv2 token, hop-limit, not proxied/SSRF-forwarded); fires is_false.",
+        "description": "Cloud instance metadata endpoints access-restricted (IMDSv2 token, hop-limit, not proxied/SSRF-forwarded); the exposure fires when this is false. On Azure and Google Cloud, the header that the endpoint demands is enough, if nothing forwards requests to it.",
         "default": false
       },
       "iac_state_not_publicly_exposed": {
         "type": "boolean",
         "title": "IaC State Not Publicly Exposed",
-        "description": "IaC state not committed to VCS and backend not publicly accessible; fires is_false."
+        "description": "True when the state backend is private and no state file is in version control: none was ever committed, or one was, but it has been removed and all its secrets have been replaced. In a repository that outsiders can read, it must also be gone from the history. The exposure fires when this is false."
       },
       "config_backed_up_to_known_good": {
         "type": "boolean",
         "title": "Config Backed Up to Known-Good",
-        "description": "Config/IaC recoverable to a reviewed known-good state (retained VCS history + revert path); fires is_false. NIST 800-128.",
+        "description": "Config/IaC recoverable to a reviewed known-good state (retained VCS history + revert path); the exposure fires when this is false. NIST 800-128.",
         "default": false
       },
       "secret_store_and_state_backed_up": {
         "type": "boolean",
         "title": "Secret Store and State Backed Up",
-        "description": "Secret-store contents + IaC state backed up and restorable independently of VCS; fires is_false.",
+        "description": "Secret-store contents + IaC state backed up and restorable independently of VCS; the exposure fires when this is false.",
         "default": false
       },
       "rollback_tested": {
         "type": "boolean",
         "title": "Rollback Tested",
-        "description": "Rollback/restore to known-good exercised and verified (not assumed); fires is_false."
+        "description": "Rollback/restore to known-good exercised and verified (not assumed); the exposure fires when this is false."
       }
     },
     "required": [

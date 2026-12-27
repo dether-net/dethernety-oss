@@ -14,7 +14,7 @@
       "role_change_control_enforced": false,
       "role_model_rationalized_no_explosion": false,
       "periodic_privilege_recertification": false,
-      "recertification_max_interval_days": 0,
+      "recertification_max_interval_days": 91,
       "centralized_authorization_directory": false,
       "joiner_mover_leaver_lifecycle_enforced": false,
       "offboarding_credential_revocation_enforced": false,
@@ -82,14 +82,14 @@
       "audit_log_tamper_evident": true
     },
     "expectedCountermeasures": [
-      "Joiner-mover-leaver lifecycle deprovisioning enforced",
-      "Least-privilege role scoping with privileged-role minimization",
-      "RBAC enforced at every resource path without bypass",
       "Role-only permission grants with deny-by-default enforcement",
       "Separation of duties enforced over toxic role combinations",
-      "Periodic access recertification with centralized authority",
+      "Least-privilege role scoping with privileged-role minimization",
+      "Joiner-mover-leaver lifecycle deprovisioning enforced",
+      "RBAC enforced at every resource path without bypass",
+      "Role definitions governed with role-explosion hygiene",
       "Role assignment and change audit logging integrity",
-      "Role definitions governed with role-explosion hygiene"
+      "Periodic access recertification with centralized authority"
     ]
   },
   {

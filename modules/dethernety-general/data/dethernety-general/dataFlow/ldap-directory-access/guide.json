@@ -4,29 +4,29 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Connect without TLS to the service's port and see whether it answers in plaintext.",
-        "command": "curl -sv http://<host>:<port>/ -o /dev/null",
+        "instruction": "Ask the owner on which ports the service listens, and whether its settings let a client connect without TLS on one of them, for example on port 80 beside 443, or because TLS is offered but not required. One port that serves plaintext is enough for Optional. A port that serves only something else than this flow, such as health checks or metrics, doesn't count. Ask also for the dated record of a test with this command against each of the ports that count. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but plaintext in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "curl -sS -o /dev/null -w '%{http_code}\\n' http://<host>:<port>/",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A refused connection, a TLS error or a redirect to https:// means plaintext is not served. A normal response in plaintext means Optional (or None, if TLS is not offered at all).",
+        "expected_output": "The settings let nobody connect without TLS, or a plain HTTP port only redirects to https://: Required, unless a fresh record shows plaintext. A client can connect with or without TLS: Optional. TLS is not offered at all: None, unless a tunnel or service mesh encrypts the whole path. Then it is Required if nobody can reach the service around it, otherwise Optional. A test made through that tunnel, from inside the mesh or on the server itself shows only the inner connection, so it doesn't count there. In the record, the command prints the status code only. The service's own answer means that plaintext is served: Optional, or None if TLS is not offered at all. A 3xx does not say where it leads: check in the server's settings that it goes to https://, which counts as Required. A 403 can be the refusal of plain HTTP itself: if the owner shows that the settings refuse every request over plain HTTP, plaintext is refused. A 400 can come from a TLS port that refuses plain HTTP, and a 426 asks for an upgrade: neither shows that plaintext is served. The owner then repeats the test with https:// and -k: if that answers, or if the server refuses it with an alert, such as certificate required or handshake failure, this port speaks TLS and refuses plaintext. If the error is \"wrong version number\", this port speaks only plain HTTP: ask the owner whether the service answers calls there (plaintext is served) or refuses every one of them (plaintext is refused). Any other error answers nothing. 000 means no HTTP answer. For an HTTP service it counts as refused plaintext when the TLS step on the same host and port succeeds. For any other protocol it shows nothing: the listener settings decide, or a record of the owner's test with the service's own client with TLS turned off. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "NIST SP 800-52 Rev. 2"
       },
       {
         "type": "network_test",
-        "instruction": "Check that the same port completes a TLS handshake.",
-        "command": "openssl s_client -connect <host>:<port> -servername <host> </dev/null",
+        "instruction": "Ask the owner whether the same port offers TLS, by its settings, and for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> -brief </dev/null",
         "file_path": null,
         "navigation": null,
-        "expected_output": "CONNECTED, a certificate chain and a negotiated protocol mean TLS is offered.",
+        "expected_output": "In the record, \"CONNECTION ESTABLISHED\" with a protocol version means that TLS is offered. So does an alert from the server, such as handshake failure: it refused this client, over TLS. \"wrong version number\" means that the port does not start with TLS: for a service that starts in plaintext and then switches to TLS, the owner adds -starttls smtp, imap, ldap, mysql or postgres. PostgreSQL and LDAP give \"unexpected eof\" or an errno line instead: that answers nothing until the option is added. A timeout or a refused connection answers nothing. The test needs OpenSSL: the openssl that macOS ships (LibreSSL) has no -brief option. No record, or only an older one: the settings decide.",
         "source": "NIST SP 800-52 Rev. 2"
       },
       {
         "type": "network_test",
-        "instruction": "Check whether the directory answers on ldaps:// (636), and whether StartTLS succeeds on 389.",
+        "instruction": "Ask the owner of the directory whether it offers ldaps:// (636) and StartTLS on 389, and for the dated record, newer than the last change of the TLS settings, of their own test with these commands. The record says only whether TLS was offered on each port, and the error if there was one, not the entries that a search returned. Don't connect yourself.",
         "command": "nmap -p 636 --script ssl-enum-ciphers HOST  # and verify 389 StartTLS via 'ldapsearch -ZZ'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "ldaps:// answering with TLS, or StartTLS (-ZZ) succeeding on 389, means TLS is offered; the steps below tell Required from Optional. Neither, with the flow binding over ldap://389, means None.",
+        "expected_output": "In the record, ldaps:// answering with TLS, or StartTLS (-ZZ) succeeding on 389, means TLS is offered; the steps below tell Required from Optional. Neither, with the flow binding over ldap://389, means None, if the server itself refuses StartTLS, for example with \"Protocol error\" or \"unsupported extended operation\". ldapsearch -ZZ also fails when the machine of the test does not trust the directory's CA: a certificate error means that StartTLS is offered. \"Can't contact LDAP server\", a timeout or a host that nmap cannot reach answers nothing. No record, or only an older one: the settings that the owner shows decide.",
         "source": "AWS Managed Microsoft AD client-side LDAPS"
       },
       {
@@ -35,16 +35,16 @@
         "command": "ldapsearch -Y EXTERNAL -H ldapi:/// -b cn=config olcSecurity",
         "file_path": "cn=config / slapd.conf",
         "navigation": null,
-        "expected_output": "ssf (or simple_bind) of 128 or more, with TLS offered, means Required. No olcSecurity, or ssf=0, while StartTLS is offered means the server still accepts plaintext binds: StartTLS is not enforced, which is Optional. On AD the equivalent is an enforced LDAP signing and channel binding requirement.",
+        "expected_output": "tls of 1 or more, or ssf of 56 or more, with TLS offered, means Required: the server refuses everything that isn't encrypted. How strong the encryption is, the questions on version and ciphers ask. A lower ssf without tls, such as ssf=1, also lets in sessions that are only signed: Optional. Only simple_bind=128 means Optional: sessions without a simple bind, such as anonymous searches, still run in plaintext. No olcSecurity, or ssf=0, while StartTLS is offered means the server still accepts plaintext binds: StartTLS is not enforced, which is Optional. On AD, a required LDAP signing refuses simple binds in cleartext, but it does not encrypt. With TLS offered, the answer for AD is Required only if port 389, and every other port that takes LDAP without TLS, is closed to the clients of this flow; otherwise Optional. An error, or no entry of cn=config at all, answers nothing.",
         "source": "OpenLDAP 2.5 Admin Guide — Security Considerations"
       },
       {
         "type": "network_test",
-        "instruction": "Attempt a plaintext simple bind over port 389, without StartTLS, as an adversary who suppresses the StartTLS upgrade would leave it. Use a throwaway test account, never a real one: if the server accepts, the password crosses the network in clear. -W prompts for it, so it stays out of the shell history.",
+        "instruction": "Ask the owner of the directory for the dated record, newer than the last change of the server's settings, of their own plaintext simple bind over port 389 with this command, without StartTLS, as an adversary who suppresses the StartTLS upgrade would leave it. Don't try the bind yourself. The owner uses a throwaway test account, never a real one: if the server accepts, the password crosses the network in clear. -W prompts for it, so it stays out of the shell history.",
         "command": "ldapwhoami -x -H ldap://HOST:389 -D 'TEST_BIND_DN' -W",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Refused with confidentialityRequired, or nothing listening on 389 while the clients use ldaps:// only, means Required. A successful bind while the server also offers StartTLS or ldaps:// means Optional. A successful bind on a server that offers no TLS means None.",
+        "expected_output": "Nothing listening on 389, or on another port that takes LDAP without TLS, while the clients use ldaps:// only means Required. In the record, refused with confidentialityRequired: the server refuses cleartext simple binds. That is Required if the rule in the step before covers every session (ssf or tls, as described there), and Optional if it is only simple_bind. If nobody can read that rule, this refusal alone doesn't tell the two apart: leave the question open, unless 389 is closed to the clients of this flow. A successful bind while the server also offers StartTLS or ldaps:// means Optional. A successful bind on a server that offers no TLS means None. \"Invalid credentials\" counts like a successful bind: the server took the password in cleartext and checked it. \"Strong(er) authentication required\", as AD answers, means that cleartext simple binds are refused. Other sessions on 389 can still be unencrypted, so answer from the server's rule in the step before. \"Can't contact LDAP server\" answers nothing, unless the owner shows that 389 is closed. No record, or only an older one: the server's rule in the step before decides.",
         "source": "AWS Managed Microsoft AD client-side LDAPS"
       },
       {
@@ -58,11 +58,11 @@
       },
       {
         "type": "network_test",
-        "instruction": "Capture the bind on the wire and see whether it is TLS or a readable simple bind.",
-        "command": "tcpdump -i any -A 'port 389 or port 636' -c 50",
+        "instruction": "Watch which protocol the packets carry while a client signs in. The command prints the names of each packet's protocols and stops after 60 seconds: the packets of a cleartext bind hold the password.",
+        "command": "tshark -i any -f 'port 389 or port 636' -c 50 -a duration:60 -T fields -e frame.protocols",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A TLS-wrapped bind exchange means the flow is encrypted. A readable bind DN and password in the capture means the flow binds in plaintext: None.",
+        "expected_output": "Lines that end in tls, after at most a StartTLS request and its reply: the flow is encrypted. Lines that go on ending in ldap, with no tls: the flow binds in plaintext, None. A Kerberos bind that seals its session also shows as ldap: then answer from the server's rule. No packets means that nobody signed in while you watched.",
         "source": "general-knowledge"
       }
     ],
@@ -81,11 +81,11 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Try a handshake that offers only TLS 1.1.",
-        "command": "openssl s_client -connect <host>:<port> -servername <host> -tls1_1 </dev/null",
+        "instruction": "Ask the owner which protocol versions the server's TLS settings allow, for example ssl_protocols in nginx, or the TLS policy of a load balancer. If a setting is missing, the default of the installed version counts. The settings of the TLS library on that system count too: if the owner shows that it refuses a version, the server doesn't accept it. Ask also for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but an older version in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "nmap --script +ssl-enum-ciphers -p <port> <host>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A handshake failure means TLS 1.1 is refused. A completed handshake means Below TLS 1.2. Repeat with -tls1_2 to tell TLS 1.2 from TLS 1.3.",
+        "expected_output": "Where SSH 2, IKEv2, WireGuard or SMB 3 does the encrypting instead of TLS: Other, current. For TLS, the oldest version that the settings allow, or that the record lists, is the answer: SSLv3, TLSv1.0 or TLSv1.1 means Below TLS 1.2. TLSv1.2 means TLS 1.2, and TLSv1.3 alone means TLS 1.3. The test needs a current nmap: older releases do not list TLS 1.3. No version listed answers nothing. A failed openssl s_client -tls1_1 handshake proves nothing by itself: OpenSSL's default security level refuses TLS 1.0 and 1.1 on the client, unless the owner adds -cipher 'DEFAULT:@SECLEVEL=0', which lets the client offer them. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "NIST SP 800-52 Rev. 2"
       },
       {
@@ -94,16 +94,16 @@
         "command": "ldapsearch -Y EXTERNAL -H ldapi:/// -b cn=config olcTLSCipherSuite olcTLSProtocolMin",
         "file_path": "cn=config",
         "navigation": null,
-        "expected_output": "3.3 or higher means TLS 1.2 or TLS 1.3 (the scan below tells them apart). A lower value that lets TLS 1.0 or 1.1 through means Below TLS 1.2. Unset leaves the floor to the TLS library's defaults, which differ by version: answer from the scan below.",
+        "expected_output": "3.3 or higher means TLS 1.2 or TLS 1.3: 3.3 is TLS 1.2, and a higher value is TLS 1.3. A lower value that lets TLS 1.0 or 1.1 through means Below TLS 1.2. Unset leaves the floor to the TLS library's defaults, which differ by version: what the owner shows of these defaults decides, but an older version in a fresh record of the scan below counts, whatever they show. Nobody can show the defaults: the fresh record decides.",
         "source": "OpenLDAP 2.5 Admin Guide — Security Considerations / Using TLS"
       },
       {
         "type": "network_test",
-        "instruction": "Enumerate the protocols offered on ldaps:// (636), or with StartTLS on 389, and read the lowest accepted.",
-        "command": "nmap -p 636 --script ssl-enum-ciphers HOST",
+        "instruction": "Ask the owner of the directory for the dated record, newer than the last change of the TLS settings, of their own scan with this command of the protocols offered on ldaps:// (636), or with StartTLS on 389, and read the lowest accepted. Don't scan it yourself.",
+        "command": "nmap -p 636 --script +ssl-enum-ciphers HOST",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Lowest protocol TLS 1.2 means TLS 1.2; TLS 1.3 alone means TLS 1.3; SSLv3, TLS 1.0 or TLS 1.1 offered means Below TLS 1.2.",
+        "expected_output": "In the record, lowest protocol TLS 1.2 means TLS 1.2; TLS 1.3 alone means TLS 1.3; SSLv3, TLS 1.0 or TLS 1.1 offered means Below TLS 1.2. No version listed answers nothing. No record, or only an older one: the settings decide.",
         "source": "general-knowledge"
       }
     ],
@@ -124,11 +124,11 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Look at the key exchange group the server negotiates.",
+        "instruction": "Ask the owner which key exchange groups and cipher suites the server's TLS settings allow, and whether every client of this flow offers an ML-KEM group. If a setting is missing, the default of the installed version counts. Ask also for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but a weaker result in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
         "command": "openssl s_client -connect <host>:<port> -servername <host> -brief </dev/null",
         "file_path": null,
         "navigation": null,
-        "expected_output": "\"Negotiated TLS1.3 group: X25519MLKEM768\" or another ML-KEM group means post-quantum or hybrid; ECDHE or X25519 alone means ephemeral; an RSA key exchange suite (TLS_RSA_WITH_…) means static RSA.",
+        "expected_output": "By the settings: they allow only ML-KEM groups, and nothing older than TLS 1.3: Post-quantum or hybrid. If they allow other groups too, the answer is the same if all clients of this flow are known to offer ML-KEM and the server prefers it. Otherwise, the suite that the clients of this flow get decides. Any TLS 1.3 suite, or an older one with ECDHE or DHE in the name: Ephemeral. A suite for TLS 1.2 or older without them, such as AES256-GCM-SHA384 or TLS_RSA_WITH_AES_256_GCM_SHA384: Static RSA. A suite for TLS 1.2 or older whose name starts with PSK or TLS_PSK: Pre-shared key. In the record, \"Negotiated TLS1.3 group: X25519MLKEM768\" or another ML-KEM group means post-quantum or hybrid only if every client of this flow gets one. To check, the owner repeats the command with -groups X25519:P-256:P-384:P-521 added, which offers no ML-KEM. If the server refuses it with an alert, such as handshake failure, the owner repeats it once more with -tls1_2 in place of -groups and its list, because ML-KEM exists only in TLS 1.3. If the server refuses that too: post-quantum or hybrid. A refusal because the client shows no certificate answers nothing here: the owner repeats the test with a client certificate, or the settings decide. If one of the two connects, the server still serves clients without ML-KEM: judge that output instead, unless all clients of this flow are known to offer ML-KEM, which is post-quantum or hybrid too. TLS 1.3 with another group, such as X25519, or a cipher suite whose name starts with ECDHE- or DHE-: ephemeral. TLS 1.2 or below with a cipher suite whose name starts with neither, for example AES256-GCM-SHA384: static RSA, or Pre-shared key if the name starts with PSK. OpenSSL before 3.5 offers no ML-KEM: if it shows a classical result or the server refuses it, the test has to be repeated with OpenSSL 3.5 or later. For a service that starts in plaintext and then switches to TLS, the owner adds -starttls smtp, imap, ldap, mysql or postgres. A timeout, a refused connection or another error, such as \"unexpected eof\" or \"wrong version number\", answers nothing. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "IETF draft-ietf-tls-ecdhe-mlkem"
       },
       {
@@ -157,11 +157,11 @@
     "how_to_obtain": [
       {
         "type": "config_review",
-        "instruction": "Find the caller's TLS settings and look for verification turned off (verify=False, insecure_skip_verify, -k, rejectUnauthorized: false, sslmode=require without verify-full).",
+        "instruction": "The owner of the caller looks at its TLS settings and tells you only those on the certificate check. Don't open the file: a password can stand beside them. Among these settings, look for verification turned off (verify=False, insecure_skip_verify, -k, rejectUnauthorized: false, sslmode=require without verify-full). Look also for a name check that is turned off (check_hostname=False, sslmode=verify-ca, a hostname verifier that accepts everything). If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "No such setting and a trusted CA bundle means Trusted CA; a fixed fingerprint means Pinned; verification off means Self-signed or not validated.",
+        "expected_output": "A fixed fingerprint means Pinned. Otherwise, verification off means Self-signed or not validated. So does the name check off, unless the caller checks another identity in the certificate instead, such as the SPIFFE ID. No such setting means Trusted CA only if the caller has a trusted CA bundle and checks the chain and the name by default: its owner shows that, because some clients check nothing by default, for example nginx as a proxy. For PostgreSQL, a missing sslmode setting does not show that the certificate is checked, because the usual default, prefer, checks nothing. There, Trusted CA needs sslmode=verify-full or another client setting that checks the chain and the name. Where a service mesh makes the TLS connection, let its owner show whether its proxies check the certificate against the CA of the mesh: Trusted CA (public or your own) if they do, Self-signed or not validated if they don't. Nobody can show the caller's settings: Unknown.",
         "source": "OWASP Transport Layer Security Cheat Sheet"
       },
       {
@@ -172,6 +172,15 @@
         "navigation": null,
         "expected_output": null,
         "source": "general-knowledge"
+      },
+      {
+        "type": "config_review",
+        "instruction": "LDAP clients have settings of their own for this. The owner of the client looks there and tells you only these settings; don't open the files, because a password can stand beside them. Verification is turned off by: TLS_REQCERT never or allow (ldap.conf), LDAPTLS_REQCERT with one of these values in the environment, ldap_tls_reqcert = never or allow (sssd.conf), tls_reqcert never or allow (nslcd.conf), tls_checkpeer no (pam_ldap), and in code OPT_X_TLS_NEVER, validate=ssl.CERT_NONE, rejectUnauthorized: false, InsecureSkipVerify or an accept-all trust manager.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "One of them on a client of this flow: Self-signed or not validated, unless the client compares a fixed fingerprint instead (Pinned). None of them: the default of this client or library counts, so let its owner show whether it checks the chain and the name. It does, and it trusts the CA: Trusted CA. It does not: Self-signed or not validated. Nobody can show it: leave the question open.",
+        "source": "OWASP Transport Layer Security Cheat Sheet"
       }
     ],
     "option_description": "How the caller checks the server: the chain up to a CA it trusts with the name and the expiry, a certificate or key known in advance, or no check.",
@@ -189,16 +198,16 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "List the cipher suites the server accepts.",
-        "command": "nmap --script ssl-enum-ciphers -p <port> <host>",
+        "instruction": "Ask the owner which cipher suites the server's TLS settings allow, for example ssl_ciphers in nginx, or the TLS policy of a load balancer. If a setting is missing, the default of the installed version counts. Ask also for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but a weak suite in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "nmap --script +ssl-enum-ciphers -p <port> <host>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Only grade-A AEAD suites means Strong only; CBC, RC4, 3DES or export suites means Weak accepted; NULL or anonymous suites means Null or anonymous accepted.",
+        "expected_output": "In the settings and in the record: only AEAD suites (GCM, CCM or CHACHA20 in the name; in the record, all with grade A) means Strong only; CBC, RC4, 3DES or export suites means Weak accepted; NULL or anonymous suites means Null or anonymous accepted. No suite listed answers nothing. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "NIST SP 800-52 Rev. 2"
       },
       {
         "type": "what_counts",
-        "instruction": "Also Weak accepted: a Diffie-Hellman group below 2048 bits (IKEv1, IKEv2), a server certificate with an RSA key below 2048 bits or a SHA-1 signature, and insecure renegotiation on TLS 1.2.",
+        "instruction": "Also Weak accepted: a Diffie-Hellman group below 2048 bits (IKEv1, IKEv2, and the DHE suites of TLS), a server certificate with an RSA key below 2048 bits or a SHA-1 signature, and insecure renegotiation on TLS 1.2.",
         "command": null,
         "file_path": null,
         "navigation": null,
@@ -207,11 +216,11 @@
       },
       {
         "type": "config_file",
-        "instruction": "Read olcTLSCipherSuite and see which suites it leaves in (a HIGH:!aNULL:!eNULL:!MD5:!RC4 form excludes most weak ones).",
+        "instruction": "Read olcTLSCipherSuite and see which suites it leaves in (a HIGH:!aNULL:!eNULL:!MD5:!RC4 form still leaves CBC suites in).",
         "command": "ldapsearch -Y EXTERNAL -H ldapi:/// -b cn=config olcTLSCipherSuite olcTLSProtocolMin",
         "file_path": "cn=config",
         "navigation": null,
-        "expected_output": "A list that excludes NULL, anonymous, export, RC4, DES, 3DES and MD5 suites means Strong only. One that leaves RC4, DES, 3DES, export or MD5 suites in means Weak accepted; one that leaves NULL, aNULL or eNULL in means Null or anonymous accepted. Unset or permissive: confirm with a cipher scan of port 636.",
+        "expected_output": "A list that leaves in only AEAD suites (GCM, CCM, CHACHA20) means Strong only. One that leaves CBC, RC4, DES, 3DES, export or MD5 suites in means Weak accepted; one that leaves NULL, aNULL or eNULL in means Null or anonymous accepted. Unset or unclear: confirm with a cipher scan of port 636.",
         "source": "OpenLDAP 2.5 Admin Guide — Security Considerations / Using TLS"
       }
     ],
@@ -230,11 +239,11 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Connect without a client certificate.",
-        "command": "openssl s_client -connect <host>:<port> -servername <host> </dev/null",
+        "instruction": "Ask the owner whether the server's settings require a certificate from the caller, only ask for one, or do neither, for example ssl_verify_client in nginx, and whether this holds for every path that this flow uses. Ask also for the dated record of a test with this command, which connects without a client certificate. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but if the service answers the request of a caller without a certificate in a fresh record, that counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> -tls1_2 </dev/null 2>&1 | grep -oE 'Acceptable client certificate CA names|Client Certificate Types|Cipher is [A-Z0-9_()-]+|alert [a-z ]+|wrong version number|(connect|read|write):errno|unexpected eof'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "\"Acceptable client certificate CA names\" followed by a handshake failure means Required; the names with a completed handshake means Optional; neither means No.",
+        "expected_output": "By the settings: every caller needs a certificate that the server checks: Required. The server asks for one, but serves callers without it too: Optional. It doesn't ask, or it accepts any certificate without checking who issued it: No. In the record, \"Client Certificate Types\" or \"Acceptable client certificate CA names\" means that the server asks for a client certificate. Asked, with an alert such as handshake failure or bad certificate: Required, whatever cipher is named, unless the settings show that the server accepts any certificate. Asked, with a cipher, no alert and no errno or unexpected eof line: Optional, unless the service refuses the caller afterwards: nginx, for example, completes the handshake and then answers 400, which is Required. A cipher and neither line: No, unless the settings require a certificate for every path that this flow uses, which is Required: some servers ask for it only when the request arrives, and this command sends none. Asked, and then \"read:errno\", \"write:errno\" or \"unexpected eof\": the server dropped the connection, which can mean Required: read its settings. \"Cipher is (NONE)\" without an alert, \"connect:errno\" or no output answers nothing. So does \"wrong version number\", or an errno or unexpected eof line when no certificate was asked for: for a service that starts in plaintext, the owner adds -starttls smtp, imap, ldap, mysql or postgres. The command uses TLS 1.2, because TLS 1.3 refuses a missing certificate only after the handshake looks complete. A server that accepts only TLS 1.3 gives a protocol version alert: read its settings instead. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "IETF RFC 8446"
       }
     ],
@@ -251,7 +260,7 @@
   {
     "option_name": "anonymous_bind_disabled",
     "option_description": "Attests the directory server rejects anonymous bind requests (no DN, no credentials), so an unauthenticated client cannot connect and enumerate the DIT.",
-    "security_impact": "One of the OR-triggers for \"Anonymous / unauthenticated bind directory disclosure\" — the exposure fires when this attestation is false (anonymous bind accepted), permitting reconnaissance of users/groups/emails (ATT&CK T1087).",
+    "security_impact": "The exposure \"Anonymous / unauthenticated bind directory disclosure\" fires when this is false (anonymous bind is accepted). This permits reconnaissance of users/groups/emails (ATT&CK T1087).",
     "how_to_obtain": [
       {
         "type": "config_file",
@@ -259,16 +268,16 @@
         "command": "ldapsearch -Y EXTERNAL -H ldapi:/// -b cn=config '(objectClass=olcGlobal)' olcDisallows",
         "file_path": "cn=config / slapd.conf",
         "navigation": null,
-        "expected_output": "olcDisallows: bind_anon (secure) or attribute absent (insecure — anonymous bind permitted by default).",
+        "expected_output": "The command lists the olcGlobal entry. With olcDisallows: bind_anon: secure. The entry without this line: insecure, because anonymous bind is permitted by default. An error, or no entry at all, means that this account may not read the configuration: the owner runs it as root on the server. For Active Directory or another directory this answers nothing: its administrator shows whether an anonymous bind is accepted. Refused means true, accepted means false. Nobody can show the setting: a fresh record in the next step decides; without one, leave the question open.",
         "source": "OpenLDAP 2.5 Admin Guide — Security Considerations"
       },
       {
         "type": "network_test",
-        "instruction": "Empirically attempt an anonymous bind against the directory and read the result.",
+        "instruction": "Ask the owner of the directory for the dated record, newer than the last change of its settings, of their own anonymous bind with this command. Don't try the bind yourself. The setting in the step before comes first wherever it can decide, but an anonymous bind that was accepted in a fresh record counts, whatever it shows.",
         "command": "ldapwhoami -x -H ldap://HOST:389",
         "file_path": null,
         "navigation": null,
-        "expected_output": "An error / inappropriateAuthentication (secure — anonymous bind refused) vs 'anonymous' / dn:'' returned (insecure — anonymous bind accepted).",
+        "expected_output": "In the record, \"Inappropriate authentication\", or another answer of the server that refuses the anonymous bind itself (secure) vs 'anonymous' / dn:'' returned (insecure: anonymous bind accepted). \"Confidentiality required\" only means that the server wants TLS: the owner repeats with -ZZ or over ldaps://. \"Can't contact LDAP server\", a certificate error or a timeout answers nothing. After any other error, without a record, or with only an older one, the step before decides.",
         "source": "OpenLDAP 2.5 Admin Guide — Security Considerations"
       }
     ],
@@ -280,25 +289,25 @@
   },
   {
     "option_name": "directory_access_requires_authentication",
-    "option_description": "Attests all directory operations require an authenticated identity ('require authc' / olcRequires: authc), closing the anonymous-read bypass that disabling anonymous bind alone leaves open.",
-    "security_impact": "One of the OR-triggers for \"Anonymous / unauthenticated bind directory disclosure\" — fires when false; even with anonymous bind disabled, the server answers anonymous searches, exposing the whole tree (ATT&CK T1087).",
+    "option_description": "Attests that an anonymous client can read nothing in the directory's own tree, through 'require authc' / olcRequires: authc or through access rules that give anonymous clients no read or search right on any entry there, closing the anonymous-read bypass that disabling anonymous bind alone leaves open. The server's own root entry doesn't count.",
+    "security_impact": "The exposure \"Anonymous / unauthenticated bind directory disclosure\" fires when this is false: even with anonymous bind disabled, the server answers anonymous searches, exposing the whole tree (ATT&CK T1087).",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Read the olcRequires attribute on the database/global config (slapd.conf: 'require authc').",
-        "command": "ldapsearch -Y EXTERNAL -H ldapi:/// -b cn=config olcRequires",
+        "instruction": "Read the olcRequires attribute on the database/global config (slapd.conf: 'require authc'), and the access rules in olcAccess, which can keep anonymous clients out too.",
+        "command": "ldapsearch -Y EXTERNAL -H ldapi:/// -b cn=config olcRequires olcAccess",
         "file_path": "cn=config / slapd.conf",
         "navigation": null,
-        "expected_output": "olcRequires: authc (secure) or absent (insecure).",
+        "expected_output": "olcRequires: authc on the global entry (cn=config), on the frontend entry or on the directory's own database: true (secure), unless a fresh record in the next step shows entries. On another database it doesn't count. If olcRequires: none stands on the directory's own database, it can take the requirement back: then the anonymous search of the next step decides. If the search itself is refused, as with \"Operations error\", the requirement holds: true (secure). If it ends with 'No such object', or with 0 and no error, judge as if authc were absent. What any other result means, the next step says. Absent there: the access rules and the anonymous search of the next step decide. There are rules on the directory's own database or on the frontend entry, and none of them gives anonymous clients a right to read, search or write on an entry of the directory's own tree, be it by name, through 'by *' or through their network address, and no fresh record in the next step shows entries: true (secure). 'by anonymous auth' is no such right. The first rule whose 'to' part fits an entry decides for it, and in this rule the first 'by' part that fits an anonymous client: 'by anonymous auth by * read' gives anonymous clients no right to read. So an earlier rule for the same entries can decide before a later one, and where the 'by' part that fits ends in continue or break, the directory's administrator shows what follows. Nobody can show it: leave the question open, unless another rule or the next step already means false. Without olcRequires: authc there, a rule that gives such a right on the directory's own tree, for example 'to * by * read', means false (insecure), unless earlier rules decide for all entries that it covers. Look at the 'to' part first: a rule only for entries outside the directory's own tree, such as the root entry (dn.base=\"\"), doesn't count. Without olcRequires: authc there, and with no olcAccess on the directory's database and none on the frontend entry: slapd's default lets everyone read everything (insecure). Absent counts only if the command lists the entries of cn=config. An error, or no entry at all, answers nothing: run it as root on the server. For a directory that isn't OpenLDAP the next step decides.",
         "source": "OpenLDAP 2.5 Admin Guide — Security Considerations"
       },
       {
         "type": "network_test",
-        "instruction": "Verify empirically that an anonymous search (not just bind) is refused rather than returning entries.",
-        "command": "ldapsearch -x -H ldap://HOST -b 'BASE_DN' '(objectClass=*)' dn",
+        "instruction": "Ask the directory's owner for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of olcRequires, of the access rules or, for another directory than OpenLDAP, of its settings for anonymous clients, the owner can make the test now. Step 1 comes first wherever it can decide, but a bad result in a fresh record counts, whatever that step shows. The test shows whether an anonymous search (not just bind) is refused rather than returning entries. The command asks for five entries at most, and prints their number. The record gives this number and any error message. BASE_DN is the top of the directory's own tree, because the server's own root entry doesn't count.",
+        "command": "ldapsearch -x -A -LLL -z 5 -H ldap://HOST -b 'BASE_DN' '(objectClass=*)' dn | grep -c '^dn:'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No entries / error without binding (secure) vs DIT entries returned to an anonymous client (insecure — directory readable without authc).",
+        "expected_output": "0 with \"Operations error\" or a similar refusal of the search: secure for a directory that isn't OpenLDAP. For OpenLDAP, secure if step 1 shows olcRequires: authc where it counts, also beside an olcRequires: none on the directory's own database, or shows that no rule lets anonymous clients read something in the tree. If step 1 gave no answer, the administrator shows whether an anonymous client can read anything there, as without a record. \"Inappropriate authentication\" refuses only the anonymous bind and doesn't show whether a search without a bind is answered. For OpenLDAP, step 1 then decides. For another directory, or if step 1 gave no answer or leaves the decision to this search, the administrator shows it. Nobody can show it: leave the question open. \"Confidentiality required\" only means that the server wants TLS: the test has to be repeated with -ZZ or over ldaps://. Above 0: an anonymous client can read entries (insecure). \"Can't contact LDAP server\" means nothing was read, even with a 0 after it. 'No such object', or 0 with no error, can mean a refusal or a wrong BASE_DN: the owner repeats the test with a signed-in account (add -ZZ -D 'TEST_DN' -W, so that the password is not sent in cleartext). If that finds entries, anonymous reading is refused at this place. For OpenLDAP, this is secure if step 1 shows olcRequires: authc where it counts and no olcRequires: none on the directory's own database, or shows that no rule lets anonymous clients read something else in the tree. If step 1 gave no answer, the administrator shows it, as without a record. For another directory: secure. If the signed-in account finds no entries either, this answers nothing. No record, or only an older one: no answer from this step, and step 1 decides. For another directory, or if step 1 gave no answer or leaves the decision to this search, the administrator shows whether an anonymous client can read anything in the directory's own tree. If it can: insecure. If it can't: secure. Nobody can show it: leave the question open.",
         "source": "OpenLDAP 2.5 Admin Guide — Security Considerations"
       }
     ],
@@ -311,7 +320,7 @@
   {
     "option_name": "unauthenticated_empty_password_bind_rejected",
     "option_description": "Attests a simple bind with a non-empty DN and a zero-length password (RFC 4513 §5.1.2 unauthenticated mechanism) is rejected rather than silently authenticating the named DN.",
-    "security_impact": "One of the OR-triggers for \"Anonymous / unauthenticated bind directory disclosure\" — fires when false; a lax server authenticates the client as the named DN with an empty password, an authentication bypass (ATT&CK T1078).",
+    "security_impact": "The exposure \"Anonymous / unauthenticated bind directory disclosure\" fires when this is false. A lax server authenticates the client as the named DN with an empty password, an authentication bypass.",
     "how_to_obtain": [
       {
         "type": "config_file",
@@ -319,16 +328,16 @@
         "command": "ldapsearch -Y EXTERNAL -H ldapi:/// -b cn=config olcAllows",
         "file_path": "cn=config / slapd.conf",
         "navigation": null,
-        "expected_output": "olcAllows does NOT contain bind_anon_cred (secure, default) vs 'olcAllows: bind_anon_cred' present (insecure).",
+        "expected_output": "The command lists the entries of cn=config, and none has olcAllows with bind_anon_cred (secure, default) vs 'olcAllows: bind_anon_cred' present (insecure). An error, or no entry at all, means that you may not read the configuration: run it as root on the server. For a directory that isn't OpenLDAP this answers nothing: the next step decides.",
         "source": "OpenLDAP 2.5 Admin Guide — Security Considerations"
       },
       {
         "type": "network_test",
-        "instruction": "Attempt a simple bind with a real DN and an empty password and read the result.",
-        "command": "ldapwhoami -H ldap://HOST -D 'cn=someuser,BASE_DN' -w ''",
+        "instruction": "Try one simple bind with a test account's DN and an empty password. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Bind fails with unwillingToPerform/invalidCredentials (secure) vs authenticated as the DN with an empty password (insecure — unauthenticated bind accepted).",
+        "expected_output": "The bind fails with unwillingToPerform or invalidCredentials (secure). Any success is insecure, also when the server then treats the client as anonymous: an application that checks only for success lets the user in.",
         "source": "RFC 4513 §5.1.2 Unauthenticated Authentication Mechanism of Simple Bind"
       }
     ],
@@ -341,7 +350,7 @@
   {
     "option_name": "ldap_search_filter_input_escaped",
     "option_description": "Attestation that all user input concatenated into LDAP search filters is escaped per RFC 4515 (* ( ) \\ and NUL) or routed through a filter encoder.",
-    "security_impact": "One of the OR-triggers for \"LDAP injection via unescaped search filters / DNs\" — fires when false; raw input reaches the filter string, enabling uid=* / )(uid=* injection for auth bypass or full-tree disclosure (ATT&CK T1190).",
+    "security_impact": "The exposure \"LDAP injection via unescaped search filters / DNs\" fires when this is false: raw input reaches the filter string, enabling uid=* / )(uid=* injection for auth bypass or full-tree disclosure.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -349,16 +358,16 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Filters use parameterized templates or an LDAP filter encoder (LdapFilterEncode), and the four RFC 4515 chars (* ( ) \\) are escaped (secure) vs raw user input concatenated into the filter (insecure).",
+        "expected_output": "Filters use parameterized templates or an LDAP filter encoder (LdapFilterEncode), and the four RFC 4515 chars (* ( ) \\) are escaped (secure) vs raw user input concatenated into the filter (insecure). If the developers show that no user input reaches a filter on this flow, the answer is true and the next step isn't needed. Note it and who showed it, and answer again if that changes.",
         "source": "OWASP LDAP Injection Prevention Cheat Sheet (RFC 4515 / RFC 4514)"
       },
       {
         "type": "network_test",
-        "instruction": "Probe the app login/search endpoints with filter-injection payloads and confirm they are treated as literals.",
-        "command": "# Probe app login/search with payloads: uid=*  and  uid=*)(uid=*  and  )(uid=*))(|(uid=*",
+        "instruction": "In the application's sign-in and search fields, enter filter characters, such as * and )(uid=*, and see whether they are taken literally. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Input rejected/escaped, login fails, no broadened result set (secure) vs authentication bypass or full-tree disclosure (insecure — filter injection).",
+        "expected_output": "The directory's log shows the characters escaped (\\2a, \\28, \\29), or the application refuses the input (secure). A filter error, a server error, a sign-in or a longer result list (insecure). A failed sign-in alone proves nothing.",
         "source": "OWASP LDAP Injection Prevention Cheat Sheet"
       }
     ],
@@ -371,7 +380,7 @@
   {
     "option_name": "parameterized_filter_templates_used",
     "option_description": "Attestation that search filters are built from parameterized templates (e.g. '(&(uid={0})(objectClass=person))' with input bound separately) or an encoder API, not string concatenation.",
-    "security_impact": "One of the OR-triggers for \"LDAP injection via unescaped search filters / DNs\" — fires when false; concatenation of raw user input is the root cause of LDAP injection (ATT&CK T1190).",
+    "security_impact": "The exposure \"LDAP injection via unescaped search filters / DNs\" fires when this is false. Concatenation of raw user input is the root cause of LDAP injection.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -379,7 +388,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Parameterized filter templates / encoder API (LdapFilterEncode) in use (secure) vs raw concatenation, e.g. `+`-style filter assembly (insecure).",
+        "expected_output": "Parameterized filter templates / encoder API (LdapFilterEncode) in use (secure) vs raw concatenation, e.g. `+`-style filter assembly (insecure). If the developers show that no user input reaches a filter on this flow, the answer is true and the next step isn't needed. Note it and who showed it, and answer again if that changes.",
         "source": "OWASP LDAP Injection Prevention Cheat Sheet (RFC 4515 / RFC 4514)"
       },
       {
@@ -388,7 +397,7 @@
         "command": "grep -RniE '\\(&?\\(?(uid|cn|mail|sAMAccountName)=.*\\+' SRC_DIR/",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No concatenated filter assembly found; matches resolve to template/encoder calls (secure) vs raw `+`-concatenated filter strings (insecure).",
+        "expected_output": "A filter string that takes in raw input with + means false (insecure). A match that passes the input through an encoder does not. No output proves nothing: the pattern does not find f-strings, ${}, %s, String.format, other operators or other LDAP fields. Without a raw match, the review of the code in the step before decides.",
         "source": "general-knowledge"
       }
     ],
@@ -401,7 +410,7 @@
   {
     "option_name": "dn_input_escaped",
     "option_description": "Attestation that user input placed into Distinguished Names is escaped per the broader RFC 4514 metacharacter set (or allow-listed).",
-    "security_impact": "One of the OR-triggers for \"LDAP injection via unescaped search filters / DNs\" — fires when false; an attacker injects DN metachars to alter the target DN of a bind or modify operation (ATT&CK T1190).",
+    "security_impact": "The exposure \"LDAP injection via unescaped search filters / DNs\" fires when this is false: an attacker can then inject DN metachars to alter the target DN of a bind or modify operation.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -409,13 +418,13 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "DNs built with an RFC 4514 encoder (LdapDistinguishedNameEncode) or allow-listed (secure) vs raw input concatenated into the DN (insecure).",
+        "expected_output": "DNs built with an RFC 4514 encoder (LdapDistinguishedNameEncode) or allow-listed (secure) vs raw input concatenated into the DN (insecure). If the developers show that no user input is put into a DN, for example because the application binds only with a DN that the directory returned, the answer is true and the next step isn't needed. Note it and who showed it, and answer again if that changes.",
         "source": "OWASP LDAP Injection Prevention Cheat Sheet (RFC 4515 / RFC 4514)"
       },
       {
         "type": "network_test",
-        "instruction": "Test with DN injection characters and verify the target DN is not altered.",
-        "command": "# Probe with DN metachars in the username field: ,  +  =  \\  #",
+        "instruction": "Create or sign in as a test user whose name has a comma, a plus sign and an equals sign, and check in the directory's log which DN the application asked for. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
         "file_path": null,
         "navigation": null,
         "expected_output": "Metachars escaped, target DN unchanged (secure) vs the bind/modify DN is altered (insecure — DN injection).",
@@ -431,24 +440,24 @@
   {
     "option_name": "directory_acl_least_privilege",
     "option_description": "Attests the directory's olcAccess/access ACLs scope read to only the principals that require it and every chain terminates in 'by * none' — no catch-all 'access to * by * read'.",
-    "security_impact": "One of the OR-triggers for \"Over-permissive directory ACL / userPassword hash disclosure\" — fires when false; a catch-all read ACL exposes the whole DIT to anonymous/low-privilege clients for reconnaissance (ATT&CK T1087).",
+    "security_impact": "The exposure \"Over-permissive directory ACL / userPassword hash disclosure\" fires when this is false. A catch-all read ACL exposes the whole DIT to anonymous/low-privilege clients for reconnaissance.",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Read the olcAccess rules and confirm each chain ends 'by * none' with no catch-all read clause.",
-        "command": "ldapsearch -Y EXTERNAL -H ldapi:/// -b cn=config '(olcAccess=*)' olcAccess",
+        "command": "ldapsearch -Y EXTERNAL -H ldapi:/// -b cn=config '(olcDatabase=*)' olcAccess",
         "file_path": "cn=config / slapd.conf",
         "navigation": null,
-        "expected_output": "ACLs scope read to 'users'/specific DNs and end 'by * none' (secure) vs a rule granting 'by * read' or 'by anonymous read' on '*' (insecure — whole-DIT disclosure).",
-        "source": "OpenLDAP 2.5 Admin Guide — Access Control"
+        "expected_output": "ACLs scope read to the specific DNs or groups that need it and end 'by * none' (secure) vs a rule granting 'by * read', 'by anonymous read' or 'by users read' on '*' (insecure: whole-DIT disclosure). The command lists every database, also one without rules. No olcAccess on the directory's database and none on the frontend entry: slapd's default lets everyone read everything (insecure). An error, or no database at all, answers nothing. For a directory that isn't OpenLDAP, its administrator shows who may read what. Nobody can show the rules: leave the question open, unless a fresh record in the next step already means insecure.",
+        "source": "general-knowledge"
       },
       {
         "type": "network_test",
-        "instruction": "As an anonymous/low-priv client, attempt to read entries and sensitive/operational attributes across the tree.",
-        "command": "ldapsearch -x -H ldap://HOST -b 'BASE_DN' '(objectClass=*)' '*' +",
+        "instruction": "Ask the owner of the directory for the dated output of this command, newer than the last change of the rules. It asks for five entries and counts the names of the attributes that the client may read. Don't run the search yourself. The owner runs it twice: as an anonymous client, and with a low-privilege test account (add -ZZ -D 'TEST_DN' -W, so that the password is not sent in cleartext). The -A option leaves out the values, and the filter the entries' names, which can be people's. The rules in the step before come first wherever they can decide, but a client that reads too much in a fresh output counts, whatever they show.",
+        "command": "ldapsearch -x -A -LLL -z 5 -H ldap://HOST -b 'BASE_DN' '(objectClass=*)' '*' + | grep -oE '^[A-Za-z][A-Za-z0-9;-]*:' | sort | uniq -c",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Anonymous/low-priv client cannot read the tree or sensitive attrs (secure) vs entries with operational/sensitive attributes returned (insecure — over-broad ACL).",
+        "expected_output": "No \"dn:\" line, or an access or \"authentication required\" error: this client reads nothing. That supports secure if anonymous clients read nothing, and the test account sees only what it needs. Five entries don't show the whole directory, so the rules decide. Sensitive or operational attribute names in either list mean an over-broad ACL (insecure). \"Size limit exceeded\" after five entries is expected. \"Confidentiality required\" only means that the server wants TLS: the owner repeats with -ZZ or over ldaps://. \"Can't contact LDAP server\" means nothing was read, and so does \"Invalid credentials\" for the test account. No output, or only an older one: the step before decides.",
         "source": "OpenLDAP 2.5 Admin Guide — Access Control"
       }
     ],
@@ -460,34 +469,34 @@
   },
   {
     "option_name": "userpassword_attribute_read_restricted",
-    "option_description": "Attests a dedicated ACL gates userPassword (and other secrets) to 'by self =xw by anonymous auth by * none', preceding the generic read rule.",
-    "security_impact": "One of the OR-triggers for \"Over-permissive directory ACL / userPassword hash disclosure\" — fires when false; userPassword falls through to a generic read clause and hashes are readable for offline cracking (ATT&CK T1003).",
+    "option_description": "Attests that a dedicated ACL lets nobody read userPassword (and other secrets) except the user and the directory's own administration and replication accounts, and ends in 'by * none', for example 'by self =xw by anonymous auth by * none' or 'by self write by anonymous auth by * none'. It precedes the generic read rule.",
+    "security_impact": "The exposure \"Over-permissive directory ACL / userPassword hash disclosure\" fires when this is false: userPassword falls through to a generic read clause and hashes are readable for offline cracking.",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Confirm a dedicated userPassword ACL precedes any generic read rule.",
-        "command": "ldapsearch -Y EXTERNAL -H ldapi:/// -b cn=config '(olcAccess=*userPassword*)' olcAccess",
+        "command": "ldapsearch -Y EXTERNAL -H ldapi:/// -b cn=config '(olcDatabase=*)' olcAccess",
         "file_path": "cn=config / slapd.conf",
         "navigation": null,
-        "expected_output": "A specific 'access to attrs=userPassword by self =xw by anonymous auth by * none' rule precedes the generic read rule (secure) vs no such rule (insecure — userPassword falls through to read).",
-        "source": "OpenLDAP 2.5 Admin Guide — Access Control"
+        "expected_output": "A specific 'access to attrs=userPassword by self =xw by anonymous auth by * none' rule precedes the generic read rule (secure) vs no such rule (insecure — userPassword falls through to read). A rule for userPassword that lets nobody read it but the user and the directory's own administration and replication accounts, and ends 'by * none', counts too, such as 'by self write by anonymous auth by * none', if it precedes the generic read rule. If the rule lets another account or group read userPassword, the directory's owner shows what it is for. Administration or replication of the directory: secure. Anything else, such as an application's account: insecure. Nobody can say: leave the question open. Ask the directory's owner which other attributes hold a secret, such as another password hash or a key. The same must hold for each of them; one that falls through to the generic read rule: insecure. Nobody can say which attributes these are: leave the question open, unless something here already means insecure. An error, or no database at all, answers nothing.",
+        "source": "general-knowledge"
       },
       {
         "type": "network_test",
-        "instruction": "Attempt to read userPassword as an anonymous/low-priv (non-self) client.",
-        "command": "ldapsearch -x -H ldap://HOST -b 'BASE_DN' '(uid=someuser)' userPassword",
+        "instruction": "Ask the directory's owner for the dated record of a test with this command, which shows whether userPassword can be read for another user. Don't make the test yourself. If there is no record that is newer than the last change of the access rules, the owner can make the test now. Step 1 comes first wherever it can decide, but a bad result in a fresh record counts, whatever that step shows. The owner runs the command twice: as an anonymous client, and with a low-privilege test account (add -ZZ -D 'TEST_DN' -W, so that the password is not sent in cleartext). The -A option prints the attribute's name without the hash.",
+        "command": "ldapsearch -x -A -LLL -H ldap://HOST -b 'BASE_DN' '(uid=someuser)' userPassword",
         "file_path": null,
         "navigation": null,
-        "expected_output": "userPassword empty/no-access for non-self readers (secure) vs the hash returned (insecure — password disclosure).",
+        "expected_output": "Only the entry's dn, no entry, or an access error both times: these two clients can't read the hash. The answer is true only if step 1 is secure too, because this test doesn't show what other accounts can read. If step 1 gave no answer, leave the question open. A \"userPassword:\" line means that this client can read the hash (insecure). No entry, or 'No such object', also when the uid or the BASE_DN is wrong: the owner checks with an account that may read this entry that both exist. Until then this shows nothing. \"Confidentiality required\" only means that the server wants TLS: the test has to be repeated with -ZZ or over ldaps://. \"Can't contact LDAP server\" means nothing was read, and so does \"Invalid credentials\" for the test account. No record, or only an older one: no answer from this step, and step 1 decides. If step 1 gives no answer either, leave the question open.",
         "source": "OpenLDAP 2.5 Admin Guide — Access Control"
       },
       {
         "type": "config_file",
-        "instruction": "How the directory stores its user passwords is not asked on this flow. Model the directory's user passwords as a User Credentials data item linked to the directory: its Password Hash question asks the scheme. Read it from olcPasswordHash (slapd), or the FreeIPA or AD equivalent, and from the {SCHEME} prefix of a stored userPassword value where an administrator can read one.",
+        "instruction": "How the directory stores its user passwords is not asked on this flow. Model the directory's user passwords as a User Credentials data item linked to the directory: its Password Hash question asks the scheme. Read it from olcPasswordHash (slapd), or the FreeIPA or AD equivalent. Don't print a stored userPassword value.",
         "command": "ldapsearch -Y EXTERNAL -H ldapi:/// -b cn=config olcPasswordHash",
         "file_path": "cn=config / slapd.conf",
         "navigation": null,
-        "expected_output": "{ARGON2} or {BCRYPT} means Slow; {SSHA} means Fast, salted; {SHA} means Fast, unsalted; {CLEARTEXT}, or a value with no scheme prefix, means Plain text.",
+        "expected_output": "{ARGON2} or {BCRYPT} means Slow; {SSHA} means Fast, salted; {SHA} means Fast, unsalted; {CLEARTEXT} means Plain text, and so does an administrator's statement that passwords are stored with no scheme prefix.",
         "source": "OpenLDAP 2.5 Admin Guide — Security Considerations (password storage)"
       }
     ],
@@ -500,25 +509,25 @@
   {
     "option_name": "whole_tree_anonymous_read_disabled",
     "option_description": "Attests anonymous clients cannot read the full directory tree — anonymous read of the DIT is denied (no anonymous 'by * read' on '*').",
-    "security_impact": "One of the OR-triggers for \"Over-permissive directory ACL / userPassword hash disclosure\" — fires when false; an anonymous client can enumerate the entire tree, the precondition turning an over-broad ACL into full-DIT disclosure (ATT&CK T1087).",
+    "security_impact": "The exposure \"Over-permissive directory ACL / userPassword hash disclosure\" fires when this is false: an anonymous client can enumerate the entire tree, the precondition turning an over-broad ACL into full-DIT disclosure.",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Run an anonymous full-subtree search and confirm it cannot enumerate the whole DIT.",
-        "command": "ldapsearch -x -H ldap://HOST -b 'BASE_DN' '(objectClass=*)' dn",
+        "instruction": "Ask the directory's owner for the dated record of a test with this command, an anonymous full-subtree search. Don't make the test yourself. If there is no record that is newer than the last change of the access rules, the owner can make the test now. The next step comes first wherever it can decide, but a bad result in a fresh record counts, whatever that step shows. The test shows whether an anonymous client can enumerate the whole DIT. Five entries are enough to show it: the command prints their number. The record gives this number and any error message.",
+        "command": "ldapsearch -x -A -LLL -z 5 -H ldap://HOST -b 'BASE_DN' '(objectClass=*)' dn | grep -c '^dn:'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No entries / refused for the anonymous client (secure) vs the full tree enumerated (insecure — anonymous 'by * read' on '*').",
+        "expected_output": "0 with a refusal of the search, such as \"Operations error\" (secure). \"Inappropriate authentication\" refuses only the anonymous bind and doesn't show whether a search without a bind is answered: the next step decides. \"Confidentiality required\" only means that the server wants TLS: the test has to be repeated with -ZZ or over ldaps://. 5 with \"Size limit exceeded\": the tree is open to anonymous readers (insecure, anonymous 'by * read' on '*'). 1 to 4: read which entries the access rules open. \"Can't contact LDAP server\" means nothing was read, even with a 0 after it. 'No such object', or 0 with no error, can mean a refusal or a wrong BASE_DN: the owner repeats the test with a signed-in account. If that finds entries, anonymous reading is refused. No record, or only an older one: no answer from this step, and the next step decides. If the next step gives no answer either, leave the question open.",
         "source": "OpenLDAP 2.5 Admin Guide — Access Control"
       },
       {
         "type": "config_file",
         "instruction": "Read olcAccess and confirm no rule grants anonymous read on '*'.",
-        "command": "ldapsearch -Y EXTERNAL -H ldapi:/// -b cn=config '(olcAccess=*)' olcAccess",
+        "command": "ldapsearch -Y EXTERNAL -H ldapi:/// -b cn=config '(olcDatabase=*)' olcAccess",
         "file_path": "cn=config / slapd.conf",
         "navigation": null,
-        "expected_output": "No 'by anonymous read' / 'by * read' on '*' (secure) vs such a clause present (insecure).",
-        "source": "OpenLDAP 2.5 Admin Guide — Access Control"
+        "expected_output": "Rules exist for the directory's database, and none has 'by anonymous read' / 'by * read' on '*' or on the whole tree, for example on dn.subtree with the base DN (secure) vs such a clause present (insecure). A 'by * read' that stands after 'by anonymous auth' in the same rule gives anonymous clients no right to read, so it doesn't count. The command lists every database, also one without rules. No olcAccess on the directory's database and none on the frontend entry: slapd's default lets everyone read everything (insecure). If olcRequires: authc keeps anonymous clients out, as \"Directory Operations Require Authentication\" asks, they can't read the tree: secure, whatever these rules say, unless a fresh record shows entries. An error, or no database at all, answers nothing.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -530,15 +539,15 @@
   {
     "option_name": "bind_dn_credentials_stored_plaintext_in_config",
     "option_description": "Attestation that the service bind-DN password is stored in plaintext in application config or environment files (a literal bindpw/ldap.password value rather than a runtime reference).",
-    "security_impact": "One of the OR-triggers for \"Privileged bind-DN credential in app config\" — fires when true; a plaintext bind credential is a high-value secret whose leak grants the app's directory privileges (ATT&CK T1552.001 Credentials In Files).",
+    "security_impact": "The exposure \"Privileged bind-DN credential in app config\" fires when this is true. A plaintext bind credential is a high-value secret whose leak grants the app's directory privileges (ATT&CK T1552.001 Credentials In Files).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Audit the application config/env directory for a literal bind-DN password.",
-        "command": "grep -RniE 'bind.?(dn|pw|password)|ldap.*pass' CONFIG_DIR/",
+        "instruction": "Look for a bind password in the application's configuration and environment files. The command prints the setting's name and whether ${ follows it, never a value.",
+        "command": "grep -RnoiE '(bind[_.-]?(dn[_.-]?)?(pw|pass(word)?|credentials?)|ldap[a-z_.-]*(pass(word)?|authtok))(_file)?\"?([[:space:]]*[:=]|[[:space:]])[[:space:]]*\"?(\\$\\{)?' CONFIG_DIR/",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No plaintext bind password (only a runtime secret reference) = secure (false); a literal bind-DN password appearing in config/env = insecure (true, fires).",
+        "expected_output": "A name followed by ${ is a runtime reference, and one that ends in _FILE holds a path (false, secure). A name with nothing after it can hold a literal: open that line in an editor, and a literal password means true (insecure, fires). No output with no error: none of the usual names is in this folder. If the owner shows that the client uses no bind password, for example because it binds with SASL GSSAPI or EXTERNAL, the answer is false. Note it and who showed it, and answer again if that changes. An error message means nothing was read, so it answers nothing.",
         "source": "OWASP LDAP Injection Prevention Cheat Sheet (complementary: least-privilege bind account)"
       }
     ],
@@ -551,15 +560,15 @@
   {
     "option_name": "bind_dn_credentials_externalized",
     "option_description": "Attestation that the bind-DN credential is resolved at runtime from a secret manager (or a SASL EXTERNAL/GSSAPI/certificate bind is used) rather than held as a static value in app config.",
-    "security_impact": "One of the OR-triggers for \"Privileged bind-DN credential in app config\" — fires when false; a non-externalized in-config bind credential is the leakable secret behind this dataFlow's directory access (ATT&CK T1552).",
+    "security_impact": "The exposure \"Privileged bind-DN credential in app config\" fires when this is false. A non-externalized in-config bind credential is the leakable secret behind this dataFlow's directory access (ATT&CK T1552.001).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Confirm the bind credential is fetched at runtime from a secret store (or a SASL/cert bind is used), and that config holds only a reference/path.",
-        "command": "grep -RniE 'bind.?(dn|pw|password)|ldap.*pass' CONFIG_DIR/",
+        "instruction": "Confirm that the bind credential comes from a secret store at runtime (or that a SASL or certificate bind is used), and that the configuration holds only a reference or a path. The command prints the setting's name and whether ${ follows it, never a value.",
+        "command": "grep -RnoiE '(bind[_.-]?(dn[_.-]?)?(pw|pass(word)?|credentials?)|ldap[a-z_.-]*(pass(word)?|authtok))(_file)?\"?([[:space:]]*[:=]|[[:space:]])[[:space:]]*\"?(\\$\\{)?' CONFIG_DIR/",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Credential resolved from a secret store at runtime / SASL EXTERNAL or GSSAPI bind; config holds only a reference (secure) vs static password embedded in config (insecure).",
+        "expected_output": "A name followed by ${, or one that ends in _FILE and points to a mounted secret: true (secure), as is SASL EXTERNAL or GSSAPI with no bind password at all. A name with nothing after it can hold a literal: open that line in an editor, and a static password means false (insecure). No output with no error: none of the usual names is in this folder. An error message means nothing was read, so it answers nothing.",
         "source": "OWASP LDAP Injection Prevention Cheat Sheet (complementary: least-privilege bind account)"
       }
     ],
@@ -572,25 +581,25 @@
   {
     "option_name": "bind_account_least_privilege_readonly",
     "option_description": "Attestation that the service bind account has a least-privilege, read-only ACL scoped to only the entries/attributes the app needs, rather than a broad or directory-admin-equivalent grant.",
-    "security_impact": "One of the OR-triggers for \"Privileged bind-DN credential in app config\" — fires when false; an over-privileged bind account widens the blast radius of a leaked credential to the whole DIT, often with write (ATT&CK T1552).",
+    "security_impact": "The exposure \"Privileged bind-DN credential in app config\" fires when this is false. An over-privileged bind account widens the blast radius of a leaked credential to the whole DIT, often with write (ATT&CK T1552.001).",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Read the olcAccess rules referencing the service bind DN and confirm they grant only minimal read and terminate in 'by * none'.",
-        "command": "ldapsearch -Y EXTERNAL -H ldapi:/// -b cn=config '(olcAccess=*)' olcAccess",
+        "instruction": "Read olcRootDN, the database's own administrator, and all olcAccess rules that apply to the service bind DN: those that name it, those that name its groups, and the general clauses 'by users' and 'by *'. Confirm that they grant only minimal read and terminate in 'by * none'.",
+        "command": "ldapsearch -Y EXTERNAL -H ldapi:/// -b cn=config '(olcDatabase=*)' olcRootDN olcAccess",
         "file_path": "cn=config / slapd.conf",
         "navigation": null,
-        "expected_output": "Bind DN's ACLs grant only the minimal read it needs and end 'by * none' (secure) vs directory-admin or write-equivalent access (insecure).",
-        "source": "OpenLDAP 2.5 Admin Guide — Access Control"
+        "expected_output": "If olcRootDN of the directory's database is the bind DN: insecure, whatever the rules and the next step say, because no access rule limits this account. Otherwise: Together, the rules grant the account only the minimal read it needs and end 'by * none' (secure) vs read on more than it needs, such as the whole tree, or directory-admin or write-equivalent access (insecure). The command lists every database, also one without rules. No olcAccess on the directory's database and none on the frontend entry: slapd's default lets everyone read everything (insecure). An error, or no database at all, answers nothing.",
+        "source": "general-knowledge"
       },
       {
-        "type": "network_test",
-        "instruction": "Bind as the service account and attempt a write/modify beyond its intended scope to confirm it is denied.",
-        "command": "ldapmodify -x -H ldap://HOST -D 'BIND_DN' -w PW   # attempt a modify outside the app's scope",
+        "type": "command",
+        "instruction": "On the OpenLDAP server, ask what the service account may do with an entry outside its task. slapacl evaluates the access rules and changes nothing. Check the attributes the application must not write, such as userPassword and the group membership. Run each line on its own: the first with a user's entry, the second with a group's entry. Use the attribute your groups have: member, uniqueMember or memberUid.",
+        "command": "slapacl -F /etc/openldap/slapd.d -D 'BIND_DN' -b 'USER_ENTRY_DN' userPassword/write\nslapacl -F /etc/openldap/slapd.d -D 'BIND_DN' -b 'GROUP_ENTRY_DN' member/write",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Out-of-scope write denied with insufficientAccessRights (secure — read-only least-privilege) vs the modify succeeds (insecure — over-privileged bind).",
-        "source": "general-knowledge"
+        "expected_output": "DENIED for each: the account can't write there, which supports true. What it can read, the step before decides. ALLOWED: the account can write more than it needs (insecure). An error means nothing was evaluated: the folder can also be /etc/ldap/slapd.d. On Active Directory, read the account's effective access in the entry's advanced security settings, and judge there both what it can read and what it can write.",
+        "source": "OpenLDAP slapacl(8)"
       }
     ],
     "value_type": "boolean",
@@ -602,24 +611,24 @@
   {
     "option_name": "account_lockout_policy_enabled",
     "option_description": "Attests the directory bind endpoint enforces an account-lockout policy (OpenLDAP ppolicy overlay with pwdLockout: TRUE and bounded pwdMaxFailure/pwdLockoutDuration; equivalent on AD/FreeIPA).",
-    "security_impact": "One of the OR-triggers for \"Missing lockout / unbounded search (brute-force & resource exhaustion)\" — fires when false; the bind endpoint accepts unlimited attempts, exposing every account to brute-force/password-spray (ATT&CK T1110).",
+    "security_impact": "The exposure \"Missing lockout / unbounded search (brute-force & resource exhaustion)\" fires when this is false: the bind endpoint accepts unlimited attempts, exposing every account to brute-force/password-spray (ATT&CK T1110).",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Confirm the ppolicy overlay is loaded and read pwdLockout/pwdMaxFailure/pwdLockoutDuration on the policy entry.",
-        "command": "ldapsearch -Y EXTERNAL -H ldapi:/// -b cn=config '(olcOverlay=ppolicy)' && ldapsearch -x -D 'BIND_DN' -W -b 'POLICY_DN' pwdLockout pwdMaxFailure pwdLockoutDuration",
+        "command": "ldapsearch -Y EXTERNAL -H ldapi:/// -b cn=config olcOverlay olcPPolicyDefault && ldapsearch -x -D 'BIND_DN' -W -b 'POLICY_DN' pwdLockout pwdMaxFailure pwdLockoutDuration",
         "file_path": "cn=config + policy entry",
         "navigation": null,
-        "expected_output": "ppolicy overlay present; pwdLockout: TRUE, pwdMaxFailure small (e.g. 5), pwdLockoutDuration set (secure) vs overlay absent or pwdLockout FALSE (insecure).",
-        "source": "OpenLDAP Admin Guide — Overlays (ppolicy)"
+        "expected_output": "The first command lists the entries of cn=config, and an olcOverlay line with ppolicy shows the overlay. ppolicy overlay present; pwdLockout: TRUE, pwdMaxFailure small (e.g. 5), pwdLockoutDuration set (secure) vs overlay absent or pwdLockout FALSE (insecure). Absent counts only if the entries of cn=config are listed: an error, or no entry at all, answers nothing. On Active Directory or FreeIPA, read the lockout threshold and duration in its password policy instead: a threshold above 0 and a set duration for the accounts of this flow is secure, a threshold of 0 is insecure. On OpenLDAP, the policy must also be in use: olcPPolicyDefault on the overlay names this entry, or the accounts point to it with pwdPolicySubentry. A policy that no account uses locks nobody (insecure).",
+        "source": "general-knowledge"
       },
       {
         "type": "network_test",
-        "instruction": "Empirically attempt repeated bad binds against a test account and confirm it locks.",
-        "command": "for i in $(seq 1 10); do ldapwhoami -x -H ldap://HOST -D 'cn=testuser,BASE_DN' -w wrongpw; done",
+        "instruction": "With a test account that you may lock, bind with a wrong password a few times more than pwdMaxFailure allows, then once with the right one. Never use a real person's account: the test can lock it. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Account locks after the bounded failure count (secure) vs unlimited attempts accepted (insecure).",
+        "expected_output": "The last bind is refused: the account is locked (secure). It succeeds: no lockout (insecure).",
         "source": "general-knowledge"
       }
     ],
@@ -631,25 +640,25 @@
   },
   {
     "option_name": "search_size_and_time_limits_bounded",
-    "option_description": "Attests directory searches are bounded by enforced size and time limits (olcSizeLimit/olcTimeLimit, bounded paged-result size.prtotal, tighter per-initiator olcLimits for anonymous/unprivileged clients).",
-    "security_impact": "One of the OR-triggers for \"Missing lockout / unbounded search (brute-force & resource exhaustion)\" — fires when false; a single client can run unbounded searches to exhaust resources or mass-exfiltrate the DIT (ATT&CK T1499).",
+    "option_description": "Attests directory searches are bounded by enforced size and time limits (in OpenLDAP: bounded olcSizeLimit and olcTimeLimit, their defaults included, bounded paged results, size.prtotal, and no olcLimits line that lifts the limits for anonymous or unprivileged clients). Tighter limits for these clients are good practice, but not needed for true.",
+    "security_impact": "The exposure \"Missing lockout / unbounded search (brute-force & resource exhaustion)\" fires when this is false: a single client can run unbounded searches to exhaust resources or mass-exfiltrate the DIT (ATT&CK T1499).",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Read olcSizeLimit/olcTimeLimit/olcLimits and confirm bounded values plus tighter limits for untrusted initiators.",
+        "instruction": "Read olcSizeLimit/olcTimeLimit/olcLimits and confirm bounded values, also for untrusted initiators. For a directory other than OpenLDAP, leave the command out: ask its owner to show the size and time limits for searches, and for which clients they are lifted.",
         "command": "ldapsearch -Y EXTERNAL -H ldapi:/// -b cn=config olcSizeLimit olcTimeLimit olcLimits",
         "file_path": "cn=config / slapd.conf",
         "navigation": null,
-        "expected_output": "olcSizeLimit bounded (default 500) and olcTimeLimit bounded (default 3600); olcLimits restrict anonymous/unprivileged initiators; size.prtotal not 'unlimited' for untrusted clients (secure) vs 'unlimited' values (insecure).",
+        "expected_output": "olcSizeLimit (default 500) and olcTimeLimit (default 3600) bounded, and no olcLimits line that raises them, or size.prtotal, to 'unlimited' for anonymous or unprivileged clients: true (secure). Without an olcLimits line, the global limits hold for these clients too. 'unlimited' in olcSizeLimit or olcTimeLimit, or for these clients in an olcLimits line: false (insecure). Another directory: true if the size and the time are limited and the limits aren't lifted for anonymous or unprivileged clients, otherwise false. If nobody can show it, leave the question open. The defaults count only if the command lists the entries of cn=config: an error, or no entry at all, answers nothing.",
         "source": "OpenLDAP 2.6 Admin Guide — Limits"
       },
       {
         "type": "network_test",
-        "instruction": "Run a broad search and verify it is capped rather than returning the whole DIT.",
-        "command": "ldapsearch -x -H ldap://HOST -b 'BASE_DN' '(objectClass=*)' dn",
+        "instruction": "Ask the directory's owner for the dated record of a test with this command, and ask how many entries the directory has. Don't make the test yourself. If there is no record that is newer than the last change of the limits, the owner can make the test now. The test is a broad search, and the record shows whether it is capped rather than returning the whole DIT. The command prints the number of entries only, beside its error messages, which the record shows too. The step before comes first wherever it can decide, but a bad result in a fresh record counts, whatever that step shows. If anonymous clients are refused, the owner signs in as a normal account with -ZZ -D <account-dn> -W, or over ldaps://, so that the password is not sent in cleartext.",
+        "command": "ldapsearch -x -A -LLL -H ldap://HOST -b 'BASE_DN' '(objectClass=*)' dn | grep -c '^dn:'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Result capped with sizeLimitExceeded / timeLimitExceeded (secure) vs the whole DIT returned in one query (insecure — unbounded search).",
+        "expected_output": "The configured limit as the number, with \"Size limit exceeded\" or \"Time limit exceeded\": this one limit works for this client, which supports true. The step before decides about the other limit and the other clients. If nobody can show them, leave the question open. The number of all entries, where that is more than the configured limit or the limit is 'unlimited': insecure, unbounded search. A number below the limit, without one of these two messages: this shows nothing, and the settings of the step before decide. A 0 with a refusal answers nothing. No record, or only an older one: no answer from this step, and the step before decides.",
         "source": "general-knowledge"
       }
     ],
