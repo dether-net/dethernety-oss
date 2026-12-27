@@ -3,7 +3,7 @@
   "harness": "codex",
   "version": "<VERSION>",
   "generatedFrom": "2169099e797cda83f16bc9d267198ba184edeab51a23ba24393ea0da3df28484",
-  "contentHash": "40c53f522e5703e9a4fb10b1d8b4aff8b2b16f6c8a0e95e1ffd7d0a538052ffb",
+  "contentHash": "6cf0ce27cdb2c838b217281a7f25c049abb9eefca4c044fd9d7abcc6fead6110",
   "files": [
     {
       "path": "bundles/codex/.agents/plugins/marketplace.json",
@@ -75,7 +75,7 @@
     },
     {
       "path": "bundles/codex/plugins/dethereal/bin/secret-fallback.mjs",
-      "sha256": "1fd5460d12c4298509c96a10585615ba3a018344990f956d35f9448963ed1ed4"
+      "sha256": "da42142929efce8c71b56f244c7cedd083e8da7c123234788103fec708581e09"
     },
     {
       "path": "bundles/codex/plugins/dethereal/bin/shell-check.mjs",

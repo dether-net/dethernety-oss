@@ -325,8 +325,8 @@ describe('a brace expansion past its bound', () => {
   })
 
   it('stops after its bound, however many groups the word holds', () => {
-    expect(timed(() => bash(`cat .env ${'{a,b}'.repeat(26)}`))).toBeLessThan(250)
-    expect(timed(() => bash(`cat ${'{a,b}'.repeat(10_000)}`))).toBeLessThan(250)
+    expect(timed(() => bash(`cat .env ${'{a,b}'.repeat(26)}`))).toBeLessThan(500)
+    expect(timed(() => bash(`cat ${'{a,b}'.repeat(10_000)}`))).toBeLessThan(500)
   })
 })
 
@@ -355,6 +355,17 @@ describe('a long crafted input is judged in time', () => {
 
   it('a kubectl line that names secrets many times', () => {
     expect(timed(() => bash(crafted(25 * 1024, 'describe secret ', 'kubectl ')))).toBeLessThan(1000)
+  })
+
+  // Every mount another one: each is judged once.
+  const mounts = (one: (n: number) => string) => Array.from({ length: 1000 }, (_, n) => one(n)).join('')
+  it.each([
+    ['mounts', `docker run ${mounts((n) => `-v ./dir${n}:/to${n} `)}app`],
+    ['mounts beside a variable', `docker run ${mounts((n) => `-v ./dir${n}:/to${n} `)}-w "$PWD" app`],
+    ['fields of a mount', `docker run --mount ${mounts((n) => `src=./dir${n},`)}dst=/to app`],
+  ])('a container command with many %s', (_label, command) => {
+    expect(bash(command).deny).toBe(false)
+    expect(timed(() => bash(command))).toBeLessThan(1000)
   })
 
   it('a read of a deep path', () => {

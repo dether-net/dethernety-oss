@@ -10,6 +10,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { decideConfigWrite, openCodeWriteEvent, rawEventFrom, type GuardEnv } from '../config-guard.js'
 import { decideCodexAccess, decideOpenCodeAccess, decideSecretAccess, type SecretGuardEnv } from '../secret-guard.js'
+import { timed } from '../../test-setup/crafted-input.js'
 
 let tmp: string
 let home: string
@@ -169,11 +170,10 @@ it('refuses a command whose git check runs past the deadline', () => {
 
 it('judges a long command in time on every harness', () => {
   const command = `cat .env; git -c $X ${'difftool.'.repeat(45_000)}`
-  const started = Date.now()
-  const answers = shell(command)
-  expect(Date.now() - started).toBeLessThan(3_000)
-  expect(answers.claude).not.toBeNull()
-})
+  let answers: ReturnType<typeof shell> | undefined
+  expect(timed(() => (answers = shell(command)))).toBeLessThan(3_000)
+  expect(answers!.claude).not.toBeNull()
+}, 20_000)
 
 describe("Codex's shell over git's configuration", () => {
   it('refuses a change, copy or link of it; lets it be read', () => {

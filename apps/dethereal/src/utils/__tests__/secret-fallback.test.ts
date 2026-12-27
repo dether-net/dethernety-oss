@@ -93,11 +93,12 @@ describe('the name-only secret matcher', () => {
     ] as const) expect([command, named(command, h)]).toEqual([command, true])
     // Set, the variable's value stands for the whole form, read to its matching brace.
     expect(named('cat ${CODEX_HOME:-${HOME}/x}/auth.json')).toBe(true)
-    // However many forms are left unclosed, the text is read once.
-    const padded = 'cat $HOME/.codex/auth.json # ' + '${CLAUDE_CONFIG_DIR:'.repeat(40_000)
-    const started = performance.now()
-    expect(named(padded, cfgOnly)).toBe(true)
-    expect(performance.now() - started).toBeLessThan(2000)
+    // However many forms are left unclosed, the text is read once: it takes as long as the same text closed at its end,
+    // and more than twice as long when each form is read to the end.
+    const unclosed = crafted(COMMAND_MAX_LENGTH - 100, '${CODEX_HOME:', 'cat x')
+    const best = (command: string) => Math.min(...[0, 1, 2].map(() => timed(() => named(command, other))))
+    expect(named(unclosed, other)).toBe(false)
+    expect(best(unclosed) / best(`${unclosed}}`)).toBeLessThan(1.6)
     expect(named('cat ${CODEX_HOME:-/h/x', unset)).toBe(false)
     // Unbalanced braces are read both ways, so an unclosed one never hides what follows it.
     expect(named('cat ${CODEX_HOME%/ ${CODEX_HOME }/plugins/x')).toBe(true)
@@ -111,13 +112,13 @@ describe('the name-only secret matcher', () => {
   it('reads a path padded with slashes in one pass: no time grows with the run', () => {
     const padded = `a${'/'.repeat(64 * 1024)}b`
     for (const [name, check] of [['namesSecret', () => namesSecret(padded)], ['namesGuardedConfig', () => namesGuardedConfig(padded, '/h/.codex', '/cfg')], ['secretPathClass', () => secretPathClass(padded)]] as const) {
-      const started = performance.now()
-      check()
-      expect([name, performance.now() - started < 50]).toEqual([name, true])
+      expect([name, timed(check) < 50]).toEqual([name, true])
     }
-    const started = performance.now()
-    commandNamesGuarded(`cat ${padded} ${padded}/x`)
-    expect(performance.now() - started).toBeLessThan(200)
+    // Within the length a command is read at all.
+    const word = `a${'/'.repeat(15 * 1024)}b`
+    const command = `cat ${word} ${word}/x`
+    expect(commandNamesGuarded(command)).toBe(false)
+    expect(timed(() => commandNamesGuarded(command))).toBeLessThan(50)
     // The slashes it ends with still go, and only those.
     expect(namesSecret('deploy/.env///')).toBe(true)
     expect(secretPathClass('x/.env//')).toBe('env')
@@ -173,6 +174,25 @@ describe('the name-only secret matcher', () => {
     expect(commandNamesGuarded('ls src && npm test')).toBe(false)
   })
 
+  it('reads what a container command mounts, by its name', () => {
+    for (const command of [
+      'docker run -v ./.env:/run/cfg app', 'docker run --volume=./.env:/x app', 'docker run --mount type=bind,source=./.env,target=/x app',
+      'docker build --secret src=.env,id=e .', 'docker build --secret id=k,src=id_rsa .', '/usr/local/bin/docker run -v ./.env:/x app', 'podman run -v ./certs/server.key:/x:Z app',
+      'nerdctl run -v ./.env:/x app', 'docker-compose run -v ./.env:/x app', 'docker run -v ~/.dethernety:/s app', 'docker run -v ~/.codex/auth.json:/s app',
+    ]) expect([command, commandNamesGuarded(command)]).toEqual([command, true])
+    // A folder above a sign-in is not named here: only the full guard refuses it.
+    for (const command of [
+      'docker run -v .:/app -p 8080:80 app', 'docker run -v pgdata:/data app', 'docker run --label com.example.key=value app', 'docker run -v ~/.claude:/c app',
+      'git commit -m "fix .env: document it"',
+    ]) expect([command, commandNamesGuarded(command)]).toEqual([command, false])
+  })
+
+  it('reads a container command with many mounts in time', () => {
+    const command = `docker run ${Array.from({ length: 1000 }, (_, n) => `-v ./dir${n}:/to${n},c=d `).join('')}app`
+    expect(commandNamesGuarded(command)).toBe(false)
+    expect(timed(() => commandNamesGuarded(command))).toBeLessThan(1000)
+  })
+
   it('reads a patch\'s file headers, and counts a patch naming no file as touching one', () => {
     expect(patchTouchesGuarded('*** Begin Patch\n*** Update File: a.ts\n*** Move to: .env\n*** End Patch')).toBe(true)
     expect(patchTouchesGuarded('*** Begin Patch\n\u0085*** Add File: .codex/config.toml\n+x\n*** End Patch')).toBe(true)
@@ -194,10 +214,9 @@ describe('a glob word read against macOS\'s security', () => {
   it('reads a long run of stars in time', () => {
     for (const n of [36, 4000]) {
       const command = `cat .env; ${'*'.repeat(n)}x`
-      const started = performance.now()
-      expect(commandNamesGuarded(command)).toBe(true)
-      expect(commandRunsKeychainSecret(command)).toBe(false)
-      expect([n, performance.now() - started < 50]).toEqual([n, true])
+      const both = () => [commandNamesGuarded(command), commandRunsKeychainSecret(command)]
+      expect(both()).toEqual([true, false])
+      expect([n, timed(both) < 50]).toEqual([n, true])
     }
   })
 })

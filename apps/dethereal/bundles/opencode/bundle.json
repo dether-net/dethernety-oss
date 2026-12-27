@@ -3,7 +3,7 @@
   "harness": "opencode",
   "version": "0.12.1",
   "generatedFrom": "2169099e797cda83f16bc9d267198ba184edeab51a23ba24393ea0da3df28484",
-  "contentHash": "da9e4300d58b3010b8c1ef45faa2ce73e9b929afc046f20a7f20bf7f6722d219",
+  "contentHash": "9c2d75b31195fb717f944e9ad129f7391d1eb76415fc2ab0189bc561032be067",
   "files": [
     {
       "path": "bundles/opencode/agents/dethereal-enrichment-applier.md",
@@ -119,7 +119,7 @@
     },
     {
       "path": "bundles/opencode/plugins/dethereal.ts",
-      "sha256": "098ff75a91e4b624b97daa3ce9f954edac673068cdc55f5c5d681de6ed77fde1"
+      "sha256": "21029486fbcca8bff9cb5a39c49c5c5fa7e4f4947156672a4063e7b729ce91a5"
     },
     {
       "path": "bundles/opencode/skills/dethereal-add/SKILL.md",

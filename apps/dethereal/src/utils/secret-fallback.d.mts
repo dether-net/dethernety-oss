@@ -28,6 +28,7 @@ export declare function keychainNames(command: unknown): Set<string>
 export declare function buildsSubcommand(text: string): boolean
 export declare function namesSecurity(word: string, globs?: boolean): boolean
 export declare const COMMAND_PREFIXES: ReadonlySet<string>
+export declare const CONTAINER_TOOLS: ReadonlySet<string>
 export declare function keychainSecretInWords(words: readonly string[], names?: ReadonlySet<string>, globs?: boolean): boolean
 export declare function patchPaths(text: unknown): string[] | null
 export declare function patchTouchesGuarded(text: unknown, codexHome?: string | readonly string[], claudeConfig?: string): boolean
